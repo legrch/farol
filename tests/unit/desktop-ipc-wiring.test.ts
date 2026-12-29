@@ -59,12 +59,7 @@ describe("IPC table wiring in main", () => {
     const { body } = await wrapper();
     for (const lent of [
       "ipcMain",
-      "updatesPanel: done.updatesPanel",
-      "installedUpdates: done.installedUpdates",
       "desktopAdmission: done.desktopAdmission",
-      "windowMode",
-      "UPDATES_PANEL_SIZE",
-      "selectedVisibleTestPlacement: done.selectedVisibleTestPlacement",
       "operationsStore: done.operationsStore",
       "runSelfTestCommand",
       "bootstrap",
@@ -82,9 +77,6 @@ describe("IPC table wiring in main", () => {
       expect(body).toContain(` ${lent},`);
     expect(body).toContain(
       "connectionAdmissionInProgress: connectorHost.connectionAdmissionInProgress,",
-    );
-    expect(body).toContain(
-      " installedUpdateCommandSchema: InstalledUpdateCommandSchema,",
     );
   });
 
@@ -119,7 +111,6 @@ describe("IPC table wiring in main", () => {
       "IPC_SENDER_DENIED",
       "SELF_TEST_UNAVAILABLE",
       "CONTROL_NOT_PENDING",
-      "DESKTOP_UPDATES_PRESENTATION_FAILED",
     ])
       expect(source).not.toContain(fragment);
   });

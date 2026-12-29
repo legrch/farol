@@ -17,8 +17,6 @@ type ShellStepPorts = Pick<
   ShellChromePorts,
   | "brandImage"
   | "closed"
-  | "updater"
-  | "requestUpdateCheck"
   | "ensureWindow"
   | "placement"
   | "publisher"
@@ -66,7 +64,7 @@ export function composeShell(base: DesktopBase, later: ShellStepPorts) {
     version: buildIdentity.version,
   });
 
-  // The window chrome: brand image, About and Updates panels, application menu,
+  // The window chrome: brand image, About panel, application menu,
   // startup splash. It reads each later declaration when a call runs.
   const chrome = createShellChrome({
     app,
@@ -83,8 +81,6 @@ export function composeShell(base: DesktopBase, later: ShellStepPorts) {
     initialWindowSize,
     brandImage: later.brandImage,
     closed: later.closed,
-    updater: later.updater,
-    requestUpdateCheck: later.requestUpdateCheck,
     contain: (work) =>
       containWindowOpenFailure(work, later.recoverWindowOpenFailure),
     ensureWindow: later.ensureWindow,

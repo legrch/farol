@@ -131,10 +131,6 @@ func NewRun(d RunDependencies) *Run {
 	return r
 }
 
-// Serves reports that the launch turned the handoff on: the owner's own
-// operations alone are not that.
-func (r *Run) Serves() bool { return r != nil && r.rights != (Rights{}) }
-
 // enter counts a call in, unless the end of the handoff began.
 func (r *Run) enter(effect, owner bool) bool {
 	r.mu.lock()

@@ -23,7 +23,6 @@ import type { TaskSurfaceActions } from "./surface";
 export type WindowAdmissionState = {
   window: BrowserWindow | null;
   readonly quitInProgress: boolean;
-  readonly installedUpdateAdmission: boolean;
 };
 type WindowAdmissionPorts = Readonly<{
   state: WindowAdmissionState;
@@ -34,21 +33,18 @@ type WindowAdmissionPorts = Readonly<{
 }>;
 export function windowAdmission(host: WindowAdmissionPorts) {
   function ensureWindow(): Promise<void> {
-    if (host.state.quitInProgress || host.state.installedUpdateAdmission)
-      return Promise.resolve();
+    if (host.state.quitInProgress) return Promise.resolve();
     return host.coordinator.ensure({
       hasWindow: () =>
         host.state.window !== null && !host.state.window.isDestroyed(),
       reveal: () => {
-        if (host.state.quitInProgress || host.state.installedUpdateAdmission)
-          return;
+        if (host.state.quitInProgress) return;
         host.revealWindow();
       },
       open: () => {
-        // The coordinator defers creation. Quit/update may close admission
+        // The coordinator defers creation. Quit may close admission
         // after this request was queued, before the native callback runs.
-        if (host.state.quitInProgress || host.state.installedUpdateAdmission)
-          return Promise.resolve();
+        if (host.state.quitInProgress) return Promise.resolve();
         return host.createWindow();
       },
     });
@@ -91,12 +87,11 @@ export type MainWindowPorts = Readonly<{
     Readonly<{ reconcileWindowPresentation(): void }>
   >;
   aboutPanel(): Readonly<{ reconcile(): void }> | null;
-  updatesPanel(): Readonly<{ reconcile(): void }>;
   liveTaskRoutes: ReadonlyMap<string, Readonly<{ open(): Promise<unknown> }>>;
   demoMode: boolean;
   platform: NodeJS.Platform;
   writeLog(line: string): unknown;
-  desktopExecutionResources(): Readonly<{ directory: string }>;
+  directory: string;
   observeRendererLifecycle: typeof observeRendererLifecycle;
   handleShortcut(input: Input): boolean;
   applyLayout(): void;
@@ -135,8 +130,7 @@ export function mainWindow(host: MainWindowPorts) {
   }
 
   async function createWindow(): Promise<void> {
-    if (host.state.quitInProgress || host.state.installedUpdateAdmission)
-      return;
+    if (host.state.quitInProgress) return;
     const testPlacement =
       host.windowMode === "secondary-visible"
         ? selectedVisibleTestPlacement(host.initialWindowSize)
@@ -155,10 +149,7 @@ export function mainWindow(host: MainWindowPorts) {
         : {}),
       show: false,
       webPreferences: {
-        preload: path.join(
-          host.desktopExecutionResources().directory,
-          "preload.cjs",
-        ),
+        preload: path.join(host.directory, "preload.cjs"),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -204,13 +195,10 @@ export function mainWindow(host: MainWindowPorts) {
     const startupIsCurrent = () =>
       host.state.window === taskViewHost &&
       !taskViewHost.isDestroyed() &&
-      !host.state.quitInProgress &&
-      !host.state.installedUpdateAdmission;
+      !host.state.quitInProgress;
     bindWindowLifetime(taskViewHost);
     if (!startupIsCurrent()) return;
-    await taskViewHost.loadFile(
-      path.join(host.desktopExecutionResources().directory, "shell.html"),
-    );
+    await taskViewHost.loadFile(path.join(host.directory, "shell.html"));
     // Keep the admitted load's outcome, but a withdrawn host cannot dispatch
     // another startup stage or publish readiness for its replacement.
     if (!startupIsCurrent()) return;
@@ -333,7 +321,6 @@ export function mainWindow(host: MainWindowPorts) {
   function reconcileVisibleTestDisplay(): void {
     if (host.windowMode !== "secondary-visible") return;
     host.aboutPanel()?.reconcile();
-    host.updatesPanel().reconcile();
     if (
       host.state.windowPresentationReady &&
       host.state.window !== null &&

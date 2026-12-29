@@ -14,7 +14,7 @@ func TestAcknowledgeAndDiscardEndAnOperation(t *testing.T) {
 	must(t, retain(s, shared, other))
 	done, err := s.Acknowledge(background, service.AcknowledgeCommand{ID: other})
 	must(t, err)
-	if done.Record.Phase != operation.Acknowledged || !done.Record.HasResult || done.Record.Obligation() != operation.NoObligation {
+	if done.Record.Phase != operation.Acknowledged || !done.Record.HasResult {
 		t.Fatal(done.Record)
 	}
 }

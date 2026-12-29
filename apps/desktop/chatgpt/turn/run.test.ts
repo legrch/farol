@@ -6,7 +6,6 @@ const active = { epoch: 1, dispatched: false };
 const running = (over: object = {}, call: object = {}) => {
   const route = {
     options: { e2eOrigin: null },
-    updateAdmitted: () => false,
     taskInFlight: () => false,
     occupy: vi.fn(),
     enter: () => ({ active, generation: 1 }),
@@ -32,7 +31,6 @@ const running = (over: object = {}, call: object = {}) => {
 };
 
 it.each([
-  ["an update holds the route", { updateAdmitted: () => true }, {}],
   ["a task is in flight", { taskInFlight: () => true }, {}],
   ["the app has no usable name", {}, { appTarget: { name: " " } }],
 ])("takes nothing while %s", async (_, over, call) => {

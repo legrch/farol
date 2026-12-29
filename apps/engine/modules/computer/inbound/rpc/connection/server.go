@@ -27,7 +27,6 @@ type Owner interface {
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
 	Signal(context.Context, service.SignalCommand) (*service.SignalResult, error)
 	Launch(context.Context, service.LaunchCommand) (*service.LaunchResult, error)
-	CalledOff(context.Context, service.CalledOffCommand) (*service.CalledOffResult, error)
 	Supersede(context.Context, service.SupersedeCommand) (*service.SupersedeResult, error)
 	Close(context.Context, service.CloseCommand) (*service.CloseResult, error)
 	Commanded(context.Context, service.CommandedCommand) (*service.CommandedResult, error)
@@ -40,15 +39,11 @@ type Server struct {
 	owner Owner
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
-	// handedOff says whether a handed-off task is unfinished: none, some or
-	// unknown. An update is told it with its stop, after which no connector
-	// hands a task off. A launch may have none.
-	handedOff func() string
 }
 
 // New returns the server over owner, whose answers carry what state reads.
-func New(owner Owner, state func(context.Context) (*computerv1.SettingsState, error), handedOff func() string) *Server {
-	return &Server{owner: owner, state: state, handedOff: handedOff}
+func New(owner Owner, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+	return &Server{owner: owner, state: state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

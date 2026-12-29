@@ -10,7 +10,7 @@
 
 K0 is an additive backend foundation. The installed Electron application still uses its existing backend. Only the trusted host imports `apps/desktop/bridge/client.ts`; React and remote pages do not receive this client or its pipe.
 
-The accepted Go migration layout places the Core-owned host client, framed decoder and generated TypeScript wire under `apps/desktop/bridge`. This is the explicit migration exception to the legacy `src/` source layout. `tooling/tsconfig.desktop-core.json` makes these modules direct strict compiler roots, independently of test imports. Desktop owns the trusted Electron host integration point and its frontend directory move; K0 supplies the importable client and disposable process witness. Lead owns reconciliation of repository-wide layout instructions during integration.
+The accepted Go migration layout places the Core-owned host client, framed decoder and generated TypeScript wire under `apps/desktop/bridge`. `tooling/tsconfig.desktop-core.json` makes these modules direct strict compiler roots, independently of test imports. Desktop owns the trusted Electron host integration point and its frontend directory move; K0 supplies the importable client and disposable process witness. Lead owns reconciliation of repository-wide layout instructions during integration.
 
 Run `go build ./apps/engine/cmd/farol`, then `farol serve --profile <id>`, or over a state directory as [the Computer module reference](reference/modules/computer/README.md#starting-the-engine) says. [`apps/engine/modules/computer/inbound/cli/launch`](../apps/engine/modules/computer/inbound/cli/launch/serve.go) parses and checks the trusted launch flags and the one optional descriptor; `boot` registers it and composes the server. The build owns `boot.BuildID`, set with `-ldflags "-X github.com/legrch/farol/apps/engine/boot.BuildID=<accepted-build-id>"`; development defaults to `development`. The host launches the exact accepted executable with inherited stdin/stdout pipes. Each process generates a fresh 128-bit random incarnation. The Go serve API owns closable input/output pipes and closes both exactly once on every terminal return; context cancellation closes those exact endpoints to interrupt idle reads and blocked writes, and passes the same context to the module handler. Module journals still decide OS/provider cancellation outcomes. The CLI lifetime follows its inherited pipes. K0 does not implement an endpoint discovery service, global per-profile lock, app installation, automatic restart, or MCP socket attachment.
 
@@ -605,7 +605,7 @@ question that was out already may end sooner: then it asks once more, and the ef
 keeps its 15 seconds.
 This holds only for an engine that is there and silent. One whose end is seen, or
 whose pipe closes, ends the wait at once. An effect with a host deadline is not
-waited for longer, and none is while Quit or an update is under way or an owner's
+waited for longer, and none is while Quit is under way or an owner's
 Stop runs: they hold `hurry()`, which also ends a wait that is already past its
 limit.
 
@@ -670,31 +670,29 @@ written to the old pipe is never written to the new one, so the outcome of that
 one click stays unknown in every row; the table is about the state behind it.
 Paths are below `apps/desktop`.
 
-| Place                                                     | Unknown for the owner                         | After the restart                                                                                                                                         |
-| --------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Resolved by reading**                                   |                                               |                                                                                                                                                           |
-| `task/remote.ts`                                          | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                                                        |
-| `chat/ledger.ts`                                          | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                                                            |
-| `chat/retained.ts`                                        | the saved conversation                        | `reopen` reads the record                                                                                                                                 |
-| `configuration/product.ts`, `bridge/computer/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                                                     |
-| `connector/{command,remote}.ts`                           | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                                                        |
-| `connector/stops.ts`                                      | whether an owner's Stop was done              | the new engine is asked for a Stop of its own; until one is done it resumes nothing and Quit stays unconfirmed                                            |
-| `configuration/computer/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                                          |
-| `task/remote.ts`                                          | the context of an earlier version             | the new engine is asked to recover; a summary it does not prove over keeps its fence                                                                      |
-| **Stays unknown**                                         |                                               |                                                                                                                                                           |
-| `configuration/{readonly,chatgpt/deep}.ts`                | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                                   |
-| `connector/connection.ts`                                 | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                                                |
-| `connector/verify.ts`                                     | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                                               |
-| `configuration/product.ts` (key)                          | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                                                    |
-| `operations/interrupted.ts`                               | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept                                       |
-| `operations/store.ts`                                     | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                                                      |
-| `bridge/computer/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                                                            |
-| `update/host.ts`, `connector/lifetime.ts`                 | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                                                               |
-| `quit/drain.ts`                                           | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                                                     |
-| **Held for the dead engine**                              |                                               | let go in the desktop host by `engineReplaced()` of its owner, once that engine is gone and before Chat and updates are admitted again; not in the window |
-| `chat/lost.ts` (a conversation)                           | whether its last message left                 | the host admits other ChatGPT tasks and updates; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`                                           |
-| `chat/lost.ts` (a preview, an account check)              | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                                              |
-| `connector/lifetime.ts`                                   | nothing: the fence went with its process      | an update asks the new engine for the fence                                                                                                               |
+| Place                                                     | Unknown for the owner                         | After the restart                                                                                                                            |
+| --------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Resolved by reading**                                   |                                               |                                                                                                                                              |
+| `task/remote.ts`                                          | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                                           |
+| `chat/ledger.ts`                                          | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                                               |
+| `chat/retained.ts`                                        | the saved conversation                        | `reopen` reads the record                                                                                                                    |
+| `configuration/product.ts`, `bridge/computer/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                                        |
+| `connector/{command,remote}.ts`                           | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                                           |
+| `connector/stops.ts`                                      | whether an owner's Stop was done              | the new engine is asked for a Stop of its own; until one is done it resumes nothing and Quit stays unconfirmed                               |
+| `configuration/computer/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                             |
+| `task/remote.ts`                                          | the context of an earlier version             | the new engine is asked to recover; a summary it does not prove over keeps its fence                                                         |
+| **Stays unknown**                                         |                                               |                                                                                                                                              |
+| `configuration/{readonly,chatgpt/deep}.ts`                | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                      |
+| `connector/connection.ts`                                 | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                                   |
+| `connector/verify.ts`                                     | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                                  |
+| `configuration/product.ts` (key)                          | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                                       |
+| `operations/interrupted.ts`                               | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept                          |
+| `operations/store.ts`                                     | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                                         |
+| `bridge/computer/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                                               |
+| `quit/drain.ts`                                           | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                                        |
+| **Held for the dead engine**                              |                                               | let go in the desktop host by `engineReplaced()` of its owner, once that engine is gone and before Chat is admitted again; not in the window |
+| `chat/task/lost.ts` (a conversation)                      | whether its last message left                 | the host admits other ChatGPT tasks; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`                                          |
+| `chat/task/lost.ts` (a preview, an account check)         | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                                 |
 
 The window is not told of any of this. It keeps the old conversation, its preview and
 the intent that holds a new one off until it is loaded again, so in the same window no
@@ -706,9 +704,7 @@ answers above holds the owner off from a second message, as after an app relaunc
 one-shot task is different: its stored intent keeps the shared journal closed.
 
 Facts (`host/computer/facts.ts`), holds and plain reads leave nothing: they end with their
-engine and are pushed or asked anew. The loss of a `update/driver/driver.ts` is final;
-`update/host.ts` begins a new one over the next engine, unless the lost one left
-anything open ([who decides](reference/modules/release/README.md#who-decides)).
+engine and are pushed or asked anew.
 
 ## Typed contracts
 

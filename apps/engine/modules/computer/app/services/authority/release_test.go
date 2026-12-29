@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 	"testing/synctest"
-	"time"
 )
 
 func TestAHoldEndsOnceWithItsReleaseOrItsConnection(t *testing.T) {
@@ -41,58 +40,4 @@ func TestAHoldEndsOnceWithItsReleaseOrItsConnection(t *testing.T) {
 			t.Fatal(ended, s.named)
 		}
 	})
-}
-
-// A second hold is refused at once and gives nothing to release, and a release
-// of the first given twice frees no later one.
-func TestTheUpdateHoldAskedForTwiceIsHeldOnce(t *testing.T) {
-	u := newUpdating(t)
-	first := u.hold(context.Background())
-	second := u.hold(context.Background())
-	if first.Status != Done || second.Status != Refused || second.Code != "AUTHORITY_CHANGE_IN_PROGRESS" ||
-		second.HeldBy != AuthorityChange || second.Running != "" || second.ID != "" {
-		t.Fatalf("%v, then %v %v by %v", first.Status, second.Status, second.Code, second.HeldBy)
-	}
-	u.release("hold-none")
-	if !u.taken() {
-		t.Fatal("an unknown name released the hold")
-	}
-	u.release(first.ID)
-	third := u.hold(context.Background())
-	if third.Status != Done || third.ID == first.ID {
-		t.Fatal("after the release:", third.Status, third.Code)
-	}
-	u.release(first.ID)
-	if !u.taken() {
-		t.Fatal("a second release of the first hold freed the later one")
-	}
-	u.release(third.ID)
-	if u.taken() {
-		t.Fatal("still held")
-	}
-}
-
-// The hold ends with the connection that took it. Until then no other
-// connection gives it back.
-func TestTheUpdateHoldEndsWithTheDesktopsConnection(t *testing.T) {
-	u := newUpdating(t)
-	connection, lose := context.WithCancel(context.Background())
-	defer lose()
-	held := u.hold(connection)
-	if held.Status != Done {
-		t.Fatal(held.Status, held.Code)
-	}
-	u.release(held.ID)
-	if !u.taken() {
-		t.Fatal("another connection released the hold")
-	}
-	lose()
-	for deadline := time.Now().Add(10 * time.Second); u.taken(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the hold outlived its connection")
-		}
-	}
-	if next := u.hold(context.Background()); next.Status != Done {
-		t.Fatal("after the connection:", next.Status, next.Code)
-	}
 }

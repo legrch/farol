@@ -137,9 +137,7 @@ func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	}
 }
 
-// A desktop that quits, or that an installed update holds, admits no new work of
-// the authority, whichever of the two looks finds it closed. A change that was
-// admitted before runs to its end, and an update called off opens it again.
+// Either check of the desktop can refuse a change. A change already admitted finishes.
 func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 	ctx := context.Background()
 	for look := 1; look <= 2; look++ {
@@ -182,7 +180,7 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 	w.closed = false
 	reserved, _ := s.Reserve(ctx, ReserveCommand{})
 	if reserved.Release == nil {
-		t.Fatal("an update that was called off still refuses", reserved.Code)
+		t.Fatal("an open desktop still refuses", reserved.Code)
 	}
 	reserved.Release()
 	got, err := s.Change(ctx, ChangeCommand{Command: command(t, rename), Apply: func(context.Context) (connector.Recorded, error) {

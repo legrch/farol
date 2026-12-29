@@ -219,10 +219,7 @@ run plus its `--cleanup-failure-fixture` run) and
 windows over loopback or `data:` pages and disposable state, and needs no
 network, account or built app. Measured locally these take about 12 and 3
 seconds; on the macOS runner expect roughly one extra minute including
-Electron start-up. `tests/e2e/chatgpt-update-idle.e2e.mjs` ran here for three
-pull requests and was removed: on its third hosted run its detached hidden view
-did not commit a viewport resize within five seconds
-(`fixture viewport not committed`), so it is not reliable on a hosted runner. They run whenever `native` runs, so the docs-only skip covers
+Electron start-up. They run whenever `native` runs, so the docs-only skip covers
 them. All other `tests/e2e` entries stay outside pull request checks: they need
 `_output/build` or a packaged app, a visible or secondary display, a Codex
 binary, the system clipboard, or are not green on `main` today
@@ -289,12 +286,11 @@ lanes still run on the Mac; the required checks have not moved.
 After them it runs journeys that no hosted Mac job runs. None needs the built
 application or its Go core:
 
-| Lane                    | What it drives                                                        |
-| ----------------------- | --------------------------------------------------------------------- |
-| `shell-rail`            | the shipping renderer over a synthetic preload, with native bounds    |
-| `chatgpt-public-source` | the production page scripts over synthetic ChatGPT documents          |
-| `chatgpt-clipboard`     | the production clipboard permission handlers                          |
-| `chatgpt-update-idle`   | the update idle probe, the composer scripts and the update-time close |
+| Lane                    | What it drives                                                     |
+| ----------------------- | ------------------------------------------------------------------ |
+| `shell-rail`            | the shipping renderer over a synthetic preload, with native bounds |
+| `chatgpt-public-source` | the production page scripts over synthetic ChatGPT documents       |
+| `chatgpt-clipboard`     | the production clipboard permission handlers                       |
 
 Three rows of `chatgpt-clipboard` do not run on Linux. They are reported as
 `not-run`, and the log names each with its reason on a `LINUX_ELECTRON_NOT_RUN`
@@ -597,57 +593,11 @@ the committed version, build version and channel, so they can match an already
 published release's identity with different bytes.
 
 The workflow runs one build at a time (`unstable-main`, no cancellation) and
-needs no secrets. Later changes add an update rehearsal, publication to an
-unstable pre-release, and a promotion workflow behind a GitHub Environment. How
-a rehearsal receives the bytes is an open owner decision. Build identity still
+needs no secrets. Later changes add publication to an unstable pre-release and a promotion workflow
+behind a GitHub Environment. Build identity still
 comes only from the committed `package.json` (`farolRelease.buildVersion` and
 `updateChannel`); taking a build number from `GITHUB_RUN_NUMBER` needs its own
 reviewed change.
-
-## A real update on a hosted Mac
-
-`tests/e2e/real-update/journey.mjs` lets installed, unmodified packages update
-themselves on a disposable `macos-26` runner. It starts nowhere else. No workflow
-in this repository starts it: run it from a branch of your own, whose
-`unstable.yml` builds the new versions and is never merged.
-
-1. Give each new version a commit of its own that raises the version and the
-   build version in `package.json`, `package-lock.json` and `resources.json`.
-2. For each commit, oldest first, run `task package`,
-   `tooling/prepare-release-archive.py` and `tooling/verify-release-assets.mjs`,
-   and move the three files to `<packages>/<version>/`.
-3. Run `node tests/e2e/real-update/journey.mjs update <packages>`. A read-only
-   `GITHUB_TOKEN` is enough. `probe` in place of `update <packages>` needs no
-   package and shows whether the runner lets the journey work at all.
-
-It takes exactly three packages and makes three updates: A from the published
-0.5.34, whose archive digest is pinned, to the first; B to the second; C to the
-third, with a `SIGKILL` of the desktop during the download, one when the helper
-has just started and, if the old version is still there, one when the helper
-waits for the exit. A restart that the published version refuses is pressed
-again; a refusal of a new version fails. C fails if no kill met the restart.
-After each of them it goes on with what the window offers. It installs with
-`scripts/install-release.sh`, presses the buttons a person presses, through the
-accessibility interface, and prints the time of each step with the windows,
-processes, records and requests. An update passes when the new version runs from
-`/Applications` with its own window, the records are settled, no application is
-left below `installed-updates` but the image that the new version runs from, and
-a second start says that it is up to date. Farol removes the others behind its
-start, so the journey waits up to three minutes for it. In C this includes the
-`staged.app` of an operation that a kill ended.
-
-GitHub itself is not asked: the three hosts resolve to
-`tests/e2e/real-update/server.mjs` on the same runner, which answers in the shape
-of answers recorded from GitHub at the start of the run, with a certificate that
-the runner is made to trust. The journey therefore does not show:
-
-- the new packages on GitHub, its rate limits, or a slow or broken network;
-- a download by a browser and the Gatekeeper dialog that follows it: the
-  installer uses `curl`, which sets no quarantine attribute;
-- trust as a user has it: the Node part of the application gets the certificate
-  from `NODE_EXTRA_CA_CERTS`, the Go part from the system keychain;
-- a used profile, a ChatGPT sign-in, a connector, a tunnel or work in progress
-  during the restart, nor any macOS version but the runner's.
 
 ## Activation and observed timing
 

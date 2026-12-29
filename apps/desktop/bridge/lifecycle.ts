@@ -33,7 +33,6 @@ const activities = [
   "task",
   "settings",
   "lifetime",
-  "update",
   "log",
   "other",
 ] as const;
@@ -53,7 +52,6 @@ export function activityOf(method: string): Activity {
   if (method.startsWith("task.registry.")) return "task";
   if (method.startsWith("computer.settings.")) return "settings";
   if (method.startsWith("computer.launch.")) return "lifetime";
-  if (method.startsWith("release.")) return "update";
   if (method.startsWith("operation.log.")) return "log";
   return "other";
 }

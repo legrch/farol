@@ -69,13 +69,7 @@ beforeAll(async () => {
 
 const failure = (error: string) =>
   ({ ok: false, error }) as unknown as ProductConfigurationResult;
-const no = () => false;
 const none = {
-  chatGptReadonlyTask: no,
-  directChatStart: no,
-  workspaceEdit: no,
-  connectorStart: no,
-  engineRestart: () => false,
   engineDown: () => false,
 };
 
@@ -122,7 +116,6 @@ async function desktop() {
       state.opened
         ? {
             quit: admission.quitInProgress,
-            update: admission.installedUpdateAdmission,
             configuring: admission.configurationRequests > 0,
             fresh: true,
           }
@@ -253,37 +246,20 @@ describe("a change of the authority over the real core", () => {
     await expect(d.saved()).resolves.toBe("Study");
   });
 
-  it("is refused while an update holds the authority, and made after it", async () => {
+  it("is refused while a check holds the connector, and made after it", async () => {
     const d = await desktop();
-    const held = await d.caller().hold("update");
+    const held = await d.caller().hold("check");
     if (!held.held) throw new Error(held.code);
     await expect(d.caller().rename("No")).resolves.toMatchObject({
       ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    await expect(d.caller().hold("update")).resolves.toMatchObject({
-      held: false,
-      status: "refused",
-      heldBy: "authority-change",
+      error: "CONNECTOR_STOP_REQUIRED",
     });
     await held.release();
     await expect(d.caller().rename("Yes")).resolves.toMatchObject({ ok: true });
   });
 
-  it("is refused once an update or Quit was told, which only the update may hold", async () => {
+  it("is refused once Quit was told", async () => {
     const d = await desktop();
-    const update = d.admission.enterUpdate()!;
-    await expect(d.admission.told()).resolves.toBe(true);
-    await expect(d.caller().rename("No")).resolves.toMatchObject({
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    const refused = await d.caller().hold("check");
-    expect(refused.held).toBe(false);
-    const held = await d.caller().hold("update");
-    if (!held.held) throw new Error(held.code);
-    // Called off after Go was closed: it opens again.
-    await held.release();
-    update.release();
     await expect(d.caller().rename("Again")).resolves.toMatchObject({
       ok: true,
     });
@@ -296,62 +272,9 @@ describe("a change of the authority over the real core", () => {
     await expect(d.saved()).resolves.toBe("Again");
   });
 
-  it("keeps an update out over a task or an edit, and the next one out under it", async () => {
-    const d = await desktop();
-    await expect(d.admission.told()).resolves.toBe(true);
-    for (const kind of [
-      "chatgpt-task",
-      "codex-host-task",
-      "workspace-mutation",
-    ] as const) {
-      const work = d.admission.acquire(kind)!;
-      await expect(work.refusal()).resolves.toBeNull();
-      await d.admission.settled();
-      const refused = await d.caller().hold("update");
-      expect(refused).toMatchObject({
-        held: false,
-        status: "refused",
-        code: "UPDATE_WORK_PENDING",
-      });
-      // Its end is heard before the next question, however soon that comes.
-      work.release();
-      await d.admission.settled();
-      const held = await d.caller().hold("update");
-      if (!held.held) throw new Error(held.code);
-      const next = d.admission.acquire(kind)!;
-      await expect(next.refusal()).resolves.toBe(
-        "AUTHORITY_CHANGE_IN_PROGRESS",
-      );
-      next.release();
-      await held.release();
-      const after = d.admission.acquire(kind)!;
-      await expect(after.refusal()).resolves.toBeNull();
-      after.release();
-    }
-  });
-
-  it("lets an update in over a settings request that ended", async () => {
-    const d = await desktop();
-    let finish!: () => void;
-    const request = d.admission.withConfigurationRequest(
-      () => new Promise<void>((resolve) => (finish = resolve)),
-    );
-    await expect(d.caller().hold("update")).resolves.toMatchObject({
-      held: false,
-      code: "UPDATE_WORK_PENDING",
-    });
-    finish();
-    await request;
-    d.admission.beginQuit();
-    await d.admission.settled();
-    const held = await d.caller().hold("update");
-    if (!held.held) throw new Error(held.code);
-    await held.release();
-  });
-
   it("is closed in the next core until that one is told, and nothing is held there", async () => {
     const d = await desktop();
-    const held = await d.caller().hold("update");
+    const held = await d.caller().hold("check");
     expect(held.held).toBe(true);
     await d.stop();
     await expect(d.caller().rename("No")).resolves.toMatchObject({
@@ -365,7 +288,7 @@ describe("a change of the authority over the real core", () => {
     });
     d.state.opened = true;
     // The hold ended with the core that had it.
-    await expect(d.caller().hold("update")).resolves.toMatchObject({
+    await expect(d.caller().hold("check")).resolves.toMatchObject({
       held: true,
     });
     if (held.held) await held.release();

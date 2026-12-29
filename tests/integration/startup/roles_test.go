@@ -28,14 +28,10 @@ func descriptors() map[[3]uint64]bool {
 // and starts no work.
 func TestOneShotRolesOpenAndStartNothing(t *testing.T) {
 	for name, build := range map[string]func(){
-		"launcher":      func() { container.ReleaseLauncher() },
-		"closed helper": func() { container.ReleaseClosedHelper() },
-		"live helper":   func() { container.ReleaseLiveHelper() },
-		"slot":          func() { container.ReleaseSlot(boot.BuildID) },
-		"install":       func() { container.ReleaseInstall() },
-		"recovery":      func() { container.ChatRecovery(boot.BuildID) },
-		"preservation":  func() { container.ChatPreservation(boot.BuildID) },
-		"inspection":    func() { container.ChatInspection(boot.BuildID) },
+		"launcher":     func() { container.ReleaseLauncher() },
+		"recovery":     func() { container.ChatRecovery(boot.BuildID) },
+		"preservation": func() { container.ChatPreservation(boot.BuildID) },
+		"inspection":   func() { container.ChatInspection(boot.BuildID) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			before, running := descriptors(), runtime.NumGoroutine()

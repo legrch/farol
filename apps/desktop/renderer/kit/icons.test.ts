@@ -12,7 +12,6 @@ describe("approved Farol design glyphs", () => {
   it.each([
     ["chatgpt", "chat"],
     ["computer", "mac"],
-    ["attention", "warning"],
     ["workspaces", "folders"],
   ])("preserves the existing %s route as a %s glyph alias", (route, icon) => {
     expect(designIconPath(route)).toBe(designIconPath(icon));
@@ -26,7 +25,6 @@ describe("approved Farol design glyphs", () => {
       "connection",
       "model",
       "shortcuts",
-      "updates",
       "diagnostics",
     ];
     expect(new Set(names.map(designIconPath)).size).toBe(names.length);

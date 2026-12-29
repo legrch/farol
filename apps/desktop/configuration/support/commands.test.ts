@@ -182,11 +182,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     isCurrentSignInStatus,
   } as unknown as Route;
   const admission = openAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    workspaceEdit: () => false,
-    connectorStart: () => false,
-    engineRestart: () => false,
     engineDown: () => false,
   });
   const ports = scriptedSupportPorts({

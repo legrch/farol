@@ -8,13 +8,11 @@ function setup({ finished = true } = {}) {
   const state = {
     now: 1_000,
     quitting: false,
-    updating: false,
     leaseHeld: false,
   };
   const policy = createRestartPolicy({
     now: () => state.now,
     quitting: () => state.quitting,
-    updating: () => state.updating,
     leaseHeld: () => state.leaseHeld,
   });
   if (finished) policy.startupFinished();
@@ -264,26 +262,6 @@ describe("restart waits", () => {
     expect(policy.look()).toEqual(wait);
   });
 
-  it("starts after an update lets go", () => {
-    const { policy, state } = setup();
-    state.updating = true;
-    expect(policy.lost(true)).toEqual({ kind: "after", ms: 1_000 });
-    state.now += 60_000;
-    expect(policy.look()).toEqual({ kind: "after", ms: 1_000 });
-    state.updating = false;
-    expect(policy.look()).toEqual(start);
-  });
-
-  it("never starts when the update goes on to replace the app", () => {
-    const { policy, state } = setup();
-    state.updating = true;
-    policy.lost(true);
-    state.quitting = true;
-    expect(policy.look()).toEqual(wait);
-    state.updating = false;
-    expect(policy.look()).toEqual(wait);
-  });
-
   it("looks once more in the tick of the spawn", () => {
     const { policy } = setup();
     expect(policy.spawning()).toEqual(wait);
@@ -292,7 +270,7 @@ describe("restart waits", () => {
     expect(policy.started()).toEqual(wait);
   });
 
-  it.each(["updating", "leaseHeld"] as const)(
+  it.each(["leaseHeld"] as const)(
     "gives a start back, uncounted, when %s came before the spawn",
     (held) => {
       const { policy, state, follow } = setup();

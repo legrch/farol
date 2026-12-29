@@ -21,7 +21,6 @@ import {
   type TaskRegistryClient,
 } from "../../apps/desktop/task/remote.ts";
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
-import { activationObligations } from "../../apps/desktop/update/obligations.ts";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
 import { fakeRegistry, TestRegistry } from "../support/tasks.ts";
 
@@ -396,10 +395,6 @@ describe("the desktop tests' fake registry", () => {
       await client.close();
     }
     expect(await script(fakeRegistry({ closed: true }))).toEqual(real);
-    // An old reader takes the file Go wrote for what it holds: a page at work.
-    const report = await activationObligations(userData);
-    expect(report.unreadable).toEqual([]);
-    expect(report.obligations).toEqual(["TASK_RUNNING:1"]);
   }, 60_000);
 
   it.each([

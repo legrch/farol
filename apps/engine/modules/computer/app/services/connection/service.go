@@ -76,8 +76,6 @@ type slot interface{ Stop() (release func()) }
 // desktop is what only the desktop knows, from memory.
 type desktop interface {
 	Closed() bool
-	// Quitting is a Closed that never ends.
-	Quitting() bool
 	// Configuring reports a command of the window that was not answered yet.
 	Configuring() bool
 }
@@ -99,15 +97,10 @@ type Dependencies struct {
 	Earlier  func() bool
 	Receipts receipts
 	Desktop  desktop
-	// CommandsEnded waits until every command of the connector has ended, and is
-	// false where that is not known within the time or as ctx is over.
-	CommandsEnded func(ctx context.Context, within time.Duration) bool
-	Timers        client.Timers
+	Timers   client.Timers
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
-	// NewID names one update's drain.
-	NewID func() string
 }
 
 // gate is a lock held by filling it.
@@ -153,9 +146,6 @@ type Service struct {
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
 	spent, looks, launching bool
-	// drain is the newest update's drain, under its name.
-	drain   *capability.ConnectionDrain
-	drained string
 	// owed is the Stop still owed over an earlier client. waited says that an
 	// answer of this run waited for one, and earlierClosed that it closed.
 	owed                  *debt

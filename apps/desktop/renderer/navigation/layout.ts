@@ -1,5 +1,5 @@
 // What the host lays out for the window: the area, the sidebar and the sheet
-// over it. The presentation follows the snapshot; an update being applied holds it.
+// over it. The presentation follows the snapshot.
 import { shellGeometry } from "../../ipc/shell/geometry";
 import { browserPresentationAllowed } from "../chat/session/browser";
 import type { PreloadApi } from "../contract/preload";
@@ -65,10 +65,8 @@ type LayoutPorts = Readonly<{
 }>;
 
 export type Layout = Readonly<{
-  /** Tells the host what is shown now, or once an update no longer holds it. */
+  /** Tells the host what is shown now. */
   present: () => void;
-  /** Tells it what an applied update held back, if anything. */
-  presentHeld: () => void;
   /**
    * How often the owner moved the window or what lies over it: what was asked
    * before the last move is fenced by it.
@@ -85,35 +83,22 @@ export type Layout = Readonly<{
 
 export function createLayout(ports: LayoutPorts): Layout {
   let revision = 0;
-  let deferred = false;
   // The menu asked for the sidebar: the saved default does not hide it.
   let sidebarAsked = false;
-  const applying = () => ports.snapshot().update.phase === "applying";
-  const sheetsHeld = () => applying() && ports.snapshot().engine !== "stopped";
 
   function present(): void {
     if (ports.disposed()) return;
-    // An update being applied holds the window still, but the page must not
-    // stay over the message of an engine that keeps stopping.
-    if (sheetsHeld()) {
-      deferred = true;
-      return;
-    }
-    deferred = false;
     ports.api.layout(...layoutArguments(ports.snapshot(), ports.compact()));
   }
 
   return {
     present,
-    presentHeld() {
-      if (deferred) present();
-    },
     revision: () => revision,
     move() {
       revision++;
     },
     toggleSidebar() {
-      if (ports.disposed() || applying()) return;
+      if (ports.disposed()) return;
       revision++;
       ports.patch({
         sidebar: ports.snapshot().sidebar === "full" ? "rail" : "full",
@@ -121,7 +106,7 @@ export function createLayout(ports: LayoutPorts): Layout {
       present();
     },
     showSidebar() {
-      if (ports.disposed() || applying()) return;
+      if (ports.disposed()) return;
       sidebarAsked = true;
       ports.patch({ sidebar: "full" });
       present();
@@ -131,17 +116,13 @@ export function createLayout(ports: LayoutPorts): Layout {
     },
     overlay(kind) {
       if (kind !== "none" && !sheets.includes(kind)) return;
-      // Applying admission owns presentation until a newer update result settles.
-      // Host layout rejects these changes too; keep both owners on the same view.
-      // Only closing over a stopped engine passes, as it does there.
-      const held = kind === "none" ? sheetsHeld() : applying();
-      if (ports.disposed() || held) return;
+      if (ports.disposed()) return;
       revision++;
       ports.patch({ overlay: kind });
       present();
     },
     dismissOverlay() {
-      if (ports.disposed() || sheetsHeld()) return;
+      if (ports.disposed()) return;
       revision++;
       ports.patch(closedOverlayPatch(ports.snapshot()));
       present();

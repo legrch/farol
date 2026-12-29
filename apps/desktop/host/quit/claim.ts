@@ -1,17 +1,6 @@
 import type { DesktopAdmission } from "../admission";
 
-// Quit's claim steps: the synchronous preparation that runs once, right after
-// the drain claims its attempt and before preparation can wait. The latched
-// admission is what the updater's effect fence and every closer then see, so a
-// step that throws is recorded by the drain as an unconfirmed stop and never
-// skips the remaining steps or the drain itself. Main keeps every owner; each
-// of its `let`s is a late getter here and each timer or watch is read through
-// its holder when the step runs, never captured at construction. The one owner
-// write, the cancelled-resume flag, is a setter port. Abort and close are
-// idempotent; a re-entrant Quit cannot create a new start, Stop, drain or
-// cancellation. Nothing here awaits: the order of the steps is the order of
-// effects.
-
+// Latch admission first. A failed step must not skip the remaining stops.
 type Held<T> = { current: T };
 
 export type ClaimPorts = Readonly<{
@@ -26,7 +15,6 @@ export type ClaimPorts = Readonly<{
   isolatedE2EHome: string | undefined;
   process: Pick<NodeJS.Process, "removeAllListeners">;
   connectorStatusTimer: Held<NodeJS.Timeout | null>;
-  installedUpdates: { stopTimer(): void };
 }>;
 
 type ClaimStep = Readonly<{ name: string; run(): void }>;
@@ -68,6 +56,5 @@ export function quitClaim(ports: ClaimPorts): readonly ClaimStep[] {
           clearInterval(ports.connectorStatusTimer.current);
       },
     },
-    { name: "update-timer", run: () => ports.installedUpdates.stopTimer() },
   ];
 }

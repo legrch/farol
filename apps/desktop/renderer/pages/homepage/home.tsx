@@ -57,8 +57,7 @@ export function Home({ snapshot, facade }: Props) {
         "connector.check-health",
         undefined,
         retainedSetupIntents(facade, latest),
-      ) ||
-      latest.update.phase === "applying"
+      )
     )
       return;
     setChecking(true);
@@ -120,8 +119,7 @@ export function Home({ snapshot, facade }: Props) {
         "connector.repair",
         undefined,
         retainedSetupIntents(facade, latest),
-      ) ||
-      latest.update.phase === "applying"
+      )
     )
       return review();
     setConnecting(true);

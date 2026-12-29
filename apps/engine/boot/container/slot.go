@@ -236,7 +236,7 @@ func (c *Connector) Edits() mutationsvc.Session {
 // none.
 func (c *Connector) Commands() processsvc.Root {
 	return processsvc.Root{Writer: c.commands, Timers: systemclock.System{},
-		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: processRetirement, WithTimeout: context.WithTimeout,
+		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: processRetirement,
 		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Clock: func() computerport.Clock { return c.Clock },
 		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: connectorinfra.AuditCodec{}, Slots: c.auditSlots}
 }

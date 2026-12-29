@@ -17,10 +17,8 @@ var (
 	errChanged = errors.New("the history changed while it was read")
 )
 
-// History reads every attempt, in the order of the names, as
-// apps/desktop/update/obligations.ts does, and judges it the same: a name that
-// begins like an attempt's and is none, a file that cannot be read and a history
-// past its bounds refuse all of it. An absent state directory holds nothing.
+// History reads attempts in name order. An invalid name, an unreadable file
+// or a history past its bounds refuses the whole read.
 func (r *Repository) History(ctx context.Context) (operation.History, error) {
 	var none operation.History
 	if err := ctx.Err(); err != nil {

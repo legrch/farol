@@ -7,7 +7,6 @@ import type { ChatGptOpenResult } from "./surface";
 type AccessPorts = Readonly<{
   opening: () => Promise<ChatGptOpenResult> | null;
   setOpening: (opening: Promise<ChatGptOpenResult> | null) => void;
-  updateAdmitted: () => boolean;
   taskInFlight: () => boolean;
   openRouteWindow: (reveal?: boolean) => Promise<ChatGptOpenResult>;
   document: Pick<RouteDocument, "blockUnsafe" | "publish">;
@@ -26,7 +25,6 @@ export class SurfaceAccess {
   ) {}
 
   async open(): Promise<ChatGptOpenResult> {
-    if (this.ports.updateAdmitted()) return { status: "unreachable" };
     this.visible = true;
     if (this.ports.opening()) {
       // Owner navigation exposes the retained browser immediately while its
@@ -92,8 +90,7 @@ export class SurfaceAccess {
 
   /** Load the existing browser profile without revealing, focusing or sending. */
   async preload(): Promise<ChatGptOpenResult> {
-    if (this.ports.updateAdmitted() || this.ports.taskInFlight())
-      return { status: "unreachable" };
+    if (this.ports.taskInFlight()) return { status: "unreachable" };
     const pending = this.ports.opening();
     if (pending) return pending;
     const retained = this.live.surface();

@@ -21,7 +21,6 @@ export const sheets = [
   "chat-conversations",
   "search",
   "task",
-  "update-recovery",
   "activity",
   "unresolved-actions",
 ] as const;

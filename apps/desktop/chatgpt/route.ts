@@ -1,8 +1,4 @@
 import type { BrowserWindow, Session, WebContents } from "electron";
-import type {
-  ChatGptUpdateIdleEffectGuard,
-  UpdateAdmission,
-} from "./update/admission";
 import {
   applyRouteTitle,
   createConversationUrls,
@@ -17,9 +13,7 @@ import {
 } from "./navigation/conversation";
 import type { ChatGptSignInStatusObservation } from "./observation/observe";
 import type { ChatGptPhysicalApi } from "../physical/api";
-import { createUpdateClosing } from "./update/closing";
 import { RouteDocument } from "./navigation/document";
-import type { BrowserUpdateAdmission } from "./update/idle";
 import type { LiveRoute } from "./surface/live";
 import {
   composerHoldsContent,
@@ -76,14 +70,12 @@ export class ChatGptRoute {
   private readonly prepareConnectionCheckProfile;
   private entryUrl: string;
   private displayTitle: string;
-  private updateAdmission = false;
   private signInMode = false;
   private readonly live: LiveRoute;
   private readonly popups: Popups;
   private readonly signIn: SignIn;
   private readonly turns: RouteTurns;
   private readonly physical: ReturnType<typeof createPhysicalView>;
-  private readonly admission: UpdateAdmission;
   private readonly conversationUrls: ConversationUrls<WebContents>;
   private readonly manualTargets: ManualTargets;
   private readonly resetRoute: () => void;
@@ -97,11 +89,7 @@ export class ChatGptRoute {
     this.live = this.lend();
     const reportConversation = (contents: WebContents) =>
       this.conversationUrls.report(contents);
-    this.activity = watchActivity(
-      this.live,
-      () => this.updateAdmission,
-      reportConversation,
-    );
+    this.activity = watchActivity(this.live, reportConversation);
     this.document = new RouteDocument({
       live: this.live,
       opening: () => this.opening !== null,
@@ -118,13 +106,12 @@ export class ChatGptRoute {
         this.opening = opening;
       },
       document: this.document,
-      updateAdmitted: () => this.updateAdmission,
       taskInFlight: () => this.taskInFlight,
       openRouteWindow: (reveal) => this.openRouteWindow(reveal),
     });
     this.readiness = observeReadiness(
       this.live,
-      () => this.opening !== null || this.taskInFlight || this.updateAdmission,
+      () => this.opening !== null || this.taskInFlight,
       (reason, pageState) =>
         options.onSignInStatusDiagnostic?.({
           reason,
@@ -157,7 +144,7 @@ export class ChatGptRoute {
       session: () => this.routeSession,
       dispose: () => this.dispose(),
     });
-    this.admission = this.createClosing();
+
     this.conversationUrls = createConversationUrls<WebContents>({
       surface: () => this.routeWindow,
       disposing: () => this.disposing,
@@ -222,39 +209,11 @@ export class ChatGptRoute {
     };
   }
 
-  private createClosing(): UpdateAdmission {
-    return createUpdateClosing({
-      live: this.live,
-      popups: () => this.popupWindows,
-      reserved: () => this.updateAdmission,
-      setReserved: (reserved) => {
-        this.updateAdmission = reserved;
-      },
-      opening: () => this.opening !== null,
-      taskInFlight: () => this.taskInFlight,
-      signInMode: () => this.signInMode,
-      hasOpenSurface: () => this.hasOpenUpdateSurface(),
-      setDisposing: (disposing) => {
-        this.disposing = disposing;
-      },
-      stopActivity: () => this.activity.stop(),
-      keepConversation: (contents) => {
-        this.entryUrl =
-          this.conversationUrls.capture(contents) ?? this.entryUrl;
-      },
-      forget: () => {
-        this.routeWindow = null;
-        this.popups.forget();
-      },
-    });
-  }
-
   private createTurns(): RouteTurns {
     return new RouteTurns({
       live: this.live,
       activity: this.activity,
       captureTarget: () => this.manualTargets.captureTarget(),
-      updateAdmitted: () => Boolean(this.updateAdmission),
       taskInFlight: () => this.taskInFlight,
       occupy: () => {
         this.signIn.exit();
@@ -286,8 +245,7 @@ export class ChatGptRoute {
   /** The owner's "Try again": the page is loaded anew, lost or not. Says
    * whether it is. */
   reloadPage(): boolean {
-    if (this.updateAdmission || this.taskInFlight || this.opening !== null)
-      return false;
+    if (this.taskInFlight || this.opening !== null) return false;
     if (this.routeWindow && !this.pageLost()) {
       this.routeWindow.webContents.reload();
       return true;
@@ -318,27 +276,6 @@ export class ChatGptRoute {
     } finally {
       this.disposing = false;
     }
-  }
-
-  /** Open browser documents may contain work outside Farol's task journal. */
-  hasOpenUpdateSurface(): boolean {
-    return (
-      this.opening !== null ||
-      this.taskInFlight ||
-      (this.routeWindow !== null && !this.routeWindow.isDestroyed()) ||
-      [...this.popupWindows].some((popup) => !popup.isDestroyed())
-    );
-  }
-
-  /** Explicit update consent closes browser work instead of inferring DOM idle. */
-  acquireUpdateClose(): Promise<BrowserUpdateAdmission> {
-    return this.admission.close();
-  }
-
-  acquireUpdateIdle(
-    guard?: ChatGptUpdateIdleEffectGuard,
-  ): Promise<BrowserUpdateAdmission> {
-    return this.admission.idle(guard);
   }
 
   open(): Promise<ChatGptOpenResult> {
@@ -426,7 +363,6 @@ export class ChatGptRoute {
   retryFailedOpen(): Promise<ChatGptOpenResult> {
     return retryFailedOpen({
       held: () => ({
-        updateAdmission: this.updateAdmission,
         taskInFlight: this.taskInFlight,
         // A sign-in already reported as not opened holds nothing back.
         signInMode: this.signIn.pending(),
@@ -448,7 +384,6 @@ export class ChatGptRoute {
   // may still be mid-flow re-checking sign-in state, and only the owner's own
   // close (native or "Return to Farol") ends the sign-in surface.
   async openForSignIn(title: string): Promise<ChatGptOpenResult> {
-    if (this.updateAdmission) return { status: "unreachable" };
     // "Sign in" is the owner asking for the page: a lost one is loaded anew.
     if (!this.taskInFlight && this.opening === null && this.pageLost())
       this.discardSurface();
@@ -485,7 +420,6 @@ export class ChatGptRoute {
       !protectsManualMessages(this.options) &&
       !this.disposing &&
       !this.taskInFlight &&
-      !this.updateAdmission &&
       !this.live.loaded() &&
       this.live.physicalGeneration() > 0 &&
       !this.live.loadFailed() &&

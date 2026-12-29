@@ -135,23 +135,8 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	}
 }
 
-// While an update holds the authority no record is made, and the refused one is
-// asked for again.
-func TestAnUpdateKeepsARecordOut(t *testing.T) {
+func TestAnInvalidCommandPrecedesAValidRecord(t *testing.T) {
 	s, w := open(t, first(t))
-	under, held := 0, true
-	s.deps.Work = func() (func(), bool) {
-		if held {
-			return nil, false
-		}
-		under++
-		return func() {
-			if w.file.Text("general.openAtLaunch") != "activity" {
-				t.Error("left before the record was made")
-			}
-			under--
-		}, true
-	}
 	general := RecordCommand{Asked: Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
 		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}}
 	record := func() Outcome {
@@ -162,19 +147,13 @@ func TestAnUpdateKeepsARecordOut(t *testing.T) {
 		}
 		return result.Outcome
 	}
-	outcome(t, record(), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
-	if got := w.order(); got != "" {
-		t.Fatal(got)
-	}
-	// An input that is no change is refused as one, whoever holds what.
 	result, err := s.Record(t.Context(), RecordCommand{Asked: Asked{Kind: "general", Input: []byte(`{}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	outcome(t, result.Outcome, Refused, "SETTINGS_INPUT_INVALID")
-	held = false
 	outcome(t, record(), Done, "")
-	if under != 0 || w.file.Text("general.openAtLaunch") != "activity" {
-		t.Fatal(under, w.file.Text("general.openAtLaunch"))
+	if w.file.Text("general.openAtLaunch") != "activity" {
+		t.Fatal(w.file.Text("general.openAtLaunch"))
 	}
 }

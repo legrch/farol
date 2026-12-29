@@ -7,7 +7,6 @@ import type { ConversationDraftStore } from "../chat/conversation/draft";
 import type { WindowSnapshot, Appearance } from "./snapshot";
 import type { Intent } from "./intent";
 import type { ProductTaskCommand } from "../../ipc/task/task";
-import type { UpdateAction } from "../release/update/model";
 import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { EngineAction } from "../../ipc/shell/runtime";
 import type { HistoryReads } from "../chat/history/reads";
@@ -49,8 +48,6 @@ export interface RendererFacade {
   ): Promise<Intent>;
   markDeepTestUnconfirmed(operationId: string): void;
   task(command: ProductTaskCommand, intention: string): Promise<Intent>;
-  update(action: UpdateAction, noticeKey?: string): Promise<Intent>;
-  setAutomaticDownloads(enabled: boolean): Promise<Intent>;
   observeWorkspaceEdit(operationId: string): Promise<Intent>;
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;
   shortcuts(value: NavigationShortcuts): Promise<Intent>;
@@ -66,7 +63,6 @@ export interface RendererFacade {
   travel(direction: -1 | 1): void;
   toggleSidebar(compact: boolean): void;
   overlay(kind: WindowSnapshot["overlay"]): void;
-  openUpdates(): void;
   dismissOverlay(): void;
   appearance(value: Appearance): void;
   returnToSetup(): void;

@@ -70,81 +70,6 @@
   "exceptions": [],
   "baseline": [
     {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/boot/run.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/adoption.ts",
-      "detail": "Imports module internals: src/modules/release/app/github-release.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/adoption.ts",
-      "detail": "Imports module internals: src/modules/release/domain/github.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/app/github-release.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/app/installed.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/domain/github.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/domain/version.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/helper.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/transport.ts"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/release/app/github-release.ts",
-      "detail": "File name is not one lowercase word: github-release"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/artifact-tree-digest",
-      "detail": "Folder name is not one lowercase word: artifact-tree-digest"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/build-info",
-      "detail": "Folder name is not one lowercase word: build-info"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/release/app",
-      "detail": "Files directly in grouping folder: app (target app/port or app/services/<feature>/)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/release/contract",
-      "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/release/domain",
-      "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
-    },
-    {
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/computer/connector.ts",
       "detail": "File with behavior has no co-located test: connector.test.ts"
@@ -186,18 +111,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/update/drain.ts",
-      "detail": "File with behavior has no co-located test: drain.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/window/observer.ts",
       "detail": "File with behavior has no co-located test: observer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/release/app/github-release.ts",
-      "detail": "File with behavior has no co-located test: github-release.test.ts"
     }
   ]
 }

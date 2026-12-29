@@ -254,10 +254,6 @@ test("runtime package discovery uses source-owned directories and respects neste
     ".",
     "./apps/engine/modules/chat",
   ]);
-  assert.deepEqual(goRuntimePatterns({ files }, "resources/native/go/go.mod"), [
-    ".",
-    "./child",
-  ]);
   for (const file of [
     "../escape.go",
     "/absolute.go",

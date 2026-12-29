@@ -15,7 +15,7 @@ import {
   reverifyDiscoveredCandidate as reverifyDiscoveredCandidateImpl,
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
-} from "../../update/reverify";
+} from "./reverify";
 import type { WorkspaceRootIdentity } from "../../ipc/configuration/contract";
 import type { SelectedWorkspace } from "./folder";
 
@@ -145,7 +145,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   // closes the gap between "the owner clicked a card that was true a moment
   // ago" and "this exact path is still what discovery would offer right now".
   //
-  // The decision logic itself lives in `update/reverify.ts`,
+  // The decision logic itself lives in `reverify.ts`,
   // injectable and unit-tested there; this wrapper supplies the real
   // discovery function and the real owner-facing confirmation dialog.
   async function reverifyDiscoveredCandidate(

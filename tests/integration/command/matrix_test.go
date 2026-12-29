@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 )
 
-// Without the native fixture, the nine commands that refuse every pre-effect
+// Without the native fixture, the recovery commands that refuse every pre-effect
 // input in the same way (see command_test.go) still differ in how far a
 // well-formed frame of their own schema travels. This matrix feeds each of them
 // the minimal frame of every schema and records what came back. A frame of the
@@ -75,13 +75,7 @@ const (
 )
 
 var (
-	invalidInterrupted = matrixCell{2, "INTERRUPTED_DOWNLOAD_INPUT_INVALID\n"}
-	invalidPublication = matrixCell{2, "LOCAL_RECORD_INPUT_INVALID\n"}
-	invalidSettlement  = matrixCell{2, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"}
-	invalidRetirement  = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
-	invalidExtraction  = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
-	invalidPlacement   = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
-	matrixForeign      = matrixCell{2, ""}
+	matrixForeign = matrixCell{2, ""}
 	// Frames in matrixFrames order: preserved, empty, installed-empty, prepared, bare.
 	matrixWant = map[string]struct {
 		root      string
@@ -98,30 +92,12 @@ var (
 		// Reads to EOF without a read deadline.
 		"inspect-prepared-empty-recovery": {applicationDevRoot, 0, true, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, {1, matrixPrepared}, {1, matrixPrepared}}},
 		// Takes no stdin: every frame is left unread.
-		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
-		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
-		"publish-local-record":           {"", 0, false, [5]matrixCell{invalidPublication, invalidPublication, invalidPublication, invalidPublication, invalidPublication}},
-		"retire-interrupted-download":    {"", 0, false, [5]matrixCell{invalidInterrupted, invalidInterrupted, invalidInterrupted, invalidInterrupted, invalidInterrupted}},
-		"settle-local-download":          {"", 0, false, [5]matrixCell{invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement}},
-		"retire-local-download":          {"", 0, false, [5]matrixCell{invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement}},
-		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
 	}
 )
 
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" || command == "publish-local-record" || command == "retire-interrupted-download" {
-		// A build id that is not this binary's: refused before descriptor 3.
-		build := strings.Repeat("0", 64)
-		if build == boot.BuildID {
-			t.Fatal("the build id of this binary would make the command read descriptor 3")
-		}
-		args = []string{"--build-id", build}
-		if command == "place-verified-update" || command == "settle-local-download" {
-			args = append(args, "--ready-sha256", strings.Repeat("a", 64))
-		}
-	}
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "/") && !strings.HasPrefix(arg, matrixRoot+"/") {
 			t.Fatalf("argument %q is outside %s", arg, matrixRoot)
@@ -210,20 +186,5 @@ func TestApplicationRunKeepsThePreparedInspectionToTheDevNamespace(t *testing.T)
 	cell, in, _ = matrixRun(t, "inspect-prepared-empty-recovery", applicationInstalledRoot, prepared)
 	if cell != matrixForeign || in.consumed != 0 {
 		t.Errorf("installed root = %+v, consumed %d; want %+v and none", cell, in.consumed, matrixForeign)
-	}
-}
-
-// Both closed helpers reject extra arguments before touching a request or descriptors.
-func TestClosedReleaseHelpersRejectExtraArgumentsBeforeRequest(t *testing.T) {
-	for _, name := range []string{closedReleaseHelperCommand, ownedReleaseHelperCommand} {
-		t.Run(name, func(t *testing.T) {
-			in := &matrixInput{reader: bytes.NewReader([]byte("request\n"))}
-			out := &matrixOutput{}
-			var diagnostics bytes.Buffer
-			code := boot.Run([]string{name, "unexpected"}, in, out, &diagnostics)
-			if code != 2 || diagnostics.String() != "usage: farol "+name+"\n" || out.Len() != 0 || in.consumed != 0 || in.deadlines != 0 {
-				t.Fatalf("code=%d diagnostics=%q stdout=%q consumed=%d deadlines=%d", code, diagnostics.String(), out.String(), in.consumed, in.deadlines)
-			}
-		})
 	}
 }

@@ -20,7 +20,6 @@ type Scoped = Finding & { scope: string; amount?: number };
 type Report = {
   productionFiles: number;
   testFiles: number;
-  excludedModules: string[];
   violations: Finding[];
   report: {
     mode: "report";
@@ -1544,24 +1543,12 @@ var timestamp = time.Parse
       "GO_SHORT_NAME",
     );
   });
-  it("reports the transitional nested module without claiming root coverage", () => {
-    const result = check(
-      {
-        "resources/native/go/go.mod": "module native\ngo 1.24\n",
-        "resources/native/go/archive.go": source("os"),
-      },
-      false,
-    );
-    expect(result.status).toBe(0);
-    expect(result.report.productionFiles).toBe(0);
-    expect(result.report.excludedModules).toEqual(["resources/native/go"]);
-  });
-  it("does not exclude native Go without the explicit nested module", () =>
+  it("classifies native resources like any other Go", () =>
     denied(
       check({ "resources/native/go/archive.go": source() }),
       "GO_UNCLASSIFIED",
     ));
-  it("rejects other nested modules", () =>
+  it("rejects nested modules", () =>
     denied(
       check({
         "apps/engine/modules/chat/go.mod": "module escape\n",

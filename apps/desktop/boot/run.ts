@@ -4,11 +4,7 @@ import {
   readCompiledDeclarations,
   readDesktopEnvironment,
 } from "../host/boot/environment";
-import { UPDATE_IDLE_CHECK_MS } from "../../../src/modules/release/contract/updater";
-import {
-  announceDrainedQuit,
-  desktopLifetimePipes,
-} from "../../../src/modules/release/infra/native/lifetime";
+import { announceDrainedQuit } from "../host/quit/lifetime";
 import { app, dialog } from "electron";
 import { guardDiagnosticPipes } from "../host/startup/pipes";
 
@@ -32,9 +28,7 @@ const host = composeDesktopHost({
   declarations,
   environment,
   parts: {
-    desktopLifetimePipes,
     announceDrainedQuit: () => announceDrainedQuit(),
-    updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,
   },
 });
 

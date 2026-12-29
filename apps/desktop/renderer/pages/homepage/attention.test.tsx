@@ -140,25 +140,24 @@ it("says what stopped a refused Ping instead of sending to Setup", async () => {
   await act(async () => row.click());
   expect(h.c.getSnapshot().destination.area).toBe("activity");
 });
-it("routes unresolved update evidence to the existing sheet from working Home", async () => {
+it("routes an unconfirmed settings change to the existing sheet from working Home", async () => {
   const h = await mount({
     ...working(),
-    update: {
-      phase: "failed",
-      code: "UPDATE_UNCONFIRMED",
-      recoveryRequired: true,
+    intents: {
+      "settings:general.update:": {
+        id: "settings:general.update:",
+        state: "unknown",
+        code: null,
+      },
     },
   });
   expect(h.host.querySelector(".home-attention")?.textContent).toContain(
-    "Update recovery",
+    "general update",
   );
   await act(async () =>
     h.host.querySelector<HTMLButtonElement>(".home-attention button")!.click(),
   );
   expect(h.c.getSnapshot().overlay).toBe("unresolved-actions");
-  expect(h.f.api.installedUpdate).not.toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "restart-confirmed" }),
-  );
 });
 
 it("keeps recorded unknown history out of Home without clearing it", async () => {

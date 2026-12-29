@@ -3,7 +3,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../ipc/configuration/contract";
-import type { BuildIdentity } from "../../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../ipc/shell/identity";
 import type { ChatGptRoute } from "../../chatgpt/route";
 import { onboardingHelpUrl } from "./help";
 import type { ProductConfigurationService } from "../product";

@@ -11,7 +11,6 @@ export type ConnectorSupervisorPorts = Readonly<{
   desktopGoCore(): DesktopGoCore | null;
   window(): BrowserWindow | null;
   quitInProgress(): boolean;
-  installedUpdateAdmission(): boolean;
   connectorTaskAdmission(): boolean;
   connectorTaskAdmissionPurpose(): "manual-diagnostic" | null;
   workspaceMutationAdmission(): boolean;

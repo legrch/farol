@@ -17,8 +17,7 @@ import { z } from "zod";
 // a promotion that trusted it would place a new generation over state the
 // old one may still be writing.
 //
-// The reader (`tooling/promotion-obligations.mjs`) decides between the two
-// with the pid and the boot time recorded here:
+// A start decides between the two with the pid and the boot time recorded here:
 //
 // - `pid` liveness is `process.kill(pid, 0)`. ESRCH means no such process:
 //   the writer is gone and its quit was never confirmed. Any other error —
@@ -228,7 +227,6 @@ export function readProcessStart(pid: number, zone?: "UTC0"): string | null {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5_000,
-      // The writer and the independent updater reader must use identical ps output.
       env: {
         PATH: "/usr/bin:/bin",
         LC_ALL: "C",

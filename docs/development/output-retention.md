@@ -33,12 +33,7 @@ versioned archive or a source of authority for other unknown output.
    up through the budget guard.
 5. **Builds live in GitHub Releases.** Locally, keep only the current
    `_output/package` candidate and the current Dev image. Do not keep copies of
-   packages or of the installed application as an accumulating archive. The
-   application an update replaced stays beside its journal only while that update
-   runs. When the new version has started and the operation is settled, the next
-   start of Farol deletes it
-   ([what a settled update leaves](../installed-update-runtime.md#what-a-settled-update-leaves)).
-   UNKNOWN and unfinished operations retain their original evidence, never
+   packages or of the installed application as an accumulating archive. UNKNOWN and unfinished operations retain their original evidence, never
    cleanup authority. Whoever wants an earlier version installs it.
 
 ## Commands

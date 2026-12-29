@@ -131,8 +131,8 @@ route. Apply it only under a separately scoped runtime grant:
    build/package entrypoints with their source/resource attestation intact.
 5. Qualify the new build independently on disposable native fixtures before
    any admitted preserved-profile launch. Then require actual normal readiness,
-   exact child terminal/drain and a fresh clean Quit receipt. Package, installed,
-   live connector and update acceptance remain independent gates.
+   exact child terminal/drain and a fresh clean Quit receipt. Package, installed
+   and live connector acceptance remain independent gates.
 
 Offline contract tests demonstrate diagnostic projection and refusal propagation
 through controlled ports. They do not establish original-child cleanup, native
@@ -159,7 +159,7 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   to each engine: it only gives names to references and does nothing.
 - There are at most three starts in ten minutes. After that, or after a refusal,
   the engine is shown as stopped until the owner presses Try again. A Quit ends
-  it between two steps; an update waits for a restart and a restart for an update.
+  it between two steps.
 - The connector is given back where it ran under an engine of this run and no
   Stop of the owner was done since, also while its client was being recovered, or
   where the run of the app before this one ended cleanly and left it saved; and
@@ -177,8 +177,6 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   leaves nothing to resume either. A Stop that waits for the client of an earlier
   run is finished by the engine itself once that client is gone. A state that the
   engine shows after its answer ends it here too.
-- An update that is called off gives no connection back while a Stop has no done
-  answer.
 - A change of the access whose engine was lost before the answer stays unknown
   and is not made again. The new engine is told of it, and of one that the lost
   engine withheld, with its first publication, and looks whether it is in the
@@ -202,11 +200,6 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
 The ChatGPT page and the window are not opened again. A
 loss during startup is not repaired: a startup that fails over it fails as before,
 and one that finishes is followed by a restart.
-
-No update is offered while the engine is stopped. One could be looked for and
-downloaded without it, but not installed, by the owner or at Quit: both hold Go
-first, so that nothing is admitted while the app is replaced, and without an
-engine they are refused with `UPDATE_WORK_PENDING`.
 
 A Quit gives up the start of an engine at once, as at startup: see
 [Quit while the engine starts](desktop-core.md#quit-while-the-engine-starts).

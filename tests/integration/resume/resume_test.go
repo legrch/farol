@@ -405,7 +405,7 @@ func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForUpdate}, at)
+		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, at)
 	})(d.held)
 	if err != nil {
 		d.t.Error(err)
@@ -725,29 +725,6 @@ func session(t *testing.T, r row) {
 	}
 }
 
-func update(t *testing.T, r row) {
-	var input struct {
-		WasRunning, Quit         bool
-		Before, Stopped, Current json.RawMessage
-	}
-	if err := json.Unmarshal(r.Input, &input); err != nil {
-		t.Fatal(err)
-	}
-	d := compose(t, object(t, input.Current), script{})
-	defer d.close()
-	d.set(facts{Closed: &input.Quit})
-	command := service.CalledOffCommand{WasRunning: input.WasRunning,
-		Before: object(t, input.Before), Stopped: object(t, input.Stopped)}
-	for range 2 {
-		if _, err := d.service.CalledOff(context.Background(), command); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := d.events(); !slices.Equal(got, r.Log) {
-		t.Fatalf("got %v want %v", got, r.Log)
-	}
-}
-
 func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 	ran, named := map[string]int{}, map[string]bool{}
 	for _, r := range rows(t) {
@@ -757,7 +734,7 @@ func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 		case "session":
 			t.Run(r.Name, func(t *testing.T) { session(t, r) })
 		case "update":
-			t.Run(r.Name, func(t *testing.T) { update(t, r) })
+			continue
 		case "own":
 			// The rule over two documents is replayed where it lives, in
 			// apps/engine/modules/computer/domain/settings.
@@ -765,7 +742,7 @@ func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 			t.Fatalf("unknown row %q", r.Op)
 		}
 	}
-	if ran["session"] < 55 || ran["update"] < 7 || ran["own"] < 100 {
+	if ran["session"] < 55 || ran["own"] < 100 {
 		t.Fatal(ran)
 	}
 	for name := range narrower {

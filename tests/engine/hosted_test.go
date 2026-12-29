@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -495,6 +496,47 @@ func TestHostSignalledWhileItsConnectorStartsLeavesNothing(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 }
 
+func (fx *fixture) checkedFolder(t *testing.T) bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+	must(t, err)
+	var held struct {
+		Computer struct {
+			Workspaces []struct {
+				AccessCheck *struct{} `json:"accessCheck"`
+			} `json:"workspaces"`
+		} `json:"computer"`
+	}
+	must(t, json.Unmarshal(raw, &held))
+	if len(held.Computer.Workspaces) != 1 {
+		t.Fatalf("the approved folders: %s", raw)
+	}
+	return held.Computer.Workspaces[0].AccessCheck != nil
+}
+
+func TestTheFirstLaunchStartWithdrawsAVanishedFolder(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	if runtime.GOOS == "linux" {
+		allowCommands(e)
+	} else {
+		e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+			Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	}
+	e.push(fx.standIn(t), false)
+	if !fx.checkedFolder(t) {
+		t.Fatal("the folder was never checked")
+	}
+	must(t, os.Rename(fx.workspace, fx.workspace+"-gone"))
+	got := e.starts("launch", "first")
+	if fx.checkedFolder(t) {
+		t.Fatal("the first launch kept the vanished folder's check", got)
+	}
+	e.end(t)
+}
+
 // A key file that was not there at one start is found again at the next one, and
 // a folder that is gone loses its check: both as at a launch of the desktop.
 func TestHostSettlesWhatChangedWhileNothingRan(t *testing.T) {
@@ -506,30 +548,14 @@ func TestHostSettlesWhatChangedWhileNothingRan(t *testing.T) {
 	vacated(t, fx.state)
 	must(t, os.Rename(file+".away", file))
 
-	checked := func() bool {
-		raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
-		must(t, err)
-		var held struct {
-			Computer struct {
-				Workspaces []struct {
-					AccessCheck *struct{} `json:"accessCheck"`
-				} `json:"workspaces"`
-			} `json:"computer"`
-		}
-		must(t, json.Unmarshal(raw, &held))
-		if len(held.Computer.Workspaces) != 1 {
-			t.Fatalf("the approved folders: %s", raw)
-		}
-		return held.Computer.Workspaces[0].AccessCheck != nil
-	}
-	if !checked() {
+	if !fx.checkedFolder(t) {
 		t.Fatal("the approved folder was never checked")
 	}
 	must(t, os.Rename(fx.workspace, fx.workspace+"-moved"))
 	h := fx.host(t, fx.state, "--connect")
 	h.serving(t)
 	h.stop(t)
-	if checked() {
+	if fx.checkedFolder(t) {
 		t.Fatal("a folder that is gone kept its check")
 	}
 }

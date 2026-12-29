@@ -28,7 +28,7 @@ function render(intents: Record<string, Intent> = {}) {
     environment: "stable",
     intents,
     activity: [],
-    update: { phase: "idle" },
+
     configuration: null,
     evidence: null,
   } as unknown as WindowSnapshot;

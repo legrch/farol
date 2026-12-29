@@ -130,8 +130,7 @@ function written(kind: string, code: string): string | null {
 type Place = Readonly<{
   name: string;
   destination: Partial<Destination>;
-  sheet?:
-    "connection-tests" | "deep-test" | "update-recovery" | "unresolved-actions";
+  sheet?: "connection-tests" | "deep-test" | "unresolved-actions";
 }>;
 const places: readonly Place[] = [
   { name: "home", destination: { area: "home" } },
@@ -153,11 +152,11 @@ const places: readonly Place[] = [
     destination: { area: "chatgpt" as const },
     sheet,
   })),
-  ...(["update-recovery", "unresolved-actions"] as const).map((sheet) => ({
-    name: sheet,
-    destination: { area: "home" as const },
-    sheet,
-  })),
+  {
+    name: "unresolved-actions",
+    destination: { area: "home" },
+    sheet: "unresolved-actions",
+  },
 ];
 // The states that show different controls: each command is sent from the first
 // state in which a press sends it.

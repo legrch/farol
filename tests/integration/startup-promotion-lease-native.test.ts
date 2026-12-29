@@ -12,8 +12,8 @@ import {
   releasePromotionLease,
   verifyPromotionLease,
   type PromotionLeaseHandle,
-} from "../../apps/desktop/update/lease";
-import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
+} from "../../apps/desktop/host/startup/lease";
+import { withStartupPromotionLease } from "../../apps/desktop/host/startup/promotion";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -30,7 +30,7 @@ async function root(): Promise<string> {
 async function expectPromotionExcluded(userData: string): Promise<void> {
   const competing = await acquirePromotionLease(
     userData,
-    "updater",
+    "older-build",
     "promotion",
   );
   try {
@@ -40,13 +40,9 @@ async function expectPromotionExcluded(userData: string): Promise<void> {
   }
 }
 
-describe("startup and updater use the same native exclusion", () => {
+describe("startup and earlier builds use the same native exclusion", () => {
   it("lends the original native handle only within the startup boundary", async () => {
-    // Retained even on failure; this is a native lock witness, not app recovery.
-    const userData = await fs.mkdtemp(
-      path.join(os.tmpdir(), "farol-startup-borrowed-"),
-    );
-    console.info("Retained startup borrowed-lease fixture:", userData);
+    const userData = await root();
     let borrowed: PromotionLeaseHandle | undefined;
     await withStartupPromotionLease(
       userData,
@@ -88,7 +84,7 @@ describe("startup and updater use the same native exclusion", () => {
     ["invalid", "not json\n"],
     ["empty", ""],
   ])(
-    "refuses %s intent before readiness and preserves its bytes and inode",
+    "ignores %s intent and preserves its bytes and inode",
     async (_name, bytes) => {
       const userData = await root();
       const state = path.join(userData, "farol-state");
@@ -103,8 +99,8 @@ describe("startup and updater use the same native exclusion", () => {
       const critical = vi.fn(async () => true);
       await expect(
         withStartupPromotionLease(userData, "candidate", critical),
-      ).rejects.toThrow("STARTUP_INSTALLED_REPLACEMENT_PENDING");
-      expect(critical).not.toHaveBeenCalled();
+      ).resolves.toBe(true);
+      expect(critical).toHaveBeenCalledOnce();
       expect(await fs.readFile(pending, "utf8")).toBe(bytes);
       const retained = await fs.lstat(pending);
       expect([retained.dev, retained.ino, retained.mode]).toEqual([
@@ -127,7 +123,7 @@ describe("startup and updater use the same native exclusion", () => {
   );
 
   it.each(["symlink", "directory", "unreadable"])(
-    "refuses a %s pending entry without opening or changing it",
+    "ignores a %s pending entry without opening or changing it",
     async (kind) => {
       const userData = await root();
       const state = path.join(userData, "farol-state");
@@ -140,8 +136,8 @@ describe("startup and updater use the same native exclusion", () => {
       const critical = vi.fn(async () => true);
       await expect(
         withStartupPromotionLease(userData, "candidate", critical),
-      ).rejects.toThrow("STARTUP_INSTALLED_REPLACEMENT_PENDING");
-      expect(critical).not.toHaveBeenCalled();
+      ).resolves.toBe(true);
+      expect(critical).toHaveBeenCalledOnce();
       const retained = await fs.lstat(pending);
       expect([retained.dev, retained.ino, retained.mode]).toEqual([
         original.dev,
@@ -154,7 +150,7 @@ describe("startup and updater use the same native exclusion", () => {
   );
 
   it.each(["EIO", "EACCES", "ENOTDIR"])(
-    "refuses %s filesystem observation under the same held lease",
+    "never inspects the pending file (%s) under the same held lease",
     async (code) => {
       const userData = await root();
       const pending = path.join(
@@ -179,15 +175,12 @@ describe("startup and updater use the same native exclusion", () => {
       const critical = vi.fn(async () => true);
       await expect(
         withStartupPromotionLease(userData, "candidate", critical),
-      ).rejects.toMatchObject({
-        message: "STARTUP_INSTALLED_REPLACEMENT_UNCONFIRMED",
-        cause: fault,
-      });
-      expect(critical).not.toHaveBeenCalled();
+      ).resolves.toBe(true);
+      expect(critical).toHaveBeenCalledOnce();
     },
   );
 
-  it("keeps startup fenced after the exact disposable maintenance holder dies", async () => {
+  it("admits startup after the exact disposable maintenance holder dies", async () => {
     const userData = await root();
     const state = path.join(userData, "farol-state");
     await fs.mkdir(state, { mode: 0o700 });
@@ -196,7 +189,7 @@ describe("startup and updater use the same native exclusion", () => {
       mode: 0o600,
     });
     const leaseModule = new URL(
-      "../../apps/desktop/update/lease.ts",
+      "../../apps/desktop/host/startup/lease.ts",
       import.meta.url,
     ).href;
     const program = `import { acquirePromotionLease } from ${JSON.stringify(leaseModule)}; const lease = await acquirePromotionLease(${JSON.stringify(userData)}, 'fixture-maintenance', 'promotion'); if (!lease) throw Error('FIXTURE_BUSY'); process.stdout.write('HELD\\n'); setInterval(() => {}, 1000);`;
@@ -240,8 +233,8 @@ describe("startup and updater use the same native exclusion", () => {
       const critical = vi.fn(async () => true);
       await expect(
         withStartupPromotionLease(userData, "candidate", critical),
-      ).rejects.toThrow("STARTUP_INSTALLED_REPLACEMENT_PENDING");
-      expect(critical).not.toHaveBeenCalled();
+      ).resolves.toBe(true);
+      expect(critical).toHaveBeenCalledOnce();
       expect(await fs.readFile(pending, "utf8")).toBe(
         "fixture replacement outcome unknown\n",
       );
@@ -253,7 +246,7 @@ describe("startup and updater use the same native exclusion", () => {
     }
   });
 
-  it("rechecks newly present intent before marker publication under the original lease", async () => {
+  it("ignores newly present intent before marker publication under the original lease", async () => {
     const userData = await root();
     const state = path.join(userData, "farol-state");
     const pending = path.join(state, "installed-replacement.pending");
@@ -270,57 +263,19 @@ describe("startup and updater use the same native exclusion", () => {
         if (await verify()) publish();
         return true;
       }),
-    ).rejects.toThrow("STARTUP_INSTALLED_REPLACEMENT_PENDING");
-    expect(publish).not.toHaveBeenCalled();
+    ).resolves.toBe(true);
+    expect(publish).toHaveBeenCalledOnce();
     await expect(fs.lstat(marker)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await fs.readFile(pending, "utf8")).toBe(
       "unknown placement result\n",
     );
   });
 
-  it("admits only after a disposable completed recovery durably moves pending out of the fixed slot", async () => {
-    const userData = await root();
-    const maintenance = await acquirePromotionLease(
-      userData,
-      "maintenance",
-      "promotion",
-    );
-    expect(maintenance).not.toBeNull();
-    const state = path.join(userData, "farol-state");
-    const pending = path.join(state, "installed-replacement.pending");
-    const retained = path.join(state, "fixture-completed-intent");
-    const bytes = "fixture known completion, no replacement exercised\n";
-    try {
-      await fs.writeFile(pending, bytes, { mode: 0o600 });
-      await fs.rename(pending, retained);
-      const directory = await fs.open(state, "r");
-      try {
-        await directory.sync();
-      } finally {
-        await directory.close();
-      }
-      expect(await fs.readFile(retained, "utf8")).toBe(bytes);
-      await expect(fs.lstat(pending)).rejects.toMatchObject({ code: "ENOENT" });
-    } finally {
-      if (maintenance) await releasePromotionLease(maintenance);
-    }
-    let publication = false;
-    await expect(
-      withStartupPromotionLease(userData, "candidate", async (verify) => {
-        expect(await verify()).toBe(true);
-        publication = true;
-        return true;
-      }),
-    ).resolves.toBe(true);
-    expect(publication).toBe(true);
-    expect(await fs.readFile(retained, "utf8")).toBe(bytes);
-  });
-
   it("refuses startup while promotion owns the lease without touching the original marker", async () => {
     const userData = await root();
     const promotion = await acquirePromotionLease(
       userData,
-      "updater",
+      "older-build",
       "promotion",
     );
     expect(promotion).not.toBeNull();

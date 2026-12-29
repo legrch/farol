@@ -3,10 +3,10 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 const lockSeam = fileURLToPath(
-  new URL("./src/pkg/lock/open.ts", import.meta.url),
+  new URL("./apps/desktop/lock/open.ts", import.meta.url),
 );
 const linuxLock = fileURLToPath(
-  new URL("./src/pkg/lock/linux.ts", import.meta.url),
+  new URL("./apps/desktop/lock/linux.ts", import.meta.url),
 );
 
 const electronInstalled = existsSync(
@@ -47,7 +47,6 @@ export default defineConfig({
     // vitest.renderer.config.ts instead.
     include: [
       "tests/**/*.test.{ts,tsx,mjs}",
-      "src/**/*.test.{ts,tsx}",
       "apps/desktop/**/*.test.{ts,tsx}",
     ],
     exclude: ["tests/renderer/**", "apps/desktop/renderer/**"],
@@ -63,38 +62,18 @@ export default defineConfig({
       provider: "v8",
       reportsDirectory: "_output/coverage",
       include: [
-        "src/modules/**/*.ts",
-        "src/pkg/**/*.ts",
+        "apps/desktop/host/deadline.ts",
+        "apps/desktop/lock/**/*.ts",
         "apps/desktop/ipc/configuration/**/*.ts",
         "apps/desktop/ipc/shell/geometry.ts",
-        "apps/desktop/update/issued.ts",
         "apps/desktop/bridge/task/settings.ts",
       ],
-      exclude: [
-        "apps/desktop/ipc/configuration/**/*.test.ts",
-        "src/**/*.d.ts",
-        "src/**/*.test.{ts,tsx}",
-        "src/**/contract/**/*.ts",
-        "src/modules/**/app/port/**/*.ts",
-        "src/pkg/kernel/app/**/*.ts",
-      ],
+      exclude: ["apps/desktop/**/*.test.ts"],
       thresholds: {
         lines: 88,
         functions: 88,
         statements: 88,
         branches: 82,
-        "src/modules/**/domain/*.ts": {
-          lines: 92,
-          functions: 100,
-          statements: 92,
-          branches: 85,
-        },
-        "src/modules/**/app/service/*.ts": {
-          lines: 96,
-          functions: 100,
-          statements: 95,
-          branches: 80,
-        },
       },
     },
   },

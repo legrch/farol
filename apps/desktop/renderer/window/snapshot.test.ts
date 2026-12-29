@@ -134,9 +134,5 @@ describe("initial snapshot", () => {
       operationQuery: "workspace-edit-only",
       overlayAcknowledgement: false,
     });
-    expect(initial.update).toEqual({
-      phase: "unavailable",
-      code: "UPDATE_STATUS_PENDING",
-    });
   });
 });

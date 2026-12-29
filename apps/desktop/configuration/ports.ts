@@ -144,12 +144,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   setSetupSignInCheck: (value: SetupCompletionContext["signInCheck"]) => void;
   desktopAdmission: Pick<
     DesktopAdmission,
-    | "occupied"
-    | "reserveAdmitted"
-    | "acquire"
-    | "closed"
-    | "installedUpdateAdmission"
-    | "quitInProgress"
+    "occupied" | "reserveAdmitted" | "acquire" | "closed" | "quitInProgress"
   >;
   chatGptSignInBlocked: Pick<ChatGptSignInBlockLedger, "beginAttempt">;
   liveTaskRoutes: ReadonlyMap<string, ChatGptRoute>;

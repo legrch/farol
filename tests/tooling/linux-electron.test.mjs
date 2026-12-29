@@ -157,7 +157,6 @@ describe("Linux Electron lanes", () => {
       "node tests/e2e/shell-rail.e2e.mjs",
       "node tests/e2e/chatgpt-public-source.e2e.mjs --run-native",
       "node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native",
-      "node tests/e2e/chatgpt-update-idle.e2e.mjs",
       "node tests/e2e/operations-log.e2e.mjs",
       "node tests/e2e/persistence-fault.e2e.mjs",
       "node tests/e2e/lifecycle-soak.e2e.mjs --cycles=50",

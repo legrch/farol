@@ -133,15 +133,6 @@ func TestSettleOverEveryUnknownProcess(t *testing.T) {
 	}
 }
 
-func TestDrainResumesLikeTheDesktop(t *testing.T) {
-	answers(t, "drain", func(t *testing.T, input struct {
-		Drain
-		Current Restorable `json:"current"`
-	}) any {
-		return map[string]any{"resumes": input.Resumes(input.Current)}
-	})
-}
-
 func TestQuietNeedsNothingRunningOrPending(t *testing.T) {
 	for _, row := range []struct {
 		work  Work

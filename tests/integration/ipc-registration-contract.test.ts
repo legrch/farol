@@ -93,29 +93,7 @@ function table(): ReadonlyArray<Registered> {
         recorded.push({ channel, kind: "handle", listener }),
     },
     window: () => owned as never,
-    updatesPanel: {
-      bindOwner: unused,
-      publish: unused,
-      settle: unused,
-      settleDirect: unused,
-      relay: unused,
-      close: unused,
-      isPanel: unused,
-      isOwner: unused,
-      state: unused,
-      open: unused,
-      beginDirect: unused,
-      endDirect: unused,
-    },
-    installedUpdates: {
-      updater: null,
-      resources: () => ({ directory: "/app" }),
-      command: unused,
-    },
     desktopAdmission: { closed: () => false },
-    windowMode: "hidden",
-    UPDATES_PANEL_SIZE: { width: 400, height: 340 },
-    selectedVisibleTestPlacement: unused,
     configuration: () => null,
     operationsStore: () => ({
       setWorkspaceLabels: unused,
@@ -126,7 +104,6 @@ function table(): ReadonlyArray<Registered> {
     connectionAdmissionInProgress: () => false,
     runSelfTestCommand: unused,
     desktopGoCore: () => null,
-    installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
     engine: { state: unused, restarts: unused, retry: unused },
     quit: unused,
@@ -155,7 +132,6 @@ function table(): ReadonlyArray<Registered> {
 // check, and, were that check ignored, on to a port that throws.
 const requests: Readonly<Record<string, readonly unknown[]>> = {
   [channels.engine]: ["quit"],
-  [channels.installedUpdate]: [{ kind: "check" }, "operation"],
   [channels.navigationShortcuts]: [defaultNavigationShortcuts],
   [channels.browserHistory]: [{ taskId: "task-1", direction: 1 }],
   [channels.pageNotice]: [{ action: "read" }],
@@ -195,7 +171,6 @@ describe("privileged IPC registration contract", () => {
     expect(found.map((entry) => entry.channel)).toEqual([
       channels.operations,
       channels.selfTest,
-      channels.installedUpdate,
       channels.bootstrap,
       channels.engine,
       channels.configuration,
@@ -210,7 +185,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(12).fill("handle"),
+      ...Array<Kind>(11).fill("handle"),
       "on",
     ]);
 

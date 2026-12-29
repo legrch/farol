@@ -96,8 +96,7 @@ type Outcome struct {
 	SourceChanged bool
 }
 
-// Dependencies are the owners around the document. Leases may be absent: then
-// nothing excludes a guarded edit from an update.
+// Dependencies are the owners around the document.
 type Dependencies struct {
 	Documents repo.Documents
 	// Held is the mark of what the owner took away and is not known as saved. It
@@ -135,9 +134,6 @@ type Dependencies struct {
 	Changing func() bool
 	// BuildID is the running build, over which a first Finish is judged.
 	BuildID string
-	// Work begins one record of the desktop, false while an update holds the
-	// authority. Without it nothing refuses one.
-	Work func() (leave func(), begun bool)
 	// Codex checks the chosen Codex, by itself once in this engine, and each that a
 	// command of the owner names. Without it none is checked.
 	Codex peer.CodexProbe

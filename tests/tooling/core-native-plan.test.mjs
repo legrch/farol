@@ -44,13 +44,8 @@ const base = {
   "plain/plain.go": source("plain"),
   "plain/plain_test.go": source("plain"),
 };
-const nested = {
-  "resources/native/go/go.mod": "module farol.local/native\n\ngo 1.27.3\n",
-  "resources/native/go/plain/plain.go": source("plain"),
-};
 const complete = {
   ...base,
-  ...nested,
   ...platformPackage("platform", "platform"),
   "probe/probe.go": source("probe"),
   "probe/probe_darwin_test.go": source("probe"),
@@ -86,7 +81,6 @@ const complete = {
   "_output/scratch.go": source("scratch"),
   ".claude/worktrees/other/other.go": source("other"),
   "plain/testdata/sample.go": source("sample"),
-  ...platformPackage("resources/native/go/archive", "archive"),
 };
 
 const plan = (root) => planNativeCore(discoverNativeCore(root));
@@ -101,7 +95,7 @@ const summary = (result) =>
 
 describe("Darwin Go package selection", () => {
   it(
-    "selects what differs by platform in both modules and leaves the rest",
+    "selects what differs by platform and leaves the rest",
     () => {
       expect(summary(plan(tree(complete)))).toEqual([
         {
@@ -120,11 +114,6 @@ describe("Darwin Go package selection", () => {
           },
           // indirect (imports are direct only) and plain
           left: 2,
-        },
-        {
-          dir: "resources/native/go",
-          selected: { archive: "files" },
-          left: 1,
         },
       ]);
     },
@@ -155,17 +144,10 @@ describe("Darwin Go package selection", () => {
     TIMEOUT,
   );
 
-  it.each([
-    ["the root module", { ...base }, "CORE_NATIVE_SELECTION_EMPTY:."],
-    [
-      "the nested module",
-      { ...base, ...nested, ...platformPackage("platform", "platform") },
-      "CORE_NATIVE_SELECTION_EMPTY:resources/native/go",
-    ],
-  ])(
-    "fails when no rule selects a package of %s",
-    (_name, files, error) => {
-      expect(() => plan(tree(files))).toThrow(error);
+  it(
+    "fails when no rule selects a package",
+    () => {
+      expect(() => plan(tree(base))).toThrow("CORE_NATIVE_SELECTION_EMPTY:.");
     },
     TIMEOUT,
   );
@@ -260,22 +242,18 @@ describe("Go file lists", () => {
 
 describe("Darwin core steps", () => {
   const selected = (...rels) => rels.map((rel) => ({ rel }));
-  const both = {
+  const planned = {
     modules: [
       {
         dir: ".",
         selected: selected("apps/engine/boot/container", "pkg/profile"),
-      },
-      {
-        dir: "resources/native/go",
-        selected: selected("internal/releasearchive"),
       },
     ],
   };
 
   it("races the selection, vets everything and drives the built core", () => {
     expect(
-      nativeCoreSteps(both, { node: "node", go: "go" }).map(
+      nativeCoreSteps(planned, { node: "node", go: "go" }).map(
         ({ executable, args, cwd }) => [executable, args.join(" "), cwd ?? "."],
       ),
     ).toEqual([
@@ -285,12 +263,6 @@ describe("Darwin core steps", () => {
         ".",
       ],
       ["go", "vet ./...", "."],
-      [
-        "go",
-        "test -p=2 -race ./internal/releasearchive",
-        "resources/native/go",
-      ],
-      ["go", "vet ./...", "resources/native/go"],
       ["node", "tooling/check-ingress-native.mjs", "."],
       [
         "node",
@@ -314,14 +286,14 @@ describe("Darwin selection of this repository", () => {
   it(
     "keeps the known platform packages and leaves plain ones to Linux",
     () => {
-      const [root, release] = plan(process.cwd()).modules;
+      const [root] = plan(process.cwd()).modules;
       const names = root.selected.map(({ rel }) => rel);
       expect(names).toEqual(
         expect.arrayContaining([
           "apps/engine/boot/container",
           "apps/engine/modules/computer/infra/process",
           "apps/engine/modules/computer/infra/repos/mutation",
-          "apps/engine/modules/release/infra/native/lock",
+          "apps/engine/modules/release/infra/native/desktop",
           "pkg/descriptor",
           "pkg/profile",
           "pkg/socket",
@@ -329,10 +301,6 @@ describe("Darwin selection of this repository", () => {
       );
       expect(names).not.toContain("apps/engine/modules/chat/domain/turn");
       expect(names).not.toContain("apps/engine/kernel/domain/fence");
-      expect(release.dir).toBe("resources/native/go");
-      expect(release.selected.map(({ rel }) => rel)).toContain(
-        "internal/releasearchive",
-      );
       expect(root.left).toBeGreaterThan(root.selected.length);
     },
     TIMEOUT,

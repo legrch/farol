@@ -673,30 +673,18 @@ describe("unresolved operation boundaries", () => {
     expect(h.c.getSnapshot().overlay).toBe("none");
     expect(h.host.querySelector("dialog")).toBeNull();
   });
-  it("shows saved unknown checks and update recovery without sending a recovery command", async () => {
+  it("shows saved unknown checks without repeating them", async () => {
     const value = readySettings();
     value.setup.chatgpt.outcomeUnknown = true;
     const h = await mount({ page: "general", shell: true, value });
-    vi.mocked(h.f.api.installedUpdate).mockClear();
-    await act(async () =>
-      h.f.emit("update", {
-        phase: "failed",
-        code: "UPDATE_HANDOFF_UNKNOWN",
-        recoveryRequired: true,
-      }),
-    );
     await act(async () => h.c.overlay("unresolved-actions"));
     const dialog = h.host.querySelector(selector)!;
     expect(dialog.textContent).toContain("ChatGPT sign-in");
-    expect(dialog.textContent).toContain(
-      "An earlier update has no confirmed completion",
-    );
-    await h.click("Review recovery options");
-    expect(h.c.getSnapshot().overlay).toBe("update-recovery");
+    await act(async () => h.c.overlay("search"));
+    expect(h.c.getSnapshot().overlay).toBe("search");
     expect(
-      h.host.querySelector('dialog[aria-label="Update recovery"]'),
+      h.host.querySelector('dialog input[aria-label="Find a page"]'),
     ).toBeTruthy();
-    expect(h.f.api.installedUpdate).not.toHaveBeenCalled();
     expect(h.f.api.configure).not.toHaveBeenCalled();
   });
   it("does not repeat an unknown workspace readback", async () => {

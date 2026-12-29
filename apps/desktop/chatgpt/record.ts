@@ -1,18 +1,7 @@
 import { z } from "zod";
 
-// The record shape `chatgpt-task-journal.json` has on disk, as the desktop
-// reads it. Go owns the file and is its only writer (apps/engine/modules/chat); these
-// objects judge what its bridge answers and what the update reader
-// (`tooling/promotion-obligations.mjs`) finds on disk without a core.
-//
-// Plain module by design: no class, no parameter properties, no enum, no
-// relative import, so Node's unflagged type stripping can load it from the
-// `.mjs` CLI.
-
 export const CHATGPT_TASK_JOURNAL_FILE_NAME = "chatgpt-task-journal.json";
 export const DEEP_TEST_JOURNAL_PREFIX = "deep-test-";
-// The Go owner refuses to decode a file larger than this before parsing it; the
-// update reader must refuse the same bytes.
 export const MAX_CHATGPT_TASK_JOURNAL_BYTES = 64 * 1_024;
 // History is retained for no-replay.
 export const MAX_DEEP_TEST_HISTORY_RECORDS = 16_384;

@@ -2,30 +2,22 @@
 // Full native CI and its coverage thresholds remain unchanged.
 export const cloudDeferredFiles = Object.freeze(
   [
-    ...[
-      "promotion-apply.test.mjs",
-      "go-core-startup.test.ts",
-      "chat-operation-ledger.test.ts",
-      "update-archive.test.mjs",
-      "update-package-resource-types.test.mjs",
-    ].map((name) => ({
-      file: "tests/integration/" + name,
-      prerequisite:
-        "Darwin native owner, Apple tools or reviewed native compiler",
-      mixed: false,
-    })),
-    ...[
-      "replace-installed-preview.test.mjs",
-      "installed-update-helper.test.mjs",
-      "installed-update-helper-closed.test.mjs",
-      "package-platform.test.mjs",
-      "runtime-contract.test.mjs",
-    ].map((name) => ({
-      file: "tests/integration/" + name,
-      prerequisite:
-        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
-      mixed: true,
-    })),
+    ...["go-core-startup.test.ts", "chat-operation-ledger.test.ts"].map(
+      (name) => ({
+        file: "tests/integration/" + name,
+        prerequisite:
+          "Darwin native owner, Apple tools or reviewed native compiler",
+        mixed: false,
+      }),
+    ),
+    ...["package-platform.test.mjs", "runtime-contract.test.mjs"].map(
+      (name) => ({
+        file: "tests/integration/" + name,
+        prerequisite:
+          "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
+        mixed: true,
+      }),
+    ),
     {
       file: "tests/integration/release-archive.test.mjs",
       prerequisite: "Trusted Node at the producer's fixed clean search paths",
@@ -53,29 +45,6 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite:
         "Exact independently reviewed platform-specific compiler install",
     },
-    // The other cases of these three run over the substituted Linux lock
-    // (to be proven hosted); these still reach a macOS program or call.
-    {
-      file: "tests/integration/promotion-flow.test.mjs",
-      excludedTests: [
-        "A -> B refused over A -> A removed, B placed -> B removed, A placed again, each ending with its own receipt",
-      ],
-      prerequisite: "Placement helper calls Darwin renameatx_np",
-    },
-    {
-      file: "tests/integration/promote-preview-cli.test.mjs",
-      excludedTests: [
-        "(a) plans, then places a drained profile's candidate with a receipt, and refuses to place over it again",
-        "(c) refuses while a real separate process holds the lease, and leaves the destination untouched",
-        "(d) a run marker decides: a dead pid is an unconfirmed quit, a live pid on this boot is a running app, a live pid on another boot is a crash",
-      ],
-      prerequisite: "Placement helper calls Darwin renameatx_np",
-    },
-    {
-      file: "tests/integration/installed-update-runtime.test.ts",
-      excludedTests: ["measures the installed plist before accepting a"],
-      prerequisite: "Slot observer reads the plist with Darwin PlistBuddy",
-    },
     {
       file: "tests/integration/go-connector-launch.test.ts",
       includedSuite: "Go connector launch TS loader on disposable native files",
@@ -93,20 +62,17 @@ export const cloudMixedFiles = Object.freeze(
 );
 
 // Cloud runs these over the Linux stand-in for the macOS lock
-// (src/pkg/lock), which is no evidence about the lock the application ships.
+// (apps/desktop/lock), which is no evidence about the lock the application ships.
 // The native scope therefore keeps running them: a file is in both.
 export const nativeLockFiles = Object.freeze([
+  "apps/desktop/lock/darwin.test.ts",
+  "apps/desktop/lock/linux.test.ts",
+  "apps/desktop/lock/open.test.ts",
   "apps/desktop/runtime/lifecycle.test.ts",
-  "apps/desktop/update/lease.test.ts",
-  "src/pkg/lock/darwin.test.ts",
-  "src/pkg/lock/linux.test.ts",
-  "src/pkg/lock/open.test.ts",
-  "tests/integration/installed-computer-drain.test.ts",
-  "tests/integration/promotion-lease-descriptor.test.mjs",
+  "apps/desktop/host/startup/lease.test.ts",
   "tests/integration/settings-switch.test.ts",
   "tests/integration/startup-promotion-lease-native.test.ts",
   "tests/unit/lock-flags.test.ts",
-  "tests/unit/promotion-lease-transfer.test.ts",
 ]);
 
 // core-profile-storage makes the same real filesystem calls on both systems,

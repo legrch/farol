@@ -106,11 +106,7 @@ export type ConnectorCheckPorts = Readonly<{
   liveTaskRoutes: Pick<Map<string, ChatGptRoute>, "get">;
   desktopAdmission: Pick<
     DesktopAdmission,
-    | "occupied"
-    | "closed"
-    | "reserveAdmitted"
-    | "quitInProgress"
-    | "installedUpdateAdmission"
+    "occupied" | "closed" | "reserveAdmitted" | "quitInProgress"
   >;
   buildIdentity: Readonly<{ buildId: string }>;
   connectorVerificationProof: typeof connectorVerificationProofReader;
@@ -251,7 +247,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
         (selectedTaskId() ?? "") !== command.taskId
       ) {
         return refusePrerequisites(
-          `host embedded=${embeddedBrowserEnabled()} quit=${desktopAdmission.quitInProgress} update=${desktopAdmission.installedUpdateAdmission} core=${desktopGoCore() === core} config=${configuration() === config} task=${selectedTaskId() ?? ""}/${command.taskId}`,
+          `host embedded=${embeddedBrowserEnabled()} quit=${desktopAdmission.quitInProgress} core=${desktopGoCore() === core} config=${configuration() === config} task=${selectedTaskId() ?? ""}/${command.taskId}`,
           "CONNECTION_CHECK_HOST_NOT_READY",
         );
       }

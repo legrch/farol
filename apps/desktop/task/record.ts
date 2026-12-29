@@ -3,24 +3,12 @@ import type { ProductTaskSchema } from "../ipc/task/task";
 
 // The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
 // Go registry (`apps/engine/modules/task/infra/repos/registry`) parses and writes the
-// file; the promotion reader (`tooling/promotion-obligations.mjs`) validates
-// it against this definition before deciding whether anything is still
-// running. The two are held to one corpus
-// (`tests/fixtures/live-task-registry-corpus.json`).
-//
-// Plain module by design: no class, no parameter properties, no enum, so
-// Node's unflagged type stripping can load it from the `.mjs` CLI. It also
-// carries no runtime import of `ipc/task/task.ts`: Node needs a full
-// specifier for that (`../ipc/task/task.ts`) and
-// `tsc` refuses `.ts` extensions under this project's options, so the task
-// schema is a parameter instead. The caller passes the exported
-// `ProductTaskSchema`; the type-only import above is erased by tsc and by
-// Node's type stripping alike.
+// file; the desktop takes only the address rule from here, and its tests check the
+// file against the whole. The caller passes the task schema, the exported
+// `ProductTaskSchema`.
 
 export const LIVE_TASK_FILE_NAME = "live-tasks.json";
-// The store refuses to decode a file larger than this before parsing it;
-// the promotion reader must refuse the same bytes, never read them as
-// nothing running.
+// The store refuses to decode a file larger than this before parsing it.
 export const MAX_LIVE_TASK_BYTES = 128 * 1_024;
 export const LIVE_TASK_CAPACITY = 5;
 // The conversation address a live task may hold, by the browser's URL parser.

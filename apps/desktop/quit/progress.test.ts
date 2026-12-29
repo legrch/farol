@@ -5,10 +5,9 @@ import {
   createQuitProgress,
   presentQuitProgress,
   reduceQuitProgress,
-  type QuitProgressStage,
 } from "./progress";
 
-const run = (stages: QuitProgressStage[]) =>
+const run = (stages: import("./drain").QuitStage[]) =>
   stages.reduce(reduceQuitProgress, createQuitProgress());
 
 describe("Quit progress shows only what the drain reports", () => {
@@ -34,23 +33,16 @@ describe("Quit progress shows only what the drain reports", () => {
     expect(view.footer).not.toMatch(/within|\bs\b/u);
   });
 
-  it("names the update step only once the updater preparation runs", () => {
+  it("reports the wait for startup", () => {
     const lines = (stages: Parameters<typeof run>[0]) =>
       presentQuitProgress(run(stages), 1_000).lines;
     // Preparation may still be waiting for a startup step.
     expect(lines([{ stage: "preparation-begin" }])).toEqual(["Finishing up"]);
-    expect(
-      lines([
-        { stage: "preparation-begin" },
-        { stage: "update-preparation-begin" },
-      ]),
-    ).toEqual(["Preparing the update"]);
     // The drain moved on without it.
     expect(
       lines([
         { stage: "preparation-begin" },
         { stage: "preparation-end", result: "timed-out" },
-        { stage: "update-preparation-begin" },
       ]),
     ).toEqual(["Finishing up"]);
   });

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,24 +39,6 @@ func (e *engine) stopsUnsaved(t *testing.T, operation string) {
 	if got := e.stops(operation); got != "unknown CONNECTOR_STOP_UNCONFIRMED" {
 		t.Fatal("a Disconnect that could not be saved:", got)
 	}
-}
-
-// drains is an update's Stop of the connector and names what it drained.
-func (e *engine) drains(operation string) string {
-	e.t.Helper()
-	drained := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, operation))
-	if drained.Status != "done" || drained.Drain == nil {
-		e.t.Fatalf("the update's stop: %s %s", drained.Status, value(drained.Code))
-	}
-	return *drained.Drain
-}
-
-// callsOff calls that update off and says what became of the connection.
-func (e *engine) callsOff(operation, drained string) string {
-	e.t.Helper()
-	return value(data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
-		wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, operation)).Outcome)
 }
 
 // unknownEdit leaves the settings as an edit does whose outcome was lost.
@@ -96,21 +79,20 @@ func (e *engine) editing(client tunnel) (leave func()) {
 	}
 }
 
-// The update was drained before the owner's Disconnect, whose record failed: the
-// settings still say that the connection is owed back.
-func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
-	t.Parallel()
-	fx, e, _ := resumable(t)
-	drained := e.drains("update")
-	e.stopsUnsaved(t, "disconnect")
-	off := e.callsOff("called-off", drained)
-	if ran := len(fx.runs(t)); off != "start-refused" || ran != 1 || e.connection().Running {
-		t.Fatalf("Farol connected after the Disconnect: %s, %d clients ran", off, ran)
-	}
-	if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != 2 {
-		t.Fatal("the owner's own start:", got)
-	}
-	e.end(t)
+// flowStarts is a start of the folder flow, which no owner pressed.
+func (e *engine) flowStarts(operation string) string {
+	e.t.Helper()
+	made := data[wire.ComputerConnectorStarted](e.t, "ComputerConnectorStarted",
+		e.ok("computer.connector.start", wire.ComputerConnectorStart{Kind: "start", Resume: new(true)}, operation))
+	return strings.TrimSpace(made.Status + " " + value(made.Code))
+}
+
+// flowStops is the Stop of the folder flow.
+func (e *engine) flowStops(operation string) string {
+	e.t.Helper()
+	made := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", Resume: new(true)}, operation))
+	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 
 // A Connect that is refused before it sends anything is no Connect: the hold of
@@ -118,24 +100,24 @@ func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 func TestARefusedConnectLeavesTheHold(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := resumable(t)
-	drained := e.drains("update")
 	e.stopsUnsaved(t, "disconnect")
 	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
-		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"}, "hold"))
 	if held.Status != "done" {
 		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
 	}
-	if got := e.starts("start", "refused"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
-		t.Fatal("a start beside an update:", got)
+	if got := e.starts("start", "refused"); got != "refused CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("a start beside a check:", got)
 	}
 	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
-	if got := e.callsOff("called-off", drained); got != "start-refused" || len(fx.runs(t)) != 1 {
-		t.Fatalf("Farol connected under the hold: %s, %d clients ran", got, len(fx.runs(t)))
+	got := e.flowStarts("automatic")
+	if seen := e.connection(); got != "refused CONNECTOR_STOPPED_BY_OWNER" || len(fx.runs(t)) != 1 || seen.Running || seen.Starting {
+		t.Fatalf("automatic start after a refused Connect: %s, %d clients ran", got, len(fx.runs(t)))
 	}
 	e.end(t)
 }
 
-// The owner's Connect ends the hold: an update after it is given back.
+// The owner's Connect ends the hold.
 func TestADoneConnectEndsTheHold(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := resumable(t)
@@ -143,8 +125,14 @@ func TestADoneConnectEndsTheHold(t *testing.T) {
 	if got := e.starts("start", "start"); got != "done" || len(fx.runs(t)) != 2 {
 		t.Fatal("the owner's own start:", got)
 	}
-	if got := e.callsOff("called-off", e.drains("update")); got != "started" || len(fx.runs(t)) != 3 {
-		t.Fatalf("what the update ended was not given back: %s, %d clients ran", got, len(fx.runs(t)))
+	// A folder check gives back the live connector it stopped.
+	if got := e.flowStops("folder-stop"); got != "done" {
+		t.Fatal(got)
+	}
+	e.authority("recheck", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	if got := e.flowStarts("automatic"); got != "done" || len(fx.runs(t)) != 3 || !e.connection().Running {
+		t.Fatalf("automatic start after Connect: %s, %d clients ran", got, len(fx.runs(t)))
 	}
 	e.end(t)
 }

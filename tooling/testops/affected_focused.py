@@ -25,8 +25,7 @@ def focused_projection(plan, cloud, metadata):
         }.items()) or not isinstance(runtime.get("gaps"), list):
             raise ValueError("AFFECTED_FOCUSED_RUNTIME_CONTEXT_REQUIRED")
         observations = runtime.get("observations", [])
-        if (len(observations) != 2 or
-                {row.get("module") for row in observations} != {"go.mod", "resources/native/go/go.mod"} or
+        if ([row.get("module") for row in observations] != ["go.mod"] or
                 any(row.get("discovery") != "source-owned-package-directories" for row in observations)):
             raise ValueError("AFFECTED_FOCUSED_RUNTIME_DISCOVERY_REQUIRED")
         admitted = {row["path"]: row for row in POLICY["packages"]}

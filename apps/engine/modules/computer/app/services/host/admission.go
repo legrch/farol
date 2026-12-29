@@ -15,7 +15,7 @@ type Admission string
 const (
 	// Entered: the task or edit is under way until it is left.
 	Entered Admission = "entered"
-	// Busy: a quiet drain or an update holds tasks and edits off; nothing was
+	// Busy: a quiet drain holds tasks and edits off; nothing was
 	// entered.
 	Busy Admission = "busy"
 	// Closed: nothing is admitted; nothing was entered.

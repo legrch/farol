@@ -11,8 +11,7 @@ var (
 	ErrLeaseLost        = errors.New("lease is no longer held")
 )
 
-// Lease is the one exclusion between an update of the product and the work an
-// update must not pass, held across processes. A holder that dies loses it.
+// Lease excludes competing work across processes. The kernel releases it on exit.
 type Lease interface {
 	// Acquire takes the lease for the admission of work. While another holder,
 	// in this process or another, has it, busy is true with no hold and no

@@ -29,8 +29,7 @@ export type RestartConditions = Readonly<{
   now: () => number;
   /** A Quit has begun. */
   quitting: () => boolean;
-  /** An update holds admission. */
-  updating: () => boolean;
+
   /** The promotion lease is held. */
   leaseHeld: () => boolean;
 }>;
@@ -50,7 +49,7 @@ type RestartPolicy = Readonly<{
   /** As above, for a child of a failed start, whose client nobody holds. */
   observed(): RestartDecision;
   /**
-   * Asked in the tick of the spawn, since Quit, an update or the lease may
+   * Asked in the tick of the spawn, since Quit or the lease may
    * have come since `start`. Any other answer gives the start back: it is not
    * counted, and nothing is spawned.
    */
@@ -69,7 +68,7 @@ type RestartPolicy = Readonly<{
 // window. A start beyond the last one is not made.
 const DELAYS_MS = [0, 2_000, 10_000] as const;
 const WINDOW_MS = 10 * 60_000;
-// An update and the lease give no notice of their end.
+// The lease gives no notice of their end.
 const RECHECK_MS = 1_000;
 
 // A child that died or stopped answering during its start.
@@ -104,7 +103,7 @@ function died(error: unknown): boolean {
 export function createRestartPolicy(
   conditions: RestartConditions,
 ): RestartPolicy {
-  const { now, quitting, updating, leaseHeld } = conditions;
+  const { now, quitting, leaseHeld } = conditions;
   let finished = false;
   let phase: "running" | "down" | "starting" | "stopped" = "running";
   let cause: "refused" | "budget" = "refused";
@@ -132,8 +131,6 @@ export function createRestartPolicy(
     since = now();
   }
 
-  const held = () => updating() || leaseHeld();
-
   function look(): RestartDecision {
     if (!finished || quitting()) return { kind: "wait" };
     if (phase === "stopped") return { kind: "stop", cause };
@@ -147,7 +144,7 @@ export function createRestartPolicy(
       return { kind: "stop", cause };
     }
     if (at < since + delay) return { kind: "after", ms: since + delay - at };
-    if (held()) return { kind: "after", ms: RECHECK_MS };
+    if (leaseHeld()) return { kind: "after", ms: RECHECK_MS };
     phase = "starting";
     lostAgain = false;
     exitSeen = false;
@@ -174,7 +171,7 @@ export function createRestartPolicy(
     },
     spawning: () => {
       if (phase !== "starting") return look();
-      if (!quitting() && !held()) return { kind: "start" };
+      if (!quitting() && !leaseHeld()) return { kind: "start" };
       phase = "down";
       starts = starts.slice(0, -1);
       return look();

@@ -109,11 +109,6 @@ export async function deepFixture() {
   state.route = route;
 
   const admission = openAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    workspaceEdit: () => false,
-    connectorStart: () => false,
-    engineRestart: () => false,
     engineDown: () => false,
   });
   const ledger = memoryLedger();

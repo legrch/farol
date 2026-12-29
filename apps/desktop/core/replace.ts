@@ -18,7 +18,7 @@ import {
 // - Nothing that was written to an engine that is gone is written to the next
 //   one: what was under way stays unknown.
 //
-// Quit and an update end it between two steps, and never leave two engines: a
+// Quit ends it between two steps and never leaves two engines: a
 // step in flight settles first, which Quit waits for, and the engine it may have
 // started is in main's cell, where Quit collects it. A start under way is given
 // up at once, as at a launch; see bridge/abandon.ts.

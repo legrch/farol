@@ -45,12 +45,12 @@ func (r Resumes) Owed(ctx context.Context) bool {
 	return err != nil || restored.Owed
 }
 
-// RecordDrained publishes the stop for an update or a check of Farol's own: a
+// RecordDrained publishes the stop for a check of Farol's own: a
 // ready runtime stays saved, unreachable and owed back.
 func (r Resumes) RecordDrained(ctx context.Context) connector.Recorded {
 	now := stamp(r.Now())
 	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(
 		func(s connector.Settings) (connector.Delta, error) {
-			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForUpdate}, now)
+			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, now)
 		})}, said)
 }

@@ -51,11 +51,3 @@ type MutationJournal interface {
 	SelfTestMarkerRepository
 	SelfTestMarkerHistoryRepository
 }
-
-// RetiredMutations are the mutation records an earlier release left under the
-// launch root. Nothing writes them any more.
-type RetiredMutations interface {
-	// Settled says whether each of them is completed or failed. False, and an
-	// error, are each something other than settled.
-	Settled(context.Context) (bool, error)
-}

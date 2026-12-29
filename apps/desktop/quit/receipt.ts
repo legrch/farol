@@ -1,17 +1,10 @@
 import { z } from "zod";
 
 // The private receipt the desktop writes at the end of every quit drain
-// (`recordQuitReceipt` of `host/quit/quit.ts`) and the promotion CLI reads back
-// (`tooling/promotion-obligations.mjs`). One module owns the bytes on both
-// sides: the writer serializes through `serializeQuitReceipt`, the reader
-// validates against `QuitReceiptSchema`, so the two cannot disagree about a
-// field again. Before this module existed the desktop wrote `at` and the
-// reader's strict schema had no `at`, so every real receipt read as
-// MALFORMED and `--apply` was refused for good after the first clean quit.
-//
-// Plain module by design: no class, no parameter properties, no enum, no
-// relative import, so Node's unflagged type stripping can load it from the
-// `.mjs` CLI exactly as `ipc/configuration/contract.ts` is loaded today.
+// (`recordQuitReceipt` of `host/quit/quit.ts`) and the next start reads back.
+// One module owns the bytes on both sides: the writer serializes through
+// `serializeQuitReceipt`, the reader validates against `QuitReceiptSchema`, so
+// the two cannot disagree about a field.
 
 export const QUIT_RECEIPT_FILE_NAME = "last-quit.json";
 

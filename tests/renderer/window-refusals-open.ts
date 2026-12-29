@@ -69,8 +69,6 @@ export const openHoles: Record<string, string> = {
     "* but SETTINGS_WRITE_FAILED",
   "silent | unresolved-actions | chatgpt.present-browser":
     "* but SETTINGS_WRITE_FAILED",
-  "silent | update-recovery | chatgpt.present-browser":
-    "* but SETTINGS_WRITE_FAILED",
   "success | setup/connection | chatgpt.present-browser":
     "* but SETTINGS_WRITE_FAILED",
   "success | setup/folders | chatgpt.present-browser":

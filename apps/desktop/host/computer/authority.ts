@@ -245,11 +245,9 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
 
   /** Work that excludes a change, or why it is not held. */
   async function hold(kind: HoldKind): Promise<Held | NotHeld> {
-    const held: Held | NotHeld = (await ports.facts.changed())
-      ? await holdAuthority(ports.link(), kind, (release) => void release())
+    return (await ports.facts.changed())
+      ? holdAuthority(ports.link(), kind, (release) => void release())
       : { held: false, status: "refused", code: "SETTINGS_UNAVAILABLE" };
-    if (!held.held) refused(kind, held);
-    return held;
   }
 
   return Object.freeze({

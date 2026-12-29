@@ -71,7 +71,7 @@ afterEach(async () => {
 
 describe("bundled Tunnel Client input", () => {
   it("does not run the input CLI when the package verifier is bundled", () => {
-    const verifier = path.join(root, "update-package.mjs");
+    const verifier = path.join(root, "package-verifier.mjs");
     buildSync({
       entryPoints: ["tooling/verify-package-standalone.mjs"],
       outfile: verifier,

@@ -165,13 +165,10 @@ describe("what the window shows of the engine", () => {
     expect(w.said(restarted)).toHaveLength(0);
   });
 
-  it("closes an open sheet as the engine stops, also while an update is applied", async () => {
+  it("closes an open sheet as the engine stops", async () => {
     const w = await window_("running");
     const behind = () => w.host.querySelector("main")!.hasAttribute("inert");
-    await act(async () => w.c.overlay("update-recovery"));
-    await act(async () =>
-      w.f.emit("update", { phase: "applying", version: "0.1.9" }),
-    );
+    await act(async () => w.c.overlay("unresolved-actions"));
     expect(behind()).toBe(true);
     await w.become("stopped");
     expect(w.c.getSnapshot().overlay).toBe("none");
@@ -182,22 +179,16 @@ describe("what the window shows of the engine", () => {
   it.each<[string, (c: WindowController) => void]>([
     ["dismissed", (c) => c.dismissOverlay()],
     ["set aside", (c) => c.overlay("none")],
-  ])(
-    "lets a sheet over a stopped engine be %s while an update is applied",
-    async (_label, close) => {
-      const w = await window_("running");
-      await w.become("stopped");
-      await act(async () => w.c.overlay("update-recovery"));
-      await act(async () =>
-        w.f.emit("update", { phase: "applying", version: "0.1.9" }),
-      );
-      expect(
-        w.host.querySelector('dialog button[aria-label="Close"]'),
-      ).not.toBeNull();
-      await act(async () => close(w.c));
-      expect(w.c.getSnapshot().overlay).toBe("none");
-    },
-  );
+  ])("lets a sheet over a stopped engine be %s", async (_label, close) => {
+    const w = await window_("running");
+    await w.become("stopped");
+    await act(async () => w.c.overlay("unresolved-actions"));
+    expect(
+      w.host.querySelector('dialog button[aria-label="Close"]'),
+    ).not.toBeNull();
+    await act(async () => close(w.c));
+    expect(w.c.getSnapshot().overlay).toBe("none");
+  });
 
   it.each([
     ["fails", () => Promise.reject(new Error("gone"))],
@@ -294,12 +285,9 @@ describe("what the window shows of the engine", () => {
     expect(hidden()).toBe(false);
   });
 
-  it("takes the page from over the message while an update is applied", async () => {
+  it("takes the page from over the message when the engine stops", async () => {
     const w = await window_("running");
     await act(async () => w.c.navigate({ area: "chatgpt" }));
-    await act(async () =>
-      w.f.emit("update", { phase: "applying", version: "0.1.9" }),
-    );
     await w.become("stopped");
     expect(vi.mocked(w.f.api.layout).mock.lastCall![2]).toBe(true);
   });

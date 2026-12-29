@@ -168,8 +168,7 @@ export class PendingCalls {
   }
 
   /**
-   * Until the returned release no effect waits past its own limit: for a Quit, an
-   * update or an owner's Stop that waits behind it. One that already does is lost
+   * Until the returned release no effect waits past its own limit: for a Quit or an owner's Stop that waits behind it. One that already does is lost
    * at once, and the client with it.
    */
   hurry(): () => void {

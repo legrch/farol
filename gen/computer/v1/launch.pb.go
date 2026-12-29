@@ -215,150 +215,6 @@ func (x *LaunchState) GetProof() *LaunchProof {
 	return nil
 }
 
-type LaunchDrainRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LaunchDrainRequest) Reset() {
-	*x = LaunchDrainRequest{}
-	mi := &file_computer_v1_launch_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LaunchDrainRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LaunchDrainRequest) ProtoMessage() {}
-
-func (x *LaunchDrainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_launch_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LaunchDrainRequest.ProtoReflect.Descriptor instead.
-func (*LaunchDrainRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_launch_proto_rawDescGZIP(), []int{3}
-}
-
-type LaunchDrainResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LaunchDrainResponse) Reset() {
-	*x = LaunchDrainResponse{}
-	mi := &file_computer_v1_launch_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LaunchDrainResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LaunchDrainResponse) ProtoMessage() {}
-
-func (x *LaunchDrainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_launch_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LaunchDrainResponse.ProtoReflect.Descriptor instead.
-func (*LaunchDrainResponse) Descriptor() ([]byte, []int) {
-	return file_computer_v1_launch_proto_rawDescGZIP(), []int{4}
-}
-
-type LaunchReleaseRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LaunchReleaseRequest) Reset() {
-	*x = LaunchReleaseRequest{}
-	mi := &file_computer_v1_launch_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LaunchReleaseRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LaunchReleaseRequest) ProtoMessage() {}
-
-func (x *LaunchReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_launch_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LaunchReleaseRequest.ProtoReflect.Descriptor instead.
-func (*LaunchReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_launch_proto_rawDescGZIP(), []int{5}
-}
-
-type LaunchReleaseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LaunchReleaseResponse) Reset() {
-	*x = LaunchReleaseResponse{}
-	mi := &file_computer_v1_launch_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LaunchReleaseResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LaunchReleaseResponse) ProtoMessage() {}
-
-func (x *LaunchReleaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_launch_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LaunchReleaseResponse.ProtoReflect.Descriptor instead.
-func (*LaunchReleaseResponse) Descriptor() ([]byte, []int) {
-	return file_computer_v1_launch_proto_rawDescGZIP(), []int{6}
-}
-
 var File_computer_v1_launch_proto protoreflect.FileDescriptor
 
 const file_computer_v1_launch_proto_rawDesc = "" +
@@ -376,15 +232,9 @@ const file_computer_v1_launch_proto_rawDesc = "" +
 	"\vunconfirmed\x18\x04 \x01(\bR\vunconfirmed\x12 \n" +
 	"\vinterrupted\x18\x05 \x01(\bR\vinterrupted\x12\x16\n" +
 	"\x06fenced\x18\x06 \x01(\bR\x06fenced\x124\n" +
-	"\x05proof\x18\a \x01(\v2\x1e.farol.computer.v1.LaunchProofR\x05proof\"\x14\n" +
-	"\x12LaunchDrainRequest\"\x15\n" +
-	"\x13LaunchDrainResponse\"\x16\n" +
-	"\x14LaunchReleaseRequest\"\x17\n" +
-	"\x15LaunchReleaseResponse2\xee\x02\n" +
+	"\x05proof\x18\a \x01(\v2\x1e.farol.computer.v1.LaunchProofR\x05proof2\x80\x01\n" +
 	"\rLaunchService\x12o\n" +
-	"\aObserve\x12'.farol.computer.v1.LaunchObserveRequest\x1a\x1e.farol.computer.v1.LaunchState\"\x1b\xca\xf3\x18\x17computer.launch.observe\x12q\n" +
-	"\x05Drain\x12%.farol.computer.v1.LaunchDrainRequest\x1a&.farol.computer.v1.LaunchDrainResponse\"\x19\xca\xf3\x18\x15computer.launch.drain\x12y\n" +
-	"\aRelease\x12'.farol.computer.v1.LaunchReleaseRequest\x1a(.farol.computer.v1.LaunchReleaseResponse\"\x1b\xca\xf3\x18\x17computer.launch.releaseB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12'.farol.computer.v1.LaunchObserveRequest\x1a\x1e.farol.computer.v1.LaunchState\"\x1b\xca\xf3\x18\x17computer.launch.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
 var (
 	file_computer_v1_launch_proto_rawDescOnce sync.Once
@@ -398,26 +248,18 @@ func file_computer_v1_launch_proto_rawDescGZIP() []byte {
 	return file_computer_v1_launch_proto_rawDescData
 }
 
-var file_computer_v1_launch_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_computer_v1_launch_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_computer_v1_launch_proto_goTypes = []any{
-	(*LaunchObserveRequest)(nil),  // 0: farol.computer.v1.LaunchObserveRequest
-	(*LaunchProof)(nil),           // 1: farol.computer.v1.LaunchProof
-	(*LaunchState)(nil),           // 2: farol.computer.v1.LaunchState
-	(*LaunchDrainRequest)(nil),    // 3: farol.computer.v1.LaunchDrainRequest
-	(*LaunchDrainResponse)(nil),   // 4: farol.computer.v1.LaunchDrainResponse
-	(*LaunchReleaseRequest)(nil),  // 5: farol.computer.v1.LaunchReleaseRequest
-	(*LaunchReleaseResponse)(nil), // 6: farol.computer.v1.LaunchReleaseResponse
+	(*LaunchObserveRequest)(nil), // 0: farol.computer.v1.LaunchObserveRequest
+	(*LaunchProof)(nil),          // 1: farol.computer.v1.LaunchProof
+	(*LaunchState)(nil),          // 2: farol.computer.v1.LaunchState
 }
 var file_computer_v1_launch_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.LaunchState.proof:type_name -> farol.computer.v1.LaunchProof
 	0, // 1: farol.computer.v1.LaunchService.Observe:input_type -> farol.computer.v1.LaunchObserveRequest
-	3, // 2: farol.computer.v1.LaunchService.Drain:input_type -> farol.computer.v1.LaunchDrainRequest
-	5, // 3: farol.computer.v1.LaunchService.Release:input_type -> farol.computer.v1.LaunchReleaseRequest
-	2, // 4: farol.computer.v1.LaunchService.Observe:output_type -> farol.computer.v1.LaunchState
-	4, // 5: farol.computer.v1.LaunchService.Drain:output_type -> farol.computer.v1.LaunchDrainResponse
-	6, // 6: farol.computer.v1.LaunchService.Release:output_type -> farol.computer.v1.LaunchReleaseResponse
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
+	2, // 2: farol.computer.v1.LaunchService.Observe:output_type -> farol.computer.v1.LaunchState
+	2, // [2:3] is the sub-list for method output_type
+	1, // [1:2] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -434,7 +276,7 @@ func file_computer_v1_launch_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_launch_proto_rawDesc), len(file_computer_v1_launch_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

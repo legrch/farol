@@ -32,7 +32,7 @@ func (s *Service) acquire(ctx context.Context) (repo.FenceLock, error) {
 	case err != nil:
 		return nil, domain.ErrUnread
 	case busy:
-		return nil, s.holder()
+		return nil, domain.ErrActive
 	}
 	if err := s.admit(); err != nil {
 		// A refusal whose own admission stays held is no plain refusal.
@@ -42,14 +42,4 @@ func (s *Service) acquire(ctx context.Context) (repo.FenceLock, error) {
 		return nil, err
 	}
 	return lock, nil
-}
-
-// holder is the refusal of an admission while another holds the fence alone.
-func (s *Service) holder() error {
-	s.turn <- struct{}{}
-	defer func() { <-s.turn }()
-	if s.draining {
-		return domain.ErrDraining
-	}
-	return domain.ErrActive
 }

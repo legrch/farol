@@ -2,11 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import {
-  openExistingNativeProfileStorage,
-  recordedComputerId,
-  refuseProfileNewerThanBuild,
-} from "./storage.ts";
+import { refuseProfileNewerThanBuild } from "./storage.ts";
 
 // The desktop's looks at a profile an engine made, over real private files.
 // tests/integration/core-profile-storage.test.ts has the rest of the cases.
@@ -39,14 +35,8 @@ function profile(schema: number): string {
 
 it.each([1, 2])("reads a version %i profile", (schema) => {
   const state = profile(schema);
-  expect(recordedComputerId(state)).toBe("computer");
+
   expect(() => refuseProfileNewerThanBuild(state)).not.toThrow();
-  expect(openExistingNativeProfileStorage(state, "computer")).toEqual({
-    profileId: "profile",
-    root: path.join(state, "go-core"),
-    storeMode: "open",
-    settingsMutations: false,
-  });
 });
 
 it("says nothing where no profile is, and refuses a newer one", () => {
@@ -54,9 +44,7 @@ it("says nothing where no profile is, and refuses a newer one", () => {
   expect(() => refuseProfileNewerThanBuild(state)).toThrow(
     "FAROL_PROFILE_NEWER_THAN_BUILD",
   );
-  expect(() => openExistingNativeProfileStorage(state, "computer")).toThrow(
-    "FAROL_PROFILE_NEWER_THAN_BUILD",
-  );
+
   const absent = path.join(state, "absent");
-  expect(recordedComputerId(absent)).toBeNull();
+  expect(() => refuseProfileNewerThanBuild(absent)).not.toThrow();
 });

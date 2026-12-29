@@ -98,11 +98,11 @@ The documented owner workflow is:
    Then `task run` verifies it again and opens an isolated launch snapshot without
    installing it.
 
-2. Follow [local promotion](../../docs/owner-preview.md#optional-local-promotion--owner-action-only):
+2. Follow local promotion:
    inspect `task promote`, then explicitly choose its documented apply action only
    when the destination and receipt are absent. This creates
    `$HOME/Applications/Farol.app` and its verified installation receipt. Preserve
-   an occupied slot through the [closed cutover](../../docs/product-cutover.md).
+   an occupied slot through the closed cutover.
 3. Open **Farol** and use **Setup** to choose folders, configure the tunnel and
    select the exact connected ChatGPT app. Embedded sign-in is optional for
    Computer-only use. The embedded connection check sends one message only when
@@ -110,7 +110,7 @@ The documented owner workflow is:
 
 This owner workflow does not qualify external ZIP installation. An established
 installed baseline uses **Check for Updates…** and the
-[documented update lifecycle](../../docs/installed-update-runtime.md). Closing the window
+documented update lifecycle. Closing the window
 leaves Farol running; **Command+Q** quits it. See the [user guide](../../docs/owner-preview.md)
 for access controls and recovery. Unknown outcomes are not permission to retry.
 
@@ -266,7 +266,7 @@ no provider read, issues no admission and does not activate an external Task too
 
 | Location                                                                                                                    | Ownership at this checkpoint                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`src/`](../../src/)                                                                                                        | React shell under `src/ui/renderer/`, Electron/browser adapters, transitional services and composition.                                                                                                                                    |
+| `src/`                                                                                                                      | React shell under `src/ui/renderer/`, Electron/browser adapters, transitional services and composition.                                                                                                                                    |
 | [`apps/desktop/`](../../apps/desktop/)                                                                                      | Attested Go host, authority publication and generated Go/TypeScript wire bridge.                                                                                                                                                           |
 | [`boot/`](../../apps/engine/boot/), [`cmd/farol/`](../../apps/engine/cmd/farol/), [`transport/desktop/`](../../pkg/server/) | Go composition, entrypoint, native profile lifetime and framed protocol.                                                                                                                                                                   |
 | [`modules/computer/`](../../apps/engine/modules/computer/)                                                                  | Authority, filesystem and process services. Native ingress selects catalogue/bootstrap/list/read/search and guarded write/edit/observe; external verification uses the same Go owner. Shell and other capabilities need their own cutover. |

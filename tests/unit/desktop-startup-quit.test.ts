@@ -133,19 +133,17 @@ vi.mock("electron", () => {
 vi.mock("original-fs", async () => ({
   promises: (await import("node:fs")).promises,
 }));
-vi.mock("../../apps/desktop/update/host", () => ({
-  withInstalledStartupFence: (
+vi.mock("../../apps/desktop/host/startup/promotion", () => ({
+  withStartupPromotionLease: (
     ...args: [
       unknown,
       unknown,
-      unknown,
-      unknown,
-      (update: null, verify: () => Promise<boolean>, lease: object) => unknown,
+      (verify: () => Promise<boolean>, lease: object) => unknown,
     ]
   ) => {
     host.state.log.push("admission");
     return host.state.admitting.then(async () => {
-      const clean = await args[4](null, async () => true, {});
+      const clean = await args[2](async () => true, {});
       host.state.log.push("marked");
       await host.state.releasing;
       return clean;
@@ -209,7 +207,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
   },
 }));
 // The lease is a lock of macOS; nobody holds one here.
-vi.mock("../../apps/desktop/update/lease", async (original) => ({
+vi.mock("../../apps/desktop/host/startup/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,
 }));
@@ -399,7 +397,6 @@ function realWindow(
       get quitInProgress() {
         return desktopAdmission.quitInProgress;
       },
-      installedUpdateAdmission: false,
       get windowPresentationReady() {
         return cells.view.presentationReady.get();
       },
@@ -435,7 +432,6 @@ function realWindow(
             getPrimaryDisplay: () => displays[0],
           },
           aboutPanel: () => null,
-          updatesPanel: () => ({ reconcile: () => {} }),
         }
       : { windowMode: "default" }),
     managedChatGptRoutes: new Set(),
@@ -446,7 +442,7 @@ function realWindow(
     demoMode: false,
     platform: "darwin",
     writeLog: () => {},
-    desktopExecutionResources: () => ({ directory: parts.root }),
+    directory: parts.root,
     observeRendererLifecycle: () => {},
     handleShortcut: () => false,
     applyLayout: () => {},
@@ -481,7 +477,6 @@ function realWindow(
     ensureWindow: main.ensureWindow,
     window: cells.view.window.get,
     publishShellAction: (action) => void actions.push(action),
-    requestUpdateCheck: () => {},
   });
   return {
     observe,
@@ -600,9 +595,8 @@ function fixture(
     },
   };
   const desktopAdmission = openAdmission({
-    engineRestart: () => cells.run.engine.get() === "restarting",
     engineDown: () => engineDown(cells.run.engine.get()),
-  } as never);
+  });
   const opened =
     (name: string, work: Promise<unknown> = Promise.resolve()) =>
     async () => {
@@ -657,14 +651,6 @@ function fixture(
       isPrimaryReady: () =>
         !desktopAdmission.quitInProgress && cells.view.window.get() === null,
     }),
-    installedUpdates: {
-      resources: () => ({ executable: "app", recheck: async () => {} }),
-      close: async () => void log.push("updater-close"),
-      stopTimer: () => {},
-      initialize: opened("update-check"),
-      engineReplaced: opened("update-again"),
-      quitPreparation: { prepare: async () => ({ status: "skipped" }) },
-    },
     startupStage: (stage: string) => void log.push(`stage:${stage}`),
     showStartupSplash: () => {
       host.state.splashes += 1;
@@ -771,7 +757,6 @@ function fixture(
       primaryStartup: {
         begin: (readiness) => void readiness.catch(() => {}),
       },
-      publishInstallProof: () => void log.push("install-proof"),
       closeStartupSplash: () => {
         real?.steps.closeStartupSplash();
         if (options.splashQuits) host.app.quit();
@@ -852,7 +837,6 @@ const cleanQuit = async (f: ReturnType<typeof fixture>) => {
   expect(f.dialog).not.toHaveBeenCalled();
 };
 
-// Admission has no window and can take minutes after an update.
 describe("a launch of the app while it is still being admitted", () => {
   it("shows the splash first, before admission begins", async () => {
     const ready = deferred();
@@ -877,8 +861,6 @@ describe("a launch of the app while it is still being admitted", () => {
   });
 });
 
-// A closed update takes the startup lease as soon as it is free and signals the
-// process that the marker names.
 describe("a signal between the run marker and the armed Quit", () => {
   it("is remembered and becomes the ordinary Quit", async () => {
     const released = deferred();
@@ -953,7 +935,6 @@ describe("Quit during startup", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
-    expect(host.state.log).not.toContain("update-check");
     expect(f.resumes).toEqual([]);
   });
 
@@ -1083,8 +1064,6 @@ describe("Quit during startup", () => {
     for (const later of [
       "connector-runtime",
       "window",
-      "update-check",
-      "install-proof",
       "core-abort",
       "stage:startup-complete",
     ])
@@ -1127,9 +1106,6 @@ describe("Quit during startup", () => {
     await started;
     await until(exited);
     expect(f.coreClose).toHaveBeenCalledOnce();
-    expect(
-      host.state.log.filter((entry) => entry === "updater-close"),
-    ).toHaveLength(1);
   });
 
   it("shows no dialog when startup throws after Quit began", async () => {
@@ -1173,7 +1149,6 @@ describe("Quit during startup", () => {
     const f = fixture();
     await f.start();
     expect(f.signals.ready).toHaveBeenCalledOnce();
-    expect(host.state.log).toContain("update-check");
     // The launch resume runs when no Quit arrived.
     await until(logged("transport-watch"));
     expect(host.state.log).toContain("stage:connector-resume-skipped");
@@ -1328,8 +1303,6 @@ describe("a ChatGPT page that loads slowly or not at all", () => {
       "splash-closed",
       "transport-watch",
       "stage:connector-resume-skipped",
-      "update-check",
-      "install-proof",
     ])
       expect(log).toContain(done);
     expect(f.signals.ready).toHaveBeenCalledOnce();
@@ -1496,7 +1469,6 @@ describe("a Dock icon that cannot be read", () => {
 });
 
 describe("a refused admission", () => {
-  // Beside a running update a refusal says nothing; any other says what failed.
   it.each([
     ["STARTUP_PROMOTION_BUSY", 0],
     ["STARTUP_PROMOTION_LEASE_LOST", 1],
@@ -1609,7 +1581,6 @@ describe("a core that is lost", () => {
       host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
     ).toEqual([
       "browser-withdrawn",
-      "fence-forgotten",
       "connector-reset",
       "core-discard",
       // Whatever the first start was, this one is a fresh one.
@@ -1621,7 +1592,6 @@ describe("a core that is lost", () => {
       "context",
       // The launch, which makes sure of the facts once more.
       "told",
-      "update-again",
       "transport-watch",
     ]);
     // Both journals, once for each engine.

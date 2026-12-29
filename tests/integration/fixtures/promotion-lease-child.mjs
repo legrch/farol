@@ -1,7 +1,5 @@
-// A separate process used by update/lease.test.ts to prove the lease
-// really excludes across process boundaries, not just within one test
-// worker. Speaks the tooling-side `.mjs` half of the protocol while the
-// test process speaks the `src/apps/desktop` TypeScript half.
+// A separate process used by host/startup/lease.test.ts to prove the lease
+// really excludes across process boundaries, not just within one test worker.
 //
 // argv: userData mode generation
 // - `probe` / `acquire-release`: one acquire attempt; prints REFUSED (exit 1)
@@ -13,7 +11,7 @@ import "../../support/linuxlock.mjs";
 
 // Imported after the hook above so that Linux resolves its own lock.
 const { acquirePromotionLease, releasePromotionLease } =
-  await import("../../../tooling/promotion-lease.mjs");
+  await import("../../../apps/desktop/host/startup/lease.ts");
 
 const [, , userData, mode, generation] = process.argv;
 

@@ -48,8 +48,7 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
       !core?.backendAvailable ||
       !binding ||
       state?.status !== "ready" ||
-      host.quitInProgress() ||
-      host.installedUpdateAdmission()
+      host.quitInProgress()
     )
       return null;
     const selected = state.settings.connectors.secureMcp,
@@ -108,7 +107,6 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
       !binding ||
       state?.status !== "ready" ||
       host.quitInProgress() ||
-      host.installedUpdateAdmission() ||
       host.connectorTaskAdmission() ||
       host.workspaceMutationAdmission()
     )

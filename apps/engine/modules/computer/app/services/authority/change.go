@@ -41,8 +41,7 @@ type ChangeResult struct {
 }
 
 // Change admits one command and makes its change. Once admitted it runs to its
-// end whatever becomes of the caller. A desktop that quits, or that an installed
-// update holds until it is called off, admits none.
+// end whatever becomes of the caller. A desktop that quits admits none.
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
 	result.Outcome = s.change(context.WithoutCancel(ctx), command, result)

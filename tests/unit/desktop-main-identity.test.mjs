@@ -8,11 +8,6 @@ import {
   qualifyDesktopMain,
   qualifyGuardianAfterExec,
 } from "../e2e/lib/desktop-main-identity.mjs";
-import {
-  predecessorIdentity,
-  createUpdateRequest,
-  publishAndStage,
-} from "../e2e/lib/owner-beta-update-pair.mjs";
 
 const identity = { guardianPid: 100, desktopPid: 101 };
 const terminal = { pid: 100, code: 0, signal: null };
@@ -23,44 +18,6 @@ async function observation(text) {
   await once(stream, "end");
   return collector.snapshot();
 }
-function original(guardianPid = 100, desktopPid = 101) {
-  const guardianNative = {
-    parentPid: 90,
-    startSeconds: "1",
-    startMicroseconds: "2",
-    executable: "/app/farol-backend",
-  };
-  const desktopNative = {
-    parentPid: guardianPid,
-    startSeconds: "3",
-    startMicroseconds: "4",
-    executable: "/app/Electron",
-  };
-  const owner = {
-    child: { pid: guardianPid, exitCode: null, signalCode: null },
-    guardianStart: "guardian-birth",
-    guardianNative,
-    desktopNative,
-    desktopIdentity: { guardianPid, desktopPid },
-    marker: { pid: desktopPid, processStart: "desktop-birth" },
-  };
-  return {
-    owner,
-    start: (pid) =>
-      pid === guardianPid
-        ? "guardian-birth"
-        : pid === desktopPid
-          ? "desktop-birth"
-          : null,
-    native: (pid) =>
-      pid === guardianPid
-        ? { ...guardianNative }
-        : pid === desktopPid
-          ? { ...desktopNative }
-          : null,
-  };
-}
-
 describe("guardian executable establishment", () => {
   const before = {
     parentPid: 90,
@@ -188,86 +145,5 @@ describe("packaged desktop lifetime admission", () => {
       },
     ])
       expect(() => qualifyDesktopMain({ ...sample, ...changed })).toThrow();
-  });
-});
-
-describe("one original desktop binding for every update predecessor", () => {
-  it("carries the desktop PID and its birth through publication and staging", async () => {
-    const { owner, start, native } = original(100, 101);
-    const candidate = (buildId, digest) => ({
-      buildId,
-      artifactSha256: digest,
-      build: { version: "0.5.22" },
-      appPath: "/fixture/target.app",
-    });
-    const pair = {
-      source: candidate("source", "old"),
-      target: candidate("target", "new"),
-    };
-    const request = createUpdateRequest(
-      {
-        pair,
-        home: { home: "/fixture/home" },
-        operationId: "operation",
-        predecessor: owner,
-      },
-      start,
-      native,
-    );
-    expect(request.pid).toBe(owner.desktopIdentity.desktopPid);
-    expect(request.pid).not.toBe(owner.child.pid);
-    expect(request.processStart).toBe("desktop-birth");
-    const seen = [];
-    await publishAndStage(pair.target, "/fixture/operation", request, {}, [], {
-      publish: async (_target, _operation, input) => {
-        seen.push(input.pid);
-        expect(input).toMatchObject(predecessorIdentity(owner, start, native));
-      },
-      copy: async () => seen.push("copy"),
-    });
-    expect(seen).toEqual([owner.desktopIdentity.desktopPid, "copy"]);
-  });
-  it.each([
-    (owner) => ({
-      ...owner,
-      desktopIdentity: {
-        ...owner.desktopIdentity,
-        desktopPid: owner.child.pid,
-      },
-    }),
-    (owner) => ({ ...owner, marker: { ...owner.marker, pid: 999 } }),
-    (owner) => ({ ...owner, child: { ...owner.child, exitCode: 0 } }),
-    (owner) => ({ ...owner, child: { ...owner.child, signalCode: "SIGTERM" } }),
-    (owner) => ({ ...owner, guardianStart: "stale" }),
-    (owner) => ({
-      ...owner,
-      marker: { ...owner.marker, processStart: "stale" },
-    }),
-    (owner) => ({
-      ...owner,
-      guardianNative: { ...owner.guardianNative, startMicroseconds: "reused" },
-    }),
-    (owner) => ({
-      ...owner,
-      desktopNative: { ...owner.desktopNative, startMicroseconds: "reused" },
-    }),
-  ])("fails before publication for a changed original identity", (change) => {
-    const { owner, start, native } = original();
-    expect(() => predecessorIdentity(change(owner), start, native)).toThrow(
-      "OWNER_BETA_PREDECESSOR_CHANGED",
-    );
-    expect(() =>
-      createUpdateRequest(
-        {
-          pair: {},
-          home: {},
-          operationId: "x",
-          action: "apply",
-          predecessor: change(owner),
-        },
-        start,
-        native,
-      ),
-    ).toThrow("OWNER_BETA_PREDECESSOR_CHANGED");
   });
 });

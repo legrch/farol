@@ -463,7 +463,7 @@ func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 	}
 }
 
-// promotion holds the lease of the profile, as an update does.
+// promotion holds the lease of the profile.
 func promotion(t *testing.T, d *disk) client.Hold {
 	t.Helper()
 	admission, err := lease.NewAdmission(d.state, "next-build")
@@ -476,9 +476,8 @@ func promotion(t *testing.T, d *disk) client.Hold {
 	return hold
 }
 
-// An update keeps out what it would have to wait for. The steps that only move
-// on what it already waits for do not ask it, as in the TypeScript owner.
-func TestWhichStepsAnUpdateKeepsOut(t *testing.T) {
+// Admission protects a new intent. Settling an existing intent can still proceed.
+func TestWhichStepsRequireAdmission(t *testing.T) {
 	d := profile(t)
 	s, _ := d.opened()
 	must(t, prepare(s, shared, one))

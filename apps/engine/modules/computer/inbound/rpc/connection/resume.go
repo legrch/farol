@@ -19,10 +19,10 @@ var resuming = invocation.Call[wire.ComputerResumeSignal, *computerv1.ResumeSign
 const codeInput = "SETTINGS_INPUT_INVALID"
 
 // Resume tells the owner what the desktop knows about the connection that is
-// given back. A kind it does not name says that a command was answered.
+// given back.
 func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
-	if (in.GetKind() == "launch") != (in.Launch != nil) || (in.GetKind() == "calledoff") != (in.Drain != nil) {
+	if (in.GetKind() == "launch") != (in.Launch != nil) {
 		return signalled(service.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
 	}
 	done := signalled(service.Outcome{Status: service.Done}, "")
@@ -39,18 +39,14 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 		out := signalled(result.Outcome, result.Run)
 		out.Folders = looked(result.Folders)
 		return out, nil
-	case "calledoff":
-		result, err := s.owner.CalledOff(ctx, service.CalledOffCommand{Drain: in.GetDrain()})
-		if err != nil {
-			return nil, err
-		}
-		return signalled(result.Outcome, result.Run), nil
 	case "supersede":
 		_, err = s.owner.Supersede(ctx, service.SupersedeCommand{})
 	case "close":
 		_, err = s.owner.Close(ctx, service.CloseCommand{})
-	default:
+	case "answered":
 		_, err = s.owner.Commanded(ctx, service.CommandedCommand{Answered: true})
+	default:
+		return signalled(service.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
 	}
 	if err != nil {
 		return nil, err

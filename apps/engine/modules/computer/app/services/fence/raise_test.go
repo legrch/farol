@@ -3,9 +3,11 @@
 package fence
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -42,7 +44,7 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 	}
 }
 
-func TestRaiseExcludesAnAdmittedEffectAndIsExcludedByADrain(t *testing.T) {
+func TestRaiseExcludesAnAdmittedEffect(t *testing.T) {
 	s, _, _ := fixture(t)
 	held, err := Borrow(s).Admit(ctx, nil)
 	if err != nil {
@@ -54,24 +56,7 @@ func TestRaiseExcludesAnAdmittedEffectAndIsExcludedByADrain(t *testing.T) {
 	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
-	drain, err := s.Drain(ctx, DrainCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := admitted(t, s); !errors.Is(err, domain.ErrDraining) {
-		t.Fatal("admitted during a drain", err)
-	}
-	s.patience = 0
-	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrHeld) {
-		t.Fatal(err)
-	}
-	if err := drain.Lock.Release(); err != nil {
-		t.Fatal(err)
-	}
 	if err := raise(s, "1", "t"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrActive) {
 		t.Fatal(err)
 	}
 }
@@ -119,5 +104,50 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	giving, give := context.WithCancel(ctx)
 	if _, err := New(cancelled{repo, give}, time.Now).Raise(giving, command); err != nil {
 		t.Fatal("a held raise was given up", err)
+	}
+}
+
+func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
+	s, _, root := fixture(t)
+	s.patience = 0
+	child := exec.Command(os.Args[0], "-test.run=^$")
+	child.Env = append(os.Environ(), "FENCE_SHELL_ROOT="+root, "FENCE_HOLDER_ROLE=raise")
+	input, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = child.Process.Kill()
+		_ = child.Wait()
+		_ = input.Close()
+	})
+	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "held\n" {
+		t.Fatal(line, err)
+	}
+	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+		t.Fatal("an effect ran beside the holder", err)
+	}
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait()
+	if err := admitted(t, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrHeld) {
+		t.Fatal(err)
+	}
+	if _, err := s.Archive(ctx, ArchiveCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := raise(s, "1", "t"); err != nil {
+		t.Fatal(err)
 	}
 }

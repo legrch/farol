@@ -27,11 +27,10 @@ export function assertReleasePreflight(pkg, lock, resources) {
   return { version: pkg.version, buildVersion, updateChannel };
 }
 
-// An installed updater accepts a newer release only when its buildVersion is
-// strictly greater than its own (0.5.27 shipped with 0.5.26's build 82 and no
-// installation could reach it). A new version must advance the build number
-// past every earlier release of its channel; rebuilding the same version's
-// own tag is excluded from the comparison.
+// A new version must advance the build number past every earlier release of
+// its channel, so that two releases never share one (0.5.27 shipped with
+// 0.5.26's build 82). Rebuilding the same version's own tag is excluded from
+// the comparison.
 export function assertBuildAdvances(pkg, releases) {
   const { buildVersion, updateChannel } = releaseBuildFields(pkg);
   let highest = 0n;

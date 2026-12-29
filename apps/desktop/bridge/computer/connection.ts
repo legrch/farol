@@ -189,7 +189,7 @@ export class ConnectionBridge {
    * change is the folder flow's, which may be given back.
    */
   async stop(
-    kind: "owner" | "quit" | "update" | "renewed" | "change",
+    kind: "owner" | "quit" | "renewed" | "change",
     deadlineAt?: number,
   ): Promise<ConnectionReply<ComputerConnectorStopped>> {
     const reply = await this.command<ComputerConnectorStopped>(

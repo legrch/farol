@@ -60,7 +60,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	h.stage("op", p, false)
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
 	defer cancel()
-	if _, err := c.Drain(bounded, DrainCommand{}); err == nil || commandsEnded(t, ctx, c, false) {
+	if _, err := c.Drain(bounded, DrainCommand{}); err == nil {
 		t.Fatal("a running command was drained", err)
 	}
 }

@@ -25,8 +25,6 @@ func TestAKindTellsItsOwner(t *testing.T) {
 		"no-restarts": {`{"kind":"launch","launch":{` + launched + `,"restarts":[]}}`, bare},
 		"successor": {`{"kind":"launch","launch":{` + launched + `,"successor":true,"restarts":[{"atMillis":"1"},{"atMillis":"18446744073709551615"}]}}`,
 			successor},
-		"calledoff": {`{"kind":"calledoff","drain":"00000000-0000-4000-8000-000000000001"}`,
-			service.CalledOffCommand{Drain: "00000000-0000-4000-8000-000000000001"}},
 		"supersede": {`{"kind":"supersede"}`, service.SupersedeCommand{}},
 		"close":     {`{"kind":"close"}`, service.CloseCommand{}},
 		"answered":  {`{"kind":"answered"}`, service.CommandedCommand{Answered: true}},
@@ -40,11 +38,9 @@ func TestAKindTellsItsOwner(t *testing.T) {
 }
 
 func TestARunAnswersItsCodeAndOutcome(t *testing.T) {
-	for _, body := range []string{`{"kind":"launch","launch":{` + launched + `}}`,
-		`{"kind":"calledoff","drain":"00000000-0000-4000-8000-000000000001"}`} {
-		owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CODE"}, run: "unknown"}
-		answers(t, call(t, served(t, owner), resume, "operation", body), `{"status":"unknown","code":"CODE","outcome":"unknown"}`)
-	}
+	body := `{"kind":"launch","launch":{` + launched + `}}`
+	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CODE"}, run: "unknown"}
+	answers(t, call(t, served(t, owner), resume, "operation", body), `{"status":"unknown","code":"CODE","outcome":"unknown"}`)
 }
 
 // The host logs what the launch found of the folders.
@@ -67,13 +63,9 @@ func TestALaunchAnswersWhatItFoundOfTheFolders(t *testing.T) {
 func TestAKindCarriesItsOwnMembers(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	const drain = `"drain":"00000000-0000-4000-8000-000000000001"`
 	for name, body := range map[string]string{
-		"no-launch":                 `{"kind":"launch"}`,
-		"no-drain":                  `{"kind":"calledoff"}`,
-		"a-launch-of-another":       `{"kind":"close","launch":{` + launched + `}}`,
-		"a-drain-of-another":        `{"kind":"answered",` + drain + `}`,
-		"a-drain-beside-the-launch": `{"kind":"launch",` + drain + `}`,
+		"no-launch":           `{"kind":"launch"}`,
+		"a-launch-of-another": `{"kind":"close","launch":{` + launched + `}}`,
 	} {
 		answers(t, call(t, methods, resume, name, body), `{"status":"refused","code":"SETTINGS_INPUT_INVALID"}`)
 	}

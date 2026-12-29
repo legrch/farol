@@ -265,7 +265,7 @@ export const SETUP_CI = {
       id: "go-modules",
       with: {
         path: "~/go/pkg/mod",
-        key: "go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'resources/native/go/go.sum') }}",
+        key: "go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}",
       },
     },
     {
@@ -300,7 +300,7 @@ export const SETUP_CI = {
       name: "Install gate tools and resolve Go inputs",
       shell: "bash",
       env: { GATE_TOOLS: "${{ inputs.gate-tools }}" },
-      run: 'if [ "$GATE_TOOLS" != false ]; then\n  go install github.com/go-task/task/v3/cmd/task@v3.44.1\n  go install github.com/zricethezav/gitleaks/v8@v8.28.0\n  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\nfi\ngo mod download\n(cd resources/native/go && go mod download)\n',
+      run: 'if [ "$GATE_TOOLS" != false ]; then\n  go install github.com/go-task/task/v3/cmd/task@v3.44.1\n  go install github.com/zricethezav/gitleaks/v8@v8.28.0\n  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"\nfi\ngo mod download\n',
     },
     {
       name: "Save the npm downloads for main",

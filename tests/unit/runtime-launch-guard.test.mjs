@@ -56,17 +56,6 @@ describe("semantic runtime launch ratchet", () => {
       ),
     );
     expect(rows.map((row) => `${row.file}:${row.symbol}`)).toEqual([]);
-    // The update helper is the attested Go executable alone: it has no
-    // interpreter, so its row names only the Go resource.
-    expect(
-      RUNTIME_LAUNCH_MANIFEST.launches.find(
-        (row) => row.id === "release.owned-helper",
-      ),
-    ).toMatchObject({
-      symbol: "helperCommand",
-      classification: "app-owned-go-executable",
-      resources: ["farol-backend"],
-    });
     expect(
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("optional-user-hook-runtime");
@@ -74,36 +63,19 @@ describe("semantic runtime launch ratchet", () => {
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("build-test-maintenance-only");
   });
-  it("pins the closed update child to one native command", () => {
-    expect(
-      RUNTIME_LAUNCH_MANIFEST.launches.filter(
-        (row) => row.id === "release.owned-helper",
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        file: "apps/engine/modules/release/infra/native/updater/owner.go",
-        symbol: "helperCommand",
-        api: "go.Command",
-        executable: "executable",
-        classification: "app-owned-go-executable",
-        resources: ["farol-backend"],
-        count: 1,
-      }),
-    ]);
-  });
   it("leaves a co-located test out of the inventory but not its subject", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-launch-"));
     roots.push(root);
-    await fs.mkdir(path.join(root, "src"));
+    await fs.mkdir(path.join(root, "apps/desktop"), { recursive: true });
     const source =
       'import { spawn } from "node:child_process"; export function entry(){ spawn("/usr/bin/python3", []); }';
     for (const name of ["fixture.ts", "fixture.test.ts"])
-      await fs.writeFile(path.join(root, "src", name), source);
+      await fs.writeFile(path.join(root, "apps/desktop", name), source);
     const result = await checkRuntimeLaunches(
       root,
-      manifest({ roots: ["src"], resources: [], boundaries: [] }),
+      manifest({ roots: ["apps/desktop"], resources: [], boundaries: [] }),
     );
-    expect(result.issues.join("\n")).toContain("src/fixture.ts");
+    expect(result.issues.join("\n")).toContain("apps/desktop/fixture.ts");
     expect(result.issues.join("\n")).not.toContain("fixture.test.ts");
   });
 
@@ -544,17 +516,6 @@ describe("bounded owned executable closure", () => {
       "EXECUTABLE_UNMANIFESTED",
     );
   });
-  it("treats update-archive.py as declared Go Mach-O, independent of suffix", async () => {
-    const f = await packageFixture();
-    await expect(verifyRuntimeExecutableClosure(f)).resolves.toMatchObject({
-      nativeQualification: false,
-    });
-    expect(
-      RUNTIME_LAUNCH_MANIFEST.resources.find(
-        (row) => row.key === "update-archive.py",
-      ).kind,
-    ).toBe("go-macho");
-  });
   it("rejects missing and mistyped owned executables", async () => {
     const f = await packageFixture();
     await fs.unlink(path.join(f.directory, "farol-backend"));
@@ -583,7 +544,7 @@ describe("bounded owned executable closure", () => {
     await fs.chmod(path.join(f.directory, "computer-safe-open.py"), 0o644);
     await fs.unlink(path.join(f.directory, "farol-backend"));
     await fs.symlink(
-      path.join(f.directory, "update-archive.py"),
+      path.join(f.directory, "computer-safe-open.py"),
       path.join(f.directory, "farol-backend"),
     );
     await expect(verifyRuntimeExecutableClosure(f)).rejects.toThrow(
@@ -608,57 +569,26 @@ describe("bounded owned executable closure", () => {
       "PACKAGE_ENTRY_UNMANIFESTED",
     );
     await fs.unlink(path.join(f.directory, "surprise"));
-    await f.write("runtime.cjs", Buffer.from("#!/usr/bin/python3\npass\n"));
+    await f.write("main.cjs", Buffer.from("#!/usr/bin/python3\npass\n"));
     await expect(verifyRuntimeExecutableClosure(f)).rejects.toThrow(
       "EXECUTABLE_KIND_MISMATCH",
     );
   });
-  it("accepts the bridge set without the retired update helper and no other subset", async () => {
+  it("accepts the whole entry set and no other", async () => {
     const f = await packageFixture();
-    await fs.unlink(path.join(f.directory, "update-helper.py"));
-    const { "update-helper.py": _retired, ...entrySha256 } = f.entrySha256;
     const full = [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort();
-    const bridge = full.filter((entry) => entry !== "update-helper.py");
-    await expect(
-      verifyRuntimeExecutableClosure({ ...f, entrySha256, entries: bridge }),
-    ).resolves.toMatchObject({ nativeQualification: false });
-    // The default ledger still requires the file, and a ledger that names it
-    // cannot be satisfied by its absence.
-    await expect(
-      verifyRuntimeExecutableClosure({ ...f, entrySha256 }),
-    ).rejects.toThrow("BUILD_ENTRY_SET_INVALID");
-    await expect(
-      verifyRuntimeExecutableClosure({ ...f, entries: bridge }),
-    ).rejects.toThrow("BUILD_ENTRY_SET_INVALID");
-    // A bridge ledger never admits the retired file beside it unchecked.
-    await f.write(
-      "update-helper.py",
-      Buffer.from("# synthetic Python source\n"),
-    );
-    await expect(
-      verifyRuntimeExecutableClosure({ ...f, entrySha256, entries: bridge }),
-    ).rejects.toThrow("RUNTIME_LAUNCH_PACKAGE_ENTRY_UNMANIFESTED");
-    await fs.unlink(path.join(f.directory, "update-helper.py"));
-    for (const removed of ["computer-safe-open.py", "update-archive.py"])
+    for (const entries of [
+      full.filter((entry) => entry !== "computer-safe-open.py"),
+      [...full, "surprise"].sort(),
+    ])
       await expect(
-        verifyRuntimeExecutableClosure({
-          ...f,
-          entrySha256,
-          entries: bridge.filter((entry) => entry !== removed),
-        }),
+        verifyRuntimeExecutableClosure({ ...f, entries }),
       ).rejects.toThrow("RUNTIME_LAUNCH_ENTRY_SET_INVALID");
-    await expect(
-      verifyRuntimeExecutableClosure({
-        ...f,
-        entrySha256,
-        entries: [...bridge, "surprise"].sort(),
-      }),
-    ).rejects.toThrow("RUNTIME_LAUNCH_ENTRY_SET_INVALID");
   });
   it("uses existing ledger expectations and never repairs a byte mismatch", async () => {
     const f = await packageFixture();
     const expected = { ...f.entrySha256 };
-    await fs.appendFile(path.join(f.directory, "runtime.cjs"), "changed");
+    await fs.appendFile(path.join(f.directory, "shell.js"), "changed");
     await expect(
       verifyRuntimeExecutableClosure({ ...f, entrySha256: expected }),
     ).rejects.toThrow("BUILD_ENTRY_DIGEST_MISMATCH");

@@ -15,10 +15,7 @@ type HoldResult struct {
 	Held
 }
 
-// Hold takes the reservation without waiting for it. It does not refuse over a
-// closed desktop: an update that a Quit applies is held after that Quit, and a
-// start's end is recorded after it. Whoever admits new work under a hold asks
-// the desktop itself.
+// Hold also protects the end of a start after Quit. Callers admitting new work check the desktop.
 func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
 	switch command.Holder {
 	case AuthorityChange, ConnectorStart:

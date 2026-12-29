@@ -431,14 +431,10 @@ func (x *ConnectorStop) GetResume() bool {
 }
 
 type ConnectorStopped struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code   *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	State  *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	// Of an update: names this drain to a call off.
-	Drain *string `protobuf:"bytes,4,opt,name=drain,proto3,oneof" json:"drain,omitempty"`
-	// Of an update: whether a task handed off to Codex is unfinished.
-	HandedOff     *string `protobuf:"bytes,5,opt,name=handed_off,json=handedOff,proto3,oneof" json:"handed_off,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	State         *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -492,20 +488,6 @@ func (x *ConnectorStopped) GetState() *SettingsState {
 		return x.State
 	}
 	return nil
-}
-
-func (x *ConnectorStopped) GetDrain() string {
-	if x != nil && x.Drain != nil {
-		return *x.Drain
-	}
-	return ""
-}
-
-func (x *ConnectorStopped) GetHandedOff() string {
-	if x != nil && x.HandedOff != nil {
-		return *x.HandedOff
-	}
-	return ""
 }
 
 type ConnectorConnect struct {
@@ -909,7 +891,6 @@ type ResumeSignal struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Launch        *ResumeLaunch          `protobuf:"bytes,2,opt,name=launch,proto3" json:"launch,omitempty"`
-	Drain         *string                `protobuf:"bytes,3,opt,name=drain,proto3,oneof" json:"drain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -956,13 +937,6 @@ func (x *ResumeSignal) GetLaunch() *ResumeLaunch {
 		return x.Launch
 	}
 	return nil
-}
-
-func (x *ResumeSignal) GetDrain() string {
-	if x != nil && x.Drain != nil {
-		return *x.Drain
-	}
-	return ""
 }
 
 // What the launch's withdrawal of the approved folders that are gone came to.
@@ -1494,17 +1468,12 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\x0fdeadline_millis\x18\x02 \x01(\x04H\x00R\x0edeadlineMillis\x88\x01\x01\x12\x1b\n" +
 	"\x06resume\x18\x03 \x01(\bH\x01R\x06resume\x88\x01\x01B\x12\n" +
 	"\x10_deadline_millisB\t\n" +
-	"\a_resume\"\xdc\x01\n" +
+	"\a_resume\"\x90\x01\n" +
 	"\x10ConnectorStopped\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
-	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12\x19\n" +
-	"\x05drain\x18\x04 \x01(\tH\x01R\x05drain\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"handed_off\x18\x05 \x01(\tH\x02R\thandedOff\x88\x01\x01B\a\n" +
-	"\x05_codeB\b\n" +
-	"\x06_drainB\r\n" +
-	"\v_handed_off\"\x93\x01\n" +
+	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05stateB\a\n" +
+	"\x05_codeJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\x93\x01\n" +
 	"\x10ConnectorConnect\x12\x1b\n" +
 	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x12\x1a\n" +
 	"\x03key\x18\x02 \x01(\tB\x03\x80\x01\x01H\x00R\x03key\x88\x01\x01\x12>\n" +
@@ -1538,12 +1507,10 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\tsuccessor\x18\x05 \x01(\bH\x00R\tsuccessor\x88\x01\x01\x12?\n" +
 	"\brestarts\x18\x06 \x03(\v2#.farol.computer.v1.ConnectorRestartR\brestartsB\f\n" +
 	"\n" +
-	"_successor\"\x80\x01\n" +
+	"_successor\"a\n" +
 	"\fResumeSignal\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x127\n" +
-	"\x06launch\x18\x02 \x01(\v2\x1f.farol.computer.v1.ResumeLaunchR\x06launch\x12\x19\n" +
-	"\x05drain\x18\x03 \x01(\tH\x00R\x05drain\x88\x01\x01B\b\n" +
-	"\x06_drain\"\x83\x01\n" +
+	"\x06launch\x18\x02 \x01(\v2\x1f.farol.computer.v1.ResumeLaunchR\x06launchJ\x04\b\x03\x10\x04\"\x83\x01\n" +
 	"\rResumeFolders\x12\x16\n" +
 	"\x06drifts\x18\x01 \x03(\tR\x06drifts\x12\x1a\n" +
 	"\bvanished\x18\x02 \x01(\rR\bvanished\x12\x1c\n" +
@@ -1691,7 +1658,6 @@ func file_computer_v1_connection_proto_init() {
 	file_computer_v1_connection_proto_msgTypes[7].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[8].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[12].OneofWrappers = []any{}
-	file_computer_v1_connection_proto_msgTypes[13].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[14].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[15].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[17].OneofWrappers = []any{}

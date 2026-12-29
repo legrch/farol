@@ -38,8 +38,6 @@ describe("expiresAlone", () => {
       "task.registry.edit",
       "chat.browser.next",
       "computer.settings.document.next",
-      "release.update.next",
-      "release.update.status",
       "computer.connector.verification",
       "computer.tunnel.probe",
       "operation.log.append",

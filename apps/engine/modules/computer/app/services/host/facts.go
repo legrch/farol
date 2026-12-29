@@ -7,8 +7,7 @@ type FactsQuery struct{}
 
 // FactsResult is the desktop's admissions at one moment.
 type FactsResult struct {
-	// Quit is a Closed that never ends.
-	Closed, Quit, Configuring bool
+	Closed, Configuring bool
 	// Editing and Task: a workspace edit, or a ChatGPT or Codex host task, is
 	// entered.
 	Editing, Task, Fresh bool
@@ -25,7 +24,7 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 		return &FactsResult{Closed: true, Configuring: true, Editing: true, Task: true}, nil
 	}
 	result := &FactsResult{
-		Closed: s.closed(), Quit: s.quit, Configuring: s.held.Configuring,
+		Closed: s.closed(), Configuring: s.held.Configuring,
 		Fresh: s.held.Fresh, Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {
@@ -39,4 +38,4 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 }
 
 // closed reports that nothing is admitted. The caller holds mu.
-func (s *Service) closed() bool { return !s.pushed || s.quit || s.held.Update }
+func (s *Service) closed() bool { return !s.pushed || s.quit }

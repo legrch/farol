@@ -150,16 +150,13 @@ const load = (name) => import(pathToFileURL(path.join(root, 'tooling', name)));
 const { sourceIdentity } = await load('source-identity.mjs');
 const { assertExactSourceIdentity } = await load('candidate-contract.mjs');
 const { packageLayout, GO_PACKAGE_SCHEMA } = await load('package-layout.mjs');
-const { NATIVE_ARCHIVE_SHA256, NATIVE_ARCHIVE_MAX_BYTES } = await load('native-archive-build.mjs');
 const artifact = JSON.parse(await fs.readFile(artifactFile, 'utf8'));
 const current = sourceIdentity(root, '.');
 assertExactSourceIdentity(current, artifact);
 const layout = packageLayout(artifact.schema);
 if (artifact.schema !== GO_PACKAGE_SCHEMA || layout.core !== true || layout.appName !== 'Farol.app')
   throw new Error('RELEASE_GO_LAYOUT_REQUIRED');
-process.stdout.write(JSON.stringify({ ...current, archiveHelper: {
-  sha256: NATIVE_ARCHIVE_SHA256, maxBytes: NATIVE_ARCHIVE_MAX_BYTES,
-} }));
+process.stdout.write(JSON.stringify(current));
 """, str(ROOT), str(ARTIFACT)], code="SOURCE_IDENTITY_REJECTED")
 
 
@@ -462,13 +459,6 @@ def prepare(expected, destination):
 
     source_verification = verify_source_package()
     core_before = verify_core(APP, artifact)
-    extractor = APP / "Contents/Resources/app/update-archive.py"
-    extractor_info = regular_file(extractor, source_before["archiveHelper"]["maxBytes"])
-    extractor_bytes = b"".join(regular_chunks(extractor, source_before["archiveHelper"]["maxBytes"], extractor_info))
-    require(extractor_info.st_mode & 0o111
-            and hashlib.sha256(extractor_bytes).hexdigest() == source_before["archiveHelper"]["sha256"],
-            "EXTRACTOR_BYTES_UNTRUSTED")
-    unchanged_package()
     require(not destination.exists() and not destination.is_symlink(), "OUTPUT_EXISTS")
     require(not destination.resolve().is_relative_to(APP), "OUTPUT_INSIDE_APP")
     require(destination.parent.resolve(strict=True) == destination.parent, "OUTPUT_PARENT_ALIAS")
@@ -497,12 +487,8 @@ def prepare(expected, destination):
     digest = sha256_file(archive_path, archive_info)
     stage = private / "restore"
     stage.mkdir(mode=0o700)
-    # update-archive.py is the attested native Go binary, not Python source.
-    extractor_copy = private / "update-archive.py"
-    with extractor_copy.open("xb") as target:
-        target.write(extractor_bytes)
-    extractor_copy.chmod(0o700)
-    extracted = trusted_run([str(extractor_copy), str(archive_path), str(stage), str(size), digest])
+    extracted = trusted_run(["/usr/bin/python3", "-I", str(ROOT / "tooling/restore-release-archive.py"),
+                             str(archive_path), str(stage), str(size), digest])
     require(
         extracted == {"appPath": str(stage / APP_NAME), "artifactPath": str(stage / "artifact.json")},
         "EXTRACTION_IDENTITY_INVALID",

@@ -95,7 +95,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	} else if !atLaunch {
 		return Skipped
 	}
-	// Quit and an installed update end any run; the launch resume also needs
+	// Quit ends any run; the launch resume also needs
 	// the settled folder check and the owner not having taken over.
 	may := func() bool {
 		if s.deps.Desktop.Facts().Closed {

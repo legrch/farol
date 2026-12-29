@@ -55,7 +55,6 @@ export type SelectedWorkspace = Readonly<{
   rootIdentity: WorkspaceRootIdentity;
 }>;
 
-/** The preview Go keeps, as far as an update's admission needs to know it. */
 export type PreviewedEdit = Readonly<{ operationId: string }>;
 
 /** The one channel to Go's owners over the settings document. */
@@ -580,8 +579,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
           { operationId: command.operationId },
           lost.held,
         );
-        // Go holds a preview in its process only: one it does not know, or of a
-        // core that is gone, must not hold an update back.
         if (
           !cancelled.failure ||
           cancelled.reply?.gone ||

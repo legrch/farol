@@ -8,7 +8,6 @@ const peer: Context = { profileId: "profile", backendGeneration: "backend" };
 const snapshot = {
   counter: "1",
   quit: false,
-  update: false,
   configuring: false,
   fresh: true,
 };

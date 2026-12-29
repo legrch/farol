@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, it } from "vitest";
 import { operationCodesByOutcome } from "../../apps/desktop/ipc/operations/outcomes";
+import * as historical from "../../apps/desktop/ipc/operations/historical";
 import { operationKinds } from "../../apps/desktop/ipc/operations/kinds";
 import {
   render,
@@ -9,6 +10,6 @@ import {
 
 it("keeps the Go log's closed vocabulary equal to the observers' lists", () => {
   expect(fs.readFileSync(target, "utf8")).toBe(
-    render(operationKinds, operationCodesByOutcome),
+    render(operationKinds, operationCodesByOutcome, historical),
   );
 });

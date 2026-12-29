@@ -13,7 +13,6 @@ import type {
 import type { CredentialRecovery } from "../../ipc/configuration/uncertainty";
 import type { SignInObservation } from "../chat/session/seen";
 import type { Destination } from "./destination";
-import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed";
 import type { Intent } from "./intent";
 import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { ReadConversationState } from "../chat/conversation/state";
@@ -85,7 +84,6 @@ export type WindowSnapshot = Readonly<{
     buildId: string;
     binding: NonNullable<SignInObservation["binding"]>;
   }> | null;
-  update: InstalledUpdateView;
   intents: Readonly<Record<string, Intent>>;
   /** Window-local attempt order; historical refusals cannot override a newer check. */
   setupCheckOrder?: Readonly<Record<string, number>>;

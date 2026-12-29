@@ -348,7 +348,6 @@ export function goGraph(records, root) {
 
 const runtimeModules = {
   "go.mod": "github.com/legrch/farol",
-  "resources/native/go/go.mod": "farol.local/native",
 };
 
 // Go's ./... also walks non-Go dependency directories such as node_modules.

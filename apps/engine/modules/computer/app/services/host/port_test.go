@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -38,9 +37,6 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if _, ok := desktop.Quiet(); ok {
 		t.Fatal("quiet before the first push")
 	}
-	if _, ok := desktop.QuietForUpdate(); ok {
-		t.Fatal("an update before the first push")
-	}
 	pushed(t, owner, 1, Snapshot{Fresh: true,
 		Resources: &Resources{Executable: "/app/run", Directory: "/app/code"}})
 	if desktop.Closed() || desktop.Configuring() || !desktop.Fresh() {
@@ -70,48 +66,12 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if told != 1 {
 		t.Fatal(told)
 	}
-	if _, ok := desktop.QuietForUpdate(); ok {
-		t.Fatal("an update over a task")
-	}
 	if _, err := owner.Leave(context.Background(), LeaveCommand{Operation: "one"}); err != nil {
 		t.Fatal(err)
 	}
-	leave, begun := desktop.Work()
-	if !begun || desktop.Quitting() {
-		t.Fatal("work over an open desktop", begun)
-	}
-	if _, ok := desktop.QuietForUpdate(); ok {
-		t.Fatal("an update over work")
-	}
-	leave()
 	pushed(t, owner, 2, Snapshot{Quit: true})
-	if !desktop.Quitting() {
-		t.Fatal("no Quit")
-	}
 	if _, ok := desktop.Quiet(); ok {
 		t.Fatal("a drain after Quit")
-	}
-	if release, ok := desktop.QuietForUpdate(); !ok {
-		t.Fatal("no update at Quit")
-	} else {
-		if _, begun := desktop.Work(); begun {
-			t.Fatal("work under an update")
-		}
-		release()
-	}
-}
-
-type moved struct{}
-
-func (moved) Recheck(context.Context, capability.Image) error { return errors.New("moved") }
-
-// A pinned copy that fails its recheck names nothing, so nothing starts from it.
-func TestAPinnedImageThatFailsItsRecheckNamesNothing(t *testing.T) {
-	owner := New(Dependencies{Image: moved{}})
-	pushed(t, owner, 1, Snapshot{Resources: &Resources{Executable: "/app/run", Directory: "/app/code", Pinned: true, Digest: "digest"}})
-	named, err := Desktop{Owner: owner}.Resources(context.Background())
-	if !errors.Is(err, errResources) || named != (client.TunnelResources{}) {
-		t.Fatal(named, err)
 	}
 }
 

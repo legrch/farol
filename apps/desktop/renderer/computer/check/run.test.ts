@@ -32,7 +32,7 @@ function snapshot({
     destination,
     evidence: null,
     activity: [],
-    update: { phase: "idle" },
+
     intents,
     configuration: {
       status: "ready",

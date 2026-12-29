@@ -12,9 +12,8 @@ execution. Modules communicate through consumer-owned ports and published
 contracts; HTTP is not an internal module boundary.
 
 A normal host starts an attested engine, which composes the four modules. What the
-engine does not decide yet runs in the Electron main process: most of the update
-flow, whose old controller is the one module left under `src/`, and the order of
-the steps of a turn and of a connector check.
+engine does not decide yet runs in the Electron main process: the order of the
+steps of a turn and of a connector check.
 See the [bounded packaged startup/reopen witness](desktop-core.md#normal-startup-and-empty-profile-reopen-candidate)
 and the remaining cutover limits there.
 
@@ -27,9 +26,7 @@ tunnel, and there is no fallback to it.
 
 Farol starts no runtime child. The local runtime step of startup
 (`apps/desktop/runtime/start.ts`) rechecks the installed execution resources and
-marks the shell ready; a refused recheck fails startup there. The package still
-carries an inert `runtime.cjs`, for the reason in the
-[bridge rule](installed-update-helper.md#retiring-the-runtime-child-bridge-rule).
+marks the shell ready; a refused recheck fails startup there.
 The `--demo` argument shows static synthetic task pages from data URLs, with no
 server behind them.
 
@@ -53,16 +50,12 @@ checks cannot authenticate those first executing bytes against a prior malicious
 replacement of the entire public bundle. The shared Applications parent is a
 supported installation location, not an external code-signing trust anchor.
 
-After that trusted startup, the accepted independent image digest and private
-resource capture constrain later resources and child launches. Those guards
-still reject copied root aliases, displaced private images, wrong ownership and
-unconfirmed update/custody outcomes; initial host trust does not waive any of
-these checks. Private correlated update relaunch and ordinary public-slot launch
-have distinct origins. Developer ID signing, notarization and an externally
-qualified first-code admission policy remain separate distribution decisions.
-See [the installed resource boundary](installed-update-runtime.md) for the exact
-snapshot scope and [release limitations](github-release-contract.md) for the
-current unsigned package contract.
+After that trusted startup, the resource digests constrain later resources and
+child launches, which run from the bundle. Initial host trust does not waive these
+checks. Developer ID signing, notarization and an externally qualified first-code
+admission policy remain separate distribution decisions. See
+[release limitations](github-release-contract.md) for the current unsigned package
+contract.
 
 ## Native surface composition
 
@@ -88,34 +81,15 @@ private temporary copy behind.
 
 ## Enforced dependency direction
 
-The one TypeScript module left under `src/`, the old update controller, uses this
-dependency direction:
-
-```text
-domain -> kernel/domain
-app -> own domain + consumer-owned app ports + kernel domain/app
-contract -> boundary DTO/schema only
-infra/peer -> own app port + neighbour contract
-infra -> own layers + generic mechanisms
-kernel/infra -> kernel ports + generic mechanisms, never product modules
-boot -> all concrete composition
-apps -> executable host adapters and entrypoints
-```
-
-Only `infra/peer` may cross a module boundary, and only to the neighbour's
-`contract`. Contract code cannot import domain aggregates or implementations.
-`domain`, `app`, contracts, and the pure kernel cannot import Electron, Node host
-modules, DOM, filesystem, network, or ambient timer modules. The architecture gate
-parses static imports, re-exports, aliases, literal dynamic imports and CommonJS
-`require`, rejects dynamic loaders and non-allowlisted pure-layer packages, rejects
-cycles and unclassified production files, and runs both positive and deliberately
-invalid fixtures. It also rejects host/vendor imports from composition-only `boot`,
-all inner-layer imports of executable `apps`, and module imports of UI.
-Independent executable applications cannot import one another. Both desktop
-source trees receive the same strict TypeScript, lint and architecture checks.
-The same gate reports the ADR-0002 TypeScript mirror (plural `contracts`,
-`app/services` and `infra/{repos,clients}` folders, one-word names, co-located
-tests, test- and logic-free `boot`, application imports of module internals)
+The TypeScript lives under `apps/desktop`. The architecture gate parses static
+imports, re-exports, aliases, literal dynamic imports and CommonJS `require`,
+rejects dynamic loaders, cycles, unclassified production files, imports that leave
+the source tree and production imports of tests, and runs both positive and
+deliberately invalid fixtures. The renderer imports no host module, React stays in
+the renderer, and composition-only `boot` imports no external package.
+The desktop source receives strict TypeScript, lint and architecture checks.
+The same gate reports the ADR-0002 TypeScript mirror (one-word names,
+co-located tests, test- and logic-free `boot`)
 against exact baseline rows; see
 [TypeScript enforcement](decisions/0002-uniform-names-tests-composition.md#typescript-enforcement).
 Shared CSS-pixel layout values live under `apps/desktop/ipc/shell/geometry.ts` so native views,

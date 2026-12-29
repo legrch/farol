@@ -67,14 +67,8 @@ describe("build entry contract", () => {
     );
     try {
       await Promise.all(
-        [
-          "computer-mcp.cjs",
-          "main.cjs",
-          "preload.cjs",
-          "runtime.cjs",
-          "shell.js",
-        ].map((entry) =>
-          fs.writeFile(path.join(root, entry), `safe:${entry}\n`),
+        ["computer-mcp.cjs", "main.cjs", "preload.cjs", "shell.js"].map(
+          (entry) => fs.writeFile(path.join(root, entry), `safe:${entry}\n`),
         ),
       );
       await fs.appendFile(path.join(root, "main.cjs"), `${token}\n`);

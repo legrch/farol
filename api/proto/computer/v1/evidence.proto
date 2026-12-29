@@ -50,13 +50,6 @@ message SupportLifecycle {
   string id = 1;
 }
 
-message SupportUpdate {
-  string phase = 1;
-  optional string code = 2;
-  optional string blocked_by = 3;
-  optional string version = 4;
-}
-
 message SupportTunnel {
   bool current = 1;
   optional bool running = 2;
@@ -108,7 +101,7 @@ message SupportExport {
   repeated SupportLifecycle active_lifecycles = 23;
   optional string os_version = 24;
   optional string engine_sha256 = 25;
-  SupportUpdate update = 26;
+  reserved 26;
   SupportTunnel tunnel = 27;
   // At most 16.
   repeated SupportEnd ends = 28;

@@ -17,7 +17,7 @@ Farol gives a connected ChatGPT app access to selected folders on a Mac. The [Fa
 - [ChatGPT app connection](guides/chatgpt-connection.md)
 - [Workspace access](guides/folder-access.md)
 - [File and Shell operations](guides/file-and-shell.md)
-- [Updating Farol](guides/updates.md)
+- [Install a new version](guides/updates.md)
 - [Connection troubleshooting](guides/troubleshooting.md)
 - [Interrupted setup and recovery](guides/recovery.md)
 - [Safe uninstall](guides/uninstall.md)

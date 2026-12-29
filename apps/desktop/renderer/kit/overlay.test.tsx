@@ -58,7 +58,7 @@ describe("Overlay", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("closes on a backdrop click and on cancel when dismissible", () => {
+  it("closes on a backdrop click and on cancel", () => {
     const { host, onClose } = mount();
     const dialog = host.querySelector("dialog")!;
     act(() => dialog.click());
@@ -71,26 +71,14 @@ describe("Overlay", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores dismissal and hides the close button when not dismissible", () => {
-    const { host, onClose } = mount({ dismissible: false });
-    const dialog = host.querySelector("dialog")!;
-    act(() => dialog.click());
-    act(() => {
-      dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
-    });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(host.querySelector('button[aria-label="Close"]')).toBeNull();
-  });
-
-  it("renders a heading icon, description and extra class", () => {
+  it("keeps the title and extra class", () => {
     const { host } = mount({
-      headingIcon: "warning",
-      headingDescription: createElement("p", { id: "d" }, "more"),
-      className: "update-sheet",
+      className: "connection-tests-menu",
     });
-    expect(host.querySelector("dialog")?.className).toBe("sheet update-sheet");
-    expect(host.querySelector(".update-symbol svg")).not.toBeNull();
-    expect(host.querySelector(".update-heading #d")?.textContent).toBe("more");
+    expect(host.querySelector("h2")?.textContent).toBe("Sheet");
+    expect(host.querySelector("dialog")?.className).toBe(
+      "sheet connection-tests-menu",
+    );
   });
 
   it("focuses the requested element and restores focus on unmount", () => {

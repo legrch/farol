@@ -4,8 +4,8 @@ import type { Intent } from "../../contract/intent";
 
 /**
  * A support export changes no state of Farol, and a second one is harmless:
- * whatever became of it, its intention fences no other command, setup,
- * connection or update and is no unresolved action.
+ * whatever became of it, its intention fences no other command, setup or
+ * connection and is no unresolved action.
  */
 export function fencesNothing(id: string): boolean {
   return id.startsWith("settings:support.export:");

@@ -3,12 +3,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { updatesChannels } from "../../apps/desktop/ipc/release/updates";
 import { channels } from "../../apps/desktop/ipc/channels";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const preload = "apps/desktop/preload.ts";
-const sources = ["apps", "src"].flatMap((top) =>
+const sources = ["apps"].flatMap((top) =>
   readdirSync(path.join(root, top), { recursive: true, encoding: "utf8" })
     .map((file) => `${top}/${file}`)
     .filter((file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file)),
@@ -20,10 +19,7 @@ const main = sources
   .join("\n");
 const bridge = read(preload);
 
-const names = [
-  ...Object.keys(channels).map((name) => `channels.${name}`),
-  ...Object.keys(updatesChannels).map((name) => `updatesChannels.${name}`),
-];
+const names = [...Object.keys(channels).map((name) => `channels.${name}`)];
 const calls = (text: string, method: string, name: string) =>
   new RegExp(`\\b${method}\\(\\s*${name.replace(".", "\\.")}\\b`, "u").test(
     text,
@@ -86,10 +82,7 @@ describe("IPC channels", () => {
   });
 
   it("declares no channel twice", () => {
-    const values = [
-      ...Object.values(channels),
-      ...Object.values(updatesChannels),
-    ];
+    const values = [...Object.values(channels)];
     expect(new Set(values).size).toBe(values.length);
   });
 });

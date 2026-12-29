@@ -1,18 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  DesktopAdmission,
-  handedOffBlocker,
-  type DesktopPendingWork,
-} from "./admission";
+import { DesktopAdmission, type DesktopPendingWork } from "./admission";
 import type { DesktopFactsOwner } from "./computer/facts";
 
 function fixture() {
   const flags = {
-    chatGptReadonlyTask: false,
-    directChatStart: false,
-    workspaceEdit: false,
-    connectorStart: false,
-    engineRestart: false,
     engineDown: false,
   };
   const pending = Object.fromEntries(
@@ -29,7 +20,6 @@ function fixture() {
     changed: vi.fn(async () => {
       told.push({
         quit: admission.quitInProgress,
-        update: admission.installedUpdateAdmission,
         requests: admission.configurationRequests,
       });
       return true;
@@ -52,39 +42,19 @@ function fixture() {
   return { admission, flags, facts, told, leave, hurried };
 }
 
-it("holds an update back for a handed-off task that is unfinished or not known", () => {
-  expect(handedOffBlocker("some")).toBe("UPDATE_TASK_ROUTE_NEEDS_DRAIN");
-  expect(handedOffBlocker("unknown")).toBe("UPDATE_TASK_ROUTE_NEEDS_DRAIN");
-  expect(handedOffBlocker("none")).toBeNull();
-  // An engine that says nothing of them.
-  expect(handedOffBlocker(undefined)).toBeNull();
-});
-
 describe("DesktopAdmission", () => {
-  it("hurries slow effects for an update until it is released, and for Quit for good", () => {
+  it("hurries slow effects for Quit for good", () => {
     const { admission, hurried } = fixture();
-    const update = admission.enterUpdate()!;
-    expect(admission.enterUpdate()).toBeNull();
-    expect(hurried.count).toBe(1);
-    update.release();
-    update.release();
     expect(hurried.count).toBe(0);
     admission.beginQuit();
-    admission.enterUpdate()!.release();
     expect(hurried.count).toBe(1);
   });
 
-  it("keeps Quit latched after its original update preparation releases", () => {
+  it("keeps Quit latched", () => {
     const { admission } = fixture();
     admission.beginQuit();
-    const update = admission.enterUpdate();
-    expect(update).not.toBeNull();
-    update!.release();
     expect(admission.closed()).toBe(true);
     expect(admission.quitInProgress).toBe(true);
-    expect(admission.installedUpdateAdmission).toBe(false);
-    expect(admission.updateBlocker(false)).toBe("UPDATE_WORK_PENDING");
-    expect(admission.updateBlocker(true)).toBeNull();
   });
 
   it.each([
@@ -92,24 +62,17 @@ describe("DesktopAdmission", () => {
     "connector-task",
     "codex-host-task",
     "workspace-mutation",
-  ] as const)(
-    "refuses new %s work while update or Quit closes admission",
-    (kind) => {
-      const { admission } = fixture();
-      const update = admission.enterUpdate()!;
-      expect(admission.acquire(kind)).toBeNull();
-      update.release();
-      const admitted = admission.acquire(kind)!;
-      expect(admitted).not.toBeNull();
-      admission.beginQuit();
-      admitted.release();
-      expect(admission.acquire(kind)).toBeNull();
-    },
-  );
-
-  it("holds already-admitted Setup dispatch without reopening Quit or Update", () => {
+  ] as const)("refuses new %s work while Quit closes admission", (kind) => {
     const { admission } = fixture();
-    const update = admission.enterUpdate()!;
+    const admitted = admission.acquire(kind)!;
+    expect(admitted).not.toBeNull();
+    admission.beginQuit();
+    admitted.release();
+    expect(admission.acquire(kind)).toBeNull();
+  });
+
+  it("holds already-admitted Setup dispatch without reopening Quit", () => {
+    const { admission } = fixture();
     admission.beginQuit();
     const setup = admission.reserveAdmitted("connector-task");
     expect(admission.closed()).toBe(true);
@@ -118,8 +81,6 @@ describe("DesktopAdmission", () => {
       "DESKTOP_WORK_ALREADY_RESERVED",
     );
     setup.release();
-    expect(admission.installedUpdateAdmission).toBe(true);
-    update.release();
     expect(admission.quitInProgress).toBe(true);
   });
 
@@ -137,32 +98,6 @@ describe("DesktopAdmission", () => {
     expect(admission.connectorTaskAdmissionPurpose).toBeNull();
   });
 
-  it("does not let a retired update handle reopen a successor update", () => {
-    const { admission } = fixture();
-    const first = admission.enterUpdate()!;
-    expect(admission.enterUpdate()).toBeNull();
-    first.release();
-    const second = admission.enterUpdate()!;
-    first.release();
-    expect(admission.closed()).toBe(true);
-    second.release();
-    expect(admission.closed()).toBe(false);
-  });
-
-  it.each([
-    "chatGptReadonlyTask",
-    "directChatStart",
-    "workspaceEdit",
-    "engineRestart",
-  ] as const)("prioritizes pending %s over connector activity", (key) => {
-    const { admission, flags } = fixture();
-    flags[key] = true;
-    flags.connectorStart = true;
-    expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
-    flags[key] = false;
-    expect(admission.updateBlocker(true)).toBe("UPDATE_CONNECTOR_ACTIVE");
-  });
-
   it("is closed while the engine is not there, which is no leaving", () => {
     const { admission, flags } = fixture();
     expect(admission.closed()).toBe(false);
@@ -170,8 +105,6 @@ describe("DesktopAdmission", () => {
     expect(admission.closed()).toBe(true);
     expect(admission.acquire("chatgpt-task")).toBeNull();
     expect(admission.leaving()).toBe(false);
-    // It blocks no update by itself; Go, which an update has to hold, does.
-    expect(admission.updateBlocker(true)).toBeNull();
     flags.engineDown = false;
     expect(admission.closed()).toBe(false);
     admission.beginQuit();
@@ -193,7 +126,7 @@ describe("DesktopAdmission", () => {
   });
 
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(
-    "leaves it to Go that %s keeps an update back, until Go heard of its end",
+    "leaves it to Go that %s is active, until Go heard of its end",
     async (kind) => {
       const { admission, facts, leave } = fixture();
       let answered!: () => void;
@@ -205,8 +138,6 @@ describe("DesktopAdmission", () => {
       );
       const work = admission.acquire(kind)!;
       expect(facts.enter).toHaveBeenCalledExactlyOnceWith(kind);
-      expect(admission.updateBlocker(true)).toBeNull();
-      // Go still has it: the question of an update is not put off for it.
       await admission.settled();
       expect(leave).not.toHaveBeenCalled();
       work.release();
@@ -238,11 +169,9 @@ describe("DesktopAdmission", () => {
       }),
     ).rejects.toThrow("controlled refusal");
     expect(admission.configurationRequests).toBe(1);
-    expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
     finish();
     await first;
     expect(admission.configurationRequests).toBe(0);
-    expect(admission.updateBlocker(true)).toBeNull();
   });
 
   it("releases configuration admission after a synchronous throw", async () => {
@@ -257,18 +186,15 @@ describe("DesktopAdmission", () => {
 });
 
 describe("what Go is told of the desktop's work", () => {
-  it("hears of Quit, an update and the first and last request as they change", async () => {
+  it("hears of Quit, and the first and last request as they change", async () => {
     const { admission, told } = fixture();
     await admission.withConfigurationRequest(() =>
       admission.withConfigurationRequest(async () => undefined),
     );
-    admission.enterUpdate()!.release();
     admission.beginQuit();
-    const idle = { quit: false, update: false, requests: 0 };
+    const idle = { quit: false, requests: 0 };
     expect(told).toEqual([
       { ...idle, requests: 1 },
-      idle,
-      { ...idle, update: true },
       idle,
       { ...idle, quit: true },
     ]);

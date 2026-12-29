@@ -1,5 +1,4 @@
 import { app, dialog } from "electron";
-import { publishManualInstallStartupProof } from "../update/proof";
 import { createGracefulQuitSignals } from "../quit/signal";
 import { runPrimaryStartup } from "../host/startup/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
@@ -32,7 +31,6 @@ export function composeDesktopHost(inputs: DesktopInputs) {
 function composeDesktop(base: DesktopBase): DesktopSteps {
   const authority: AuthorityStep = composeAuthority(base, {
     desktopAdmission: () => services.desktopAdmission,
-    installedUpdates: () => services.installedUpdates,
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });
   const tasks: TaskStep = composeTasks(base, {
@@ -51,8 +49,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
   const shell: ShellStep = composeShell(base, {
     brandImage: () => status.brandImage(),
     closed: () => services.desktopAdmission.closed(),
-    updater: () => services.installedUpdates.updater,
-    requestUpdateCheck: () => services.installedUpdates.requestCheck(),
     recoverWindowOpenFailure: (error) => views.recoverWindowOpenFailure(error),
     ensureWindow: () => views.ensureWindow(),
     placement: (size) => views.selectedVisibleTestPlacement(size),
@@ -60,14 +56,11 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     requestSidebarToggle: (action) => navigation.requestSidebarToggle(action),
     requestQuickSwitcher: () => navigation.requestQuickSwitcher(),
   });
-  const services: ServiceStep = composeServices(
-    base,
-    { ...authority, ...tasks, ...shell },
-    {
-      applyLayout: () => navigation.applyLayout(),
-      stopsAnswered: () => configuration.connectorStops.answered(),
-    },
-  );
+  const services: ServiceStep = composeServices(base, {
+    ...authority,
+    ...tasks,
+    ...shell,
+  });
   const navigation: NavigationStep = composeNavigation(
     base,
     { ...tasks, ...services },
@@ -111,7 +104,7 @@ function runDesktop(
   primaryInstanceLock: boolean,
 ): void {
   const { cells } = base;
-  const { buildIdentity, runtimeEnvironment } = base.environment;
+  const { runtimeEnvironment } = base.environment;
   runPrimaryStartup({
     primaryInstanceLock,
     runtimeEnvironment,
@@ -136,12 +129,6 @@ function runDesktop(
         () => primaryInstanceLock,
       ),
     primaryStartup: done.primaryStartup,
-    publishInstallProof: () =>
-      publishManualInstallStartupProof(
-        process.argv,
-        buildIdentity,
-        process.pid,
-      ),
     closeStartupSplash: done.closeStartupSplash,
     quitting: () => done.desktopAdmission.quitInProgress,
     traceStartupFailure: (code) =>

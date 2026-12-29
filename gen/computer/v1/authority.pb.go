@@ -674,7 +674,7 @@ func (x *AuthorityCodexCapabilities) GetCompaction() bool {
 
 type AuthorityHold struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// An update or a check.
+	// A check.
 	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -718,15 +718,11 @@ func (x *AuthorityHold) GetKind() string {
 }
 
 type AuthorityHeld struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Status  string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code    *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	Id      *string                `protobuf:"bytes,3,opt,name=id,proto3,oneof" json:"id,omitempty"`
-	HeldBy  *string                `protobuf:"bytes,4,opt,name=held_by,json=heldBy,proto3,oneof" json:"held_by,omitempty"`
-	Running *string                `protobuf:"bytes,5,opt,name=running,proto3,oneof" json:"running,omitempty"`
-	// Of an update: whether a task handed off to Codex is unfinished.
-	HandedOff     *string        `protobuf:"bytes,6,opt,name=handed_off,json=handedOff,proto3,oneof" json:"handed_off,omitempty"`
-	State         *SettingsState `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	Id            *string                `protobuf:"bytes,3,opt,name=id,proto3,oneof" json:"id,omitempty"`
+	State         *SettingsState         `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -778,27 +774,6 @@ func (x *AuthorityHeld) GetCode() string {
 func (x *AuthorityHeld) GetId() string {
 	if x != nil && x.Id != nil {
 		return *x.Id
-	}
-	return ""
-}
-
-func (x *AuthorityHeld) GetHeldBy() string {
-	if x != nil && x.HeldBy != nil {
-		return *x.HeldBy
-	}
-	return ""
-}
-
-func (x *AuthorityHeld) GetRunning() string {
-	if x != nil && x.Running != nil {
-		return *x.Running
-	}
-	return ""
-}
-
-func (x *AuthorityHeld) GetHandedOff() string {
-	if x != nil && x.HandedOff != nil {
-		return *x.HandedOff
 	}
 	return ""
 }
@@ -971,23 +946,14 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"compaction\x18\x05 \x01(\bR\n" +
 	"compaction\"#\n" +
 	"\rAuthorityHold\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\"\xa5\x02\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\"\xa3\x01\n" +
 	"\rAuthorityHeld\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x13\n" +
-	"\x02id\x18\x03 \x01(\tH\x01R\x02id\x88\x01\x01\x12\x1c\n" +
-	"\aheld_by\x18\x04 \x01(\tH\x02R\x06heldBy\x88\x01\x01\x12\x1d\n" +
-	"\arunning\x18\x05 \x01(\tH\x03R\arunning\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"handed_off\x18\x06 \x01(\tH\x04R\thandedOff\x88\x01\x01\x126\n" +
+	"\x02id\x18\x03 \x01(\tH\x01R\x02id\x88\x01\x01\x126\n" +
 	"\x05state\x18\a \x01(\v2 .farol.computer.v1.SettingsStateR\x05stateB\a\n" +
 	"\x05_codeB\x05\n" +
-	"\x03_idB\n" +
-	"\n" +
-	"\b_held_byB\n" +
-	"\n" +
-	"\b_runningB\r\n" +
-	"\v_handed_off\"\"\n" +
+	"\x03_idJ\x04\b\x04\x10\a\"\"\n" +
 	"\x10AuthorityRelease\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"+\n" +
 	"\x11AuthorityReleased\x12\x16\n" +

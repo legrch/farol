@@ -43,14 +43,11 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/model/block.test.ts",
   "apps/desktop/runtime/lifecycle.test.ts",
   "apps/desktop/recovery/admission.test.ts",
-  "apps/desktop/update/execution.test.ts",
-  "apps/desktop/update/lease.test.ts",
+  "apps/desktop/host/startup/lease.test.ts",
   "apps/desktop/quit/store.test.ts",
   "apps/desktop/quit/receipt.test.ts",
-  "src/pkg/artifact-tree-digest/digest.test.ts",
-  "src/pkg/lock/linux.test.ts",
-  "src/pkg/lock/open.test.ts",
-  "src/modules/release/infra/native/helper.test.ts",
+  "apps/desktop/lock/linux.test.ts",
+  "apps/desktop/lock/open.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",
@@ -61,8 +58,6 @@ export const propertyUnitFiles = Object.freeze([
 // Their legacy integration-directory names do not establish a real boundary.
 export const unitIntegrationFiles = Object.freeze([
   "tests/e2e/current-react-setup-action.test.mjs",
-  "tests/e2e/real-update/github.test.mjs",
-  "tests/e2e/real-update/mac.test.mjs",
   "tests/e2e/setup-config-error-child.test.mjs",
   "tests/integration/build-identity-contract.test.mjs",
   "tests/integration/candidate-contract.test.mjs",
@@ -78,13 +73,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/fixture-socket-failures.test.mjs",
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);
-// The two halves of the suite that kills an update at every step: minutes each,
-// so one would take the time of the group it stood in.
-const slowFiles = Object.freeze([
-  "tests/integration/update-kills.test.ts",
-  "tests/integration/update-kills-together.test.ts",
-]);
-
 export const nodeSelftests = Object.freeze([
   "tests/fixtures/ordinary-git-environment.selftest.mjs",
 ]);
@@ -115,8 +103,7 @@ export function classifyTests(files) {
     renderer = [],
     integration = [];
   const goUnit = new Set(),
-    goIntegration = new Set(),
-    goRelease = new Set();
+    goIntegration = new Set();
   for (const file of all) {
     if (nodeSelftests.includes(file)) {
       continue;
@@ -151,8 +138,6 @@ export function classifyTests(files) {
         directory === "pkg/ipc"
       ) {
         goUnit.add("./" + directory);
-      } else if (directory.startsWith("resources/native/go/")) {
-        goRelease.add("./" + directory.slice("resources/native/go/".length));
       } else if (
         /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine))(\/|$)/u.test(
           directory,
@@ -178,7 +163,6 @@ export function classifyTests(files) {
     integration,
     goUnit: [...goUnit].sort(),
     goIntegration: [...goIntegration].sort(),
-    goRelease: [...goRelease].sort(),
   };
 }
 
@@ -206,9 +190,9 @@ export function planTests(scope, files, only) {
       timeoutMs: scope === "integration" ? 300000 : 180000,
     });
   };
-  const go = (id, packages, cwd = ".") => {
+  const go = (id, packages) => {
     if (!packages.length) throw Error("TEST_SCOPE_EMPTY:" + id);
-    plan.push({ id, runner: "go", cwd, packages, timeoutMs: 180000 });
+    plan.push({ id, runner: "go", cwd: ".", packages, timeoutMs: 180000 });
   };
   let cloud;
   if (scope === "native") {
@@ -246,9 +230,7 @@ export function planTests(scope, files, only) {
     cloud = cloudSelection([...classified.nodeUnit, ...classified.integration]);
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
     const ordinary = narrow(
-      cloud.selected.filter(
-        (file) => !mixed.has(file) && !slowFiles.includes(file),
-      ),
+      cloud.selected.filter((file) => !mixed.has(file)),
     ).sort();
     // Dealt out in turn: the long files are neighbours by name, and together
     // they would come near the time limit of one group.
@@ -260,13 +242,6 @@ export function planTests(scope, files, only) {
       );
       plan.at(-1).timeoutMs = 300000;
       plan.at(-1).workers = 2;
-    }
-    for (const [index, file] of slowFiles.entries()) {
-      const slow = narrow(cloud.selected.filter((one) => one === file));
-      if (!slow.length) continue;
-      vitest("node-slow-" + String(index + 1), slow);
-      // Longer than the limits inside the file together.
-      plan.at(-1).timeoutMs = 870000;
     }
     for (const entry of cloud.mixedFiles) {
       if (!narrow([entry.file]).length) continue;
@@ -303,7 +278,6 @@ export function planTests(scope, files, only) {
       );
     }
     go("go-integration", classified.goIntegration);
-    go("go-release-integration", classified.goRelease, "resources/native/go");
     plan.push({
       id: "node-git-integration",
       runner: "node",
@@ -354,7 +328,6 @@ export function planTests(scope, files, only) {
       integration: classified.integration.length,
       goUnitPackages: classified.goUnit.length,
       goIntegrationPackages: classified.goIntegration.length,
-      nestedGoPackages: classified.goRelease.length,
       nodeSelftests: nodeSelftests.length,
     },
     suites: plan,

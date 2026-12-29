@@ -45,8 +45,6 @@ export function resourcesFact(
   app: Readonly<{
     executable: string;
     directory: string;
-    /** The private copy of the installed image it runs from, if it does. */
-    image: Readonly<{ digest: string }> | undefined;
     home: string;
     temp: string;
     /** A test's own tunnel client, in place of the one the app carries. */
@@ -57,8 +55,6 @@ export function resourcesFact(
   return {
     executable: app.executable,
     directory: app.directory,
-    pinned: app.image !== undefined,
-    ...(app.image ? { digest: app.image.digest } : {}),
     home: app.home,
     temp: app.temp,
     ...(app.fixture === undefined
@@ -83,7 +79,6 @@ export function measureFacts(
     home: string | null;
     admission: () => Readonly<{
       quitInProgress: boolean;
-      installedUpdateAdmission: boolean;
       configurationRequests: number;
     }>;
     app: () => Omit<AppResources, "home">;
@@ -93,7 +88,6 @@ export function measureFacts(
   const admission = desktop.admission();
   return {
     quit: admission.quitInProgress,
-    update: admission.installedUpdateAdmission,
     configuring: admission.configurationRequests > 0,
     fresh: desktop.core.independentSession,
     resources: resourcesFact({ ...desktop.app(), home: desktop.home }),

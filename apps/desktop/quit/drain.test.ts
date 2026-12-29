@@ -614,7 +614,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
   it("preserves a settled unknown on the original promise without retry or a clean receipt", async () => {
     const result = {
       status: "unknown" as const,
-      code: "UPDATE_HANDOFF_UNKNOWN",
+      code: "QUIT_PREPARATION_UNKNOWN",
     };
     const original = Promise.resolve(result);
     const prepare = vi.fn(() => original);

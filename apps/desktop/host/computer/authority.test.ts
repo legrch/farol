@@ -61,7 +61,7 @@ describe("the desktop's change of the authority", () => {
       status: "refused",
       code: "SETTINGS_UNAVAILABLE",
     });
-    await expect(h.authority.hold("update")).resolves.toMatchObject({
+    await expect(h.authority.hold("check")).resolves.toMatchObject({
       held: false,
       status: "refused",
     });
@@ -83,7 +83,7 @@ describe("the desktop's change of the authority", () => {
       late = call.late;
       return { status: "unknown" };
     }) as never);
-    await expect(h.authority.hold("update")).resolves.toMatchObject({
+    await expect(h.authority.hold("check")).resolves.toMatchObject({
       held: false,
     });
     late!({ status: "done", id: "hold-1" });
@@ -511,7 +511,7 @@ describe("the desktop's hold of the authority", () => {
 
   it("is released once", async () => {
     const h = harness(granted);
-    const held = await h.authority.hold("update");
+    const held = await h.authority.hold("check");
     if (!held.held) throw new Error("not held");
     await Promise.all([held.release(), held.release()]);
     expect(h.order).toEqual([
@@ -525,20 +525,14 @@ describe("the desktop's hold of the authority", () => {
     ]);
   });
 
-  it("says who holds it where Go refused", async () => {
+  it("says why where Go refused", async () => {
     const h = harness({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
-      answer: { heldBy: "authority-change", running: "computer.rename" },
     });
-    await expect(h.authority.hold("update")).resolves.toMatchObject({
+    await expect(h.authority.hold("check")).resolves.toMatchObject({
       held: false,
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
-      requested: "update",
-      heldBy: "authority-change",
-      activeCommand: "computer.rename",
     });
   });
 });

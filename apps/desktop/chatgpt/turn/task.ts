@@ -120,11 +120,9 @@ export function isValidAppTargetName(name: string): boolean {
 }
 
 export function taskInProgressRefusal(
-  facts: Readonly<{ updateAdmission: boolean; taskInFlight: boolean }>,
+  facts: Readonly<{ taskInFlight: boolean }>,
 ): "CHATGPT_TASK_IN_PROGRESS" | null {
-  return facts.updateAdmission || facts.taskInFlight
-    ? "CHATGPT_TASK_IN_PROGRESS"
-    : null;
+  return facts.taskInFlight ? "CHATGPT_TASK_IN_PROGRESS" : null;
 }
 
 // Readiness ------------------------------------------------------------------------

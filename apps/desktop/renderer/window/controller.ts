@@ -9,7 +9,6 @@ import type { Destination } from "../contract/destination";
 import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult, RendererFacade } from "../contract/facade";
 import type { PreloadApi } from "../contract/preload";
-import type { UpdateAction } from "../release/update/model";
 import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";
@@ -110,15 +109,6 @@ export class WindowController implements RendererFacade {
     };
     return sendTask(ports, command, intention);
   }
-  update(action: UpdateAction, noticeKey?: string): Promise<Intent> {
-    return this.owners.updates.update(action, noticeKey);
-  }
-  setAutomaticDownloads(enabled: boolean): Promise<Intent> {
-    return this.owners.updates.setAutomaticDownloads(enabled);
-  }
-  setInstallOnQuitPreference(enabled: boolean): Promise<Intent> {
-    return this.owners.updates.setInstallOnQuitPreference(enabled, this);
-  }
   observeWorkspaceEdit(operationId: string): Promise<Intent> {
     return observeDelivery(this, operationId);
   }
@@ -142,9 +132,6 @@ export class WindowController implements RendererFacade {
   }
   overlay(kind: WindowSnapshot["overlay"]): void {
     this.owners.layout.overlay(kind);
-  }
-  openUpdates(): void {
-    this.owners.host.openUpdates();
   }
   dismissOverlay(): void {
     this.owners.layout.dismissOverlay();

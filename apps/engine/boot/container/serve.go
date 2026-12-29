@@ -27,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -42,7 +41,6 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -56,8 +54,6 @@ type nativeRuntime struct {
 	buildID  string
 	lifetime desktoplifetime.Lifetime
 	owners
-	// handedOffSeen is what the looks for a handed off task showed so far.
-	handedOffSeen taskchild.Seen
 }
 
 // owners is what Close, the retirement freeze, Methods or a request reads. The
@@ -103,8 +99,7 @@ type owners struct {
 	checks                   *check.Service
 	reads                    *chatread.Service
 	contexts                 *contextct.Contract
-	updateOwners
-	launch launchOwners
+	launch                   launchOwners
 	connectionOwners
 }
 
@@ -122,7 +117,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 	if err != nil {
 		return nil, err
 	}
-	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified, updateOwners: inheritedOwners(launch.DesktopLifetime)}, lifetime: desktoplifetime.NewLifetime(ctx)}
+	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(ctx)}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -214,7 +209,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: Computer's ingress and connector, and the facts the desktop pushes.
-		r.desktopFacts, r.slot = newAdmissions(new(releaseArea).images())
+		r.desktopFacts, r.slot = newAdmissions()
 		r.ingress, err = computers.ingress()
 		if err != nil {
 			return err
@@ -256,8 +251,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// wire: the installed updater. Nothing runs until the host opens it.
-		r.updateOwners = (&releaseArea{helpers: r.helpers}).installed()
 		// verify: a fresh session still holds its claim.
 		return r.fresh.Reverify()
 	})
@@ -281,17 +274,12 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.folderAdmissions.Guide, closeGuide),
 		desktoplifetime.Owned(r.ingress, closeChecks),
 		desktoplifetime.Owned(r.settings, retireSettings),
-		// The updater ends its channel to the desktop and drains, so no effect
-		// of it leaves a closing core. An abandoned write makes this close fail.
-		desktoplifetime.Owned(r.updates, (*installedUpdates).shutdown),
 		// Close admission under the ledger lock before joining native and terminal work.
 		desktoplifetime.Owned(r.mutations, (*writeOwner).StopSelfTest),
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinSelfTest),
 		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(r.connector, (*Connector).Shutdown),
-		// The desktop is gone: a drain it held is given up.
-		desktoplifetime.Owned(r.launch.kept, (*fencesvc.Kept).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinCollectors),
 		desktoplifetime.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
@@ -317,10 +305,7 @@ func (r *nativeRuntime) release() error {
 // freezeForRetirement joins and freezes every owner of this runtime, in the one
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
-// runtime lifetime. The first failed step ends it. The installed updater takes
-// no step: the desktop may still be answering the restart or the Quit that
-// freezes this runtime, closing it would issue an effect, and it holds nothing a
-// successor reads.
+// runtime lifetime. The first failed step ends it.
 func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.

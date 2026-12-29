@@ -43,7 +43,7 @@ describe("layoutArguments", () => {
     );
     expect(args({ destination: dest({ area: "home" }) })[0]).toBe("activity");
     expect(args({ overlay: "search" })[5]).toBe("quick-switcher");
-    expect(args({ overlay: "update-recovery" })[5]).toBe("task-menu");
+    expect(args({ overlay: "unresolved-actions" })[5]).toBe("task-menu");
     expect(args({ overlay: "none" })[5]).toBe("none");
   });
   it("hides the ChatGPT page only of an engine that keeps stopping", () => {
@@ -88,23 +88,12 @@ describe("the presentation sent to the host", () => {
     const layout = createLayout({ ...store, api, compact: () => false });
     return { store, api, layout };
   }
-  it("waits while an update is applied, and is sent once after it", () => {
-    const { store, api, layout } = owner();
-    store.patch({ update: { phase: "applying" } as never });
-    layout.present();
-    layout.overlay("search");
-    layout.toggleSidebar();
-    expect(api.layout).not.toHaveBeenCalled();
-    expect(layout.revision()).toBe(0);
-    store.patch({ update: initial.update });
-    layout.presentHeld();
-    layout.presentHeld();
-    expect(api.layout).toHaveBeenCalledTimes(1);
-  });
   it("counts every move of what lies over the window", () => {
-    const { store, layout } = owner();
+    const { store, api, layout } = owner();
     layout.overlay("search");
+    expect(api.layout).toHaveBeenCalledTimes(1);
     layout.overlay("nothing-known" as never);
+    expect(api.layout).toHaveBeenCalledTimes(1);
     layout.dismissOverlay();
     layout.toggleSidebar();
     expect(layout.revision()).toBe(3);

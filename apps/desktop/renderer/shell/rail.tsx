@@ -4,7 +4,7 @@ import type { useSetupIntents } from "../command/feedback/feedback";
 import { setupChecklist } from "../pages/setup/checklist";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { setupCount, updateButton } from "./model";
+import { setupCount } from "./model";
 import { pages } from "./pages";
 import { Version } from "./version";
 
@@ -28,7 +28,6 @@ export function Rail({
     setupChecklist(snapshot, inputsChanged, retained),
     connection,
   );
-  const update = updateButton(snapshot.update);
   return (
     <nav
       id="main-sidebar"
@@ -96,24 +95,6 @@ export function Rail({
         </>
       )}
       <div className="rail-footer">
-        {update && (
-          <button
-            className="update-action"
-            aria-label={update.name}
-            title={update.title}
-            aria-description={update.description}
-            onClick={() => facade.openUpdates()}
-          >
-            <Icon name={update.icon} />
-            <span className="rail-label">
-              {update.label}
-              {update.version !== null && ` · ${update.version}`}
-            </span>
-            {update.unseen && (
-              <span className="update-dot" aria-hidden="true" />
-            )}
-          </button>
-        )}
         <div
           className="rail-connection"
           data-connected={connection.connected}

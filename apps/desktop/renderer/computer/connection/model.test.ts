@@ -25,7 +25,7 @@ const snapshot = {
   buildId: "build",
   evidence: null,
   activity: [],
-  update: { phase: "idle" },
+
   intents: {},
   configuration: null,
 } as unknown as WindowSnapshot;

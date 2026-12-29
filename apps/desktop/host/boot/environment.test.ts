@@ -8,7 +8,7 @@ import { desktopIdentity } from "../settings";
 import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,
-} from "../../../../src/pkg/build-info/identity";
+} from "../../ipc/shell/identity";
 import {
   nameDesktopApplication,
   readCompiledDeclarations,

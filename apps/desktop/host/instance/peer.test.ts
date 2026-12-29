@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { BuildIdentity } from "../../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../ipc/shell/identity";
 import {
   createInstanceRequest,
   decideSecondInstance,

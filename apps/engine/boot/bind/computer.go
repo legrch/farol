@@ -144,14 +144,13 @@ func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv
 }
 
 // Connection is the connector's life, where this launch has its owner. An answer
-// with the settings carries what state reads; handedOff tells an update of the
-// handed-off tasks, nil where the launch cannot; claim spends a command's
+// with the settings carries what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
-func Connection(connection *connectionapp.Service, state func(context.Context) (*computerv1.SettingsState, error), handedOff func() string,
+func Connection(connection *connectionapp.Service, state func(context.Context) (*computerv1.SettingsState, error),
 	claim func(string) error) invocation.Group {
 	abandon := func() { _, _ = connection.Abandon(context.Background(), connectionapp.AbandonCommand{}) }
 	return invocation.Group{
-		Register: func(server *connect.Server) { connectionrpc.New(connection, state, handedOff).Register(server) },
+		Register: func(server *connect.Server) { connectionrpc.New(connection, state).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectionServiceStartProcedure,
 			computerv1connect.ConnectionServiceStopProcedure,
@@ -211,16 +210,14 @@ func Host(facts *hostapp.Service) invocation.Group {
 }
 
 // Launch is what the desktop asks of the launch root, where this launch has one.
-func Launch(lifetime *lifecyclesvc.Service, fence *fencesvc.Service, held *fencesvc.Kept) invocation.Group {
+func Launch(lifetime *lifecyclesvc.Service, fence *fencesvc.Service) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { launchrpc.New(lifetime, fence, held).Register(server) },
+		Register: func(server *connect.Server) { launchrpc.New(lifetime, fence).Register(server) },
 		Procedures: []string{
 			computerv1connect.LaunchServiceObserveProcedure,
-			computerv1connect.LaunchServiceDrainProcedure,
-			computerv1connect.LaunchServiceReleaseProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(held != nil, func() map[string]envelope.Method { return launchrpc.Methods(opened) })}
+			return []map[string]envelope.Method{launchrpc.Methods(opened)}
 		},
 	}
 }

@@ -52,7 +52,7 @@ R09/R12: legacy limitations are explicit. Fixture overflow resnapshots state;
 no authenticated-incarnation or Go event acceptance is claimed.
 
 Source/component tests do not prove native focus, compositor occlusion, browser
-session lifetime, installed reload, live providers, or an installed update.
+session lifetime, installed reload or live providers.
 R19 and final integration/installed portions require the exact integrated
 candidate. The built hidden harness exercises applicable R04, R25-R26,
 R29 and R32-R34 plus compact/resize portions of R37; a PASS must be read from
@@ -99,8 +99,8 @@ At widths of 850px or less, the rail is 58px and the contextual sidebar uses
 an overlay when opened. React, native browser bounds and native sidebar actions share
 the same compact-width predicate. The page-list resizer draws its single
 boundary; it does not add another sidebar border. Theme changes preserve geometry.
-Home, settings pages, work slots, Activity inspection, search, task assignment,
-update review and toolbar task options use the same facade. Native browser pages
+Home, settings pages, work slots, Activity inspection, search, task assignment
+and toolbar task options use the same facade. Native browser pages
 remain WebContentsView instances owned by the host.
 
 Settings drafts remain mounted when switching settings pages. Task drafts retain
@@ -113,23 +113,13 @@ The default page shortcuts follow the sidebar order: Home (⌘1), ChatGPT (⌘2)
 Activity (⌘3) and Setup (⌘4). Settings always uses ⌘,. Previously saved defaults
 migrate to this order; supported custom page assignments remain assigned, with
 the former This Mac assignment opening Setup. These commands also work while
-Setup is open and keep the native action provenance and update admission fence.
+Setup is open and keep the native action provenance.
 New profiles start Home. Configured profiles preserve the existing launch choices.
 
 Only an exact, schema-valid observed edit result matching both the pending
 operation and workspace enables Record result delivery. The owner confirms after
 viewing the outcome. Unknown acknowledgement retains the same latch and pending
 record. Render/unmount never sends an acknowledgement or repeats an edit.
-
-Release phases are presentation of existing authoritative eligibility. Later,
-restart share one update latch. Updates go forward only: no
-command goes back to an earlier version or resumes a helper. Update recovery only
-shows what is known.
-Unavailable/refused/unknown states never imply successful application. Automatic checks already belong to the host: initialization starts a check and
-`UPDATE_RECHECK_MS` schedules later checks. The facade exposes explicit check
-and current state but no scheduling preference. Automatic installation and
-explicit interruption remain separate unavailable controls. K0 status alone
-cannot supply these capabilities.
 
 Sunrise is the current icon direction. Runtime PNG and bundle ICNS resources
 use the same artwork in both themes; the current export does not yet distinguish
@@ -242,13 +232,11 @@ feature operation adapter. Later Settings delivery and controlled Chat milestone
 are recorded in [Desktop Core](../desktop-core.md); they do not close every R09,
 durable R19 or dual-adapter R40 case for the remaining product flows.
 
-The window preserves newer runtime/update notifications while a read is pending.
+The window preserves newer runtime notifications while a read is pending.
 A conflicting same-revision task response leaves controls stale. Settings can
 accept a deliberate new user action after a known refusal and a corrected cause;
 unknown outcomes remain fenced. Browser controls use one canonical intention on
-all pages. An explicit native Updates command received during bootstrap is
-retained until readiness, deduplicated by its event ID, and never dispatched from
-a render Effect. Closing the owned window stops new facade dispatches; it does
+all pages. Closing the owned window stops new facade dispatches; it does
 not cancel already admitted work.
 
 The initial renderer writer lacked a reviewed Electron distribution. The later

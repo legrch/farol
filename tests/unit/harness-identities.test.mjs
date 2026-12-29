@@ -62,51 +62,16 @@ const allowlist = new Map([
     "tooling/verify-package-content.mjs",
     "Rejects bundles with incorrect product metadata.",
   ],
-  [
-    "tooling/replace-installed-preview.mjs",
-    "Validates the exact installed product pair.",
-  ],
-  [
-    "tooling/replace-installed-preview.py",
-    "Descriptor-bound installer validates fixed bundle leaves.",
-  ],
-  [
-    "tooling/promotion-apply.py",
-    "Descriptor-bound promotion validates fixed bundle leaves.",
-  ],
   ["tooling/hunt-report.mjs", "Rejects evidence for another product build."],
-  [
-    "tooling/update-slot-observer.mjs",
-    "Validates the installed product update slot.",
-  ],
   ["tooling/package-platform.mjs", "Writes the fixed product bundle plist."],
   [
     "tooling/prepare-release-archive.py",
     "Validates the exact published product artifact.",
   ],
+  ["tooling/restore-release-archive.py", "Names the restored product bundle."],
   [
     "tooling/runtime-launch-manifest.mjs",
     "Retains the versioned product launch schema.",
-  ],
-  [
-    "tooling/closed-preview-repair.mjs",
-    "Reads historical installed-profile metadata.",
-  ],
-  [
-    "tooling/closed-preview-repair.py",
-    "Reads historical installed-profile metadata.",
-  ],
-  [
-    "tooling/promotion-lease.mjs",
-    "Reads the historical installed lock domain.",
-  ],
-  [
-    "tooling/retire-preview-install.mjs",
-    "Reads the historical installed product identity.",
-  ],
-  [
-    "tooling/retire-preview-install.py",
-    "Rejects current bundles during historical retirement.",
   ],
   [
     "tests/e2e/predecessor-package-path.mjs",
@@ -153,26 +118,6 @@ const allowlist = new Map([
     "Records the displayed app name and connection notice.",
   ],
   [
-    "tests/e2e/real-update/github.mjs",
-    "Answers as GitHub does for the published product.",
-  ],
-  [
-    "tests/e2e/real-update/github.test.mjs",
-    "States a manifest of the published product.",
-  ],
-  [
-    "tests/e2e/real-update/journey.mjs",
-    "Updates the published product, only on a disposable hosted Mac.",
-  ],
-  [
-    "tests/e2e/real-update/mac.mjs",
-    "Installs and reads the published product, only on a disposable hosted Mac.",
-  ],
-  [
-    "tests/e2e/real-update/mac.test.mjs",
-    "Lists processes of the installed product.",
-  ],
-  [
     "tests/e2e/preview.e2e.mjs",
     "Asserts displayed product copy and rejects a foreign bundle ID.",
   ],
@@ -181,10 +126,6 @@ const allowlist = new Map([
     "Asserts welcome copy and rejects the historical Dev profile.",
   ],
   ["tests/e2e/first-launch-reopen.e2e.mjs", "Asserts displayed welcome copy."],
-  [
-    "tests/e2e/onboarding-visual.e2e.mjs",
-    "Asserts the displayed project-removal control label.",
-  ],
   [
     "tests/e2e/guided-setup-selection.e2e.mjs",
     "Asserts the displayed external-connection confirmation.",

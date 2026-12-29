@@ -208,10 +208,6 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 	for name, rights := range map[string]tasklaunch.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		t.Run(name, func(t *testing.T) {
 			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
-			// With no child to look at, only a launch that turned it on is unsure.
-			if got, want := h.run.handedOff()(), map[bool]string{false: "none", true: "unknown"}[rights.See]; got != want {
-				t.Fatal("an unfinished task", got)
-			}
 			methods, err := invocation.Open(bind.HandoffOwner(h.run.handoff.Owner()))
 			if err != nil {
 				t.Fatal(err)

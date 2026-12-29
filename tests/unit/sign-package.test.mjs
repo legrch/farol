@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { treeDigest } from "../../src/pkg/artifact-tree-digest/digest.ts";
+import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import { toolRunner } from "../../tooling/apple-tools.mjs";
 import { holdFileLock } from "../../tooling/file-lock.mjs";
@@ -133,19 +133,17 @@ async function seal(change = {}) {
     return `{ path: "${name}", size: ${size}, sha256: "${digest}" }`;
   };
   const tunnel = await declared("tunnel-client");
-  const archive = await declared("update-archive.py");
   await put(
     at("main.cjs"),
     change.host ??
       `var core = { binary: ${await row("farol-backend")} };
-var files = [${await row("core-artifact.json")}, ${await row("farol-backend")}, ${await row("shell.html")}, ${await row("tunnel-client")}, ${await row("update-archive.py")}];
+var files = [${await row("core-artifact.json")}, ${await row("farol-backend")}, ${await row("shell.html")}, ${await row("tunnel-client")}];
 var TUNNEL = {
   entry: "tunnel-client",
   size: ${tunnel.size},
   sha256: "${tunnel.sha256}"
 };
 var REVIEWED = ["${tunnel.sha256}"];
-var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
 `,
   );
   const entries = [
@@ -155,7 +153,6 @@ var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
     "main.cjs",
     "shell.html",
     "tunnel-client",
-    "update-archive.py",
   ];
   const launcher = await fs.readFile(path.join(app, LAUNCHER));
   await put(
@@ -181,7 +178,6 @@ var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
   vendor ??= {
     runtimeTree: await treeDigest(path.join(app, RUNTIME)),
     "tunnel-client": tunnel.sha256,
-    "update-archive.py": archive.sha256,
   };
   const artifactSha256 = await treeDigest(app);
   candidate = { artifactSha256, buildId: identity.buildId };
@@ -309,7 +305,6 @@ describe("the signing stage", () => {
     const host = await fs.readFile(path.join(resources, "main.cjs"), "utf8");
     for (const name of [
       "farol-backend",
-      "update-archive.py",
       "tunnel-client",
       "core-artifact.json",
     ]) {
@@ -347,7 +342,6 @@ describe("the signing stage", () => {
     expect(rights).toMatchObject({
       Farol: [],
       "farol-backend": [],
-      "update-archive.py": [],
       "tunnel-client": [],
       "Electron Helper.app": [jit],
       "Electron Helper (GPU).app": [jit],
@@ -368,23 +362,6 @@ describe("the signing stage", () => {
 
   // The updater compiles the same team, so it cannot trust one that nobody signs
   // with, nor miss the one that somebody does.
-  it("signs for the publisher that Go and the desktop trust", () => {
-    const pinned = (file, form) =>
-      form.exec(
-        readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"),
-      )?.[1];
-    expect([
-      pinned(
-        "apps/engine/modules/release/domain/signature/signature.go",
-        /^const team = "([^"]*)"$/mu,
-      ),
-      pinned(
-        "src/modules/release/domain/github.ts",
-        /^export const PINNED_TEAM: string = "([^"]*)";$/mu,
-      ),
-    ]).toEqual([SIGNING_TEAM_ID, SIGNING_TEAM_ID]);
-  });
-
   it("does nothing without the pinned team and its Developer ID", async () => {
     expect(SIGNING_TEAM_ID).toBe("");
     for (const [code, options] of [

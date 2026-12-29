@@ -157,12 +157,8 @@ it("releases configuration admission after settled Setup work even when its IPC 
     runtimeKey: "fixture-runtime-key-000000000000",
   } satisfies ConnectorSetupCommand);
   expect(context.desktopAdmission.configurationRequests).toBe(1);
-  expect(context.desktopAdmission.updateBlocker(true)).toBe(
-    "UPDATE_WORK_PENDING",
-  );
   work.resolve({ ok: true });
   for (let n = 0; n < 10; n += 1) await Promise.resolve();
   expect(deliverConfigurationReply).toHaveBeenCalledOnce();
   expect(context.desktopAdmission.configurationRequests).toBe(0);
-  expect(context.desktopAdmission.updateBlocker(true)).toBeNull();
 });

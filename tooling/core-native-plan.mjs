@@ -125,22 +125,19 @@ export function nativeCoreSteps(plan, { node, go }) {
   const steps = plan.modules.flatMap(({ dir, selected }) => {
     // `go test` without a package would test the current directory only.
     if (!selected.length) throw Error("CORE_NATIVE_SELECTION_EMPTY:" + dir);
-    const id = dir === "." ? "root" : "nested";
-    const cwd = dir === "." ? {} : { cwd: dir };
     return [
       {
-        id: id + "-go-race",
+        id: "root-go-race",
         executable: go,
         args: [
           "test",
           "-p=2",
           "-race",
-          ...(dir === "." ? [goRaceTimeout] : []),
+          goRaceTimeout,
           ...selected.map(({ rel }) => (rel === "." ? "." : "./" + rel)),
         ],
-        ...cwd,
       },
-      { id: id + "-go-vet", executable: go, args: ["vet", "./..."], ...cwd },
+      { id: "root-go-vet", executable: go, args: ["vet", "./..."] },
     ];
   });
   return [

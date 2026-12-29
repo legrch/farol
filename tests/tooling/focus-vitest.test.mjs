@@ -60,15 +60,15 @@ describe("a focused Vitest run on Linux", () => {
 
   it("takes Vitest's filters and says what it left out", () => {
     const { runs, left } = focusRuns(
-      ["unregistered-app-copy", "promotion-flow", "tests/unit/lock-flags"],
+      ["unregistered-app-copy", "go-connector-launch", "tests/unit/lock-flags"],
       files,
     );
     expect(runs.map((run) => run.files)).toEqual([
       ["tests/unit/lock-flags.test.ts"],
-      ["tests/integration/promotion-flow.test.mjs"],
+      ["tests/integration/go-connector-launch.test.ts"],
     ]);
     expect(excluded(runs[0]).sort()).toEqual([
-      "tests/integration/promotion-flow.test.mjs",
+      "tests/integration/go-connector-launch.test.ts",
       "tests/unit/unregistered-app-copy.test.mjs",
     ]);
     const lines = describeLeftOut(left);
@@ -76,7 +76,7 @@ describe("a focused Vitest run on Linux", () => {
     expect(lines.join("\n")).toContain(
       "left out on Linux: tests/unit/unregistered-app-copy.test.mjs (macOS",
     );
-    expect(lines.join("\n")).toContain("renameatx_np");
+    expect(lines.join("\n")).toContain("Go connector launch TS loader");
   });
 
   it("runs nothing, rather than everything, when all of it is left out", () => {

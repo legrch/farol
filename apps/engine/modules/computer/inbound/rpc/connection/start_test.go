@@ -68,13 +68,13 @@ func TestAnEndedRequestKeepsItsAnswer(t *testing.T) {
 	owner := &recorder{}
 	ended, end := context.WithCancel(context.Background())
 	end()
-	state, err := New(owner, owner.state, nil).shown(ended)
+	state, err := New(owner, owner.state).shown(ended)
 	if err != nil || state.Sequence != "1" {
 		t.Fatal(state, err)
 	}
 	// A command whose caller left while it ran is answered all the same.
 	ctx, leave := context.WithCancel(t.Context())
-	methods := over(t, New(leaver{owner, leave}, owner.state, nil), hooks{})
+	methods := over(t, New(leaver{owner, leave}, owner.state), hooks{})
 	got, err := methods["computer.connector.start"].Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(`{"kind":"start"}`)})
 	if err != nil {
 		t.Fatal(err)

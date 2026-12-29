@@ -209,7 +209,7 @@ func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 		if s.Run != nil {
 			t.Fatal(name, "composed")
 		}
-		if c := s.connector(); c.Sees() || c.Controls() || s.Owner() != nil || s.Serves() {
+		if c := s.connector(); c.Sees() || c.Controls() || s.Owner() != nil {
 			t.Fatal(name, "served")
 		}
 		s.Settle(context.Background())
@@ -229,15 +229,6 @@ func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 		without(&d)
 		if NewRun(d) != nil {
 			t.Fatal("composed without", name)
-		}
-	}
-}
-
-// The owner's own operations alone do not turn the handoff on.
-func TestARunServesWhatTheLaunchTurnedOn(t *testing.T) {
-	for _, rights := range []Rights{{}, {See: true}, {See: true, Control: true}} {
-		if got := served(rights, &ownerWay{}).Serves(); got != rights.See {
-			t.Fatal(rights, got)
 		}
 	}
 }

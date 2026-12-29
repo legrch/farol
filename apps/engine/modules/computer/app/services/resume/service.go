@@ -1,6 +1,5 @@
 // Package resume is what Farol does by itself with the saved connection: at
-// launch, after a command, after a delay over an unknown file mark and after an
-// update that was called off. The desktop keeps the click, the display and the
+// launch, after a command, after a delay over an unknown file mark. The desktop keeps the click, the display and the
 // facts only it knows. Nothing is ever sent to ChatGPT.
 //
 // Each folder check before a plain resume must leave exactly its own write. The
@@ -152,8 +151,6 @@ type Service struct {
 	stopDue   func() bool
 	// armed is the count of sleeps when the wait was armed.
 	armed uint64
-	// given is the revision of the called-off drain already answered.
-	given uint64
 }
 
 // New composes the owner and begins its goroutine, which Close ends.

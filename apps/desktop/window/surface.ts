@@ -17,7 +17,6 @@ export type TaskSurfaceState = {
   readonly window: BrowserWindow | null;
   readonly runtimeState: "starting" | "ready";
   readonly quitInProgress: boolean;
-  readonly installedUpdateAdmission: boolean;
   browserHomeSurfaceOpen: boolean;
 };
 export type TaskSurfacePorts = Readonly<{
@@ -210,7 +209,6 @@ export function taskSurfaces(host: TaskSurfacePorts) {
       host.state.window === taskViewHost &&
       !taskViewHost.isDestroyed() &&
       !host.state.quitInProgress &&
-      !host.state.installedUpdateAdmission &&
       host.state.runtimeState === "ready";
     if (!startupIsCurrent()) return;
     installNetworkFence();

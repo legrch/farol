@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BuildIdentitySchema } from "../../../../src/pkg/build-info/identity";
+import { BuildIdentitySchema } from "../../ipc/shell/identity";
 import { ProductConfigurationSnapshotSchema } from "../../ipc/configuration/contract";
 import {
   RuntimeStateSchema,
@@ -65,7 +65,6 @@ export const initial: WindowSnapshot = {
   route: "loading",
   signInObservation: null,
   setupSignInReturn: null,
-  update: { phase: "unavailable", code: "UPDATE_STATUS_PENDING" },
   intents: {},
   evidence: null,
   readPreview: null,

@@ -169,7 +169,7 @@ describe("the Save support file button", () => {
     expect(w.general.button().disabled).toBe(true);
     expect(w.sheet.button().disabled).toBe(true);
     // Nothing else waits for it.
-    expect(w.general.button("Check for updates").disabled).toBe(false);
+    expect(w.general.button("Open Setup").disabled).toBe(false);
     expect(commandAllowed(w.c.getSnapshot(), "general.update")).toBe(true);
     expect(w.sheet.text()).toContain("No unresolved actions.");
     await act(async () =>
@@ -216,7 +216,7 @@ describe("the Save support file button", () => {
     }
     expect(w.sheet.text()).toContain("No unresolved actions.");
     expect(commandAllowed(w.c.getSnapshot(), "general.update")).toBe(true);
-    expect(w.general.button("Check for updates").disabled).toBe(false);
+    expect(w.general.button("Open Setup").disabled).toBe(false);
   });
 
   it("says a closed save dialog was cancelled, not that it failed", async () => {

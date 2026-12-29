@@ -43,15 +43,9 @@ function harness() {
     stop: vi.fn(),
     connect: vi.fn(),
   };
-  const busy = () => false;
   const hurried = { count: 0 };
   const desktopAdmission = openAdmission(
     {
-      chatGptReadonlyTask: busy,
-      directChatStart: busy,
-      workspaceEdit: busy,
-      connectorStart: busy,
-      engineRestart: () => false,
       engineDown: () => false,
     },
     undefined,

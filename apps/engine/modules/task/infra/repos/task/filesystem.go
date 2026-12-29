@@ -2,7 +2,6 @@ package task
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 
@@ -85,7 +84,7 @@ func selectedRoot(root profile.Root) FilesystemRoot {
 // it is wrong: a journal that is not there or cannot be read holds none.
 func Unfinished(root profile.Root) bool {
 	selected := selectedRoot(root)
-	bytes, _, err := peekImage(selected)
+	bytes, err := peekImage(selected)
 	if err != nil {
 		return false
 	}
@@ -93,41 +92,10 @@ func Unfinished(root profile.Root) bool {
 	return err == nil && image.ProfileID == selected.ProfileID && image.unfinished()
 }
 
-// HandedOff is what the journal shows of its handed off tasks: whether one of
-// Unfinished is there, whether any was ever handed off, and whether that is all
-// there is to know. A journal that cannot be read, or whose last write may not
-// have arrived, is not all. The image is enough, for a task is in it before any
-// of it is sent to Codex. It takes no lease and makes nothing.
-func HandedOff(root profile.Root) (unfinished, ever, whole bool) {
-	selected := selectedRoot(root)
-	bytes, unsettled, err := peekImage(selected)
-	if err != nil {
-		return false, false, errors.Is(err, errNoJournal)
-	}
-	image, err := filesystemDecode(bytes)
-	if err != nil || image.ProfileID != selected.ProfileID {
-		return false, false, false
-	}
-	return image.unfinished(), image.handedOff(), !unsettled
-}
-
-// errNoJournal is a root in which no journal was ever begun.
-var errNoJournal = errors.New("task: no journal")
-
 // unfinished reports a task of the handoff that is not seen at its end.
 func (i *filesystemImage) unfinished() bool {
 	for _, s := range i.Tasks {
 		if handedOff(s.Task) && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
-			return true
-		}
-	}
-	return false
-}
-
-// handedOff reports that a task was ever handed off: the journal removes none.
-func (i *filesystemImage) handedOff() bool {
-	for _, s := range i.Tasks {
-		if handedOff(s.Task) {
 			return true
 		}
 	}

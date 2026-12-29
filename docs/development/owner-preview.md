@@ -3,8 +3,7 @@
 Status: unaccepted source preparation. The derivative assembler, verifier and
 smoke harness are implemented; no packaged, native, installed, live-provider or
 beta acceptance is established by the pure tests. The assembled source admits
-only the fixed `owner-preview` runtime identity with private child homes and
-explicit installed-updater exclusion. Actual packaged/native behavior remains
+only the fixed `owner-preview` runtime identity with private child homes. Actual packaged/native behavior remains
 unqualified. Keep the Mac package/native/GUI lane with the integration Lead.
 
 ## Owner commands and caller migration
@@ -127,8 +126,7 @@ through that wrapper on the persistent owner profile remains on-demand.
 
 The harness observes packaged source/build identity, display/app identity,
 userData/sessionData/home, distinct Preview session storage, hidden/unfocused
-windows, no configured connector/tunnel/credentials/tasks, and an unavailable
-installed updater. It uses a loopback offline page and aborts/rejects other
+windows, and no configured connector/tunnel/credentials/tasks. It uses a loopback offline page and aborts/rejects other
 browser requests. It stores the actual renderer appearance preference, requests
 ordinary `app.quit()`, requires exit 0 and a fresh drained quit receipt, then
 reopens the same disposable profile and verifies the saved preference is loaded
@@ -166,10 +164,9 @@ profile. Concurrent command admission is outside this on-demand qualification.
 
 The assembled runtime preserves the existing E2E proof and admits the
 fixed environment/partitions in startup and renderer contracts, selects private
-child homes/config and `farol-preview-mark.png`, and returns before installed
-updater construction. Synthetic/acceptance/recovery seams remain Dev-only. The source runtime gate checks the parser/identity/home functions; actual
+child homes/config and `farol-preview-mark.png`. Synthetic/acceptance/recovery seams remain Dev-only. The source runtime gate checks the parser/identity/home functions; actual
 packaged behavior must still pass the smoke. The helper does not edit those
-contracts, Go Recovery, the installed profile, a tunnel or an updater helper.
+contracts, Go Recovery, the installed profile or a tunnel.
 
 ## Isolation witness (R07)
 

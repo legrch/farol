@@ -26,10 +26,6 @@ const (
 const (
 	// LaunchServiceObserveProcedure is the procedure name of the LaunchService's Observe RPC.
 	LaunchServiceObserveProcedure = "/farol.computer.v1.LaunchService/Observe"
-	// LaunchServiceDrainProcedure is the procedure name of the LaunchService's Drain RPC.
-	LaunchServiceDrainProcedure = "/farol.computer.v1.LaunchService/Drain"
-	// LaunchServiceReleaseProcedure is the procedure name of the LaunchService's Release RPC.
-	LaunchServiceReleaseProcedure = "/farol.computer.v1.LaunchService/Release"
 )
 
 var (
@@ -40,30 +36,12 @@ var (
 			Procedure:  LaunchServiceObserveProcedure,
 		}
 	})
-	launchServiceDrainSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_launch_proto.Services().ByName("LaunchService").Methods().ByName("Drain"),
-			Procedure:  LaunchServiceDrainProcedure,
-		}
-	})
-	launchServiceReleaseSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_launch_proto.Services().ByName("LaunchService").Methods().ByName("Release"),
-			Procedure:  LaunchServiceReleaseProcedure,
-		}
-	})
 )
 
 // LaunchServiceClient is a client for the farol.computer.v1.LaunchService service.
 type LaunchServiceClient interface {
 	// Says where the launch stands.
 	Observe(context.Context, *v1.LaunchObserveRequest) (*v1.LaunchState, error)
-	// Takes the fence alone and keeps it.
-	Drain(context.Context, *v1.LaunchDrainRequest) (*v1.LaunchDrainResponse, error)
-	// Gives the drain up. Without one nothing happens.
-	Release(context.Context, *v1.LaunchReleaseRequest) (*v1.LaunchReleaseResponse, error)
 }
 
 // NewLaunchServiceClient constructs a client for the farol.computer.v1.LaunchService service.
@@ -76,10 +54,6 @@ func NewLaunchServiceClient(client *connect.Client) LaunchServiceClient {
 type LaunchServiceHandler interface {
 	// Says where the launch stands.
 	Observe(context.Context, *v1.LaunchObserveRequest) (*v1.LaunchState, error)
-	// Takes the fence alone and keeps it.
-	Drain(context.Context, *v1.LaunchDrainRequest) (*v1.LaunchDrainResponse, error)
-	// Gives the drain up. Without one nothing happens.
-	Release(context.Context, *v1.LaunchReleaseRequest) (*v1.LaunchReleaseResponse, error)
 }
 
 // RegisterLaunchServiceHandler registers svc as the farol.computer.v1.LaunchService implementation
@@ -88,8 +62,6 @@ func RegisterLaunchServiceHandler(server *connect.Server, svc LaunchServiceHandl
 	adapter := launchServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: launchServiceObserveSpec(), Handler: adapter.observe},
-		connect.Method{Spec: launchServiceDrainSpec(), Handler: adapter.drain},
-		connect.Method{Spec: launchServiceReleaseSpec(), Handler: adapter.release},
 	)
 }
 
@@ -98,14 +70,6 @@ type UnimplementedLaunchServiceHandler struct{}
 
 func (UnimplementedLaunchServiceHandler) Observe(context.Context, *v1.LaunchObserveRequest) (*v1.LaunchState, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.LaunchService.Observe is not implemented")
-}
-
-func (UnimplementedLaunchServiceHandler) Drain(context.Context, *v1.LaunchDrainRequest) (*v1.LaunchDrainResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.LaunchService.Drain is not implemented")
-}
-
-func (UnimplementedLaunchServiceHandler) Release(context.Context, *v1.LaunchReleaseRequest) (*v1.LaunchReleaseResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.LaunchService.Release is not implemented")
 }
 
 type launchServiceClient struct {
@@ -120,22 +84,6 @@ func (c *launchServiceClient) Observe(ctx context.Context, req *v1.LaunchObserve
 	return &res, nil
 }
 
-func (c *launchServiceClient) Drain(ctx context.Context, req *v1.LaunchDrainRequest) (*v1.LaunchDrainResponse, error) {
-	var res v1.LaunchDrainResponse
-	if err := c.client.CallUnary(ctx, launchServiceDrainSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *launchServiceClient) Release(ctx context.Context, req *v1.LaunchReleaseRequest) (*v1.LaunchReleaseResponse, error) {
-	var res v1.LaunchReleaseResponse
-	if err := c.client.CallUnary(ctx, launchServiceReleaseSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 type launchServiceHandler struct{ svc LaunchServiceHandler }
 
 func (h launchServiceHandler) observe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -144,30 +92,6 @@ func (h launchServiceHandler) observe(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.Observe(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h launchServiceHandler) drain(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.LaunchDrainRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Drain(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h launchServiceHandler) release(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.LaunchReleaseRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Release(ctx, &req)
 	if err != nil {
 		return err
 	}

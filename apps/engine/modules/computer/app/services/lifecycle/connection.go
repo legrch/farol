@@ -21,9 +21,6 @@ type ConnectionDependencies struct {
 	Gate   gate
 	Fence  capability.ExecutionFence
 	Timers client.Timers
-	// Work begins one change or command, false while an update holds the
-	// authority. Nil where no update is ever asked of these members.
-	Work func() (leave func(), begun bool)
 	// Patience bounds one waiting read; zero is five seconds.
 	Patience time.Duration
 }

@@ -132,7 +132,7 @@ Desktop publishes this Go result only after its complete explicit Stop drain,
 stopped-settings publication and verification-receipt cleanup all succeed. It
 retains the exact original Close acknowledgement and current owner/core/helper
 identities and Computer/connector generations. Pending admission, a running or
-uncertain helper, changed settings and Quit/update hide the presentation. An
+uncertain helper, changed settings and Quit hide the presentation. An
 already stopped profile after cold launch has no such volatile receipt and stays
 unobserved. This is current-backend presentation, not persisted stop authority,
 automatic reconnection, native closure proof or installed acceptance.
@@ -296,7 +296,7 @@ Lead must still complete and qualify:
   disclosure, unavailable-backend refusal without TS/Python fallback, and exact
   native process/drain/outcome settlement before replacement.
 - Normal Dev identity/build/catalogue evidence, actual external ChatGPT calls,
-  native cases and package/installed/update gates against the selected bytes.
+  native cases and package/installed gates against the selected bytes.
 
 ## Saved connector settings rules
 
@@ -313,7 +313,7 @@ refusal. It writes nothing itself: the settings owner, the only writer of
 The same package states the connector's decisions: the transport verdict, the
 close acknowledgement and the refusal of an unsettled recovery, what a start
 refuses before and after it has effects, what a failed or finished start step
-records, and what may be resumed after a launch or an abandoned update. An
+records, and what may be resumed after a launch. An
 effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
@@ -345,7 +345,7 @@ written:
   [lock of the client](#tunnel-client-process) the lost core left. The desktop
   starts every core fresh; a start in the other mode settles nothing. A write
   that fails leaves the unknown for the next fresh start.
-- A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
+- A confirmed [Stop](#one-owner-of-every-stop) of the owner, when
   the start owner holds no effect without a known end. Quit records only the
   [owner's Stop that was still owed](#tunnel-client-process), so otherwise the
   next start settles.
@@ -503,15 +503,13 @@ nothing records them again.
 Farol has no command that removes the key: the owner replaces it here or revokes
 it at OpenAI. Where a copy may be once it is replaced:
 
-| Place                                                      | Holds the key                                                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The key file                                               | the new one; the rename leaves no old one                                                                                                                                      |
-| `.control-plane-api-key.<uuid>.tmp` beside it              | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed     |
-| The tunnel client's profile and arguments                  | never: they name the file                                                                                                                                                      |
-| Settings, claims, journals, logs, the support file         | never                                                                                                                                                                          |
-| An installed update, its predecessor and its records       | never: they hold the app and not the profile                                                                                                                                   |
-| The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's update from outside the app copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI |
-| A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                     |
+| Place                                              | Holds the key                                                                                                                                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key file                                       | the new one; the rename leaves no old one                                                                                                                                  |
+| `.control-plane-api-key.<uuid>.tmp` beside it      | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
+| The tunnel client's profile and arguments          | never: they name the file                                                                                                                                                  |
+| Settings, claims, journals, logs, the support file | never                                                                                                                                                                      |
+| A backup of the Mac that the owner makes           | as of its day; not Farol's                                                                                                                                                 |
 
 The block that an earlier version wrote into the owner's Codex `config.toml`
 carries the token of its model endpoint: a backup Farol makes
@@ -708,7 +706,7 @@ Where Go differs, on purpose:
   runs and settles the Stops that nobody confirmed. Where it is confirmed and no
   effect is left without a known end, it then
   [settles the saved unknown](#when-an-unknown-start-becomes-known) and answers
-  done; an update's Stop does the same and gets its drain. The desktop refuses
+  done. The desktop refuses
   the Stop, leaves running what runs and never clears the unknown.
 - A fresh start of the core settles a saved unknown runtime. The desktop kept it
   over every restart.
@@ -728,8 +726,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
 - `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
   nothing withdrawn or sent, while the journal reads that an original stop
   restricts. The owner's is answered `AUTHORITY_STOP_UNFINISHED` where no holder
-  has the reservation: only a restart of Farol gets past it. Quit's and an
-  update's and a Stop beside a change under way are answered
+  has the reservation: only a restart of Farol gets past it. Quit's and a Stop beside a change under way are answered
   `CONNECTOR_STOP_UNCONFIRMED`. A journal that cannot be read holds no Stop
   back, also where it last knew of such a stop: nobody can finish what is pending
   in it, and stopping only takes away. The halt runs, the tunnel is stopped and
@@ -826,13 +823,13 @@ yet told, and keeps what Go last showed once the core is gone.
   not, or the owner took the connector over before that, it still tells the
   launch, as one that may not start (`may_start`): Go then looks after the
   folders and a file mark, which it does only from the launch on, and makes no
-  plain start. After Quit or an installed update began it tells no launch. A
+  plain start. After Quit began it tells no launch. A
   launch that provably never reached Go is told again, up to five times. It logs
   what the answer says of the folders.
 - In Go the launch first [withdraws the check](folder.md) of each approved folder
   that is gone, whether or not a start is allowed, and only then resumes; where
-  that is not settled it starts nothing. An owner's Stop or start, a Quit or an
-  installed update that comes meanwhile keeps it from starting. One engine makes
+  that is not settled it starts nothing. An owner's Stop or start or a Quit that
+  comes meanwhile keeps it from starting. One engine makes
   one launch: a second one looks at nothing and starts nothing.
 - A host without a window asks for its first start as `start` of kind `launch`:
   the same withdrawal, then the owner's plain start. Where it is not settled the
@@ -848,10 +845,6 @@ yet told, and keeps what Go last showed once the core is gone.
 - `host/quit/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
   deadline of the Quit; over a start under way it is eight seconds at most, so that
   the core can close behind it. Only `done` confirms it.
-- `update/host.ts` asks `stop` of kind `update` once, under its hold and the
-  execution fence, and goes on only over `done` with a `drain`. An update that is
-  called off releases everything first and then sends `calledoff` with that `drain`
-  once. A Quit sends none.
 
 `observe` also names the connector's `session`: its binding, whether it is `open`
 and, once closed, why it `ended`. It is the session of the running or starting
@@ -866,7 +859,6 @@ outcome leaves it `true` while `running` is already `false`.
 | -------- | ------------------------------------------------------------------------------- |
 | `owner`  | The owner's Stop                                                                |
 | `quit`   | Quit                                                                            |
-| `update` | An installed update                                                             |
 | `change` | A change of the authority, the folder flow, a drain of Farol's own, or a repair |
 | `lost`   | A recovery of a lost transport, or a start whose record was not kept            |
 
@@ -916,7 +908,6 @@ sent its client answers as one that a Quit overtook does.
 | Waiting                                                                                     | Ends by                     | Longest wait after the pipe's end       |
 | ------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------- |
 | `chat.browser.next` and the turns that wait for the page                                    | `PeerGone` of the exchange  | none                                    |
-| `release.update.next` and an effect the desktop has not answered                            | the channel's context       | none                                    |
 | `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`  | the request                 | none                                    |
 | `task.context.recover` and `task.context.delete` waiting for the execution fence            | the request                 | none                                    |
 | A check whose message is authorized, a question about a file                                | no request is held open     | none                                    |
@@ -928,7 +919,6 @@ sent its client answers as one that a Quit overtook does.
 | A stop of the tunnel client                                                                 | the client's end, kept      | 500 ms of grace, then a kill            |
 | A stop with a member of the connector that has not left                                     | the member leaving, kept    | 5 s, then the stop is unconfirmed       |
 | `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs | the read's own bound        | 20 s                                    |
-| A write of the updater under way                                                            | its channel's close         | 5 s, then the close fails               |
 | The connector's session and what its socket runs                                            | `Shutdown` of the connector | 5 s                                     |
 
 A change of the authority, of the key or of a folder's record runs to its end
@@ -936,8 +926,8 @@ whatever becomes of the request. All of this holds for a pipe that closed with a
 Quit before it or without one.
 `tests/engine/waits_test.go` and `tests/engine/closing_test.go` drive these over
 the real core, save for the open and the preparation of a start, the folder
-reads, the updater's write and the connector's session: those are read from the
-code and driven by neither.
+reads and the connector's session: those are read from the code and driven by
+neither.
 
 ### The task slot in checks and verifications
 
@@ -995,7 +985,7 @@ under it.
 A check that lasts between its calls, the connection check and that hold, never
 locks the owner out. `EndChecks` takes the slot back from each:
 
-- the owner's Stop, a Quit's and an installed update's, unless an unfinished
+- the owner's Stop and a Quit's, unless an unfinished
   original stop refuses it;
 - the removal of a folder, and a change of a folder's access to `read`, unless
   another holder of the authority refuses it.
@@ -1106,8 +1096,7 @@ handoff effect needs its own durable record before it is served here.
 ## The Go owner of the automatic resume
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
-at launch, after a command, after a delay over an unknown file mark and after an
-update that was called off.
+at launch, after a command and after a delay over an unknown file mark.
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
   holds runs and the delay until `Wake`.
@@ -1135,10 +1124,8 @@ update that was called off.
   they may still name a connection to give back. The hold ends once a start of
   the owner's own was answered other than refused (`Started`), or a Stop of his is
   saved. A Connect that ends before its start, or whose start is refused, leaves
-  it. A Connect that an update's Stop ended once it had sent something ends the
-  hold all the same, and one withdrawn before that is refused and leaves it: a
-  later Stop of the owner leaves it always. It is in memory alone, so the next engine
-  decides by what is saved. A folder check goes on under it.
+  it. A later Stop of the owner
+  leaves it always. It is in memory alone, so the next engine decides by what is saved. A folder check goes on under it.
 - The folder flow of the window gives a connection back only through this owner.
   Its Stop and its start carry `resume`; the owner's buttons never do. `Ended` is
   told where that Stop, or a stop for a change of the authority, was confirmed,
@@ -1170,9 +1157,6 @@ update that was called off.
 - A failed measurement or check decides only over the document it was made over:
   once another write has moved it, nothing is spent, stopped or withdrawn, and a
   write among the withdrawals ends them. Farol looks again.
-- `CalledOff` gives the connection back for exactly the record the update's drain
-  published, once. It is refused, and the drain kept, while Go still takes the
-  desktop as closed: the desktop then tells its facts again and asks once more.
 - `View` also says whether Farol is restoring the saved connection: a run is
   about to start it, a refused start is owed, or the check of a file mark keeps
   one back that Farol gives back after it. An owner's Stop ends it at once.
@@ -1211,8 +1195,6 @@ Where Go differs, on purpose:
   and a later look goes on. The desktop takes it for an unconfirmed stop, which
   it never tries again.
 - A Stop that had nothing to write still keeps the run under way from starting.
-- An owner's Stop also refuses a called-off update's start, and each such record
-  is answered once.
 - Looks after several commands coalesce into one.
 
 ### Connected means observed running
@@ -1373,12 +1355,9 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   second join is refused. The core then holds the shared lifetime lock for it.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
-  leaves its outcome unknown. While an update holds the authority a change and the
-  start of a command are refused before that, with `AUTHORITY_CHANGE_IN_PROGRESS`:
-  nothing of them was claimed. A search is the exception: it reads only and may
-  wait for its place, so a Stop ends it at once and refuses it. So does whoever
-  takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
-  summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
+  leaves its outcome unknown. A search is the exception: it reads only and may
+  wait for its place, so a Stop ends it at once and refuses it. So does a summary
+  phase, which takes the fence alone (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
   way and holds new ones back until it has the fence, two seconds at the most.
   A Task handoff call is told of the Stop and ends its own wait for Codex
   (`Method.Settles`): a change among them answers what became of it, and what a
@@ -1407,19 +1386,11 @@ core, and it closes itself. The next core finds its marker and no lock.
 
 ### The desktop calls
 
-`computer.launch.{observe,drain,release}` are all the desktop asks, and
-`inbound/rpc/launch` serves them one after another. `Kept` of `app/services/fence` holds the
-one drain it took. The launch is
-prepared, stopped and confirmed inside the core, by a start and by the drains;
-a second preparation revokes the first. `drain` holds the execution fence for an installed update
-until `release`, or until the desktop connection ends. Under the fence it reads the
-mutation records an earlier release left in `mutations` of the launch root, which
-nothing writes any more: over one that is prepared or of an unknown outcome, over a
-foreign name or over more than 4,096 entries it is refused with
-`UPDATE_WORK_PENDING`, and over what it cannot read or trust it answers
-`COMPUTER_MUTATION_STORE_UNAVAILABLE`. Neither keeps the fence. Raising, lowering,
-releasing and reconciling the fence happen inside the context owner and cross no
-pipe. A fresh start is part of the core's own start and passes an inherited Stop.
+`computer.launch.observe` is all the desktop asks, and `inbound/rpc/launch`
+serves it. The launch is prepared, stopped and confirmed inside the core, by a
+start and by the drains; a second preparation revokes the first. Raising,
+lowering, releasing and reconciling the fence happen inside the context owner and
+cross no pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 So does the successor of a run whose drain it has proven, after it excluded every
 member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
@@ -1430,7 +1401,7 @@ start alone releases an
 [original stop left unfinished](authority.md#a-stop-left-unfinished) by an
 earlier run.
 
-Without a core the desktop drains nothing. A Stop asked of a core that is gone,
+A Stop asked of a core that is gone,
 or whose answer was lost, stays unconfirmed for the run.
 
 The closed reconciliation of the TypeScript owner was removed with it; its
@@ -1493,9 +1464,9 @@ through the anchor, and the core closes its own copy after the spawn: the lock i
 taken while the client, or anything it started that inherited the descriptor,
 lives. A start takes it first and only then checks again the app's resources at
 their configured places and the client's digest, so that the check is right
-before the spawn. Where the app runs from a private copy of the installed image,
-that check reads the whole copy and requires that the engine, whose own command
-the client runs, lies in it; a `Stop` that withdraws a preparation
+before the spawn. Where the engine lies in an
+[application bundle](authority.md#the-application-bundle), that check is of the
+bundle, and the engine, whose own command the client runs, lies in it; a `Stop` that withdraws a preparation
 lets its lock go at once. It waits up to five seconds for an earlier client to
 end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned
 and the start is of unknown outcome, because whether that client ever ends is not
@@ -1515,7 +1486,7 @@ ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
 period (30 seconds) it asks only whether the lock is held, at most 20 times.
 Once it is free it runs that Stop, with Farol's resume held back until the
 record. It starts nothing. The Stop is recorded as the owner's where the owner's
-is owed, also with an update's in between or beside it, and otherwise settles the
+is owed, and otherwise settles the
 unknown runtime alone. An owner's Stop which joins one under way saves the
 unknown runtime as his own does. A command of the owner or Quit cancels the
 debt, and so does a start begun after the answer that sent or wrote something;

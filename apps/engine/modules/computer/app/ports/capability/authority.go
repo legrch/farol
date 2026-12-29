@@ -209,19 +209,14 @@ type ChangeReservation interface {
 // transport serves change, hold and release as Concurrent methods: none waits
 // behind another, and none holds a push back.
 type Admissions interface {
-	// Closed reports a Quit or an installed update. It is set before Quit goes
+	// Closed reports a Quit. It is set before Quit goes
 	// on.
 	Closed() bool
 }
 
-// AuthorityDesktop is the desktop as a command of the computer's owner and the hold
-// of an update ask it.
+// AuthorityDesktop is the desktop as a command of the computer's owner
 type AuthorityDesktop interface {
 	Admissions
 	// Facts answers from memory.
 	Facts() ResumeFacts
-	// QuietForUpdate holds every task, edit and change of the connector off until
-	// release, and every new command; false where one of them or a configuration
-	// request is under way, or where that is not known. It never waits.
-	QuietForUpdate() (release func(), ok bool)
 }

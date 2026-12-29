@@ -190,11 +190,6 @@ async function scene(
     configuration: () => shown,
     configurationFailure,
     desktopAdmission: openAdmission({
-      chatGptReadonlyTask: () => false,
-      directChatStart: () => false,
-      workspaceEdit: () => false,
-      connectorStart: () => false,
-      engineRestart: () => false,
       engineDown: () => false,
     }),
     deliverConfigurationReply: dispatch.deliverConfigurationReply,
@@ -404,7 +399,6 @@ describe("content-free support export", () => {
       const facts = {
         osVersion: "15.1.0",
         engineSha256: "d".repeat(64),
-        update: { phase: "failed", code: "UPDATE_NETWORK_FAILURE" },
         tunnel: {
           current: false,
           wasRunning: true,
@@ -431,7 +425,6 @@ describe("content-free support export", () => {
       expect(report).toMatchObject({
         system: { osVersion: facts.osVersion },
         engine: { sha256: facts.engineSha256 },
-        update: facts.update,
         tunnel: facts.tunnel,
         ends: facts.ends,
       });
@@ -455,7 +448,6 @@ describe("content-free support export", () => {
         engine: () => {
           throw new Error("undeclared");
         },
-        update: () => ({ phase: "unavailable" }) as never,
         tunnel: () => tunnel.lastKnown(),
         ends: () => [],
       }),

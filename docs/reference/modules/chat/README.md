@@ -204,10 +204,10 @@ A task's own continuity is returned to that task and not kept: what lasts
 follows the view. Without a Go core, before an answer and after an unanswered
 change it shows `unavailable`, so nothing is sent over a record that is not
 proven. An unanswered change is final for the run: no further change leaves, no
-later answer replaces what is shown, and Quit and an update stay unconfirmed.
+later answer replaces what is shown, and Quit stays unconfirmed.
 Quit closes it only after every admitted command has ended, and waits for the
-calls under way; a finished task that still came too late leaves Quit and an
-update unconfirmed. A running conversation is still the desktop's own reason to
+calls under way; a finished task that still came too late leaves Quit
+unconfirmed. A running conversation is still the desktop's own reason to
 refuse a new task.
 
 Reset, preparation and submit take the one `chatgpt-task` lane
@@ -263,8 +263,7 @@ deep-test attempt. It alone writes those files. The rules are in
 `domain/operation`, the files in `infra/repos/operation`, and `infra/lease`
 publishes `pkg/lease` as `app/ports/client.Lease`.
 `tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
-bytes that earlier builds wrote; the Go tests read all of it, and the desktop's
-update reader its reading cases.
+bytes that earlier builds wrote; the Go tests read all of it.
 
 A change is done (stored and durable), refused (`failure.Refused`, nothing
 written) or unproven (`failure.Unknown`, may be written). Done over a record that
@@ -340,13 +339,7 @@ prepared task's owner, and in the journal of a deep-test attempt by
   the saved conversation closes, then the ledger, then the core. A command that
   has not ended, an unproven write and a result the ledger refused leave the
   quit unconfirmed. The preview's own preparation is
-  not waited for: it holds a file picker open and sends nothing;
-- an installed update waits while a write of the run is unconfirmed or Go does
-  not answer.
-
-`apps/desktop/update/obligations.ts` still reads the files, never writing them,
-for the tools that run without a core; its schema is
-`apps/desktop/chatgpt/record.ts`.
+  not waited for: it holds a file picker open and sends nothing.
 
 ## Prepared ChatGPT task
 

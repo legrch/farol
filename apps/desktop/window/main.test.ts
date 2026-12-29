@@ -9,7 +9,6 @@ import { mainWindow, windowAdmission, type WindowAdmissionState } from "./main";
 function host({
   hasWindow = false,
   quitting = false,
-  applying = false,
   stopping = false,
   failedRuntime = false,
   openFails = false,
@@ -19,7 +18,6 @@ function host({
   const context = {
     window: hasWindow ? window : null,
     quitInProgress: quitting,
-    installedUpdateAdmission: applying,
     runtimeStopping: stopping,
     runtimeState: failedRuntime ? "failed" : "ready",
     windowOpenCoordinator: new WindowOpenCoordinator(),
@@ -52,8 +50,6 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 it.each([
   { quitting: true, hasWindow: false },
   { quitting: true, hasWindow: true },
-  { applying: true, hasWindow: false },
-  { applying: true, hasWindow: true },
 ])("does not create or reveal after admission closes %j", async (options) => {
   const h = host(options);
   h.reopen();
@@ -63,7 +59,7 @@ it.each([
   expect(h.recover).not.toHaveBeenCalled();
 });
 
-it.each(["quitInProgress", "installedUpdateAdmission"] as const)(
+it.each(["quitInProgress"] as const)(
   "does not create when %s closes after the coordinator queued an open",
   async (flag) => {
     const h = host();
@@ -141,7 +137,7 @@ it("contains a failed normal reopen and preserves its existing recovery", async 
   expect(h.context.window).toBeNull();
 });
 
-it.each(["quitInProgress", "installedUpdateAdmission"] as const)(
+it.each(["quitInProgress"] as const)(
   "contains the original pending open failure after %s closes admission",
   async (flag) => {
     let fail!: (error: Error) => void;

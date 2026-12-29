@@ -28,7 +28,7 @@ type Dependencies struct {
 	// comes between reading a record and replacing it.
 	Gate    domainowner.Gate
 	Records repo.Operations
-	// Lease excludes an update of the product and other processes.
+	// Lease excludes other processes.
 	Lease client.Lease
 	Clock client.Clock
 	Log   client.Log
@@ -66,8 +66,7 @@ func New(parts Dependencies) (*Service, error) {
 // change is one step of one journal and what it needs to be made.
 type change struct {
 	journal operation.Journal
-	// leased holds the admission lease from before the read to after the save:
-	// the steps that add to what an update waits for.
+	// leased serializes admission from the read through the save.
 	leased bool
 	// hold, if given, is that lease already taken for several steps.
 	hold client.Hold
@@ -161,7 +160,7 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 }
 
 // exclude takes the admission lease. A lease that cannot be used
-// admits nothing, like one an update holds.
+// admits nothing.
 func (s *Service) exclude(ctx context.Context) (client.Hold, error) {
 	held, busy, err := s.parts.Lease.Acquire(ctx)
 	if err != nil || busy {

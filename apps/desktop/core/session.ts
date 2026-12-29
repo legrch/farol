@@ -57,7 +57,6 @@ export class DesktopGoCore extends CoreBridges {
     this.coreLifetime = new CoreLifetime(
       client,
       {
-        updates: this.updates,
         documents: this.documents,
         connection: this.connection,
       },

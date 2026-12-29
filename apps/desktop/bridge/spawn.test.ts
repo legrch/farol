@@ -134,35 +134,6 @@ describe("inherited Shell startup metadata", () => {
     });
     await client.close();
   });
-  it.each([true, false])(
-    "gives the engine the launcher's pipes as 4 and 5, with Shell metadata %s",
-    async (shell) => {
-      const f = setup();
-      const { shellMetadata, ...plain } = f.native;
-      const client = await spawnCore(
-        "/owned/backend",
-        "profile",
-        "test",
-        1000,
-        {
-          ...plain,
-          ...(shell ? { shellMetadata: shellMetadata! } : {}),
-          desktopLifetime: [7, 8],
-        },
-      );
-      const [, args, options] = vi.mocked(spawn).mock.calls[0]!;
-      expect(args!.join(" ")).toContain("--desktop-lifetime-fds 4,5");
-      expect(options.stdio).toEqual([
-        "pipe",
-        "pipe",
-        "pipe",
-        shell ? "pipe" : "ignore",
-        7,
-        8,
-      ]);
-      await client.close();
-    },
-  );
   it("rejects a missing lifetime or oversized metadata before spawn", async () => {
     for (const override of [
       { hostLifetimeId: undefined, childLaunchId: undefined },

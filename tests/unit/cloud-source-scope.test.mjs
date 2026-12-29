@@ -29,7 +29,7 @@ describe("Cloud source scope", () => {
     for (const entry of plan.deferredFiles)
       expect(entry.prerequisite.length).toBeGreaterThan(20);
     expect(selected).toContain("tests/unit/shell-support-build.test.mjs");
-    expect(selected).toContain("apps/desktop/update/runtime.test.ts");
+    expect(selected).toContain("apps/desktop/host/startup/startup.test.ts");
     expect(selected).toContain("tests/integration/bounded-process.test.mjs");
     expect(plan.goChecks).toContain("test:core");
   });
@@ -40,8 +40,8 @@ describe("Cloud source scope", () => {
     const native = planTests("native", files).suites.flatMap(
       (suite) => suite.files,
     );
-    // 10 suites and the call pin: none of them may slide back to deferred.
-    expect(nativeLockFiles).toHaveLength(11);
+    // 7 suites and the call pin: none of them may slide back to deferred.
+    expect(nativeLockFiles).toHaveLength(8);
     for (const file of nativeLockFiles) {
       expect(cloud).toContain(file);
       expect(native).toContain(file);
@@ -49,9 +49,9 @@ describe("Cloud source scope", () => {
     expect(() =>
       planTests(
         "native",
-        files.filter((file) => file !== "src/pkg/lock/open.test.ts"),
+        files.filter((file) => file !== "apps/desktop/lock/open.test.ts"),
       ),
-    ).toThrow("TEST_SCOPE_DECLARATION_MISSING:src/pkg/lock/open.test.ts");
+    ).toThrow("TEST_SCOPE_DECLARATION_MISSING:apps/desktop/lock/open.test.ts");
     expect(() =>
       planTests(
         "native",

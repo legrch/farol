@@ -29,7 +29,6 @@ export type RouteTurnsPorts = Readonly<{
 }> &
   Pick<
     TurnRoute,
-    | "updateAdmitted"
     | "taskInFlight"
     | "occupy"
     | "open"

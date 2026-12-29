@@ -78,9 +78,6 @@ type DesktopResources struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Executable string                 `protobuf:"bytes,1,opt,name=executable,proto3" json:"executable,omitempty"`
 	Directory  string                 `protobuf:"bytes,2,opt,name=directory,proto3" json:"directory,omitempty"`
-	// A private copy of the installed image, checked again before each use.
-	Pinned bool    `protobuf:"varint,3,opt,name=pinned,proto3" json:"pinned,omitempty"`
-	Digest *string `protobuf:"bytes,4,opt,name=digest,proto3,oneof" json:"digest,omitempty"`
 	// HOME of the tunnel client. Without it and temp nothing is started.
 	Home *string `protobuf:"bytes,5,opt,name=home,proto3,oneof" json:"home,omitempty"`
 	// TMPDIR of the tunnel client.
@@ -138,20 +135,6 @@ func (x *DesktopResources) GetDirectory() string {
 	return ""
 }
 
-func (x *DesktopResources) GetPinned() bool {
-	if x != nil {
-		return x.Pinned
-	}
-	return false
-}
-
-func (x *DesktopResources) GetDigest() string {
-	if x != nil && x.Digest != nil {
-		return *x.Digest
-	}
-	return ""
-}
-
 func (x *DesktopResources) GetHome() string {
 	if x != nil && x.Home != nil {
 		return *x.Home
@@ -184,7 +167,6 @@ type DesktopFactsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Counter       uint64                 `protobuf:"varint,1,opt,name=counter,proto3" json:"counter,omitempty"`
 	Quit          bool                   `protobuf:"varint,2,opt,name=quit,proto3" json:"quit,omitempty"`
-	Update        bool                   `protobuf:"varint,3,opt,name=update,proto3" json:"update,omitempty"`
 	Configuring   bool                   `protobuf:"varint,5,opt,name=configuring,proto3" json:"configuring,omitempty"`
 	Fresh         bool                   `protobuf:"varint,6,opt,name=fresh,proto3" json:"fresh,omitempty"`
 	Resources     *DesktopResources      `protobuf:"bytes,7,opt,name=resources,proto3" json:"resources,omitempty"`
@@ -232,13 +214,6 @@ func (x *DesktopFactsRequest) GetCounter() uint64 {
 func (x *DesktopFactsRequest) GetQuit() bool {
 	if x != nil {
 		return x.Quit
-	}
-	return false
-}
-
-func (x *DesktopFactsRequest) GetUpdate() bool {
-	if x != nil {
-		return x.Update
 	}
 	return false
 }
@@ -491,30 +466,26 @@ const file_computer_v1_host_proto_rawDesc = "" +
 	"\x16computer/v1/host.proto\x12\x11farol.computer.v1\x1a\x14method/v1/name.proto\"E\n" +
 	"\x17DesktopTunnelExecutable\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\tR\x06sha256\"\xc3\x02\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\"\x8f\x02\n" +
 	"\x10DesktopResources\x12\x1e\n" +
 	"\n" +
 	"executable\x18\x01 \x01(\tR\n" +
 	"executable\x12\x1c\n" +
-	"\tdirectory\x18\x02 \x01(\tR\tdirectory\x12\x16\n" +
-	"\x06pinned\x18\x03 \x01(\bR\x06pinned\x12\x1b\n" +
-	"\x06digest\x18\x04 \x01(\tH\x00R\x06digest\x88\x01\x01\x12\x17\n" +
-	"\x04home\x18\x05 \x01(\tH\x01R\x04home\x88\x01\x01\x12\x17\n" +
-	"\x04temp\x18\x06 \x01(\tH\x02R\x04temp\x88\x01\x01\x12B\n" +
+	"\tdirectory\x18\x02 \x01(\tR\tdirectory\x12\x17\n" +
+	"\x04home\x18\x05 \x01(\tH\x00R\x04home\x88\x01\x01\x12\x17\n" +
+	"\x04temp\x18\x06 \x01(\tH\x01R\x04temp\x88\x01\x01\x12B\n" +
 	"\x06client\x18\a \x01(\v2*.farol.computer.v1.DesktopTunnelExecutableR\x06client\x12\x1d\n" +
-	"\aruntime\x18\b \x01(\tH\x03R\aruntime\x88\x01\x01B\t\n" +
-	"\a_digestB\a\n" +
+	"\aruntime\x18\b \x01(\tH\x02R\aruntime\x88\x01\x01B\a\n" +
 	"\x05_homeB\a\n" +
 	"\x05_tempB\n" +
 	"\n" +
-	"\b_runtime\"\xdc\x01\n" +
+	"\b_runtimeJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\xca\x01\n" +
 	"\x13DesktopFactsRequest\x12\x18\n" +
 	"\acounter\x18\x01 \x01(\x04R\acounter\x12\x12\n" +
-	"\x04quit\x18\x02 \x01(\bR\x04quit\x12\x16\n" +
-	"\x06update\x18\x03 \x01(\bR\x06update\x12 \n" +
+	"\x04quit\x18\x02 \x01(\bR\x04quit\x12 \n" +
 	"\vconfiguring\x18\x05 \x01(\bR\vconfiguring\x12\x14\n" +
 	"\x05fresh\x18\x06 \x01(\bR\x05fresh\x12A\n" +
-	"\tresources\x18\a \x01(\v2#.farol.computer.v1.DesktopResourcesR\tresourcesJ\x04\b\x04\x10\x05\"0\n" +
+	"\tresources\x18\a \x01(\v2#.farol.computer.v1.DesktopResourcesR\tresourcesJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"0\n" +
 	"\x14DesktopFactsResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\"L\n" +
 	"\x13DesktopEnterRequest\x12\x12\n" +

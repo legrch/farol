@@ -8,10 +8,9 @@ import type { SidebarShortcut } from "../ipc/shell/shortcuts";
 import type { AboutPanelOptions } from "./about";
 
 /** The owner commands the application menu invokes. Each one decides on its
- * own whether Quit or an installed-update admission refuses it. */
+ * own whether Quit refuses it. */
 export type ApplicationMenuActions = Readonly<{
   about: () => void;
-  updates: () => void;
   settings: () => void;
   toggleSidebar: () => void;
   quickSwitcher: () => void;
@@ -43,13 +42,6 @@ export function applicationMenu(
                 id: "app.about",
                 label: `About ${productName}`,
                 click: actions.about,
-              },
-              {
-                id: "app.updates",
-                label: "Check for Updates…",
-                click: () => {
-                  actions.updates();
-                },
               },
               { type: "separator" },
               {
@@ -125,7 +117,7 @@ export function applicationMenu(
 
 /** Live main-process state and native ports the About command reads. */
 export type AboutCommandPorts = Readonly<{
-  /** True while Quit or an installed-update admission owns the shell. */
+  /** True while Quit owns the shell. */
   closed: () => boolean;
   /** Opens or reveals the main window, containing an open failure. */
   openWindow: () => Promise<WindowOpenOutcome>;
@@ -142,7 +134,7 @@ export type AboutCommandPorts = Readonly<{
 }>;
 
 /** The About menu command: one branded panel at a time, refused during Quit
- * and installed-update admission, with presentation failures contained. */
+ *, with presentation failures contained. */
 export function aboutCommand(ports: AboutCommandPorts): () => void {
   let open = false;
   return () => {

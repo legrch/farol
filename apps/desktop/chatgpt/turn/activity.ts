@@ -29,10 +29,7 @@ type ActivityWatchPorts<Target> = Readonly<{
     isDestroyed: (target: Target) => boolean;
     probe: (target: Target) => Promise<unknown>;
   }>;
-  // Route state a poll defers to: an update owns the page, or it has not
-  // finished loading, and nothing is measured.
   route: Readonly<{
-    updateAdmitted: () => boolean;
     loaded: () => boolean;
   }>;
   // What the watch reports: a changed activity state, and a fresh reading
@@ -59,7 +56,6 @@ export function createActivityWatch<Target>(
   let pollInFlight = false;
   let probeStale = false;
   // The in-flight probe has passed its deadline: its answer is discarded.
-  let probeLate = false;
   let generation = 0;
   let observedRunning: boolean | null = null;
 
@@ -75,7 +71,6 @@ export function createActivityWatch<Target>(
     cancelTimer = null;
     pollInFlight = false;
     probeStale = false;
-    probeLate = false;
     observedRunning = null;
   };
 
@@ -92,7 +87,6 @@ export function createActivityWatch<Target>(
     pollGeneration: number,
   ): Promise<void> => {
     if (
-      ports.route.updateAdmitted() ||
       pollGeneration !== generation ||
       ports.page.isDestroyed(target) ||
       !ports.route.loaded()
@@ -100,25 +94,18 @@ export function createActivityWatch<Target>(
       return;
     }
     if (pollInFlight) {
-      // A probe that went late while an update held the page could not
-      // report then; the first poll after the release does, so a hung probe
-      // never leaves the watch silently stalled.
-      if (probeLate) reportUnknown();
       return;
     }
     pollInFlight = true;
     // A probe that never settles must not silence the watcher: past its
     // deadline the task's activity is reported unknown once, no further
     // probe starts while this one hangs, and its late answer is discarded.
-    // When it finally settles, the next poll measures afresh. The probe goes
-    // late at its deadline even while an update owns the page (its answer is
-    // then discarded too); only the unknown report waits for the release.
+    // When it finally settles, the next poll measures afresh.
     let late = false;
     const cancelDeadline = ports.timers.after(() => {
       if (pollGeneration !== generation) return;
       late = true;
-      probeLate = true;
-      if (!ports.route.updateAdmitted()) reportUnknown();
+      reportUnknown();
     }, ACTIVITY_PROBE_DEADLINE_MS);
     try {
       const observed = activityProbeSchema.safeParse(
@@ -126,7 +113,6 @@ export function createActivityWatch<Target>(
       );
       if (
         !late &&
-        !ports.route.updateAdmitted() &&
         pollGeneration === generation &&
         !ports.page.isDestroyed(target) &&
         ports.route.loaded() &&
@@ -143,7 +129,6 @@ export function createActivityWatch<Target>(
       cancelDeadline();
       if (pollGeneration === generation) {
         pollInFlight = false;
-        probeLate = false;
       }
     }
   };

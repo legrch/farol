@@ -102,9 +102,6 @@ function build(
 function managedOptions(
   extra: Readonly<{
     title?: string;
-    onUpdateAdmissionDiagnostic?: NonNullable<
-      ChatGptRouteOptions["onUpdateAdmissionDiagnostic"]
-    >;
     onProfilePreparationDiagnostic?: NonNullable<
       ChatGptRouteOptions["onProfilePreparationDiagnostic"]
     >;
@@ -140,31 +137,6 @@ describe("managed route", () => {
     expect(options?.partition).toBe("persist:farol-dev-chatgpt");
     expect(options).not.toHaveProperty("requiredAppName");
     expect(options).not.toHaveProperty("title");
-  });
-
-  it("writes the fixed update-admission line and still tells the caller", () => {
-    const subject = build({ runtime: "production" });
-    const forwarded = vi.fn();
-    subject.subject.managed(
-      managedOptions({ onUpdateAdmissionDiagnostic: forwarded }),
-    );
-    const diagnostic = { stage: "admission", reason: "busy" } as const;
-    subject.opened[0]?.options.onUpdateAdmissionDiagnostic?.(diagnostic);
-    expect(subject.stderr).toEqual([
-      "FAROL_UPDATE_ADMISSION_DIAGNOSTIC admission:busy\n",
-    ]);
-    expect(forwarded).toHaveBeenCalledExactlyOnceWith(diagnostic);
-
-    // A caller that passed no listener is still diagnosed, never refused.
-    const bare = build({ runtime: "production" });
-    bare.subject.managed(managedOptions());
-    bare.opened[0]?.options.onUpdateAdmissionDiagnostic?.({
-      stage: "surface",
-      reason: "destroyed",
-    });
-    expect(bare.stderr).toEqual([
-      "FAROL_UPDATE_ADMISSION_DIAGNOSTIC surface:destroyed\n",
-    ]);
   });
 
   it("writes the profile-preparation line only in dev and always forwards it", () => {

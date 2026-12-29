@@ -36,7 +36,6 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 		"an edit":   func(s *Service) { enter(t, s, "one", Edit) },
 		"configure": func(s *Service) { push(t, s, 2, Snapshot{Configuring: true}) },
 		"Quit":      func(s *Service) { push(t, s, 2, Snapshot{Quit: true}) },
-		"an update": func(s *Service) { push(t, s, 2, Snapshot{Update: true}) },
 	} {
 		s := open(t)
 		under(s)
@@ -44,14 +43,4 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 			t.Fatal(name)
 		}
 	}
-}
-
-// asked is the quiet of an update; its release is nil where it has to wait.
-func asked(t *testing.T, s *Service) func() {
-	t.Helper()
-	result, err := s.Quiet(context.Background(), QuietCommand{Update: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result.Release
 }

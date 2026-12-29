@@ -1,17 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  BUILD_ENTRIES,
-  bridgeEntrySets,
-  verifyBuildEntries,
-} from "./build-contract.mjs";
+import { BUILD_ENTRIES, verifyBuildEntries } from "./build-contract.mjs";
 import { GO_CORE_ENTRIES } from "./go-core-artifact.mjs";
 import { NATIVE_SAFE_OPEN_HELPER } from "./native-helper-contract.mjs";
 import { ELECTRON_RUNTIME } from "./runtime-contract.mjs";
-
-// Resource identity only; the existing archive producer owns its bytes. Keep
-// this verifier independent of compiler/process initialization on module import.
-const nativeArchiveResource = "update-archive.py";
 
 export const RUNTIME_CLASSES = Object.freeze([
   "legacy-python-active",
@@ -40,9 +32,6 @@ const launch = (
   resources,
   count: 1,
 });
-const release = "src/modules/release/infra/native/";
-const chat = "src/modules/chat/infra/native/";
-
 // Exceptions describe unresolved runtime dependencies. They are not approval,
 // qualification or evidence that Python/toolchain requirements were eliminated.
 function freeze(value) {
@@ -54,34 +43,8 @@ function freeze(value) {
 }
 export const RUNTIME_LAUNCH_MANIFEST = freeze({
   schema: "farol-runtime-launches/1",
-  roots: ["src", "apps/desktop", "apps/engine", "cmd"],
+  roots: ["apps/desktop", "apps/engine", "cmd"],
   launches: [
-    launch(
-      "release.owned-helper",
-      "apps/engine/modules/release/infra/native/updater/owner.go",
-      "helperCommand",
-      "go.Command",
-      "executable",
-      "app-owned-go-executable",
-      ["farol-backend"],
-    ),
-    launch(
-      "desktop.installed-script",
-      "apps/desktop/update/runtime.ts",
-      "runInstalledTrusted",
-      "execFile",
-      "execution?.executable??process.execPath",
-      "app-bundled-electron",
-      ["update-obligations.mjs", "update-package.mjs", "update-slot.mjs"],
-    ),
-    launch(
-      "desktop.installed-process-observation",
-      "apps/desktop/update/runtime.ts",
-      "readInstalledProcess",
-      "execFile",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
     launch(
       "desktop.run-marker",
       "apps/desktop/recovery/marker.ts",
@@ -91,75 +54,11 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
-      "release.helper-process-observation",
-      release + "helper.ts",
-      "captureInstalledProcessStart",
-      "execFile",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
-    launch(
       "task.codex-signature",
       "apps/engine/modules/task/infra/clients/signature/signature_darwin.go",
       "codesign",
       "go.CommandContext",
       '"/usr/bin/codesign"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.helper-relaunch",
-      "apps/engine/modules/release/infra/native/process/launch.go",
-      "Open",
-      "go.CommandContext",
-      '"/usr/bin/open"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.installer-signatures",
-      "apps/engine/modules/release/infra/native/install/signature.go",
-      "verifySignatures",
-      "go.CommandContext",
-      '"/usr/bin/codesign"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.installed-executable-signatures",
-      "apps/engine/modules/release/infra/native/process/signature.go",
-      "VerifyExecutableSignatures",
-      "go.CommandContext",
-      '"/usr/bin/codesign"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.installer-process-observation",
-      "apps/engine/modules/release/infra/native/install/process.go",
-      "listProcesses",
-      "go.CommandContext",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.installer-helper-observation",
-      "apps/engine/modules/release/infra/native/install/profile.go",
-      "helperExited",
-      "go.CommandContext",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.sweep-open-files",
-      "apps/engine/modules/release/infra/native/sweep/usage_darwin.go",
-      "listOpen",
-      "go.CommandContext",
-      '"/usr/sbin/lsof"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.sweep-commands",
-      "apps/engine/modules/release/infra/native/sweep/usage_darwin.go",
-      "listCommands",
-      "go.CommandContext",
-      '"/bin/ps"',
       "legacy-system-tool",
     ),
     launch(
@@ -179,31 +78,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "backend",
       "app-owned-go-executable",
       ["farol-backend"],
-    ),
-    launch(
-      "release.go-process-observation",
-      "apps/engine/modules/release/infra/native/probe/boundary.go",
-      "nativeBoundary.prepare",
-      "go.Command",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
-    launch(
-      "release.go-archive-go",
-      "apps/engine/modules/release/infra/native/verification/child.go",
-      "extraction.Extract",
-      "go.CommandContext",
-      "filepath.Join(x.path,extractorCopy)",
-      "app-owned-go-executable",
-      [nativeArchiveResource],
-    ),
-    launch(
-      "release.go-package-verifier-runtime",
-      "apps/engine/modules/release/infra/native/verification/child.go",
-      "extraction.Measure",
-      "go.CommandContext",
-      "x.tools.Node",
-      "app-bundled-electron",
     ),
     launch(
       "desktop.go-core",
@@ -350,7 +224,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // development build only: the application bundle refuses its marker.
     launch(
       "development.linux-lock",
-      "src/pkg/lock/linux.ts",
+      "apps/desktop/lock/linux.ts",
       "flockLock.take",
       "spawnSync",
       "options.tool",
@@ -391,21 +265,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       owner: "tooling/go-core-artifact.mjs",
       mode: "executable",
     },
-    {
-      key: nativeArchiveResource,
-      ledger: "build",
-      kind: "go-macho",
-      owner: "tooling/native-archive-build.mjs",
-      mode: "executable",
-    },
-    ...[
-      "main.cjs",
-      "runtime.cjs",
-      "computer-mcp.cjs",
-      "update-obligations.mjs",
-      "update-package.mjs",
-      "update-slot.mjs",
-    ].map((key) => ({
+    ...["main.cjs", "computer-mcp.cjs"].map((key) => ({
       key,
       ledger: "build",
       kind: "electron-script",
@@ -417,13 +277,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ledger: "build",
       kind: "python-source",
       owner: "tooling/native-helper-contract.mjs",
-      mode: "data",
-    },
-    {
-      key: "update-helper.py",
-      ledger: "build",
-      kind: "python-source",
-      owner: "tooling/build.mjs",
       mode: "data",
     },
   ],
@@ -648,17 +501,13 @@ export async function verifyRuntimeExecutableClosure({
   entries = [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort(),
 }) {
   assertRuntimeLaunchManifest(manifest);
-  // Only the bridge alternatives of the full ledger: the exact set, or that set
-  // minus the retired Python update helper (build-contract.mjs).
-  const selected = bridgeEntrySets([...BUILD_ENTRIES, ...GO_CORE_ENTRIES]).find(
-    (candidate) =>
-      candidate.length === entries.length &&
-      candidate.every((entry, index) => entry === entries[index]),
-  );
-  if (!selected) fail("ENTRY_SET_INVALID");
+  const selected = [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort();
+  if (
+    entries.length !== selected.length ||
+    !selected.every((entry, index) => entry === entries[index])
+  )
+    fail("ENTRY_SET_INVALID");
   const declared = new Map(manifest.resources.map((row) => [row.key, row]));
-  // Only the selected set: a file outside it (the retired helper included) is
-  // unmanifested even when another ledger would list it.
   const known = new Set([
     ...selected,
     "build-manifest.json",

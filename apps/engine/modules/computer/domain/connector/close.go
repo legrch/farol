@@ -40,9 +40,8 @@ func RecoveryRefusal(recovery string) error {
 type SessionEnd string
 
 const (
-	EndedByOwner  SessionEnd = "owner"
-	EndedByQuit   SessionEnd = "quit"
-	EndedByUpdate SessionEnd = "update"
+	EndedByOwner SessionEnd = "owner"
+	EndedByQuit  SessionEnd = "quit"
 	// EndedByChange: a change of the authority, a drain or a repair replaced it.
 	EndedByChange SessionEnd = "change"
 	// EndedByLoss: its transport was lost, or its start could not be kept.

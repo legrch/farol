@@ -11,7 +11,6 @@ import {
   measureFacts,
   type DesktopFactsOwner,
 } from "../host/computer/facts";
-import type { createInstalledUpdateHost } from "../update/host";
 import type { DesktopBase } from "./base";
 
 // What Go is told of the desktop, and the desktop's one way to change the
@@ -21,11 +20,7 @@ import type { DesktopBase } from "./base";
 type AuthorityStepPorts = Readonly<{
   desktopAdmission: () => Pick<
     DesktopAdmission,
-    "quitInProgress" | "installedUpdateAdmission" | "configurationRequests"
-  >;
-  installedUpdates: () => Pick<
-    ReturnType<typeof createInstalledUpdateHost>,
-    "resources" | "resourcesOrigin"
+    "quitInProgress" | "configurationRequests"
   >;
   e2eTunnelClientExecutable: () => string | undefined;
 }>;
@@ -55,8 +50,8 @@ export function composeAuthority(
         home,
         admission: later.desktopAdmission,
         app: () => ({
-          ...later.installedUpdates().resources(),
-          image: later.installedUpdates().resourcesOrigin?.execution,
+          directory: base.directory,
+          executable: process.execPath,
           temp: app.getPath("temp"),
           fixture: later.e2eTunnelClientExecutable(),
           runtime: cells.run.ready.get()?.identity,

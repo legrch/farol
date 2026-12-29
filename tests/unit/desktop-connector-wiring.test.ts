@@ -60,7 +60,6 @@ describe("connector supervisor wiring in main", () => {
     expect(lent).toContain(" state: cells.connector,");
     for (const [name, expression] of Object.entries({
       quitInProgress: "desktopAdmission.quitInProgress",
-      installedUpdateAdmission: "desktopAdmission.installedUpdateAdmission",
       connectorTaskAdmission: 'desktopAdmission.occupied("connector-task")',
       connectorTaskAdmissionPurpose:
         "desktopAdmission.connectorTaskAdmissionPurpose",

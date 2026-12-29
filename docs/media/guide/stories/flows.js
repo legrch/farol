@@ -950,50 +950,6 @@ const manage = [
   },
 ];
 
-/* ---- Updates ---- */
-const settings = (body) =>
-  farol("Settings / General", body, { side: "Settings", connected: true });
-const updateCard = (status, action) =>
-  settings(
-    `<h2>Updates</h2><div class="facts"><div><span>Installed version</span>0.5.18</div>${status}</div><div class="gap">${action}</div>`,
-  );
-const OFFER = `<div><span>Update available</span>0.5.19</div>`;
-const updates = [
-  {
-    n: 1,
-    cap: "Open Settings → General → Check for updates",
-    target: "check",
-    s: () => updateCard("", pri("Check for updates", "check")),
-  },
-  {
-    n: 2,
-    cap: "Review the offered version, then choose Download Update",
-    target: "download",
-    s: () => updateCard(OFFER, pri("Download Update", "download")),
-  },
-  {
-    n: 3,
-    cap: "Wait for the download and its verification",
-    hold: 2,
-    s: () => updateCard(OFFER, wait("Downloading update…")),
-  },
-  {
-    n: 4,
-    cap: "Finish active work, then choose Install and Relaunch once",
-    target: "install",
-    s: () => updateCard(OFFER, pri("Install and Relaunch", "install")),
-  },
-  {
-    n: 5,
-    cap: "After relaunch, check the version and connection",
-    hold: 2.6,
-    s: () =>
-      settings(
-        `<h2>Updates</h2><div class="facts"><div><span>Installed version</span>0.5.19</div></div>${ok("Connected to this Mac")}`,
-      ),
-  },
-];
-
 window.FLOWS = {
   signin,
   workspace,
@@ -1004,5 +960,4 @@ window.FLOWS = {
   plugin,
   test,
   manage,
-  updates,
 };

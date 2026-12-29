@@ -16,7 +16,7 @@ import {
 
 // The task owner over the Go registry's client, here a fake that follows Go's
 // rules: the order of commands, what is published and when, what a lost or
-// refused answer shows, and what open, an update and Quit do.
+// refused answer shows, and what open, Quit do.
 
 describeTaskOwner("remote", async () => {
   let lose = false;
@@ -337,7 +337,7 @@ describe("a change that was not saved", () => {
   });
 
   // The client lives on and a read is answered, which proves nothing durable.
-  it("holds an update after any answer Go could not confirm", async () => {
+  it("cannot confirm a save after any answer Go could not confirm", async () => {
     const h = await build();
     h.state.fail = new Unconfirmed();
     await expect(h.owner.edit(h.ref, { pinned: true })).resolves.toMatchObject({
@@ -649,7 +649,7 @@ describe("a Cancel ticket", () => {
   });
 });
 
-describe("what an update waits for", () => {
+describe("confirmation of saved changes", () => {
   it("answers after the save it was running, and leaves the tasks usable", async () => {
     const h = await build();
     const release = h.hold();
@@ -661,7 +661,7 @@ describe("what an update waits for", () => {
     release();
     await Promise.all([queued, saved]);
     expect(answered).toBe(true);
-    // The update is aborted: nothing was drained.
+    // Nothing was drained.
     expect(h.go.sent).not.toContain("drain");
     value(await h.owner.admit());
     value(await h.owner.edit(h.ref, { pinned: false }));
@@ -681,8 +681,7 @@ describe("what an update waits for", () => {
     await expect(h.owner.saved()).resolves.toBe(false);
   });
 
-  // A run that was never given the tasks has sent no change. The update's own
-  // reader of the file still decides whether work is owed.
+  // A run that was never given the tasks has sent no change.
   it("waits for nothing where there is no Go core", async () => {
     const { owner } = remoteOwner({ ports: { registry: () => null } });
     await expect(owner.open()).resolves.toEqual(unavailable);
@@ -786,17 +785,17 @@ describe("Quit", () => {
     },
   );
 
-  it("repays nothing for an update that waits beside its drain", async () => {
+  it("repays nothing for a save check that waits beside its drain", async () => {
     const h = await build();
     const release = h.hold();
     const sealing = seal(h);
     await vi.waitFor(() => expect(h.go.sent).toEqual(["drain"]));
     await h.owner.observe(h.ref, { activity: "running" });
-    const update = h.owner.saved();
+    const check = h.owner.saved();
     await flush();
     release();
     await sealing;
-    await expect(update).resolves.toBe(false);
+    await expect(check).resolves.toBe(false);
     expect(h.go.sent).toEqual(["drain"]);
   });
 
@@ -1453,7 +1452,7 @@ describe("the context of an earlier version", () => {
   });
 
   // An engine that gave this run no tasks may still store what it recovers.
-  it("holds an update where this run was given no tasks", async () => {
+  it("cannot confirm a save where this run was given no tasks", async () => {
     const engine = fakeRegistry();
     let go: TaskRegistryClient = engine;
     const { owner } = remoteOwner({ ports: { registry: () => go } });

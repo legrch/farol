@@ -15,22 +15,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// flowStarts is a start of the folder flow, which no owner pressed.
-func (e *engine) flowStarts(operation string) string {
-	e.t.Helper()
-	made := data[wire.ComputerConnectorStarted](e.t, "ComputerConnectorStarted",
-		e.ok("computer.connector.start", wire.ComputerConnectorStart{Kind: "start", Resume: new(true)}, operation))
-	return strings.TrimSpace(made.Status + " " + value(made.Code))
-}
-
-// flowStops is the Stop of the folder flow.
-func (e *engine) flowStops(operation string) string {
-	e.t.Helper()
-	made := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", Resume: new(true)}, operation))
-	return strings.TrimSpace(made.Status + " " + value(made.Code))
-}
-
 func (e *engine) verifies(operation string) {
 	e.t.Helper()
 	e.authority(operation, wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + e.fx.folder + `"}`,
@@ -131,13 +115,12 @@ func TestAFolderChangeGivesBackOnlyWhatItEnded(t *testing.T) {
 func TestTheFolderFlowDoesNotEndTheHold(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := resumable(t)
-	drained := e.drains("update")
 	e.stopsUnsaved(t, "disconnect")
 	if got := e.flowStarts("flow-start"); got != byOwner {
 		t.Error("the flow's start:", got)
 	}
-	if off := e.callsOff("called-off", drained); off != "start-refused" || len(fx.runs(t)) != 1 {
-		t.Fatalf("the hold ended: %s, %d clients ran", off, len(fx.runs(t)))
+	if got := len(fx.runs(t)); got != 1 {
+		t.Fatalf("the hold ended: %d clients ran", got)
 	}
 	e.end(t)
 }

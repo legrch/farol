@@ -64,7 +64,6 @@ function harness(state = "authenticated") {
       observeAccount: vi.fn(),
     },
     quitInProgress: false,
-    installedUpdateAdmission: false,
     configuration: {
       snapshot: vi.fn(() => ({
         status: "error",
@@ -198,7 +197,7 @@ describe("bounded Sign in status host disclosure", () => {
     },
   );
 
-  it.each(["quit", "update", "replacement", "document", "throw"])(
+  it.each(["quit", "replacement", "document", "throw"])(
     "does not disclose a late positive answer after %s",
     async (loss) => {
       const h = harness();
@@ -210,7 +209,6 @@ describe("bounded Sign in status host disclosure", () => {
       original.observeSignInStatus.mockReturnValue(waiting);
       const result = h.handle();
       if (loss === "quit") h.context.quitInProgress = true;
-      if (loss === "update") h.context.installedUpdateAdmission = true;
       if (loss === "replacement") h.context.chatGptRoute = { ...original };
       if (loss === "document")
         original.isCurrentSignInStatus.mockReturnValue(false);
@@ -296,7 +294,6 @@ function continuityHarness(width = 1180, height = 760) {
     demoMode: false,
     legacySetupTestMode: false,
     checkFeedbackVisible: false,
-    installedUpdateAdmission: false,
     productTasksState: () => ({ tasks: [] }),
     SIGN_IN_SURFACE_ID: "fixture-sign-in",
     taskViews: new Map([["fixture-sign-in", view]]),

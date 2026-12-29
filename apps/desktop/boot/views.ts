@@ -57,8 +57,6 @@ export function composeViews(
     setWindowPresentationReady: cells.view.presentationReady.set,
     runtimeState: cells.run.state.get,
     quitInProgress: () => done.desktopAdmission.quitInProgress,
-    installedUpdateAdmission: () =>
-      done.desktopAdmission.installedUpdateAdmission,
     selectedTaskId: cells.surface.selectedTaskId.get,
     browserHomeSurfaceOpen: cells.surface.browserHomeOpen.get,
     setBrowserHomeSurfaceOpen: cells.surface.browserHomeOpen.set,
@@ -86,7 +84,6 @@ export function composeViews(
     setRuntime: cells.run.ready.set,
     setRuntimeState: cells.run.state.set,
     activeDesktopIdentity,
-    installedUpdates: done.installedUpdates,
   });
   const mainWindows = mainWindow({
     state: windowState,
@@ -108,12 +105,11 @@ export function composeViews(
     screen,
     managedChatGptRoutes: done.managedChatGptRoutes,
     aboutPanel: done.openedAboutPanel,
-    updatesPanel: () => done.updatesPanel,
     liveTaskRoutes: done.liveTaskRoutes,
     demoMode,
     platform: process.platform,
     writeLog: (line) => process.stderr.write(line),
-    desktopExecutionResources: done.installedUpdates.resources,
+    directory: base.directory,
     observeRendererLifecycle,
     handleShortcut: done.handleShortcut,
     applyLayout: done.applyLayout,

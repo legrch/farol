@@ -33,7 +33,7 @@ An add, a verification and the launch check hold the one
 or other change begins meanwhile; where another holds it they are
 refused with `AUTHORITY_CHANGE_IN_PROGRESS`. An edit is
 [entered](authority.md#the-desktops-facts) under its own operation while it runs,
-the same entry that the desktop makes for it: a quiet drain, a Quit or an update
+the same entry that the desktop makes for it: a quiet drain or a Quit
 that came first refuses it with `WORKSPACE_MUTATION_IN_PROGRESS` before anything
 is sent, and none of the quiet drains begins beside it.
 
@@ -45,10 +45,7 @@ launch check is no call of its own: Go makes it inside the
 engine.
 
 An edit gives Go 14 seconds and is waited for 30: its hold and its record end
-after that deadline, and ending the hold waits for no other settings change. The
-desktop keeps the marker of a waiting preview, which holds an update back, while
-Go may still have the preview. A cancel drops it when Go knows no such preview or
-the core that held it is gone.
+after that deadline, and ending the hold waits for no other settings change.
 
 ## A change of access
 

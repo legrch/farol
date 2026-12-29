@@ -253,7 +253,6 @@ function follow(state: string, cell: { engine: Engine }) {
     conditions: {
       now: () => performance.now(),
       quitting: () => false,
-      updating: () => false,
       leaseHeld: () => false,
     },
     sequence: createSequence(() => false),

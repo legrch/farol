@@ -51,7 +51,6 @@ func methodsOf(membership Membership) (map[string]envelope.Method, error) {
 type owners struct {
 	lifetime *app.Service
 	fence    capability.ExecutionFence
-	work     func() (func(), bool)
 	patience time.Duration
 }
 
@@ -59,7 +58,7 @@ type owners struct {
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
 	methods, end := Sessions(func() *app.Connection {
-		return app.Connect(o.lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: o.fence, Timers: clock.System{}, Work: o.work, Patience: o.patience})
+		return app.Connect(o.lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end

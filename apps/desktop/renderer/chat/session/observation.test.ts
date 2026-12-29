@@ -49,7 +49,6 @@ function baseState(overrides: Partial<WindowSnapshot> = {}): WindowSnapshot {
     buildId,
     configuration: configuration(),
     destination: signInStep,
-    update: { phase: "idle", checkedAt: null },
     ...overrides,
   };
 }
@@ -250,7 +249,7 @@ describe("observation settle window", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("does not start while booting, unready, applying or pending", () => {
+  it("does not start while booting, unready or pending", () => {
     for (const make of [
       () => {
         const h = harness();
@@ -259,7 +258,6 @@ describe("observation settle window", () => {
       },
       () => harness(baseState({ runtime: "starting" })),
       () => harness(baseState({ status: "stale" })),
-      () => harness(baseState({ update: { phase: "applying" } as never })),
       () => harness(baseState({ buildId: null })),
       () => harness(baseState({ destination: browser })),
     ]) {
@@ -667,22 +665,17 @@ describe("setup return attempts", () => {
     expect(world.returned).toBe(0);
   });
 
-  it("is dropped by a navigation, a new build or an applying update", () => {
+  it("is dropped by a navigation or a new build", () => {
     const navigated = returning();
     navigated.world.navigation++;
     navigated.sign.supersedeReturnAttempt({});
     navigated.world.navigation--;
     navigated.sign.returnAfterConfirmed();
     expect(navigated.world.returned).toBe(0);
-    for (const value of [
-      { buildId: "c".repeat(64) },
-      { update: { phase: "applying" } as never },
-    ]) {
-      const { world, sign } = returning();
-      sign.supersedeReturnAttempt(value);
-      sign.returnAfterConfirmed();
-      expect(world.returned).toBe(0);
-    }
+    const { world, sign } = returning();
+    sign.supersedeReturnAttempt({ buildId: "c".repeat(64) });
+    sign.returnAfterConfirmed();
+    expect(world.returned).toBe(0);
   });
 
   it("an unrelated patch keeps the attempt", () => {
@@ -798,7 +791,6 @@ describe("a change of the snapshot", () => {
       { configuration: null },
       { buildId: "c".repeat(64) },
       { destination: browser },
-      { update: { phase: "applying" } },
     ] as Partial<WindowSnapshot>[])
       expect(sign.endReads(world.state, change)).toEqual({
         ...change,

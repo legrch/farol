@@ -30,7 +30,6 @@ const NAMES = {
   plugin: "Farol-06-add-plugin",
   test: "Farol-07-test-connection",
   manage: "Farol-08-change-access",
-  updates: "Farol-09-updates",
 };
 
 function browserPath() {

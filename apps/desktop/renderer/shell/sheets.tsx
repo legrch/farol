@@ -8,7 +8,6 @@ import { RetiredReplies } from "../chat/archive/retired";
 import { SavedAnswers } from "../chat/history/saved";
 import { PanelBoundary } from "../kit/boundary";
 import { Overlay } from "../kit/overlay";
-import { Update } from "../release/update/sheet";
 import { FarolWork } from "../task/work/work";
 import { UnresolvedSheet } from "../command/controls/sheet";
 import type { RendererFacade } from "../contract/facade";
@@ -100,8 +99,6 @@ function Sheet({
       );
     case "search":
       return <Search snapshot={snapshot} facade={facade} />;
-    case "update-recovery":
-      return <Update snapshot={snapshot} facade={facade} />;
     case "unresolved-actions":
       return (
         <Overlay

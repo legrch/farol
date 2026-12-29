@@ -2,7 +2,7 @@ package evidence
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 
-// found is what a fault is found by: the system, the engine, the updater, the
+// found is what a fault is found by: the system, the engine, the
 // tunnel and their latest ends. A member the desktop knew nothing of is left
 // out, so a report without them reads as it always has.
 func (f Facts) found() []document.Pair {
@@ -13,9 +13,6 @@ func (f Facts) found() []document.Pair {
 	}
 	if f.EngineSHA256 != nil {
 		add("engine", object("sha256", *f.EngineSHA256))
-	}
-	if u := f.Update; u != nil {
-		add("update", object(present("phase", u.Phase, "code", u.Code, "blockedBy", u.BlockedBy, "version", u.Version)...))
 	}
 	if t := f.Tunnel; t != nil {
 		add("tunnel", object(present("current", t.Current, "running", t.Running, "wasRunning", t.WasRunning,

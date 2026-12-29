@@ -1,5 +1,5 @@
 // The owner requests the application menu and the menu bar raise: open the
-// updates view, open settings, and the menu's commands on the window. Each one reads its owners when it runs, not
+// settings view, and the menu's commands on the window. Each one reads its owners when it runs, not
 // when it is built, and each is a no-op once admission has closed. Each opens
 // the window first, contained so a failed open is recovered and never becomes
 // an unhandled rejection.
@@ -14,10 +14,9 @@ export type ShellRequestPorts = Readonly<{
     webContents: { focus(): void };
   }> | null;
   publishShellAction: (
-    action: "open-updates" | "open-settings",
-    source: "update-command" | "settings-command",
+    action: "open-settings",
+    source: "settings-command",
   ) => void;
-  requestUpdateCheck: () => unknown;
 }>;
 
 export function createShellRequests(ports: ShellRequestPorts) {
@@ -34,14 +33,6 @@ export function createShellRequests(ports: ShellRequestPorts) {
     });
   }
 
-  function requestUpdates(): void {
-    inWindow((window) => {
-      ports.publishShellAction("open-updates", "update-command");
-      window.webContents.focus();
-      void ports.requestUpdateCheck();
-    });
-  }
-
   function requestSettings(): void {
     inWindow((window) => {
       ports.publishShellAction("open-settings", "settings-command");
@@ -49,5 +40,5 @@ export function createShellRequests(ports: ShellRequestPorts) {
     });
   }
 
-  return { inWindow, requestUpdates, requestSettings };
+  return { inWindow, requestSettings };
 }

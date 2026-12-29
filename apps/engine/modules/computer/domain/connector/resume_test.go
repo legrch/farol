@@ -42,7 +42,7 @@ func TestRenewalOrderSkipsFoldersWithoutASelection(t *testing.T) {
 
 // owed is a connection Farol drained over one checked folder.
 func owed() (Launch, Restorable) {
-	tunnel, selected, reason := "tunnel", "written", drainedForUpdate
+	tunnel, selected, reason := "tunnel", "written", drainedForVerification
 	root := &RootIdentity{Device: "1", Inode: "2"}
 	return Launch{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true}, Restorable{
 		ComputerReachable: Reachable,

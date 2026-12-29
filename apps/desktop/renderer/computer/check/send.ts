@@ -27,9 +27,7 @@ export function runFullCheck(
       `deep-test:run:${operationId}`,
     )
     .then((result) => {
-      // The toolbar now says how it ended, so the retained result
-      // is delivered. Left unacknowledged it would hold back an
-      // update until the owner found it.
+      // The toolbar has shown the result, so acknowledge its delivery.
       if (!result.deepTestRetained) return;
       void facade
         .configure(

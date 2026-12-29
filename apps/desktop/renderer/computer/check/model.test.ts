@@ -17,7 +17,7 @@ const snapshot = (value = settings(), change = {}) =>
     destination: { area: "setup", setupStep: "attachment" },
     evidence: null,
     activity: [],
-    update: { phase: "idle" },
+
     intents: {},
     configuration: { status: "ready", settings: value },
     ...change,

@@ -122,11 +122,9 @@ export function createVisits(ports: VisitPorts): Visits {
   let visits = initialHistory;
   let revision = 0;
   let taskSelections = 0;
-  const held = () =>
-    ports.disposed() || ports.snapshot().update.phase === "applying";
 
   function step(direction: -1 | 1): void {
-    if (held()) return;
+    if (ports.disposed()) return;
     const wasSignIn = ports.signin.onEntry();
     let traveled = reduceHistory(visits, { kind: "travel", direction });
     if (traveled === visits) return;
@@ -147,7 +145,7 @@ export function createVisits(ports: VisitPorts): Visits {
 
   return {
     navigate(destination) {
-      if (held()) return;
+      if (ports.disposed()) return;
       if (!validNavigation(destination)) return;
       if (destination.taskId !== undefined) taskSelections++;
       ports.layout.move();
@@ -170,7 +168,7 @@ export function createVisits(ports: VisitPorts): Visits {
       ports.signin.reobserveAfterNavigation(wasSignIn);
     },
     travel(direction) {
-      if (held()) return;
+      if (ports.disposed()) return;
       if (!ports.browser.travel(direction, () => step(direction)))
         step(direction);
     },

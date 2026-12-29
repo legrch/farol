@@ -7,7 +7,7 @@ import type {
   TaskScriptRunner,
 } from "../observation/observe";
 import { connectorTimingElapsed, taskDeadline, type TaskProfile } from "./task";
-import { raceDeadline } from "../../../../src/pkg/deadline/deadline";
+import { raceDeadline } from "../../host/deadline";
 import { monotonicClock, monotonicNow } from "../clock";
 import type { ChatGptTaskObserver } from "./observer";
 import type { ChatGptPageObservation } from "../policy";
@@ -51,7 +51,6 @@ export type TurnRoute = Readonly<{
     taskTimeoutMs?: number;
     taskPollMs?: number;
   }>;
-  updateAdmitted: () => boolean;
   taskInFlight: () => boolean;
   // Takes the route for a turn, before anything is observed.
   occupy: () => void;

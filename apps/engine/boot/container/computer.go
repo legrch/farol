@@ -18,7 +18,6 @@ import (
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
@@ -140,7 +139,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		dial, err := DialConnector(a.owned.launch.members(hostsvc.Desktop{Owner: a.owned.desktopFacts}.Work))
+		dial, err := DialConnector(a.owned.launch.members())
 		if err != nil {
 			return nil, err
 		}

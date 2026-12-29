@@ -15,7 +15,6 @@ const paths = Object.freeze({
   back: "m12 4-6 6 6 6",
   forward: "m8 4 6 6-6 6",
   sidebar: "M2 3h16v14H2V3M7 3v14",
-  download: "M10 2v10m-4-4 4 4 4-4M3 14v4h14v-4",
   appearance:
     "M10 2a8 8 0 1 0 0 16h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h6a2 2 0 0 0 2-2 8 8 0 0 0-8-4M6 6h.1M5 10h.1M9 5h.1M13 6h.1",
   home: "M3 10 10 4l7 6M5 9v8h4v-5h3v5h3V9",
@@ -32,7 +31,6 @@ const paths = Object.freeze({
   mac: "M3 3h14v10H3V3M7 17h6M10 13v4",
   connection: "M7 7 5 9a3 3 0 0 0 4 4l2-2M13 13l2-2a3 3 0 0 0-4-4L9 9M7 13l6-6",
   model: "M10 2 17 6v8l-7 4-7-4V6l7-4M3 6l7 4 7-4M10 10v8",
-  updates: "M16 6a7 7 0 1 0 1 7M16 2v5h-5",
   diagnostics: "M6 2h8M8 2v6l-5 7v3h14v-3l-5-7V2M6 12h8",
   shortcuts: "M2 5h16v11H2V5M5 8h1M9 8h1M13 8h1M5 12h10",
   chevron: "m7 4 6 6-6 6",
@@ -50,7 +48,6 @@ const paths = Object.freeze({
 const aliases: Readonly<Record<string, keyof typeof paths>> = Object.freeze({
   chatgpt: "chat",
   computer: "mac",
-  attention: "warning",
   workspaces: "folders",
 });
 

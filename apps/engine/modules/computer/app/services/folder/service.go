@@ -47,7 +47,7 @@ type Outcome struct {
 type Facts struct {
 	// Connecting: the desktop reserved a connector operation.
 	Connecting bool
-	// Closed: a Quit or an installed update has closed admission.
+	// Closed: a Quit has closed admission.
 	Closed bool
 	// Editing: the desktop holds its reservation of a workspace change.
 	Editing bool

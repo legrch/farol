@@ -63,8 +63,8 @@ class FocusedAdmission(unittest.TestCase):
                         "gaps": [], "packages": [{"path": self.owned["path"], "dir": self.owned["dir"],
                                                   "module": "go.mod", "testFiles": self.owned["files"]}],
                         "observations": [{"module": name, "discovery": "source-owned-package-directories"}
-                                         for name in ["go.mod", "resources/native/go/go.mod"]]}
-        self.metadata = {"go": {"gaps": [], "observations": [{"module": name} for name in ["go.mod", "resources/native/go/go.mod"]],
+                                         for name in ["go.mod"]]}
+        self.metadata = {"go": {"gaps": [], "observations": [{"module": "go.mod"}],
                                 "packages": [{"files": self.owned["files"]}], "runtime": self.runtime}}
 
     def project(self):
@@ -134,7 +134,7 @@ class FocusedAdmission(unittest.TestCase):
             self.project()
 
     def test_changed_directory_module_duplicate_package_and_unknown_discovery_refuse(self):
-        for key, value in [("dir", "elsewhere"), ("module", "resources/native/go/go.mod")]:
+        for key, value in [("dir", "elsewhere"), ("module", "other/go.mod")]:
             with self.subTest(field=key):
                 old = self.runtime["packages"][0]
                 self.runtime["packages"] = [{**old, key: value}]

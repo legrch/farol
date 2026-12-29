@@ -111,7 +111,6 @@ function fixture() {
     desktopGoCore: () => core,
     window: () => state.window,
     quitInProgress: () => state.quitInProgress,
-    installedUpdateAdmission: () => false,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
     connectorTaskAdmissionPurpose: () => state.connectorTaskAdmissionPurpose,
     workspaceMutationAdmission: () => state.workspaceMutation,

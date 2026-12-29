@@ -334,27 +334,7 @@ journal until a current route reads it. Nothing of it is saved. Without a grant
 read in this run, as after a restart of the engine with the route already gone,
 there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 
-## Updates and restarts
-
-An installed update waits for a task that no Chat turn started and that is not
-seen at its end. The engine reads the journal and answers one of three with the
-hold of an update, and again once it stopped the connector for it (`handedOff`):
-
-- `none`: no such task is there, or no journal was ever begun;
-- `some`: one has a pending operation, runs, or its lifecycle is not known;
-- `unknown`: the journal cannot be read, or its last write may not have arrived,
-  and either this launch turned the handoff on or the journal still shows a task
-  that was handed off, ended or not. Where neither is so the answer is `none`: a
-  broken file holds no update back for a handoff that nothing shows was used, and
-  the update may be its repair.
-
-The last two refuse the update with `UPDATE_TASK_ROUTE_NEEDS_DRAIN`, which says
-that a task was not idle or its state could not be read. Nothing is installed, a
-connector that was stopped is given back, and the update may be asked for again.
-Where the handoff is on, a journal that stays unreadable therefore keeps holding
-updates back. A Chat task
-is not among these and keeps its own rules. An engine that says nothing of them
-holds nothing back.
+## Restarts
 
 The owner cannot restart an engine that runs: his button starts one that was lost
 and given up on. No start of a lost engine asks for these tasks or waits for
@@ -385,7 +365,7 @@ publication looks again.
 
 Task runs the file and reads what it proves, as for the owner's check, and
 publishes that as `task/inbound/peers/probe`. The program runs outside every lock
-and holds back no start, no change and no update. A runtime that retires or closes
+and holds back no start and no change. A runtime that retires or closes
 gives it up, ends it with everything it started and waits for that; nothing is
 taken from it afterwards. An engine started in the place of a lost one makes a check
 of its own.
@@ -400,8 +380,7 @@ answered the same when the telling fails again, and withdraws nothing for it:
 only the owner's own check, which states the proofs, publishes anew for them. A file
 that is no longer the saved one, a version, protocol or schema that is not the saved
 one, or a check that fails, gives no proof, is not tried again and tells the owner
-nothing. A check of the owner's recorded meanwhile stands, and under an update
-nothing is taken. The first schema proof that refused is a row of the operations log.
+nothing. A check of the owner's recorded meanwhile stands. The first schema proof that refused is a row of the operations log.
 
 ## Not built yet
 
@@ -411,10 +390,6 @@ nothing is taken. The first schema proof that refused is a row of the operations
   answer.
 - A way to Codex for the owner's stop after a restart of the engine with the
   route gone: nothing saved names the socket of the task.
-- A build with the handoff off cannot tell a task that a build with it on left in
-  a journal that cannot be read now from a handoff that was never used. It answers
-  `none`, so an update may go on over such a task. This has to be settled before
-  the handoff is switched on.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers. An engine that ends between storing one and sending it leaves

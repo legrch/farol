@@ -64,7 +64,6 @@ function fixture() {
   const actions = {
     open: vi.fn(),
     current: vi.fn(),
-    updates: vi.fn(),
     quit: vi.fn(),
   };
   let status: {
@@ -109,7 +108,6 @@ it("right-click observes task replacement and removal on each opening", () => {
       undefined,
       "Open Farol",
       ...(current ? [current] : []),
-      "Check for Updates…",
       undefined,
       "Quit Farol",
     ]);

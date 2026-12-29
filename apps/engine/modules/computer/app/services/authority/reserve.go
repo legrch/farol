@@ -20,7 +20,7 @@ type ReserveResult struct {
 
 // Reserve takes the reservation and the connector's slot for a change of the
 // connector key. An unfinished original stop refuses it, and so does a desktop
-// that quits or that an installed update holds.
+// that quits.
 func (s *Service) Reserve(ctx context.Context, _ ReserveCommand) (*ReserveResult, error) {
 	return s.reserve(context.WithoutCancel(ctx)), nil
 }

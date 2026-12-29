@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 	}
 	owner := New(repo, time.Now)
 	if role := os.Getenv("FENCE_HOLDER_ROLE"); role != "" {
-		os.Exit(hold(owner, repo, role))
+		os.Exit(hold(repo))
 	}
 	held, err := Borrow(owner).Admit(ctx, nil)
 	if err != nil {
@@ -39,19 +39,13 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
-// hold takes what a drain or a raise under way holds, and lives until killed.
-func hold(owner *Service, repo *files.Repo, role string) int {
-	if role == "drain" {
-		if _, err := owner.Drain(ctx, DrainCommand{}); err != nil {
-			return 3
-		}
-	} else {
-		if _, err := repo.Mutation(ctx, 0); err != nil {
-			return 3
-		}
-		if _, busy, err := repo.Admission(ctx, true); err != nil || busy {
-			return 4
-		}
+// hold takes what a raise under way holds, and lives until killed.
+func hold(repo *files.Repo) int {
+	if _, err := repo.Mutation(ctx, 0); err != nil {
+		return 3
+	}
+	if _, busy, err := repo.Admission(ctx, true); err != nil || busy {
+		return 4
 	}
 	_, _ = os.Stdout.WriteString("held\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)

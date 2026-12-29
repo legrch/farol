@@ -287,7 +287,7 @@ const (
 	// Suspended expires what was observed; an admitted recovery waits.
 	Suspended Signal = iota + 1
 	Resumed
-	// Invalidated: a Stop, a settings change, an update or a Quit.
+	// Invalidated: a Stop, a settings change, or a Quit.
 	Invalidated
 	// Suppressed invalidates and never acts on the present runtime.
 	Suppressed

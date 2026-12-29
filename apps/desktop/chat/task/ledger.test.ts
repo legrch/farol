@@ -9,7 +9,7 @@ import { recoveredOperations } from "./recover.ts";
 import { ledgerBridge } from "../../../../tests/support/ledger";
 
 // The desktop's rules over a scripted Go ledger: which answer permits a Send and
-// what an update and Quit are told.
+// what Quit are told.
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90";
 const unknown = { status: "unknown", code: "X" } as const;
@@ -278,7 +278,7 @@ describe("after the engine was replaced", () => {
       recovered();
       await reopened;
       expect(second[step]).toHaveBeenCalledTimes(1);
-      // A refused result holds back Quit alone; an unknown one an update too.
+      // A refused result holds back Quit. An unknown result also leaves the write unconfirmed.
       expect(await owner.saved()).toBe(failed === refused);
       await expect(
         owner.seal(Date.now() + 1_000, Promise.resolve()),
@@ -296,7 +296,7 @@ describe("after the engine was replaced", () => {
   });
 });
 
-describe("what an update is told", () => {
+describe("confirmation of ledger writes", () => {
   it("is saved for a run that never reached the ledger", async () => {
     const { go, owner } = ledger({ recover: async () => refused });
     await owner.recover(false, false);

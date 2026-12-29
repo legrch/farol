@@ -10,7 +10,6 @@ import {
   renderNativePlan,
 } from "./core-native-plan.mjs";
 
-const NESTED = "resources/native/go";
 // The hosted runners: macos-26 is arm64, ubuntu-24.04 is amd64. Both build with
 // cgo, which `-race` needs and a cross listing would otherwise switch off.
 const PLATFORMS = {
@@ -39,18 +38,15 @@ function listPackages(base, platform, go) {
     .filter((pkg) => !pkg.Rel.split("/").includes("node_modules"));
 }
 
-function sourceDirectories(root, dir, moduleDirs) {
+function sourceDirectories(root) {
   const found = [];
   const visit = (rel) => {
-    const entries = fs.readdirSync(path.join(root, dir, rel), {
+    const entries = fs.readdirSync(path.join(root, rel), {
       withFileTypes: true,
     });
     if (rel !== "." && entries.some((entry) => entry.name === "go.mod")) {
       // A module nobody lists would be tested on neither platform.
-      const nested = path.join(dir, rel);
-      if (!moduleDirs.includes(nested))
-        throw Error("CORE_NATIVE_MODULE_UNKNOWN:" + nested);
-      return;
+      throw Error("CORE_NATIVE_MODULE_UNKNOWN:" + rel);
     }
     if (entries.some((e) => e.isFile() && /^[^._].*\.go$/u.test(e.name)))
       found.push(rel);
@@ -64,16 +60,15 @@ function sourceDirectories(root, dir, moduleDirs) {
 
 export function discoverNativeCore(directory, { go = "go" } = {}) {
   const root = fs.realpathSync(directory);
-  const dirs = fs.existsSync(path.join(root, NESTED, "go.mod"))
-    ? [".", NESTED]
-    : ["."];
   return {
-    modules: dirs.map((dir) => ({
-      dir,
-      darwin: listPackages(path.join(root, dir), "darwin", go),
-      linux: listPackages(path.join(root, dir), "linux", go),
-      sources: sourceDirectories(root, dir, dirs),
-    })),
+    modules: [
+      {
+        dir: ".",
+        darwin: listPackages(root, "darwin", go),
+        linux: listPackages(root, "linux", go),
+        sources: sourceDirectories(root),
+      },
+    ],
     read: (dir, rel, file) =>
       fs.readFileSync(path.join(root, dir, rel, file), "utf8"),
   };
@@ -83,14 +78,10 @@ function main(args) {
   const plan = planNativeCore(discoverNativeCore(process.cwd()));
   process.stdout.write(renderNativePlan(plan) + "\n");
   if (args.includes("--plan")) return;
-  if (plan.modules.length === 1)
-    process.stdout.write(
-      "Nested release Go module absent from this accepted base.\n",
-    );
   const steps = nativeCoreSteps(plan, { node: process.execPath, go: "go" });
   for (const step of steps)
     execFileSync(step.executable, step.args, {
-      cwd: step.cwd ?? process.cwd(),
+      cwd: process.cwd(),
       stdio: "inherit",
     });
   process.stdout.write(

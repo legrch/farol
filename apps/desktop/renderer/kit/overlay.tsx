@@ -13,20 +13,14 @@ export function Overlay({
   title,
   children,
   onClose,
-  dismissible = true,
   initialFocus,
   className,
-  headingIcon,
-  headingDescription,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
-  dismissible?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
   className?: string;
-  headingIcon?: string;
-  headingDescription?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
@@ -54,33 +48,18 @@ export function Overlay({
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
-        if (dismissible) close.current();
+        close.current();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && dismissible)
-          close.current();
+        if (event.target === event.currentTarget) close.current();
       }}
     >
       <div className="sheet-content">
         <div className="section-heading">
-          {headingIcon ? (
-            <div className="update-heading">
-              <span className="update-symbol">
-                <Icon name={headingIcon} />
-              </span>
-              <div>
-                <h2>{title}</h2>
-                {headingDescription}
-              </div>
-            </div>
-          ) : (
-            <h2>{title}</h2>
-          )}
-          {dismissible && (
-            <button aria-label="Close" onClick={onClose}>
-              <Icon name="close" />
-            </button>
-          )}
+          <h2>{title}</h2>
+          <button aria-label="Close" onClick={onClose}>
+            <Icon name="close" />
+          </button>
         </div>
         {children}
       </div>

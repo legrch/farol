@@ -69,15 +69,10 @@ type world struct {
 
 	closed, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed            bool
-	claimed, open                               bool
+	claimed, open, editing                      bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
-	// editing: a workspace change is reserved. working is what an update waits for,
-	// executing a command of the connector that runs on, and quiets counts what the
-	// updates that were let in still hold off.
-	editing, working, executing bool
-	quiets                      int
 	// commanded is what the owner of the connection was told.
 	commanded []bool
 	wishes
@@ -246,14 +241,6 @@ func (w *world) Facts() capability.ResumeFacts {
 	return capability.ResumeFacts{Closed: w.closed, Editing: w.editing}
 }
 
-func (w *world) QuietForUpdate() (func(), bool) {
-	if w.working {
-		return nil, false
-	}
-	w.quiets++
-	return func() { w.quiets-- }, true
-}
-
 // wishes are the owners of the settings and of the folders, which note what they
 // were asked.
 type wishes struct {
@@ -327,7 +314,6 @@ func open(t *testing.T) (*Service, *world) {
 	return New(Dependencies{
 		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Receipts: w, Desktop: w,
 		Changes: w, Folders: w, Codex: &program{w: w}, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
-		Executing: func() bool { return w.executing },
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },

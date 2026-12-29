@@ -13,15 +13,12 @@
 // included, and never waits behind an effect.
 package host
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+import "context"
 
 // Snapshot is the whole of what the desktop pushes.
 type Snapshot struct {
 	// Quit: Quit has closed admission. It never opens again.
 	Quit bool
-	// Update: an installed update has closed admission. One that is called off
-	// opens it again.
-	Update bool
 	// Configuring: a configuration request is being served.
 	Configuring bool
 	// Fresh: this session never owned a tunnel an earlier run left.
@@ -32,13 +29,8 @@ type Snapshot struct {
 
 // Dependencies are the owners around the facts.
 type Dependencies struct {
-	// Image rechecks an app that runs from a private copy of the installed
-	// image; nil where this process has no such owner, and then nothing is run
-	// from one.
-	Image capability.InstalledImage
-	// Program is this engine's own executable, which the tunnel client runs. A
-	// private copy that does not contain it is refused.
-	Program string
+	// Recheck confirms the running bundle before a connector start.
+	Recheck func(context.Context, string, string) error
 }
 
 // gate is a lock held by filling it.
@@ -61,11 +53,8 @@ type Service struct {
 	quit bool
 	// entries are the tasks and edits under way, by the desktop's operation.
 	entries map[string]Kind
-	// quiet counts the drains and updates that hold every task and edit off.
+	// quiet counts the drains that hold every task and edit off.
 	quiet int
-	// work counts what only an update waits for, and updates the updates among
-	// the quiets, which hold that off too.
-	work, updates int
 }
 
 // New composes the owner. Nothing is known until the first push.

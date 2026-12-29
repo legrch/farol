@@ -101,7 +101,7 @@ export async function mount(
     },
   };
 }
-// Model the ordinary restart/update boundary: saved onboarding remains, while
+// Model the ordinary restart boundary: saved onboarding remains, while
 // the old runtime's attachment is deliberately not current authority.
 export function restoredSetup() {
   const value: Partial<WindowSnapshot> = {

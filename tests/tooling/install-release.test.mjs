@@ -26,13 +26,14 @@ test("installer never removes the active app", () => {
   const source = readFileSync(script, "utf8");
   assert.doesNotMatch(source, /\/bin\/rm\s+-rf\s+"\$installed"/);
   assert.doesNotMatch(source, /\/usr\/bin\/ditto\s+"\$app"\s+"\$installed"/);
-  assert.match(source, /"\$backend"\s+run-install-release-swap/);
+  // The one placement is a rename that refuses a taken name.
+  assert.match(source, /renamex_np\([^\n]*0x4\)/);
 });
 // Writing the tree out can take minutes on a slow disk, with nothing to show.
 test("installer says what it does before the placement", () => {
   assert.match(
     readFileSync(script, "utf8"),
-    /printf '%s\\n' 'Writing Farol to disk[^\n]*'\n"\$backend" run-install-release-swap/,
+    /printf '%s\\n' 'Writing Farol to disk[^\n]*'\n(?:#[^\n]*\n)*stage=/,
   );
 });
 const python = "/usr/bin/python3";
@@ -128,7 +129,7 @@ function prepare(root, scenario) {
   assert.equal(setup.status, 0, setup.stderr);
   const digestModule = pathToFileURL(
     fileURLToPath(
-      new URL("../../src/pkg/artifact-tree-digest/digest.ts", import.meta.url),
+      new URL("../../tooling/artifact-digest.mjs", import.meta.url),
     ),
   ).href;
   const digest = spawnSync(
@@ -356,25 +357,27 @@ test("does not overwrite a caller-selected extraction directory", () => {
 
 // This copy has every host-effect command and installation path replaced with
 // fixture-owned paths. The shipped script has no environment-based routing.
-test("isolated installation orders checks, native placement and launch without GUI scripting", () => {
+test("isolated installation orders checks, placement and launch without GUI scripting", () => {
   isolatedInstall("success", (result, root, log) => {
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Installed and running: Farol 1\.2\.3/);
+    assert.match(result.stdout, /Installed: Farol 1\.2\.3/);
     assert.match(
       result.stdout,
       /Outer app: unsigned; executable signatures and release tree verified/,
     );
-    assert.match(
-      result.stdout,
-      /Farol opened\. Check its connection and updates in the app\./,
-    );
     assert.ok(log.indexOf("codesign") < log.indexOf("ditto-stage"));
     assert.ok(!log.includes("osascript"));
-    assert.ok(log.indexOf("ditto-stage") < log.indexOf("native-swap"));
-    assert.ok(log.indexOf("native-swap") < log.indexOf("open"));
-    // A new instance: a process still running from this bundle would otherwise
-    // be activated, the proof argument dropped and zero returned.
-    assert.match(log, /^open -n \S*Farol\.app --args /m);
+    assert.deepEqual(log.match(/^(?:ditto-stage|place|open(?= ))/gm), [
+      "ditto-stage",
+      "place",
+      "open",
+    ]);
+    assert.match(log, /^open-placed$/m);
+    assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
+    assert.match(log, /^open \S*Farol\.app$/m);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
     assert.match(
       readFileSync(
         path.join(root, "Applications/Farol.app/Contents/MacOS/Farol"),
@@ -391,133 +394,78 @@ test("isolated failed signature leaves the slot empty", () => {
     assert.match(result.stderr, /signature verification failed/);
     assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
     assert.ok(!log.includes("osascript"));
-    assert.doesNotMatch(result.stderr, /Recovery files retained at:/);
     assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
   });
 });
 
-for (const scenario of ["swap-refused", "swap-unknown"]) {
-  test(`isolated ${scenario} never falls back to destructive placement`, () => {
+test("isolated slot taken during the copy is not replaced", () => {
+  isolatedInstall("slot-taken", (result, root, log) => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /could not place Farol in Applications/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
+    assert.deepEqual(
+      readdirSync(path.join(root, "Applications/Farol.app")),
+      [],
+    );
+    assert.deepEqual(log.match(/^(?:place|open)/gm), ["place"]);
+  });
+});
+
+test("isolated copy that fails its check is never placed", () => {
+  isolatedInstall("bad-copy", (result, root, log) => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /copied backend signature verification failed/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+    assert.match(log, /ditto-stage/);
+    assert.doesNotMatch(log, /open/);
+  });
+});
+
+for (const scenario of ["copy-altered", "copy-short", "copy-extra"])
+  test(`isolated ${scenario} is never placed although its signatures hold`, () => {
     isolatedInstall(scenario, (result, root, log) => {
       assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /native placement refused or unconfirmed/);
-      // The installer decides a repeat under its lock, so an empty slot may be
-      // tried again and an occupied one is opened instead.
-      assert.match(
-        result.stderr,
-        /keep the recovery directory; if \S+Farol\.app exists, open it, and run this command again only if it does not/,
-      );
-      assert.doesNotMatch(result.stderr, /do not repeat/);
-      assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
-      assert.equal(log.split("native-swap").length - 1, 1);
+      assert.match(result.stderr, /written copy differs from the release/);
+      assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
       assert.doesNotMatch(log, /open/);
-      assert.match(result.stderr, /Recovery files retained at:/);
     });
   });
-}
 
-test("isolated failed launch retains recovery evidence", () => {
-  isolatedInstall("bad-launch", (result, root, log) => {
+test("isolated placement whose answer was lost is not told as untouched", () => {
+  isolatedInstall("answer-lost", (result, root, log) => {
     assert.notEqual(result.status, 0);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-    assert.ok(log.includes("native-swap"));
+    assert.match(result.stderr, /Farol was placed in Applications/);
+    assert.doesNotMatch(result.stderr, /no app files were changed/);
+    assert.deepEqual(log.match(/^(?:place|open)/gm), ["place"]);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
   });
 });
 
-test("isolated immediate startup exit is reported instead of installed and running", () => {
-  isolatedInstall("early-exit", (result, root, log) => {
+test("isolated failed copy leaves nothing in Applications", () => {
+  isolatedInstall("copy-failed", (result, root, log) => {
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /exited before startup confirmation/);
-    assert.doesNotMatch(result.stdout, /Installed and running/);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-    assert.ok(log.includes("open"));
+    assert.match(result.stderr, /could not write the application/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+    assert.doesNotMatch(log, /open/);
   });
 });
 
-test("isolated surviving sidecar cannot confirm an exited primary", () => {
-  isolatedInstall("primary-exits-sidecar", (result, root, log) => {
+test("isolated failed launch keeps the installed app", () => {
+  isolatedInstall("bad-launch", (result, root) => {
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /primary exited after startup confirmation/);
-    assert.doesNotMatch(result.stdout, /Installed and running/);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-    assert.ok(log.includes("open"));
-  });
-});
-
-test("isolated recycled PID cannot reuse an older startup proof", () => {
-  isolatedInstall("reused-primary", (result, root, _log) => {
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /startup confirmation invalid/);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-  });
-});
-
-test("isolated slow start is waited for and said to go on", () => {
-  isolatedInstall("slow-start", (result, root) => {
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.split("Farol is still starting.").length, 2);
-    assert.match(result.stdout, /Installed and running: Farol 1\.2\.3/);
-    assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
-  });
-});
-
-for (const [scenario, message] of [
-  ["late-exit", /exited before startup confirmation/],
-  ["replaced-primary", /startup unconfirmed/],
-  ["unidentified-primary", /startup unconfirmed/],
-]) {
-  test(`isolated ${scenario} ends the longer wait`, () => {
-    isolatedInstall(scenario, (result, root) => {
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, message);
-      assert.doesNotMatch(result.stdout, /Installed and running/);
-      assert.match(result.stderr, /Recovery files retained at: /);
-      assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    });
-  });
-}
-
-test("isolated modal startup failure retains recovery evidence", () => {
-  isolatedInstall("modal-no-proof", (result, root, log) => {
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /startup unconfirmed/);
-    assert.doesNotMatch(result.stdout, /Installed and running/);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-    assert.ok(log.includes("open"));
-  });
-});
-
-test("isolated mismatched startup proof retains recovery evidence", () => {
-  isolatedInstall("wrong-proof", (result, root, log) => {
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /startup confirmation invalid/);
-    const retained = result.stderr.match(/Recovery files retained at: (.+)/);
-    assert.ok(retained, result.stderr);
-    assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
-    assert.ok(!existsSync(path.join(retained[1], "previous.app")));
-    assert.ok(log.includes("open"));
+    assert.match(result.stderr, /Farol is installed but did not open/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
   });
 });
 
 for (const scenario of [
   "dev",
-  "process-title",
-  "short-launcher",
   "cursor-farol",
   "other-checkout",
   "vanished-after-quit",
@@ -527,12 +475,14 @@ for (const scenario of [
       assert.equal(result.status, 0, result.stderr);
       assert.doesNotMatch(result.stderr, /Traceback|Process inspection failed/);
       assert.doesNotMatch(log, /osascript/);
-      assert.match(log, /native-swap/);
+      assert.match(log, /^open /m);
     });
   });
 }
 
 for (const scenario of [
+  "process-title",
+  "short-launcher",
   "private-only",
   "snapshot",
   "public-with-private-sidecars",
@@ -544,7 +494,7 @@ for (const scenario of [
       assert.match(result.stderr, /Quit Farol with Command\+Q/);
       assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
       assert.match(log, new RegExp(`preinstall-process-${scenario}`));
-      assert.doesNotMatch(log, /native-swap|open|signal-/);
+      assert.doesNotMatch(log, /ditto-stage|open|signal-/);
     });
   });
 }
@@ -570,8 +520,7 @@ for (const scenario of [
     isolatedInstall(scenario, (result, root, log) => {
       assert.notEqual(result.status, 0);
       assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
-      assert.doesNotMatch(log, /native-swap|open/);
-      assert.doesNotMatch(result.stderr, /Recovery files retained at:/);
+      assert.doesNotMatch(log, /ditto-stage|open/);
       assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
     });
   });
@@ -581,7 +530,7 @@ test("isolated stuck application is refused without termination or replacement",
   isolatedInstall("escalate", (result, _root, log) => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Quit Farol with Command\+Q/);
-    assert.doesNotMatch(log, /signal-|native-swap|open/);
+    assert.doesNotMatch(log, /signal-|ditto-stage|open/);
   });
 });
 
@@ -589,7 +538,7 @@ test("isolated installation takes the native launcher that the build declares", 
   isolatedInstall("native", (result) => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Outer app: unsigned, native launcher;/);
-    assert.match(result.stdout, /Installed and running: Farol 1\.2\.3/);
+    assert.match(result.stdout, /Installed: Farol 1\.2\.3/);
   });
 });
 
@@ -603,7 +552,7 @@ for (const [scenario, message] of [
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, message);
       assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
-      assert.doesNotMatch(log, /native-swap|open/);
+      assert.doesNotMatch(log, /ditto-stage|open/);
     });
   });
 }
@@ -619,15 +568,6 @@ test("isolated occupied slot is refused before download or replacement", () => {
     assert.equal(log, "");
   });
 });
-
-// The second of the wait for the startup proof at which these begin.
-const waitedFrom = {
-  "slow-start": 58,
-  "late-exit": 58,
-  "replaced-primary": 44,
-  "unidentified-primary": 44,
-  "modal-no-proof": 599,
-};
 
 function isolatedInstall(scenario, callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
@@ -660,6 +600,8 @@ function isolatedInstall(scenario, callback) {
         "escalate",
         "private-and-public",
         "wrong-main-title",
+        "process-title",
+        "short-launcher",
         "private-only",
         "snapshot",
         "public-with-private-sidecars",
@@ -674,27 +616,25 @@ const log = x => fs.appendFileSync(path.join(root, 'log'), x + '\n');
 if (cmd === 'uname') { console.log(args[0] === '-s' ? 'Darwin' : 'arm64'); }
 else if (cmd === 'curl') { const dest = args[args.indexOf('--output')+1]; fs.copyFileSync(path.join(root, path.basename(dest)), dest); }
 else if (cmd === 'PlistBuddy') { const key = args[1]; console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
-else if (cmd === 'codesign') { log('codesign'); if (args[0] === '-d' && process.env.SCENARIO.startsWith('native')) { console.error(process.env.SCENARIO === 'native-signed' ? 'CodeDirectory v=20500 flags=0x10000(runtime)\nTeamIdentifier=ABCDE12345\nSealed Resources version=2' : 'CodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1\nSignature=adhoc\nTeamIdentifier=not set\nSealed Resources=none'); process.exit(0); } if (args[0] === '-d') { console.error('code object is not signed at all'); process.exit(1); } if (process.env.SCENARIO === 'bad-signature') process.exit(1); }
-else if (cmd === 'uuidgen') console.log('11111111-1111-4111-8111-111111111111');
+else if (cmd === 'codesign') { log('codesign'); if (args[0] === '-d' && process.env.SCENARIO.startsWith('native')) { console.error(process.env.SCENARIO === 'native-signed' ? 'CodeDirectory v=20500 flags=0x10000(runtime)\nTeamIdentifier=ABCDE12345\nSealed Resources version=2' : 'CodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1\nSignature=adhoc\nTeamIdentifier=not set\nSealed Resources=none'); process.exit(0); } if (args[0] === '-d') { console.error('code object is not signed at all'); process.exit(1); } if (process.env.SCENARIO === 'bad-signature' || (process.env.SCENARIO === 'bad-copy' && args.at(-1).includes('.farol-install.'))) process.exit(1); }
 else if (cmd === 'ps') {
   if (process.env.SCENARIO === 'ps-failure') process.exit(1);
-  if (['private-only', 'snapshot', 'public-with-private-sidecars', 'helper'].includes(process.env.SCENARIO) && !fs.existsSync(path.join(root, 'launched'))) log('preinstall-process-' + process.env.SCENARIO);
+  if (['process-title', 'short-launcher', 'private-only', 'snapshot', 'public-with-private-sidecars', 'helper'].includes(process.env.SCENARIO)) log('preinstall-process-' + process.env.SCENARIO);
   console.log('1 0 /sbin/launchd');
   if (fs.existsSync(path.join(root, 'running'))) {
     const app = path.join(root, 'Applications/Farol.app');
     const profile = path.join(root, 'Library/Application Support/io.github.legrch.farol/installed-updates');
-    let base = ['private-and-public', 'private-only', 'helper', 'stubborn'].includes(process.env.SCENARIO) && !fs.existsSync(path.join(root, 'launched')) ? path.join(profile, 'a'.repeat(32), 'launch-Farol.app') : app;
-    if (process.env.SCENARIO === 'snapshot' && !fs.existsSync(path.join(root, 'launched'))) base = path.join(profile, 'installed-execution/snapshot/Farol.app');
-    console.log('41 1 ' + (process.env.SCENARIO === 'short-launcher' ? 'farol-backend' : base + '/Contents/Resources/app/farol-backend'));
-    const suffix = process.env.SCENARIO === 'backend-remains' && !fs.existsSync(path.join(root, 'launched')) ? '/Contents/Resources/app/farol-backend' : '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron';
-    if (!fs.existsSync(path.join(root, 'primary-exited'))) console.log('42 41 ' + (['process-title', 'wrong-main-title'].includes(process.env.SCENARIO) ? 'Farol' : base + suffix));
-    if (process.env.SCENARIO === 'private-and-public' && !fs.existsSync(path.join(root, 'launched'))) console.log('45 1 ' + app + '/Contents/Resources/app/farol-backend');
-    if (process.env.SCENARIO === 'stubborn' || (process.env.SCENARIO === 'helper' && !fs.existsSync(path.join(root, 'launched')))) console.log('45 42 ' + base + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
-    if (['snapshot', 'public-with-private-sidecars'].includes(process.env.SCENARIO) && !fs.existsSync(path.join(root, 'launched'))) {
+    let base = ['private-and-public', 'private-only', 'helper', 'stubborn'].includes(process.env.SCENARIO) ? path.join(profile, 'a'.repeat(32), 'launch-Farol.app') : app;
+    if (process.env.SCENARIO === 'snapshot') base = path.join(profile, 'installed-execution/snapshot/Farol.app');
+    if (process.env.SCENARIO !== 'process-title') console.log('41 1 ' + (process.env.SCENARIO === 'short-launcher' ? 'farol-backend' : base + '/Contents/Resources/app/farol-backend'));
+    const suffix = process.env.SCENARIO === 'backend-remains' ? '/Contents/Resources/app/farol-backend' : '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron';
+    if (process.env.SCENARIO !== 'short-launcher') console.log('42 41 ' + (['process-title', 'wrong-main-title'].includes(process.env.SCENARIO) ? 'Farol' : base + suffix));
+    if (process.env.SCENARIO === 'private-and-public') console.log('45 1 ' + app + '/Contents/Resources/app/farol-backend');
+    if (process.env.SCENARIO === 'stubborn' || process.env.SCENARIO === 'helper') console.log('45 42 ' + base + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
+    if (['snapshot', 'public-with-private-sidecars'].includes(process.env.SCENARIO)) {
       console.log('46 42 ' + profile + '/installed-execution/snapshot/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
       console.log('47 46 ' + profile + '/installed-execution/snapshot/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
     }
-    if (process.env.SCENARIO === 'primary-exits-sidecar' && fs.existsSync(path.join(root, 'launched'))) console.log('46 1 ' + profile + '/installed-execution/snapshot/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
   }
   if (process.env.SCENARIO === 'unknown') console.log('43 1 farol-backend');
   if (['inspection-error', 'live-unreadable', 'permission-denied'].includes(process.env.SCENARIO)) console.log('43 1 farol-backend');
@@ -708,43 +648,20 @@ else if (cmd === 'ps') {
   if (process.env.SCENARIO === 'cursor-farol') console.log('44 1 Cursor Helper (Plugin): extension-host (user) farol [6-217]');
   if (process.env.SCENARIO === 'other-checkout') console.log('44 1 /Users/ac/code/other/farol/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron');
 }
-else if (cmd === 'ditto') { log('ditto-stage'); fs.cpSync(args[0], args[1], {recursive:true, verbatimSymlinks:true}); }
-else if (cmd === 'swap') {
-  log('native-swap');
-  const staged = args[args.indexOf('--staged-app') + 1];
-  const installed = args[args.indexOf('--installed') + 1];
-  const evidence = args[args.indexOf('--evidence') + 1];
-  if (process.env.SCENARIO === 'swap-refused' || process.env.SCENARIO === 'swap-unknown') process.exit(1);
-  if (fs.existsSync(installed)) fs.renameSync(installed, path.join(evidence, 'previous.app'));
-  fs.renameSync(staged, installed);
-}
-else if (cmd === 'sleep') {
-  if (fs.existsSync(path.join(root, 'launched'))) {
-    if (['early-exit', 'late-exit'].includes(process.env.SCENARIO)) fs.rmSync(path.join(root, 'running'), {force:true});
-    if (process.env.SCENARIO === 'replaced-primary') fs.writeFileSync(path.join(root, 'replaced'), 'yes');
-    if (process.env.SCENARIO === 'slow-start') {
-      fs.appendFileSync(path.join(root, 'slept'), '.');
-      if (fs.statSync(path.join(root, 'slept')).size === 3) fs.renameSync(path.join(root, 'late-proof'), fs.readFileSync(path.join(root, 'late-target'), 'utf8'));
-    }
-  }
+else if (cmd === 'ditto') {
+  log('ditto-stage');
+  if (process.env.SCENARIO === 'copy-failed') process.exit(1);
+  if (require('child_process').spawnSync('/bin/cp', ['-RPp', args[0], args[1]]).status !== 0) process.exit(1);
+  const copied = path.join(args[1], 'Contents/Resources/app/farol-backend');
+  if (process.env.SCENARIO === 'copy-altered') { const bytes = fs.readFileSync(copied); bytes[0] ^= 1; fs.writeFileSync(copied, bytes); }
+  if (process.env.SCENARIO === 'copy-short') fs.rmSync(copied);
+  if (process.env.SCENARIO === 'copy-extra') fs.writeFileSync(copied + '-extra', '');
+  if (process.env.SCENARIO === 'slot-taken') fs.mkdirSync(path.join(root, 'Applications/Farol.app'));
 }
 else if (cmd === 'open') {
   log('open ' + args.join(' '));
+  if (fs.existsSync(path.join(args[0], 'Contents/MacOS/Farol'))) log('open-placed');
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
-  fs.writeFileSync(path.join(root, 'launched'), 'yes');
-  fs.writeFileSync(path.join(root, 'running'), 'yes');
-  if (!['early-exit', 'late-exit', 'replaced-primary', 'unidentified-primary', 'modal-no-proof'].includes(process.env.SCENARIO)) {
-    const request = args.find(x => x.startsWith('--farol-install-proof='));
-    if (!request) process.exit(2);
-    const [suffix, nonce] = request.slice('--farol-install-proof='.length).split(':');
-    const target = path.join(root, 'release.' + suffix, 'startup-proof.json');
-    const late = process.env.SCENARIO === 'slow-start';
-    if (late) fs.writeFileSync(path.join(root, 'late-target'), target);
-    fs.writeFileSync(late ? path.join(root, 'late-proof') : target, JSON.stringify({
-      schema: 'farol.install-startup-proof/1', nonce,
-      buildId: 'a'.repeat(64), version: process.env.SCENARIO === 'wrong-proof' ? '1.2.4' : '1.2.3', pid: 42,
-    }), {mode: 0o600});
-  }
 }
 else process.exit(2);
 `;
@@ -761,10 +678,7 @@ else process.exit(2);
       "codesign",
       "ps",
       "ditto",
-      "swap",
       "open",
-      "sleep",
-      "uuidgen",
     ]) {
       const link = spawnSync("/bin/ln", [
         "-s",
@@ -774,14 +688,7 @@ else process.exit(2);
       assert.equal(link.status, 0);
     }
     let copy = readFileSync(script, "utf8");
-    for (const command of [
-      "uname",
-      "curl",
-      "codesign",
-      "ditto",
-      "open",
-      "uuidgen",
-    ])
+    for (const command of ["uname", "curl", "codesign", "ditto", "open"])
       copy = copy.replaceAll(
         `/usr/bin/${command}`,
         path.join(root, "bin", command),
@@ -789,7 +696,6 @@ else process.exit(2);
     copy = copy
       .replaceAll("/usr/libexec/PlistBuddy", path.join(root, "bin/PlistBuddy"))
       .replaceAll("/bin/ps", path.join(root, "bin/ps"))
-      .replaceAll("/bin/sleep", path.join(root, "bin/sleep"))
       .replaceAll(
         "/Applications/Farol.app",
         path.join(root, "Applications/Farol.app"),
@@ -797,12 +703,6 @@ else process.exit(2);
       .replace(
         "/tmp/farol-release.XXXXXXXX",
         path.join(root, "release.XXXXXXXX"),
-      )
-      // The isolated script exercises ordering and startup proof; the real
-      // boot.Run adapter has its own native tests and is never mocked there.
-      .replace(
-        '"$backend" run-install-release-swap',
-        path.join(root, "bin/swap") + " run-install-release-swap",
       );
     if (
       [
@@ -845,13 +745,13 @@ try:`,
         "found = False\ntry:",
         `def resolve_executable(pid):
     if pid == 41:
-        if os.environ['SCENARIO'] in ('private-only', 'private-and-public', 'helper', 'stubborn') and not os.path.exists(os.path.join(os.environ['FIXTURE_ROOT'], 'launched')):
+        if os.environ['SCENARIO'] in ('private-only', 'private-and-public', 'helper', 'stubborn'):
             return profile + '/' + 'a' * 32 + '/launch-Farol.app/Contents/Resources/app/farol-backend'
         return installed + '/Contents/Resources/app/farol-backend'
     if pid == 42:
-        if os.environ['SCENARIO'] in ('wrong-main-title', 'unidentified-primary'):
+        if os.environ['SCENARIO'] in ('wrong-main-title',):
             return '/tmp/unrelated'
-        if os.environ['SCENARIO'] in ('private-only', 'private-and-public', 'helper', 'stubborn') and not os.path.exists(os.path.join(os.environ['FIXTURE_ROOT'], 'launched')):
+        if os.environ['SCENARIO'] in ('private-only', 'private-and-public', 'helper', 'stubborn'):
             return profile + '/' + 'a' * 32 + '/launch-Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
         return installed + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
     if pid == 45:
@@ -865,39 +765,24 @@ found = False
 try:`,
       );
     }
-    if (scenario === "primary-exits-sidecar") {
+    // Linux has the same refusing rename under another name.
+    if (process.platform === "linux")
       copy = copy.replace(
-        "proof = json.loads(data)",
-        "proof = json.loads(data)\nopen(os.path.join(os.environ['FIXTURE_ROOT'], 'primary-exited'), 'w').close()",
+        /library\.renamex_np\((.*), (.*), 0x4\)/,
+        "library.renameat2(-100, $1, -100, $2, 1)",
       );
-    }
-    copy = copy.replace(
-      "found = False\ntry:",
-      `def process_instance(pid):
-    start = 3000000000 if os.environ['SCENARIO'] == 'reused-primary' else 1000000000
-    if os.path.exists(os.path.join(os.environ['FIXTURE_ROOT'], 'replaced')):
-        start += 1
-    return f'{pid}:{start}:0'
-found = False
-try:`,
+    const placed = copy.replace(
+      /^if library\.rename(?:x_np|at2)\(/m,
+      (attempt) =>
+        `with open(os.environ['FIXTURE_ROOT'] + '/log', 'a') as log:\n    log.write('place\\n')\n${attempt}`,
     );
-    copy = copy.replace(
-      "birth = getattr(before, 'st_birthtime', None)",
-      "birth = 2000000000  # isolated fixture clock",
-    );
-    if (scenario in waitedFrom) {
-      // Reach the boundary without a fixture process poll for each second.
-      const proofWaitStart = "count=0\nstarting=\n";
-      assert.equal(
-        copy.split(proofWaitStart).length,
-        2,
-        "installer startup proof wait changed",
-      );
+    assert.notEqual(placed, copy);
+    copy = placed;
+    if (scenario === "answer-lost")
       copy = copy.replace(
-        proofWaitStart,
-        `count=${waitedFrom[scenario]}\nstarting=\n`,
+        /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nprintf 'Installed)/,
+        "$1os.kill(os.getpid(), 9)\n$2",
       );
-    }
     const copyPath = path.join(root, "isolated-installer.sh");
     writeFileSync(copyPath, copy);
     const result = spawnSync("/bin/sh", [copyPath, "1.2.3"], {

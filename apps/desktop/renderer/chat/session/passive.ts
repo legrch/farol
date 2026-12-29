@@ -24,8 +24,7 @@ function eligible(
     (saved || currentAttempt()) &&
     state.signInObservation?.pending !== true &&
     state.signInObservation?.state !== "authenticated" &&
-    (state.signInObservation?.state !== "signed_out" || currentAttempt()) &&
-    state.update.phase !== "applying"
+    (state.signInObservation?.state !== "signed_out" || currentAttempt())
   );
 }
 

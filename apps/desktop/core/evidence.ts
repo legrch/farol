@@ -1,4 +1,4 @@
-import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../ipc/shell/identity";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
@@ -17,24 +17,29 @@ import type {
 // The support report without a core: the executable a launch would start,
 // rechecked as a launch rechecks it, and run once. It opens no profile.
 
-type SupportWithoutCorePorts = Readonly<{
+type PackagePorts = Readonly<{
   compiledArtifact: unknown;
   compiledResources: unknown;
   build: BuildIdentity;
   artifactRoot: () => string;
 }>;
 
-async function executable(ports: SupportWithoutCorePorts): Promise<string> {
+async function verifyResources(ports: PackagePorts): Promise<void> {
+  if (ports.compiledResources === undefined || ports.compiledResources === null)
+    return;
+  await verifyCoreResources(
+    ports.artifactRoot(),
+    ports.compiledResources,
+    desktopCoreExpectation(ports),
+    performance.now() + CORE_QUALIFICATION_BUDGET_MS,
+  );
+}
+
+async function executable(ports: PackagePorts): Promise<string> {
   const expected = desktopCoreExpectation(ports);
   const artifactRoot = ports.artifactRoot();
   const artifact = readDesktopCoreDeclaration(artifactRoot, expected);
-  if (ports.compiledResources !== undefined && ports.compiledResources !== null)
-    await verifyCoreResources(
-      artifactRoot,
-      ports.compiledResources,
-      expected,
-      performance.now() + CORE_QUALIFICATION_BUDGET_MS,
-    );
+  await verifyResources(ports);
   return verifyCoreBinary(artifact, {
     artifactRoot,
     build: expected.build,
@@ -42,7 +47,7 @@ async function executable(ports: SupportWithoutCorePorts): Promise<string> {
   });
 }
 
-export function createSupportWithoutCore(ports: SupportWithoutCorePorts) {
+export function createSupportWithoutCore(ports: PackagePorts) {
   return async (body: SupportExportRequest): Promise<SupportExportResponse> => {
     let verified: string;
     try {

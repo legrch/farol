@@ -9,8 +9,7 @@ import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
 // Quit is assembled right after admission, before any owner opens, and Farol's
-// own signal handling with it. The update check and the connector's launch resume
-// keep their later moment, the window.
+// own signal handling with it. The connector resumes once the window opens.
 
 export function armQuit(
   base: DesktopBase,
@@ -48,7 +47,6 @@ export function armQuit(
     connectorConnection: connectorHost.connectorConnection,
     isolatedE2EHome,
     connectorStatusTimer: connectorHost.connectorStatusTimer,
-    installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
     stagingCleanups: cells.chatTask.stagingCleanups,
     desktopGoCore: cells.desk.goCore.get,
@@ -77,13 +75,6 @@ export function armQuit(
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
     stopRuntime: done.stopRuntime,
   });
-}
-
-/** The window exists: the update check begins. */
-export function armUpdates(base: DesktopBase, done: DesktopSteps): void {
-  const { cells } = base;
-  cells.quit.tracePhase.set("running");
-  void done.installedUpdates.initialize();
 }
 
 /**

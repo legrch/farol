@@ -118,18 +118,12 @@ accepted clean bytes, explicit owner promotion and onboarding:
 
 - [Build and package](../../README.md#develop-from-source) — `task package` produces
   a candidate; `task run` opens its temporary snapshot without installing it.
-- [Owner promotion](../owner-preview.md#optional-local-promotion--owner-action-only)
+- Owner promotion
   — inspect `task promote`, then explicitly select the documented non-overwriting
   apply action only when the destination and receipt are absent. The current alpha
   baseline uses `$HOME/Applications/Farol.app` and a verified receipt.
 - [Onboarding](../owner-preview.md#setup-inside-the-app) — selected folders, tunnel,
   exact ChatGPT app selection and explicit connection check.
-- [Closed product cutover](../product-cutover.md) — preserve an occupied app slot and
-  its configuration during the documented alpha transition.
-- [Installed updater lifecycle](../installed-update-runtime.md) — staging, restart,
-  reconciliation and rollback; its source contracts do not prove an installed run.
-- [First-install/adoption boundary](modules/release/adoption.md) — proposed
-  backend semantics and destination decisions; no available installer is implied.
 
 ## Development and checks
 
@@ -207,11 +201,7 @@ crash/reopen recovery, installed and live-provider qualification remain open.
 - Task: [coding-task lifecycle](modules/task/README.md),
   [observation contract](modules/task/inbound/peers/observation.md), and
   [selected Codex client](modules/task/infra/clients/codex.md).
-- Release: [module overview](modules/release/README.md),
-  [native boundary](modules/release/native.md),
-  [journal](modules/release/journal.md),
-  migration admission (source and page removed on 2026-11-13), and
-  [relocation](modules/release/relocation.md).
+- Release: [module overview](modules/release/README.md).
 
 Module pages describe source contracts and remaining cutover work. They do not
 claim that all prepared verbs are registered or that the existing TypeScript and
@@ -227,10 +217,8 @@ infrastructure. [The wire schema](../../api/desktop/v1/schema.json) remains cano
   catalogue; advertised models do not prove entitlement or successful inference.
 - [Persistent handoff](../persistent-chat-handoff-parity.md) — task/conversation
   contracts with separate host, browser and live-account qualification.
-- [GitHub release contract](../github-release-contract.md),
-  [package verification](../update-package-verifier.md), and
-  [installed helper](../installed-update-helper.md) — exact publication, package and
-  recovery boundaries.
+- [GitHub release contract](../github-release-contract.md) — exact publication
+  boundaries.
 - [Identity inventory](../identity-inventory.md), [cutover policy](../identity-cutover.md),
   and [physical relocation](../identity-physical.md) — proposed migration and measured
   object rules, not an executed profile or installed-identity move.

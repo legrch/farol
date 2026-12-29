@@ -201,7 +201,7 @@ const (
 type Restarts [RestartLimit]int64
 
 // Supervision counts what the observations of the transport may still do. Sleep
-// expires an observation; Stop, a settings change, an update and Quit also end
+// expires an observation; Stop, a settings change, and Quit also end
 // what an admitted recovery may continue. Each runtime is acted on once. The
 // zero value supervises and has used nothing.
 type Supervision struct {

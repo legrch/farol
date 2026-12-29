@@ -16,10 +16,6 @@ var classes = map[string]app.Class{
 	"operation.log.labels":      app.Recording,
 	"operation.log.flush":       app.Recording,
 	"computer.workspace.search": app.Searching,
-	"computer.workspace.edit":   app.Changing,
-	"computer.workspace.write":  app.Changing,
-	"computer.workspace.remove": app.Changing,
-	"computer.process.start":    app.Changing,
 }
 
 // classOf is the class of the method. What a method says of itself comes before

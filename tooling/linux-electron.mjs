@@ -54,10 +54,6 @@ export const LANES = Object.freeze([
     id: "chatgpt-clipboard",
     args: ["tests/e2e/chatgpt-clipboard.e2e.mjs", "--run-native"],
   },
-  {
-    id: "chatgpt-update-idle",
-    args: ["tests/e2e/chatgpt-update-idle.e2e.mjs"],
-  },
   // The lanes below drive the built application and its Go core.
   {
     id: "operations-log",

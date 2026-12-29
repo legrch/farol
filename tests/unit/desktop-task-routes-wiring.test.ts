@@ -120,7 +120,6 @@ describe("task routes wiring in main", () => {
     );
     // None of the moved bodies is left behind.
     for (const fragment of [
-      "FAROL_UPDATE_ADMISSION_DIAGNOSTIC",
       "FAROL_PROFILE_PREPARATION_DIAGNOSTIC",
       "farol-e2e-task",
       "recordConversationUrl",

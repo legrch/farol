@@ -125,7 +125,6 @@ export async function buildLinuxApp(root = repository) {
   await desktop(null, null, { write: false });
 
   for (const [from, name] of [
-    ["resources/native/runtime.cjs", "runtime.cjs"],
     ["apps/desktop/renderer/shell/shell.html", "shell.html"],
     ["resources.json", "resource-manifest.json"],
     ...GEIST_RESOURCES.map((resource) => [resource.source, resource.output]),

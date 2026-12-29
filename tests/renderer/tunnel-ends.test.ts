@@ -125,11 +125,6 @@ describe.each(Object.entries(answers))(
               start: async () => reply,
             }) as never,
           desktopAdmission: openAdmission({
-            chatGptReadonlyTask: () => false,
-            directChatStart: () => false,
-            workspaceEdit: () => false,
-            connectorStart: () => false,
-            engineRestart: () => false,
             engineDown: () => false,
           }),
           setStartInFlight: () => {},

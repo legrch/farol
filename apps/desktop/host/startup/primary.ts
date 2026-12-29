@@ -45,8 +45,6 @@ export type PrimaryStartupPorts = Readonly<{
   /** Builds the quit signals and runs main's startup: called only by the primary. */
   initialize: () => Promise<void>;
   primaryStartup: Pick<PrimaryStartup, "begin">;
-  /** Throws when the manual-install proof cannot be written. */
-  publishInstallProof: () => void;
   closeStartupSplash: () => void;
   /** True once Quit's drain claimed this process. */
   quitting: () => boolean;
@@ -80,13 +78,6 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         if (ports.quitting()) {
           ports.closeStartupSplash();
           return;
-        }
-        if (ports.instance().isStartupComplete()) {
-          try {
-            ports.publishInstallProof();
-          } catch {
-            process.stderr.write("INSTALL_STARTUP_PROOF_UNCONFIRMED\n");
-          }
         }
         ports.closeStartupSplash();
         ports.startupStage("startup-complete");

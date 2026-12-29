@@ -15,9 +15,7 @@ launch reached them. A journal an earlier version wrote under
 `<state>/saved-chat-handoff` is left as it is. The TypeScript chain of the
 persistent Codex task (its service, journal and catalogue reader) followed on
 2026-12-25: nothing had reached it since that server went. Its journal under
-`<state>/codex-task-journal` is left as it is, and an update waits while one of its
-records is younger than a grant could last, or while the grant of the saved route
-runs. The sections below record the source contracts as they were qualified, not a
+`<state>/codex-task-journal` is left as it is. The sections below record the source contracts as they were qualified, not a
 route the product serves; the route that takes their place is
 [the handoff in Go](reference/modules/task/handoff.md).
 

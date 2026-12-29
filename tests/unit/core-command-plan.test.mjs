@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { coreTestSteps } from "../../tooling/core-test-plan.mjs";
 
 describe("preserved public core command chain", () => {
-  it("preserves full race coverage with bounded package concurrency, command order and nested context", () => {
+  it("preserves full race coverage with bounded package concurrency, command order", () => {
     expect(
-      coreTestSteps({ nested: true, node: "node", go: "go" }).map(
+      coreTestSteps({ node: "node", go: "go" }).map(
         ({ executable, args, cwd }) => [executable, args, cwd ?? "."],
       ),
     ).toEqual([
@@ -14,8 +14,6 @@ describe("preserved public core command chain", () => {
       ["go", ["test", "-p=2", "-race", "-timeout=20m", "./..."], "."],
       ["go", ["vet", "./..."], "."],
       ["node", ["tooling/check-ingress-native.mjs"], "."],
-      ["go", ["test", "-p=2", "-race", "./..."], "resources/native/go"],
-      ["go", ["vet", "./..."], "resources/native/go"],
       [
         "node",
         [
@@ -39,13 +37,5 @@ describe("preserved public core command chain", () => {
       ],
       ["node", ["node_modules/typescript/bin/tsc", "--noEmit"], "."],
     ]);
-    const absent = coreTestSteps({ nested: false, node: "node", go: "go" });
-    expect(absent.filter((step) => step.id.startsWith("nested-"))).toEqual([
-      {
-        id: "nested-go-absent",
-        message: "Nested release Go module absent from this accepted base.",
-      },
-    ]);
-    expect(absent.filter((step) => step.args?.[0] === "test")).toHaveLength(1);
   });
 });

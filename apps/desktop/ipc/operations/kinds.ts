@@ -140,11 +140,4 @@ export const operationKinds = [
   "task.task.rejoin-agent",
   "task.task.rename",
   "task.task.start-agent",
-  "update.apply",
-  "update.apply-on-quit",
-  "update.check",
-  "update.download",
-  "update.recover",
-  "update.recovery-check",
-  "update.rollback",
 ] as const;

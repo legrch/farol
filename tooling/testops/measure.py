@@ -71,9 +71,6 @@ def architecture_inputs(root):
                 continue
             if path.is_symlink():
                 raise ValueError("ARCHITECTURE_SOURCE_SYMLINK:" + relative)
-            if relative == "resources/native/go" and path.is_dir() and (path / "go.mod").is_file():
-                entries.append((relative + "/go.mod", "explicit-nested-module-exclusion"))
-                continue
             if path.is_dir():
                 walk(path)
             elif path.name.endswith(".go") or path.name == "go.mod":

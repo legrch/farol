@@ -1,7 +1,6 @@
 import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
-import { canSetInstallOnQuitPreference } from "../release/update/eligible";
 import { WindowController } from "./controller";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
@@ -490,18 +489,11 @@ describe("Goal17 explicit ChatGPT presentation", () => {
     c.dispose();
   });
 
-  it("keeps update admission while presenting ChatGPT independently of an unready Computer", async () => {
+  it("presents ChatGPT independently of an unready Computer", async () => {
     const f = fixture();
     const c = new WindowController(f.api);
     await c.start();
     c.navigate({ area: "setup", setupStep: "folders" });
-    f.emit("update", { phase: "applying", version: "1.0" });
-    const held = c.getSnapshot();
-    vi.mocked(f.api.layout).mockClear();
-    c.navigate({ area: "chatgpt" });
-    expect(c.getSnapshot()).toBe(held);
-    expect(f.api.layout).not.toHaveBeenCalled();
-    f.emit("update", { phase: "idle", checkedAt: null });
     vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
       ...bootstrap(),
       runtimeState: "starting",
@@ -696,29 +688,22 @@ describe("Goal18 explicit ChatGPT host presentation", () => {
     c.dispose();
   });
 
-  it.each(["incompatible", "applying"] as const)(
-    "does not admit presentation from %s state",
-    async (fence) => {
-      const f = fixture();
-      const c = new WindowController(f.api);
-      await c.start();
-      if (fence === "incompatible") {
-        vi.mocked(f.api.bootstrap).mockResolvedValue({});
-        await c.refresh();
-      }
-      if (fence === "applying")
-        f.emit("update", { phase: "applying", version: "1.0" });
-      c.navigate({ area: "chatgpt" });
-      c.travel(-1);
-      c.travel(1);
-      f.emit("action", sectionIntent("browser"));
-      expect(c.getSnapshot().intents[intention]).toBeUndefined();
-      expect(f.api.configure).not.toHaveBeenCalled();
-      c.dispose();
-    },
-  );
+  it("does not admit presentation from an incompatible state", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    vi.mocked(f.api.bootstrap).mockResolvedValue({});
+    await c.refresh();
+    c.navigate({ area: "chatgpt" });
+    c.travel(-1);
+    c.travel(1);
+    f.emit("action", sectionIntent("browser"));
+    expect(c.getSnapshot().intents[intention]).toBeUndefined();
+    expect(f.api.configure).not.toHaveBeenCalled();
+    c.dispose();
+  });
 
-  it.each(["applying", "incompatible", "navigate", "loaded", "task"] as const)(
+  it.each(["incompatible", "navigate", "loaded", "task"] as const)(
     "rechecks the %s fence after the pending latch and before the host effect",
     async (fence) => {
       const f = fixture();
@@ -730,8 +715,6 @@ describe("Goal18 explicit ChatGPT host presentation", () => {
         .mockReturnValue(digest.promise);
       try {
         c.navigate({ area: "chatgpt" });
-        if (fence === "applying")
-          f.emit("update", { phase: "applying", version: "1.0" });
         if (fence === "incompatible") {
           vi.mocked(f.api.bootstrap).mockResolvedValue({});
           await c.refresh();
@@ -790,250 +773,6 @@ describe("Goal18 explicit ChatGPT host presentation", () => {
   );
 });
 
-describe("normal Quit preference command provenance", () => {
-  const off: WindowSnapshot["update"] = {
-    phase: "idle",
-    checkedAt: null,
-    installOnQuitPreference: {
-      status: "confirmed",
-      scope: "install-on-normal-quit",
-      enabled: false,
-    },
-    automaticUpdatePreference: { status: "confirmed", enabled: false },
-  };
-  const on: WindowSnapshot["update"] = {
-    ...off,
-    installOnQuitPreference: {
-      status: "confirmed",
-      scope: "install-on-normal-quit",
-      enabled: true,
-    },
-  };
-  async function controller() {
-    const f = fixture();
-    vi.mocked(f.api.installedUpdate).mockResolvedValue(off);
-    const c = new WindowController(f.api);
-    await c.start();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    return { f, c };
-  }
-  it.each([
-    {
-      view: {},
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-    },
-    {
-      view: { phase: "idle", checkedAt: null },
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-    },
-    {
-      view: off,
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_ACK_MISMATCH",
-    },
-    {
-      view: {
-        ...off,
-        installOnQuitPreference: { status: "confirmed", enabled: true },
-      },
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-    },
-    {
-      view: {
-        ...off,
-        installOnQuitPreference: {
-          status: "confirmed",
-          scope: "install-on-crash",
-          enabled: true,
-        },
-      },
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-    },
-    {
-      view: {
-        ...off,
-        installOnQuitPreference: {
-          status: "unknown",
-          enabled: false,
-          code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-        },
-      },
-      state: "unknown",
-      code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-    },
-    {
-      view: {
-        ...off,
-        installOnQuitPreference: {
-          status: "blocked",
-          enabled: false,
-          code: "UPDATE_QUIT_PREFERENCE_UNREADABLE",
-        },
-      },
-      state: "refused",
-      code: "UPDATE_QUIT_PREFERENCE_UNREADABLE",
-    },
-  ])(
-    "classifies exact quit preference acknowledgement $code ($state)",
-    async ({ view, state, code }) => {
-      const { f, c } = await controller();
-      vi.mocked(f.api.installedUpdate).mockResolvedValueOnce(view);
-      const result = await c.setInstallOnQuitPreference(true);
-      expect(result).toEqual({ id: "update-install-on-quit", state, code });
-      expect(c.getSnapshot().intents["update-install-on-quit"]).toBe(result);
-      if (state === "unknown") {
-        f.emit("update", on);
-        await c.refresh();
-        expect(await c.setInstallOnQuitPreference(false)).toBe(result);
-        expect(c.getSnapshot().intents["update-install-on-quit"]).toBe(result);
-      }
-      expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-        kind: "set-install-on-quit-preference",
-        enabled: true,
-      });
-      c.dispose();
-    },
-  );
-
-  it("keeps a newer observed choice when an older command acknowledgement arrives", async () => {
-    const { f, c } = await controller();
-    const waiting = deferred<unknown>();
-    vi.mocked(f.api.installedUpdate).mockReturnValueOnce(waiting.promise);
-    const result = c.setInstallOnQuitPreference(true);
-    await vi.waitFor(() =>
-      expect(f.api.installedUpdate).toHaveBeenCalledTimes(1),
-    );
-    f.emit("update", { ...off, checkedAt: 10 });
-    waiting.resolve(on);
-    expect((await result).state).toBe("applied");
-    expect(c.getSnapshot().update).toEqual({ ...off, checkedAt: 10 });
-    c.dispose();
-  });
-
-  it.each<WindowSnapshot["update"]>([
-    { phase: "unavailable", code: "UPDATE_NOT_INSTALLED" },
-    { phase: "checking" },
-    { phase: "downloading" },
-    { phase: "applying", version: "0.2.1" },
-    {
-      phase: "ready",
-      version: "0.2.1",
-      deferred: false,
-      blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
-    },
-    {
-      phase: "failed",
-      code: "UPDATE_HANDOFF_UNKNOWN",
-      recoveryRequired: false,
-    },
-    {
-      phase: "failed",
-      code: "UPDATE_CHECKSUM_MISMATCH",
-      recoveryRequired: true,
-    },
-  ])(
-    "refuses quit changes during unsafe update phase $phase",
-    async (update) => {
-      const { f, c } = await controller();
-      f.emit("update", {
-        ...update,
-        installOnQuitPreference: off.installOnQuitPreference,
-      });
-      expect(canSetInstallOnQuitPreference(c.getSnapshot(), c)).toBe(false);
-      expect((await c.setInstallOnQuitPreference(true)).state).toBe("refused");
-      expect(f.api.installedUpdate).not.toHaveBeenCalled();
-      c.dispose();
-    },
-  );
-
-  it.each<WindowSnapshot["update"]>([
-    {
-      phase: "applying",
-      version: "0.2.1",
-      installOnQuitPreference: {
-        status: "confirmed",
-        scope: "install-on-normal-quit",
-        enabled: false,
-      },
-    },
-    {
-      phase: "ready",
-      version: "0.2.1",
-      deferred: false,
-      blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
-      installOnQuitPreference: off.installOnQuitPreference,
-    },
-    {
-      ...off,
-      installOnQuitPreference: {
-        status: "blocked",
-        enabled: false,
-        code: "UPDATE_QUIT_PREFERENCE_UNREADABLE",
-      },
-    },
-    {
-      ...off,
-      installOnQuitPreference: {
-        status: "unknown",
-        enabled: false,
-        code: "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
-      },
-    },
-  ])(
-    "refuses a new admission fence during digest before any quit preference effect: %j",
-    async (update) => {
-      const { f, c } = await controller();
-      const digest = deferred<ArrayBuffer>();
-      const binding = vi
-        .spyOn(crypto.subtle, "digest")
-        .mockReturnValueOnce(digest.promise);
-      try {
-        const original = c.setInstallOnQuitPreference(true);
-        expect(c.getSnapshot().intents["update-install-on-quit"]?.state).toBe(
-          "pending",
-        );
-        f.emit("update", update);
-        digest.resolve(new ArrayBuffer(32));
-        expect(await original).toEqual({
-          id: "update-install-on-quit",
-          state: "refused",
-          code: "UPDATE_QUIT_PREFERENCE_UNAVAILABLE",
-        });
-        expect(f.api.installedUpdate).not.toHaveBeenCalled();
-        expect(c.getSnapshot().update).toEqual(update);
-      } finally {
-        binding.mockRestore();
-        c.dispose();
-      }
-    },
-  );
-
-  it("keeps observation available but fences combined update consent after an unknown quit write", async () => {
-    const { f, c } = await controller();
-    vi.mocked(f.api.installedUpdate).mockRejectedValueOnce(
-      new Error("reply lost"),
-    );
-    const original = await c.setInstallOnQuitPreference(true);
-    expect(original.state).toBe("unknown");
-    f.emit("update", off);
-    vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({
-      ...off,
-      automaticUpdatePreference: { status: "confirmed", enabled: true },
-    });
-    expect((await c.setAutomaticDownloads(true)).state).toBe("refused");
-    expect(c.getSnapshot().intents["update-install-on-quit"]).toBe(original);
-    expect(c.getSnapshot().update.installOnQuitPreference).toEqual(
-      off.installOnQuitPreference,
-    );
-    expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
-    expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "restart" });
-    c.dispose();
-  });
-});
 function sectionIntent(section = "settings", sequence = 1, taskId = "") {
   return {
     action: "navigate-section",
@@ -1955,7 +1694,7 @@ describe("F0 window owner", () => {
     vi.mocked(f.api.bootstrap).mockReturnValue(wait.promise);
     const c = new WindowController(f.api);
     const started = c.start();
-    expect(f.listeners.size).toBe(9);
+    expect(f.listeners.size).toBe(8);
     f.emit("tasks", { revision: 3, tasks: [task()] });
     f.emit("tasks", { revision: 2, tasks: [] });
     wait.resolve(bootstrap());
@@ -2559,24 +2298,6 @@ describe("F0 window owner", () => {
     expect(f.api.task).not.toHaveBeenCalled();
     c.dispose();
   });
-  it("R35 applying updates retain their overlay and consume rather than defer navigation", async () => {
-    const f = fixture();
-    const c = new WindowController(f.api);
-    await c.start();
-    c.overlay("update-recovery");
-    f.emit("update", { phase: "applying", version: "1.0" });
-    const state = c.getSnapshot();
-    const action = sectionIntent("computer");
-    f.emit("action", action);
-    expect(c.getSnapshot()).toBe(state);
-    f.emit("update", { phase: "idle", checkedAt: null });
-    const done = c.getSnapshot();
-    f.emit("action", action);
-    expect(c.getSnapshot()).toBe(done);
-    f.emit("action", sectionIntent("computer", 2));
-    expect(c.getSnapshot().destination.setupStep).toBe("folders");
-    c.dispose();
-  });
   it("R35 stale state cannot navigate or replay the refused intent after recovery", async () => {
     const f = fixture();
     const c = new WindowController(f.api);
@@ -2685,19 +2406,6 @@ describe("F0 window owner", () => {
       c.dispose();
     },
   );
-  it("R24 update Later never restarts, readiness comes from Release", async () => {
-    const f = fixture();
-    const c = new WindowController(f.api);
-    await c.start();
-    expect((await c.update("restart")).state).toBe("refused");
-    await c.update("later", "shown.1");
-    expect(f.api.installedUpdate).toHaveBeenCalledWith({
-      kind: "later",
-      offer: "shown.1",
-    });
-    expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "restart" });
-    c.dispose();
-  });
   it("navigation maintains bounded back and forward history", async () => {
     const f = fixture();
     const c = new WindowController(f.api);
@@ -2820,22 +2528,10 @@ it("R18 preserves valid refusal, unknown task result and distinct requested task
   expect(c.getSnapshot().destination.taskId).toBe("task-1");
   c.dispose();
 });
-it("R23 malformed update and rejected reads remain classified", async () => {
+it("R23 a rejected read leaves stale state and hides transport details", async () => {
   const f = fixture();
-  vi.mocked(f.api.installedUpdate).mockRejectedValueOnce(
-    new Error("secret detail"),
-  );
   const c = new WindowController(f.api);
   await c.start();
-  expect(c.getSnapshot().update.phase).toBe("unavailable");
-  f.emit("update", {
-    phase: "ready",
-    version: "1.0",
-    deferred: false,
-    blockedBy: null,
-  });
-  vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({});
-  expect((await c.update("restart")).state).toBe("unknown");
   vi.mocked(f.api.bootstrap).mockRejectedValueOnce(
     new Error("private transport"),
   );
@@ -3017,23 +2713,6 @@ it("R35 shortcut validation, accepted persistence and unknown latch are distinct
   expect(f.api.setNavigationShortcuts).toHaveBeenCalledTimes(3);
   c.dispose();
 });
-it("R24 unavailable/unknown release responses never imply applied completion", async () => {
-  const f = fixture();
-  const c = new WindowController(f.api);
-  await c.start();
-  vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({
-    phase: "unavailable",
-    code: "UPDATE_UNSUPPORTED",
-  });
-  expect((await c.update("check")).state).toBe("refused");
-  vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({
-    phase: "failed",
-    code: "UPDATE_OUTCOME_UNKNOWN",
-    recoveryRequired: false,
-  });
-  expect((await c.update("check")).state).toBe("unknown");
-  c.dispose();
-});
 it("R06 R35 configured launch preferences are lifecycle-owned while a new profile starts Home", async () => {
   const f = fixture();
   const data = bootstrap();
@@ -3052,97 +2731,6 @@ it("R06 R35 configured launch preferences are lifecycle-owned while a new profil
   expect(f.api.configure).not.toHaveBeenCalled();
   c.dispose();
 });
-// Source-only regressions for the renderer/host applying-update admission seam.
-// They prove no native updater, package, helper process or installed effect.
-it.each([
-  ["navigation", (c: WindowController) => c.navigate({ area: "home" })],
-  ["history back", (c: WindowController) => c.travel(-1)],
-  ["history forward", (c: WindowController) => c.travel(1)],
-  ["compact sidebar", (c: WindowController) => c.toggleSidebar(true)],
-  ["full sidebar", (c: WindowController) => c.toggleSidebar(false)],
-  ["search overlay", (c: WindowController) => c.overlay("search")],
-  ["task overlay", (c: WindowController) => c.overlay("task")],
-  ["dismiss overlay", (c: WindowController) => c.overlay("none")],
-] as const)(
-  "R24 applying update rejects %s without a native layout push",
-  async (_name, act) => {
-    const f = fixture();
-    const c = new WindowController(f.api);
-    await c.start();
-    c.navigate({ area: "activity" });
-    c.navigate({ area: "settings", page: "appearance" });
-    c.travel(-1);
-    c.overlay("update-recovery");
-    f.emit("update", { phase: "applying", version: "1.0" });
-    const before = c.getSnapshot();
-    vi.mocked(f.api.layout).mockClear();
-    try {
-      act(c);
-      expect(c.getSnapshot()).toBe(before);
-      expect(c.getSnapshot().overlay).toBe("update-recovery");
-      expect(f.api.layout).not.toHaveBeenCalled();
-      // A newer settled update projection releases the presentation fence.
-      f.emit("update", { phase: "idle", checkedAt: null });
-      act(c);
-      expect(f.api.layout).toHaveBeenCalled();
-    } finally {
-      c.dispose();
-    }
-  },
-);
-
-it.each([
-  ["open-quick-switcher", "quick-switcher-command"],
-  ["toggle-sidebar", "sidebar-command"],
-  ["open-settings", "settings-command"],
-] as const)(
-  "R24 applying update consumes native %s without replacing presentation",
-  async (action, source) => {
-    const f = fixture();
-    const c = new WindowController(f.api);
-    await c.start();
-    c.overlay("unresolved-actions");
-    c.overlay("update-recovery");
-    f.emit("update", { phase: "applying", version: "1.0" });
-    const before = c.getSnapshot();
-    vi.mocked(f.api.layout).mockClear();
-    try {
-      f.emit("action", {
-        action,
-        source,
-        eventId: "11111111-1111-4111-8111-111111111111",
-        authWindowGeneration: null,
-      });
-      expect(c.getSnapshot().destination).toEqual(before.destination);
-      expect(c.getSnapshot().sidebar).toBe(before.sidebar);
-      expect(c.getSnapshot().overlay).toBe("update-recovery");
-      expect(f.api.layout).not.toHaveBeenCalled();
-    } finally {
-      c.dispose();
-    }
-  },
-);
-it("R24 Escape cannot dismiss applying and native update action uses the shared intention", async () => {
-  const f = fixture();
-  const c = new WindowController(f.api);
-  await c.start();
-  f.emit("action", {
-    action: "open-updates",
-    source: "update-command",
-    eventId: "11111111-1111-4111-8111-111111111111",
-    authWindowGeneration: null,
-  });
-  await vi.waitFor(() =>
-    expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "check" }),
-  );
-  expect(f.api.openUpdates).toHaveBeenCalledOnce();
-  c.overlay("update-recovery");
-  f.emit("update", { phase: "applying", version: "1.0" });
-  c.overlay("none");
-  expect(c.getSnapshot().overlay).toBe("update-recovery");
-  c.dispose();
-});
-
 it("R08 a conflicting bootstrap task revision cannot clear its own stale fence", async () => {
   const f = fixture();
   const c = new WindowController(f.api);
@@ -3156,58 +2744,6 @@ it("R08 a conflicting bootstrap task revision cannot clear its own stale fence",
   await c.refresh();
   expect(c.getSnapshot().status).toBe("stale");
   expect(c.getSnapshot().tasks.tasks[0]?.label).toBe("Task 1");
-  c.dispose();
-});
-
-it("R30 explicit Updates during bootstrap is dispatched once after readiness", async () => {
-  const f = fixture();
-  const waiting = deferred<unknown>();
-  vi.mocked(f.api.bootstrap).mockReturnValue(waiting.promise);
-  const c = new WindowController(f.api);
-  const start = c.start();
-  const event = {
-    action: "open-updates",
-    eventId: "0199c0de-0000-4000-8000-0000000000aa",
-    source: "update-command",
-    authWindowGeneration: null,
-  };
-  f.emit("action", event);
-  f.emit("action", event);
-  expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "check" });
-  waiting.resolve(bootstrap());
-  await start;
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "check" });
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(([v]) => v.kind === "check"),
-  ).toHaveLength(1);
-  c.dispose();
-  await c.update("check");
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(([v]) => v.kind === "check"),
-  ).toHaveLength(1);
-});
-it("R07 initial update observation cannot roll back a newer update event", async () => {
-  const f = fixture();
-  const waiting = deferred<unknown>();
-  vi.mocked(f.api.installedUpdate).mockReturnValue(waiting.promise);
-  const c = new WindowController(f.api);
-  const start = c.start();
-  await Promise.resolve();
-  await Promise.resolve();
-  const current = {
-    phase: "ready",
-    version: "1.0",
-    deferred: false,
-    blockedBy: null,
-  };
-  f.emit("update", current);
-  waiting.resolve({ phase: "idle", checkedAt: null });
-  await start;
-  expect(c.getSnapshot().update).toEqual(current);
   c.dispose();
 });
 
@@ -3369,7 +2905,6 @@ it("R11 R22 closed window settles bootstrap without further host reads or layout
   await Promise.all([started, refresh]);
   expect(f.api.bootstrap).toHaveBeenCalledTimes(1);
   expect(c.getSnapshot()).toBe(atClose);
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
   expect(f.api.layout).toHaveBeenCalledTimes(layoutsAtClose);
   expect(f.listeners.size).toBe(0);
 });
@@ -4022,7 +3557,6 @@ describe("bounded Setup sign-in observation", () => {
     "document",
     "stale",
     "incarnation",
-    "applying",
     "dispose",
   ])(
     "invalidates pending reads on %s and ignores late delivery",
@@ -4034,8 +3568,6 @@ describe("bounded Setup sign-in observation", () => {
         if (reason === "route") h.f.emit("route", { state: "loaded" });
         if (reason === "document") h.f.emit("route", { state: "loading" });
         if (reason === "stale") h.f.emit("tasks", {});
-        if (reason === "applying")
-          h.f.emit("update", { phase: "applying", version: "1.0" });
         if (reason === "incarnation") {
           vi.mocked(h.f.api.bootstrap).mockResolvedValue({
             ...h.data,
@@ -4584,15 +4116,7 @@ describe("Setup sign-in browser continuity", () => {
   });
 });
 
-it.each([
-  "success",
-  "activity",
-  "task",
-  "manual",
-  "unknown",
-  "build",
-  "update",
-] as const)(
+it.each(["success", "activity", "task", "manual", "unknown", "build"] as const)(
   "bounds the first Setup login continuation: %s",
   async (scenario) => {
     vi.useFakeTimers();
@@ -4651,9 +4175,6 @@ it.each([
         changed.build.buildId = "b".repeat(64);
         vi.mocked(f.api.bootstrap).mockResolvedValue(changed);
         await c.refresh();
-      } else if (scenario === "update") {
-        f.emit("update", { phase: "applying", version: "1.0" });
-        f.emit("update", { phase: "idle", checkedAt: null });
       }
       if (scenario === "unknown") verify.reject(Error("lost verification"));
       else

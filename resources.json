@@ -54,7 +54,7 @@
     "providerRegistration": "owner-completed-chatgpt-connector-attachment",
     "nativeComputer": "packaged-computer-mcp-via-app-owned-tunnel",
     "nativeAgent": "absent",
-    "updater": "farol-owned-github-releases",
+    "updater": "absent",
     "loginItem": "absent"
   },
   "exclusions": [

@@ -6,10 +6,6 @@ import { isCompactShell } from "../../ipc/shell/geometry";
 import { Shell } from "./shell";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { Services } from "./services";
-import {
-  automaticUpdateEnabled,
-  confirmedRestartAllowed,
-} from "../release/update/model";
 import { WindowController } from "../window/controller";
 import {
   bootstrap,
@@ -117,14 +113,6 @@ async function mount(
   });
   return { f, c, host, root };
 }
-function openUpdates(f: ReturnType<typeof fixture>) {
-  f.emit("action", {
-    action: "open-updates",
-    source: "update-command",
-    eventId: crypto.randomUUID(),
-    authWindowGeneration: null,
-  });
-}
 function button(host: Element, label: string) {
   const found = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) =>
@@ -134,8 +122,6 @@ function button(host: Element, label: string) {
   if (!found) throw new Error(`BUTTON_MISSING:${label}`);
   return found;
 }
-// An unacknowledged result holds back updates and waits for the owner. The
-// window has said what happened, so it settles the result itself.
 it.each([
   ["applied", true],
   ["refused", true],
@@ -696,223 +682,6 @@ it("R05 R32 R34 activity inspection displays only metadata and returns to exact 
   expect(c.getSnapshot().overlay).toBe("none");
   expect(host.querySelector(".activity-page")?.textContent).toContain("task-1");
 });
-it("R16 R23 R24 distinct update commands preserve exact operations", async () => {
-  const { c, f } = await mount();
-  await act(async () => openUpdates(f));
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "check" });
-  const ready = {
-    phase: "ready",
-    offer: "offer-a",
-    version: "1.0",
-    deferred: false,
-    blockedBy: null,
-  };
-  await act(async () => f.emit("update", ready));
-  await act(async () => c.update("restart-confirmed", "1.0"));
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({
-    kind: "restart-confirmed",
-    version: "1.0",
-  });
-  await act(async () => f.emit("update", ready));
-  await act(async () => c.update("later", "offer-a"));
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({
-    kind: "later",
-    offer: "offer-a",
-  });
-});
-it.each(["download", "skip", "later"] as const)(
-  "rejects %s without the displayed offer",
-  async (kind) => {
-    const { c, f } = await mount();
-    await act(async () =>
-      f.emit("update", {
-        phase: "available",
-        offer: "offer-a",
-        version: "1.0",
-        deferred: false,
-      }),
-    );
-    vi.mocked(f.api.installedUpdate).mockClear();
-    expect((await c.update(kind)).state).toBe("refused");
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  },
-);
-it("offers Download only for a current available release", async () => {
-  const { c, f } = await mount();
-  await act(async () =>
-    f.emit("update", {
-      phase: "available",
-      offer: "offer-a",
-      version: "0.2.0-owner.beta.5",
-      deferred: false,
-    }),
-  );
-  await act(async () => c.update("download", "offer-a"));
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({
-    kind: "download",
-    offer: "offer-a",
-  });
-  await act(async () => f.emit("update", { phase: "idle", checkedAt: 10 }));
-  expect((await c.update("download", "offer-a")).state).toBe("refused");
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(([command]) => command.kind === "download"),
-  ).toHaveLength(1);
-});
-it("keeps the update indicator in the rail only while an update needs attention", async () => {
-  const { host, c, f } = await mount();
-  expect(host.querySelector(".rail .update-action")).toBeNull();
-  await act(async () =>
-    f.emit("update", {
-      phase: "available",
-      offer: "offer-a",
-      version: "0.2.0-owner.beta.5",
-      deferred: false,
-    }),
-  );
-  expect(host.querySelector(".toolbar .update-action")).toBeNull();
-  const rail = button(host.querySelector(".rail")!, "Update available");
-  await act(async () => rail.click());
-  expect(f.api.openUpdates).toHaveBeenCalledOnce();
-  expect(rail.parentElement).toBe(host.querySelector(".rail-footer"));
-  expect(
-    rail.parentElement
-      ?.querySelector(".rail-bottom")
-      ?.getAttribute("aria-label"),
-  ).toBe("Settings");
-  await act(async () => {
-    c.overlay("none");
-    f.emit("update", { phase: "idle", checkedAt: 42 });
-  });
-  expect(host.querySelector(".rail .update-action")).toBeNull();
-});
-// Design parity fixtures prove renderer composition/guards, not native updates.
-it("describes an uncertain update as requiring recovery without claiming the installed version changed", async () => {
-  const { host, c, f } = await mount();
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => {
-    f.emit("update", {
-      phase: "failed",
-      code: "UPDATE_HANDOFF_UNKNOWN",
-      recoveryRequired: true,
-    });
-    c.overlay("unresolved-actions");
-  });
-  expect(
-    host.querySelector('dialog[aria-label="Unresolved actions"]')?.textContent,
-  ).toContain("Update recovery");
-  await act(async () => c.overlay("update-recovery"));
-  const dialog = host.querySelector("dialog")!;
-  expect(dialog.querySelector(".update-state")?.textContent).toContain(
-    "The update result needs recovery",
-  );
-  expect(dialog.querySelector(".update-state")?.textContent).not.toContain(
-    "UPDATE_HANDOFF_UNKNOWN",
-  );
-  expect(dialog.querySelector(".update-technical-code code")?.textContent).toBe(
-    "UPDATE_HANDOFF_UNKNOWN",
-  );
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
-it.each([
-  "UPDATE_BROWSER_OPEN",
-  "UPDATE_BROWSER_BUSY",
-  "UPDATE_BROWSER_DRAFT",
-  "UPDATE_BROWSER_STATE_UNKNOWN",
-])(
-  "confirms manual installation despite %s, binding the displayed version",
-  async (blockedBy) => {
-    const { c, f } = await mount();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    const ready = {
-      phase: "ready",
-      offer: "offer-a",
-      version: "0.2.1",
-      deferred: false,
-      blockedBy,
-    };
-    await act(async () => f.emit("update", ready));
-    const pending = deferred<unknown>();
-    vi.mocked(f.api.installedUpdate).mockReturnValueOnce(pending.promise);
-    await act(async () => {
-      void c.update("restart-confirmed", "0.2.1");
-      void c.update("restart-confirmed", "0.2.1");
-    });
-    expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-      kind: "restart-confirmed",
-      version: "0.2.1",
-    });
-    await act(async () => pending.reject(new Error("reply lost")));
-    await act(async () => f.emit("update", { ...ready, blockedBy: null }));
-    await act(async () => c.update("restart-confirmed", "0.2.1"));
-    expect(c.getSnapshot().intents.update?.state).toBe("unknown");
-    expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
-  },
-);
-
-it.each(["UPDATE_BROWSER_RELEASE_UNCONFIRMED", "UPDATE_STATE_UNREADABLE"])(
-  "refuses installation while %s holds the ready version",
-  async (blockedBy) => {
-    const { c, f } = await mount();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    await act(async () =>
-      f.emit("update", {
-        phase: "ready",
-        offer: "offer-a",
-        version: "0.2.1",
-        deferred: false,
-        blockedBy,
-      }),
-    );
-    expect((await c.update("restart-confirmed", "0.2.1")).state).toBe(
-      "refused",
-    );
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-    expect(c.getSnapshot().update).toMatchObject({ blockedBy });
-  },
-);
-
-it("a temporarily blocked ready update can establish explicit postponement", async () => {
-  const { c, f } = await mount();
-  const held = {
-    phase: "ready",
-    offer: "offer-a",
-    version: "1.0",
-    deferred: true,
-    blockedBy: "UPDATE_BROWSER_DRAFT",
-  } as const;
-  vi.mocked(f.api.installedUpdate).mockClear().mockResolvedValue(held);
-  await act(async () => f.emit("update", held));
-  await act(async () => c.update("later", "offer-a"));
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "later",
-    offer: "offer-a",
-  });
-});
-it("offers version-scoped Skip only for an available release", async () => {
-  const { c, f } = await mount();
-  await act(async () =>
-    f.emit("update", {
-      phase: "available",
-      offer: "offer-a",
-      version: "0.2.0-owner.beta.5",
-      deferred: false,
-    }),
-  );
-  await act(async () => c.update("skip", "offer-a"));
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({
-    kind: "skip",
-    offer: "offer-a",
-  });
-  await act(async () => f.emit("update", { phase: "idle", checkedAt: 10 }));
-  expect((await c.update("skip", "offer-a")).state).toBe("refused");
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(([command]) => command.kind === "skip"),
-  ).toHaveLength(1);
-});
 it("R13 R14 R23 disconnected and incompatible displays retain inspection and classified feedback", async () => {
   const { host, c, f } = await mount();
   await act(async () => f.emit("tasks", {}));
@@ -1298,31 +1067,6 @@ it.each(["applied", "refused", "unknown"] as const)(
   },
 );
 
-it("R24 checking follows recovery eligibility without offering a downgrade", async () => {
-  const { host, c, f } = await mount();
-  for (const update of [
-    { phase: "unavailable", code: "NOT_INSTALLED" },
-    {
-      phase: "ready",
-      offer: "offer-a",
-      version: "1.0",
-      deferred: false,
-      blockedBy: null,
-    },
-    {
-      phase: "failed",
-      code: "RECOVERY",
-      recoveryRequired: true,
-    },
-  ]) {
-    await act(async () => {
-      f.emit("update", update);
-      c.overlay("update-recovery");
-    });
-    expect(host.querySelector(".update-check")).toBeNull();
-  }
-});
-
 it.each([
   "MODEL_CONFIG_ROLLBACK_FAILED",
   "CHATGPT_SIGN_IN_IN_PROGRESS",
@@ -1447,68 +1191,23 @@ it("keeps unknown task work discoverable after its options are dismissed and Hom
   expect(f.api.task).toHaveBeenCalledTimes(1);
 });
 
-it("does not check again after a check whose reply was lost", async () => {
-  const { c, f } = await mount();
-  await act(async () => f.emit("update", { phase: "idle", checkedAt: 1000 }));
-  vi.mocked(f.api.installedUpdate)
-    .mockClear()
-    .mockRejectedValueOnce(new Error("lost response"));
-  await act(async () => openUpdates(f));
-  expect(c.getSnapshot().intents.update?.state).toBe("unknown");
-  await act(async () => openUpdates(f));
-  expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
-});
-it.each(["available", "ready"] as const)(
-  "Diagnostics recovery does not acknowledge an unrelated %s update notice",
-  async (phase) => {
-    const { host, c, f } = await mount();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    const notice = { key: "update-notice", seen: false, blockedBy: null };
-    await act(async () => {
-      f.emit("update", {
-        phase,
-        version: "1.0",
-        deferred: false,
-        ...(phase === "ready" ? { blockedBy: null } : {}),
-        offer: "offer-a",
-        notice,
-      });
-      c.overlay("update-recovery");
-    });
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-    expect(c.getSnapshot().intents["update-notice"]).toBeUndefined();
-    expect(c.getSnapshot().update).toMatchObject({ phase, notice });
-    await act(async () =>
-      button(host.querySelector("dialog")!, "Close").click(),
-    );
-    expect(host.querySelector('[aria-label="Update notice"]')).not.toBeNull();
-    expect(c.getSnapshot().update).toMatchObject({ phase, notice });
-    expect(f.api.installedUpdate).not.toHaveBeenCalledWith({
-      kind: "notice-seen",
-      noticeKey: notice.key,
-    });
-  },
-);
-it("Recovery overlay stays isolated from Updates and closes without dispatch", async () => {
+it("Switching sheets preserves the page and restores focus without dispatch", async () => {
   const { host, c, f } = await mount();
   await act(async () => c.navigate({ area: "settings", page: "general" }));
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => {
-    f.emit("update", { phase: "idle", checkedAt: null });
-    c.overlay("unresolved-actions");
-  });
-  expect(c.getSnapshot().overlay).toBe("unresolved-actions");
+  vi.mocked(f.api.configure).mockClear();
   const trigger = button(host, "Save support file…");
   trigger.focus();
-  await act(async () => c.overlay("update-recovery"));
-  expect(c.getSnapshot().overlay).toBe("update-recovery");
+  await act(async () => c.overlay("unresolved-actions"));
+  expect(c.getSnapshot().overlay).toBe("unresolved-actions");
+  button(host.querySelector("dialog")!, "Save support file…").focus();
+  await act(async () => c.overlay("search"));
+  expect(c.getSnapshot().overlay).toBe("search");
   const dialog = host.querySelector("dialog")!;
-  expect(dialog.getAttribute("aria-label")).toBe("Update recovery");
-  expect(dialog.textContent).toContain("No interrupted update needs recovery.");
-  expect(dialog.textContent).not.toContain("No updates available");
-  expect(dialog.querySelector(".update-check")).toBeNull();
+  expect(
+    dialog.querySelector('input[aria-label="Find a page"]'),
+  ).not.toBeNull();
   expect(host.querySelector("main")?.hasAttribute("inert")).toBe(true);
-  await act(async () => button(dialog, "Done").click());
+  await act(async () => button(dialog, "Close").click());
   expect(c.getSnapshot().overlay).toBe("none");
   expect(c.getSnapshot().destination).toMatchObject({
     area: "settings",
@@ -1517,127 +1216,8 @@ it("Recovery overlay stays isolated from Updates and closes without dispatch", a
   expect(host.querySelector("dialog")).toBeNull();
   expect(host.querySelector("main")?.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(trigger);
-  await act(async () => c.openUpdates());
-  expect(f.api.openUpdates).toHaveBeenCalledOnce();
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
+  expect(f.api.configure).not.toHaveBeenCalled();
 });
-it.each([
-  { phase: "idle", checkedAt: null },
-  { phase: "failed", code: "UPDATE_FAILED", recoveryRequired: false },
-  {
-    phase: "available",
-    offer: "offer-a",
-    version: "1.0",
-    deferred: false,
-    notes: "New features",
-  },
-  {
-    phase: "ready",
-    offer: "offer-a",
-    version: "1.0",
-    deferred: false,
-    blockedBy: "WORK_PENDING",
-  },
-] satisfies WindowSnapshot["update"][])(
-  "recovery overlay reports no interrupted update for %j without update controls",
-  async (update) => {
-    const { host, c, f } = await mount();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    await act(async () => {
-      f.emit("update", update);
-      c.overlay("update-recovery");
-    });
-    const dialog = host.querySelector("dialog")!;
-    expect(dialog.getAttribute("aria-label")).toBe("Update recovery");
-    expect(dialog.textContent).toContain(
-      "No interrupted update needs recovery.",
-    );
-    expect(dialog.textContent).not.toMatch(
-      /Check for Updates|Download Update|Install and Relaunch|Skip This Version|Remind Me Later|Update settings|What’s new|WORK_PENDING/,
-    );
-    expect(dialog.querySelector(".update-check")).toBeNull();
-    await act(async () => button(dialog, "Done").click());
-    expect(c.getSnapshot().overlay).toBe("none");
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  },
-);
-
-// B04 DOM fixtures: presentation and dispatch fences, not native recovery proof.
-it("B04 keeps unfinished update diagnostics read-only", async () => {
-  const { host, c, f } = await mount();
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => {
-    f.emit("update", {
-      phase: "failed",
-      code: "RECOVERY_REQUIRED",
-      recoveryRequired: true,
-    });
-    c.overlay("update-recovery");
-  });
-  const copy = host.querySelector("dialog")!.textContent!.replace(/\s+/gu, " ");
-  expect(copy).toContain(
-    "Viewing it does not resume the helper or repeat the update.",
-  );
-  expect(copy).toContain("Farol installs newer releases only.");
-  expect(copy).not.toContain("Farol will quit");
-  expect(copy).not.toContain("Recover");
-  expect(copy).not.toContain("restart into the new version");
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
-it("native menu preserves the current destination and downloaded update without another check", async () => {
-  const { c, f } = await mount();
-  await act(async () => {
-    c.navigate({ area: "setup", setupStep: "connection" });
-    f.emit("update", {
-      phase: "ready",
-      offer: "offer-a",
-      version: "0.2.2",
-      deferred: false,
-      blockedBy: null,
-    });
-  });
-  const destination = c.getSnapshot().destination;
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => openUpdates(f));
-  expect(c.getSnapshot().destination).toEqual(destination);
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
-const boundedReady = {
-  phase: "ready",
-  offer: "offer-a",
-  version: "1.0",
-  deferred: false,
-  blockedBy: null,
-} as const;
-it("B04 blocked current work fences the confirmed restart", async () => {
-  const { c, f } = await mount();
-  await act(async () =>
-    f.emit("update", { ...boundedReady, blockedBy: "WORK_PENDING" }),
-  );
-  expect((await c.update("restart-confirmed", "1.0")).state).toBe("refused");
-  expect(f.api.installedUpdate).not.toHaveBeenCalledWith({
-    kind: "restart-confirmed",
-    version: "1.0",
-  });
-});
-it("B04 pending then unknown fences the confirmed restart", async () => {
-  const { c, f } = await mount();
-  const operation = deferred<unknown>();
-  vi.mocked(f.api.installedUpdate).mockReturnValueOnce(operation.promise);
-  await act(async () => f.emit("update", boundedReady));
-  await act(async () => void c.update("restart-confirmed", "1.0"));
-  expect(c.getSnapshot().intents.update?.state).toBe("pending");
-  await act(async () => void c.update("restart-confirmed", "1.0"));
-  await act(async () => operation.reject(new Error("reply lost")));
-  expect(c.getSnapshot().intents.update?.state).toBe("unknown");
-  await act(async () => c.update("restart-confirmed", "1.0"));
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(([command]) => command.kind === "restart-confirmed"),
-  ).toHaveLength(1);
-});
-
 // Activity fixtures prove renderer projection only, not provider/native evidence.
 async function activityFixture() {
   const mounted = await mount();
@@ -2193,7 +1773,7 @@ it("Activity preserves search-trigger focus when an unrelated dialog is dismisse
   expect(document.activeElement).toBe(trigger);
 });
 
-it("retired Updates is absent from Settings navigation and page search", async () => {
+it("keeps Updates out of Settings navigation and page search", async () => {
   const { host, c } = await mount();
   await act(async () => c.navigate({ area: "settings", page: "general" }));
   expect(
@@ -2222,229 +1802,6 @@ it("retired Updates is absent from Settings navigation and page search", async (
     host.querySelector("dialog .search-results")?.textContent,
   ).not.toContain("Updates");
 });
-it.each<WindowSnapshot["update"]>([
-  { phase: "checking" },
-  { phase: "downloading" },
-  { phase: "failed", code: "UPDATE_HANDOFF_UNKNOWN", recoveryRequired: false },
-])(
-  "native menu opens $phase without replacing it with another check",
-  async (update) => {
-    const { c, f } = await mount();
-    await act(async () => f.emit("update", update));
-    vi.mocked(f.api.installedUpdate).mockClear();
-    await act(async () => openUpdates(f));
-    expect(f.api.openUpdates).toHaveBeenCalledOnce();
-    expect(c.getSnapshot().update).toEqual(update);
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  },
-);
-it("menu checks once immediately and suppresses concurrent checks", async () => {
-  const { c, f } = await mount();
-  const pending = deferred<unknown>();
-  vi.mocked(f.api.installedUpdate)
-    .mockClear()
-    .mockReturnValueOnce(pending.promise);
-  await act(async () => {
-    openUpdates(f);
-    openUpdates(f);
-  });
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "check",
-  });
-  await act(async () => pending.resolve({ phase: "idle", checkedAt: 1000 }));
-  expect(c.getSnapshot().update).toMatchObject({ checkedAt: 1000 });
-  await act(async () => openUpdates(f));
-  expect(f.api.installedUpdate).toHaveBeenCalledTimes(2);
-});
-
-it("saves automatic download-and-install consent in both directions without restarting", async () => {
-  const { c, f } = await mount();
-  const off: WindowSnapshot["update"] = {
-    phase: "idle",
-    checkedAt: 1000,
-    automaticUpdatePreference: {
-      status: "confirmed",
-      scope: "download-and-install",
-      enabled: false,
-    },
-  };
-  const on: WindowSnapshot["update"] = {
-    ...off,
-    automaticUpdatePreference: {
-      status: "confirmed",
-      scope: "download-and-install",
-      enabled: true,
-    },
-  };
-  await act(async () => f.emit("update", off));
-  vi.mocked(f.api.installedUpdate).mockClear().mockResolvedValueOnce(on);
-  await act(async () => c.setAutomaticDownloads(true));
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "set-automatic-update-preference",
-    scope: "download-and-install",
-    enabled: true,
-  });
-  vi.mocked(f.api.installedUpdate).mockResolvedValueOnce(off);
-  await act(async () => c.setAutomaticDownloads(false));
-  expect(f.api.installedUpdate).toHaveBeenLastCalledWith({
-    kind: "set-automatic-update-preference",
-    scope: "download-and-install",
-    enabled: false,
-  });
-  expect(f.api.installedUpdate).toHaveBeenCalledTimes(2);
-});
-it("retains an unknown automatic preference without permitting another save", async () => {
-  const { c, f } = await mount();
-  const off: WindowSnapshot["update"] = {
-    phase: "idle",
-    checkedAt: 1000,
-    automaticUpdatePreference: {
-      status: "confirmed",
-      scope: "download-and-install",
-      enabled: false,
-    },
-  };
-  await act(async () => f.emit("update", off));
-  vi.mocked(f.api.installedUpdate)
-    .mockClear()
-    .mockResolvedValueOnce({
-      ...off,
-      automaticUpdatePreference: {
-        status: "unknown",
-        enabled: false,
-        code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
-      },
-    });
-  await act(async () => c.setAutomaticDownloads(true));
-  expect(c.getSnapshot().intents["update-automatic-downloads"]?.state).toBe(
-    "unknown",
-  );
-  await act(async () => c.setAutomaticDownloads(true));
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "set-automatic-update-preference",
-    scope: "download-and-install",
-    enabled: true,
-  });
-});
-
-it("normal update recovery stays separate from Unresolved actions", async () => {
-  const { host, c, f } = await mount();
-  await act(async () =>
-    f.emit("update", {
-      phase: "failed",
-      code: "UPDATE_HANDOFF_UNKNOWN",
-      recoveryRequired: true,
-    }),
-  );
-  vi.mocked(f.api.installedUpdate).mockClear();
-  const destination = c.getSnapshot().destination;
-  await act(async () => c.overlay("unresolved-actions"));
-  expect(c.getSnapshot().destination).toBe(destination);
-  await act(async () => c.overlay("update-recovery"));
-  expect(c.getSnapshot().overlay).toBe("update-recovery");
-  expect(host.querySelector("dialog")?.textContent).not.toContain("Recover");
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "stays closed until recovery completion",
-  );
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
-
-it("native menu rechecks an available release while its rail opens the saved offer directly", async () => {
-  const { host, f, c } = await mount();
-  await act(async () =>
-    f.emit("update", {
-      phase: "available",
-      offer: "offer-a",
-      version: "0.2.2",
-      deferred: false,
-    }),
-  );
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => button(host, "Update available").click());
-  expect(f.api.openUpdates).toHaveBeenCalledOnce();
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({
-    phase: "idle",
-    checkedAt: 1000,
-  });
-  await act(async () => openUpdates(f));
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "check",
-  });
-  expect(c.getSnapshot().update).toMatchObject({ checkedAt: 1000 });
-});
-
-it.each([
-  "UPDATE_WORK_PENDING",
-  "UPDATE_CONNECTOR_ACTIVE",
-  "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
-  "UPDATE_RESTORE_NOT_READY",
-])(
-  "menu safely rechecks %s with automatic installation off and restores manual installation",
-  async (blockedBy) => {
-    const { f, c } = await mount();
-    const ready: WindowSnapshot["update"] = {
-      phase: "ready",
-      offer: "offer-a",
-      version: "0.2.3",
-      deferred: false,
-      blockedBy,
-      automaticUpdatePreference: {
-        status: "confirmed",
-        scope: "download-and-install",
-        enabled: false,
-      },
-    };
-    await act(async () => f.emit("update", ready));
-    expect(confirmedRestartAllowed(c.getSnapshot().update)).toBe(true);
-    const pending = deferred<unknown>();
-    vi.mocked(f.api.installedUpdate)
-      .mockClear()
-      .mockReturnValueOnce(pending.promise);
-    await act(async () => {
-      openUpdates(f);
-      openUpdates(f);
-    });
-    expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-      kind: "check",
-    });
-    await act(async () => pending.resolve({ ...ready, blockedBy: null }));
-    expect(c.getSnapshot().update).toMatchObject({
-      phase: "ready",
-      offer: "offer-a",
-      version: "0.2.3",
-      blockedBy: null,
-    });
-    expect(confirmedRestartAllowed(c.getSnapshot().update)).toBe(true);
-    expect(automaticUpdateEnabled(c.getSnapshot().update)).toBe(false);
-    expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
-  },
-);
-it.each([
-  null,
-  "TASK_OUTCOME_UNKNOWN",
-  "UPDATE_BROWSER_STATE_UNKNOWN",
-  "UPDATE_BROWSER_RELEASE_UNCONFIRMED",
-  "UPDATE_UNCLASSIFIED",
-])(
-  "menu keeps ready %s without clearing a retained or unqualified state",
-  async (blockedBy) => {
-    const { f, c } = await mount();
-    const ready: WindowSnapshot["update"] = {
-      phase: "ready",
-      offer: "offer-a",
-      version: "0.2.3",
-      deferred: false,
-      blockedBy,
-    };
-    await act(async () => f.emit("update", ready));
-    vi.mocked(f.api.installedUpdate).mockClear();
-    await act(async () => openUpdates(f));
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-    expect(c.getSnapshot().update).toEqual(ready);
-  },
-);
-
 it("one sidebar expands to labels and collapses to a permanent rail on every area", async () => {
   const { host, c, f } = await mount();
   expect(host.querySelectorAll('nav[aria-label="Sections"]')).toHaveLength(1);
@@ -2741,7 +2098,7 @@ it("retains the permanent ChatGPT rail and browser layout while Computer is unre
     kind: "chatgpt.present-browser",
   });
   expect(f.api.task).not.toHaveBeenCalled();
-  await act(async () => c.overlay("update-recovery"));
+  await act(async () => c.overlay("unresolved-actions"));
   expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
   await act(async () => c.dismissOverlay());
   expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("none");

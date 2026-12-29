@@ -3,10 +3,8 @@ package launcher
 import (
 	"bytes"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"io"
 	"os"
-	"strings"
 	"testing"
 	"unsafe"
 )
@@ -18,13 +16,12 @@ type launch struct {
 	input       *os.File
 	output      *os.File
 	diagnostics io.Writer
-	validate    func(client.DesktopLifetimeBinding, int, int64) bool
 }
 
 func (l *launch) run(code int) Launch {
-	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int {
+	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) int {
 		l.calls++
-		l.executable, l.args, l.input, l.output, l.diagnostics, l.validate = executable, args, input, output, diagnostics, validate
+		l.executable, l.args, l.input, l.output, l.diagnostics = executable, args, input, output, diagnostics
 		return code
 	}
 }
@@ -41,25 +38,6 @@ func pipe(t *testing.T) (*os.File, *os.File) {
 
 func executable(path string, err error) func() (string, error) {
 	return func() (string, error) { return path, err }
-}
-
-// binding is accepted by the production policy at desktop 100, now 1000.
-func binding() client.DesktopLifetimeBinding {
-	build := func(seed string) client.DesktopLifetimeBuild {
-		digest := strings.Repeat(seed, 64)
-		return client.DesktopLifetimeBuild{BuildID: digest, Digest: digest, Version: "1.2.3"}
-	}
-	return client.DesktopLifetimeBinding{
-		Schema:      "farol.desktop-helper-lifetime/1",
-		OperationID: "0123456789abcdef0123456789abcdef",
-		Action:      "apply",
-		Location:    "shared",
-		Source:      build("a"),
-		Target:      build("b"),
-		Predecessor: client.DesktopLifetimeProcess{PID: 100, Start: "start"},
-		Helper:      client.DesktopLifetimeProcess{PID: 200, Start: "start"},
-		Deadline:    2000,
-	}
 }
 
 func TestNewNamesTheCommand(t *testing.T) {
@@ -109,34 +87,6 @@ func TestRunHandsOnTheEmptyAndNilSuffix(t *testing.T) {
 		if spy.calls != 1 || (spy.args == nil) != (args == nil) || len(spy.args) != 0 {
 			t.Errorf("%s suffix arrived as %#v after %d calls", name, spy.args, spy.calls)
 		}
-	}
-}
-
-func TestRunPassesTheLifetimeBindingPolicy(t *testing.T) {
-	in, _ := pipe(t)
-	_, out := pipe(t)
-	spy := &launch{}
-	command := New(Dependencies{Executable: executable("x", nil), Launch: spy.run(0)})
-	command.Run(nil, in, out, io.Discard)
-	if spy.validate == nil {
-		t.Fatal("no policy")
-	}
-	if !spy.validate(binding(), 100, 1000) {
-		t.Error("policy refuses a valid binding")
-	}
-	for name, change := range map[string]func(*client.DesktopLifetimeBinding){
-		"schema":   func(b *client.DesktopLifetimeBinding) { b.Schema = "other" },
-		"expired":  func(b *client.DesktopLifetimeBinding) { b.Deadline = 1000 },
-		"same pid": func(b *client.DesktopLifetimeBinding) { b.Helper.PID = 100 },
-	} {
-		b := binding()
-		change(&b)
-		if spy.validate(b, 100, 1000) {
-			t.Errorf("policy accepts an invalid binding (%s)", name)
-		}
-	}
-	if spy.validate(binding(), 101, 1000) {
-		t.Error("policy accepts a binding of another desktop")
 	}
 }
 

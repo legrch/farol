@@ -20,7 +20,7 @@ import {
   type ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import { firstSettings } from "../support/first-run";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
 import {
@@ -55,7 +55,6 @@ function folderCommands(
   configuration: ProductConfigurationService,
   file: string,
 ) {
-  const idle = () => false;
   return createFolderCommands({
     configuration: () => configuration,
     configurationFailure: (error) => ({
@@ -66,11 +65,6 @@ function folderCommands(
     folderLink: () => host.documents,
     authority: coreAuthority(host),
     desktopAdmission: openAdmission({
-      chatGptReadonlyTask: idle,
-      directChatStart: idle,
-      workspaceEdit: idle,
-      connectorStart: idle,
-      engineRestart: () => false,
       engineDown: () => false,
     }),
     selectedWorkspace: async () => "cancelled",

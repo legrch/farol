@@ -88,7 +88,7 @@ func stopBy(t *testing.T, s *Service, by Stopper) *StopResult {
 }
 
 func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
-	const owners, others = "stop again owner=true since=7", "stop again owner=false since=7"
+	const owners = "stop again owner=true since=7"
 	const hold, release = "resume stop", "resume stopped"
 	unknown := func(w *world) { w.document = unknownRuntime() }
 	for name, one := range map[string]struct {
@@ -99,9 +99,6 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 		// The owner's Stop is finished as the owner's own.
 		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", "receipt", release}},
 		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", "receipt", release}},
-		// Nothing is recorded as the owner's for an update's.
-		"an update's":                         {Update, held(), []string{"lock", "lock", "lock", hold, others, release}},
-		"an update's over an unknown runtime": {Update, held(unknown), []string{"lock", "lock", "lock", hold, others, "settle", release}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := one.world
@@ -327,60 +324,6 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 	w.stays(t, len(w.noted()))
 }
 
-// An installed update's Stop over the owner's, while the client is there or
-// just gone, keeps what the owner is owed.
-func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
-	for name, update := range map[string]capability.ConnectionAnswer{
-		"held too":         held().stop,
-		"failed otherwise": {Status: Unknown, Code: "U", Begun: 7},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := held()
-			s := serve(t, w)
-			stopBy(t, s, Owner)
-			w.set(func() { w.stop = update })
-			stopBy(t, s, Update)
-			w.set(func() { w.earlier = false })
-			from := len(w.noted())
-			w.ticks(t, 1)
-			says(t, s, connector.EarlierClosed)
-			w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
-		})
-	}
-	t.Run("done", func(t *testing.T) {
-		w := held()
-		s := serve(t, w)
-		stopBy(t, s, Owner)
-		w.set(func() { w.stop = capability.ConnectionAnswer{Status: Done} })
-		from := len(w.noted())
-		stopBy(t, s, Update)
-		if asked := w.since(from); !slices.Contains(asked, "record stop") || !slices.Contains(asked, "receipt") {
-			t.Fatal("the owner's Stop was not recorded as his:", asked)
-		}
-	})
-}
-
-// The update's Stop answers after the owner's which joined it: the debt stays
-// the owner's.
-func TestAnUpdatesLateAnswerKeepsTheOwnersDebt(t *testing.T) {
-	w := held(func(w *world) { w.halting, w.halted = make(chan struct{}), make(chan struct{}) })
-	s := serve(t, w)
-	halting, updated := w.halting, make(chan struct{})
-	go func() {
-		defer close(updated)
-		_, _ = s.Stop(context.Background(), StopCommand{By: Update})
-	}()
-	<-halting
-	stopBy(t, s, Owner)
-	close(w.halted)
-	<-updated
-	w.set(func() { w.earlier = false })
-	from := len(w.noted())
-	w.ticks(t, 1)
-	says(t, s, connector.EarlierClosed)
-	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
-}
-
 // An attempt under way at the question may yet do nothing: the Stop stays owed.
 func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 	w := held(func(w *world) {
@@ -478,7 +421,6 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 	}{
 		"the owner's, closed by then": {Owner, done, true},
 		"the owner's, still held":     {Owner, waits, false},
-		"an update's":                 {Update, done, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := held(func(w *world) { w.document = unknownRuntime() })

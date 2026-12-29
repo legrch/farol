@@ -13,8 +13,7 @@ import (
 )
 
 // The table states what every build reads and writes: the files, their verdicts
-// and their spelling. The desktop's update reader is held to its reading cases by
-// tests/integration/promotion-schema-parity.test.mjs.
+// and their spelling.
 func TestDecodeAsTheSharedTableStates(t *testing.T) {
 	data, err := os.ReadFile("../../../../../../../tests/fixtures/chatgpt-task-journal.json")
 	must(t, err)

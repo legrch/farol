@@ -27,7 +27,6 @@ it("says nothing of signing in without the engine, and asks for it with one", ()
               configuration: null,
               evidence: null,
               activity: [],
-              update: { phase: "idle" },
             },
           } as unknown as PageProps)}
         />,

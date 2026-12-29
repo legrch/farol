@@ -635,10 +635,10 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	case <-within.Done():
 		t.Fatal("the folder was not measured again")
 	}
-	calledOff := make(chan error, 1)
+	idle := make(chan error, 1)
 	go func() {
-		_, err := resume.CalledOff(within, resumeapp.CalledOffCommand{})
-		calledOff <- err
+		_, err := resume.Idle(within, resumeapp.IdleQuery{})
+		idle <- err
 	}()
 	select {
 	case end := <-bounds:
@@ -646,7 +646,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	case <-within.Done():
 		t.Fatal("the measurement has no bound")
 	}
-	if err := <-calledOff; err != nil {
+	if err := <-idle; err != nil {
 		t.Fatal("what was queued did not run", err)
 	}
 	view, err := resume.View(within, resumeapp.ViewQuery{})

@@ -21,7 +21,6 @@ export function connectorHost(
     desktopGoCore: read("desktopGoCore"),
     window: read("window"),
     quitInProgress: read("quitInProgress"),
-    installedUpdateAdmission: read("installedUpdateAdmission"),
     connectorTaskAdmission: read("connectorTaskAdmission"),
     connectorTaskAdmissionPurpose: read("connectorTaskAdmissionPurpose"),
     powerMonitor: read("powerMonitor"),

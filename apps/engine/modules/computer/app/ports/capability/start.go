@@ -172,14 +172,13 @@ type LaunchRecovery interface {
 // StartDesktop is what only the desktop knows. All but Resources answer from
 // memory.
 type StartDesktop interface {
-	// Closed reports a Quit or an installed update.
+	// Closed reports a Quit.
 	Closed() bool
 	// Configuring reports a configuration request being served.
 	Configuring() bool
 	// Fresh reports a session that never owned a tunnel an earlier run left.
 	Fresh() bool
 	LaunchRecovery
-	// Resources rechecks the installed image and names where the desktop told
-	// its execution resources are.
+	// Resources confirms the current execution resources before a start.
 	Resources(context.Context) (client.TunnelResources, error)
 }

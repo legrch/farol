@@ -1,6 +1,3 @@
-import { startUpdatesWindow } from "../release/update/entry";
-import { attachUpdatesOwner } from "../release/update/owner";
-import { isUpdatesDocument } from "../../ipc/release/updates";
 import { isCompactShell } from "../../ipc/shell/geometry";
 import { parseNavigationShortcuts } from "../../ipc/shell/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
@@ -96,7 +93,6 @@ function startApplication(): void {
   const host = document.getElementById("root");
   if (!host) throw new Error("RENDERER_ROOT_MISSING");
   const root = createRoot(host);
-  const detachUpdates = attachUpdatesOwner(controller, api);
   root.render(
     <StrictMode>
       <Services value={controller}>
@@ -120,7 +116,6 @@ function startApplication(): void {
     "pagehide",
     () => {
       root.unmount();
-      detachUpdates();
       controller.dispose();
     },
     { once: true },
@@ -128,9 +123,7 @@ function startApplication(): void {
 }
 
 const documentUrl = new URL(window.location.href);
-if (isUpdatesDocument(documentUrl)) {
-  startUpdatesWindow();
-} else if (documentUrl.hash !== "") {
+if (documentUrl.hash !== "") {
   if (!isGuideDocument(documentUrl)) {
     throw new Error("GUIDE_DOCUMENT_MODE_INVALID");
   }

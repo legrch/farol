@@ -165,7 +165,6 @@ describe("compiled core resource closure", () => {
   it.each([
     "preload.cjs",
     "shell.js",
-    "runtime.cjs",
     "farol-backend",
     "core-artifact.json",
     "resource-manifest.json",

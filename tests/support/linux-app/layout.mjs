@@ -42,18 +42,20 @@ export function linuxConnectorParent(root) {
  * the macOS lock flags do not exist there.
  */
 export function linuxLock(root) {
-  const seam = path.join(root, "src/pkg/lock/open.ts");
+  const seam = path.join(root, "apps/desktop/lock/open.ts");
   return {
     name: "farol-linux-lock",
     setup(context) {
-      context.onLoad({ filter: /\/pkg\/lock\/open\.ts$/ }, ({ path: file }) =>
-        file === seam
-          ? {
-              contents: 'export * from "./linux.ts";\n',
-              loader: "ts",
-              resolveDir: path.dirname(file),
-            }
-          : undefined,
+      context.onLoad(
+        { filter: /\/desktop\/lock\/open\.ts$/ },
+        ({ path: file }) =>
+          file === seam
+            ? {
+                contents: 'export * from "./linux.ts";\n',
+                loader: "ts",
+                resolveDir: path.dirname(file),
+              }
+            : undefined,
       );
     },
   };

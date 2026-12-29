@@ -21,10 +21,9 @@ const failureCodes = new Set([
   "TASK_UNAVAILABLE",
   "TASK_REQUEST_CANCELLED",
   "TASK_OBSERVATION_UNKNOWN",
-  // What Go answers around the read: a summary-only phase, an update's drain, a
+  // What Go answers around the read: a summary-only phase, a
   // fence it cannot read or give up, and a Stop.
   "COMPUTER_SUMMARY_PHASE_ACTIVE",
-  "COMPUTER_UPDATE_DRAIN_ACTIVE",
   "COMPUTER_EXECUTION_FENCE_UNREADABLE",
   "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
   "COMPUTER_MCP_STOPPING",

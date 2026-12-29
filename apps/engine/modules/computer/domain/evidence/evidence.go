@@ -29,21 +29,12 @@ type Facts struct {
 	Capabilities Capabilities
 	Embedded     Embedded
 	Tasks        Tasks
-	// OSVersion, EngineSHA256, Update, Tunnel and Ends are what a fault is
+	// OSVersion, EngineSHA256, Tunnel and Ends are what a fault is
 	// found by. Each is nil or empty where the desktop did not know it.
 	OSVersion    *string
 	EngineSHA256 *string
-	Update       *Update
 	Tunnel       *Tunnel
 	Ends         []End
-}
-
-// Update is where the updater stands.
-type Update struct {
-	Phase     string
-	Code      *string
-	BlockedBy *string
-	Version   *string
 }
 
 // Tunnel is the tunnel as the desktop last knew it.

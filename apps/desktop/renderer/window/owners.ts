@@ -21,8 +21,6 @@ import {
 } from "../navigation/layout";
 import { createVisits, movesLayout, type Visits } from "../navigation/visits";
 import { createCompletion } from "../pages/setup/completion";
-import { createUpdateView } from "../release/update/adopt";
-import { createUpdateIntents } from "../release/update/intents";
 import { BootstrapProjectionSchema, initial } from "./snapshot";
 import { createBoot, type Boot } from "./boot";
 import { createConfigure } from "./configure";
@@ -99,15 +97,6 @@ export function createOwners(ports: OwnerPorts) {
       BootstrapProjectionSchema.safeParse(await api.bootstrap()).data ?? null,
   });
   const layout: Layout = createLayout({ ...window, compact });
-  const update = createUpdateView({
-    ...window,
-    released: layout.presentHeld,
-  });
-  const updates = createUpdateIntents({
-    ...window,
-    dispatch: dispatcher.send,
-    ...update,
-  });
   const signin: SignIn = createSignIn({
     ...window,
     timers: {
@@ -150,7 +139,6 @@ export function createOwners(ports: OwnerPorts) {
   const host = createHost({
     ...window,
     ...{ tasksKnown, visits, layout, signin, refresh },
-    updatesOpened: () => updates.requestCheckOnOpen(window.booting()),
   });
   const preferences = createPreferences({
     ...window,
@@ -183,14 +171,13 @@ export function createOwners(ports: OwnerPorts) {
   });
   const boot: Boot = createBoot({
     ...window,
-    ...{ order, readback, signin, layout, browser, visits, host, update },
+    ...{ order, readback, signin, layout, browser, visits, host },
     ...{ connection, session },
-    settlePendingCheck: updates.settlePendingCheck,
     ...{ record, refresh },
   });
   return {
     ...{ store, window, connection, dispatcher, session, layout, signin },
-    ...{ readback, browser, visits, host, updates, preferences, writes },
+    ...{ readback, browser, visits, host, preferences, writes },
     ...{ configure, boot },
   };
 }

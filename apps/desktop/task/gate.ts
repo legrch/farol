@@ -2,7 +2,7 @@
 //
 // Creating, activating, cancelling or closing a task all change the same live
 // task registry and the private stores behind it. They run on one event loop but
-// each of them awaits (a durable save, a promotion lease, a surface opening), so
+// each of them awaits (a durable save or a surface opening), so
 // two of them interleave freely unless something holds them apart. This is that
 // something.
 //

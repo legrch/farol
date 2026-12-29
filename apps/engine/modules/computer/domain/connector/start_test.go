@@ -113,7 +113,7 @@ func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 }
 
 func TestOnlyAnUnreachableRuntimeOfADrainIsOwed(t *testing.T) {
-	drained, other := drainedForUpdate, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
+	drained, other := drainedForVerification, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
 	for name, test := range map[string]struct {
 		runtime *Runtime
 		reason  *string

@@ -15,17 +15,9 @@ func open(t *testing.T) *Service {
 	return s
 }
 
-func TestOnlyACalledOffUpdateOpensAgain(t *testing.T) {
+func TestQuitStaysClosed(t *testing.T) {
 	s := open(t)
-	push(t, s, 2, Snapshot{Update: true})
-	if !facts(t, s).Closed {
-		t.Fatal("an update closes")
-	}
-	push(t, s, 3, Snapshot{})
-	if facts(t, s).Closed {
-		t.Fatal("a called off update opens")
-	}
-	push(t, s, 4, Snapshot{Quit: true, Update: true})
+	push(t, s, 4, Snapshot{Quit: true})
 	push(t, s, 5, Snapshot{})
 	if !facts(t, s).Closed {
 		t.Fatal("Quit never opens")

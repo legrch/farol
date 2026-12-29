@@ -205,11 +205,6 @@ const unanswered = {
 function scene() {
   const events: string[] = [];
   const admission = openAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    workspaceEdit: () => false,
-    connectorStart: () => false,
-    engineRestart: () => false,
     engineDown: () => false,
   });
   const route = {
@@ -664,7 +659,6 @@ describe("chatgpt.inspect-chat-account", () => {
       (s: Scene) =>
         (s.state.snapshot = ready({ chatgpt: { outcomeUnknown: true } })),
     ],
-    ["an installed update", (s: Scene) => void s.admission.enterUpdate()],
     ["a quit", (s: Scene) => s.admission.beginQuit()],
   ])("refuses while %s is present", async (_name, set) => {
     const s = scene();
@@ -819,7 +813,6 @@ describe("chatgpt.inspect-chat-account", () => {
     ["the Go core is replaced", (s: Scene) => (s.state.core = {})],
     ["the route is replaced", (s: Scene) => (s.state.route = {})],
     ["the startup profile is replaced", (s: Scene) => (s.state.profile = {})],
-    ["an update is admitted", (s: Scene) => void s.admission.enterUpdate()],
     ["the application quits", (s: Scene) => s.admission.beginQuit()],
   ])("stops being current when %s", async (_name, change) => {
     const s = scene();
@@ -1495,7 +1488,6 @@ describe("chatgpt.observe-sign-in", () => {
 
   it.each([
     ["the application quits", (s: Scene) => s.admission.beginQuit()],
-    ["an update is admitted", (s: Scene) => void s.admission.enterUpdate()],
     ["the route is replaced", (s: Scene) => (s.state.route = { ...s.route })],
     [
       "the document changed",

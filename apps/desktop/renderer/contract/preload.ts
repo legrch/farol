@@ -1,16 +1,10 @@
 // What the preload script gives the window.
-import type { UpdatesProjection } from "../../ipc/release/updates";
 import type { EngineAction, PageNoticeRequest } from "../../ipc/shell/runtime";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { ProductTaskCommand } from "../../ipc/task/task";
-import type { InstalledUpdateCommand } from "../../../../src/modules/release/contract/installed";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */
 export type PreloadApi = Readonly<{
-  openUpdates(): void;
-  publishUpdates?(value: UpdatesProjection): void;
-  onUpdatesCommand?(listener: (value: unknown) => void): () => void;
-  settleUpdates?(value: { sequence: number }): void;
   /** With the revision held, the reply carries no log while that stands. */
   operations?(known?: string): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
@@ -21,14 +15,6 @@ export type PreloadApi = Readonly<{
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
   task(command: ProductTaskCommand): Promise<unknown>;
-  installedUpdate(
-    command: InstalledUpdateCommand,
-    operationId?: string,
-  ): Promise<unknown>;
-  settleUpdateDirect?(settlement: {
-    operationId: string;
-    outcome: "applied" | "refused" | "unknown";
-  }): void;
   setNavigationShortcuts(shortcuts: unknown): Promise<unknown>;
   layout(
     section: string,
@@ -43,7 +29,6 @@ export type PreloadApi = Readonly<{
   onTasksState(listener: (value: unknown) => void): () => void;
   onRuntimeEvent(listener: (value: unknown) => void): () => void;
   onConnectionStatus?(listener: (value: unknown) => void): () => void;
-  onInstalledUpdateState(listener: (value: unknown) => void): () => void;
   onBrowserRouteState(listener: (value: unknown) => void): () => void;
   browserHistory?(request: {
     taskId: string;

@@ -4,7 +4,6 @@ import { useRenderer } from "./services";
 import type { ActivityFilter } from "../computer/activity/model";
 import { useFullCheck } from "../computer/check/full";
 import { useSetupIntents } from "../command/feedback/feedback";
-import { UpdateNotice } from "../release/update/notice";
 import { sidebarWidth } from "./sidebar";
 import {
   useCompactWindow,
@@ -71,7 +70,6 @@ export function Shell() {
         onFilter={setActivityFilter}
         heading={activityHeading}
       />
-      <UpdateNotice snapshot={snapshot} facade={facade} />
       <Sheets
         snapshot={snapshot}
         facade={facade}

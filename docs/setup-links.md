@@ -21,13 +21,13 @@ navigation sets. The controller rejects an invalid destination without changing
 the current page; retired destinations are never rewritten to General. Setup
 uses `setupStep`, independently of the Settings `page` field.
 
-| Set        | Before the unresolved-actions fix                                                                 | Current rendered destinations                                     |
-| ---------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Main areas | Home, ChatGPT, Activity, Setup, Settings                                                          | Unchanged                                                         |
-| Settings   | `general`, `appearance`, `folders`, `computer`, `connection`, `model`, `shortcuts`, `diagnostics` | `general`, `appearance`, `shortcuts`                              |
-| Setup      | `overview`, `signin`, `folders`, `connection`, `attachment`, `finish`                             | `overview`, `signin`, `folders`, `connection`, `attachment`       |
-| Home views | `overview`, `work`, `attention`, `activity`, `access`                                             | Unchanged                                                         |
-| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Without `update`, plus `unresolved-actions`, `chat-conversations` |
+| Set        | Before the unresolved-actions fix                                                                 | Current rendered destinations                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Main areas | Home, ChatGPT, Activity, Setup, Settings                                                          | Unchanged                                                                               |
+| Settings   | `general`, `appearance`, `folders`, `computer`, `connection`, `model`, `shortcuts`, `diagnostics` | `general`, `appearance`, `shortcuts`                                                    |
+| Setup      | `overview`, `signin`, `folders`, `connection`, `attachment`, `finish`                             | `overview`, `signin`, `folders`, `connection`, `attachment`                             |
+| Home views | `overview`, `work`, `attention`, `activity`, `access`                                             | Unchanged                                                                               |
+| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Without `update` and `update-recovery`, plus `unresolved-actions`, `chat-conversations` |
 
 Connect this Mac and Workspaces are Setup step labels, not Settings destinations. Start page
 was already absent from the Settings navigation and destination type at this
@@ -49,9 +49,7 @@ fix's baseline. The removed Model page has no remaining navigation caller.
 | General “Open Setup”, Home “Open Setup”, shell Setup rail              | Setup → Overview (or the current Setup step when already in Setup)                                              |
 
 The on-demand sheet lists current pending/unknown receipts, saved setup or
-connection outcomes, and workspace edits awaiting observation or result delivery. Saved update recovery
-and unknown update preferences are also inspectable, with a link to the existing
-recovery sheet.
+connection outcomes, and workspace edits awaiting observation or result delivery.
 It reuses the existing Settings refresh/readback flow and workspace-edit
 observation and delivery controls. Refreshing never proves an unknown operation
 did not run. No general operation query or automatic retry is added. Support

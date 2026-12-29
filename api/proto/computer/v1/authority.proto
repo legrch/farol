@@ -23,8 +23,8 @@ service AuthorityService {
   rpc ChangeAuthority(AuthorityChange) returns (AuthorityChanged) {
     option (farol.method.v1.outer_name) = "computer.authority.change";
   }
-  // Takes the reservation for an update or the connector's slot for a check. The
-  // hold ends with the connection that took it.
+  // Takes the connector's slot for a check. The hold ends with the connection
+  // that took it.
   rpc HoldAuthority(AuthorityHold) returns (AuthorityHeld) {
     option (farol.method.v1.outer_name) = "computer.authority.hold";
   }
@@ -115,7 +115,7 @@ message AuthorityCodexCapabilities {
 }
 
 message AuthorityHold {
-  // An update or a check.
+  // A check.
   string kind = 1;
 }
 
@@ -123,10 +123,7 @@ message AuthorityHeld {
   string status = 1;
   optional string code = 2;
   optional string id = 3;
-  optional string held_by = 4;
-  optional string running = 5;
-  // Of an update: whether a task handed off to Codex is unfinished.
-  optional string handed_off = 6;
+  reserved 4 to 6;
   SettingsState state = 7;
 }
 

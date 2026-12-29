@@ -151,7 +151,7 @@ class AffectedHost(unittest.TestCase):
         cloud = {"version": 1, "scope": "cloud", "mixedSelections": [], "deferredFiles": [], "suites": [{
             "id": "node-cloud-01", "runner": "vitest", "cwd": ".", "workers": 2, "timeoutMs": 300000,
             "files": [row["path"] for row in self.bound["changes"]["paths"] if not row["path"].endswith("_test.go")]}]}
-        metadata = {"go": {"gaps": [], "observations": [{"module": "go.mod"}, {"module": "resources/native/go/go.mod"}],
+        metadata = {"go": {"gaps": [], "observations": [{"module": "go.mod"}],
             "packages": [{"files": [row["path"] for row in self.bound["changes"]["paths"] if row["path"].endswith("_test.go")]}]}}
         seals = {}
         for filename, value in [("compiler.json", metadata), ("cloud.json", cloud)]:

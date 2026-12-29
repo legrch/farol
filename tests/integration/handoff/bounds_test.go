@@ -46,10 +46,20 @@ func TestALostCorrectionInATurnLongerThanTheBoundIsNeverKnown(t *testing.T) {
 	}
 	m.codex.grow(t, threadOf(made), 3200)
 	m.codex.finish(t, threadOf(made), "done")
-	before, started := m.codex.pages(), time.Now()
-	m.is(made, "create-1", "completed")
-	// The search and the read of the answer, each to its bound.
-	t.Logf("%d pages of items in %s", m.codex.pages()-before, time.Since(started))
+	// A status read can spend its budget searching for the correction and
+	// leave the final answer for the next read. Only repeat the observation.
+	before := m.codex.pages()
+	deadline := time.Now().Add(patience)
+	for {
+		seen := m.status(made)
+		if text(seen.Row.DispatchId) == "create-1" && seen.Row.Lifecycle == "running" && time.Now().Before(deadline) {
+			continue
+		}
+		if text(seen.Row.DispatchId) != "create-1" || seen.Row.Lifecycle != "completed" || seen.Row.Pending != nil || !seen.Observed {
+			t.Fatalf("waiting for completion after %d pages: %+v", m.codex.pages()-before, seen)
+		}
+		break
+	}
 	if stored := m.operation("message-1"); stored.Receipt.State != "outcome_unknown" || stored.Receipt.Code != "TASK_OUTCOME_NEVER_KNOWN" {
 		t.Fatalf("operation %+v", stored)
 	}

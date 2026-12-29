@@ -2658,7 +2658,6 @@ export function checkGoArchitecture(root, options = {}) {
     });
   const files = [];
   const bootTestdata = [];
-  const excludedModules = [];
   const add = (code, file, detail) => violations.push({ code, file, detail });
   // Go packages under tests are test-only fixtures/harnesses, even when their
   // filenames do not end in _test.go. They are not production architecture.
@@ -2689,14 +2688,6 @@ export function checkGoArchitecture(root, options = {}) {
       )
         continue;
       const absolute = path.join(directory, entry.name);
-      if (
-        name === "resources/native/go" &&
-        entry.isDirectory() &&
-        fs.existsSync(path.join(absolute, "go.mod"))
-      ) {
-        excludedModules.push(name);
-        continue;
-      }
       if (entry.isSymbolicLink()) {
         add("GO_SYMLINK", name, "Source tree symlinks are not scanned");
         continue;
@@ -2713,11 +2704,7 @@ export function checkGoArchitecture(root, options = {}) {
       if (entry.isFile()) placeReport(name, add);
       if (entry.isDirectory()) walk(absolute, name);
       else if (entry.name === "go.mod" && relative)
-        add(
-          "GO_NESTED_MODULE",
-          name,
-          "Only resources/native/go is an explicit transitional exclusion",
-        );
+        add("GO_NESTED_MODULE", name, "The product is one Go module");
       else if (entry.name.endsWith(".go")) files.push(name);
     }
   }
@@ -3019,7 +3006,6 @@ export function checkGoArchitecture(root, options = {}) {
     go: goVersion,
     productionFiles: production.length,
     testFiles: files.length - production.length,
-    excludedModules,
     violations,
     report: result,
   };
@@ -3072,7 +3058,7 @@ if (
         `\nADR-0002 report mode: ${report.findings.length} report findings; ${report.excepted.length} excepted; * = migrated scope (blocking); GO_BOOT_LOGIC counts occurrences and excess lines.\n`,
       );
       process.stdout.write(
-        `Go architecture: ${result.productionFiles} production files checked; ${result.testFiles} test files named; excluded nested modules: ${result.excludedModules.join(", ") || "none"}.\n`,
+        `Go architecture: ${result.productionFiles} production files checked; ${result.testFiles} test files named.\n`,
       );
     }
     if (writing) await enforcement.format(root);

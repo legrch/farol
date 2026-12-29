@@ -11,7 +11,7 @@ import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,
   type BuildIdentity,
-} from "../../../../src/pkg/build-info/identity";
+} from "../../ipc/shell/identity";
 
 const MAX_BUILD_IDENTITY_BYTES = 16 * 1024;
 const CLOSE_ON_EXEC =

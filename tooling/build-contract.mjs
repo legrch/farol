@@ -15,15 +15,9 @@ export const LEGACY_BUILD_ENTRIES = Object.freeze([
   "main.cjs",
   "preload.cjs",
   "resource-manifest.json",
-  "runtime.cjs",
   "shell.css",
   "shell.html",
   "shell.js",
-  "update-archive.py",
-  "update-helper.py",
-  "update-obligations.mjs",
-  "update-package.mjs",
-  "update-slot.mjs",
 ]);
 
 // The window's style sheets in the order the build joins them into shell.css.
@@ -48,7 +42,6 @@ export const WINDOW_STYLE_SHEETS = Object.freeze([
   "apps/desktop/renderer/computer/activity/activity.css",
   "apps/desktop/renderer/computer/folder/folder.css",
   "apps/desktop/renderer/computer/check/check.css",
-  "apps/desktop/renderer/release/update/update.css",
 ]);
 
 export const BUILD_ENTRIES = Object.freeze(
@@ -59,33 +52,10 @@ export const BUILD_ENTRIES = Object.freeze(
   ].sort(),
 );
 
-// Bridge rule (Sparkle's minimum-autoupdate pattern). An installed predecessor
-// verifies a target package with its own bundled update-package.mjs, which
-// requires an exact resource set. The desktop no longer dispatches the Python
-// update helper, so a Go-core target may omit it; every current build still
-// ships it. A release may drop the file only after a release carrying this
-// tolerance has shipped and been installed, or the installed verifiers refuse it.
-export const RETIRED_UPDATE_HELPER_ENTRY = "update-helper.py";
-
-// The closed alternatives for one Go-core entry set: exactly that set, or that
-// set minus the retired update helper. Nothing else is accepted.
-export function bridgeEntrySets(entries) {
-  const sorted = [...entries].sort();
-  if (!sorted.includes(RETIRED_UPDATE_HELPER_ENTRY))
-    throw new Error("BUILD_ENTRY_BRIDGE_INVALID");
-  return Object.freeze([
-    Object.freeze(sorted),
-    Object.freeze(
-      sorted.filter((entry) => entry !== RETIRED_UPDATE_HELPER_ENTRY),
-    ),
-  ]);
-}
-
 const CAPABILITY_BOUNDARY_ENTRIES = Object.freeze([
   "computer-mcp.cjs",
   "main.cjs",
   "preload.cjs",
-  "runtime.cjs",
   "shell.js",
 ]);
 const FORBIDDEN_INTEGRATION_TOKENS = Object.freeze([
@@ -95,7 +65,7 @@ const FORBIDDEN_INTEGRATION_TOKENS = Object.freeze([
   "registerSchemesAsPrivileged",
   "codex-chatgpt-web",
   "synthetic://workspace/status",
-  // The Linux stand-in for the macOS lock (src/pkg/lock/linux.ts) is for
+  // The Linux stand-in for the macOS lock (apps/desktop/lock/linux.ts) is for
   // tests and development builds, never for the application.
   "FAROL_LINUX_LOCK",
 ]);

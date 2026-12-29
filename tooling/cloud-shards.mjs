@@ -10,11 +10,6 @@ export const maximumShards = 8;
 
 const step = (id, seconds, command) =>
   Object.freeze({ id, seconds, command: Object.freeze(command.split(" ")) });
-const nestedStep = (id, seconds, command) =>
-  Object.freeze({
-    ...step(id, seconds, command),
-    cwd: "resources/native/go",
-  });
 
 // Every command of the gate that is not split, each run by one shard. The
 // seconds are estimates of wall time and only steer the balance.
@@ -62,7 +57,6 @@ export const gateSteps = Object.freeze([
   step("go-imports", 30, "node tooling/check-go-architecture.mjs"),
   step("ts-architecture", 15, "node tooling/check-architecture.mjs"),
   step("root-go-vet", 90, "go vet ./..."),
-  nestedStep("nested-go-vet", 15, "go vet ./..."),
   step("ingress-native", 150, "node tooling/check-ingress-native.mjs"),
   step(
     "protocol",
@@ -85,11 +79,6 @@ export const goLanes = Object.freeze(
       ...step("go-root", 0, `go test -p=2 -race ${goRaceTimeout}`),
       module: "github.com/legrch/farol",
       prefix: "",
-    },
-    {
-      ...nestedStep("go-native", 0, "go test -p=2 -race"),
-      module: "farol.local/native",
-      prefix: "resources/native/go/",
     },
   ].map((lane) => Object.freeze(lane)),
 );
@@ -121,17 +110,7 @@ export const goSeconds = Object.freeze({
   "apps/engine/modules/computer/infra/process": 13,
   "apps/engine/modules/computer/infra/repos/access": 14,
   "apps/engine/modules/computer/infra/repos/mutation": 41,
-  "apps/engine/modules/release/domain": 15,
-  "apps/engine/modules/release/infra/native/channel": 7,
   "apps/engine/modules/release/infra/native/desktop": 12,
-  "apps/engine/modules/release/infra/native/execution": 5,
-  "apps/engine/modules/release/infra/native/lock": 16,
-  "apps/engine/modules/release/infra/native/move": 12,
-  "apps/engine/modules/release/infra/native/probe": 6,
-  "apps/engine/modules/release/infra/native/route": 12,
-  "apps/engine/modules/release/infra/native/slot": 9,
-  "apps/engine/modules/release/infra/native/tree": 37,
-  "apps/engine/modules/release/infra/repos/journal": 3,
   "apps/engine/modules/task/app/services/selection": 5,
   "apps/engine/modules/task/app/services/workflow": 24,
   "apps/engine/modules/task/domain/registry": 5,
@@ -149,12 +128,8 @@ export const goSeconds = Object.freeze({
   "pkg/socket": 14,
 });
 // As measured on hosted Linux machines (2026-12); a file under 5 seconds is not
-// listed. The first and the third are a part's longest work by far, so they must
-// not meet in one. Machines differ: the renderer file took 220 to 390 seconds, and
-// both halves of the kills took 350 to 540 in one file.
+// listed. Machines differ: the renderer file took 220 to 390 seconds.
 export const fileSeconds = Object.freeze({
-  "tests/integration/update-kills.test.ts": 350,
-  "tests/integration/update-kills-together.test.ts": 160,
   "tests/renderer/window-refusals.test.tsx": 330,
   "tests/architecture/go-architecture.test.ts": 51,
   "tests/architecture/source-slicing.test.ts": 14,
@@ -169,10 +144,8 @@ export const fileSeconds = Object.freeze({
   "tests/integration/computer/member-faults.test.ts": 9,
   "tests/integration/dev-terminal-drain.test.mjs": 5,
   "tests/integration/engine-kills.test.ts": 157,
-  "tests/integration/installed-update-runtime.test.ts": 14,
   "tests/integration/owner-protection.test.mjs": 5,
   "tests/integration/product-configuration.test.ts": 36,
-  "tests/integration/promote-preview-cli.test.mjs": 6,
   "tests/integration/secure-mcp-connector-process-group.test.ts": 8,
   "tests/integration/support-export.test.ts": 24,
   "tests/renderer/window-actions.test.tsx": 15,

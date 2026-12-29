@@ -99,7 +99,7 @@ function setup({
     destination: { area: "setup", setupStep: "attachment" },
     evidence: null,
     activity: [],
-    update: { phase: "idle" },
+
     intents: earlierClient
       ? {
           "settings:connector.stop:": {

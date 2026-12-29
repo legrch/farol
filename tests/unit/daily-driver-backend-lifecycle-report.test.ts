@@ -272,7 +272,6 @@ function startPorts(
     directory?: string;
     executable?: string;
     compiledShell?: DesktopCoreSelection["compiledShell"];
-    resourcesOrigin?: { execution: { directory: string } };
   } = {},
 ): GoCoreStartPorts {
   return {
@@ -288,7 +287,6 @@ function startPorts(
     freshStartup: () => false,
     previousHostAdmissionReady: true,
     buildIdentity: { buildId: "b".repeat(64) } as never,
-    installedUpdates: { resourcesOrigin: options.resourcesOrigin } as never,
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
     settings: (() => {
@@ -321,7 +319,7 @@ async function launched(
 }
 
 it("passes the shell-owning directory and executable through the actual desktop caller", () => {
-  // Startup hands the module the directory, update host and environment.
+  // Startup hands the module the directory and environment.
   const call = selected(
     owners,
     ownersTree,
@@ -331,7 +329,6 @@ it("passes the shell-owning directory and executable through the actual desktop 
   );
   for (const shorthand of [
     "directory,",
-    "installedUpdates: done.installedUpdates,",
     "runtimeEnvironment,",
     "compiledShell: declarations.compiledGoShell,",
   ])
@@ -375,8 +372,8 @@ it("passes compiled Shell and the protected root through the actual desktop call
   }
 });
 
-it("uses the authenticated private image for the actual Go and Shell caller", async () => {
-  const privateRoot = "/owner-private/Farol.app/Contents/Resources/app";
+it("uses the bundle for the actual Go and Shell caller", async () => {
+  const bundleRoot = "/Applications/Farol.app/Contents/Resources/app";
   const compiledShell = { support: "controlled" };
   for (const runtimeEnvironment of [
     "dev",
@@ -388,12 +385,11 @@ it("uses the authenticated private image for the actual Go and Shell caller", as
       directory: "/Applications/Farol.app/Contents/Resources/app",
       executable: "/owner-private/Farol.app/Contents/MacOS/Farol",
       compiledShell,
-      resourcesOrigin: { execution: { directory: privateRoot } },
     });
     expect(value.artifactRoot).toBe(
-      desktopCoreArtifactRoot(privateRoot, runtimeEnvironment),
+      desktopCoreArtifactRoot(bundleRoot, runtimeEnvironment),
     );
-    expect(value.artifactRoot).toBe(privateRoot);
+    expect(value.artifactRoot).toBe(bundleRoot);
     expect(value.compiledShell).toBe(
       runtimeEnvironment === "dev" ? undefined : compiledShell,
     );

@@ -16,7 +16,6 @@ it("lends the runtime start its cells and the owners main already holds", () => 
     "setRuntime: cells.run.ready.set",
     "setRuntimeState: cells.run.state.set",
     "activeDesktopIdentity",
-    "installedUpdates: done.installedUpdates",
   ])
     expect(call).toContain(` ${lent},`);
 });

@@ -11,7 +11,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { parseCoreArtifactDeclaration } from "../../resources/attested";
-import type { BuildIdentity } from "../../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../ipc/shell/identity";
 import type { DesktopEnvironment } from "../settings";
 
 const sourceCommit = z.string().regex(/^[a-f0-9]{40}$/u);

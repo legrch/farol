@@ -54,7 +54,7 @@ def projection(plan, cloud, metadata):
     if go:
         observed = metadata.get("go", {})
         modules = {row.get("module") for row in observed.get("observations", [])}
-        if observed.get("gaps") != [] or modules != {"go.mod", "resources/native/go/go.mod"}:
+        if observed.get("gaps") != [] or modules != {"go.mod"}:
             raise ValueError("AFFECTED_GO_CORE_MODULE_COVERAGE_UNKNOWN")
         owners = {file for package in observed.get("packages", []) for file in package.get("files", [])}
         if not set(go) <= owners:
@@ -71,7 +71,7 @@ def projection(plan, cloud, metadata):
                 or not re.fullmatch(r"node-cloud-\d{2}", suite.get("id", ""))
                 or not files or len(files) != len(set(files))
                 # tests/ suites, or co-located tests beside source (tooling/test-placement.mjs).
-                or any(not re.fullmatch(r"(?:tests/.+\.test\.(?:ts|tsx|mjs)|(?:src|apps/desktop)/.+\.test\.tsx?)", safe_path(f))
+                or any(not re.fullmatch(r"(?:tests/.+\.test\.(?:ts|tsx|mjs)|apps/desktop/.+\.test\.tsx?)", safe_path(f))
                        for f in files)
                 or type(suite.get("timeoutMs")) is not int or suite["timeoutMs"] != 300000
                 or suite.get("workers") != 2):

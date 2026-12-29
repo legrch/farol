@@ -25,35 +25,16 @@ const codex = (handoff: object | null, unavailable: string | null = null) =>
     setup: { hosts: { unavailable } },
   }) as unknown as Settings;
 const base = () => ({
-  environment: "preview",
-  status: "current",
-  runtime: "ready",
-  buildId: "b1",
   intents: {} as Record<string, unknown>,
   installedVersion: { version: "1.2.3", buildVersion: "45" },
-  update: {
-    phase: "idle",
-    recoveryRequired: false,
-    blockedBy: null,
-    automaticUpdatePreference: {
-      status: "confirmed",
-      enabled: true,
-      scope: "download-and-install",
-    },
-  },
 });
 function setup(
   over: Record<string, unknown> = {},
-  update = "applied",
   settings: Settings = codex(null),
 ) {
   const snapshot = { ...base(), ...over };
   const facade = {
     navigate: vi.fn(),
-    overlay: vi.fn(),
-    setAutomaticDownloads: vi.fn(async () => ({ state: "applied" })),
-    update: vi.fn(async () => ({ state: update })),
-    getSnapshot: () => snapshot,
   };
   const run = vi.fn(async () => null);
   const actions = { allowed: () => true, run } as unknown as Actions;
@@ -83,14 +64,18 @@ describe("General", () => {
     expect(host.querySelector(".settings-setup-status h3")?.textContent).toBe(
       "Finish setting up Farol",
     );
+    expect(host.querySelector(".settings-version span")?.textContent).toBe(
+      "Version",
+    );
     expect(host.textContent).toContain("1.2.3 · 45");
+    expect(host.textContent).not.toMatch(/updates?/iu);
     expect(host.textContent).toContain("Save a support file");
     expect(
       host.querySelector('section[aria-label="Something wrong?"]'),
     ).not.toBeNull();
   });
   const notice = (settings: Settings) =>
-    setup({}, "applied", settings).host.querySelector(
+    setup({}, settings).host.querySelector(
       'section[aria-label="Codex"] [role="status"]',
     )?.textContent ?? null;
 
@@ -138,81 +123,5 @@ describe("General", () => {
     const { host, run } = setup();
     act(() => button(host, "Save support file…").click());
     expect(run).toHaveBeenCalledWith({ kind: "support.export" }, undefined);
-  });
-  it("opens update recovery", () => {
-    const { host, facade } = setup();
-    act(() => button(host, "Update recovery…").click());
-    expect(facade.overlay).toHaveBeenCalledWith("update-recovery");
-  });
-  it("toggles automatic downloads with the checked value", () => {
-    const { host, facade } = setup();
-    const box = host.querySelector(
-      'input[aria-label="Install updates automatically"]',
-    ) as HTMLInputElement;
-    expect(box.checked).toBe(true);
-    expect(box.disabled).toBe(false);
-    act(() => box.click());
-    expect(facade.setAutomaticDownloads).toHaveBeenCalledWith(false);
-  });
-  it.each([
-    [
-      { update: { ...base().update, automaticUpdatePreference: null } },
-      "The update preference is unavailable in this session.",
-    ],
-    [
-      {
-        intents: {
-          "update-automatic-downloads": {
-            id: "settings:update-automatic-downloads:",
-            state: "unknown",
-            code: null,
-          },
-        },
-      },
-      "The update preference could not be confirmed. Wait for its saved result before changing it again.",
-    ],
-    [
-      {
-        intents: {
-          "update-automatic-downloads": {
-            id: "settings:update-automatic-downloads:",
-            state: "refused",
-            code: null,
-          },
-        },
-      },
-      "The update preference could not be saved.",
-    ],
-  ])("explains the preference state %#", (over, text) => {
-    const { host } = setup(over);
-    expect(host.textContent).toContain(text);
-  });
-  it.each([
-    ["applied", "Update check completed."],
-    ["unknown", "The update check could not be confirmed. Do not repeat it."],
-    ["refused", "The update check could not be completed."],
-  ])("reports a %s update check", async (state, text) => {
-    const { host, facade } = setup({}, state);
-    await act(async () => button(host, "Check for updates").click());
-    expect(facade.update).toHaveBeenCalledWith("check");
-    expect(host.querySelector('p[role="status"]')?.textContent).toBe(text);
-    expect(button(host, "Check for updates").disabled).toBe(false);
-  });
-  it("names the way out when a check finds the engine lost", async () => {
-    const { host, facade } = setup();
-    facade.update.mockImplementation(async () => {
-      Object.assign(facade.getSnapshot(), {
-        update: { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" },
-      });
-      return { state: "refused" };
-    });
-    await act(async () => button(host, "Check for updates").click());
-    expect(host.querySelector('p[role="status"]')?.textContent).toContain(
-      "Quit Farol and open it again.",
-    );
-  });
-  it("disables the check outside the preview environment", () => {
-    const { host } = setup({ environment: "production" });
-    expect(button(host, "Check for updates").disabled).toBe(true);
   });
 });

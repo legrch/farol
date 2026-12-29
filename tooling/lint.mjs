@@ -2,7 +2,7 @@ import { productName } from "./harness-identity.ts";
 import fs from "node:fs";
 import path from "node:path";
 
-const roots = [path.resolve("src"), path.resolve("apps/desktop")];
+const roots = [path.resolve("apps/desktop")];
 const rules = [
   ["LINT_EXPLICIT_ANY", /(?::|<|,)\s*any(?:\s*[>,;)=]|$)/u],
   ["LINT_ANY_ASSERTION", /\bas\s+any\b/u],

@@ -721,12 +721,12 @@
         "Outer app: unsigned; executable signatures and release tree verified (Electron has no resource seal)",
         "d",
       );
-      add(11.2, `Installed and running: Farol ${v}`, "ok");
       add(
-        11.5,
-        "Farol opened. Check its connection and updates in the app.",
-        "ok",
+        8.6,
+        "Writing Farol to disk and placing it in Applications; a slow disk can take several minutes...",
+        "d",
       );
+      add(11.2, `Installed: Farol ${v}`, "ok");
       const open = ease(seg(t, 12.6, 13.2));
       const started = t >= 15.4;
       // Dock icon appears, then three decaying bounces while the app launches.

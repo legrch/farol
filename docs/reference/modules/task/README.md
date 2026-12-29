@@ -67,9 +67,8 @@ once; a failed close is reported by the lifetime's close.
 Go is the one owner of the live tasks (the ChatGPT tabs, `domain/registry`), of
 `live-tasks.json` and of the rules over them. The desktop launches its core with
 `--state-directory` and calls
-`task.registry.*`; it neither reads nor writes the file, apart from the
-read-only update check in `update/obligations.ts`. `update/lease.ts` still does
-the desktop's share of the promotion lease.
+`task.registry.*`; it neither reads nor writes the file. `host/startup/lease.ts`
+does the desktop's share of the promotion lease.
 
 `apps/desktop/bridge/task/registry.ts` is the client of those methods. It sends each
 command once and answers done, refused, unavailable or unknown; after an unknown
@@ -93,8 +92,8 @@ and `turnId` it took before its first await and handles all four answers. The re
 - A Cancel's result, or an observed window, activity or
   conversation that certainly was not stored (refused with
   `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
-  order and in the same queue, before the next command of that task, before an
-  update's read and before Quit's drain, until Go stores it or refuses it as no
+  order and in the same queue, before the next command of that task and before
+  Quit's drain, until Go stores it or refuses it as no
   longer of the task. A later conversation report replaces the owed one. A
   later activity or window report replaces owed ones only after the last owed
   Cancel result: `running`, `outcome_unknown` and a failed window
@@ -143,15 +142,6 @@ removal is done, and clears nothing of a task it holds. A close is named whole, 
 core lost after the removal leaves the context reported as kept while the
 route still goes; a removal that is not proven stops it there. The desktop
 keeps the mutation gate.
-
-An update takes the promotion lease, then waits for a `read` sent behind the
-earlier commands; a read that is not done, a report still owed or an answer Go
-could not confirm holds the update. It does not drain, so an aborted update
-leaves the tasks usable. A run that was not given the tasks (no Go core, open
-refused, or a route that could not be built) and whose open was not unknown
-sends no change and does not hold an update, so that a build which cannot open
-the tasks can be replaced; a recovery under way or of unknown outcome does; `update/obligations.ts` still reads the file for
-owed work.
 
 Quit waits, within one deadline, for the queued commands, sends
 `task.registry.drain` as the last one, waits for a recovery under way, and only
@@ -212,7 +202,7 @@ synced is unknown: a crash may still lose it.
 
 `app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
 over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
-kernel lock of `update/lease.ts`. Another holder, in this process or another, is
+kernel lock of `host/startup/lease.ts`. Another holder, in this process or another, is
 the value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file
 with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
@@ -238,7 +228,7 @@ both may wait 30 seconds for the execution fence, and a recovery that could not
 have it 30 more for the sentinel, so the desktop gives them 75 and loses one that
 is late alone. It asks again, as a new call, for one that Go had no room to run. A
 late recovery is unknown until its answer comes: the desktop then reads the tasks
-again, and until then counts them as unsaved, so that no update begins and Quit
+again, and until then counts them as unsaved, so that Quit
 waits for it within its deadline. `recover` asks Chat through `infra/peers` for
 what an earlier version kept of the tasks' conversations
 ([Chat](../chat/README.md)), writes each task's context that changed and answers
@@ -256,7 +246,7 @@ Go reads one request after the other, so any request waits behind a running
 save. A `read`, `steps` or `task.model.resolve` that is not
 answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
 runs before it. Then the desktop asks whether Go still answers, and an answer of the
-command that comes before that one still counts, unless Quit, an update or an
+command that comes before that one still counts, unless Quit or an
 owner's Stop is waiting. A command without any is unknown, is never sent again and
 ends the desktop's client. The
 [client's rule](../../../desktop-core.md#wire-and-generation) decides both.
@@ -315,7 +305,7 @@ the service, which then refuses every change until a restart and still answers
 | ---------------------------- | ---------------------------------------------------------- |
 | `TASK_STATE_UNAVAILABLE`     | not open, fenced, not saved, or (as `unavailable`) no open |
 | `TASK_STATE_UNCONFIRMED`     | status `unknown`: the change may be stored; now fenced     |
-| `TASK_ROUTE_UNAVAILABLE`     | an update holds the lease; `admit`: the identity is taken  |
+| `TASK_ROUTE_UNAVAILABLE`     | another holds the lease; `admit`: the identity is taken    |
 | `TASK_OPERATION_IN_PROGRESS` | the service is drained                                     |
 | `TASK_CAPACITY_REACHED`      | five tasks are live                                        |
 | `TASK_IDENTITY_INVALID`      | an identity cannot be a task's, or no frame can carry it   |
@@ -577,7 +567,7 @@ and file identity, `infra/clients/signature` the signature port,
 `inbound/rpc/codex` the wire. The request carries nothing; the answer names
 candidates and grants nothing. Nothing is executed: the check below stays the
 only authority on whether a chosen binary runs, and the desktop's owner
-confirmation (`apps/desktop/update/reverify.ts`) stays.
+confirmation (`apps/desktop/configuration/computer/reverify.ts`) stays.
 
 One check of an executable has one owner here: `app/services/probe` owns the call
 and `infra/clients/probe` runs the program twice, in folders below

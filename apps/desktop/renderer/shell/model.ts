@@ -3,44 +3,6 @@ import { engineDown } from "../../ipc/shell/runtime";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { connectionPresentation } from "../computer/connection/model";
 import type { setupChecklist } from "../pages/setup/checklist";
-import { updateVersionLabel } from "../release/update/model";
-
-/** The update button of the sidebar; null where there is none. */
-export function updateButton(update: WindowSnapshot["update"]) {
-  const label =
-    update.phase === "available"
-      ? "Update available"
-      : update.phase === "ready"
-        ? update.deferred
-          ? "Update downloaded, saved for later"
-          : "Update ready"
-        : update.phase === "failed"
-          ? "Update needs attention"
-          : update.phase === "downloading" || update.phase === "applying"
-            ? "Update in progress"
-            : null;
-  if (!label) return null;
-  // The dot on the update button says this much without a word.
-  const unseen =
-    "notice" in update && update.notice && !update.notice.seen
-      ? ", not seen yet"
-      : "";
-  const version =
-    update.phase === "available" || update.phase === "ready"
-      ? updateVersionLabel(update.version)
-      : null;
-  return {
-    label,
-    name: `${label}${unseen}`,
-    title:
-      version === null ? `${label}${unseen}` : `${label}: ${version}${unseen}`,
-    description: version === null ? undefined : `Version ${version}`,
-    version,
-    icon: update.phase === "failed" ? "attention" : "download",
-    unseen: Boolean(unseen),
-  };
-}
-
 /** How many setup steps are finished, and whether the sidebar says so. */
 export function setupCount(
   snapshot: WindowSnapshot,

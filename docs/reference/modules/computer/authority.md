@@ -111,8 +111,7 @@ afterwards. Whom it binds:
   start writes nothing of the journal. It gives the owner his saved settings and
   his Stop back, and says nothing about commands.
 - A released stop still binds every start that is not the owner's own: the
-  launch's resume, a resume after sleep or a called-off update, and a recovery
-  are refused with `CONNECTOR_STOP_UNCONFIRMED`. The owner's Start connects over
+  launch's resume, a resume after sleep, and a recovery are refused with `CONNECTOR_STOP_UNCONFIRMED`. The owner's Start connects over
   what the stop left, and then drops the entry, so that the launches after it
   resume as before. An automatic start refused for it first takes back the
   runtime an earlier run saved as running, unless it is drained: nothing runs,
@@ -143,8 +142,8 @@ Two rules take back a runtime that a dead run saved as running, in this order:
    that still binds, for a shell command that is not proven over, it is refused
    as everything else is.
 2. The refusal above, for each automatic start that comes later over an entry
-   that is still released: a launch after a clean run, a resume after sleep or a
-   called-off update, a recovery. After the first rule it usually finds nothing
+   that is still released: a launch after a clean run, a resume after sleep, a
+   recovery. After the first rule it usually finds nothing
    saved.
 
 What the owner sees after the app crashed, once it runs again:
@@ -203,13 +202,12 @@ document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | A settings or folder command that changes authority (`configuration/computer/authority.ts`) | One `computer.authority.change`                                            |
 | The key change, also inside save-and-connect                                                | `computer.custody.configure`, under the reservation of the custody service |
-| Installed update (`update/host.ts`)                                                         | `computer.authority.hold`, kind `update`, and a release                    |
 | Health check, app choice and deep test                                                      | `computer.authority.hold`, kind `check`                                    |
-| Quit, installed update and a settings command under way                                     | `computer.desktop.facts`, pushed when they change                          |
+| Quit and a settings command under way                                                       | `computer.desktop.facts`, pushed when they change                          |
 | ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)                        | `computer.desktop.enter` and `leave`                                       |
 
 `configuration/request.ts` runs one command of the window: it is refused after
-Quit or an installed update began, counted while it runs, and its answer is
+Quit began, counted while it runs, and its answer is
 published once. `host/computer/authority.ts` pushes the facts first and asks only where Go
 has them. A refusal shows its own code, `busy` and a held reservation read as
 `AUTHORITY_CHANGE_IN_PROGRESS`, and an answer that is lost is unknown: the window
@@ -217,46 +215,19 @@ reads the settings again and nothing is sent twice. Without a core all of it is
 refused. A hold granted after the desktop stopped waiting for it is ended at
 once, as any other hold is, for nobody else would end it.
 
-Go refuses it too: while the pushed facts say that the desktop quits, or that an
-installed update holds it, `Change`, `Reserve` and a choice of a folder answer
-`AUTHORITY_CHANGE_IN_PROGRESS` and end nothing. What was admitted before goes on
-to its end, and an update that is called off opens the admission again. `Hold`
-does not refuse, because an update that a Quit applies is held after it.
-
-The hold of an update asks first for what Go counts of the desktop: over a task,
-an edit or a settings request under way, and before the first push, it is refused
-with `UPDATE_WORK_PENDING` and takes nothing. So it is over a change that the
-connector makes, and over a command that runs on after its start was answered.
-Granted, it admits no task and no edit until it is released, and a change or a
-command of the connector and a record in the settings are refused with
-`AUTHORITY_CHANGE_IN_PROGRESS`; reads go on. The two exclude each other in one
-step (`Work` and `Quiet` of the host service), and the commands are counted after
-it.
-
-Over a desktop that closed before it asked, the hold is granted over changes and
-commands of the connector. Quit ends them, and the way back to the earlier version
-closes first so that a command cannot keep the owner on this one. The update's Stop
-then waits up to five seconds, and no longer than the Quit, until every command has
-ended: its result is kept, or its supervisor is known to have ended. Where that is
-not confirmed the update of a Quit is put off (`CONNECTOR_STOP_UNCONFIRMED`); a
-restore goes on.
-
-The desktop asks for an update before it closes, so that one that has to wait
-disturbs no work, and tells Go before that of all that ended. Only the
-desktop knows, and refuses itself, a request in flight, an open preview, a start
-or a check of the Codex host or the connector and an engine that is being
-replaced (`updateBlocker`).
+Go refuses it too: while the pushed facts say that the desktop quits, `Change`,
+`Reserve` and a choice of a folder answer `AUTHORITY_CHANGE_IN_PROGRESS` and end
+nothing. What was admitted before goes on to its end.
 
 The desktop keeps no reservation of its own. What stays there admits its own work
-only: Quit and an installed update close it, and the window sends one connector
-command at a time.
+only: Quit closes it, and the window sends one connector command at a time.
 
 No step of a drain may call back into the desktop, so the facts are pushed.
 
 - `computer.authority.change`, `hold` and `release` are `Concurrent` methods of
   the transport. A change lasts as long as a stop, and neither of the other two
   may wait behind it.
-- Quit and an installed update are pushed, and answered, before they go on.
+- Quit is pushed, and answered, before it goes on.
 - `Closed` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
@@ -288,69 +259,40 @@ Go, and a restart reads the stop from the same journal.
 `inbound/rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
 and `ResumeDesktop` from it. `serve` composes it. `host/computer/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
-change, and at Quit and before an installed update goes on, where it waits for
-the answer. Quit waits at most two seconds and then stops the connector all the
+change, and at Quit, where it waits for the answer. Quit waits at most two seconds and then stops the connector all the
 same.
 
 - `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
-  installed update, configuration request, fresh session and the paths of
-  the running app. An older or equal counter changes nothing
-  and is answered `applied: false`. Quit never opens again; an installed update
-  that is called off does. Until the first push every answer is the careful one,
-  so the desktop pushes before it opens admission.
+  configuration request, fresh session and the paths of the running app. An older
+  or equal counter changes nothing and is answered `applied: false`. Quit alone
+  closes the desktop's admission for good: it never opens again. Until the first
+  push every answer is the careful one, so the desktop pushes before it opens
+  admission.
 - `computer.desktop.enter` and `leave` begin and end a ChatGPT task, a Codex
   host task or a workspace edit under the desktop's operation ID. The same ID
   asked again is the same entry, and leaving an unknown one is no error. The
   answer is `entered`, `busy` or `closed`; only `entered` entered anything.
 - A quiet drain takes `Quiet` under the same lock as the entries: only where
   nothing is entered and no configuration request is under way, and
-  until the stop and its record end every new entry is `busy`. The hold of an
-  update takes the same quiet, also over a closed desktop.
+  until the stop and its record end every new entry is `busy`.
 - The three methods are not `Concurrent`: they are served in the order they were
   sent and never refused for backpressure. Their handlers never block, but each is
   served after every earlier request that is not `Concurrent`, so a long call must
   stay `Concurrent`.
-- The tunnel client's paths are refused for an app that runs from a private copy
-  of the installed image (`pinned`) unless its
-  [image owner](#the-private-copy-of-the-installed-image) rechecks the copy.
 
-## The private copy of the installed image
+## The application bundle
 
-`infra/peers/image` is the Go owner of `InstalledImage`. The desktop's update
-still makes and authenticates the copy
-(`<private>/installed-execution/<digest>/Farol.app`); this owner copies and
-repairs nothing. `Recheck` takes the copy's code directory, executable and
-`farol.tree-digest/v2`, and runs before each start of the tunnel client:
-
-- the layout above, with the executable inside the app and the digest naming the
-  capture; a path or digest that is not told refuses;
-- the private directory, the captures, this capture and the app belong to this
-  user and are closed to others, no other account can replace an ancestor, and
-  the executable is a runnable file of this user with one name that no one else
-  writes;
-- the whole tree has that digest, read by Release through
-  `inbound/peers/image`, and the directories look the same after the read;
-- it is the copy that first passed in this process: another path, digest or
-  physical directory or executable is refused.
-
-No digest is remembered. The caller's context bounds the read; a start passes its
-own, so that a withdrawal ends it. `tests/fixtures/installed-image-tree.json`
-holds a tree with links, modes, empty directories and non-ASCII names with the
-digest the desktop's code recorded; Go and TypeScript both read it.
-
-Where Go differs from the desktop's recheck
-(`apps/desktop/update/execution.ts`): the identities are pinned at the first
-recheck that passed, not at the capture; the ancestors and the layout are judged
-at every recheck, not at the capture alone; and Release's read also refuses a
-second name of a file, a directory that another account owns or writes, and a
-tree over its limits.
-
-The facts carry `executable`, `directory`, `pinned` and `digest`, and `serve`
-composes the owner over Release's answer. A pinned app without a `digest` answers
-`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED` at every start. The desktop has all of
-them in the resources origin of a correlated relaunch (`update/startup.ts`):
-`execution.executable`, `execution.directory` and `execution.digest`, which is
-the target digest of the update operation.
+The app, the engine and Computer run from the application bundle and attest it.
+The facts carry `executable` and `directory`, and before each start of the tunnel
+client `serve` confirms them with `Bundle` of `infra/tunnel`. It remembers, when
+it is composed, the bundle's directory, the Electron runtime and every path below
+the engine's own directory, which the desktop verified before it started the
+engine. Each recheck walks that directory again. It refuses another directory or
+executable, a changed engine digest, an added or missing file or folder, a link,
+a replaced file or a change of mode, size or modification time of a file:
+`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED`. For a folder it checks only the
+device, inode, mode, owner and group, because macOS marks the folder of an app
+that is opened. An engine outside an application bundle has no such check.
 
 A task that begins during a quiet drain is refused with
 `AUTHORITY_CHANGE_IN_PROGRESS`, and so is one that Go cannot be asked about. The

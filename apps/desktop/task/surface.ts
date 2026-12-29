@@ -79,8 +79,6 @@ export function createTaskSurface<Result>(ports: TaskSurfacePorts<Result>) {
         : null;
     };
     const recordSurfaceFailure = () => {
-      // A page that Quit cut off has not failed. An update's admission may be
-      // called off, so a load that fails under it is recorded.
       if (desktopAdmission.quitInProgress || !currentTask()) return;
       const error = "TASK_SURFACE_UNREACHABLE";
       taskSurfaceFailures.set(taskId, error);

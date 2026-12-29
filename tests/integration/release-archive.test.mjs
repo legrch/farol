@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseGithubReleaseManifest } from "../../src/modules/release/app/github-release";
 import { normalizePackagedFileModes } from "../../tooling/package-file-modes.mjs";
 import {
   ELECTRON_RUNTIME,
@@ -50,10 +49,10 @@ async function temporaryRoot() {
   return root;
 }
 
-// The app, Electron and extractor below are synthetic, offline substitutes.
+// The app, Electron and restore step below are synthetic, offline substitutes.
 // Real source/candidate/layout contracts are copied unchanged. The fake Mach-O
 // header tests byte binding only; it is not a Go build or native app evidence.
-const extractorFixture = `#!/usr/bin/python3
+const restoreFixture = `#!/usr/bin/python3
 import hashlib, json, os, pathlib, stat, sys, zipfile
 assert len(sys.argv) == 5  # Direct executable invocation, four data arguments.
 archive, stage, size, digest = sys.argv[1:]
@@ -130,16 +129,13 @@ export function sourceIdentity(root, scope) {
         : restoreFault === "path"
           ? 'stage = str(pathlib.Path(stage, "crossed"))\n'
           : "";
-  const extractor = extractorFixture.replace(
+  const restorer = restoreFixture.replace(
     "print(json.dumps",
     restoredChange + "print(json.dumps",
   );
   await fs.writeFile(
-    path.join(tooling, "native-archive-build.mjs"),
-    `
-export const NATIVE_ARCHIVE_SHA256 = '${createHash("sha256").update(extractor).digest("hex")}';
-export const NATIVE_ARCHIVE_MAX_BYTES = 8 * 1024 * 1024;
-`,
+    path.join(tooling, "restore-release-archive.py"),
+    restorer,
   );
   await fs.writeFile(
     path.join(tooling, "verify-package.mjs"),
@@ -194,13 +190,7 @@ process.stdout.write(JSON.stringify(actual));
   await fs.mkdir(path.dirname(executable), { recursive: true });
   await fs.writeFile(path.join(resource, "payload"), "fixture bytes");
   await fs.chmod(path.join(resource, "payload"), 0o755);
-  await fs.writeFile(path.join(resource, "update-archive.py"), extractor, {
-    mode: 0o700,
-  });
-  await fs.writeFile(
-    path.join(resource, "update-package.mjs"),
-    "fixture entry",
-  );
+  await fs.writeFile(path.join(resource, "main.cjs"), "fixture entry");
   await fs.writeFile(
     executable,
     "#!/usr/bin/python3\nraise RuntimeError('PACKAGED_ELECTRON_DISPATCH_FORBIDDEN')\n",
@@ -355,7 +345,7 @@ for name, mode in [("farol-backend",0o700),("tunnel-client",0o700),("tunnel-clie
     expect(inspected.status, inspected.stderr).toBe(0);
   });
 
-  // The fixture fakes the trusted extractor and verifier. It checks CLI
+  // The fixture fakes the restore step and the verifier. It checks CLI
   // orchestration only; a real accepted package needs the bundled native tools.
   it("binds a clean source, sanitizes public artifact, and emits exactly three public assets", async () => {
     const f = await fixture();
@@ -376,16 +366,16 @@ for name, mode in [("farol-backend",0o700),("tunnel-client",0o700),("tunnel-clie
     expect(manifest.archiveName).toBe(archiveName);
     expect(manifest.sourceCommit).toBe(f.head);
     expect(manifest.repository).toBe("legrch/farol");
-    expect(parseGithubReleaseManifest(manifest)).toEqual({
-      ok: true,
-      value: manifest,
+    expect(manifest).toMatchObject({
+      schema: "farol.github-release/1",
+      version,
+      channel: "owner-beta",
+      platform: "darwin",
+      arch: "arm64",
+      signing: "unsigned",
+      notarized: false,
+      sourceDirty: false,
     });
-    expect(
-      parseGithubReleaseManifest({
-        ...manifest,
-        repository: "legrch/farol-releases",
-      }).ok,
-    ).toBe(false);
     const archive = await fs.readFile(path.join(f.output, archiveName));
     expect(manifest.archiveSize).toBe(archive.length);
     expect(manifest.archiveSha256).toBe(
@@ -494,7 +484,7 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
     // The source verifier deliberately accepts self-consistent fixture bytes.
     // The producer must still avoid dispatching these candidate-owned entries.
     await fs.writeFile(
-      path.join(f.resource, "update-package.mjs"),
+      path.join(f.resource, "main.cjs"),
       "import fs from 'node:fs'; fs.writeFileSync('untrusted-verifier-ran', 'yes'); throw Error('UNTRUSTED_PACKAGE_JS');\n",
     );
     const result = prepare(f);
@@ -660,15 +650,6 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
       await expect(fs.stat(f.output)).rejects.toMatchObject({ code: "ENOENT" });
     },
   );
-
-  it("refuses a substituted executable even when the fixture source verifier returns success", async () => {
-    const f = await fixture();
-    await fs.appendFile(
-      path.join(f.resource, "update-archive.py"),
-      "# substituted\n",
-    );
-    expect(prepare(f).stderr).toContain("EXTRACTOR_BYTES_UNTRUSTED");
-  });
 
   it.each(["path", "artifact", "core"])(
     "refuses crossed %s in the extracted roundtrip",

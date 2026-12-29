@@ -27,7 +27,6 @@ function setup(over: Partial<MenuBarPorts> = {}) {
     reopen: () => calls.push("reopen"),
     runningTask: () => ({ taskId: "t1", label: "Task one" }),
     showTask: (id) => calls.push("show:" + id),
-    requestUpdates: () => calls.push("updates"),
     quit: () => calls.push("quit"),
     connection: () => ({
       state: "recent_transport",
@@ -70,13 +69,12 @@ describe("startup menu bar", () => {
     expect(idle.calls.slice(2)).toEqual(["reopen"]);
   });
 
-  it("routes open, updates and quit to their own ports", async () => {
+  it("routes open and quit to their own ports", async () => {
     const h = setup();
     await startMenuBar(h.ports);
     h.actions().open();
-    h.actions().updates();
     h.actions().quit();
-    expect(h.calls.slice(2)).toEqual(["reopen", "updates", "quit"]);
+    expect(h.calls.slice(2)).toEqual(["reopen", "quit"]);
   });
 
   it("reads status fresh each time: label, icon from attachment, running task", async () => {

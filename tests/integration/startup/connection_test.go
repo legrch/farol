@@ -186,21 +186,21 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 
 	connection, end := context.WithCancel(context.Background())
 	defer end()
-	held := over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("update"))
+	held := over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("check"))
 	if held.Status != "done" || held.Id == nil {
 		t.Fatal(held.Status, code(held.Code))
 	}
 	denied := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Held"))
-	if denied.Status != "refused" || denied.Stopped || code(denied.HeldBy) != "authority-change" {
-		t.Fatal(denied.Status, denied.Stopped, code(denied.HeldBy))
+	if denied.Status != "refused" || denied.Stopped || code(denied.Code) != "CONNECTOR_STOP_REQUIRED" {
+		t.Fatal(denied.Status, denied.Stopped, code(denied.Code))
 	}
 	// Another connection gives nothing of it back.
 	other, leave := context.WithCancel(context.Background())
 	defer leave()
 	release := wire.ComputerAuthorityRelease{Id: *held.Id}
 	over[wire.ComputerAuthorityReleased](other, s, "computer.authority.release", release)
-	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("update")); second.Status != "refused" {
-		t.Fatal(second.Status)
+	if kept := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Still held")); kept.Status != "refused" {
+		t.Fatal("another connection gave the hold back", kept.Status)
 	}
 	for range 2 {
 		if released := over[wire.ComputerAuthorityReleased](connection, s, "computer.authority.release", release); released.Status != "done" {
@@ -212,7 +212,7 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	}
 
 	// The end of the holder's connection frees it.
-	if held = over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("update")); held.Status != "done" {
+	if held = over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("check")); held.Status != "done" {
 		t.Fatal(held.Status)
 	}
 	end()
@@ -225,8 +225,8 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	}
 }
 
-// The key, the folders, a change and a start ask one owner.
-func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
+// The key and folder changes wait for the desktop facts.
+func TestTheKeyAndFolderChangesWaitForTheDesktop(t *testing.T) {
 	s := begin(t)
 	folder, secret := t.TempDir(), "marker-reserved-key-0123456789abcdef"
 	key := func() string {
@@ -250,24 +250,11 @@ func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 		t.Fatal(got)
 	}
 	s.push("1", false)
-	held := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"})
-	if held.Status != "done" || code(held.HandedOff) != "none" {
-		t.Fatal(held.Status, code(held.Code))
-	}
-	for name, ask := range map[string]func() string{"the key": key, "a verification": verify, "an approval": add} {
-		if got := ask(); got != taken {
-			t.Error(name, got)
-		}
-	}
-	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}); got.Status+" "+code(got.Code) != taken {
-		t.Error("a start", got.Status, code(got.Code))
-	}
-	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id})
 	if got := key(); got != "done " {
-		t.Error("the key after the release", got)
+		t.Error("the key after the facts", got)
 	}
 	if got := verify(); got == taken {
-		t.Error("a verification after the release", got)
+		t.Error("a verification after the facts", got)
 	}
 }
 
@@ -440,10 +427,10 @@ func TestAStopAnswersItsKind(t *testing.T) {
 	s := begin(t)
 	s.push("1", false)
 	later := soon()
-	for _, body := range []wire.ComputerConnectorStop{{Kind: "owner"}, {Kind: "update"}, {Kind: "quit", DeadlineMillis: &later}} {
+	for _, body := range []wire.ComputerConnectorStop{{Kind: "owner"}, {Kind: "quit", DeadlineMillis: &later}} {
 		got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", body)
-		if got.Status != "done" || (got.Drain != nil) != (body.Kind == "update") || (code(got.HandedOff) == "none") != (body.Kind == "update") {
-			t.Fatal(body.Kind, got.Status, code(got.Code), code(got.Drain))
+		if got.Status != "done" {
+			t.Fatal(body.Kind, got.Status, code(got.Code))
 		}
 	}
 	// A deadline that is over refuses no Stop: it only leaves nothing confirmed.
@@ -560,15 +547,14 @@ func TestTheLaunchIsRefusedUntilTheFactsAreKnownAndIsNotSpentByThat(t *testing.T
 	if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); got.Status != "done" || code(got.Outcome) != "skipped" || got.Folders == nil || !got.Folders.Withdrawn {
 		t.Fatal(got.Status, code(got.Code), code(got.Outcome))
 	}
-	unknown := "drain"
-	for _, body := range []wire.ComputerResumeSignal{{Kind: "answered"}, {Kind: "supersede"}, {Kind: "calledoff", Drain: &unknown}, {Kind: "close"}} {
+	for _, body := range []wire.ComputerResumeSignal{{Kind: "answered"}, {Kind: "supersede"}, {Kind: "close"}} {
 		got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", body)
-		if got.Status != "done" || (body.Kind == "calledoff") != (code(got.Outcome) == "skipped") {
+		if got.Status != "done" || got.Outcome != nil {
 			t.Fatal(body.Kind, got.Status, code(got.Code), code(got.Outcome))
 		}
 	}
 	// A kind without its own members, and one with another's, is refused.
-	for _, body := range []wire.ComputerResumeSignal{{Kind: "launch"}, {Kind: "calledoff"}, {Kind: "close", Drain: &unknown}} {
+	for _, body := range []wire.ComputerResumeSignal{{Kind: "launch"}, {Kind: "close", Launch: launch.Launch}} {
 		if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", body); got.Status != "refused" || code(got.Code) != "SETTINGS_INPUT_INVALID" {
 			t.Fatal(body.Kind, got.Status, code(got.Code))
 		}

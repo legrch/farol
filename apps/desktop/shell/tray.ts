@@ -30,7 +30,6 @@ export function createMenuBar(
   actions: Readonly<{
     open: () => void;
     current?: () => void;
-    updates?: () => void;
     quit: () => void;
   }>,
   status: () => MenuBarStatus,
@@ -78,9 +77,6 @@ export function createMenuBar(
         { label: "Open Farol", click: actions.open },
         ...(value.current && actions.current
           ? [{ label: value.current, click: actions.current }]
-          : []),
-        ...(actions.updates
-          ? [{ label: "Check for Updates…", click: actions.updates }]
           : []),
         { type: "separator" },
         { label: "Quit Farol", click: actions.quit },

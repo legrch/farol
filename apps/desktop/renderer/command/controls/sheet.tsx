@@ -43,16 +43,6 @@ export function UnresolvedActionsContent({
           {rows.map((row) => (
             <li key={row.id}>
               <h3>{row.label}</h3>
-              {row.id === "update-recovery" &&
-                snapshot.environment === "preview" && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => facade.overlay("update-recovery")}
-                  >
-                    Review recovery options
-                  </button>
-                )}
               <p>
                 {row.state === "pending" ? "Pending" : "Outcome unknown"}.{" "}
                 {row.cause}

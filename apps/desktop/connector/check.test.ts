@@ -194,11 +194,6 @@ function build(mode: "pending" | "attached" = "pending") {
   const facts = openFacts();
   const admission = openAdmission(
     {
-      chatGptReadonlyTask: () => false,
-      directChatStart: () => false,
-      workspaceEdit: () => false,
-      connectorStart: () => false,
-      engineRestart: () => false,
       engineDown: () => false,
     },
     facts,

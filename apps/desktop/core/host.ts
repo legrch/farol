@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import { unlessAbandoned } from "../bridge/abandon.ts";
+import type { BuildIdentity } from "../ipc/shell/identity";
 import { encodeShellLaunch } from "../bridge/computer/shell.ts";
 import { BridgeError } from "../bridge/errors.ts";
 import { unstatedProfile } from "../bridge/handshake.ts";
@@ -16,20 +15,13 @@ import {
   readDesktopCoreDeclaration,
 } from "../resources/artifact.ts";
 import { AttestedCore } from "../resources/attested.ts";
-import {
-  CORE_QUALIFICATION_BUDGET_MS,
-  verifyCoreResources,
-} from "../resources/core.ts";
 import type { QualificationObserver } from "../resources/metrics.ts";
-import { attestShellRuntime } from "../resources/runtime.ts";
-import { bindShellSupportDeclaration } from "../resources/support.ts";
 import {
   refuseInvalidFreshLaunch,
-  refuseMissingShellResources,
   refuseUnconfirmedPreviousDrain,
-  shellAppRoot,
 } from "./admission.ts";
 import { uncleanExit, type DesktopBrowserConnection } from "./lifetime.ts";
+import { qualifyPackage } from "./qualify.ts";
 import { DesktopGoCore } from "./session.ts";
 
 export { DesktopGoCore };
@@ -59,8 +51,6 @@ export type DesktopCoreSelection = Readonly<{
   startupPurpose?: "fresh";
   /** Told while the engine's start still reads what it retains. */
   onStartReading?: () => void;
-  /** The desktop launcher's inherited pipes, which the engine takes over. */
-  desktopLifetime?: readonly [number, number];
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -96,50 +86,7 @@ export async function startDesktopGoCore(
   const expected = desktopCoreExpectation(selection);
   const computerId = selection.computerId();
   const artifact = readDesktopCoreDeclaration(selection.artifactRoot, expected);
-  // Capture trusted inputs before yielding to resource IO. The support parser
-  // freezes its copy, which the caller cannot change later.
-  const selectedShell = selection.compiledShell;
-  const shell = selectedShell
-    ? bindShellSupportDeclaration(
-        selectedShell.support,
-        selectedShell.support,
-        expected,
-      )
-    : undefined;
-  refuseMissingShellResources(shell !== undefined, selection.compiledResources);
-  const qualificationDeadline =
-    performance.now() + CORE_QUALIFICATION_BUDGET_MS;
-  // New builds carry this independent closure. Older fixture/host selections
-  // remain compatible; Shell activation must require the completed closure.
-  if (
-    selection.compiledResources !== undefined &&
-    selection.compiledResources !== null
-  )
-    await unlessAbandoned(
-      verifyCoreResources(
-        selection.artifactRoot,
-        selection.compiledResources,
-        expected,
-        qualificationDeadline,
-        selection.onQualificationObservation,
-      ),
-      selection.abandon,
-    );
-  let shellBundle: Awaited<ReturnType<typeof attestShellRuntime>> | undefined;
-  if (shell) {
-    const appRoot = shellAppRoot(selection.artifactRoot);
-    shellBundle = await unlessAbandoned(
-      attestShellRuntime(
-        appRoot,
-        shell,
-        qualificationDeadline,
-        selection.onQualificationObservation,
-      ),
-      selection.abandon,
-    );
-    if (shellBundle.path !== appRoot)
-      throw new BridgeError("refused", "shell_host_layout_mismatch");
-  }
+  const shell = await qualifyPackage(selection, expected);
   const attested = new AttestedCore(artifact, {
     artifactRoot: selection.artifactRoot,
     build: expected.build,
@@ -150,14 +97,13 @@ export async function startDesktopGoCore(
   const childLaunchId = randomUUID();
   // Package attestation ran above. A version-1 profile keeps its read-only Go
   // route: its engine drops these bytes, and optional Shell adds no storage.
-  const shellMetadata =
-    shell && shellBundle
-      ? encodeShellLaunch(shell, shell, expected, {
-          hostLifetimeId,
-          childLaunchId,
-          appRoot: shellBundle,
-        })
-      : undefined;
+  const shellMetadata = shell
+    ? encodeShellLaunch(shell.declaration, shell.declaration, expected, {
+        hostLifetimeId,
+        childLaunchId,
+        appRoot: shell.bundle,
+      })
+    : undefined;
   // The engine opens the profile of the state directory before it serves; a
   // profile it refuses is answered to the handshake with the refusal's code.
   const client = await attested.start(DESKTOP_CORE_STARTUP_TIMEOUT_MS, {
@@ -173,9 +119,6 @@ export async function startDesktopGoCore(
     ...(selection.beforeSpawn ? { beforeSpawn: selection.beforeSpawn } : {}),
     ...(selection.onStartReading
       ? { onStartReading: selection.onStartReading }
-      : {}),
-    ...(selection.desktopLifetime
-      ? { desktopLifetime: selection.desktopLifetime }
       : {}),
     ...(shellMetadata ? { shellMetadata } : {}),
     ...(selection.onLifecycleObservation

@@ -70,8 +70,6 @@ func computerAuthority(directory string) string {
 type launchOwners struct {
 	fence    *fencesvc.Service
 	lifetime *lifecyclesvc.Service
-	// kept holds the drain the desktop takes of the same fence.
-	kept *fencesvc.Kept
 	// receipts is the one store of the root's verification receipt: whatever is
 	// composed over that file takes this one, and with it its lock.
 	receipts computerrepo.VerificationReceipt
@@ -102,7 +100,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, fencesvc.Keep(fence, mutationrepo.Retired{Root: computerAuthority(directory)}), receipts}, nil
+	return launchOwners{fence, lifetime, receipts}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {
@@ -117,12 +115,11 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 }
 
 // members admits the connections of the connector to the launch root. A launch
-// without a state directory has the owners of no root, which admit none. work
-// begins a change or a command, nil where no update is ever asked of these members.
-func (l launchOwners) members(work func() (func(), bool)) socket.Sessions {
+// without a state directory has the owners of no root, which admit none.
+func (l launchOwners) members() socket.Sessions {
 	return memberrpc.Sessions(func() *lifecyclesvc.Connection {
 		return lifecyclesvc.Connect(l.lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(l.fence), Timers: systemclock.System{}, Work: work})
+			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(l.fence), Timers: systemclock.System{}})
 	}, bind.Member)
 }
 
@@ -149,8 +146,8 @@ func LaunchRoot(directory string) (lifecyclesvc.Launch, socket.Sessions, map[str
 	if err != nil {
 		return lifecyclesvc.Launch{}, nil, nil, err
 	}
-	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence, launch.kept))
-	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members(nil), asked, err
+	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence))
+	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members(), asked, err
 }
 
 // ContextFences is the execution fence of one state directory as the context

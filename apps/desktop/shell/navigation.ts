@@ -47,7 +47,6 @@ export type SurfaceNavigationPorts = Readonly<{
   state: NavigationState;
   window(): BrowserWindow | null;
   quitInProgress(): boolean;
-  installedUpdateAdmission(): boolean;
   runtimeState(): "starting" | "ready";
   taskViews(): ReadonlyMap<string, WebContentsView>;
   taskViewKinds(): ReadonlyMap<string, "runtime" | "chatgpt">;
@@ -179,7 +178,6 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
     if (!layout) return;
     const visibleTaskId =
       !host.quitInProgress() &&
-      !host.installedUpdateAdmission() &&
       layout.pageVisible &&
       !(layout.showBrowserHome && host.browserPageLost())
         ? layout.showBrowserHome
@@ -277,7 +275,7 @@ export function shellCommands(
 
   function requestQuickSwitcher(): void {
     const window = host.window();
-    if (host.quitInProgress() || host.installedUpdateAdmission()) return;
+    if (host.quitInProgress()) return;
     if (!window || state.setupOpen) return;
     state.shellOverlay = "quick-switcher";
     applyLayout();
@@ -289,7 +287,7 @@ export function shellCommands(
     action: "toggle-sidebar" | "show-sidebar" = "toggle-sidebar",
   ): void {
     const window = host.window();
-    if (host.quitInProgress() || host.installedUpdateAdmission()) return;
+    if (host.quitInProgress()) return;
     if (!window || window.isDestroyed()) return;
     // Each action is spelled at its publish: the provenance test reads them.
     if (action === "show-sidebar")
@@ -299,7 +297,7 @@ export function shellCommands(
 
   function closeShellOverlay(): void {
     const window = host.window();
-    if (host.quitInProgress() || host.installedUpdateAdmission()) return;
+    if (host.quitInProgress()) return;
     if (state.shellOverlay === "none") return;
     // Keep native input hidden until the renderer acknowledges the complete
     // dismissal, including an active resize or compact page-list overlay.
@@ -319,7 +317,7 @@ export function shellCommands(
       (input.key === "[" || input.key === "]") &&
       state.shellOverlay === "none"
     ) {
-      if (!host.quitInProgress() && !host.installedUpdateAdmission())
+      if (!host.quitInProgress())
         publishShellAction(
           input.key === "[" ? "history-back" : "history-forward",
           "history-shortcut-command",
@@ -356,7 +354,6 @@ export function shellCommands(
       return true;
     }
     if (input.control && input.key === "Tab") {
-      if (host.installedUpdateAdmission()) return true;
       const tasks = host.productTasksState().tasks;
       if (tasks.length === 0) return false;
       const index = tasks.findIndex(
@@ -380,7 +377,6 @@ export function shellCommands(
       return true;
     }
     if (shortcut) {
-      if (host.installedUpdateAdmission()) return true;
       publishShellAction("navigate-section", "section-shortcut-command", null, {
         section: shortcut,
         taskId: state.selectedTaskId,

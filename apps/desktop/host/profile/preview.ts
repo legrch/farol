@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Fixed owner-operated channel. It never selects the historical installed
-// profile or the development profile, and has no installed updater authority.
+// profile or the development profile.
 export const OWNER_PREVIEW_IDENTITY = Object.freeze({
   environment: "owner-preview",
   displayName: "Farol Preview",

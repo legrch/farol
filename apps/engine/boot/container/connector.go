@@ -31,11 +31,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/image"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
-	imagect "github.com/legrch/farol/apps/engine/modules/release/inbound/peers/image"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -104,11 +102,9 @@ type connectionOwners struct {
 }
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.
-// Until the facts were pushed, admission is closed. An app that runs from a
-// private copy of the installed image has the copy rechecked over images before
-// each start.
-func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.Slot) {
-	return hostservice.New(hostservice.Dependencies{Image: image.New(images), Program: connectorMCP().Program}), new(admission.Slot)
+// Until the facts were pushed, admission is closed.
+func newAdmissions() (*hostservice.Service, *admission.Slot) {
+	return hostservice.New(hostservice.Dependencies{Recheck: tunnelinfra.Bundle(connectorMCP().Program)}), new(admission.Slot)
 }
 
 // checkOwner keeps the one settlement lifetime shared by Chat, RPC and Close.
@@ -156,10 +152,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: area.admissions},
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
-		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID,
-		CommandsEnded: func(ctx context.Context, within time.Duration) bool {
-			return r.connector.Commands().CommandsEnded(ctx, within)
-		},
+		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
@@ -317,7 +310,7 @@ func (r *nativeRuntime) releaseStore() error {
 	return lifetime.Owned(r.store, (*accessrepo.Store).Close)()
 }
 
-// An update and a relaunch start an engine while the one before still ends.
+// A relaunch starts an engine while the one before still ends.
 
 // predecessorPatience is how long a start waits for the engine before it, for
 // all its locks together. The launch root's owner waits as long for members, the
