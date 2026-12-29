@@ -1,25 +1,19 @@
 // The conversation the window holds, in the place where it was opened.
-import type { MutableRefObject } from "react";
+import type { usePending } from "../pending";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { acknowledge } from "./acknowledge";
 import { follow } from "./follow";
-import { fenced, sameWindow, type Outcome } from "./model";
+import { sameWindow, type Outcome } from "./model";
 import { observe } from "./observe";
 import { ReadConversation } from "./reading";
 import type { ReadConversationState } from "./state";
 import { unappliedSentence, unknownResult } from "./words";
 
-/** What the place keeps for every action it sends, this conversation's too. */
-export type Held = Readonly<{
-  busy: MutableRefObject<boolean>;
-  pending: boolean;
-  uncertain: boolean;
-  message: string;
-  setPending(pending: boolean): void;
-  setUncertain(uncertain: true): void;
-  setMessage(message: string): void;
-}>;
+export type Held = Pick<
+  ReturnType<typeof usePending>,
+  "pending" | "blocked" | "message" | "perform"
+>;
 
 const notApplied = () => new Error("READ_CONVERSATION_NOT_APPLIED");
 
@@ -27,46 +21,30 @@ export function ActiveConversation({
   conversation,
   snapshot,
   facade,
-  held,
+  actions,
 }: Readonly<{
   conversation: ReadConversationState;
   snapshot: WindowSnapshot;
   facade: RendererFacade;
-  held: Held;
+  actions: Held;
 }>) {
-  const { busy, pending, uncertain, message } = held;
+  const { pending, blocked, message } = actions;
   const latest = conversation.turns.at(-1)!;
 
   /** false where nothing was sent; throws where it was sent and not applied. */
   async function perform(
     ask: (sending: () => void) => Promise<Outcome>,
   ): Promise<boolean> {
-    if (busy.current || uncertain) return false;
-    let sent = false;
-    try {
-      const outcome = await ask(() => {
-        sent = true;
-        busy.current = true;
-        held.setPending(true);
-      });
-      if (outcome.kind === "skipped") return false;
-      if (outcome.kind === "lost") {
-        held.setUncertain(true);
-        held.setMessage(unknownResult);
-        throw notApplied();
-      }
-      if (outcome.result.state === "unknown") held.setUncertain(true);
-      if (outcome.result.state !== "applied") {
-        held.setMessage(unappliedSentence(outcome.result));
-        throw notApplied();
-      }
-      return true;
-    } finally {
-      if (sent) {
-        busy.current = false;
-        held.setPending(false);
-      }
-    }
+    const outcome = await actions.perform(ask, (reply) => {
+      if (reply.kind === "lost") return unknownResult;
+      return reply.result.state === "applied"
+        ? null
+        : unappliedSentence(reply.result);
+    });
+    if (outcome.kind === "skipped") return false;
+    if (outcome.kind === "lost" || outcome.result.state !== "applied")
+      throw notApplied();
+    return true;
   }
   // An observation not sent is only skipped; an owner's action not sent fails.
   const sent = async (ask: (sending: () => void) => Promise<Outcome>) => {
@@ -93,9 +71,7 @@ export function ActiveConversation({
         text={latest.text}
         history={conversation.turns.slice(0, -1)}
         busy={pending}
-        blocked={
-          uncertain || fenced(snapshot) || !sameWindow(conversation, snapshot)
-        }
+        blocked={blocked || !sameWindow(conversation, snapshot)}
         onObserve={async () => {
           await perform((sending) => observe(facade, sending));
         }}

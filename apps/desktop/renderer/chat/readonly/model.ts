@@ -110,3 +110,36 @@ export function boundPreview(snapshot: WindowSnapshot) {
     ? retained
     : null;
 }
+
+/** A retained preview may still be visible after its authority has expired. */
+export function previewControls(snapshot: WindowSnapshot) {
+  const current = boundPreview(snapshot);
+  const preview = current?.value;
+  // The controller retains correlated receipts across component remounts. It
+  // cannot recover an operation from a different window or backend lifetime.
+  const visibleEvidence = snapshot.readPreview ?? previewEvidence(snapshot);
+  const visiblePreview =
+    visibleEvidence?.value.kind === "chatgpt.readonly-task-preview"
+      ? visibleEvidence.value
+      : null;
+  const submission = visiblePreview
+    ? snapshot.intents[sendIntention(visiblePreview.operationId)]
+    : undefined;
+  const retained = unresolvedPrepare(snapshot) || visiblePreview !== null;
+  const discardAttempted = Boolean(
+    current && snapshot.intents[discardIntention(current)],
+  );
+  const accountAttempted = (action: "inspect" | "approve") =>
+    Boolean(current && snapshot.intents[accountIntention(action, current)]);
+
+  return {
+    preview,
+    visiblePreview,
+    revision: visibleEvidence?.revision,
+    submission,
+    retained,
+    discardAttempted,
+    inspectAttempted: accountAttempted("inspect"),
+    approveAttempted: accountAttempted("approve"),
+  };
+}

@@ -1,3 +1,4 @@
+import { submit } from "../submit";
 import { ReadConversationPromptSchema } from "../../../ipc/configuration/conversation";
 import type { RendererFacade } from "../../contract/facade";
 import { conversationDraftKey } from "../conversation/draft";
@@ -27,17 +28,18 @@ export async function start(
   )
     return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
-      {
-        kind: "chatgpt.start-conversation",
-        operationId: p.value.operationId,
-        confirmationId: p.value.confirmationId,
-        prompt: submitted.text,
-      },
-      intention,
-    );
-    if (result.state === "applied") {
+  return submit(
+    () =>
+      facade.configure(
+        {
+          kind: "chatgpt.start-conversation",
+          operationId: p.value.operationId,
+          confirmationId: p.value.confirmationId,
+          prompt: submitted.text,
+        },
+        intention,
+      ),
+    () => {
       if (!composing()) drafts.clearSubmitted(key, submitted.edit);
       const conversation = facade.getSnapshot().readConversation;
       const nextKey =
@@ -46,9 +48,6 @@ export async function start(
           ? conversationDraftKey(conversation.turns.at(-1)?.view ?? null)
           : null;
       if (nextKey) drafts.rebind(key, nextKey);
-    }
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    },
+  );
 }

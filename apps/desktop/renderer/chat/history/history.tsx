@@ -1,8 +1,5 @@
-import { useRef, useState } from "react";
 import type { ChatHistoryContext } from "../../../ipc/chat/history";
-import type { HistoryPage } from "./list";
-import { current, nextOffset, previousOffset, type Held } from "./model";
-import type { HistoryAnswer, HistoryKey } from "./read";
+import { useHistoryReader } from "./reader";
 import type { HistoryReads } from "./reads";
 
 /** Explicit local reads only. Unmounting never ACKs, resumes or creates work. */
@@ -16,45 +13,17 @@ export function ChatHistory({
   context: ChatHistoryContext | null;
   epoch: number;
 }) {
-  const [page, setPage] = useState<Held<HistoryPage> | null>(null);
-  const [answer, setAnswer] = useState<Held<HistoryAnswer> | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const busy = useRef(false);
-  const available = context !== null;
-  const visiblePage = current(page, context, epoch);
-  const visibleAnswer = visiblePage && current(answer, context, epoch);
-  const previous = visiblePage && previousOffset(visiblePage);
-  const next = visiblePage && nextOffset(visiblePage);
-  async function perform(ask: () => Promise<void>) {
-    if (busy.current || !available) return;
-    busy.current = true;
-    setPending(true);
-    setError("");
-    try {
-      await ask();
-    } catch {
-      setPage(null);
-      setAnswer(null);
-      setError(
-        "Saved answers are unavailable. Refresh the app state before reading again.",
-      );
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  }
-  const turn = (offset: number) =>
-    void perform(async () => {
-      setPage(null);
-      setAnswer(null);
-      setPage({ ...(await api.list(offset)), epoch });
-    });
-  const open = (offset: number, key: HistoryKey) =>
-    void perform(async () => {
-      setAnswer(null);
-      setAnswer({ ...(await api.read(offset, key)), epoch });
-    });
+  const {
+    available,
+    pending,
+    failed,
+    visiblePage,
+    visibleAnswer,
+    previous,
+    next,
+    turn,
+    open,
+  } = useHistoryReader(api, context, epoch);
   return (
     <section className="settings-group" aria-label="Saved Chat answers">
       <div className="section-heading">
@@ -77,7 +46,12 @@ export function ChatHistory({
         </p>
       )}
       {pending && <p role="status">Reading saved answers…</p>}
-      {error && <p role="status">{error}</p>}
+      {failed && (
+        <p role="status">
+          Saved answers are unavailable. Refresh the app state before reading
+          again.
+        </p>
+      )}
       {visiblePage && (
         <>
           {visiblePage.total === 0 ? (
@@ -100,7 +74,7 @@ export function ChatHistory({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => open(visiblePage.offset, e.key)}
+                      onClick={() => open(e.key)}
                     >
                       Read turn {e.turnGeneration}
                     </button>
@@ -112,14 +86,14 @@ export function ChatHistory({
                 <button
                   type="button"
                   disabled={pending || previous === null}
-                  onClick={() => turn(previous!)}
+                  onClick={() => turn(previous)}
                 >
                   Previous answers
                 </button>
                 <button
                   type="button"
                   disabled={pending || next === null}
-                  onClick={() => turn(next!)}
+                  onClick={() => turn(next)}
                 >
                   Next answers
                 </button>

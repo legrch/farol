@@ -1,4 +1,5 @@
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import type { Outcome } from "../conversation/model";
 import { fenced, inspectAttempt, inspectPrefix } from "./model";
 
@@ -12,13 +13,10 @@ export async function inspect(
     return { kind: "skipped" };
   sending();
   const operationId = crypto.randomUUID();
-  try {
-    const result = await facade.configure(
+  return submit(() =>
+    facade.configure(
       { kind: "chatgpt.inspect-chat-account", operationId },
       `${inspectPrefix}${operationId}`,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    ),
+  );
 }

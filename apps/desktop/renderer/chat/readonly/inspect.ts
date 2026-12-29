@@ -1,4 +1,5 @@
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
 import { accountIntention, boundPreview } from "./model";
 
@@ -14,16 +15,13 @@ export async function inspect(
   const intention = accountIntention("inspect", exact);
   if (state.intents[intention]) return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
+  return submit(() =>
+    facade.configure(
       {
         kind: "chatgpt.inspect-readonly-account",
         operationId: exact.value.operationId,
       },
       intention,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    ),
+  );
 }

@@ -1,61 +1,23 @@
-import {
-  ProductConfigurationCommandSchema,
-  ProductConfigurationResultSchema,
-  type ProductConfigurationCommand,
-} from "../../../ipc/configuration/contract";
+import type { SignInPorts } from "./ports";
 import { commandAllowed } from "../../command/admission/allowed";
 import { refusalAnswered } from "../../computer/check/attempt";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import type { Consequence } from "../../kit/change";
 import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
-import type { PreloadApi } from "../../contract/preload";
 import type { WindowSnapshot } from "../../contract/snapshot";
+import { createContinuation } from "./continuation";
+import { createSample } from "./sample";
+import { createPassiveReads } from "./passive";
+import {
+  endsSignInReads,
+  signInCheckToRetain,
+  staleAutomaticSignInCheck,
+} from "./evidence";
 
-/*
- * The window's observation of ChatGPT sign-in. Two timers live here: the
- * 2.5 s settle timer that bounds one host read, and the saved-sign-in read
- * window that spaces the bounded passive re-reads of a loaded document. Both
- * are cleared on retirement and on disposal. The observation never upgrades
- * a status from unknown on its own: only an exact, in-time, same-build,
- * same-observation reply settles to anything else.
- *
- * The controller keeps every other piece of window state (navigation, the
- * automatic setup completion latches, the shared revision counters) and
- * reaches it only through the ports below.
- */
+export { endsSignInReads, signInCheckToRetain, staleAutomaticSignInCheck };
 
-type TimerHandle = ReturnType<typeof setTimeout>;
-
-/** What the sign-in observation reads and writes; the controller owns each. */
-export type SignInPorts = Readonly<{
-  /** The one bridge call an observation makes. */
-  api: Pick<PreloadApi, "configure">;
-  /** The live window snapshot, read again at every decision. */
-  snapshot: () => WindowSnapshot;
-  /** The controller's patch: publishes and applies its own retirement rules. */
-  patch: (value: Partial<WindowSnapshot>) => void;
-  /** The controller's `configure`, used for the one automatic verification. */
-  configure: (
-    command: ProductConfigurationCommand,
-    intention: string,
-  ) => Promise<Intent>;
-  /** Timers and the monotonic clock the 2.5 s deadline is measured against. */
-  timers: Readonly<{
-    set: (run: () => void, ms: number) => TimerHandle;
-    clear: (handle: TimerHandle) => void;
-    now: () => number;
-  }>;
-  /**
-   * The shared navigation revision. It is a getter on the controller's single
-   * counter, never a copy, so a return attempt is fenced by every navigation.
-   */
-  navigationRevision: () => number;
-  /** The controller's lifecycle flags, read again at every decision. */
-  lifecycle: Readonly<{ disposed: () => boolean; booting: () => boolean }>;
-  /** Setup effects the controller owns and the observation only triggers. */
-  effects: Readonly<{ returnToSetup: () => void; completeSetup: () => void }>;
-}>;
+export type { SignInPorts };
 
 export type SignIn = Readonly<{
   /** Whether the window is on the setup sign-in step. */
@@ -115,88 +77,37 @@ export type Asked = Readonly<{
   generation: number;
 }>;
 
-type ReturnAttempt = Readonly<{
-  destination: Destination;
-  navigationRevision: number;
-  buildId: string | null;
-  intention: string;
-}>;
-
-/** The 2.5 s host bound, and the delays between bounded passive reads. */
-const settleDelayMs = 2_500;
-const readDelaysMs = [500, 1_500, 3_000, 5_000, 8_000, 10_000];
-
-/**
- * The automatic-check key a fresh sign-in attempt must forget: the previous
- * check, only while it still belongs to this build and its verification was
- * applied. Null when nothing is stale.
- */
-export function staleAutomaticSignInCheck(
-  state: WindowSnapshot,
-): string | null {
-  const prior = state.setupSignInCheck;
-  if (
-    prior &&
-    prior.buildId === state.buildId &&
-    state.intents["settings:chatgpt.verify:"]?.state === "applied"
-  )
-    return `${prior.buildId}:${prior.binding.documentGeneration}`;
-  return null;
-}
-
-/**
- * The sign-in check a settled verification may retain: only an applied,
- * authenticated readiness that matches an authenticated, settled observation
- * of this very build. Null retains nothing.
- */
-export function signInCheckToRetain(
-  result: Intent,
-  observed: WindowSnapshot["signInObservation"],
-  buildId: string | null,
-): NonNullable<WindowSnapshot["setupSignInCheck"]> | null {
-  if (
-    result.state === "applied" &&
-    result.chatGptReadiness?.state === "authenticated" &&
-    observed?.state === "authenticated" &&
-    !observed.pending &&
-    observed.binding !== null &&
-    observed.buildId === buildId
-  )
-    return { buildId: observed.buildId, binding: observed.binding };
-  return null;
-}
-
-/**
- * General configuration publication cannot overwrite this independent read.
- * Navigation retires pending reads. A settled document sample remains visible
- * across Setup/Settings until loss of its document/runtime context.
- */
-export function endsSignInReads(
-  state: WindowSnapshot,
-  change: Partial<WindowSnapshot>,
-): boolean {
-  return (
-    (change.destination !== undefined &&
-      state.signInObservation?.pending === true &&
-      JSON.stringify(change.destination) !==
-        JSON.stringify(state.destination)) ||
-    (change.status !== undefined && change.status !== "current") ||
-    (change.configuration !== undefined &&
-      change.configuration?.status !== "ready") ||
-    (change.buildId !== undefined && change.buildId !== state.buildId) ||
-    (change.runtime !== undefined && change.runtime !== state.runtime) ||
-    change.update?.phase === "applying"
-  );
-}
-
 export function createSignIn(ports: SignInPorts): SignIn {
-  let counter = 0;
   const automaticChecks = new Set<string>();
   let automaticRequested = false;
-  let returnAttempt: ReturnAttempt | null = null;
-  let settleTimer: TimerHandle | null = null;
-  let readTimer: TimerHandle | null = null;
-  let readAttempts = 0;
+  const {
+    currentAttempt,
+    returnAfterConfirmed,
+    supersedeReturnAttempt,
+    recordReturnAttempt: rememberReturn,
+    clearReturnAttempt,
+  } = createContinuation(ports);
+  const { observe, retire, generation } = createSample(
+    ports,
+    observationEntry,
+    afterSample,
+  );
+  const passive = createPassiveReads(ports, currentAttempt, observe);
+  const { resetReads } = passive;
+
+  function afterSample(authenticated: boolean): void {
+    if (authenticated) {
+      confirm();
+      returnAfterConfirmed();
+      ports.effects.completeSetup();
+    }
+    scheduleReads();
+  }
+
+  function scheduleReads(): void {
+    if (setupSettled() && !refusedSignedOut()) return;
+    passive.scheduleReads();
+  }
 
   function onEntry(): boolean {
     const state = ports.snapshot();
@@ -242,12 +153,6 @@ export function createSignIn(ports: SignInPorts): SignIn {
     );
   }
 
-  function retire(): void {
-    counter++;
-    if (settleTimer !== null) ports.timers.clear(settleTimer);
-    settleTimer = null;
-  }
-
   function invalidate(): void {
     retire();
     ports.patch({ signInObservation: null });
@@ -257,7 +162,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
   // that began meanwhile, or a check that was kept, is not the one it was asked
   // over and stays.
   function supersede(asked: Asked): void {
-    const latest = counter === asked.generation;
+    const latest = generation() === asked.generation;
     const kept = ports.snapshot().setupSignInCheck !== asked.check;
     if (latest) retire();
     // Told in one step: a read begun on hearing of it is a later one too.
@@ -265,100 +170,6 @@ export function createSignIn(ports: SignInPorts): SignIn {
       ...(kept ? {} : { setupSignInCheck: null }),
       ...(latest ? { signInObservation: null } : {}),
     });
-  }
-
-  function observe(): void {
-    const current = ports.snapshot();
-    if (
-      ports.lifecycle.disposed() ||
-      ports.lifecycle.booting() ||
-      !observationEntry() ||
-      current.status !== "current" ||
-      current.runtime !== "ready" ||
-      current.update.phase === "applying" ||
-      current.configuration?.status !== "ready" ||
-      !current.buildId ||
-      current.signInObservation?.pending === true
-    )
-      return;
-    const command = ProductConfigurationCommandSchema.safeParse({
-      kind: "chatgpt.observe-sign-in",
-      observationId: crypto.randomUUID(),
-      buildId: current.buildId,
-    });
-    if (!command.success || command.data.kind !== "chatgpt.observe-sign-in")
-      return;
-    const request = command.data;
-    const startedAt = ports.timers.now();
-    const deadlineAt = startedAt + settleDelayMs;
-    if (!Number.isFinite(startedAt) || !Number.isFinite(deadlineAt)) return;
-    const mine = ++counter;
-    const pending = {
-      observationId: request.observationId,
-      buildId: request.buildId,
-      counter: mine,
-      pending: true,
-      state: "unknown" as const,
-      binding: null,
-    };
-    // Publish the latch before transport; subscriptions/remounts cannot submit it.
-    ports.patch({ signInObservation: pending });
-    const active = () => {
-      const state = ports.snapshot();
-      return (
-        !ports.lifecycle.disposed() &&
-        counter === mine &&
-        state.signInObservation === pending &&
-        observationEntry() &&
-        state.status === "current" &&
-        state.runtime === "ready" &&
-        state.update.phase !== "applying" &&
-        state.configuration?.status === "ready" &&
-        state.buildId === request.buildId
-      );
-    };
-    const settle = (raw?: unknown) => {
-      if (!active()) return;
-      if (settleTimer !== null) ports.timers.clear(settleTimer);
-      settleTimer = null;
-      const parsed = ProductConfigurationResultSchema.safeParse(raw);
-      const evidence =
-        parsed.success && parsed.data.ok ? parsed.data.evidence : null;
-      const now = ports.timers.now();
-      const exact =
-        Number.isFinite(now) &&
-        now >= startedAt &&
-        now < deadlineAt &&
-        evidence?.kind === "chatgpt.sign-in-status" &&
-        evidence.observationId === request.observationId &&
-        evidence.buildId === request.buildId;
-      // Never adopt the response's settings snapshot, effect intent or evidence cache.
-      ports.patch({
-        signInObservation: {
-          ...pending,
-          pending: false,
-          state: exact ? evidence.state : "unknown",
-          binding: exact ? evidence.binding : null,
-        },
-      });
-      if (exact && evidence.state === "authenticated") {
-        confirm();
-        returnAfterConfirmed();
-        ports.effects.completeSetup();
-      }
-      scheduleReads();
-    };
-    // Host observation is bounded to two seconds. A lost IPC reply also expires;
-    // its later delivery cannot revive or settle any original effect UNKNOWN.
-    if (!active()) return;
-    settleTimer = ports.timers.set(() => settle(), settleDelayMs);
-    void (async () => {
-      try {
-        settle(await ports.api.configure(request));
-      } catch {
-        settle();
-      }
-    })();
   }
 
   // A loaded browser can precede current backend/configuration readiness.
@@ -371,69 +182,6 @@ export function createSignIn(ports: SignInPorts): SignIn {
     ports.effects.completeSetup();
     returnAfterConfirmed();
     scheduleReads();
-  }
-
-  function resetReads(): void {
-    if (readTimer !== null) ports.timers.clear(readTimer);
-    readTimer = null;
-    readAttempts = 0;
-  }
-
-  // Any loaded document can still be hydrating, including within the same
-  // build. Bound passive reads per document; never retry a Settings write or
-  // an external Send. A signed-out first login keeps its bounded read window.
-  function scheduleReads(): void {
-    const state = ports.snapshot();
-    if (setupSettled() && !refusedSignedOut()) return;
-    const saved =
-      state.configuration?.status === "ready"
-        ? state.configuration.settings.setup.chatgpt.verified !== null ||
-          (state.configuration.settings.setup.journey.dismissed &&
-            state.configuration.settings.setup.chatgpt.configured)
-        : null;
-    if (
-      ports.lifecycle.disposed() ||
-      ports.lifecycle.booting() ||
-      readTimer !== null ||
-      readAttempts >= 6 ||
-      state.route !== "loaded" ||
-      state.status !== "current" ||
-      state.runtime !== "ready" ||
-      (!saved && !currentAttempt()) ||
-      state.signInObservation?.pending === true ||
-      state.signInObservation?.state === "authenticated" ||
-      (state.signInObservation?.state === "signed_out" && !currentAttempt()) ||
-      state.update.phase === "applying"
-    )
-      return;
-    const delay = readDelaysMs[readAttempts];
-    if (delay === undefined) return;
-    // Restored provider sessions can hydrate slowly on a cold launch. These
-    // bounded page reads never resend a login, verification or settings write.
-    readTimer = ports.timers.set(() => {
-      readTimer = null;
-      const now = ports.snapshot();
-      const verified =
-        now.configuration?.status === "ready"
-          ? now.configuration.settings.setup.chatgpt.verified !== null ||
-            (now.configuration.settings.setup.journey.dismissed &&
-              now.configuration.settings.setup.chatgpt.configured)
-          : null;
-      if (
-        ports.lifecycle.disposed() ||
-        (!verified && !currentAttempt()) ||
-        now.signInObservation?.pending === true ||
-        now.signInObservation?.state === "authenticated" ||
-        (now.signInObservation?.state === "signed_out" && !currentAttempt()) ||
-        now.status !== "current" ||
-        now.runtime !== "ready" ||
-        now.update.phase === "applying" ||
-        now.route !== "loaded"
-      )
-        return;
-      readAttempts++;
-      observe();
-    }, delay);
   }
 
   function afterCommand(key: string, result: Intent): void {
@@ -461,52 +209,6 @@ export function createSignIn(ports: SignInPorts): SignIn {
       ports.snapshot().signInObservation?.state === "signed_out"
     )
       invalidate();
-  }
-
-  function currentAttempt(): boolean {
-    const attempt = returnAttempt;
-    const state = ports.snapshot();
-    return (
-      !!attempt &&
-      ports.navigationRevision() === attempt.navigationRevision &&
-      state.buildId === attempt.buildId &&
-      state.destination.area === "chatgpt" &&
-      state.destination.taskId === "" &&
-      state.setupSignInReturn === attempt.destination &&
-      state.intents[attempt.intention]?.state !== "unknown" &&
-      state.intents[attempt.intention]?.state !== "refused"
-    );
-  }
-
-  function returnAfterConfirmed(): void {
-    const attempt = returnAttempt;
-    const state = ports.snapshot();
-    const observation = state.signInObservation;
-    const check = state.setupSignInCheck;
-    if (
-      !attempt ||
-      !currentAttempt() ||
-      ports.lifecycle.disposed() ||
-      state.status !== "current" ||
-      state.runtime !== "ready" ||
-      state.update.phase === "applying" ||
-      state.route !== "loaded" ||
-      state.intents[attempt.intention]?.state !== "applied" ||
-      state.intents["settings:chatgpt.verify:"]?.state !== "applied" ||
-      !commandAllowed(state, "chatgpt.sign-in-return") ||
-      !observation ||
-      observation.pending ||
-      observation.state !== "authenticated" ||
-      !observation.binding ||
-      !check ||
-      check.buildId !== observation.buildId ||
-      check.binding.documentGeneration !==
-        observation.binding.documentGeneration ||
-      check.binding.sequence > observation.binding.sequence
-    )
-      return;
-    returnAttempt = null;
-    ports.effects.returnToSetup();
   }
 
   function confirm(): void {
@@ -548,17 +250,6 @@ export function createSignIn(ports: SignInPorts): SignIn {
     );
   }
 
-  function supersedeReturnAttempt(value: Partial<WindowSnapshot>): void {
-    const attempt = returnAttempt;
-    if (
-      attempt &&
-      (ports.navigationRevision() !== attempt.navigationRevision ||
-        (value.buildId !== undefined && value.buildId !== attempt.buildId) ||
-        value.update?.phase === "applying")
-    )
-      returnAttempt = null;
-  }
-
   return {
     onEntry,
     observationEntry,
@@ -591,7 +282,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
         observed: state.signInObservation,
         check: state.setupSignInCheck,
         stale: staleAutomaticSignInCheck(state),
-        generation: counter,
+        generation: generation(),
       };
     },
     startAttempt(asked) {
@@ -612,18 +303,11 @@ export function createSignIn(ports: SignInPorts): SignIn {
       observe();
     },
     recordReturnAttempt(destination, intention) {
-      returnAttempt = {
-        destination,
-        navigationRevision: ports.navigationRevision(),
-        buildId: ports.snapshot().buildId,
-        intention,
-      };
+      rememberReturn(destination, intention);
       resetReads();
       scheduleReads();
     },
-    clearReturnAttempt() {
-      returnAttempt = null;
-    },
+    clearReturnAttempt,
     supersedeReturnAttempt,
     endReads(state, change) {
       supersedeReturnAttempt(change);
@@ -633,8 +317,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
     },
     dispose() {
       retire();
-      if (readTimer !== null) ports.timers.clear(readTimer);
-      readTimer = null;
+      passive.cancel();
     },
   };
 }
