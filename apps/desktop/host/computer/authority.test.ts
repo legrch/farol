@@ -217,10 +217,72 @@ describe("the record sent to the next engine", () => {
     });
     expect(h.authority.unanswered().body).toEqual({ withheld: true });
   });
+  it.each(["grant", "keep"])(
+    "retains a successful %s as operation 33",
+    async (kind) => {
+      const h = harness({
+        status: "done",
+        answer: { state: { withheld: false } },
+      });
+      for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+      if (kind === "keep")
+        await h.authority.change(
+          { kind: "computer.keep-settings" },
+          { change: { kind: "keep", now: "n", input: "{}" } },
+        );
+      else
+        await h.authority.change(
+          { kind: "computer.add-workspace", selectionId: "s" },
+          { add: { selectionId: "s" } },
+        );
+      expect(h.authority.unanswered().body).toMatchObject({
+        withheld: true,
+        operations: [
+          {
+            sent: 65,
+            receipt: { status: "done", answered: 66, withheld: false },
+          },
+        ],
+      });
+    },
+  );
+  it("keeps the newest receipt when two requests exceed the byte budget together", async () => {
+    const h = harness({ status: "unknown" });
+    const large = { change: { ...effect.change, input: "x".repeat(300000) } };
+    await h.authority.change(rename, large);
+    await h.authority.change(rename, large);
+    const body = h.authority.unanswered().body;
+    expect(body.withheld).toBe(true);
+    expect(body.operations).toHaveLength(1);
+    expect(body.operations?.[0]).toMatchObject({
+      sent: 3,
+      receipt: { answered: 4, status: "unknown" },
+    });
+  });
   it("bounds the request count and the encoded bytes", async () => {
     const h = harness({ status: "unknown" });
-    for (let i = 0; i < 33; i++) await h.authority.change(rename, effect);
-    expect(h.authority.unanswered().body).toEqual({ withheld: true });
+    for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+    expect(h.authority.unanswered().body.operations).toHaveLength(32);
+    await h.authority.change(
+      { kind: "computer.remove-workspace", workspaceId: "folder" },
+      {
+        change: {
+          kind: "remove",
+          now: "n",
+          input: JSON.stringify({ workspaceId: "folder" }),
+        },
+      },
+    );
+    expect(h.authority.unanswered().body).toMatchObject({
+      withheld: true,
+      operations: [
+        {
+          change: { change: { kind: "remove" } },
+          sent: 65,
+          receipt: { answered: 66, status: "unknown" },
+        },
+      ],
+    });
     await h.authority.change(rename, {
       change: { ...effect.change, input: "x".repeat(524288) },
     });
@@ -262,18 +324,87 @@ describe("a guided withdrawal", () => {
     });
     await h.authority.guide.submit(request);
     const sent = h.authority.unanswered();
-    h.authority.guide.answered({
+    const answered = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    answered({
       ...answer,
       state: "done",
       operationId: "other",
     });
     expect(h.authority.unanswered().body).toEqual(sent.body);
-    h.authority.guide.answered({ ...answer, state: "done" });
+    answered({ ...answer, state: "done" });
     expect(h.authority.unanswered().body.operations).toMatchObject([
       { receipt: { guide: { state: "done" } } },
     ]);
     expect(h.ask).toHaveBeenCalledOnce();
   });
+  it("keeps the original terminal order across late and foreign refreshes", async () => {
+    const h = harness({ status: "done", answer: { ...answer, state: "done" } });
+    await h.authority.guide.submit(request);
+    const first = h.authority.unanswered();
+    const late = h.authority.guide.observe(h.state.link, request.operationId);
+    await h.authority.change(rename, effect);
+    late({ ...answer, state: "running" });
+    late({ ...answer, state: "done" });
+    h.state.link = h.engine();
+    const foreign = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    foreign({ ...answer, state: "unknown" });
+    expect(h.authority.unanswered().body.operations![0]).toBe(
+      first.body.operations![0],
+    );
+    first.settle({ ids: [request.operationId], overflow: false });
+    expect(h.authority.unanswered().body.operations).toHaveLength(1);
+  });
+
+  it("ignores an answer from a replacement even while the guide is open", async () => {
+    const h = harness({ status: "unknown", gone: true });
+    await h.authority.guide.submit(request);
+    const first = h.authority.unanswered();
+    h.state.link = h.engine();
+    const foreign = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    foreign({ ...answer, state: "done" });
+    expect(h.authority.unanswered().body).toEqual(first.body);
+  });
+
+  it.each(["settled", "overflow"])(
+    "refuses a second dispatch after %s",
+    async (reason) => {
+      const h = harness({
+        status: "done",
+        answer: { ...answer, state: "done" },
+      });
+      await h.authority.guide.submit(request);
+      if (reason === "settled")
+        h.authority
+          .unanswered()
+          .settle({ ids: [request.operationId], overflow: false });
+      else
+        for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+      expect(
+        h.authority
+          .unanswered()
+          .body.operations?.some(
+            (item) => item.operationId === request.operationId,
+          ),
+      ).toBeFalsy();
+      h.state.link = h.engine();
+      h.ask.mockClear();
+      await expect(h.authority.guide.submit(request)).resolves.toMatchObject({
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      });
+      expect(h.ask).not.toHaveBeenCalled();
+    },
+  );
+
   it("sends nothing without current facts", async () => {
     const h = harness();
     h.state.told = false;

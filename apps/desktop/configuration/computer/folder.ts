@@ -309,11 +309,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     const link = ports.folderLink();
     if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
     if (command.observe) {
-      const reply = await readGuide(
-        link,
-        command.operationId,
-        ports.authority.guide.answered,
-      );
+      const answered = ports.authority.guide.observe(link, command.operationId);
+      const reply = await readGuide(link, command.operationId, answered);
+      if (reply.answer) answered(reply.answer);
       if (
         reply.status !== "done" ||
         !reply.answer ||
@@ -321,7 +319,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         reply.answer.state === "running"
       )
         return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-      ports.authority.guide.answered(reply.answer);
       return progressOf(reply);
     }
     const { generation, connectorGeneration, folderIds, buildId, credential } =

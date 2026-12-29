@@ -73,7 +73,7 @@ function fixture(
     desktopAuthority: {
       change,
       changing: () => false,
-      guide: { submit: vi.fn(), answered: vi.fn() },
+      guide: { submit: vi.fn(), observe: vi.fn(() => vi.fn()) },
     },
     desktopGoCore: () => null,
     desktopAdmission,

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strconv"
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -26,12 +27,30 @@ func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
 func TestTheOriginalCommandIsReadAsEvidence(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Sequence: 5, Served: granted()}}
 	methods := served(t, owner)
-	call(t, methods, publishing, "evidence", `{"operations":[{"operationId":"first","engine":1,"sent":1,"change":{"command":"{\"kind\":\"computer.update-commands\"}","change":{"kind":"commands","now":"n","input":"{\"commands\":\"none\"}"}},"receipt":{"answered":2,"status":"unknown"}}]}`)
+	call(t, methods, publishing, "evidence", `{"operations":[{"operationId":"first","engine":1,"sent":1,"change":{"command":"{\"kind\":\"computer.update-commands\",\"commands\":\"none\"}","change":{"kind":"commands","now":"n","input":"{\"commands\":\"none\"}"}},"receipt":{"answered":2,"status":"unknown"}}]}`)
 	cmd := owner.asked[0].(service.PublishCommand)
 	if len(cmd.Operations) != 1 || cmd.Operations[0].Change.Kind != "commands" || cmd.Operations[0].Receipt.Status != "unknown" {
 		t.Fatal(cmd)
 	}
 	if left, unknown := request.Outstanding(cmd.Operations, false); unknown || len(left) != 1 {
 		t.Fatal(left, unknown)
+	}
+}
+
+func TestPublicationRejectsContradictoryEvidenceEvenWithASavedReceipt(t *testing.T) {
+	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Sequence: 5, Served: granted()}}
+	methods := served(t, owner)
+	for i, body := range []string{
+		`{"command":"{\"kind\":\"computer.update-commands\"}","change":{"kind":"commands","now":"n","input":"{\"commands\":\"none\"}"}}`,
+		`{"command":"{\"kind\":\"computer.add-workspace\",\"selectionId\":\"a\"}","add":{"selectionId":"b"}}`,
+		`{"command":"{\"kind\":\"computer.verify-workspace\",\"workspaceId\":\"a\"}","verify":{"workspaceId":"b"}}`,
+		`{"command":"{\"kind\":\"host.select-discovered-codex\",\"path\":\"/a\"}","codex":{"path":"/b","expected":{"canonicalPath":"/b","sha256":"x"}}}`,
+	} {
+		message := `{"operations":[{"operationId":"first","engine":1,"sent":1,"change":` + body + `,"receipt":{"answered":2,"status":"done","withheld":false}}]}`
+		call(t, methods, publishing, "conflict"+strconv.Itoa(i), message)
+		cmd := owner.asked[i].(service.PublishCommand)
+		if _, unknown := request.Outstanding(cmd.Operations, false); !unknown {
+			t.Fatal(body)
+		}
 	}
 }

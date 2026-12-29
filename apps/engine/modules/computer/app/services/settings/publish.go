@@ -75,6 +75,9 @@ func (c PublishCommand) left() WithholdCommand {
 			left.Unknown = true
 			continue
 		}
+		if open.Kind == "commands" {
+			change = settings.RecoverCommands(change)
+		}
 		left.Changes = append(left.Changes, change)
 	}
 	return left

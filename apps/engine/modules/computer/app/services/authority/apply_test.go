@@ -49,8 +49,8 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 	}
 	// A drain says what it stopped, whatever became of the change.
 	w.running = true
-	drained := asks(t, s, ApplyCommand{Command: `{"kind":"computer.update-access","access":"write"}`,
-		Change: &authority.Change{Kind: "access", Input: []byte(`{"access":"write"}`)}})
+	drained := asks(t, s, ApplyCommand{Command: writable,
+		Change: &authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`)}})
 	if drained.Status != Unknown || drained.Code != "LOST" || !drained.ConnectorStopped || !drained.SettingsStopped {
 		t.Fatalf("%+v", drained)
 	}
@@ -199,6 +199,8 @@ func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 		{Command: `{"kind":"computer.rename"}`, Add: &authority.Addition{}},
 		{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`, Verify: &authority.Verification{WorkspaceID: "v"}},
 		change(`{"kind":"computer.update-git-history","workspaceId":"w","approved":false}`, "history", `{"workspaceId":"w","approved":true}`),
+		change(`{"kind":"computer.update-commands"}`, "commands", `{"commands":"verification"}`),
+		change(`{"kind":"computer.update-git-history","workspaceId":"w"}`, "history", `{"workspaceId":"w","approved":false}`),
 		change(`{`, "rename", `{}`),
 		change(`["computer.rename"]`, "rename", `{}`),
 		change(`{"kind":"computer.rename"}`, "rename", `[`),

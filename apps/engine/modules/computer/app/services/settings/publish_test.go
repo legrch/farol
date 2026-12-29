@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	guide "github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -1476,12 +1477,14 @@ func TestPublicationReportsOnlyWhatRemains(t *testing.T) {
 	}
 }
 
+const removeSavedFolder = `{"kind":"computer.remove-workspace","workspaceId":"` + folderID + `"}`
+
 func TestFailedPublicationKeepsAllEvidence(t *testing.T) {
 	s, w := open(t, verified(t))
 	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 	for _, op := range []request.Operation{
-		{ID: "attempt", Sent: 1, Engine: 1, Change: &request.Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}},
-		{ID: "bad", Sent: 1, Engine: 1, Change: &request.Asked{Kind: "remove", Input: []byte("{")}},
+		{ID: "attempt", Sent: 1, Engine: 1, Effect: request.Effect{Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}}},
+		{ID: "bad", Sent: 1, Engine: 1, Effect: request.Effect{Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte("{")}}},
 	} {
 		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
 		if err != nil || got.Status != Refused || !got.Withheld || got.Code != codeAuthority || got.Settled != nil || got.Overflow || w.served {
@@ -1494,7 +1497,7 @@ func TestPublicationKeepsAccessOffForAnUnreadableEntryOrOverflow(t *testing.T) {
 	for name, command := range map[string]PublishCommand{
 		"overflow":        {Withheld: true},
 		"neither request": {Operations: []request.Operation{{ID: "unreadable", Engine: 1, Sent: 1}}},
-		"unknown kind":    {Operations: []request.Operation{{ID: "odd", Engine: 1, Sent: 1, Change: &request.Asked{Kind: "other", Input: []byte("{}")}}}},
+		"unknown kind":    {Operations: []request.Operation{{ID: "odd", Engine: 1, Sent: 1, Effect: request.Effect{Command: `{"kind":"other"}`, Change: &authority.Change{Kind: "other", Input: []byte("{}")}}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
@@ -1507,5 +1510,57 @@ func TestPublicationKeepsAccessOffForAnUnreadableEntryOrOverflow(t *testing.T) {
 				t.Fatal("bare publication gave it back")
 			}
 		})
+	}
+}
+
+func TestRecoveryRetainsTheUnreachedGuideStepAfterARename(t *testing.T) {
+	stale := request.Operation{ID: "guide", Engine: 1, Sent: 1,
+		Guide:   &guide.Request{OperationID: "guide", WorkspaceID: folderID, Generation: 1, Access: "read", Commands: "none"},
+		Receipt: &request.Receipt{Answered: 2, Status: "done", Guide: &guide.Answer{OperationID: "guide", State: "changed", Step: "access"}}}
+	rename := request.Operation{ID: "rename", Engine: 1, Sent: 3,
+		Effect:  request.Effect{Command: `{"kind":"computer.rename","name":"desk"}`, Change: &authority.Change{Kind: "rename", Input: []byte(`{"name":"desk"}`)}},
+		Receipt: &request.Receipt{Answered: 4, Status: "done", Withheld: new(false)}}
+	// The stale guide saved only read access. The rename advanced the revision again.
+	for _, level := range []string{"workspace", "none"} {
+		saved := verified(t).With("computer.generation", 3).With("revision", 3).With("computer.name", "desk").With("computer.commands", level)
+		s, w := open(t, saved)
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{stale, rename}})
+		if err != nil || got.Withheld != (level == "workspace") || w.served == got.Withheld || got.Stays != nil || got.Held != "" {
+			t.Fatalf("saved %s: %+v %v", level, got, err)
+		}
+	}
+}
+
+func TestRecoveryOnlyLowersCommands(t *testing.T) {
+	for _, via := range []string{"ordinary", "guide"} {
+		for _, saved := range []string{"workspace", "verification", "none"} {
+			t.Run(via+"/"+saved, func(t *testing.T) {
+				op := request.Operation{ID: "lost", Engine: 1, Sent: 1}
+				if via == "guide" {
+					op.Guide = &guide.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification"}
+				} else {
+					op.Effect = request.Effect{Command: `{"kind":"computer.update-commands","commands":"verification"}`, Change: &authority.Change{Kind: "commands", Input: []byte(`{"commands":"verification"}`)}}
+				}
+				s, w := open(t, verified(t).With("computer.commands", saved))
+				got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+				if err != nil || got.Withheld != (saved == "workspace") || w.served == got.Withheld || got.Document.Text("computer.commands") != saved {
+					t.Fatalf("%+v %v", got, err)
+				}
+			})
+		}
+	}
+}
+
+func TestCrossedEvidenceCannotServeOrSettle(t *testing.T) {
+	for name, effect := range map[string]request.Effect{
+		"folder": {Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"other"}`)}},
+		"right":  {Command: `{"kind":"computer.update-access","workspaceId":"` + folderID + `","access":"read"}`, Change: &authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"write"}`)}},
+	} {
+		s, w := open(t, verified(t))
+		op := request.Operation{ID: "crossed", Engine: 1, Sent: 1, Effect: effect, Receipt: &request.Receipt{Status: "done", Answered: 2, Withheld: new(false)}}
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+		if err != nil || !got.Withheld || got.Settled != nil || w.served || got.Stays != nil {
+			t.Fatalf("%s: %+v %v", name, got, err)
+		}
 	}
 }

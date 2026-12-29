@@ -57,6 +57,10 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   let overflow = 0;
   const log = new Map<string, SettingsOperation>();
 
+  // A new engine forgets claims. The window remembers them even after settlement.
+  const submitted = new Set<string>();
+  const origins = new WeakMap<FolderGuideRequest, object>();
+
   function carry(item: SettingsOperation): void {
     log.set(item.operationId, item);
     if (
@@ -64,7 +68,10 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       Buffer.byteLength(JSON.stringify([...log.values()])) > budget
     ) {
       overflow++;
+      const newest = [...log.values()].at(-1)!;
       log.clear();
+      if (Buffer.byteLength(JSON.stringify([newest])) <= budget)
+        log.set(newest.operationId, newest);
     }
   }
 
@@ -85,13 +92,32 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
     };
   }
 
-  function answered(guide: FolderGuideAnswer): void {
-    const item = log.get(guide.operationId);
-    if (!item?.guide) return;
-    carry({
-      ...item,
-      receipt: { status: guide.status, answered: ++clock, guide },
-    });
+  // Capture the send before an observation leaves. The first terminal answer
+  // fixes its place relative to later decisions, even if a refresh arrives late.
+  function observe(link: object, operationId: string) {
+    const item = log.get(operationId);
+    return (guide: FolderGuideAnswer): void => {
+      if (
+        !item?.guide ||
+        origins.get(item.guide) !== link ||
+        guide.operationId !== operationId ||
+        (guide.state === "unknown" && !guide.step)
+      )
+        return;
+      const current = log.get(operationId);
+      if (current?.sent !== item.sent) return;
+      const prior = current.receipt;
+      if (
+        (prior?.guide && prior.guide.state !== "running") ||
+        prior?.unrun ||
+        (prior?.status === "refused" && prior.code === "SETTINGS_INPUT_INVALID")
+      )
+        return;
+      carry({
+        ...current,
+        receipt: { status: guide.status, answered: ++clock, guide },
+      });
+    };
   }
 
   function unanswered(): PublicationEvidence {
@@ -133,9 +159,12 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       const link = ports.link();
       if (!link) return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
       const { operationId } = request;
-      if (log.has(operationId))
+      if (submitted.has(operationId) || log.has(operationId))
         return { status: "refused", code: "AUTHORITY_CHANGE_IN_PROGRESS" };
+      submitted.add(operationId);
+      origins.set(request, link);
       const record = sent(link, operationId, { guide: request });
+      const answered = observe(link, operationId);
       const reply = await followGuide(link, request, answered);
       if (!log.get(operationId)?.receipt)
         record({
@@ -222,7 +251,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   return Object.freeze({
     change,
     hold,
-    guide: Object.freeze({ submit, answered }),
+    guide: Object.freeze({ submit, observe }),
     /** Whether a change this window asked for is still unanswered. */
     changing: () => asked > 0,
     unanswered,

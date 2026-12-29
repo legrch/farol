@@ -92,7 +92,7 @@ export function openAuthority(
       submit: async () => {
         throw new Error("no folder guide was expected");
       },
-      answered: () => undefined,
+      observe: () => () => undefined,
     },
     hold: async (kind) => {
       const own =

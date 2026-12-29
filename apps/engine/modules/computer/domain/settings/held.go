@@ -40,6 +40,17 @@ func fewerCommands(before, after *document.Object) bool {
 	return slices.Index(commandChoices, after.Text("computer.commands")) < slices.Index(commandChoices, before.Text("computer.commands"))
 }
 
+// RecoverCommands keeps a wider or equal request from invalidating saved checks.
+func RecoverCommands(change Change) Change {
+	return func(saved *document.Object) (*document.Object, error) {
+		next, err := change(saved)
+		if err == nil && !fewerCommands(saved, next) {
+			return saved, nil
+		}
+		return next, err
+	}
+}
+
 // lowered is next without what lowered takes away from before: a folder, the
 // writing in one, its Git history, a path of one, the commands, the file policy,
 // the chosen Codex and the Task route. What next has that before had not stays.

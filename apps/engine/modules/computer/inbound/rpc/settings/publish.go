@@ -3,10 +3,11 @@ package settings
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
-
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
@@ -36,12 +37,7 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 		if item.Guide != nil || c.GetCommand() == "" {
 			return op
 		}
-		op.Command = c.GetCommand()
-		op.Add, op.Verify, op.Codex = c.Add != nil, c.Verify != nil, c.Codex != nil
-		if c.Change != nil {
-			a := request.Asked(asked(c.Change))
-			op.Change = &a
-		}
+		op.Effect = effect(c)
 	}
 	if g := item.GetGuide(); g != nil {
 		if g.Access != nil && g.GetAccess() == "" || g.Commands != nil && g.GetCommands() == "" || g.FilePolicy != nil && g.GetFilePolicy() == "" {
@@ -61,4 +57,30 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 		}
 	}
 	return op
+}
+
+// effect preserves the fields the owner used to admit the original command.
+func effect(in *computerv1.AuthorityChange) request.Effect {
+	out := request.Effect{Command: in.GetCommand()}
+	if c := in.GetChange(); c != nil {
+		out.Change = &authority.Change{Kind: c.GetKind(), Now: c.GetNow(), Revision: c.Revision, Input: []byte(c.GetInput())}
+	}
+	if add := in.GetAdd(); add != nil {
+		out.Add = &authority.Addition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}
+		if picked := add.GetPicked(); picked != nil {
+			out.Add.Picked = &authority.Picked{Answer: picked.GetAnswer(), Root: picked.GetRoot(), Label: picked.GetLabel(),
+				Identity: authority.RootIdentity{Device: picked.GetIdentity().GetDevice(), Inode: picked.GetIdentity().GetInode()}}
+		}
+	}
+	if verify := in.GetVerify(); verify != nil {
+		out.Verify = &authority.Verification{WorkspaceID: verify.GetWorkspaceId(), CheckID: verify.GetCheckId(),
+			Runtime: verify.GetRuntime(), Revision: verify.ExpectedRevision}
+	}
+	if codex := in.GetCodex(); codex != nil {
+		out.Codex = &domain.CodexChoice{Path: codex.GetPath()}
+		if expected := codex.GetExpected(); expected != nil {
+			out.Codex.Expected = &domain.Codex{ExecutablePath: expected.GetCanonicalPath(), ExecutableSHA256: expected.GetSha256()}
+		}
+	}
+	return out
 }

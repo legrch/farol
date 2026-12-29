@@ -5,19 +5,16 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // Operation records observations only. An answer can arrive after another send.
 type Operation struct {
-	ID                 string
-	Command            string
-	Engine, Sent       uint32
-	Change             *Asked
-	Add, Verify, Codex bool
-	Guide              *access.Request
-	Receipt            *Receipt
+	ID string
+	Effect
+	Engine, Sent uint32
+	Guide        *access.Request
+	Receipt      *Receipt
 }
 
 // Receipt includes the response fields relevant to admission and persistence.
@@ -108,7 +105,7 @@ func (d decision) replaces(old choice) bool {
 		switch c.ask.Kind {
 		case "commands":
 			return true
-		case "access", "history":
+		case "access", "history", "remove":
 			return c.folder == old.folder
 		default:
 			return string(c.ask.Input) == string(old.ask.Input)
@@ -117,59 +114,37 @@ func (d decision) replaces(old choice) bool {
 	return false
 }
 
-func (op Operation) matches() bool {
-	raw, err := document.Decode([]byte(op.Command))
-	command, ok := raw.(*document.Object)
-	if err != nil || !ok {
-		return false
-	}
-	kind := admission.Command(command.Text("kind"))
-	switch {
-	case op.Change != nil:
-		return admission.Applies(kind, op.Change.Kind)
-	case op.Codex:
-		return kind == admission.SelectCodex || kind == admission.SelectOffered || kind == admission.VerifyCodex
-	case op.Add:
-		return kind == admission.AddFolder
-	case op.Verify:
-		return kind == admission.VerifyFolder
-	}
-	return false
-}
-
 func (op Operation) read() (decision, bool) {
-	count := 0
-	for _, present := range []bool{op.Change != nil, op.Add, op.Verify, op.Codex, op.Guide != nil} {
-		if present {
-			count++
-		}
-	}
 	r := op.Receipt
-	if count != 1 || r != nil && r.Status != "done" && r.Status != "unknown" && r.Status != "refused" {
-		return decision{}, false
-	}
-	if op.Command != "" && !op.matches() {
+	if r != nil && r.Status != "done" && r.Status != "unknown" && r.Status != "refused" {
 		return decision{}, false
 	}
 	if op.Guide != nil {
+		if op.Effect != (Effect{}) {
+			return decision{}, false
+		}
 		return op.guided()
 	}
-	if r != nil && (r.Guide != nil || r.Unrun && r.Status != "refused" || r.Status == "done" && r.Withheld == nil || r.CodexError != "" && !op.Codex) {
+	if _, ok := op.Validate(); !ok {
 		return decision{}, false
 	}
-	if op.Verify || r != nil && (r.Unrun || r.Status == "refused" && r.Code == "SETTINGS_INPUT_INVALID" || op.Codex && r.CodexError != "") {
+	if r != nil && (r.Guide != nil || r.Unrun && r.Status != "refused" || r.Status == "done" && r.Withheld == nil || r.CodexError != "" && op.Codex == nil) {
+		return decision{}, false
+	}
+	if op.Verify != nil || r != nil && (r.Unrun || r.Status == "refused" && r.Code == "SETTINGS_INPUT_INVALID" || op.Codex != nil && r.CodexError != "") {
 		return decision{}, true
 	}
 	d := decision{open: r == nil || r.Withheld == nil && r.Status == "unknown" || r.Withheld != nil && *r.Withheld}
 	if r != nil && r.Status == "done" {
-		d.made, d.all, d.open = true, !*r.Withheld, false
+		d.made, d.open = true, false
+		d.all = op.Change != nil && op.Change.Kind == "keep" && !*r.Withheld
 	}
-	if op.Add {
+	if op.Add != nil {
 		return d, true
 	}
 	a := Asked{Kind: "clearCodexRoute", Input: []byte("{}")}
 	if op.Change != nil {
-		a = *op.Change
+		a = Asked{Kind: op.Change.Kind, Now: op.Change.Now, Revision: op.Change.Revision, Input: op.Change.Input}
 	}
 	input, err := a.input()
 	if err != nil || !admission.Applied(a.Kind) {
@@ -178,22 +153,17 @@ func (op Operation) read() (decision, bool) {
 	c := choice{ask: a, folder: input.Text("workspaceId"), withdraw: true}
 	switch a.Kind {
 	case "access":
-		if len(input.Keys()) != 2 || c.folder == "" || !slices.Contains([]string{"read", "write"}, input.Text("access")) {
+		if len(input.Keys()) != 2 {
 			return decision{}, false
 		}
 		c.withdraw = input.Text("access") == "read"
 	case "history":
-		approved, ok := input.Get("approved").(bool)
-		if len(input.Keys()) != 2 || !ok || c.folder == "" {
+		if len(input.Keys()) != 2 {
 			return decision{}, false
 		}
-		c.withdraw = !approved
+		c.withdraw = !input.Flag("approved")
 	case "commands":
-		c.withdraw = input.Text("commands") == "none"
-	case "remove", "exclude":
-		if c.folder == "" {
-			return decision{}, false
-		}
+		c.withdraw = input.Text("commands") != "workspace"
 	case "rename":
 		if input.Text("name") == "" {
 			return decision{}, false
@@ -242,7 +212,7 @@ func (op Operation) guided() (decision, bool) {
 		add("access", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "access": q.Access}, q.Access == "read")
 	}
 	if q.Commands != "" {
-		add("commands", "", map[string]any{"commands": q.Commands}, q.Commands == "none")
+		add("commands", "", map[string]any{"commands": q.Commands}, q.Commands != "workspace")
 	}
 	if q.GitHistoryApproved != nil {
 		add("history", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "approved": *q.GitHistoryApproved}, !*q.GitHistoryApproved)

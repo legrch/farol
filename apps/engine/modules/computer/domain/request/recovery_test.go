@@ -5,8 +5,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
+
+func ordinary(a *Asked, r *Receipt) Operation {
+	kind := map[string]string{
+		"access": "computer.update-access", "remove": "computer.remove-workspace", "rename": "computer.rename",
+		"commands": "computer.update-commands", "keep": "computer.keep-settings",
+	}[a.Kind]
+	body := fmt.Sprintf(`{"kind":"%s"}`, kind)
+	if string(a.Input) != "{}" {
+		body = fmt.Sprintf(`{"kind":"%s",%s`, kind, a.Input[1:])
+	}
+	return Operation{Effect: Effect{Command: body, Change: &authority.Change{Kind: a.Kind, Input: a.Input}}, Receipt: r}
+}
 
 func TestOutstanding(t *testing.T) {
 	read := &Asked{Kind: "access", Input: []byte(`{"workspaceId":"one","access":"read"}`)}
@@ -17,7 +31,9 @@ func TestOutstanding(t *testing.T) {
 	lost := &Receipt{Status: "unknown"}
 	saved := &Receipt{Status: "done", Withheld: new(false)}
 	held := &Receipt{Status: "done", Withheld: new(true)}
-	ordinary := func(a *Asked, r *Receipt) Operation { return Operation{Change: a, Receipt: r} }
+	add := Effect{Command: `{"kind":"computer.add-workspace","selectionId":"s"}`, Add: &authority.Addition{SelectionID: "s"}}
+	verify := Effect{Command: `{"kind":"computer.verify-workspace","workspaceId":"one"}`, Verify: &authority.Verification{WorkspaceID: "one"}}
+	codex := Effect{Command: `{"kind":"host.verify-codex"}`, Codex: &settings.CodexChoice{}}
 	guide := func(q *access.Request, state, step string) Operation {
 		op := Operation{Guide: q}
 		if state != "" {
@@ -43,11 +59,14 @@ func TestOutstanding(t *testing.T) {
 		"never a grant":                       {[]Operation{guide(&access.Request{WorkspaceID: "one", Access: "write", Commands: "workspace", GitHistoryApproved: new(true)}, "", ""), ordinary(write, lost)}, ""},
 		"new choice in one scope":             {[]Operation{failed, grant}, "commands history"},
 		"history and commands across folders": {[]Operation{failed, guide(&access.Request{WorkspaceID: "two", Commands: "workspace", GitHistoryApproved: new(true)}, "done", "")}, "access history"},
+		"another folder":                      {[]Operation{failed, guide(&access.Request{WorkspaceID: "two", Access: "write"}, "done", "")}, three},
+		"finished same folder":                {[]Operation{failed, ordinary(write, saved)}, "commands history"},
+		"verification still narrows":          {[]Operation{ordinary(&Asked{Kind: "commands", Input: []byte(`{"commands":"verification"}`)}, lost), renamed}, "commands"},
 		"pending before other guide":          {[]Operation{pending, grant}, three},
 		"pending before another change":       {[]Operation{pending, renamed}, three},
 		"late done":                           {[]Operation{guide(all, "done", "")}, ""},
 		"late unknown":                        {[]Operation{guide(all, "unknown", "access")}, three},
-		"answer then owner":                   {[]Operation{guide(all, "unknown", "access"), renamed}, ""},
+		"answer then owner":                   {[]Operation{guide(all, "unknown", "access"), renamed}, three},
 		"not run":                             {[]Operation{{Guide: all, Receipt: &Receipt{Status: "refused", Unrun: true}}, ordinary(remove, &Receipt{Status: "refused", Unrun: true})}, ""},
 		"unavailable":                         {[]Operation{{Guide: all, Receipt: &Receipt{Status: "refused", Code: "SETTINGS_UNAVAILABLE"}}}, three},
 		"invalid":                             {[]Operation{{Guide: all, Receipt: &Receipt{Status: "refused", Code: "SETTINGS_INPUT_INVALID"}}}, ""},
@@ -58,12 +77,12 @@ func TestOutstanding(t *testing.T) {
 		"engine holds":                        {[]Operation{ordinary(remove, &Receipt{Status: "refused", Withheld: new(true)}), ordinary(read, &Receipt{Status: "unknown", Withheld: new(true)})}, "remove access"},
 		"answered unknown":                    {[]Operation{ordinary(remove, &Receipt{Status: "unknown", Withheld: new(false)})}, ""},
 		"refused rename":                      {[]Operation{removed, ordinary(rename, &Receipt{Status: "refused"})}, "remove"},
-		"saved addition":                      {[]Operation{removed, {Add: true, Receipt: saved}}, ""},
-		"verify and lost addition":            {[]Operation{removed, {Verify: true, Receipt: saved}, {Add: true, Receipt: lost}}, "remove"},
-		"lost choice or check":                {[]Operation{{Codex: true, Receipt: lost}}, "clearCodexRoute"},
-		"failed probe":                        {[]Operation{removed, {Codex: true, Receipt: &Receipt{Status: "done", CodexError: "failure", Withheld: new(false)}}}, "remove"},
-		"found":                               {[]Operation{removed, {Codex: true, Receipt: saved}}, ""},
-		"chosen again":                        {[]Operation{{Codex: true, Receipt: lost}, {Codex: true, Receipt: held}}, ""},
+		"saved addition":                      {[]Operation{removed, {Effect: add, Receipt: saved}}, "remove"},
+		"verify and lost addition":            {[]Operation{removed, {Effect: verify, Receipt: saved}, {Effect: add, Receipt: lost}}, "remove"},
+		"lost choice or check":                {[]Operation{{Effect: codex, Receipt: lost}}, "clearCodexRoute"},
+		"failed probe":                        {[]Operation{removed, {Effect: codex, Receipt: &Receipt{Status: "done", CodexError: "failure", Withheld: new(false)}}}, "remove"},
+		"found":                               {[]Operation{removed, {Effect: codex, Receipt: saved}}, "remove"},
+		"chosen again":                        {[]Operation{{Effect: codex, Receipt: lost}, {Effect: codex, Receipt: held}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for i := range tc.ops {
@@ -98,8 +117,8 @@ func TestOutstanding(t *testing.T) {
 }
 
 func TestOnlyAnEndedRequestCanBeSettled(t *testing.T) {
-	first := Operation{ID: "first", Engine: 1, Sent: 1, Change: &Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}, Receipt: &Receipt{Status: "unknown", Answered: 5}}
-	later := Operation{ID: "next", Engine: 1, Sent: 2, Change: &Asked{Kind: "rename", Input: []byte(`{"name":"new"}`)}, Receipt: &Receipt{Status: "done", Answered: 3, Withheld: new(false)}}
+	first := Operation{ID: "first", Engine: 1, Sent: 1, Effect: ordinary(&Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}, nil).Effect, Receipt: &Receipt{Status: "unknown", Answered: 5}}
+	later := Operation{ID: "next", Engine: 1, Sent: 2, Effect: ordinary(&Asked{Kind: "keep", Input: []byte("{}")}, nil).Effect, Receipt: &Receipt{Status: "done", Answered: 3, Withheld: new(false)}}
 	check := func(want int) {
 		t.Helper()
 		if left, unknown := Outstanding([]Operation{first, later}, false); unknown || len(left) != want {
@@ -107,7 +126,7 @@ func TestOnlyAnEndedRequestCanBeSettled(t *testing.T) {
 		}
 	}
 	check(1)
-	first.Change = nil
+	first.Effect = Effect{}
 	first.Guide = &access.Request{OperationID: "first", WorkspaceID: "one", Access: "read"}
 	later.Engine = 2
 	check(0)
@@ -136,8 +155,8 @@ func TestAnObservationMustNameTheSameOperation(t *testing.T) {
 }
 
 func TestUnreadableEvidenceAndOverflow(t *testing.T) {
-	op := Operation{ID: "a", Engine: 1, Sent: 1, Change: &Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}}
-	for _, bad := range []Operation{{}, {ID: "b", Engine: 1, Sent: 2}, {ID: "b", Engine: 1, Sent: 2, Change: &Asked{Kind: "remove", Input: []byte("{")}}, op} {
+	op := Operation{ID: "a", Engine: 1, Sent: 1, Effect: ordinary(&Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}, nil).Effect}
+	for _, bad := range []Operation{{}, {ID: "b", Engine: 1, Sent: 2}, {ID: "b", Engine: 1, Sent: 2, Effect: Effect{Change: &authority.Change{Kind: "remove", Input: []byte("{")}}}, op} {
 		if _, unknown := Outstanding([]Operation{op, bad}, false); !unknown {
 			t.Errorf("ignored %+v", bad)
 		}
@@ -145,8 +164,16 @@ func TestUnreadableEvidenceAndOverflow(t *testing.T) {
 	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
 		t.Error("overflow granted")
 	}
-	op.Change = &Asked{Kind: "keep", Input: []byte("{}")}
 	op.Receipt = &Receipt{Answered: 2, Status: "done", Withheld: new(false)}
+	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
+		t.Error("an ordinary save cleared overflow")
+	}
+	op.Effect = ordinary(&Asked{Kind: "keep", Input: []byte("{}")}, nil).Effect
+	op.Receipt.Withheld = new(true)
+	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
+		t.Error("a keep that still withheld cleared overflow")
+	}
+	op.Receipt.Withheld = new(false)
 	if _, unknown := Outstanding([]Operation{op}, true); unknown {
 		t.Error("owner did not settle overflow")
 	}

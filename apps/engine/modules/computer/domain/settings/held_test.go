@@ -99,3 +99,12 @@ func TestNothingIsHeldOnlyWithoutBoth(t *testing.T) {
 		t.Fatal("what is held is misjudged")
 	}
 }
+
+func TestRecoverCommandsIgnoresIncidentalInvalidationsOnAGrant(t *testing.T) {
+	saved := rich(t).With("computer.commands", "none")
+	proposed := saved.With("computer.commands", "verification").Without("setup.computer.verified")
+	got, err := RecoverCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
+	if err != nil || got != saved {
+		t.Fatal("a wider choice changed the saved document", err)
+	}
+}
