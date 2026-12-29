@@ -20,9 +20,10 @@ type Dependencies struct {
 }
 
 type run struct {
-	answer access.Answer
-	stops  uint64
-	done   chan struct{}
+	answer   access.Answer
+	stops    uint64
+	lostStop *uint64
+	done     chan struct{}
 }
 
 // The gate protects admission and publication only. No owner is called under it.
@@ -32,7 +33,7 @@ type Service struct {
 	closed    bool
 	active    *run
 	results   map[string]*run
-	uncertain *run
+	uncertain *uint64
 }
 
 func New(deps Dependencies) *Service {
@@ -46,8 +47,8 @@ func (s *Service) finish(r *run, answer access.Answer) {
 	s.lock()
 	defer s.unlock()
 	r.answer = answer
-	if answer.State == "unknown" && answer.Step == "stop" {
-		s.uncertain = r
+	if r.lostStop != nil {
+		s.uncertain = r.lostStop
 	}
 	s.active = nil
 	close(r.done)

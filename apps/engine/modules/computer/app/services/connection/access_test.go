@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -17,7 +18,7 @@ func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 	s := serve(t, w)
 	g := NewGuide(s)
 	before := g.OwnerStops()
-	if got := g.StopGuide(ctx); got.Status != "done" || g.PreviousRuntime() != "run" || g.OwnerStops() != before || !slices.Contains(w.noted(), "stop change") {
+	if got := g.StopGuide(ctx); got.Status != "done" || got.StopNumber != before || g.OwnerStops() != before || !slices.Contains(w.noted(), "stop change") {
 		t.Fatal(got, w.noted())
 	}
 	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil || g.OwnerStops() == before || g.ConfirmedStops() != g.OwnerStops() {
@@ -74,5 +75,45 @@ func TestCloseWithdrawsGuideStart(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("connection close did not withdraw start")
+	}
+}
+
+func TestUnknownStartSpendsOneConfirmedStop(t *testing.T) {
+	ctx := t.Context()
+	w := &world{document: runs("ready"), state: connector.Process{Running: true}, start: capability.ConnectionAnswer{Status: Unknown}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	owner := resume.New(resume.Dependencies{})
+	g := NewGuide(serveWithResume(t, w, resume.Connection{Owner: owner}))
+	for range 2 {
+		if got := g.StopGuide(ctx); got.Status != "done" {
+			t.Fatal(got)
+		}
+		if got := g.StartGuide(ctx, 0); got.Status != "unknown" {
+			t.Fatal(got)
+		}
+		if got := g.StartGuide(ctx, 0); got.Status != "refused" {
+			t.Fatal(got)
+		}
+	}
+	var order []string
+	for _, call := range w.noted() {
+		if call == "stop change" || call == "start change" {
+			order = append(order, call)
+		}
+	}
+	if !slices.Equal(order, []string{"stop change", "start change", "stop change", "start change"}) {
+		t.Fatal(order)
+	}
+}
+
+func TestLostStopReportsTheOwnerCountAtRegistration(t *testing.T) {
+	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	s := serve(t, w)
+	g := NewGuide(s)
+	if _, err := s.Stop(t.Context(), StopCommand{By: Owner}); err != nil {
+		t.Fatal(err)
+	}
+	w.stop.Status = Unknown
+	if got := g.StopGuide(t.Context()); got.Status != "unknown" || got.StopNumber != 1 || got.StopNumber != g.ConfirmedStops() {
+		t.Fatal(got)
 	}
 }

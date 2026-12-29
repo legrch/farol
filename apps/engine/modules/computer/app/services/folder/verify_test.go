@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func verify(t *testing.T, s *Service, command VerifyCommand) *VerifyResult {
@@ -85,6 +86,36 @@ func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
 	w, s := opened(t, "ready")
 	revision := w.doc.Count("revision")
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderB, ExpectedRevision: &revision}).Outcome, Done, "AUTHORITY_CHANGE_IN_PROGRESS")
+}
+
+type changedAfterBind struct{ *world }
+
+func (w changedAfterBind) Bind(ctx context.Context, command settings.BindCommand) connector.Recorded {
+	bound := w.world.Bind(ctx, command)
+	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
+	return bound
+}
+
+func TestGuideVerificationFollowsOnlyItsOwnBinding(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		w, s := opened(t, "ready")
+		generation := w.doc.Count("computer.generation")
+		if moved {
+			s.deps.Records = changedAfterBind{w}
+		}
+		got := verify(t, s, VerifyCommand{WorkspaceID: folderB, Generation: &generation})
+		if moved {
+			expect(t, got.Outcome, Done, rules.CodeRootChanged)
+			if w.called("inspect") != 0 || w.called("verify") != 0 {
+				t.Fatal(w.calls)
+			}
+		} else {
+			expect(t, got.Outcome, Done, "")
+			if w.called("verify") != 1 || w.doc.Count("computer.generation") == generation {
+				t.Fatal(w.calls)
+			}
+		}
+	}
 }
 
 func TestAChangedDeviceIsOnlyNamed(t *testing.T) {

@@ -17,7 +17,8 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	first := must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID}))
 	expect(t, first.Outcome, Done, "")
 	g := NewGuide(s)
-	if g.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) || !g.NewlyAdded(first.WorkspaceID, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+	if g.NewlyAdded(folderA, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) ||
+		!g.NewlyAdded(first.WorkspaceID, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
 		t.Fatal("addition did not bind one guide")
 	}
 	if first.WorkspaceID == "" {

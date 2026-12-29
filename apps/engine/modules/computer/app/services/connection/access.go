@@ -30,7 +30,9 @@ func (g Guide) StopGuide(ctx context.Context) capability.GuideOutcome {
 	if err != nil || result == nil {
 		return capability.GuideOutcome{Status: "unknown"}
 	}
-	return guideAnswer(result.Outcome)
+	answer := guideAnswer(result.Outcome)
+	answer.StopNumber = result.StopNumber
+	return answer
 }
 
 func (g Guide) StartGuide(ctx context.Context, ownerStops uint64) capability.GuideOutcome {
@@ -53,11 +55,4 @@ func guideAnswer(out Outcome) capability.GuideOutcome {
 		answer.Status = "refused"
 	}
 	return answer
-}
-
-// PreviousRuntime identifies the live connector stopped by an addition or removal.
-func (g Guide) PreviousRuntime() string {
-	g.owner.mu.lock()
-	defer g.owner.mu.unlock()
-	return g.owner.previousRuntime
 }

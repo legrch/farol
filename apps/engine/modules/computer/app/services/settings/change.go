@@ -15,6 +15,8 @@ import (
 type ChangeCommand struct {
 	// Revision, when set, is the revision the change was decided over.
 	Revision *uint64
+	// Generation binds a guide step to the computer approval it was decided over.
+	Generation *uint64
 	// Rule is a change a domain rule decides over the current document. Its
 	// refusal is answered as its own code.
 	Rule settings.Change
@@ -102,6 +104,10 @@ func (c ChangeCommand) change() settings.Change {
 	return c.Edit
 }
 
+func matchesGeneration(current *document.Object, expected *uint64) bool {
+	return expected == nil || current != nil && current.Count("computer.generation") == *expected
+}
+
 // measured is a command that stated what was measured beside the document.
 func (s *Service) change(ctx context.Context, command ChangeCommand, measured bool) Outcome {
 	if (command.Rule == nil) == (command.Edit == nil) {
@@ -115,6 +121,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 		return s.refused(codeUncertain)
 	}
 	if command.Revision != nil && (current == nil || current.Count("revision") != *command.Revision) {
+		return s.refused(codeAuthority)
+	}
+	if !matchesGeneration(current, command.Generation) {
 		return s.refused(codeAuthority)
 	}
 	if command.Require != nil && (current == nil || !command.Require(current)) {

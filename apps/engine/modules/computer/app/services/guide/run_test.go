@@ -13,11 +13,32 @@ func TestLostAnswerAfterEachEffect(t *testing.T) {
 	for _, kind := range []string{"stop", "access", "policy", "commands", "verify", "git", "check", "start"} {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
+			if kind == "start" {
+				f.withResume(t)
+			}
 			f.fail, f.status = kind, "unknown"
 			f.ask()
 			a := f.wait(t)
 			if a.State != "unknown" || a.Step != kind || a.Code != "lost" || slices.Index(f.calls, kind) != len(f.calls)-1 {
 				t.Fatal(a, f.calls)
+			}
+			if kind == "start" {
+				if f.deps.Resume.OwesGuide() {
+					t.Fatal("lost start did not spend the return")
+				}
+				live := f.d
+				f.d = f.d.With(runtimePath, nil)
+				f.req.Generation = f.d.Count("computer.generation")
+				for _, continuation := range []string{"", "removal"} {
+					f.req.OperationID = "offline-" + continuation
+					f.req.Continues = continuation
+					f.ask()
+					if got := f.wait(t); got.State != "done" || got.Reconnected || slices.Contains(f.calls[slices.Index(f.calls, "start")+1:], "start") {
+						t.Fatal(got, f.calls)
+					}
+				}
+				f.req.Continues = ""
+				f.d = live
 			}
 			f.req.OperationID = "next"
 			f.req.Generation = f.d.Count("computer.generation")
@@ -29,8 +50,9 @@ func TestLostAnswerAfterEachEffect(t *testing.T) {
 				next := f.wait(t)
 				if kind == "start" {
 					// The fake always returns the same generation.
-					if next.State != "failed" || next.Step != "start" {
-						t.Fatal(next)
+					between := f.calls[slices.Index(f.calls, "start")+1:]
+					if next.State != "failed" || next.Step != "start" || fmt.Sprint(between) != "[verify verify stop verify start]" {
+						t.Fatal(next, between)
 					}
 				} else if next.State != "done" {
 					t.Fatal(next, f.calls)
@@ -169,5 +191,46 @@ func TestPartialChangesStaySaved(t *testing.T) {
 				t.Fatal(a, f.calls)
 			}
 		})
+	}
+}
+
+func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		read        int
+		want, calls string
+	}{
+		{"stale consent", 0, "changed", "[commands]"},
+		{"before stop", 2, "unknown", "[commands]"},
+		{"confirmed stop", 3, "unknown", "[stop commands]"},
+		{"after stop", 4, "unknown", "[stop commands]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.req.Access, f.req.Commands = "", "none"
+			if tc.read == 0 {
+				f.req.Generation++
+			}
+			reads := 0
+			f.read = func() {
+				reads++
+				if reads == tc.read {
+					f.d = f.d.With("setup.connect.outcomeUnknown", true)
+				}
+			}
+			f.fail, f.status = "commands", "unknown"
+			f.ask()
+			if a := f.wait(t); a.State != tc.want || a.Code != reason(tc.want) || fmt.Sprint(f.calls) != tc.calls {
+				t.Fatal(a, f.calls)
+			}
+		})
+	}
+	f := setup(t)
+	f.d = f.d.With("computer.commands", "workspace")
+	f.req.Access, f.req.Commands, f.req.FilePolicy = "", "none", ""
+	f.fail, f.status = "commands", "unknown"
+	f.ask()
+	if a := f.wait(t); a.State != "unknown" || a.Step != "commands" || fmt.Sprint(f.calls) != "[stop commands]" {
+		t.Fatal(a, f.calls)
 	}
 }

@@ -15,7 +15,11 @@ import (
 
 // CheckCommand checks access to one approved folder. CheckID correlates the
 // check with its saved witness and may be empty.
-type CheckCommand struct{ WorkspaceID, CheckID string }
+type CheckCommand struct {
+	WorkspaceID, CheckID string
+	// Generation pins a guide check to the approval it was planned over.
+	Generation *uint64
+}
 
 // CheckResult is its answer.
 type CheckResult struct{ Outcome }
@@ -28,6 +32,10 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	if !shown {
 		return refuse(rules.CodeUnavailable)
 	}
+	generation := state.Computer.Generation
+	if command.Generation != nil && *command.Generation != generation {
+		return refuse(rules.CodeRootChanged)
+	}
 	w := find(state, command.WorkspaceID)
 	if w == nil {
 		return refuse(rules.CodeNotFound)
@@ -35,7 +43,6 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	if w.RootIdentity == nil {
 		return refuse(rules.CodeUnverified)
 	}
-	generation := state.Computer.Generation
 	code, writable := rules.CodeNotFound, false
 	// The measurement and the inspection share one bound.
 	waiting, stop := s.readBound(ctx)

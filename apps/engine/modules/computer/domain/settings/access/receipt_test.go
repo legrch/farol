@@ -22,7 +22,7 @@ func measured(d *document.Object, s Step) *document.Object {
 func TestReceipt(t *testing.T) {
 	d, r := fixture(t, "a", "b")
 	d = editFolder(d, "a", func(w *document.Object) *document.Object { return w.With("gitHistoryApproved", true) })
-	s := Step{Kind: "verify", WorkspaceID: "a", CheckID: "fresh"}
+	s := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "fresh"}
 	renewed := measured(d.With("computer.generation", 2.0), s)
 	primary := document.New().With("gitDirectory", "/a/.git").With("commonDirectory", "/a/.git")
 	for _, tc := range []struct {
@@ -140,7 +140,7 @@ func TestMutation(t *testing.T) {
 
 func TestLegacyCheck(t *testing.T) {
 	d, _ := fixture(t, "a", "b")
-	d = measured(d, Step{Kind: "verify", WorkspaceID: "a", CheckID: "receipt"})
+	d = measured(d, Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "receipt"})
 	w := folder(d, "a").Without("accessCheck")
 	if !checked(d, w, "build") || checked(d, w.With("accessCheck", nil), "build") || checked(d, folder(d, "b"), "build") {
 		t.Fatal("only a missing member on the verified folder inherits its check")

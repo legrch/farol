@@ -72,7 +72,7 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 		input = input.With("approved", step.Value == "true")
 	case "verify":
 		body := document.New().With("kind", "computer.verify-workspace").With("workspaceId", step.WorkspaceID).With("checkId", step.CheckID)
-		return ApplyCommand{Command: string(document.Compact(body)), Verify: &authority.Verification{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID}}, true
+		return ApplyCommand{Command: string(document.Compact(body)), Verify: &authority.Verification{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation}}, true
 	default:
 		return ApplyCommand{}, false
 	}
@@ -83,7 +83,7 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 		body = body.With(key, input.Get(key))
 	}
 	return ApplyCommand{Command: string(document.Compact(body)),
-		Change: &authority.Change{Kind: kind, Now: now, Input: document.Compact(input)}}, true
+		Change: &authority.Change{Kind: kind, Now: now, Generation: step.Generation, Input: document.Compact(input)}}, true
 }
 
 // A changed device number is diagnostic only. Never log the folder path.

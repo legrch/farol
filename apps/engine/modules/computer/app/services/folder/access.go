@@ -27,7 +27,7 @@ func (g Guide) NewlyAdded(id string, generation uint64) bool {
 }
 
 func (g Guide) CheckGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
-	result, err := g.owner.Check(ctx, CheckCommand{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID})
+	result, err := g.owner.Check(ctx, CheckCommand{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation})
 	if err != nil || result == nil {
 		return capability.GuideOutcome{Status: "unknown"}
 	}

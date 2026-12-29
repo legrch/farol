@@ -102,6 +102,9 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 	if step.Kind == "verify" || step.Kind == "check" {
 		comparable.CheckID = ""
 	}
+	if issued.Generation != nil && comparable.Generation != nil && *issued.Generation == *comparable.Generation {
+		comparable.Generation = issued.Generation
+	}
 	if issued != comparable {
 		return "changed"
 	}
@@ -128,7 +131,8 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 	}
 	if step.Kind == "start" {
 		held, err := settings.Held(after)
-		if err != nil || !held.Running(p.request.BuildID) || held.Connector.Runtime.RuntimeGeneration == p.previous {
+		if err != nil || !held.Running(p.request.BuildID) || held.Connector.Runtime.RuntimeGeneration == p.previous ||
+			held.Connector.Runtime.RuntimeGeneration == p.request.PreviousRuntime {
 			return "failed"
 		}
 		p.ready, p.owed = false, false

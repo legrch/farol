@@ -9,12 +9,15 @@ import (
 func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, reduction access.Step, owed bool) {
 	ctx := context.Background()
 	defer func() {
+		// Even stale consent can withdraw rights. Never retry a dispatched withdrawal.
+		if reduction.Kind != "" && a.State != "done" && s.begin(r, reduction) {
+			s.execute(ctx, reduction, r.stops)
+		}
 		a.LeftStopped = owed && !a.Reconnected && s.deps.Connection.OwnerStops() == r.stops
 		s.finish(r, a)
 	}()
-	if state == "unknown" {
+	if state != "" {
 		a.State, a.Code = state, reason(state)
-		s.withdraw(ctx, r, &a, reduction)
 		return
 	}
 	for {
@@ -36,6 +39,9 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			a.State, a.Step = "done", ""
 			return
 		}
+		if step == reduction {
+			reduction = access.Step{}
+		}
 		outcome := s.execute(ctx, step, r.stops)
 		if step.Kind == "stop" {
 			owed = owed || s.deps.Resume.OwesGuide()
@@ -45,39 +51,29 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			switch {
 			case outcome.Status != "refused" && outcome.Status != "failed" && outcome.Status != "done":
 				a.State = "unknown"
+				if step.Kind == "stop" {
+					r.lostStop = &outcome.StopNumber
+				}
 			case step.Kind == "start" && outcome.Status == "refused":
 				a.State = "done"
 			default:
 				a.State = "failed"
-			}
-			if step.Kind == "stop" {
-				s.withdraw(ctx, r, &a, reduction)
+				if outcome.Status == "refused" || outcome.Code == reason("changed") {
+					if _, end := plan.Next(s.deps.Settings.GuideDocument(ctx)); end == "changed" {
+						a.State, a.Code = end, reason(end)
+					}
+				}
 			}
 			return
 		}
 		after := s.deps.Settings.GuideDocument(ctx)
 		if end = plan.Accept(step, before, after); end != "" {
 			a.State, a.Code = end, reason(end)
-			if step.Kind == "stop" {
-				s.withdraw(ctx, r, &a, reduction)
-			}
 			return
 		}
 		if step.Kind == "start" {
 			a.Reconnected = true
 		}
 		a.Step = ""
-	}
-}
-
-// A lost Stop never suppresses a withdrawal. No other step follows it.
-func (s *Service) withdraw(ctx context.Context, r *run, a *access.Answer, step access.Step) {
-	if step.Kind == "" || !s.begin(r, step) {
-		return
-	}
-	outcome := s.execute(ctx, step, r.stops)
-	// A second lost answer must not hide the Stop only a Disconnect can settle.
-	if outcome.Status == "unknown" && !(a.Step == "stop" && a.State == "unknown") {
-		a.State, a.Code, a.Step, a.WorkspaceID = "unknown", outcome.Code, step.Kind, step.WorkspaceID
 	}
 }

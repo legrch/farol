@@ -53,6 +53,74 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	}
 }
 
+// The guide may grant only over the computer approval the owner saw. A setup
+// visit moves the settings revision without changing that approval.
+func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
+	for _, grant := range []authority.Change{
+		{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"write"}`)},
+		{Kind: "history", Input: []byte(`{"workspaceId":"` + folderID + `","approved":true}`)},
+	} {
+		for _, widen := range []bool{false, true} {
+			before := verified(t)
+			if widen {
+				folder := before.List("computer.workspaces")[0].(*document.Object)
+				before = before.With("computer.workspaces", []any{folder.With("excludedPaths", []any{"/a/b"})})
+			}
+			s, w := open(t, before)
+			ctx := ByOwner(t.Context())
+			changes := Changes{Settings: s}
+			generation := before.Count("computer.generation")
+			grant.Generation = &generation
+			apply, err := changes.Applied(grant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if widen {
+				remove, err := changes.Applied(authority.Change{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":[]}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := remove(ctx); err != nil || got.Status != connector.RecordDone {
+					t.Fatal(got, err)
+				}
+			} else {
+				outcome(t, owned(t, s, ChangeCommand{Edit: settings.Visit("verify")}), Done, "")
+			}
+			saved := w.file
+			moved := saved.Count("computer.generation") != generation
+			if saved.Count("revision") <= before.Count("revision") || moved != widen {
+				t.Fatal(grant.Kind, "unexpected intervening change")
+			}
+			w.order()
+			w.mark.asked = nil
+			if widen {
+				stale := authority.Change{Kind: "exclude", Generation: &generation, Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`)}
+				changes.Announced(stale)(ctx)
+				if s.announced != nil || len(w.mark.asked) != 0 {
+					t.Fatal("announced over a different approval", w.mark.asked)
+				}
+			}
+			changes.Announced(grant)(ctx)
+			got, err := apply(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if widen {
+				order := w.order()
+				if got.Status != connector.RecordRefused || got.Code != codeAuthority || w.file != saved || order != "" || len(w.mark.asked) != 0 || s.announced != nil {
+					t.Fatal(grant.Kind, got, order, w.mark.asked)
+				}
+				continue
+			}
+			folder := w.file.List("computer.workspaces")[0].(*document.Object)
+			if got.Status != connector.RecordDone || w.file.Count("computer.generation") != generation+1 ||
+				grant.Kind == "access" && folder.Text("access") != "write" || grant.Kind == "history" && !folder.Flag("gitHistoryApproved") {
+				t.Fatal(grant.Kind, got, w.asked)
+			}
+		}
+	}
+}
+
 // A change that is announced and then not made is taken back, and one that takes
 // something away and may have been made stays held.
 func TestAnAnnouncedChangeIsTakenBack(t *testing.T) {

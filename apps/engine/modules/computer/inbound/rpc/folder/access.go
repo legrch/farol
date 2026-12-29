@@ -21,7 +21,8 @@ var watching = invocation.Call[wire.FolderObserveGuideRequest, *computerv1.Folde
 
 // Guide binds the operation the desktop can later observe to the ID spent by Once.
 func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (*computerv1.FolderGuideAnswer, error) {
-	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.admitted.Guide == nil {
+	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.admitted.Guide == nil ||
+		!validContinuation(in) {
 		return nil, errRequest
 	}
 	result, err := s.admitted.Guide.Guide(ctx, guide.GuideCommand{Request: choices(in)})
@@ -29,6 +30,15 @@ func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (
 		return nil, err
 	}
 	return progress(result.Answer), nil
+}
+
+// Preserve the distinction between an omitted continuation and an invalid one.
+func validContinuation(in *computerv1.FolderGuideRequest) bool {
+	if in.Continues == nil {
+		return in.PreviousRuntime == nil
+	}
+	return (in.GetContinues() == "addition" || in.GetContinues() == "removal") &&
+		(in.PreviousRuntime == nil || in.GetPreviousRuntime() != "")
 }
 
 func choices(in *computerv1.FolderGuideRequest) access.Request {
@@ -39,6 +49,7 @@ func choices(in *computerv1.FolderGuideRequest) access.Request {
 		ConnectorGeneration: in.GetConnectorGeneration(), FolderIDs: slices.Clone(in.GetFolderIds()),
 		BuildID: in.GetBuildId(), TunnelID: in.GetTunnelId(), Credential: in.GetCredential(),
 		ExecutableSHA256: in.GetExecutableSha256(), SelectedApp: in.GetSelectedApp(),
+		Continues: in.GetContinues(), PreviousRuntime: in.GetPreviousRuntime(),
 	}
 }
 

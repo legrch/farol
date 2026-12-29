@@ -4159,7 +4159,13 @@
           "values": ["missing", "stored"]
         },
         "executableSha256": { "type": "text", "optional": true },
-        "selectedApp": { "type": "text", "optional": true }
+        "selectedApp": { "type": "text", "optional": true },
+        "continues": {
+          "type": "text",
+          "values": ["addition", "removal"],
+          "optional": true
+        },
+        "previousRuntime": { "type": "text", "optional": true }
       }
     },
     "FolderObserveGuideRequest": {

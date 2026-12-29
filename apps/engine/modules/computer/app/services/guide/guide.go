@@ -32,7 +32,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	s.results[req.OperationID], s.active = r, r
 	pending := s.uncertain
 	s.unlock()
-	if pending != nil && s.deps.Connection.ConfirmedStops() > pending.stops {
+	if pending != nil && s.deps.Connection.ConfirmedStops() > *pending {
 		s.lock()
 		s.uncertain = nil
 		s.unlock()
@@ -40,16 +40,15 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	}
 	d := s.deps.Settings.GuideDocument(ctx)
 	owed := s.deps.Resume.OwesGuide()
-	if owed {
-		req.PreviousRuntime = s.deps.Connection.PreviousRuntime()
-	}
-	req.NewlyAdded = s.deps.Folder.NewlyAdded(req.WorkspaceID, req.Generation)
 	plan, state := access.New(req, s.deps.BuildID, d, owed)
 	if pending != nil && state == "" {
 		state = "unknown"
 	}
+	if state == "" && req.Continues == "addition" && !s.deps.Folder.NewlyAdded(req.WorkspaceID, req.Generation) {
+		state = "changed"
+	}
 	reduction, reduces := access.Reduction(req)
-	if state != "" && !(state == "unknown" && reduces) {
+	if state != "" && (!reduces || state == "refused") {
 		answer.State = state
 		answer.Code = reason(state)
 		s.finish(r, answer)

@@ -62,18 +62,38 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 	}
 }
 
+func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
+	for _, invalid := range []*computerv1.FolderGuideRequest{
+		{Continues: new("")}, {Continues: new("change")},
+		{PreviousRuntime: new("runtime")}, {Continues: new("addition"), PreviousRuntime: new("")},
+	} {
+		if validContinuation(invalid) {
+			t.Fatal(invalid)
+		}
+	}
+	for _, valid := range []*computerv1.FolderGuideRequest{
+		{}, {Continues: new("addition")}, {Continues: new("removal"), PreviousRuntime: new("runtime")},
+	} {
+		if !validContinuation(valid) {
+			t.Fatal(valid)
+		}
+	}
+}
+
 func TestGuideMapsConsentAndProgress(t *testing.T) {
 	in := &computerv1.FolderGuideRequest{
 		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"),
 		FilePolicy: new("approved-roots-v1"), GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIds: []string{"w", "other"}, BuildId: "build",
 		TunnelId: new("tunnel"), Credential: "stored", ExecutableSha256: new("digest"), SelectedApp: new("app"),
+		Continues: new("addition"), PreviousRuntime: new("runtime"),
 	}
 	want := access.Request{
 		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace",
 		FilePolicy: "approved-roots-v1", GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIDs: []string{"w", "other"}, BuildID: "build",
 		TunnelID: "tunnel", Credential: "stored", ExecutableSHA256: "digest", SelectedApp: "app",
+		Continues: "addition", PreviousRuntime: "runtime",
 	}
 	got := choices(in)
 	in.FolderIds[0] = "changed"

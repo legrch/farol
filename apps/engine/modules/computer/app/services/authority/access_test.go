@@ -10,6 +10,7 @@ import (
 func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 	s, w := open(t)
 	g := NewGuide(s, func(string) { t.Fatal("unchanged identity") })
+	generation := uint64(9)
 	for _, row := range []struct {
 		step                 access.Step
 		kind, command, input string
@@ -20,8 +21,9 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		{access.Step{Kind: "git", WorkspaceID: "w", Value: "false"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":false}`},
 		{access.Step{Kind: "git", WorkspaceID: "w", Value: "true"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":true}`},
 	} {
+		row.step.Generation = &generation
 		asked, ok := g.request(row.step)
-		if !ok || asked.Change == nil || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
+		if !ok || asked.Change == nil || asked.Change.Generation != &generation || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
 			t.Fatal(row.step, asked)
 		}
 		if _, ok := s.read(asked, &ApplyResult{}); !ok {
@@ -29,7 +31,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	if got := g.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c"}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" {
+	if got := g.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c", Generation: &generation}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {
 		t.Fatal(got, w.verified)
 	}
 	if got := g.ApplyGuide(ctx, access.Step{Kind: "commands", Value: "workspace"}); got.Status != "unknown" || got.Code != "LOST" {

@@ -31,7 +31,7 @@ func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, ask
 // Verify verifies one folder.
 func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (connector.AuthorityVerified, error) {
 	result, err := a.Folders.Verify(ctx, VerifyCommand{Facts: Facts(facts), WorkspaceID: asked.WorkspaceID, CheckID: asked.CheckID,
-		ExpectedRevision: asked.Revision, Runtime: asked.Runtime, Confirms: asked.Confirms})
+		ExpectedRevision: asked.Revision, Generation: asked.Generation, Runtime: asked.Runtime, Confirms: asked.Confirms})
 	if err != nil {
 		return connector.AuthorityVerified{}, err
 	}

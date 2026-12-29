@@ -18,7 +18,8 @@ type StopCommand struct{ By Stopper }
 // asks to be saved is saved. Drain names an update's drain to CalledOff.
 type StopResult struct {
 	Outcome
-	Drain string
+	Drain      string
+	StopNumber uint64
 }
 
 // Stop takes a Stop at once: nothing is started after it began, by the owner or
@@ -69,16 +70,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == renewed || command.By == Change,
 		Update: command.By == Update, Renewed: command.By == renewed, Change: command.By == Change})
-	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
+	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
 	if command.By == Change && halted.Status == Done {
-		if live && taken.Before != nil {
-			s.mu.lock()
-			s.previousRuntime = taken.Before.Text("connectors.secureMcp.runtime.runtimeGeneration")
-			s.mu.unlock()
-		}
 		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {

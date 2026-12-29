@@ -11,8 +11,7 @@ import (
 
 // Request binds the choices to the Computer and connector the owner saw.
 type Request struct {
-	// Only the engine knows which addition this guide follows.
-	NewlyAdded                                                   bool
+	Continues                                                    string
 	PreviousRuntime                                              string
 	OperationID, WorkspaceID, Access, Commands, FilePolicy       string
 	GitHistoryApproved                                           *bool
@@ -24,6 +23,7 @@ type Request struct {
 // Step is one effect. The caller supplies a fresh CheckID for verify and check.
 type Step struct {
 	Kind, WorkspaceID, Value, CheckID string
+	Generation                        *uint64
 }
 
 // Plan advances only after the caller acknowledges the effect and supplies its
@@ -87,7 +87,8 @@ func folder(d *document.Object, id string) *document.Object {
 // New compares consent before even asking for a pause. The listed IDs are a
 // set at admission. Once admitted, the saved order and roots bind every step.
 func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, string) {
-	if req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
+	if (req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
+		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
 		(req.Commands != "" && req.Commands != "none" && req.Commands != "verification" && req.Commands != "workspace") ||
 		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1") {
 		return nil, "refused"
@@ -116,10 +117,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if req.GitHistoryApproved == nil && req.Commands == "workspace" {
 		req.GitHistoryApproved = new(true)
 	}
-	p := &Plan{request: req, saved: d, owed: owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
-	if owed && !Live(d) {
-		p.previous = req.PreviousRuntime
-	}
+	p := &Plan{request: req, saved: d, owed: req.Continues != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
 	p.prepare(d, target)
 	return p, ""
 }
@@ -131,7 +129,7 @@ func commandsReady(d *document.Object, req Request) bool {
 	for _, w := range folders(d) {
 		// Adding a folder starts it without Git. Inherit only what was
 		// ready for every folder before this addition.
-		if req.NewlyAdded && w.Text("workspaceId") == req.WorkspaceID {
+		if req.Continues == "addition" && w.Text("workspaceId") == req.WorkspaceID {
 			continue
 		}
 		if !w.Flag("gitHistoryApproved") {
@@ -184,7 +182,10 @@ func uncertain(d *document.Object) bool {
 }
 
 func (p *Plan) current(d *document.Object) string {
-	if d == nil || !p.request.connected(d) || !document.Same(d.At("computer").Without("name"), p.saved.At("computer").Without("name")) ||
+	if d == nil {
+		return "unknown"
+	}
+	if !p.request.connected(d) || !document.Same(d.At("computer").Without("name"), p.saved.At("computer").Without("name")) ||
 		!document.Same(d.At(mcp+".runtime"), p.saved.At(mcp+".runtime")) {
 		return "changed"
 	}
@@ -201,17 +202,27 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 		return Step{}, state
 	}
 	if len(p.steps) > 0 {
-		return p.steps[0], ""
+		return p.steps[0].bound(d), ""
 	}
 	for _, w := range folders(d) {
 		if !checked(d, w, p.request.BuildID) {
-			return Step{Kind: "check", WorkspaceID: w.Text("workspaceId")}, ""
+			return Step{Kind: "check", WorkspaceID: w.Text("workspaceId")}.bound(d), ""
 		}
 	}
 	if p.ready || p.owed && configured(d) {
 		return Step{Kind: "start"}, ""
 	}
 	return Step{}, "done"
+}
+
+// Only withdrawals can safely cross a change in scope.
+func (s Step) bound(d *document.Object) Step {
+	switch {
+	case s.Kind == "stop", s.Kind == "access" && s.Value == "read", s.Kind == "commands" && s.Value == "none", s.Kind == "git" && s.Value == "false":
+	default:
+		s.Generation = new(d.Count("computer.generation"))
+	}
+	return s
 }
 
 func configured(d *document.Object) bool {

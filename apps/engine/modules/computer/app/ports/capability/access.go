@@ -9,7 +9,10 @@ import (
 
 // GuideOutcome is the answer to one attempt. A failed operation recorded
 // its negative finding. Only done permits the next step.
-type GuideOutcome struct{ Status, Code string }
+type GuideOutcome struct {
+	Status, Code string
+	StopNumber   uint64
+}
 
 type GuideAuthority interface {
 	ApplyGuide(context.Context, access.Step) GuideOutcome
@@ -25,7 +28,6 @@ type GuideConnection interface {
 	// through the last Disconnect that received a complete answer of success.
 	OwnerStops() uint64
 	ConfirmedStops() uint64
-	PreviousRuntime() string
 	StopGuide(context.Context) GuideOutcome
 	StartGuide(ctx context.Context, ownerStops uint64) GuideOutcome
 }

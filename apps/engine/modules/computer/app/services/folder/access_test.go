@@ -26,3 +26,22 @@ func TestGuideStopsOnARecordedFailedCheckAndNeverRepeatsAnUnknown(t *testing.T) 
 		t.Fatal(got, w.calls)
 	}
 }
+
+func TestGuideCheckFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
+	w, s := opened(t, "ready")
+	g := NewGuide(s)
+	step := access.Step{Kind: "check", WorkspaceID: folderA, Generation: new(w.doc.Count("computer.generation"))}
+	w.doc = w.doc.With("revision", w.doc.Count("revision")+1)
+	if got := g.CheckGuide(context.Background(), step); got.Status != "done" {
+		t.Fatal(got)
+	}
+	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
+	w.failing["/farol-folders/a"] = context.Canceled
+	before := w.doc
+	if got := g.CheckGuide(context.Background(), step); got.Status != "refused" || got.Code != rules.CodeRootChanged {
+		t.Fatal(got)
+	}
+	if w.called("inspect") != 1 || w.called("check") != 1 || w.doc != before {
+		t.Fatal(w.calls)
+	}
+}

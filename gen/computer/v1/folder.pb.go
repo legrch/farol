@@ -38,8 +38,12 @@ type FolderGuideRequest struct {
 	Credential          string                 `protobuf:"bytes,12,opt,name=credential,proto3" json:"credential,omitempty"`
 	ExecutableSha256    *string                `protobuf:"bytes,13,opt,name=executable_sha256,json=executableSha256,proto3,oneof" json:"executable_sha256,omitempty"`
 	SelectedApp         *string                `protobuf:"bytes,14,opt,name=selected_app,json=selectedApp,proto3,oneof" json:"selected_app,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Only for the guide immediately following an acknowledged addition or removal.
+	Continues *string `protobuf:"bytes,15,opt,name=continues,proto3,oneof" json:"continues,omitempty"`
+	// Runtime generation observed before that change, if connected.
+	PreviousRuntime *string `protobuf:"bytes,16,opt,name=previous_runtime,json=previousRuntime,proto3,oneof" json:"previous_runtime,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *FolderGuideRequest) Reset() {
@@ -166,6 +170,20 @@ func (x *FolderGuideRequest) GetExecutableSha256() string {
 func (x *FolderGuideRequest) GetSelectedApp() string {
 	if x != nil && x.SelectedApp != nil {
 		return *x.SelectedApp
+	}
+	return ""
+}
+
+func (x *FolderGuideRequest) GetContinues() string {
+	if x != nil && x.Continues != nil {
+		return *x.Continues
+	}
+	return ""
+}
+
+func (x *FolderGuideRequest) GetPreviousRuntime() string {
+	if x != nil && x.PreviousRuntime != nil {
+		return *x.PreviousRuntime
 	}
 	return ""
 }
@@ -1576,7 +1594,7 @@ var File_computer_v1_folder_proto protoreflect.FileDescriptor
 
 const file_computer_v1_folder_proto_rawDesc = "" +
 	"\n" +
-	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\x94\x05\n" +
+	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\x8a\x06\n" +
 	"\x12FolderGuideRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1b\n" +
@@ -1598,7 +1616,9 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"credential\x18\f \x01(\tR\n" +
 	"credential\x120\n" +
 	"\x11executable_sha256\x18\r \x01(\tH\x05R\x10executableSha256\x88\x01\x01\x12&\n" +
-	"\fselected_app\x18\x0e \x01(\tH\x06R\vselectedApp\x88\x01\x01B\t\n" +
+	"\fselected_app\x18\x0e \x01(\tH\x06R\vselectedApp\x88\x01\x01\x12!\n" +
+	"\tcontinues\x18\x0f \x01(\tH\aR\tcontinues\x88\x01\x01\x12.\n" +
+	"\x10previous_runtime\x18\x10 \x01(\tH\bR\x0fpreviousRuntime\x88\x01\x01B\t\n" +
 	"\a_accessB\v\n" +
 	"\t_commandsB\x0e\n" +
 	"\f_file_policyB\x17\n" +
@@ -1606,7 +1626,10 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\n" +
 	"_tunnel_idB\x14\n" +
 	"\x12_executable_sha256B\x0f\n" +
-	"\r_selected_app\">\n" +
+	"\r_selected_appB\f\n" +
+	"\n" +
+	"_continuesB\x13\n" +
+	"\x11_previous_runtime\">\n" +
 	"\x19FolderObserveGuideRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xa6\x02\n" +
 	"\x11FolderGuideAnswer\x12\x16\n" +

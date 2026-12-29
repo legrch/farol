@@ -2,11 +2,13 @@ package authority
 
 // Change is one change of the settings that a command of the authority
 // applies, as it was asked for: its kind, the clock, the revision it was decided
-// over where that matters, and its raw input.
+// over where that matters, and its raw input. The guide binds its steps to
+// the computer generation independently of unrelated settings revisions.
 type Change struct {
-	Kind, Now string
-	Revision  *uint64
-	Input     []byte
+	Kind, Now  string
+	Revision   *uint64
+	Generation *uint64
+	Input      []byte
 }
 
 // Addition approves the pending pick of SelectionID or, without one, what
@@ -25,10 +27,12 @@ type Picked struct {
 }
 
 // Verification is the owner's verification of one folder. A Revision
-// narrows it to exactly that document; Confirms makes it Farol's own check, as
+// narrows it to exactly that document and Generation to one computer approval.
+// Confirms makes it Farol's own check, as
 // in ResumeVerification.
 type Verification struct {
 	WorkspaceID, CheckID, Runtime string
 	Revision                      *uint64
+	Generation                    *uint64
 	Confirms                      *RootIdentity
 }

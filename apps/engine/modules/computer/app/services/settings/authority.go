@@ -19,13 +19,18 @@ type Changes struct{ Settings *Service }
 
 var _ capability.AuthorityChanges = Changes{}
 
+func askedChange(change authority.Change) Asked {
+	return Asked{Kind: change.Kind, Now: change.Now, Revision: change.Revision, Input: change.Input}
+}
+
 // Applied reads one change.
 func (c Changes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
-	asked := Asked(change)
+	asked := askedChange(change)
 	command, err := asked.Command(c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
 		return nil, request.ErrInput
 	}
+	command.Generation = change.Generation
 	return c.Settings.applying(command), nil
 }
 
@@ -43,18 +48,18 @@ func (s *Service) applying(command ChangeCommand) func(context.Context) (connect
 
 // Announced announces one change and takes it back.
 func (c Changes) Announced(change authority.Change) func(context.Context) (unmade func(refused bool) (code string)) {
-	decided, err := Asked(change).Decided()
+	decided, err := askedChange(change).Decided()
 	if err != nil {
 		return func(context.Context) func(bool) string { return func(bool) string { return "" } }
 	}
-	return c.Settings.announcing(decided)
+	return c.Settings.announcing(AnnounceCommand{Change: decided, Generation: change.Generation})
 }
 
 // announcing announces what was decided and takes it back.
-func (s *Service) announcing(decided settings.Change) func(context.Context) (unmade func(refused bool) (code string)) {
+func (s *Service) announcing(command AnnounceCommand) func(context.Context) (unmade func(refused bool) (code string)) {
 	return func(ctx context.Context) func(bool) string {
 		// What cannot be marked is said by the change, or by what takes it back.
-		_, _ = s.Announce(ctx, AnnounceCommand{Change: decided})
+		_, _ = s.Announce(ctx, command)
 		return func(refused bool) string {
 			result, err := s.Retract(ctx, RetractCommand{Unknown: !refused})
 			if err != nil {

@@ -124,6 +124,10 @@ func TestSequence(t *testing.T) {
 				if state != "" || strings.TrimSuffix(step.Kind+":"+step.WorkspaceID, ":") != want {
 					t.Fatalf("step %d: %v %q, want %s", i, step, state, want)
 				}
+				guarded := step.Kind != "stop" && step.Kind != "start" && !(step.Kind == "git" && step.Value == "false")
+				if (step.Generation != nil) != guarded || guarded && *step.Generation != d.Count("computer.generation") {
+					t.Fatalf("generation for %+v", step)
+				}
 				after := d
 				switch step.Kind {
 				case "stop":
@@ -183,6 +187,7 @@ func TestResume(t *testing.T) {
 		{d.With(mcp+".tunnelClient", nil), true, "done"},
 	} {
 		consent := r
+		consent.Continues = "removal"
 		consent.ExecutableSHA256 = tc.doc.Text(mcp + ".tunnelClient.executableSha256")
 		p := begin(t, tc.doc, consent, tc.owed)
 		step, _ := p.Next(tc.doc)
@@ -224,7 +229,10 @@ func TestOnlyAnAdditionInheritsTheOtherFoldersCommands(t *testing.T) {
 	for _, other := range []bool{false, true} {
 		d = editFolder(d, "b", func(w *document.Object) *document.Object { return w.With("gitHistoryApproved", other) })
 		for _, added := range []bool{false, true} {
-			r.NewlyAdded = added
+			r.Continues = ""
+			if added {
+				r.Continues = "addition"
+			}
 			p := begin(t, d, r, false)
 			if (p.request.Commands == "workspace") != (added && other) {
 				t.Fatal(added, other, p.request)
@@ -258,7 +266,7 @@ func TestVerificationRenewal(t *testing.T) {
 				}
 				return w
 			})
-			step := Step{Kind: "verify", WorkspaceID: "a", CheckID: "issued"}
+			step := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
 			after := measured(before.With("computer.generation", 2.0), step)
 			after = editFolder(after, "a", func(w *document.Object) *document.Object {
 				if tc.after == nil {
@@ -276,7 +284,7 @@ func TestVerificationRenewal(t *testing.T) {
 func TestAcknowledgedVerification(t *testing.T) {
 	d, r := fixture(t, "a")
 	d = d.With("computer.commands", "workspace")
-	step := Step{Kind: "verify", WorkspaceID: "a", CheckID: "issued"}
+	step := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
 	saved := measured(d.With("computer.generation", 2.0), step)
 	for _, tc := range []struct {
 		name  string
@@ -313,9 +321,10 @@ func TestIdentityReplacedDuringStop(t *testing.T) {
 func TestStartAfterPickRequiresAnotherRuntime(t *testing.T) {
 	d, r := fixture(t, "a")
 	d = active(d, &r)
+	r.Continues = "addition"
 	r.PreviousRuntime = "before-pick"
 	p := begin(t, d, r, true)
-	verify := Step{Kind: "verify", WorkspaceID: "a", CheckID: "issued"}
+	verify := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
 	saved := measured(d, verify)
 	if got := p.Accept(verify, d, saved); got != "" {
 		t.Fatal(got)

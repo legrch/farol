@@ -2,7 +2,11 @@ package guide
 
 import (
 	"context"
+	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func TestConsentAndRepeatedID(t *testing.T) {
@@ -54,4 +58,91 @@ func TestUnsettledAdmission(t *testing.T) {
 	}
 }
 
-func (f *fixture) PreviousRuntime() string { return "old" }
+func TestOnlyAnAdmittedAdditionConsumesThePick(t *testing.T) {
+	f := setup(t)
+	f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
+	f.added = true
+	list := f.d.List("computer.workspaces")
+	list[1] = list[1].(*document.Object).With("gitHistoryApproved", true)
+	f.d = f.d.With(runtimePath, nil).With("computer.workspaces", list).With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1")
+	f.ask()
+	if a := f.wait(t); a.State != "done" || !f.added || slices.Contains(f.calls, "git") {
+		t.Fatal(a, f.calls)
+	}
+	f.req.OperationID, f.req.Continues = "invalid", "other"
+	if f.ask() != "refused" || !f.added {
+		t.Fatal("invalid continuation")
+	}
+	f.req.OperationID, f.req.Continues = "stale", "addition"
+	f.req.BuildID = "other"
+	if f.ask() != "changed" || !f.added {
+		t.Fatal("spent before admission")
+	}
+	f.req.OperationID, f.req.BuildID = "valid", "build"
+	f.ask()
+	if a := f.wait(t); a.State != "done" || f.added || !slices.Contains(f.calls, "git") {
+		t.Fatal(a, f.calls)
+	}
+	f.req.Generation = f.d.Count("computer.generation")
+	f.req.OperationID = "again"
+	if f.ask() != "changed" {
+		t.Fatal("spent addition accepted")
+	}
+}
+
+func TestOnlyAContinuationReturnsAnEarlierConnection(t *testing.T) {
+	for _, kind := range []string{"addition", "removal"} {
+		t.Run(kind, func(t *testing.T) {
+			f := setup(t)
+			f.withResume(t)
+			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
+			f.fail, f.status = "verify", "refused"
+			f.ask()
+			if a := f.wait(t); a.State != "failed" || !a.LeftStopped {
+				t.Fatal(a)
+			}
+			f.fail = ""
+			for _, id := range []string{"second", "third"} {
+				f.req.OperationID = id
+				before := len(f.calls)
+				f.ask()
+				if a := f.wait(t); a.State != "done" || !a.LeftStopped || a.Reconnected || !slices.Contains(f.calls[before:], "verify") || slices.Contains(f.calls, "start") {
+					t.Fatal(a, f.calls)
+				}
+			}
+			// The acknowledged command ended a live connector before its follow-up.
+			f.returning.Ended(true)
+			f.added = true
+			f.req.OperationID, f.req.Continues, f.req.PreviousRuntime = "follow", kind, "old"
+			f.ask()
+			if a := f.wait(t); a.State != "done" || a.LeftStopped || !a.Reconnected || f.deps.Resume.OwesGuide() {
+				t.Fatal(a, f.calls)
+			}
+		})
+	}
+}
+
+func TestDisconnectBeforeLostStopCannotReleaseIt(t *testing.T) {
+	f := setup(t)
+	f.fail, f.status = "stop", "unknown"
+	f.before = func(step access.Step) {
+		if step.Kind == "stop" {
+			f.stops++
+			f.confirmed = f.stops
+		}
+	}
+	f.ask()
+	if a := f.wait(t); a.State != "unknown" || a.Step != "stop" {
+		t.Fatal(a)
+	}
+	f.req.OperationID = "earlier"
+	if f.ask() != "unknown" || len(f.calls) != 1 {
+		t.Fatal(f.calls)
+	}
+	f.stops++
+	f.confirmed = f.stops
+	f.req.OperationID = "later"
+	if f.ask() != "running" || f.wait(t).State != "done" {
+		t.Fatal(f.calls)
+	}
+}

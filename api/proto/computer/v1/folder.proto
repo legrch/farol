@@ -85,6 +85,10 @@ message FolderGuideRequest {
   string credential = 12;
   optional string executable_sha256 = 13;
   optional string selected_app = 14;
+  // Only for the guide immediately following an acknowledged addition or removal.
+  optional string continues = 15;
+  // Runtime generation observed before that change, if connected.
+  optional string previous_runtime = 16;
 }
 
 message FolderObserveGuideRequest {

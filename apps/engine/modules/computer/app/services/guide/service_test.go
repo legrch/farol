@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -18,7 +19,8 @@ type fixture struct {
 	req              access.Request
 	calls            []string
 	stops, confirmed uint64
-	owed             bool
+	owed, added      bool
+	returning        *resume.Connection
 	before           func(access.Step)
 	read             func()
 	fail, status     string
@@ -96,10 +98,24 @@ func setup(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) NewlyAdded(string, uint64) bool { return false }
-func (f *fixture) OwnerStops() uint64             { return f.stops }
-func (f *fixture) ConfirmedStops() uint64         { return f.confirmed }
-func (f *fixture) OwesGuide() bool                { return f.owed }
+func (f *fixture) NewlyAdded(id string, generation uint64) bool {
+	if !f.added || id != "one" || generation != 1 {
+		return false
+	}
+	f.added = false
+	return true
+}
+
+func (f *fixture) withResume(t *testing.T) {
+	owner := resume.New(resume.Dependencies{})
+	t.Cleanup(func() { _, _ = owner.Close(context.Background(), resume.CloseCommand{}) })
+	f.deps.Resume = resume.NewGuide(owner)
+	f.returning = &resume.Connection{Owner: owner}
+}
+
+func (f *fixture) OwnerStops() uint64     { return f.stops }
+func (f *fixture) ConfirmedStops() uint64 { return f.confirmed }
+func (f *fixture) OwesGuide() bool        { return f.owed }
 func (f *fixture) GuideDocument(context.Context) *document.Object {
 	if f.read != nil {
 		f.read()
@@ -108,11 +124,16 @@ func (f *fixture) GuideDocument(context.Context) *document.Object {
 }
 
 func (f *fixture) StopGuide(ctx context.Context) capability.GuideOutcome {
-	return f.ApplyGuide(ctx, access.Step{Kind: "stop"})
+	answer := f.ApplyGuide(ctx, access.Step{Kind: "stop"})
+	answer.StopNumber = f.stops
+	if f.returning != nil && answer.Status == "done" {
+		f.returning.Ended(true)
+	}
+	return answer
 }
 
 func (f *fixture) StartGuide(ctx context.Context, n uint64) capability.GuideOutcome {
-	if n != f.stops {
+	if n != f.stops || f.returning != nil && f.returning.GivesBack() != "" {
 		return capability.GuideOutcome{Status: "refused"}
 	}
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
@@ -227,6 +248,9 @@ func TestStartAfterFolderChange(t *testing.T) {
 				f.req.Access = "write"
 			}
 			f.owed = tc.owed
+			if tc.owed {
+				f.req.Continues = "removal"
+			}
 			if tc.refused {
 				f.fail, f.status = "start", "refused"
 			}

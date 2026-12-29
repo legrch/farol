@@ -349,13 +349,18 @@ func saved(tunnel string) *document.Object {
 
 func serve(t *testing.T, w *world) *Service {
 	t.Helper()
+	return serveWithResume(t, w, resumes{w})
+}
+
+func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) *Service {
+	t.Helper()
 	if w.document == nil {
 		w.document = first()
 	}
 	w.reports = make(chan []connectiondomain.Report)
 	w.times = make(chan time.Time)
 	names := 0
-	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w, Folders: w,
+	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: owner, Keys: w, Reservation: w, Slot: w, Folders: w,
 		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
 		Earlier: func() bool {

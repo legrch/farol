@@ -68,3 +68,22 @@ func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestGuideVerificationFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	a := Approvals{Folders: s}
+	asked := authority.Verification{WorkspaceID: folderA, Generation: new(w.doc.Count("computer.generation"))}
+	w.doc = w.doc.With("revision", w.doc.Count("revision")+1)
+	got := must[connector.AuthorityVerified](t)(a.Verify(ctx, capability.AuthorityFacts{}, asked))
+	if got.Status != Done || got.Code != "" {
+		t.Fatal(got)
+	}
+	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
+	delete(w.disk, "/farol-folders/a")
+	before := w.doc
+	got = must[connector.AuthorityVerified](t)(a.Verify(ctx, capability.AuthorityFacts{}, asked))
+	if got.Status != Refused || got.Code != rules.CodeRootChanged || w.called("withdraw") != 0 || w.doc != before {
+		t.Fatal(got, w.calls)
+	}
+}
