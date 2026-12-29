@@ -295,7 +295,6 @@ function scene() {
     goReadonlyConversation: null as GoReadonlyConversation | null,
     pendingReadonly: null as PendingChatGptReadonlyTask | null,
     recoverable: null as unknown,
-    observationPersisted: false,
     connectorServing: false,
     removeRecord: vi.fn<Remove>(async () => ({ dismissed: null })),
     record: steadyRecord((): ReturnType<Remove> =>
@@ -461,11 +460,6 @@ function scene() {
         `setRecoverableChatGptTask:${value === null ? "null" : "value"}`,
       );
     },
-    recoverableChatGptObservationPersisted: () => state.observationPersisted,
-    setRecoverableChatGptObservationPersisted: (value) => {
-      state.observationPersisted = value;
-      events.push(`setRecoverableChatGptObservationPersisted:${value}`);
-    },
     retainedConversation: {
       remove: () => state.record.remove(),
       refusal: () => state.record.refusal(),
@@ -514,7 +508,6 @@ function scene() {
     chatGptConversationContinuity: () => "not_observed",
     chatGptConversationAdmissionFailure: () =>
       state.admissionFailure?.() ?? state.conversationFailure,
-    chatGptJournalObservation: (result) => ({ journal: result }),
     captureChatStartupProfile: state.capture as never,
     ReadConversationClient:
       FakeClient as unknown as typeof ReadConversationClient,
@@ -1217,7 +1210,6 @@ describe("chatgpt.reset-conversation", () => {
   it("forgets the result the reset dismissed, before the page is reset", async () => {
     const s = scene();
     s.state.recoverable = waiting();
-    s.state.observationPersisted = true;
     s.state.removeRecord.mockResolvedValue({ dismissed: operationId });
     const deep = await deepFixture();
     deep.state.recoverableTask = s.state.recoverable as never;
@@ -1228,7 +1220,6 @@ describe("chatgpt.reset-conversation", () => {
 
     s.route.resetConversation.mockImplementation(() => {
       expect(s.state.recoverable).toBeNull();
-      expect(s.state.observationPersisted).toBe(false);
       s.events.push("route.resetConversation");
     });
     expect(failureOf(await s.run(reset))).toBeNull();
@@ -1250,11 +1241,9 @@ describe("chatgpt.reset-conversation", () => {
     const s = scene();
     const held = waiting();
     s.state.recoverable = held;
-    s.state.observationPersisted = true;
     s.state.removeRecord.mockResolvedValue(removal);
     await s.run(reset);
     expect(s.state.recoverable).toBe(held);
-    expect(s.state.observationPersisted).toBe(true);
   });
 
   it("reports a failing route reset as a state failure after the record was removed", async () => {
@@ -1285,37 +1274,18 @@ describe("chatgpt.ack-task-result", () => {
     expect(s.state.recoverable).not.toBeNull();
   });
 
-  it("records the retained observation once before acknowledging delivery", async () => {
+  it("acknowledges through Go and clears only the delivered task", async () => {
     const s = scene();
     s.state.recoverable = retained();
     expect(await s.run(ack)).toMatchObject({ ok: true });
     expect(s.events).toEqual([
-      `recordChatGptObservation:${JSON.stringify({ journal: { state: "completed", code: null } })}`,
-      "setRecoverableChatGptObservationPersisted:true",
       `ledger.acknowledge:${operationId}`,
       "setRecoverableChatGptTask:null",
-      "setRecoverableChatGptObservationPersisted:false",
     ]);
     expect(s.state.recoverable).toBeNull();
-    expect(s.state.observationPersisted).toBe(false);
-  });
-
-  it("returns a failed observation record without acknowledging", async () => {
-    const s = scene();
-    s.state.recoverable = retained();
-    s.configuration.recordChatGptObservation.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(failureOf(await s.run(ack))).toBe("SETTINGS_WRITE_FAILED");
-    expect(s.state.ledger!.acknowledge).not.toHaveBeenCalled();
-    expect(s.state.observationPersisted).toBe(false);
-    expect(s.state.recoverable).not.toBeNull();
   });
 
   it.each([
-    ["the observation is already persisted", { observationPersisted: true }],
     [
       "the retained result is absent",
       { recoverable: retained({ result: null }) },
@@ -1335,6 +1305,12 @@ describe("chatgpt.ack-task-result", () => {
 
   it.each([
     ["refused", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
+    ["save refused", refused("SETTINGS_NOT_SAVED"), "SETTINGS_NOT_SAVED"],
+    [
+      "save unknown",
+      { status: "unknown" as const, code: "SETTINGS_WRITE_FAILED" },
+      "SETTINGS_WRITE_FAILED",
+    ],
     ["unanswered", unanswered, "CHATGPT_CONVERSATION_UNCONFIRMED"],
   ])(
     "keeps the retained task when the acknowledgement is %s",
@@ -1344,17 +1320,14 @@ describe("chatgpt.ack-task-result", () => {
       s.state.ledger!.acknowledge.mockResolvedValue(answer);
       expect(failureOf(await s.run(ack))).toBe(code);
       expect(s.state.recoverable).not.toBeNull();
-      expect(s.state.observationPersisted).toBe(true);
     },
   );
 
   it("keeps a different retained task after acknowledging another operation", async () => {
     const s = scene();
     s.state.recoverable = retained({ operationId: uuid(77) });
-    s.state.observationPersisted = true;
     expect(await s.run(ack)).toMatchObject({ ok: true });
     expect(s.state.recoverable).not.toBeNull();
-    expect(s.state.observationPersisted).toBe(true);
   });
 });
 

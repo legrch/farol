@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"os"
 	"path/filepath"
 	"sync"
@@ -166,7 +167,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := ledger.New(ledger.Dependencies{Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	owner, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,3 +330,5 @@ func TestACallerThatLeftChangesNothing(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func savedObservation(context.Context, peer.Observation) error { return nil }

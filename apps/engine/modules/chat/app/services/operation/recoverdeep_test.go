@@ -85,7 +85,7 @@ func TestADeepRecoveryOfManyAttemptsTakesOneLeaseAndWritesOnlyWhatChanges(t *tes
 		must(t, err)
 		counted := &leases{Lease: admission}
 		kept := &store{Operations: records}
-		s, err := service.New(service.Dependencies{Gate: gate.New(), Records: kept, Lease: counted, Clock: d.clock, Log: d.log})
+		s, err := service.New(service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: kept, Lease: counted, Clock: d.clock, Log: d.log})
 		must(t, err)
 
 		result, err := s.RecoverDeep(background, service.RecoverDeepCommand{})

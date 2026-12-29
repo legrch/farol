@@ -6826,13 +6826,20 @@
       "type": "object",
       "fields": {
         "deep": { "type": "boolean" },
-        "fresh": { "type": "boolean" }
+        "fresh": { "type": "boolean" },
+        "partition": {
+          "type": "string",
+          "optional": true,
+          "minBytes": 1,
+          "maxBytes": 80
+        }
       }
     },
     "ChatOperationRecovered": {
       "type": "object",
       "fields": {
-        "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
+        "records": { "type": "ChatOperationRecord[]", "maxItems": 256 },
+        "observationUnknown": { "type": "boolean", "optional": true }
       }
     },
     "ChatCheckBegin": {

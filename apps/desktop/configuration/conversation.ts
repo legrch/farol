@@ -41,15 +41,12 @@ type ConversationPorts = Pick<
   | "pendingChatGptReadonlyTask"
   | "recoverableChatGptTask"
   | "setRecoverableChatGptTask"
-  | "recoverableChatGptObservationPersisted"
-  | "setRecoverableChatGptObservationPersisted"
   | "retainedConversation"
   | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
   | "configurationFailure"
   | "chatGptConversationContinuity"
-  | "chatGptJournalObservation"
   | "captureChatStartupProfile"
   | "ReadConversationClient"
   | "AccountObservationConfirmation"
@@ -69,15 +66,12 @@ export function createChatgptConversation(ports: ConversationPorts) {
     pendingChatGptReadonlyTask,
     recoverableChatGptTask,
     setRecoverableChatGptTask,
-    recoverableChatGptObservationPersisted,
-    setRecoverableChatGptObservationPersisted,
     retainedConversation,
     operationLedger,
     desktopAdmission,
     runtimeEnvironment,
     configurationFailure,
     chatGptConversationContinuity,
-    chatGptJournalObservation,
     captureChatStartupProfile,
     ReadConversationClient,
     AccountObservationConfirmation,
@@ -350,7 +344,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
             recoverableChatGptTask()?.operationId === removed.dismissed
           ) {
             setRecoverableChatGptTask(null);
-            setRecoverableChatGptObservationPersisted(false);
           }
           try {
             chatGptRoute()!.resetConversation();
@@ -367,29 +360,26 @@ export function createChatgptConversation(ports: ConversationPorts) {
         });
       }
       case "chatgpt.ack-task-result": {
-        const retained = recoverableChatGptTask();
-        if (
-          retained?.operationId === command.operationId &&
-          retained.result !== null &&
-          !recoverableChatGptObservationPersisted()
-        ) {
-          const recorded = await configuration()!.recordChatGptObservation(
-            chatGptJournalObservation(retained.result),
-          );
-          if (!recorded.ok)
-            return ProductConfigurationResultSchema.parse(recorded);
-          setRecoverableChatGptObservationPersisted(true);
-        }
         const acknowledged = await operationLedger.acknowledge(
           null,
           command.operationId,
         );
         if (acknowledged.status !== "done") {
-          return configurationFailure(ledgerFailure(acknowledged));
+          switch (acknowledged.code) {
+            case "SETTINGS_NOT_SAVED":
+            case "SETTINGS_UNAVAILABLE":
+            case "SETTINGS_INPUT_INVALID":
+            case "AUTHORITY_CHANGE_IN_PROGRESS":
+            case "SETUP_INCOMPLETE":
+            case "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN":
+            case "SETTINGS_WRITE_FAILED":
+              return configurationFailure(acknowledged.code);
+            default:
+              return configurationFailure(ledgerFailure(acknowledged));
+          }
         }
         if (recoverableChatGptTask()?.operationId === command.operationId) {
           setRecoverableChatGptTask(null);
-          setRecoverableChatGptObservationPersisted(false);
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,

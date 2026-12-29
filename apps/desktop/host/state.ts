@@ -107,7 +107,6 @@ export function recoveryCells() {
   return {
     task: createCell<ChatGptTaskJournalRecord | null>(null),
     /** Whether that task's observation reached the saved settings. */
-    observationPersisted: createCell(false),
     deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
     /** False until the recorded deep tests were read back successfully. */
     deepTestsReady: createCell(false),

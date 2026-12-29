@@ -71,7 +71,6 @@ describe("recovery cells", () => {
   it("starts with nothing recovered and deep tests not ready", () => {
     const recovery = recoveryCells();
     expect(recovery.task.get()).toBeNull();
-    expect(recovery.observationPersisted.get()).toBe(false);
     expect(recovery.deepTests.get()).toEqual([]);
     expect(recovery.deepTestsReady.get()).toBe(false);
   });

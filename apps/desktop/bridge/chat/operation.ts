@@ -24,7 +24,7 @@ import {
  * never left. `unknown` may have written; nothing here repeats it.
  */
 export type LedgerAnswer<T> =
-  | Readonly<{ status: "done"; value: T }>
+  | Readonly<{ status: "done"; value: T; observationUnknown?: true }>
   | Readonly<{ status: "refused"; code: string }>
   | Readonly<{ status: "unknown"; code: string }>;
 
@@ -122,14 +122,15 @@ export class OperationLedgerBridge {
   }
 
   /** What waits for delivery after the recovery a start asks for once. */
-  recover(
+  async recover(
     deep: boolean,
     fresh: boolean,
+    partition?: string,
   ): Promise<LedgerAnswer<readonly OperationRecord[]>> {
-    return this.send(
+    const answer = await this.send(
       "recover",
       "ChatOperationRecover",
-      { deep, fresh },
+      { deep, fresh, ...(!deep && partition ? { partition } : {}) },
       "ChatOperationRecovered",
       (data) => {
         const held: OperationRecord[] = [];
@@ -138,9 +139,16 @@ export class OperationLedgerBridge {
           if (record === null) return null;
           held.push(record);
         }
-        return held;
+        return {
+          held,
+          unknown: (data as ChatOperationRecovered).observationUnknown,
+        };
       },
     );
+    if (answer.status !== "done") return answer;
+    return answer.value.unknown
+      ? { status: "done", value: answer.value.held, observationUnknown: true }
+      : { status: "done", value: answer.value.held };
   }
 
   read(
