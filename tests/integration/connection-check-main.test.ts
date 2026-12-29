@@ -119,8 +119,10 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
         expect(attachments).toEqual([]);
         expect(observer.connectionCheck).toBe(true);
         expect(prompt).toContain(
-          mode === "status" ? checkId : "bootstrap-original",
+          mode === "status" ? "with no arguments" : "bootstrap-original",
         );
+        // The nonce of a status check stays with Go and this process.
+        expect(prompt).not.toContain(checkId);
         await observer.onDispatchIntent!();
         sends++;
         events.push("send");
@@ -198,7 +200,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
         expect(input.mode).toBe(mode);
         const prompt =
           mode === "status"
-            ? `computer_connection_status ONCE with the exact argument checkId "${checkId}"`
+            ? "computer_connection_status ONCE with no arguments ({})"
             : "bootstrap-original";
         return {
           operationId: originalId,
@@ -346,20 +348,26 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     sends: () => sends,
     runSetup: () =>
       verify.verifySecureMcpApp() as Promise<ProductConfigurationResult>,
+    // As ObserveStatus of domain/connector: a call without an ID counts once the
+    // Send is recorded, one with an ID only where it is the armed one.
     providerStatus: (id?: string) => {
-      if (id === undefined || id !== armedCheckId) {
-        receiptAvailable = false;
-        return { binding };
-      }
+      const counts =
+        id === undefined ? phase === "send_acknowledged" : id === armedCheckId;
+      if (!counts || armedCheckId === undefined) return { binding };
       receiptAvailable = true;
-      return { binding, checkId: id };
+      return { binding, checkId: armedCheckId };
     },
   };
 }
 
-it.each(["exact", "wrong", "missing"] as const)(
-  "existing-attachment Setup Verify accepts only the armed provider status ID: %s",
-  async (correlation) => {
+it.each([
+  ["no argument after the Send", undefined, "after", true],
+  ["no argument before the Send is recorded", undefined, "before", false],
+  ["the armed ID", checkId, "after", true],
+  ["another ID", originalId, "after", false],
+] as const)(
+  "existing-attachment Setup Verify over a provider status call with %s",
+  async (_name, suppliedId, when, counts) => {
     const f = fixture("status");
     f.settings.connectors.secureMcp.challenge = null;
     expect(
@@ -398,30 +406,25 @@ it.each(["exact", "wrong", "missing"] as const)(
       f.route.runReadonlyTask.mockImplementation(
         async (prompt, _attachments, observer) => {
           expect(prompt).toContain("computer_connection_status");
-          const requestedId = prompt.match(/checkId "([^"]+)"/u)?.[1];
-          expect(requestedId).toBe(checkId);
+          expect(prompt).not.toContain(checkId);
+          const call = () =>
+            client.callTool({
+              name: "computer_connection_status",
+              arguments:
+                suppliedId === undefined ? {} : { checkId: suppliedId },
+            });
           await observer.onDispatchIntent!();
           sends++;
+          if (when === "before") await call();
           await observer.onSendAcknowledged!();
-          const suppliedId =
-            correlation === "exact"
-              ? requestedId
-              : correlation === "wrong"
-                ? originalId
-                : undefined;
-          await client.callTool({
-            name: "computer_connection_status",
-            arguments: suppliedId === undefined ? {} : { checkId: suppliedId },
-          });
-          expect(await observer.readConnectorReceipt!()).toBe(
-            correlation === "exact",
-          );
+          if (when === "after") await call();
+          expect(await observer.readConnectorReceipt!()).toBe(counts);
           return { state: "completed", code: null };
         },
       );
       const result = await f.runSetup();
       expect(result).toMatchObject(
-        correlation === "exact"
+        counts
           ? {
               ok: true,
               evidence: { kind: "connector.connection-check", retained: false },
@@ -430,13 +433,13 @@ it.each(["exact", "wrong", "missing"] as const)(
       );
       expect(sends).toBe(1);
       // A verified check shows Go's record once and asks for none.
-      expect(f.published()).toBe(correlation === "exact" ? 1 : 0);
+      expect(f.published()).toBe(counts ? 1 : 0);
       expect(f.core.prepareConnectionCheck).toHaveBeenCalledWith(
         expect.objectContaining({ mode: "status" }),
       );
       // Repeated observation of this original operation cannot Send again.
       expect(await f.run()).toMatchObject(
-        correlation === "exact"
+        counts
           ? { ok: true, evidence: { retained: true } }
           : { ok: false, error: "CONNECTION_CHECK_OUTCOME_UNKNOWN" },
       );

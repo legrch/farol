@@ -992,6 +992,8 @@ for the receipt, for 90 s from the arming; no call extends that window.
 - Where the window closes, one last look decides: a receipt that is there wins,
   else the attempt is `unknown`.
 - Each publication is tried once; one that fails ends the settlement.
+- A look that the native owner does not answer is cancelled when the window closes
+  or the check ends; the last look has 5 s.
 - A Stop, a removal of a folder, a newer claim or an unrecorded Send ends the
   settlement without a publication, as closing the owner does (`Close`). A
   settlement that already published `verified` still records the attachment.

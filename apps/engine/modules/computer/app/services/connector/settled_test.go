@@ -199,6 +199,41 @@ func TestAStopBeforeTheReceiptLeavesTheSettlementNothingToPublish(t *testing.T) 
 	}
 }
 
+// A native owner that is busy keeps neither a stopped check nor one whose time
+// ran out: the look is cancelled, and nothing else has to end it.
+func TestALookThatIsNotAnsweredIsCancelled(t *testing.T) {
+	for name, row := range map[string]struct {
+		stop      bool
+		looks     int
+		published []check.Phase
+	}{
+		"by a Stop":     {stop: true, looks: 1, published: []check.Phase{check.RefusedBeforeSend, check.OutcomeUnknown}},
+		"by its window": {looks: 2, published: []check.Phase{check.OutcomeUnknown}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := armedOne(t)
+			p.native.confirmErr = context.Canceled
+			looking := make(chan struct{}, 2)
+			p.native.confirming = func(asking context.Context) { looking <- struct{}{}; <-asking.Done() }
+			p.tick <- time.Time{}
+			<-looking
+			if row.stop {
+				p.slot.end()
+			} else {
+				p.window <- time.Time{}
+				<-looking
+				last := <-p.slot.timers.lasts
+				last <- time.Time{}
+			}
+			seen := settled(t, p.owner, checkID)
+			if seen.Entry.Phase != check.OutcomeUnknown || p.slot.count() != 0 || p.native.asks != row.looks {
+				t.Fatal(seen, p.slot.count(), p.native.asks)
+			}
+			p.published(t, row.published...)
+		})
+	}
+}
+
 func TestANewerClaimEndsTheEarlierSettlement(t *testing.T) {
 	p := armedOne(t)
 	if _, first, err := p.owner.Claim(ctx, checkCall, checkDigest); err != nil || !first {
@@ -219,12 +254,15 @@ func TestAnUnrecordedSendOfAVerifiedCheckKeepsItsHold(t *testing.T) {
 	p := armedOne(t)
 	p.slowly()
 	p.native.sendErr = errors.New("check retired")
-	p.native.sending = func() {
+	sending := func() {
 		p.tick <- time.Time{}
 		<-p.recording
 	}
-	if _, err := p.owner.RecordSend(ctx, checkID); !errors.Is(err, check.ErrSendUnrecorded) || p.slot.count() != 1 {
-		t.Fatal(err, p.slot.count())
+	// The Send counted, whether its caller still waits or not.
+	caller, leave := context.WithCancel(ctx)
+	p.native.sending = func() { sending(); leave() }
+	if seen, err := p.owner.RecordSend(caller, checkID); err != nil || seen.Phase != check.Verified || p.slot.count() != 1 {
+		t.Fatal(seen, err, p.slot.count())
 	}
 	close(p.release)
 	if seen := settled(t, p.owner, checkID); seen.Attachment != check.AttachmentRecorded || p.slot.count() != 0 {

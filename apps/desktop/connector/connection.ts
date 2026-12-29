@@ -106,8 +106,9 @@ type GoOwner = Pick<
   }>;
 /** Clock and wait of the reading; tests inject their own. */
 export type ConnectionCheckTiming = Readonly<{
-  /** The bound for an engine that answers no read. One that answers bounds the
-   * check itself. */
+  /** How long an engine may answer no read before the reading ends. It is asked
+   * between reads, each of which the bridge bounds, so an answer that still comes
+   * is taken. An engine that answers bounds the check itself. */
   unreadableMs: number;
   pollMs: number;
   now(): number;

@@ -231,23 +231,23 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	}
 	defer release()
 	started, intended := false, false
-	defer func() {
-		if !started {
-			o.holds.fail(id, armed)
-		}
-	}()
 	pending, open := o.settlements.admit(id)
 	if !open {
+		o.holds.fail(id, armed)
 		return check.Entry{}, check.ErrRefused
 	}
 	// Close waits for this arm too, and so for what it records.
 	defer func() {
-		if !started {
-			if intended {
-				o.settle(id)
-			}
-			o.settlements.finish(pending, "")
+		if started {
+			return
 		}
+		// Whoever ends the hold settles the attempt. Once this arm has let go of
+		// it nobody else can, so an attempt is not settled twice.
+		o.holds.fail(id, armed)
+		if intended && !o.holds.ended(id) {
+			o.settle(id)
+		}
+		o.settlements.finish(pending, "")
 	}()
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
@@ -303,12 +303,16 @@ func (o *ConnectionCheckOwner) RecordSend(ctx context.Context, id string) (check
 	// It is never re-sent and never verified. A failed settle leaves the
 	// recorded Send, which the next owner check settles as unknown.
 	if err = o.native.RecordOriginalStatusSend(ctx, id, *e.Scope); err != nil {
-		_, _, _ = o.store.AdvanceConnectionCheck(ctx, id, check.OutcomeUnknown, nil)
-		// A receipt may have verified the attempt meanwhile, which retired the
-		// slot's check: the settlement keeps the hold while it records.
-		if now, readErr := o.entry(ctx, id); readErr != nil || now.Phase != check.Verified {
-			o.holds.end(id)
+		kept := context.WithoutCancel(ctx)
+		if _, _, err = o.store.AdvanceConnectionCheck(kept, id, check.OutcomeUnknown, nil); err != nil {
+			// A receipt may have verified the attempt meanwhile, which retired the
+			// slot's check: the Send counted, and the settlement keeps the hold
+			// while it records.
+			if now, readErr := o.entry(kept, id); readErr == nil && now.Phase == check.Verified {
+				return now, nil
+			}
 		}
+		o.holds.end(id)
 		return check.Entry{}, errors.Join(check.ErrUnknown, check.ErrSendUnrecorded)
 	}
 	o.holds.ask(id)

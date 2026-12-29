@@ -14,6 +14,8 @@ const (
 	// receiptWindow is how long ChatGPT has, from the arming, to call the tool.
 	// Nothing extends it, so no check stays open for a caller that keeps asking.
 	receiptWindow = 90 * time.Second
+	// receiptLast bounds the last look, taken once the window has closed.
+	receiptLast = 5 * time.Second
 )
 
 // settlements are the armed checks on their way to their end.
@@ -142,33 +144,33 @@ func (o *ConnectionCheckOwner) await(next *settlement, scope check.Scope, ended 
 // ends it. Each publication is tried once. Whoever ends the hold settles the
 // attempt himself, so nothing is published then, nor after a Close.
 func (o *ConnectionCheckOwner) receipt(id string, scope check.Scope, ticks, window <-chan time.Time, ended <-chan struct{}) check.AttachmentRecord {
-	ctx := o.settlements.lifetime
 	// The store takes a cancelled write as one of unknown outcome, so no Close
 	// cancels a publication.
-	kept := context.WithoutCancel(ctx)
+	kept := context.WithoutCancel(o.settlements.lifetime)
 	for {
-		last := false
+		seen := look{}
 		select {
 		case <-ended:
 			return ""
-		case <-ctx.Done():
+		case <-o.settlements.lifetime.Done():
 			return ""
 		case <-ticks:
+			seen = o.look(id, scope, window, ended)
 		case <-window:
-			last = true
+			seen.late = true
 		}
-		digest, err := o.native.ConfirmOriginalConnectionCheck(ctx, id, scope)
-		select {
-		case <-ended:
-			return ""
-		case <-ctx.Done():
-			return ""
-		default:
+		last := seen.late
+		if last && seen.digest == "" && !seen.over {
+			bound, stop := o.holds.timers.Timer(receiptLast)
+			seen = o.look(id, scope, bound, ended)
+			stop()
 		}
 		switch {
-		case err == nil && digest != "":
-			receipt := check.Receipt{CheckID: scope.CheckID, Kind: string(scope.Mode), Digest: digest}
-			if _, _, err = o.store.AdvanceConnectionCheck(kept, id, check.Verified, &receipt); err != nil {
+		case seen.over:
+			return ""
+		case seen.digest != "":
+			receipt := check.Receipt{CheckID: scope.CheckID, Kind: string(scope.Mode), Digest: seen.digest}
+			if _, _, err := o.store.AdvanceConnectionCheck(kept, id, check.Verified, &receipt); err != nil {
 				return ""
 			}
 			// Only a confirmed durable terminal record releases this transient slot.
@@ -180,4 +182,47 @@ func (o *ConnectionCheckOwner) receipt(id string, scope check.Scope, ticks, wind
 			return ""
 		}
 	}
+}
+
+// look is one question to the native owner for the receipt.
+type look struct {
+	// digest is the receipt's, empty where there is none or none could be read.
+	digest string
+	// late says that the time for it ran out before the answer, over that the
+	// check or its owner ended.
+	late, over bool
+}
+
+// look asks once. The native owner can be busy with a start for long, so the
+// question is cancelled when its time runs out or the check ends.
+func (o *ConnectionCheckOwner) look(id string, scope check.Scope, until <-chan time.Time, ended <-chan struct{}) look {
+	asking, cancel := context.WithCancel(o.settlements.lifetime)
+	defer cancel()
+	answer := make(chan string, 1)
+	go func() {
+		digest, err := o.native.ConfirmOriginalConnectionCheck(asking, id, scope)
+		if err != nil {
+			digest = ""
+		}
+		answer <- digest
+	}()
+	seen := look{}
+	select {
+	case seen.digest = <-answer:
+	case <-until:
+		seen.late = true
+		cancel()
+		seen.digest = <-answer
+	case <-ended:
+		cancel()
+		<-answer
+	}
+	select {
+	case <-ended:
+		seen.over = true
+	case <-o.settlements.lifetime.Done():
+		seen.over = true
+	default:
+	}
+	return seen
 }

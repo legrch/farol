@@ -160,6 +160,8 @@ describe("connection check replies", () => {
     ["dispatch", "prepared", true, false],
     ["sent", "send_acknowledged", false, true],
     ["sent", "send_acknowledged", true, false],
+    ["sent", "verified", false, true],
+    ["sent", "verified", true, false],
     ["sent", "dispatch_intent", false, false],
     ["refuse", "refused_before_send", false, true],
     ["refuse", "outcome_unknown", false, false],

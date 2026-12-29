@@ -118,7 +118,10 @@ export class ConnectionCheckBridge {
         (value.phase !== "dispatch_intent" || value.sendAuthorized !== true)) ||
       (input.stage !== "dispatch" && value.sendAuthorized !== false) ||
       (input.stage === "refuse" && value.phase !== "refused_before_send") ||
-      (input.stage === "sent" && value.phase !== "send_acknowledged")
+      // A receipt can verify the check while its Send is being recorded.
+      (input.stage === "sent" &&
+        value.phase !== "send_acknowledged" &&
+        value.phase !== "verified")
     )
       throw new BridgeError("unknown", "connection_check_phase_crossed");
     return Object.freeze({ ...value });

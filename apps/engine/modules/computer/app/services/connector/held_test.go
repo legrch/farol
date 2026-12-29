@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -69,11 +70,13 @@ func (s *slotDouble) end() {
 func (s *slotDouble) count() int { s.mu.Lock(); defer s.mu.Unlock(); return s.held }
 
 // handTimers hands each timer and ticker to the test, which alone fires them:
-// armed are the idle times of the holds, windows and ticks the settlements'.
-type handTimers struct{ armed, windows, ticks chan chan time.Time }
+// armed are the idle times of the holds, windows and ticks the settlements' and
+// lasts the bounds of their last looks.
+type handTimers struct{ armed, windows, ticks, lasts chan chan time.Time }
 
 func newTimers() handTimers {
-	return handTimers{armed: make(chan chan time.Time, 64), windows: make(chan chan time.Time, 64), ticks: make(chan chan time.Time, 64)}
+	return handTimers{armed: make(chan chan time.Time, 64), windows: make(chan chan time.Time, 64), ticks: make(chan chan time.Time, 64),
+		lasts: make(chan chan time.Time, 64)}
 }
 
 func (c handTimers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
@@ -81,6 +84,8 @@ func (c handTimers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	switch after {
 	case 90 * time.Second:
 		c.windows <- expire
+	case 5 * time.Second:
+		c.lasts <- expire
 	case 5 * time.Minute:
 		c.armed <- expire
 	default:
@@ -475,5 +480,9 @@ func TestACheckEndedWhileItIsArmedIsUnknown(t *testing.T) {
 	}
 	if slot.count() != 0 || store.entry().Phase != check.OutcomeUnknown {
 		t.Fatal(slot.count(), store.entry().Phase)
+	}
+	// The Stop settled it, and the arm does not settle it again.
+	if got := store.publications(); !slices.Equal(got, []check.Phase{check.DispatchIntent, check.RefusedBeforeSend, check.OutcomeUnknown}) {
+		t.Fatal(got)
 	}
 }
