@@ -1330,10 +1330,28 @@ function publishedTypes(
         closing(tokens, start + 1) === end - 1)
     );
   }
+  // A function has no fields to promote: embedded, it is a field of its own name.
+  function functionType(name, seen = new Set()) {
+    const type = types.get(name);
+    if (!type || seen.has(name)) return false;
+    const { tokens } = type.file;
+    if (tokens[type.from]?.value === "func") return true;
+    return (
+      type.end - type.from === 1 &&
+      functionType(tokens[type.from].value, seen.add(name))
+    );
+  }
   function field(file, start, end, handedOut) {
     const { tokens } = file;
     if (tokens[end - 1].kind === "string") end--;
-    if (embeds(tokens, start, end)) return walk(file, start, end, handedOut);
+    if (embeds(tokens, start, end)) {
+      const { value } = tokens[tokens[start].value === "*" ? start + 1 : start];
+      const named = exported(value) && functionType(value);
+      if (named) fields.push(value);
+      walk(file, start, end, handedOut);
+      if (named) fields.pop();
+      return;
+    }
     let k = start;
     let shown = exported(tokens[k].value);
     while (tokens[k + 1]?.value === ",") {

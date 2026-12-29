@@ -53,6 +53,26 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	}
 }
 
+// The authority's owner forgets a route also where there is none, and an approval
+// from before that is refused.
+func TestAForgottenRouteOutdatesEarlierApprovals(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.ready = true
+	changes := Changes{Settings: s}
+	ctx, over := changes.ByOwner(t.Context()), w.file.Count("revision")
+	if got, err := changes.ForgetRoute(ctx); err != nil || got.Status != connector.RecordDone || w.file.Count("revision") != over+1 {
+		t.Fatal(got, err, w.file.Count("revision"))
+	}
+	// Only an approval over the present revision reaches the policy of the models.
+	for revision, judged := range map[uint64]uint64{over: 0, over + 1: over + 1} {
+		w.judged = 0
+		got, err := changes.SaveRoute(ctx, document.New(), revision, "2026-10-04T09:00:00.000Z")
+		if err != nil || got.Status != connector.RecordRefused || w.judged != judged || w.file.At("nativeHosts.taskRoute") != nil {
+			t.Fatal(revision, got, err, w.judged)
+		}
+	}
+}
+
 // The guide may grant only over the computer approval the owner saw. A setup
 // visit moves the settings revision without changing that approval.
 func TestGuideGrantsFollowComputerGeneration(t *testing.T) {

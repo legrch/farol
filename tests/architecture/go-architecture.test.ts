@@ -4314,6 +4314,18 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ]);
   });
 
+  it("GO_PORT_VALUE names each embedded function type", () => {
+    expect(
+      valueFindings(
+        "type StartCommand struct{ First; Second }\ntype First func(repo.Claim)\ntype Second = First",
+      ),
+    ).toEqual([
+      refused("StartCommand", "func at First"),
+      refused("StartCommand", "func at Second"),
+      refused("StartCommand", "repo.Claim"),
+    ]);
+  });
+
   it("GO_PORT_VALUE reports each root once for each port type", () => {
     expect(
       valueFindings(
