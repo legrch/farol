@@ -887,15 +887,22 @@ Go registers a window Stop against each active start under the connection
 lock. After releasing the reservation, a withdrawn start waits for the newest
 such Stop within its waiting budget. Only a confirmed Stop settles an unknown
 `CONNECTOR_EARLIER_CLIENT_ENDING`, `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN` or
-`CONNECTOR_START_FAILED` as refused with `CONNECTOR_START_FAILED`. Any overlapping
-window Stop suppresses runtime evidence. Reply arrival order has no effect.
+`CONNECTOR_START_FAILED` as refused with `CONNECTOR_START_FAILED`. A successful
+Stop record alone cannot settle an unresolved start held in memory.
+A window Stop registered during the start suppresses runtime evidence.
+If the Stop arrives during desktop readback, only a confirmed Stop removes
+evidence or settles an unknown start. Go grants that settlement with
+`stopSettles` only for the three codes above, and never for a runtime which
+nothing could record: no Stop settles that one.
 
 The setup answer encodes progress as `step` and `status`. At credential admission
 neither step ran. At `credentials` the status describes the save. At connection
 admission the key is saved. At `connection` the key is saved and the status
 describes the start. Only `complete` carries `done`, proving both steps.
-A lost answer stays unknown at `credentials`. A snapshot cannot identify who
-wrote a key. Nothing is sent again.
+After a lost reply, `credentials` is the first uncertain step and both steps
+are unknown. The client may already be running. A snapshot cannot identify who
+wrote a key. A request proven unsent leaves both steps unstarted. An engine
+answer ending at credentials leaves the connection unstarted. Nothing is sent again.
 
 ### When the desktop's pipe ends
 

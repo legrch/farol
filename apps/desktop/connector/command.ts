@@ -119,17 +119,36 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
 
   // One start of this window at a time, and none during a Stop.
   async function admitted(
-    work: () => Promise<ProductConfigurationResult>,
+    work: (
+      answered: (reply: {
+        status: string;
+        answer?: { stopSettles?: boolean };
+      }) => void,
+    ) => Promise<ProductConfigurationResult>,
   ): Promise<ProductConfigurationResult> {
     if (occupied())
       return ports.configurationFailure("CONNECTOR_ALREADY_RUNNING");
     const before = newest;
     const admission = ports.desktopAdmission.reserveAdmitted("connector-task");
     try {
-      const result = await work();
-      // A Stop borrowed this reservation. Keep it until the Stop returns,
-      // regardless of the result Go has already given the start.
-      if (newest !== before) await newest;
+      let settles = false;
+      const result = await work((reply) => {
+        settles =
+          reply.status === "unknown" && reply.answer?.stopSettles === true;
+      });
+      // A Stop can arrive during readback, after Go released the start.
+      if (newest !== before && newest && (await newest).ok) {
+        if (result.ok) {
+          const { evidence: _evidence, ...withoutEvidence } = result;
+          return withoutEvidence;
+        }
+        if (settles) {
+          const failed = ports.configurationFailure("CONNECTOR_START_FAILED");
+          return result.connectorSetup
+            ? receipted(result.connectorSetup, failed, "connection", false)
+            : failed;
+        }
+      }
       return result;
     } finally {
       admission.release();
@@ -159,7 +178,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         target: {},
       },
       () =>
-        admitted(() =>
+        admitted((answered) =>
           inFlight(async () => {
             const link = ports.connection();
             if (!link)
@@ -167,6 +186,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             const reply = await link.start(
               repair ? "repair" : resume ? "resume" : "start",
             );
+            answered(reply);
             if (reply.status === "done")
               return succeeded(reply.answer?.evidence);
             return reopening(
@@ -241,6 +261,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     result: ProductConfigurationResult,
     stoppedAt: ConnectorSetupStage,
     unknown: boolean,
+    lost = false,
   ): ProductConfigurationResult {
     const attempt =
       !result.ok && stoppedAt === "connection"
@@ -261,7 +282,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       },
       credentials: {
         credentials: failure ?? "saved",
-        connection: "not-started",
+        connection: lost ? "unknown" : "not-started",
       },
       "connection-admission": {
         credentials: "saved",
@@ -333,7 +354,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       return Promise.resolve(
         setupRefusal(identity, "CONNECTOR_ALREADY_RUNNING"),
       );
-    return admitted(() =>
+    return admitted((answered) =>
       inFlight(async () => {
         const link = ports.connection();
         if (!link) return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
@@ -353,6 +374,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
                 },
               }),
         });
+        answered(reply);
         const { answer } = reply;
         if (answer && answer.step !== "credential-admission")
           recovered(answer.recovery ?? null);
@@ -364,6 +386,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
                 identity,
                 ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
                 "credentials",
+                true,
                 true,
               );
         if (answer.status === "done")

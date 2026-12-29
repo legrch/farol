@@ -88,6 +88,8 @@ message ConnectorStarted {
   SettingsState state = 4;
   ConnectorAttempt attempt = 5;
   ConnectorEvidence evidence = 7;
+  // A later confirmed owner Stop settles this unknown start.
+  optional bool stop_settles = 8;
 }
 
 message ConnectorStop {
@@ -129,6 +131,8 @@ message ConnectorConnected {
   CustodyRecovery recovery = 6;
   ConnectorAttempt attempt = 7;
   ConnectorEvidence evidence = 9;
+  // A later confirmed owner Stop settles this unknown start.
+  optional bool stop_settles = 10;
 }
 
 message ConnectorSignal {

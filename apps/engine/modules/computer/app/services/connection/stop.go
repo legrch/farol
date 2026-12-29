@@ -152,7 +152,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	if pending != nil {
-		pending.confirmed = result.Status == Done && result.Code == ""
+		pending.confirmed = result.Status == Done && result.Code == "" && !s.deps.Starts.State().Unresolved
 	}
 	if owners && result.Status == Done && result.Code == "" {
 		s.mu.lock()

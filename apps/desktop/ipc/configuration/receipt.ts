@@ -243,7 +243,13 @@ export function readConnectorSetupReceipt(
                 : item.stoppedAt === "connection"
                   ? `saved:${normalized.state}`
                   : null;
-    if (pair !== expected) return null;
+    // After a lost reply neither effect can be ruled out.
+    const lost =
+      item.stoppedAt === "credentials" &&
+      normalized.state === "unknown" &&
+      normalized.code === "CONNECTOR_SETUP_STEP_UNCONFIRMED" &&
+      pair === "unknown:unknown";
+    if (!lost && pair !== expected) return null;
     if ("connectorAttempt" in normalized && item.stoppedAt !== "connection")
       return null;
     return Object.freeze({

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestOnlyTheLastJobEndsTheService(t *testing.T) {
@@ -82,7 +83,8 @@ func checkVerdict(t *testing.T, code string, status Status, gone bool, order str
 	if status == Unknown && order == "confirmed" && (code == failed || code == runtime || code == earlier) {
 		want, why, attempt = Refused, failed, nil
 	}
-	if got.Status != want || got.Code != why || got.Attempt != attempt || got.Evidence != evidence {
+	settles := want == Unknown && (code == failed || code == runtime || code == earlier)
+	if got.StopSettles != settles || got.Status != want || got.Code != why || got.Attempt != attempt || got.Evidence != evidence {
 		t.Fatalf("%s %v %q gone=%v: %+v", order, status, code, gone, got)
 	}
 }
@@ -137,5 +139,39 @@ func TestStopDeadlineReleasesStartWithoutConfirmingHalt(t *testing.T) {
 	close(w.halted)
 	if stop := <-stopped; stop.Status != Done || got.Status != Unknown || got.Code != "CONNECTOR_START_FAILED" {
 		t.Fatal(got, stop)
+	}
+}
+
+// The unknown runtime could not be published. The Stop can record its own
+// success without clearing the start that only the lower owner remembers.
+func TestUnpublishedRuntimeSurvivesRecordedStop(t *testing.T) {
+	attempt := &connection.Attempt{Unknown: true, OperationID: "pending"}
+	w := &world{state: connector.Process{Unresolved: true, Unrecorded: true}, starting: make(chan struct{}),
+		late: &capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", Attempt: attempt},
+		stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	s := serve(t, w)
+	ended := make(chan *StartResult, 1)
+	go func() { got, _ := s.Start(t.Context(), StartCommand{}); ended <- got }()
+	<-w.starting
+	stop, err := s.Stop(t.Context(), StopCommand{By: Owner})
+	if err != nil || stop.Status != Done {
+		t.Fatal(stop, err)
+	}
+	w.told(t, connector.StopSaved)
+	if got := <-ended; got.Status != Unknown || got.Code != w.late.Code || got.Attempt != attempt || got.StopSettles {
+		t.Fatal(got)
+	}
+}
+
+// The client of an unknown start may still run. That is what a Stop ends, so the
+// answer says that one settles it.
+func TestAnUnknownStartSaysThatAStopSettlesIt(t *testing.T) {
+	for unrecorded, want := range map[bool]bool{false: true, true: false} {
+		w := &world{state: connector.Process{Running: true, Unresolved: true, Unrecorded: unrecorded},
+			start: capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}}
+		got, err := serve(t, w).Start(t.Context(), StartCommand{})
+		if err != nil || got.Status != Unknown || got.StopSettles != want {
+			t.Fatal(unrecorded, got, err)
+		}
 	}
 }

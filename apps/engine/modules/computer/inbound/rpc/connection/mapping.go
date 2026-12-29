@@ -16,6 +16,13 @@ var statuses = map[service.Status]string{service.Done: "done", service.Refused: 
 // text is a string of a file or a process as a message holds it.
 func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
 
+func stopSettles(out service.Outcome) *bool {
+	if !out.StopSettles || out.Status != service.Unknown {
+		return nil
+	}
+	return &out.StopSettles
+}
+
 func optional(held string) *string {
 	if held == "" {
 		return nil

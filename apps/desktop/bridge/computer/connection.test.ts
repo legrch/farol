@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createConnectorCommands } from "../../connector/command";
+import { openAdmission } from "../../../../tests/support/desktop-admission";
+import { settings } from "../../../../tests/renderer/fixture";
+import { identity } from "../../../../tests/support/setup";
 import { ConnectionBridge } from "./connection.ts";
 import type { Client } from "../client.ts";
 import {
@@ -143,6 +147,127 @@ const readBack = async (
 };
 
 describe("the connection client", () => {
+  for (const kind of ["start", "connect"] as const) {
+    it.each([
+      ["success", "done", false, "done", "done"],
+      ["settled", "unknown", true, "done", "CONNECTOR_START_FAILED"],
+      [
+        "unmarked",
+        "unknown",
+        false,
+        "done",
+        "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      ],
+      [
+        "unconfirmed",
+        "unknown",
+        true,
+        "unknown",
+        "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      ],
+      ["still running", "done", false, "unknown", "done"],
+    ] as const)(
+      kind + " readback during Stop: %s",
+      async (_name, status, flag, stopStatus, want) => {
+        const h = harness();
+        const busy = () => false;
+        const commands = createConnectorCommands({
+          connection: () => h.connection,
+          desktopAdmission: openAdmission({
+            chatGptReadonlyTask: busy,
+            directChatStart: busy,
+            workspaceEdit: busy,
+            connectorStart: busy,
+            engineRestart: busy,
+            engineDown: busy,
+          }),
+          operationsStore: () => ({ record() {} }) as never,
+          setStartInFlight: () => {},
+          observeStatus: () => {},
+          configurationFailure: (error, connectorAttempt) => ({
+            ok: false,
+            error,
+            snapshot: { status: "ready", settings: settings() },
+            ...(connectorAttempt ? { connectorAttempt } : {}),
+          }),
+        });
+        const work =
+          kind === "start"
+            ? commands.start(false)
+            : commands.saveAndConnect(
+                {
+                  ...identity,
+                  kind: "connector.save-and-connect",
+                  tunnelId: "tunnel",
+                  runtimeKey: "fixture",
+                },
+                () => {},
+              );
+        await settle();
+        h.of("connector." + kind)[0]!.answer({
+          ...started(status),
+          ...(kind === "connect"
+            ? { step: status === "done" ? "complete" : "connection" }
+            : {}),
+          ...(status === "done"
+            ? {
+                evidence: {
+                  runtimeGeneration: "b".repeat(64),
+                  computerGeneration: "7",
+                  buildId: identity.buildId,
+                },
+              }
+            : {
+                code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+                attempt: {
+                  requestId: "78a7c890-5bb3-4f89-9d79-a7b3b148fa28",
+                  operationId: identity.operationId,
+                  unknown: true,
+                },
+                ...(flag ? { stopSettles: true } : {}),
+              }),
+        });
+        await settle();
+        const held = h.of("connector.observe")[0]!;
+        expect(held).toBeDefined();
+        const stopping = commands.stop();
+        await settle();
+        h.of("connector.stop")[0]!.answer({
+          status: stopStatus,
+          state: state("4"),
+        });
+        await settle();
+        h.of("connector.observe")[1]!.answer(seen("4"));
+        expect((await stopping).ok).toBe(stopStatus === "done");
+        held.answer(seen("3"));
+        const result = await work;
+        expect(result.ok ? "done" : result.error).toBe(want);
+        if (status === "done" && stopStatus !== "done")
+          expect(result).toHaveProperty("evidence");
+        else expect(result).not.toHaveProperty("evidence");
+        if (want === "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN")
+          expect(result).toHaveProperty("connectorAttempt");
+        else expect(result).not.toHaveProperty("connectorAttempt");
+        if (kind === "connect") {
+          expect(result.connectorSetup).toMatchObject({
+            credentials: "saved",
+            connection: result.ok
+              ? "connected"
+              : want === "CONNECTOR_START_FAILED"
+                ? "refused"
+                : "unknown",
+          });
+          if (want === "CONNECTOR_START_FAILED")
+            expect(result.connectorSetup).not.toHaveProperty(
+              "connectorAttempt",
+            );
+        }
+        expect(h.of("connector." + kind)).toHaveLength(1);
+        expect(h.of("connector.stop")).toHaveLength(1);
+      },
+    );
+  }
+
   it("asks one start once and reads what it left", async () => {
     const h = harness();
     const reply = h.connection.start("repair");

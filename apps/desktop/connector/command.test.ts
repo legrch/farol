@@ -482,6 +482,18 @@ describe("save and connect as one command of Go", () => {
     },
   );
 
+  it("reports neither step started when the request never left", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue({ status: "refused" });
+    expect(
+      (await h.commands.saveAndConnect(save, () => {})).connectorSetup,
+    ).toMatchObject({
+      stoppedAt: "credential-admission",
+      credentials: "not-started",
+      connection: "not-started",
+    });
+  });
+
   it("keeps an answer that never came unknown", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue({ status: "unknown" });
@@ -505,7 +517,7 @@ describe("save and connect as one command of Go", () => {
       stored,
       "credentials",
       "unknown",
-      "not-started",
+      "unknown",
     ],
     [
       "a key still missing",
@@ -513,16 +525,16 @@ describe("save and connect as one command of Go", () => {
       missing,
       "credentials",
       "unknown",
-      "not-started",
+      "unknown",
     ],
-    ["a replaced key", stored, stored, "credentials", "unknown", "not-started"],
+    ["a replaced key", stored, stored, "credentials", "unknown", "unknown"],
     [
       "a key of another tunnel",
       missing,
       { credential: "stored", tunnelId: "tunnel_other" },
       "credentials",
       "unknown",
-      "not-started",
+      "unknown",
     ],
   ])(
     "keeps a lost save unknown despite %s",

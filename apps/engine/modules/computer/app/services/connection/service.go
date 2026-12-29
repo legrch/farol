@@ -187,6 +187,8 @@ type Outcome struct {
 	Evidence *connectiondomain.Evidence
 	// Gone: the client of a start is proven gone, and that is recorded.
 	Gone bool
+	// StopSettles permits a later confirmed owner Stop to settle this start.
+	StopSettles bool
 }
 
 // saved is the connector record as the settings now show it.

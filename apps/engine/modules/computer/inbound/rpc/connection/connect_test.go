@@ -19,6 +19,12 @@ const connectMethod = "computer.connector.connect"
 // An invented value in the shape of a key: no account accepts it.
 const marker = "fixture-runtime-key-marker-0000000000"
 
+func TestConnectCarriesStopSettlement(t *testing.T) {
+	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "connection"}
+	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t"}`),
+		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"connection",`+shownState+`,"stopSettles":true}`)
+}
+
 func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)

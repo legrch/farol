@@ -26,6 +26,12 @@ var (
 	madeEvidence = `"evidence":{"runtimeGeneration":"` + madeID + `","computerGeneration":"3","buildId":"` + madeID + `"}`
 )
 
+func TestStartCarriesStopSettlement(t *testing.T) {
+	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}}
+	answers(t, call(t, served(t, owner), "computer.connector.start", "pending", `{"kind":"start"}`),
+		`{"status":"unknown","code":"CONNECTOR_START_FAILED",`+shownState+`,"stopSettles":true}`)
+}
+
 func TestAStartAnswersWhatCameOfIt(t *testing.T) {
 	const method = "computer.connector.start"
 	owner := &recorder{}

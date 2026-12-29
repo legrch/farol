@@ -46,6 +46,7 @@ func (s *Service) final(mine *begun, out Outcome) Outcome {
 	if out.Gone && out.Status == Unknown {
 		out.Status = Refused
 	}
+	out.StopSettles = out.Status == Unknown && withdrawn(out.Code) && !s.deps.Starts.State().Unrecorded
 	return out
 }
 
