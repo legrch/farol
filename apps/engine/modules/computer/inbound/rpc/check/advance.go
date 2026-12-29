@@ -2,6 +2,8 @@ package check
 
 import (
 	"context"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
+	decision "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -37,11 +39,18 @@ var stages = map[string]func(context.Context, Owner, string) (domain.Entry, erro
 // identity.
 func (s *Server) Advance(ctx context.Context, in *computerv1.CheckAdvanceRequest) (*computerv1.CheckAdvanceResponse, error) {
 	step, known := stages[in.GetStage()]
-	if !known || in.GetOperationId() == "" || in.GetOperationId() == invocation.Operation(ctx) {
+	if (!known && in.GetStage() != "report") || (in.GetStage() == "report") != (in.GetPage() != nil) || in.GetOperationId() == "" || in.GetOperationId() == invocation.Operation(ctx) {
 		return nil, errRequest
 	}
 	if !s.ready() {
 		return nil, workspacect.StoreUnavailable()
+	}
+	if page := in.GetPage(); page != nil {
+		result, err := checksvc.Report(ctx, s.owner, in.GetOperationId(), decision.Page{Dispatched: page.GetDispatched(), State: page.GetState(), Code: page.GetCode(), Acknowledged: page.GetAcknowledged()})
+		if err != nil {
+			return nil, err
+		}
+		return &computerv1.CheckAdvanceResponse{OperationId: in.GetOperationId(), Phase: string(result.Entry.Phase), Outcome: optional(result.Decision.Outcome), Code: optional(result.Decision.Code)}, nil
 	}
 	entry, err := step(ctx, s.owner, in.GetOperationId())
 	if err != nil {

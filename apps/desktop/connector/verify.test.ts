@@ -89,6 +89,7 @@ function build(options: Options = {}) {
     observeError: null as unknown,
     preflight: { ready: true } as
       { ready: true } | { ready: false; stage: string; signedOut?: true },
+    reportCode: undefined as string | undefined,
     routeResult: { state: "receipt_confirmed" } as {
       state: string;
       code?: string;
@@ -131,8 +132,52 @@ function build(options: Options = {}) {
         events.push("claim");
         return answered();
       }),
-      clear: vi.fn(async (_body: object) => {
-        events.push("clear-pending");
+      clear: vi.fn(async (body: object) => {
+        events.push("report");
+        const { page, claim } = body as {
+          page: { state: string; code?: string };
+          claim: string;
+        };
+        if (page.state === "preflight") {
+          const facts = page as { stage?: string; signedOut?: boolean };
+          return answered(
+            {
+              code:
+                facts.stage === "binding-invalidated"
+                  ? "CONNECTOR_APP_VERIFICATION_NOT_READY"
+                  : facts.signedOut
+                    ? "CHATGPT_SIGN_IN_REQUIRED"
+                    : "CHATGPT_ROUTE_UNAVAILABLE",
+            },
+            "refused",
+          );
+        }
+        if (
+          claim === "unknown" ||
+          (claim !== "done" && page.state === "outcome_unknown")
+        )
+          return answered(
+            { code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN" },
+            "unknown",
+          );
+        if (
+          page.state === "failed_before_submit" ||
+          page.state === "not_authenticated"
+        )
+          return answered(
+            {
+              code:
+                state.reportCode ??
+                page.code ??
+                "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+            },
+            "refused",
+          );
+        if (claim !== "done")
+          return answered(
+            { code: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE" },
+            "refused",
+          );
         return answered();
       }),
     };
@@ -144,9 +189,12 @@ function build(options: Options = {}) {
         events.push("confirm");
         return confirmed();
       }),
-      custody: vi.fn((call: keyof typeof commands, body: object) =>
-        commands[call](body),
-      ),
+      custody: vi.fn(async (call: keyof typeof commands, body: object) => {
+        const reply = await commands[call](body);
+        return call === "clear"
+          ? { ...reply, answer: { ...reply.answer, withdrawn: false } }
+          : reply;
+      }),
     };
   };
   const owner = {
@@ -163,6 +211,8 @@ function build(options: Options = {}) {
         files: unknown[],
         hooks: {
           onDispatchIntent?: () => Promise<void>;
+          beforeSend?: () => boolean;
+          onSendDispatched?: () => void;
           readConnectorReceipt?: () => Promise<boolean>;
         },
         profile: string,
@@ -681,6 +731,7 @@ describe("the separate-app check", () => {
       "begin",
       "route:temporary-instant:Farol Dev",
       "claim",
+      "report",
       "confirm",
     ]);
     expect(f.send).toHaveBeenCalledTimes(1);
@@ -708,7 +759,7 @@ describe("the separate-app check", () => {
     expect(f.send).not.toHaveBeenCalled();
     // The mark is the earlier check's: withdrawing it would lose its outcome.
     expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ separate: true }),
+      expect.objectContaining({ claim: "done" }),
     );
   });
 
@@ -789,6 +840,7 @@ describe("the claim and the single message", () => {
     });
     for (const asked of [f.claim, f.confirm])
       expect(asked).toHaveBeenCalledExactlyOnceWith({
+        ...(asked === f.claim ? { attempt: expect.any(String) } : {}),
         scope: expect.not.objectContaining({ workspaceId: expect.anything() }),
       });
     expect(f.send).toHaveBeenCalledTimes(1);
@@ -798,6 +850,7 @@ describe("the claim and the single message", () => {
     const f = fresh();
     await f.verifySecureMcpApp();
     expect(f.claim).toHaveBeenCalledExactlyOnceWith({
+      attempt: expect.any(String),
       scope: {
         tunnelId: f.expected.tunnelId,
         connectorGeneration: "1",
@@ -814,19 +867,16 @@ describe("the claim and the single message", () => {
     );
   });
 
-  it.each([
-    ["refused", true],
-    ["unknown", false],
-  ] as const)(
+  it.each([["refused"], ["unknown"]] as const)(
     "sends nothing over a claim answered %s",
-    async (status, leavesMark) => {
+    async (status) => {
       const f = fresh();
       f.claim.mockImplementation(async () => f.answered({}, status));
       expect(await f.verifySecureMcpApp()).toMatchObject({ ok: false });
       expect(f.send).not.toHaveBeenCalled();
-      // A refused claim marked nothing; an unknown one may have.
+      // The claim reply is forwarded without inferring who owns the mark.
       expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ separate: leavesMark }),
+        expect.objectContaining({ claim: status }),
       );
     },
   );
@@ -855,7 +905,7 @@ describe("the claim and the single message", () => {
     expect(f.claim).toHaveBeenCalledTimes(1);
     // Go is asked about the settings alone: a refused claim marked nothing.
     expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ separate: true }),
+      expect.objectContaining({ claim: "refused" }),
     );
     expect(f.send).not.toHaveBeenCalled();
   });
@@ -876,12 +926,70 @@ describe("the claim and the single message", () => {
     expect(f.send).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "reports the actual hand-off after permission (dispatched %s)",
+    async (dispatched) => {
+      const f = fresh();
+      f.live.route!.runReadonlyTask.mockImplementation(
+        async (_prompt, _files, hooks) => {
+          await hooks.onDispatchIntent?.();
+          expect(hooks.beforeSend?.()).toBe(true);
+          if (dispatched) {
+            hooks.onSendDispatched?.();
+            throw new Error("lost acknowledgement");
+          }
+          return {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          };
+        },
+      );
+      await f.verifySecureMcpApp();
+      expect(f.owner.configuration!.clear).toHaveBeenCalledWith(
+        expect.objectContaining({
+          claim: "done",
+          page: expect.objectContaining({ dispatched, acknowledged: false }),
+        }),
+      );
+    },
+  );
+
+  it.each(["none", "done", "unknown"] as const)(
+    "classifies a lost report with claim %s",
+    async (claim) => {
+      const f = fresh();
+      f.connector.appVerificationPending = false;
+      if (claim === "unknown")
+        f.claim.mockRejectedValueOnce(new Error("lost claim"));
+      f.live.route!.runReadonlyTask.mockImplementation(
+        async (_prompt, _files, hooks) => {
+          if (claim !== "none") await hooks.onDispatchIntent?.();
+          return { state: "failed_before_submit", code: "X" };
+        },
+      );
+      f.owner.configuration!.clear.mockRejectedValueOnce(
+        new Error("lost report"),
+      );
+      expect(await f.verifySecureMcpApp()).toEqual(
+        claim === "none"
+          ? {
+              ok: false,
+              error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+            }
+          : unknown,
+      );
+      expect(f.send).not.toHaveBeenCalled();
+    },
+  );
+
   it("claims only once however many times dispatch is announced", async () => {
     const f = fresh();
     f.live.route!.runReadonlyTask.mockImplementation(
       async (_prompt, _files, hooks) => {
         await hooks.onDispatchIntent?.();
         await hooks.onDispatchIntent?.();
+        expect(hooks.beforeSend?.()).toBe(true);
+        expect(hooks.beforeSend?.()).toBe(false);
         f.send();
         f.state.sent = true;
         return { state: "receipt_confirmed" };
@@ -919,6 +1027,7 @@ describe("the claim and the single message", () => {
     ],
   ])("says what a %s page (%s) is: %s", async (state, code, said) => {
     const f = fresh();
+    f.state.reportCode = said;
     f.state.routeResult = { state, code };
     expect(await f.verifySecureMcpApp()).toMatchObject({ error: said });
     expect(f.send).not.toHaveBeenCalled();
@@ -928,6 +1037,7 @@ describe("the claim and the single message", () => {
     "names any other %s refusal as before-submit and withdraws the mark",
     async (kind) => {
       const f = fresh();
+      f.state.reportCode = "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED";
       f.state.routeResult = { state: kind, code: "CHATGPT_SOMETHING_ELSE" };
       expect(await f.verifySecureMcpApp()).toMatchObject({
         error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
@@ -952,7 +1062,9 @@ describe("the claim and the single message", () => {
         challengeSha256,
         workspaceId: fixtureWorkspaceId,
       }),
-      separate: false,
+      claim: "done",
+      attempt: expect.any(String),
+      page: expect.objectContaining({ state: "failed_before_submit" }),
     });
   });
 
@@ -966,7 +1078,7 @@ describe("the claim and the single message", () => {
       },
     );
     f.owner.configuration!.clear.mockImplementation(async () =>
-      f.answered({}, "unknown"),
+      f.answered({ code: unknown.error }, "unknown"),
     );
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
@@ -989,21 +1101,55 @@ describe("the claim and the single message", () => {
         connectorGeneration: "1",
         challengeSha256,
       }),
-      separate: true,
+      claim: "none",
+      attempt: expect.any(String),
+      page: expect.objectContaining({ state: "failed_before_submit" }),
     });
   });
 
-  it("names the page's refusal when nothing was claimed and Go's answer is lost", async () => {
+  it("refuses a pre-claim report answered by a replaced engine", async () => {
+    const f = fresh();
+    f.live.route!.runReadonlyTask.mockImplementation(async () => ({
+      state: "failed_before_submit",
+    }));
+    f.owner.configuration!.clear.mockImplementation(async () => {
+      f.live.core = { ...f.live.core! };
+      return f.answered({ code: unknown.error }, "unknown");
+    });
+    expect(await f.verifySecureMcpApp()).toEqual({
+      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    });
+  });
+
+  it("recognizes a lost bridge reply without the withdrawal answer before claim", async () => {
+    const f = fresh();
+    f.live.route!.runReadonlyTask.mockImplementation(async () => ({
+      state: "failed_before_submit",
+    }));
+    const service = f.owner.configuration!;
+    const custody = service.custody.getMockImplementation()!;
+    service.custody.mockImplementation(async (call, body) =>
+      call === "clear"
+        ? f.answered({ code: unknown.error }, "unknown")
+        : custody(call, body),
+    );
+    expect(await f.verifySecureMcpApp()).toMatchObject({
+      error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    });
+  });
+
+  it("keeps an explicit settings uncertainty unknown even before claim", async () => {
     const f = fresh();
     f.live.route!.runReadonlyTask.mockImplementation(async () => ({
       state: "failed_before_submit",
       code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
     }));
     f.owner.configuration!.clear.mockImplementation(async () =>
-      f.answered({}, "unknown"),
+      f.answered({ code: unknown.error }, "unknown"),
     );
     expect(await f.verifySecureMcpApp()).toMatchObject({
-      error: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+      error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     });
     expect(f.send).not.toHaveBeenCalled();
   });
@@ -1037,7 +1183,12 @@ describe("the claim and the single message", () => {
       scope: (f.claim.mock.calls[0]![0] as { scope: object }).scope,
     });
     // Nothing is asked beside it: Go looks at the settings itself.
-    expect(f.owner.configuration!.clear).not.toHaveBeenCalled();
+    expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        claim: "done",
+        page: expect.objectContaining({ state: "receipt_confirmed" }),
+      }),
+    );
   });
 
   it("confirms the binding the message was sent for when the settings move after the claim", async () => {
@@ -1111,7 +1262,7 @@ describe("the claim and the single message", () => {
       expect(f.admission.occupied("chatgpt-task")).toBe(true);
       await vi.advanceTimersByTimeAsync(1);
       expect(await pending).toMatchObject({
-        error: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+        error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
       });
       free(f);
     } finally {
@@ -1299,7 +1450,9 @@ describe("owners are read at the moment of use, after every await", () => {
         },
       );
       expect(await f.verifySecureMcpApp()).toMatchObject({
-        error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
+        error: f.live.core
+          ? "CONNECTOR_APP_VERIFICATION_NOT_READY"
+          : "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
       });
       expect(f.claim).not.toHaveBeenCalled();
       expect(f.send).not.toHaveBeenCalled();

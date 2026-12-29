@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	decision "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -36,5 +37,10 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.CheckObserveRequest
 	if entry.Receipt != nil {
 		out.ReceiptDigest = &entry.Receipt.Digest
 	}
+	verdict := decision.DecideJournal(decision.Journal{
+		Phase: out.Phase, Settling: observed.Settling, Replay: in.GetReplay(),
+		Receipt: out.GetReceiptDigest() != "", Attachment: string(observed.Attachment),
+	})
+	out.Outcome, out.Code = verdict.Outcome, optional(verdict.Code)
 	return out, nil
 }

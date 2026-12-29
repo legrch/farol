@@ -421,11 +421,18 @@ judged by `Confirm` alone, after the page.
   scope, ends the check with `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
-  never grants a second one. `Clear` withdraws the mark of an attempt that
-  stopped before sending.
-  The desktop judges the settings of a check at no point: `Begin`, `Claim`,
-  `Clear`, `Attach` and `Confirm` each say that they moved. `Clear` with `separate` says it
-  and leaves the mark, for an attempt that made none.
+  never grants a second one. Only the granting process remembers the attempt
+  and challenge of an ordinary claim for one withdrawal.
+- `Clear` reports `scope`, `attempt`, `claim` and `page`. The first matching report
+  spends that right. Only a pre-submit refusal with explicit `dispatched: false`
+  and no acknowledgement can withdraw the attempt's own marks. The answer
+  says `withdrawn`. Separate attempts never own the earlier marks. Go directs
+  a possible Send with a granted claim to `Confirm`. A lost report before Claim
+  means nothing was sent. Once Claim was requested a lost report leaves the
+  outcome unknown. The window holds the command if its settings still lack
+  the pending mark. Go reads the saved mark before another ordinary Send,
+  including after a restart. The dispatch fact records hand-off to the script
+  executor after its document and deadline checks. Permission alone is insufficient.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it. The settings owner asks once more
   in its own turn, right before the write, whether the scope still stands.
@@ -1027,9 +1034,12 @@ for the receipt, for 90 s from the arming; no call extends that window.
   settlement without a publication, as closing the owner does (`Close`). A
   settlement that already published `verified` still records the attachment.
 
-`computer.check.observe` says `settling` until the settlement has ended, the
-record of the attachment included, and then gives what became of that record for
-the attempt that was armed last. An arming that fails after its intent was
+While settling, `computer.check.observe` answers `observe` for the live check.
+Go judges the receipt and attachment together. Recorded and unverified folders
+yield verified checks, the latter without an attachment. A changed scope yields
+`CONNECTION_CHECK_OUTCOME_UNKNOWN`, an unsaved record `SETTINGS_WRITE_FAILED`.
+Both outcomes are unknown. Replay reads the historical receipt or refusal and
+does not judge the current attachment. An arming that fails after its intent was
 recorded settles the attempt at once, because no Send was authorized. An owner
 that holds no slot arms nothing.
 

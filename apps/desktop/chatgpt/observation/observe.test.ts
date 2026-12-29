@@ -1005,11 +1005,12 @@ describe("task script runner", () => {
 
   it("records the hand-off on the gate in the step that calls the executor", async () => {
     const world = scriptRig({ answer: async () => "v" });
-    const gate = { revoked: false, dispatched: false };
+    const gate = { revoked: false, dispatched: false, onDispatched: vi.fn() };
     await expect(
       world.call(undefined, undefined, undefined, gate),
     ).resolves.toBe("v");
-    expect(gate).toEqual({ revoked: false, dispatched: true });
+    expect(gate.dispatched).toBe(true);
+    expect(gate.onDispatched).toHaveBeenCalledBefore(world.fake.frame.run);
     expect(world.fake.frame.run).toHaveBeenCalledOnce();
   });
 
@@ -1058,6 +1059,7 @@ describe("task script runner", () => {
       revoked: false,
       dispatched: false,
       notAfter: world.clock.t + 5_000,
+      onDispatched: vi.fn(),
     };
     world.clock.t += 6_000;
     const error = await world.call(deadline, undefined, undefined, gate).then(
@@ -1065,6 +1067,7 @@ describe("task script runner", () => {
       (caught: unknown) => caught,
     );
     expect(taskScriptRefusalReason(error)).toBe("deadline");
+    expect(gate.onDispatched).not.toHaveBeenCalled();
     expect(gate.dispatched).toBe(false);
     expect(world.fake.frame.run).not.toHaveBeenCalled();
     expect(world.fake.contents.direct).not.toHaveBeenCalled();
@@ -1086,10 +1089,11 @@ describe("task script runner", () => {
   it("leaves the gate undispatched when the document guard refuses", async () => {
     const world = scriptRig();
     world.state.disposing = true;
-    const gate = { revoked: false, dispatched: false };
+    const gate = { revoked: false, dispatched: false, onDispatched: vi.fn() };
     await expect(
       world.call(undefined, undefined, undefined, gate),
     ).rejects.toBeInstanceOf(TaskScriptNotDispatchedError);
+    expect(gate.onDispatched).not.toHaveBeenCalled();
     expect(gate.dispatched).toBe(false);
   });
 

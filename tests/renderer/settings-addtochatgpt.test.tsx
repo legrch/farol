@@ -540,6 +540,41 @@ describe("Setup Add to ChatGPT page", () => {
     ).toHaveLength(1);
   });
 
+  it.each([
+    ["CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED", "refused", false],
+    ["CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN", "unknown", true],
+  ] as const)(
+    "settles %s over the pre-claim snapshot",
+    async (error, state, disabled) => {
+      const h = await attach({ value: named() });
+      const key = "settings:connector.verify-app:";
+      h.reply(async () => ({ ok: false, error, snapshot: h.configuration() }));
+      await act(async () => h.button("Test in ChatGPT")!.click());
+      await vi.waitFor(() =>
+        expect(h.c.getSnapshot().intents[key]?.state).toBe(state),
+      );
+      await h.navigate("attachment");
+      const button = h.button("Test in ChatGPT")!;
+      expect(button.disabled).toBe(disabled);
+      await act(async () => {
+        await h.c.configure({ kind: "connector.verify-app" }, key);
+      });
+      await vi.waitFor(() =>
+        expect(
+          h.sent().filter((c) => c.kind === "connector.verify-app"),
+        ).toHaveLength(disabled ? 1 : 2),
+      );
+      if (disabled) {
+        const saved = unconfirmed();
+        saved.revision = h.configuration().settings.revision + 1;
+        await h.publish(saved);
+        expect(h.button("Test in ChatGPT")!.disabled).toBe(false);
+        await act(async () => h.button("Test in ChatGPT")!.click());
+        expect(h.sent().at(-1)?.kind).toBe("connector.verify-separate-app");
+      }
+    },
+  );
+
   it("offers the test again after its confirmation dialog is cancelled", async () => {
     const h = await attach({ value: unconfirmed() });
     h.reply(async () => ({

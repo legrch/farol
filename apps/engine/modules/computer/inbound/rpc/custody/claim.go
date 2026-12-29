@@ -10,7 +10,7 @@ import (
 
 // Claim consumes a challenge before the one Send.
 func (s *Server) Claim(ctx context.Context, in *computerv1.CustodyClaim) (*computerv1.CustodyAnswer, error) {
-	command := service.ClaimCommand{Scope: scope(in.GetScope())}
+	command := service.ClaimCommand{Attempt: in.GetAttempt(), Scope: scope(in.GetScope())}
 	if asked := in.GetSeparate(); asked != nil {
 		b := asked.GetBinding()
 		command.Separate = &service.Separate{

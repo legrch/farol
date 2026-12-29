@@ -17,27 +17,31 @@ type ClearCommand struct {
 }
 
 // ClearResult is unknown where the pending mark could not be withdrawn.
-type ClearResult struct{ Outcome }
+type ClearResult struct {
+	Outcome
+	Withdrawn bool
+}
 
 // Clear withdraws the pending mark of exactly that attempt.
 func (s *Service) Clear(ctx context.Context, command ClearCommand) (*ClearResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	return &ClearResult{s.clear(context.WithoutCancel(ctx), command)}, nil
+	out, withdrawn := s.clear(context.WithoutCancel(ctx), command)
+	return &ClearResult{out, withdrawn}, nil
 }
 
-func (s *Service) clear(ctx context.Context, command ClearCommand) Outcome {
+func (s *Service) clear(ctx context.Context, command ClearCommand) (Outcome, bool) {
 	scope := command.Scope
 	current := s.deps.Records.Current(ctx)
 	if current == nil {
-		return s.refused(ctx, codeChanged)
+		return s.refused(ctx, codeChanged), false
 	}
 	record, err := settings.Held(current)
 	if err != nil || !scope.Current(record) {
-		return s.refused(ctx, codeChanged)
+		return s.refused(ctx, codeChanged), false
 	}
 	if command.Separate || !record.Connect.OutcomeUnknown {
-		return s.done(ctx)
+		return s.done(ctx), false
 	}
 	cleared := s.deps.Records.ClearPending(ctx, connector.PendingExpectation{
 		TunnelID: scope.TunnelID, ConnectorGeneration: scope.ConnectorGeneration,
@@ -45,7 +49,7 @@ func (s *Service) clear(ctx context.Context, command ClearCommand) Outcome {
 		ChallengeSHA256: scope.ChallengeSHA256, BuildID: scope.BuildID, WorkspaceID: scope.WorkspaceID,
 	})
 	if cleared.Status != connector.RecordDone {
-		return s.unknown(ctx, codeUnsettled)
+		return s.unknown(ctx, codeUnsettled), false
 	}
-	return s.done(ctx)
+	return s.done(ctx), true
 }

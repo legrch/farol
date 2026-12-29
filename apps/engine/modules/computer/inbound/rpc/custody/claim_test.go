@@ -28,7 +28,7 @@ func TestTheChecksOfAChallengeAnswerOverTheWire(t *testing.T) {
 	if answer.Status != "refused" || len(r.claimed) != 1 {
 		t.Fatal("claim", answer.Status, said(answer.Code))
 	}
-	_, answer = r.call("computer.custody.clear", "operation-2", wire.ComputerCustodyClear{Scope: scope})
+	_, answer = r.call("computer.custody.clear", "operation-2", wire.ComputerCustodyClear{Scope: scope, Page: wire.ComputerCheckPage{State: "failed_before_submit"}, Claim: "none"})
 	if answer.Status == "unknown" || answer.Status == "" {
 		t.Fatal("clear", answer.Status, said(answer.Code))
 	}

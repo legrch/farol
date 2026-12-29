@@ -100,7 +100,8 @@ type CustodyServiceClient interface {
 	Begin(context.Context, *v1.CustodyBegin) (*v1.CustodyAnswer, error)
 	// Consumes a challenge before the one Send.
 	Claim(context.Context, *v1.CustodyClaim) (*v1.CustodyAnswer, error)
-	// Withdraws the mark of a check that sent nothing.
+	// Reports the page. Only a granted, unsent first attempt can lose its mark.
+	// Done asks for Confirm after the browser admissions are released.
 	Clear(context.Context, *v1.CustodyClear) (*v1.CustodyAnswer, error)
 	// Records the proof of a check.
 	Attach(context.Context, *v1.CustodyAttach) (*v1.CustodyAnswer, error)
@@ -124,7 +125,8 @@ type CustodyServiceHandler interface {
 	Begin(context.Context, *v1.CustodyBegin) (*v1.CustodyAnswer, error)
 	// Consumes a challenge before the one Send.
 	Claim(context.Context, *v1.CustodyClaim) (*v1.CustodyAnswer, error)
-	// Withdraws the mark of a check that sent nothing.
+	// Reports the page. Only a granted, unsent first attempt can lose its mark.
+	// Done asks for Confirm after the browser admissions are released.
 	Clear(context.Context, *v1.CustodyClear) (*v1.CustodyAnswer, error)
 	// Records the proof of a check.
 	Attach(context.Context, *v1.CustodyAttach) (*v1.CustodyAnswer, error)

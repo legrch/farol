@@ -1,7 +1,7 @@
 import type { BrowserWindow, MessageBoxOptions } from "electron";
 import type { ChatGptRoute } from "../chatgpt/route";
 import { currentConnectorAttachment } from "./wait";
-import { pageRefusal } from "./connection";
+import { checkPage } from "./connection";
 import type {
   confirmSeparateAppVerificationAttempt,
   SeparateAppVerification,
@@ -47,16 +47,16 @@ import type { connectorSupervisor } from "./supervisor";
 type Supervisor = ReturnType<typeof connectorSupervisor>;
 type Check = ReturnType<typeof createConnectorCheck>;
 
-// How long a page's refusal waits for Go to say whether the settings moved.
-const questionMillis = 2_000;
-
-// The answer to a question that only names a refusal better: none in time is no.
-function soon(question: Promise<boolean>): Promise<boolean> {
+// A settings question has a deadline even when its owner never answers.
+function bounded<T>(question: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     question,
-    new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), questionMillis);
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("lost verification answer")),
+        2000,
+      );
     }),
   ]).finally(() => clearTimeout(timer));
 }
@@ -136,25 +136,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     confirmSeparateAppVerificationAttempt,
     prepareConnectorCheckDocument,
   } = ports;
-
-  // Whether Go says that the settings moved from under a check. The question
-  // withdraws no mark, and any other answer, a lost one too, says nothing.
-  async function settingsMoved(
-    binding: ConnectorAppVerificationBinding,
-  ): Promise<boolean> {
-    try {
-      const { answer } = await configuration()!.custody("clear", {
-        scope: connectorAppScope(binding),
-        separate: true,
-      });
-      return (
-        answer.status === "refused" &&
-        answer.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-      );
-    } catch {
-      return false;
-    }
-  }
 
   // Whether a check may go on, as Go judges it over the saved settings: what it
   // is over and its one text, or why not. An answer that is lost, or that names
@@ -330,129 +311,145 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         () =>
           !desktopAdmission.closed() && desktopGoCore() === verificationCore,
       );
+      const attempt = randomUUID();
+      let claim: CustodyCalls["clear"]["claim"] = "none";
+      let acknowledged = false;
+      let permitted = false;
+      let dispatched = false;
+      const lostReport = (): Failure =>
+        claim === "none"
+          ? "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED"
+          : "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN";
+      const report = async (
+        page: CustodyCalls["clear"]["page"],
+      ): Promise<Failure | undefined> => {
+        if (desktopGoCore() !== verificationCore) return lostReport();
+        try {
+          const { result: decision, answer } = await bounded(
+            configuration()!.custody("clear", {
+              scope: connectorAppScope(binding),
+              attempt,
+              claim,
+              page,
+            }),
+          );
+          // A lost RPC is returned as an unknown reply without Go's withdrawal fact.
+          if (
+            desktopGoCore() !== verificationCore ||
+            answer.withdrawn === undefined
+          )
+            return lostReport();
+          return decision.ok ? undefined : decision.error;
+        } catch {
+          return lostReport();
+        }
+      };
       if (!preparedDocument.ready) {
         console.warn(
           `FAROL_CONNECTOR_CHECK_PREFLIGHT:${JSON.stringify({ schema: 1, stage: preparedDocument.stage })}`,
         );
-        return configurationFailure(
-          preparedDocument.stage === "binding-invalidated"
-            ? "CONNECTOR_APP_VERIFICATION_NOT_READY"
-            : preparedDocument.signedOut
-              ? "CHATGPT_SIGN_IN_REQUIRED"
-              : "CHATGPT_ROUTE_UNAVAILABLE",
-        );
+        const failure = await report({
+          state: "preflight",
+          stage: preparedDocument.stage,
+          signedOut: !!preparedDocument.signedOut,
+          acknowledged: false,
+        });
+        return configurationFailure(failure ?? lostReport());
       }
       // They may have moved while the page was prepared. This is no permission
       // to send: the claim below judges them again and alone gives it.
       const prepared = await goesOn();
       if (typeof prepared === "string") return configurationFailure(prepared);
-      let claimed = false;
-      // Whether Go may have marked this check pending: a refused claim marked
-      // nothing, and another check's mark is not this one's to withdraw.
-      let marked = false;
       const timingId = runtimeEnvironment === "dev" ? randomUUID() : null;
-      const result = await verificationRoute.runReadonlyTask(
-        prepared.prompt,
-        [],
-        {
-          ...(timingId === null
-            ? {}
-            : {
-                onConnectorTiming: (event) => {
-                  console.warn(
-                    `FAROL_CONNECTOR_CHECK_TIMING:${JSON.stringify({ schema: 1, id: timingId, ...event })}`,
-                  );
-                },
-              }),
-          // Whether the receipt of this attempt is here, never whether it may be
-          // recorded: Go judges the settings again before it records it.
-          readConnectorReceipt: async () => {
-            if (!claimed) return false;
-            const observed =
-              await verificationCore.observeComputerConnectorVerification();
-            const proof = connectorVerificationProof(observed);
-            if (!proof || desktopGoCore() !== verificationCore) return false;
-            const { receipt, workspaceId } = proof;
-            return (
-              receipt.challengeSha256 === binding.challengeSha256 &&
-              workspaceId === binding.workspaceId &&
-              receipt.binding.buildId === binding.buildId &&
-              receipt.binding.connectorGeneration ===
-                String(binding.connectorGeneration)
-            );
-          },
-          onDispatchIntent: async () => {
-            if (claimed) return;
-            if (
-              desktopAdmission.closed() ||
-              desktopGoCore() !== verificationCore
-            )
-              throw new Error("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-            // Go judges the binding over the saved document, consumes the
-            // challenge and records the check as pending, all before the Send.
-            // Only a claim answered done grants it.
-            const { answer } = await configuration()!.custody("claim", {
-              scope: connectorAppScope(binding),
-              ...(separateAttempt
-                ? {
-                    separate: {
-                      expected: separateScope(separateAttempt.expected),
-                      binding: separateAttempt.binding,
-                    },
-                  }
-                : {}),
-            });
-            marked = answer.status !== "refused";
-            if (answer.status !== "done")
-              throw new Error(
-                answer.code ?? "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+      const result = await verificationRoute
+        .runReadonlyTask(
+          prepared.prompt,
+          [],
+          {
+            ...(timingId === null
+              ? {}
+              : {
+                  onConnectorTiming: (event) => {
+                    console.warn(
+                      `FAROL_CONNECTOR_CHECK_TIMING:${JSON.stringify({ schema: 1, id: timingId, ...event })}`,
+                    );
+                  },
+                }),
+            // Whether the receipt of this attempt is here, never whether it may be
+            // recorded: Go judges the settings again before it records it.
+            readConnectorReceipt: async () => {
+              if (claim !== "done") return false;
+              const observed =
+                await verificationCore.observeComputerConnectorVerification();
+              const proof = connectorVerificationProof(observed);
+              if (!proof || desktopGoCore() !== verificationCore) return false;
+              const { receipt, workspaceId } = proof;
+              return (
+                receipt.challengeSha256 === binding.challengeSha256 &&
+                workspaceId === binding.workspaceId &&
+                receipt.binding.buildId === binding.buildId &&
+                receipt.binding.connectorGeneration ===
+                  String(binding.connectorGeneration)
               );
-            claimed = true;
+            },
+            onDispatchIntent: async () => {
+              if (claim === "done") return;
+              if (claim !== "none")
+                throw new Error("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
+              if (
+                desktopAdmission.closed() ||
+                desktopGoCore() !== verificationCore
+              )
+                throw new Error("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
+              // Go judges the binding over the saved document, consumes the
+              // challenge and records the check as pending, all before the Send.
+              // Only a claim answered done grants it.
+              claim = "unknown";
+              const { answer } = await configuration()!.custody("claim", {
+                attempt,
+                scope: connectorAppScope(binding),
+                ...(separateAttempt
+                  ? {
+                      separate: {
+                        expected: separateScope(separateAttempt.expected),
+                        binding: separateAttempt.binding,
+                      },
+                    }
+                  : {}),
+              });
+              claim = answer.status;
+              if (answer.status !== "done")
+                throw new Error(
+                  answer.code ?? "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+                );
+            },
+            beforeSend: () => {
+              if (
+                permitted ||
+                claim !== "done" ||
+                desktopAdmission.closed() ||
+                desktopGoCore() !== verificationCore
+              )
+                return false;
+              permitted = true;
+              return true;
+            },
+            onSendDispatched: () => {
+              dispatched = true;
+            },
+            onSendAcknowledged: () => {
+              acknowledged = true;
+            },
           },
-        },
-        "temporary-instant",
-        { name: appName },
-      );
-      if (
-        result.state === "failed_before_submit" ||
-        result.state === "not_authenticated"
-      ) {
-        // Nothing was sent, so a refusal may say that the settings moved.
-        if (!separateAttempt && marked) {
-          // Go withdraws the mark of exactly this attempt. The answer decides
-          // what the owner is told, so it is waited for like any change.
-          const { answer: cleared } = await configuration()!.custody("clear", {
-            scope: connectorAppScope(binding),
-            separate: false,
-          });
-          if (cleared.status !== "done")
-            return configurationFailure(
-              cleared.status === "refused" &&
-                cleared.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-                ? "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-                : "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-            );
-        } else if (await soon(settingsMoved(binding)))
-          // No mark, or one that is an earlier check's and stays.
-          return configurationFailure(
-            "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-          );
-        const preSubmitCode = result.code;
-        return configurationFailure(
-          preSubmitCode === "CHATGPT_TEMPORARY_CHAT_REQUIRED" ||
-            preSubmitCode === "CHATGPT_INSTANT_MODEL_REQUIRED"
-            ? preSubmitCode
-            : (pageRefusal(preSubmitCode ?? null) ??
-                "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED"),
-        );
-      }
-      if (!claimed) {
-        return configurationFailure(
-          result.state === "outcome_unknown"
-            ? "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
-            : "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-        );
-      }
+          "temporary-instant",
+          { name: appName },
+        )
+        .catch(() => ({ state: "threw", code: null }));
+      const failure = await report({
+        ...checkPage(result.state, result.code, acknowledged),
+        dispatched,
+      });
+      if (failure) return configurationFailure(failure);
     } finally {
       chatAdmission.release();
       connectorAdmission.release();

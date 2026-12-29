@@ -23,6 +23,7 @@ export type ChatGptTaskObserver = Readonly<{
   // What the explicit check did at each best-effort preparation step, once,
   // before it types. Only the connection check receives this.
   onProfileSteps?: (steps: BestEffortProfileResult["steps"]) => void;
+  onSendDispatched?: () => void;
   onSendAcknowledged?: () => void | Promise<void>;
   // Synchronous owner fence after the final awaited page verification.
   beforeSend?: () => boolean;
