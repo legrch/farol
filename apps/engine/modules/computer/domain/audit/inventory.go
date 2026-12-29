@@ -2523,6 +2523,7 @@ lost
 not-exposed
 not_observed
 not_tested
+observe
 observing
 outcome-unknown
 outcome_unknown
@@ -2572,6 +2573,7 @@ terminal
 terminal_record_launch_unconfirmed
 terminal_record_unconfirmed
 terminal_recorder_cleanup_unconfirmed
+threw
 timeout
 transport_closed
 transport_ended
@@ -2639,6 +2641,7 @@ closing
 committed
 continued
 dispatched
+document
 downloading
 draining
 durably_stored
@@ -2653,6 +2656,7 @@ old_epoch_retired
 open
 pending
 polling
+preflight
 prepared
 prepared_for_cold_start
 publish_ack

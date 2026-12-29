@@ -619,6 +619,10 @@
     {
       "why": "No row holds it: the About panel throws it inside the desktop, and the menu that opens the panel answers with DESKTOP_ABOUT_PRESENTATION_FAILED, which the release reads.",
       "added": ["DESKTOP_ABOUT_DATE_INVALID", "DESKTOP_ABOUT_ICON_INVALID"]
+    },
+    {
+      "why": "States and outcomes of a check's page report on the bridge. The log records the code of the check's answer, never these words.",
+      "added": ["document", "observe", "preflight", "threw"]
     }
   ],
   "chat-conversation": [

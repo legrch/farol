@@ -117,6 +117,18 @@ export function folderWindow(settings = guidedSettingsFixture()) {
     const reply = answer ? answer() : { state: "applied" as const, code: null };
     if (!reply) return null;
     const intent = { id: `settings:${command.kind}:`, ...reply };
+    const selection = snapshot.evidence;
+    if (
+      command.kind === "computer.add-workspace" &&
+      selection?.value.kind === "computer.workspace-selection"
+    )
+      return {
+        ...intent,
+        addedFolder: {
+          workspaceId: selection.value.workspaceId,
+          revision: selection.revision,
+        },
+      };
     if (command.kind !== "computer.guide-folder") return intent;
     return {
       ...intent,
@@ -132,6 +144,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
   const port: FolderPort = {
     flow,
     snapshot: () => snapshot,
+    refresh: async () => undefined,
     run: async (command) => send(command),
     runClassified: async (command) => ({
       state: "attempted",
