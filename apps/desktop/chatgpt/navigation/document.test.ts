@@ -34,6 +34,7 @@ function shown() {
       { onLoadStateChanged: (state: string) => states.push(state) },
     ),
     opening: () => false,
+    wantsReveal: () => true,
   } as unknown as DocumentPorts);
   document.begin();
   return { document, states };

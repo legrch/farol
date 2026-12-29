@@ -945,6 +945,77 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     await expect(f.driver.cancel(input)).rejects.toThrow("cancel_consumed");
     expect(f.api.cancel).toHaveBeenCalledTimes(1);
   });
+  async function observedTurn() {
+    const finish = vi.fn(),
+      record = vi.fn();
+    const f = fixture({
+      operations: {
+        begin: ({ kind }) =>
+          kind === "chatgpt.consult.turn" ? finish : vi.fn(),
+        record,
+      },
+    });
+    await f.start();
+    await f.observe();
+    return { f, finish, record };
+  }
+
+  it.each(["confirmed-terminal", "already-terminal"] as const)(
+    "finishes the accepted turn once before slot reuse on %s",
+    async (state) => {
+      const { f, finish, record } = await observedTurn();
+      f.tick(42);
+      vi.mocked(f.api.cancel).mockResolvedValue({
+        state,
+        proof: {
+          binding: saved,
+          correlation: { userTurnId: "user", replyId: "reply" },
+          frame: frame(true),
+        },
+      });
+      const input = { binding: f.binding, deadlineMillis: "14000" };
+      await expect(f.driver.cancel(input)).resolves.toMatchObject({
+        status: state,
+      });
+      expect(finish).toHaveBeenCalledExactlyOnceWith(
+        {
+          answered: {
+            value: { outcome: state, code: "PHYSICAL_TERMINAL_CONFIRMED" },
+          },
+        },
+        null,
+        42,
+      );
+      // The page may still deliver the completed frame. It is the same turn.
+      f.setFrame(frame(true));
+      const late = await f.observe("1", 10);
+      expect(late.events.map(({ kind }) => kind)).toContain("completed");
+      expect(finish).toHaveBeenCalledOnce();
+      expect(
+        record.mock.calls.filter(
+          ([entry]) => entry.kind === "chatgpt.consult.turn",
+        ),
+      ).toEqual([]);
+      const newer = clone(lease);
+      newer.slotGeneration = "2";
+      f.replaceAssignment({ ...f.assignment(), lease: newer });
+      vi.mocked(f.lookup).mockImplementation(() => f.assignment());
+      f.prepareInput.lease = newer;
+      f.setOrigin({ ...home, documentGeneration: 2 });
+      expect((await f.prepare()).binding.lease).toEqual(newer);
+      expect(finish).toHaveBeenCalledOnce();
+    },
+  );
+  it("keeps the accepted turn pending when Stop is only requested", async () => {
+    const { f, finish } = await observedTurn();
+    await expect(
+      f.driver.cancel({ binding: f.binding, deadlineMillis: "14000" }),
+    ).resolves.toMatchObject({ status: "requested" });
+    expect(finish).not.toHaveBeenCalled();
+    f.setFrame(frame(true));
+    await f.observe("1", 10);
+    expect(finish).toHaveBeenCalledOnce();
+  });
   it("requires exact anchored terminal proof for cancellation", async () => {
     const f = fixture();
     await f.start();
