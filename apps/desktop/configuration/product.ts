@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { settingsError } from "./rules";
+import { settingsError } from "./settings/rules";
 import {
   ProductConfigurationResultSchema,
   ProductConfigurationSnapshotSchema,
@@ -29,8 +29,8 @@ import type {
   ProductSettingsStoreOptions,
   SetupSignIn,
   ProductConfigurationDependencies,
-} from "./input";
-import { ProductSettingsStore } from "./store";
+} from "./settings/input";
+import { ProductSettingsStore } from "./settings/store";
 
 export { ProductSettingsStore };
 export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
@@ -38,7 +38,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 // The desktop's view of the settings document. Go is its only writer and the
 // only judge of it: each method here asks for one change and shows the answer.
 // Nothing is written, repaired or decided by this process. A change of the
-// Computer's authority is none of these: it is asked in configuration/authority.
+// Computer's authority is none of these: it is asked in configuration/computer/authority.
 
 /** What the service asks of the core; see bridge/computer/settings. */
 export type SettingsLink = Pick<

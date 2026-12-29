@@ -1,7 +1,7 @@
 import type { LedgerAnswer } from "../bridge/chat/operation.ts";
 import type { PreparedTaskBridge } from "../bridge/chat/prepared.ts";
 import type { ChatTaskCurrent, ChatTaskVerdict } from "../bridge/wire.ts";
-import type { Cleanups } from "../host/cleanups";
+import type { Cleanups } from "../host/quit/cleanups";
 import { ledgerFailure } from "./ledger";
 
 // The prepared ChatGPT task is Go's: how long it lives and whether it is current.

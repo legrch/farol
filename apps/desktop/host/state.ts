@@ -25,11 +25,11 @@ import type {
   SurfaceSection,
 } from "../ipc/shell/state";
 import { NativeViewVisibility } from "../window/visibility";
-import type { PreviewedEdit } from "../configuration/folder";
+import type { PreviewedEdit } from "../configuration/computer/folder";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import { createCell, type Cell } from "./cell";
-import { createCleanups } from "./cleanups";
+import { createCleanups } from "./quit/cleanups";
 
 // Mutable host state, one factory per group of values that change together,
 // never one bag for all of them. The composition creates a group, hands `set` only to the

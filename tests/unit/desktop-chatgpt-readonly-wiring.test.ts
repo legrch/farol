@@ -13,7 +13,7 @@ import { composition, lends } from "../support/composition";
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
+  "../../apps/desktop/configuration/chatgpt/assembly.ts",
 );
 const assemblySource = path.resolve(
   import.meta.dirname,

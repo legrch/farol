@@ -1,7 +1,7 @@
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "./closers";
-import { recordQuit } from "../host/record";
+import { recordQuit } from "../host/quit/record";
 import { collectFromContext } from "../../../tests/support/quit-collect";
 import { createQuitDrain, drainOwnedChildren } from "./drain";
 

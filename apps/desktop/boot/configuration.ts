@@ -1,7 +1,7 @@
 import { shell } from "electron";
 import { parseCoreArtifactDeclaration } from "../resources/attested";
 import { assembleConfiguration } from "../configuration/assembly";
-import { supportHostFacts } from "../configuration/facts";
+import { supportHostFacts } from "../configuration/support/facts";
 import type { AuthorityStep } from "./authority";
 import { createSupportWithoutCore } from "../core/evidence";
 import { coreArtifactRoot } from "../core/start";

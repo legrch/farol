@@ -846,7 +846,7 @@ yet told, and keeps what Go last showed once the core is gone.
   [judges it](#the-desktop-calls) and follows a failed one up itself.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
   `reset` forgets what an ended core showed; nothing composed calls it yet.
-- `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
+- `host/quit/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
   deadline of the Quit; over a start under way it is eight seconds at most, so that
   the core can close behind it. Only `done` confirms it.
 - `update/host.ts` asks `stop` of kind `update` once, under its hold and the

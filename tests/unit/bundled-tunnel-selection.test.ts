@@ -4,12 +4,12 @@ import { expect, it, vi } from "vitest";
 import {
   createExecutableHost,
   type ExecutableHostPorts,
-} from "../../apps/desktop/host/executable";
+} from "../../apps/desktop/host/computer/executable";
 import { TUNNEL_CLIENT } from "../../apps/desktop/connector/client";
 
 // Executes the actual composition functions with controlled ports. This is
 // selection/refusal evidence, not native execution or upstream qualification.
-// The composition lives in apps/desktop/host/executable.ts; the wiring that
+// The composition lives in apps/desktop/host/computer/executable.ts; the wiring that
 // reaches it from main is pinned in desktop-executable-wiring.test.ts.
 function harness(fixture?: string) {
   const directory = "/qualified/app/resources";

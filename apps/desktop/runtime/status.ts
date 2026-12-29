@@ -6,7 +6,7 @@ import type {
   ChatGptSignInOutcomeDiagnostic,
 } from "../chat/signin";
 import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
-import type { readRuntimeBuildIdentity } from "../host/build";
+import type { readRuntimeBuildIdentity } from "../host/boot/build";
 import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";
 import type { ProductTasksState } from "../ipc/task/task";

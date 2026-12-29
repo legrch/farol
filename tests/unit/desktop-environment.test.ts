@@ -17,7 +17,7 @@ import {
   desktopProfileEnvironment,
 } from "../../apps/desktop/host/settings";
 
-import { selectBootIdentity } from "../../apps/desktop/host/identity";
+import { selectBootIdentity } from "../../apps/desktop/host/boot/identity";
 
 const isolatedHomes: string[] = [];
 function ordinaryBootProfile(

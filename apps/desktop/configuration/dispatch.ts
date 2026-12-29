@@ -14,12 +14,12 @@ import type { createConfigurationChatgpt } from "./chatgpt";
 import type {
   ComputerConfigurationCommand,
   createConfigurationComputer,
-} from "./computer";
-import type { createConfigurationConnector } from "./connector";
-import type { createConfigurationDeep } from "./deep";
-import type { createConfigurationHost } from "./host";
-import type { createConfigurationModel } from "./model";
-import type { createConfigurationSupport } from "./support";
+} from "./computer/commands";
+import type { createConfigurationConnector } from "./connector/commands";
+import type { createConfigurationDeep } from "./chatgpt/deep";
+import type { createConfigurationHost } from "./computer/host";
+import type { createConfigurationModel } from "./model/commands";
+import type { createConfigurationSupport } from "./support/commands";
 
 // The product configuration command dispatch: how one Settings command is
 // parsed, observed, refused or routed to the factory that owns its kind. It

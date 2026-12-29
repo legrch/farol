@@ -16,7 +16,7 @@ import {
 
 import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
 import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
-import { createAuthorityCommands } from "../../apps/desktop/configuration/authority";
+import { createAuthorityCommands } from "../../apps/desktop/configuration/computer/authority";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -28,8 +28,8 @@ import {
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { startConnectorResume } from "../../apps/desktop/connector/launch";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
-import { createDesktopAuthority } from "../../apps/desktop/host/authority";
-import { createDesktopFacts } from "../../apps/desktop/host/facts";
+import { createDesktopAuthority } from "../../apps/desktop/host/computer/authority";
+import { createDesktopFacts } from "../../apps/desktop/host/computer/facts";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,

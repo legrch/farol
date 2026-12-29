@@ -2,7 +2,7 @@ import type {
   DiscoveryCandidate,
   DiscoveryResult,
   ExecutableKind,
-} from "../host/discovery";
+} from "../host/computer/discovery";
 
 /**
  * A renderer-chosen discovery candidate is never trusted at face value: the

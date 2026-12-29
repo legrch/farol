@@ -1,5 +1,5 @@
 import type { HandedOff } from "../bridge/computer/authority";
-import type { DesktopFactsOwner, Entry } from "./facts";
+import type { DesktopFactsOwner, Entry } from "./computer/facts";
 
 export type DesktopWork =
   "chatgpt-task" | "connector-task" | "codex-host-task" | "workspace-mutation";

@@ -1,6 +1,6 @@
 import type { ClientEnd } from "../bridge/listeners";
 import type { Cell } from "../host/cell";
-import type { Sequence } from "../host/sequence";
+import type { Sequence } from "../host/startup/sequence";
 import type { EngineState } from "../ipc/shell/runtime";
 import {
   createRestartPolicy,

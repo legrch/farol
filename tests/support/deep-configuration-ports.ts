@@ -1,4 +1,4 @@
-import type { ConfigurationDeepPorts } from "../../apps/desktop/configuration/deep";
+import type { ConfigurationDeepPorts } from "../../apps/desktop/configuration/chatgpt/deep";
 
 // Test-only. Every port starts as one that fails loudly when a test did not
 // script it, so a handler can never reach main's state or a native owner by

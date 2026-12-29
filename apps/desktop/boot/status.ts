@@ -9,7 +9,7 @@ import {
   foreignAcknowledgementCount,
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
-} from "../host/peer";
+} from "../host/instance/peer";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
@@ -17,8 +17,8 @@ import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
 import { connectionRuntime } from "../connector/projection";
-import { createExecutableHost } from "../host/executable";
-import { createInstance } from "../host/instance";
+import { createExecutableHost } from "../host/computer/executable";
+import { createInstance } from "../host/instance/instance";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
@@ -161,7 +161,7 @@ export function composeStatus(
   }
 
   // The Codex and tunnel-client selection and verification live in
-  // apps/desktop/host/executable.ts; these wrappers keep the names every
+  // apps/desktop/host/computer/executable.ts; these wrappers keep the names every
   // consumer already calls.
   function e2eCodexExecutable(): string | "invalid" | undefined {
     return executableHost().e2eCodexExecutable();

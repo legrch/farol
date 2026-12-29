@@ -85,7 +85,7 @@ it("has a sentence for every code of the checks", () => {
       "apps/desktop/connector/check.ts",
       "apps/desktop/connector/verify.ts",
       "apps/desktop/connector/connection.ts",
-      "apps/desktop/configuration/deep.ts",
+      "apps/desktop/configuration/chatgpt/deep.ts",
     ].flatMap(
       (file) =>
         readFileSync(file, "utf8").match(

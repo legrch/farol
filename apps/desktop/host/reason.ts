@@ -1,7 +1,7 @@
 import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
-import type { PrimaryStartup } from "./single";
+import type { PrimaryStartup } from "./instance/single";
 import { limitEndTime } from "../ipc/release/limit";
 import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/errors";

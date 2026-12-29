@@ -6,7 +6,7 @@ import {
   untrustedCandidateDialogDecision,
   type ReverifyDiscoveredCandidateDependencies,
 } from "./reverify";
-import type { DiscoveryCandidate } from "../host/discovery";
+import type { DiscoveryCandidate } from "../host/computer/discovery";
 
 const OFFER_CANDIDATE: DiscoveryCandidate = {
   requestedPath: "/opt/homebrew/bin/codex",

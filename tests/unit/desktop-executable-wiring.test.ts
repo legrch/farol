@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The executable host lives in apps/desktop/host/executable.ts and is tested
+// The executable host lives in apps/desktop/host/computer/executable.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, that the wrappers main keeps still reach the one owner, or that
 // every consumer still gets them by their old names, so a swapped getter or a

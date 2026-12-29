@@ -174,7 +174,7 @@ describe("connector supervisor wiring in main", () => {
       quitStep.indexOf("\n});\n", quitStep.indexOf("\nassembleQuit({")),
     );
     const quitSource = await readFile(
-      path.resolve(import.meta.dirname, "../../apps/desktop/host/quit.ts"),
+      path.resolve(import.meta.dirname, "../../apps/desktop/host/quit/quit.ts"),
       "utf8",
     );
     const claim = quitSource.slice(
@@ -193,7 +193,10 @@ describe("connector supervisor wiring in main", () => {
       expect(claim).toMatch(new RegExp(`\\n\\s+${name}: ports\\.${name},\\n`));
     }
     const claimSource = await readFile(
-      path.resolve(import.meta.dirname, "../../apps/desktop/host/claim.ts"),
+      path.resolve(
+        import.meta.dirname,
+        "../../apps/desktop/host/quit/claim.ts",
+      ),
       "utf8",
     );
     expect(claimSource).toContain(

@@ -13,7 +13,7 @@ import { preparedBridge } from "../support/prepared";
 import { ReadConversationClient } from "../../apps/desktop/bridge/chat/conversation";
 import type { GoReadonlyConversation } from "../../apps/desktop/configuration/ports";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
-import { createCleanups } from "../../apps/desktop/host/cleanups";
+import { createCleanups } from "../../apps/desktop/host/quit/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 
 // Exercises the production deep-test host module against a ledger in memory and

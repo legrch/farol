@@ -6,11 +6,11 @@ import type {
 import {
   createWorkspaceCommands,
   type WorkspaceCommandPorts,
-} from "../configuration/files";
+} from "../configuration/computer/files";
 import {
   createWorkspaceHost,
   type WorkspaceHostPorts,
-} from "../configuration/workspace";
+} from "../configuration/computer/workspace";
 import type { DesktopGoCore } from "../core/host";
 import { OperationsStore } from "../operations/store";
 

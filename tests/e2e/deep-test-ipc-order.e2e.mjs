@@ -27,7 +27,7 @@ import { randomUUID } from 'node:crypto';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { createOperationLedger } from './apps/desktop/chat/ledger.ts';
 import { DesktopAdmission } from './apps/desktop/host/admission.ts';
-import { createConfigurationDeep } from './apps/desktop/configuration/deep.ts';
+import { createConfigurationDeep } from './apps/desktop/configuration/chatgpt/deep.ts';
 import { fixtureBuildId, guidedSettingsFixture } from './tests/fixtures/guided-onboarding.ts';
 import { keepDictionaryLocal } from './tests/support/electron.mjs';
 keepDictionaryLocal(app);

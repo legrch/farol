@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, entry, everyStep, lends } from "../support/composition";
 
-// The single-instance host lives in apps/desktop/host/instance.ts and is tested
+// The single-instance host lives in apps/desktop/host/instance/instance.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, or that the lock request still runs where it must, so a swapped
 // getter or a lock moved into a function would pass every other test. This
@@ -11,12 +11,12 @@ import { composition, entry, everyStep, lends } from "../support/composition";
 
 const factorySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/host/instance.ts",
+  "../../apps/desktop/host/instance/instance.ts",
 );
 
 const primarySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/host/primary.ts",
+  "../../apps/desktop/host/startup/primary.ts",
 );
 
 async function factoryBody(): Promise<{ source: string; body: string }> {
@@ -148,7 +148,7 @@ describe("single-instance host wiring in main", () => {
     expect(source).not.toContain("function isPrimaryReady");
     expect(source).not.toContain("isPrimaryReady()");
     expect(source).toContain(
-      'import { createInstance } from "../host/instance";',
+      'import { createInstance } from "../host/instance/instance";',
     );
     const primary = await readFile(primarySource, "utf8");
     expect(primary).toContain(

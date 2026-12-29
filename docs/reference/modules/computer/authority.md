@@ -199,18 +199,18 @@ left to change the folders.
 `Apply` is a change of the Go settings owner, which is the only writer of the
 document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
-| In the desktop                                                                     | What it asks                                                               |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                                            |
-| The key change, also inside save-and-connect                                       | `computer.custody.configure`, under the reservation of the custody service |
-| Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
-| Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
-| Quit, installed update and a settings command under way                            | `computer.desktop.facts`, pushed when they change                          |
-| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)               | `computer.desktop.enter` and `leave`                                       |
+| In the desktop                                                                              | What it asks                                                               |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A settings or folder command that changes authority (`configuration/computer/authority.ts`) | One `computer.authority.change`                                            |
+| The key change, also inside save-and-connect                                                | `computer.custody.configure`, under the reservation of the custody service |
+| Installed update (`update/host.ts`)                                                         | `computer.authority.hold`, kind `update`, and a release                    |
+| Health check, app choice and deep test                                                      | `computer.authority.hold`, kind `check`                                    |
+| Quit, installed update and a settings command under way                                     | `computer.desktop.facts`, pushed when they change                          |
+| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)                        | `computer.desktop.enter` and `leave`                                       |
 
 `configuration/request.ts` runs one command of the window: it is refused after
 Quit or an installed update began, counted while it runs, and its answer is
-published once. `host/authority.ts` pushes the facts first and asks only where Go
+published once. `host/computer/authority.ts` pushes the facts first and asks only where Go
 has them. A refusal shows its own code, `busy` and a held reservation read as
 `AUTHORITY_CHANGE_IN_PROGRESS`, and an answer that is lost is unknown: the window
 reads the settings again and nothing is sent twice. Without a core all of it is
@@ -286,7 +286,7 @@ Go, and a restart reads the stop from the same journal.
 
 `app/services/host` holds, in memory, what only the desktop knows,
 `inbound/rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
-and `ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
+and `ResumeDesktop` from it. `serve` composes it. `host/computer/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit and before an installed update goes on, where it waits for
 the answer. Quit waits at most two seconds and then stops the connector all the

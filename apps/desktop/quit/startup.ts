@@ -1,5 +1,5 @@
 import type { QuitDrainPorts } from "./drain";
-import type { Sequence } from "../host/sequence";
+import type { Sequence } from "../host/startup/sequence";
 
 /**
  * Quit's preparation behind the startup step in flight, so the drain collects

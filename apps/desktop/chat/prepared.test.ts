@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { done, preparedBridge, stands } from "../../../tests/support/prepared";
-import { createCleanups } from "../host/cleanups";
+import { createCleanups } from "../host/quit/cleanups";
 import { createPreparedTasks, taskFailure, taskReason } from "./prepared";
 
 const FAILED = "CHATGPT_TASK_JOURNAL_FAILED";

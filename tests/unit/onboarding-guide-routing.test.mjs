@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
-import { onboardingHelpUrl } from "../../apps/desktop/configuration/help";
+import { createConfigurationSupport } from "../../apps/desktop/configuration/support/commands";
+import { onboardingHelpUrl } from "../../apps/desktop/configuration/support/help";
 import { BUILD_ENTRIES } from "../../tooling/build-contract.mjs";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 

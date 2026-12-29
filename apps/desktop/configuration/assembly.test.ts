@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCleanups } from "../host/cleanups";
+import { createCleanups } from "../host/quit/cleanups";
 import { connectorCells, recoveryCells, signInCells } from "../host/state";
 import {
   assembleConfiguration,
   type ConfigurationAssemblyPorts,
 } from "./assembly";
-import { createAuthorityCommands } from "./authority";
+import { createAuthorityCommands } from "./computer/authority";
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationRequest } from "./request";
 import { createOperationLedger } from "../chat/ledger";

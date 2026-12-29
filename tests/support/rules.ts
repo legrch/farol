@@ -15,8 +15,8 @@ import type {
 import {
   askFolder,
   type FolderName,
-} from "../../apps/desktop/configuration/folder";
-import type { MutationResult } from "../../apps/desktop/configuration/input";
+} from "../../apps/desktop/configuration/computer/folder";
+import type { MutationResult } from "../../apps/desktop/configuration/settings/input";
 import type {
   SettingsLink,
   ProductSettingsStore,

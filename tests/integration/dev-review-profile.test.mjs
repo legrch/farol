@@ -11,7 +11,7 @@ import {
   desktopAppDataPath,
   desktopIdentity,
 } from "../../apps/desktop/host/settings";
-import { selectBootIdentity } from "../../apps/desktop/host/identity";
+import { selectBootIdentity } from "../../apps/desktop/host/boot/identity";
 
 // Disposable filesystem fixtures only. Never resolves the real owner appData,
 // launches Electron, builds Go, reads host credentials, or makes provider calls.

@@ -7,7 +7,7 @@ import type { DesktopGoCore } from "../core/host";
 import { restartSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
-import type { Sequence } from "../host/sequence";
+import type { Sequence } from "../host/startup/sequence";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
