@@ -97,7 +97,6 @@ function build(options: Options = {}) {
     confirm: 1,
     checked: { ok: true, evidence: "checked" } as unknown,
     uuid: "00000000-0000-4000-8000-0000000000aa",
-    taskId: "",
     embedded: true,
     ready: true,
   };
@@ -279,17 +278,15 @@ function build(options: Options = {}) {
   );
   const reserved: string[] = [];
   const reserveAdmitted = admission.reserveAdmitted.bind(admission);
-  vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind, purpose) => {
+  vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind) => {
     reserved.push(kind);
-    return reserveAdmitted(kind, purpose);
+    return reserveAdmitted(kind);
   });
   const showMessageBox = vi.fn(async (_owner: unknown, _options: unknown) => {
     events.push("dialog");
     return { response: state.confirm };
   });
-  const check = {
-    testConnectionCommand: vi.fn(async (..._args: unknown[]) => state.checked),
-  };
+  const check = { ping: vi.fn(async () => state.checked) };
   const sample = vi.fn(async () => ({ sampled: true }));
   const status = vi.fn();
   const ports = {
@@ -298,7 +295,6 @@ function build(options: Options = {}) {
     secureMcpConnectorRuntime: () => live.runtime,
     desktopGoCore: () => live.core,
     window: () => live.window,
-    selectedTaskId: () => state.taskId,
     desktopAdmission: admission,
     buildIdentity: { buildId: fixtureBuildId },
     runtimeEnvironment: "test",
@@ -307,7 +303,7 @@ function build(options: Options = {}) {
     embeddedBrowserEnabled: () => state.embedded,
     chatGptTaskAdmissionReady: () => state.ready,
     showMessageBox,
-    connectorCheck: () => check,
+    connectorPing: () => check,
     connectorConnection: { sample },
     currentConnectionStatus: status,
     connectorVerificationProof,
@@ -774,18 +770,10 @@ describe("the separate-app check", () => {
 });
 
 describe("a check that is already attached", () => {
-  it("goes to the explicit connection check with the selected task read at the call", async () => {
+  it("is answered by Ping", async () => {
     const f = build({ attached: true });
-    f.state.taskId = "task-7";
     expect(await f.verifySecureMcpApp()).toEqual(f.state.checked);
-    expect(f.check.testConnectionCommand).toHaveBeenCalledExactlyOnceWith(
-      {
-        kind: "connector.test-connection",
-        operationId: f.state.uuid,
-        taskId: "task-7",
-      },
-      "setup",
-    );
+    expect(f.check.ping).toHaveBeenCalledTimes(1);
     expect(f.reserved).toEqual([]);
     expect(f.send).not.toHaveBeenCalled();
     expect(f.claim).not.toHaveBeenCalled();
@@ -796,7 +784,7 @@ describe("a check that is already attached", () => {
     expect(await f.verifySecureMcpApp(f.expected)).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
     });
-    expect(f.check.testConnectionCommand).not.toHaveBeenCalled();
+    expect(f.check.ping).not.toHaveBeenCalled();
   });
 });
 

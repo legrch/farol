@@ -101,7 +101,6 @@ function fixture() {
     },
     quitInProgress: false,
     connectorTaskAdmission: false,
-    connectorTaskAdmissionPurpose: null as "manual-diagnostic" | null,
     workspaceMutation: false,
     power: new EventEmitter(),
   };
@@ -144,14 +143,13 @@ afterEach(() => {
 });
 
 describe("connection admission", () => {
-  it("counts a connector admission but not a manual diagnostic", () => {
+  it("counts a connector admission", () => {
     const f = fixture();
     expect(f.supervisor.connectionAdmissionInProgress()).toBe(false);
     f.state.connectorTaskAdmission = true;
     expect(f.supervisor.connectionAdmissionInProgress()).toBe(true);
     expect(f.supervisor.captureConnectionStatus()).toBeNull();
-    f.state.connectorTaskAdmissionPurpose = "manual-diagnostic";
-    expect(f.supervisor.connectionAdmissionInProgress()).toBe(false);
+    f.state.connectorTaskAdmission = false;
     expect(f.supervisor.captureConnectionStatus()?.kind).toBe("running");
   });
 

@@ -68,11 +68,9 @@ describe("sign-in cells", () => {
 });
 
 describe("recovery cells", () => {
-  it("starts with nothing recovered and deep tests not ready", () => {
+  it("starts with nothing recovered", () => {
     const recovery = recoveryCells();
     expect(recovery.task.get()).toBeNull();
-    expect(recovery.deepTests.get()).toEqual([]);
-    expect(recovery.deepTestsReady.get()).toBe(false);
   });
 });
 

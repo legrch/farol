@@ -151,10 +151,6 @@ export function admissionFixture<T extends object>(
       if (value) admission.beginQuit();
     },
   });
-  Object.defineProperty(state, "connectorTaskAdmissionPurpose", {
-    configurable: true,
-    get: () => admission.connectorTaskAdmissionPurpose,
-  });
   Object.defineProperty(state, "configurationRequests", {
     configurable: true,
     get: () => admission.configurationRequests,

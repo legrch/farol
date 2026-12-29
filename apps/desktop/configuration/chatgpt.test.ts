@@ -3,7 +3,6 @@ import {
   scriptedChatgptPorts,
   steadyRecord,
 } from "../../../tests/support/chatgpt-configuration-ports";
-import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import { ledgerBridge } from "../../../tests/support/ledger";
 import {
   done as answered,
@@ -163,19 +162,7 @@ function ledgerFake(events: string[]) {
     value: value as never,
   });
   return ledgerBridge({
-    begin: async (operationId, test) => {
-      events.push(`check.begin:${operationId}:${test}`);
-      return done();
-    },
-    intent: async (operationId) => {
-      events.push(`check.intent:${operationId}`);
-      return done({ granted: true });
-    },
-    finish: async (operationId, result) => {
-      events.push(`check.finish:${operationId}:${JSON.stringify(result)}`);
-      return done({ loaded: true });
-    },
-    acknowledge: async (_attempt, operationId) => {
+    acknowledge: async (operationId) => {
       events.push(`ledger.acknowledge:${operationId}`);
       return done();
     },
@@ -1212,11 +1199,6 @@ describe("chatgpt.reset-conversation", () => {
     const s = scene();
     s.state.recoverable = waiting();
     s.state.removeRecord.mockResolvedValue({ dismissed: operationId });
-    const deep = await deepFixture();
-    deep.state.recoverableTask = s.state.recoverable as never;
-    expect(await deep.run()).toMatchObject({
-      error: "CHATGPT_TASK_RESULT_UNREAD",
-    });
     expect(failureOf(await s.run(inspect))).toBe("CHATGPT_TASK_IN_PROGRESS");
 
     s.route.resetConversation.mockImplementation(() => {
@@ -1230,8 +1212,6 @@ describe("chatgpt.reset-conversation", () => {
       "CHATGPT_TASK_RESULT_NOT_FOUND",
     );
     expect(failureOf(await s.run(inspect))).toBeNull();
-    deep.state.recoverableTask = s.state.recoverable as never;
-    expect(await deep.run()).toMatchObject({ ok: true });
   });
 
   it.each([
@@ -1332,7 +1312,7 @@ describe("chatgpt.ack-task-result", () => {
     Object.assign(s.state, patch);
     await s.run(ack);
     expect(s.configuration.recordChatGptObservation).not.toHaveBeenCalled();
-    expect(s.state.ledger!.acknowledge).toHaveBeenCalledWith(null, operationId);
+    expect(s.state.ledger!.acknowledge).toHaveBeenCalledWith(operationId);
   });
 
   it.each([
@@ -2047,7 +2027,6 @@ describe("chatgpt.prepare-readonly-task", () => {
       relativePath: "docs/readme.md",
       facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
     });
-    expect(s.state.ledger!.begin).not.toHaveBeenCalled();
     expect(s.state.pendingReadonly).toEqual({
       operationId: s.core.prepareReadonlyTask.mock.calls[0]![0].operationId,
       workspaceId: fixtureWorkspaceId,
