@@ -24,6 +24,7 @@ export function composeServices(
   // Go's ledger of ChatGPT operations, over whichever core is there.
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
+    base.environment.activeDesktopIdentity.chatGptPartition,
   );
   // Go's prepared ChatGPT task; its removal of old copies is what Quit waits for.
   const preparedTasks = createPreparedTasks(

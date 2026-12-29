@@ -39,7 +39,6 @@ function setup({
       },
       recovery: {
         task: set("task.publish"),
-        observationPersisted: set("observation.publish"),
         deepTests: set("deeptests.publish"),
         deepTestsReady: set("deeptests.ready"),
       },
@@ -56,7 +55,6 @@ function setup({
         return { status: "done", value: [{ result: {} }] };
       },
     },
-    chatGptJournalObservation: () => ({}),
     preparedTasks: { recover: later("prepared.recover", undefined) },
     retainedConversation: { recover: later("retained.recover", url) },
     createManagedChatGptRoute: (options: { initialUrl: string }) => {
@@ -70,7 +68,6 @@ function setup({
   };
   const configuration = {
     custody: later("custody.settle", undefined),
-    recordChatGptObservation: later("observation.record", { ok: true }),
   };
   const args: Args = [
     base as unknown as Args[0],
@@ -88,8 +85,6 @@ const records = [
   "proceed",
   "ledger.recover deep=false fresh=true",
   "task.publish",
-  "observation.record",
-  "observation.publish",
   "proceed",
   "ledger.recover deep=true fresh=true",
   "deeptests.publish",
@@ -165,8 +160,7 @@ describe("startup recovery", () => {
   it.each([
     ["custody.settle", []],
     ["ledger.recover deep=false fresh=true", []],
-    ["observation.record", ["task.publish"]],
-    ["ledger.recover deep=true fresh=true", ["task.publish", "observation"]],
+    ["ledger.recover deep=true fresh=true", ["task.publish"]],
   ])("publishes nothing after it was given up on at %s", async (at, before) => {
     const { log, args } = setup();
     const [base, done, admission, configuration, proceed] = args;
@@ -187,11 +181,7 @@ describe("startup recovery", () => {
       ),
     ).rejects.toThrow("GIVEN_UP");
     expect(log.filter((step) => step !== "proceed").at(-1)).toBe(at);
-    expect(
-      log
-        .filter((step) => step.includes("publish"))
-        .map((step) => step.replace("observation.publish", "observation")),
-    ).toEqual(before);
+    expect(log.filter((step) => step.includes("publish"))).toEqual(before);
   });
 
   it("opens the route at home when nothing is retained", async () => {

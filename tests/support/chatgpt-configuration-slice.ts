@@ -20,6 +20,7 @@ export function sliceScene() {
   const okResult = () => ({ ok: true, snapshot });
   const configuration = {
     snapshot: vi.fn(() => snapshot),
+    refresh: vi.fn(async () => {}),
     markSetupVisited: vi.fn(async (step: string) => {
       events.push(`markSetupVisited:${step}`);
       return okResult();

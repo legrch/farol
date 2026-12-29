@@ -31,7 +31,6 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
     core: { id: "core" } as unknown,
     active: null as GoReadonlyConversation | null,
     recoverable: null as { operationId: string; result: unknown } | null,
-    persisted: false,
     pendingReadonly: null as unknown,
   };
   const route = {
@@ -67,16 +66,11 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
       state.recoverable = value as never;
       base.events.push("recoverable:cleared");
     },
-    recoverableChatGptObservationPersisted: () => state.persisted,
-    setRecoverableChatGptObservationPersisted: (value) => {
-      state.persisted = value;
-    },
     retainedConversation: steadyRecord(retained.remove),
     operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
     chatGptConversationContinuity: () => "not_observed",
-    chatGptJournalObservation: (result) => ({ journal: result }),
   });
   return {
     ...base,
@@ -202,7 +196,7 @@ describe("conversation slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
-  it("records the retained observation once before acknowledging delivery", async () => {
+  it("acknowledges in Go before clearing the retained task", async () => {
     const s = scene();
     s.state.recoverable = { operationId, result: { text: "done" } };
     await s.handler.configureConversation({
@@ -210,11 +204,9 @@ describe("conversation slice", () => {
       operationId,
     });
     expect(s.events).toEqual([
-      'recordChatGptObservation:{"journal":{"text":"done"}}',
       `ledger.ack:${operationId}`,
       "recoverable:cleared",
     ]);
-    expect(s.state.persisted).toBe(false);
   });
 
   describe("a follow-up", () => {

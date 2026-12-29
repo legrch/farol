@@ -82,6 +82,17 @@ describe("the permit to send", () => {
 // Whether a journal takes changes after a restart is Go's rule. The desktop
 // keeps no copy of it: it asks once and takes each answer as it comes.
 describe("after a fresh start", () => {
+  it("delivers the recovered record while the settings write stays unknown", async () => {
+    const { owner } = ledger({
+      recover: async () => ({
+        status: "done",
+        value: [],
+        observationUnknown: true,
+      }),
+    });
+    expect(await recoveredOperations(owner, false, false)).toEqual([]);
+    expect(await owner.saved()).toBe(false);
+  });
   it("sends the next operation where Go reopened the journal", async () => {
     const { go, owner } = ledger();
     expect(await recoveredOperations(owner, false, true)).toEqual([]);

@@ -1,4 +1,3 @@
-import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { OperationLedger } from "../chat/task/ledger";
@@ -52,17 +51,9 @@ export async function recoverEngineRecords(
   await recoverChatGptTask({
     recover: async () =>
       (await recoveredOperations(reads.ledger, false, freshStartup))[0] ?? null,
-    recordObservation: (result: ChatGptTaskJournalResult) =>
-      configuration.recordChatGptObservation(
-        done.chatGptJournalObservation(result),
-      ),
     setRecoverableTask: (task) => {
       current();
       cells.recovery.task.set(task);
-    },
-    setObservationPersisted: (persisted) => {
-      current();
-      cells.recovery.observationPersisted.set(persisted);
     },
   });
   proceed();

@@ -1,17 +1,7 @@
 import type { ChatGptRoute } from "../chatgpt/route";
-import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import type { RetainedAnswer } from "../bridge/chat/retained";
 import type { ChatTaskFinish, ChatTaskPage } from "../bridge/wire";
 import type { RetainedConversation } from "./history/retained";
-
-// The ChatGPT conversation the owner is continuing and the journal beside it:
-// whether the conversation is new, retained or waiting for review, why a new
-// task is refused, what a journal result means for the account, what a finished
-// operation asks to keep of its conversation and how the attachments are chosen.
-// The saved conversation is Go's and only shown here. Main keeps every owner and the
-// window; each `let` there is a late getter or a setter here, so a change made
-// while a dialog waits is seen at the next read. The result is the caller's
-// failure type: nothing here knows its contract. Nothing here retries.
 
 export type ChatGptSessionFailureCode =
   | "CHATGPT_TASK_IN_PROGRESS"
@@ -26,8 +16,6 @@ export type ChatGptSessionPorts<Failure> = Readonly<{
   chatGptRoute: () => Pick<ChatGptRoute, "currentConversationUrl"> | null;
   goReadonlyConversation: () => object | null;
   directChatStart: () => object | null;
-  activeDesktopIdentity: Readonly<{ chatGptPartition: string }>;
-  buildIdentity: Readonly<{ buildId: string }>;
   configurationFailure: (error: ChatGptSessionFailureCode) => Failure;
 }>;
 
@@ -39,8 +27,6 @@ export function createChatGptSession<Failure>(
     chatGptRoute,
     goReadonlyConversation,
     directChatStart,
-    activeDesktopIdentity,
-    buildIdentity,
     configurationFailure,
   } = ports;
 
@@ -63,25 +49,6 @@ export function createChatGptSession<Failure>(
     RetainedConversation["continuity"]
   > {
     return retainedConversation.continuity();
-  }
-
-  const chatGptAppPreSubmitCodes = new Set([
-    "CHATGPT_APP_SELECTION_MISSING",
-    "CHATGPT_APP_SELECTION_AMBIGUOUS",
-    "CHATGPT_APP_SELECTION_CONFLICT",
-    "CHATGPT_APP_SELECTION_LOST",
-    "CHATGPT_COMPOSER_DRAFT_PRESENT",
-  ]);
-
-  function chatGptAppPreSubmitObservation(code: string | null) {
-    if (code === null || !chatGptAppPreSubmitCodes.has(code)) return null;
-    return {
-      state: "authenticated" as const,
-      profile: "chatgpt.app-partition/1",
-      runtimeGeneration: `${activeDesktopIdentity.chatGptPartition}:${buildIdentity.buildId}`,
-      buildId: buildIdentity.buildId,
-      protocol: "chatgpt-page-app-binding-block/1",
-    };
   }
 
   // What the page of a finished task shows. One that cannot answer is gone.
@@ -110,34 +77,10 @@ export function createChatGptSession<Failure>(
     );
   }
 
-  function chatGptJournalObservation(result: ChatGptTaskJournalResult) {
-    if (result.state === "completed") {
-      return {
-        state: "authenticated" as const,
-        profile: "chatgpt.app-partition/1",
-        runtimeGeneration: `${activeDesktopIdentity.chatGptPartition}:${buildIdentity.buildId}`,
-        buildId: buildIdentity.buildId,
-        protocol: "chatgpt-page-task-recovery/1",
-      };
-    }
-    if (result.state === "not_authenticated") {
-      return { state: "signed_out" as const };
-    }
-    if (result.state === "outcome_unknown") {
-      return { state: "outcome_unknown" as const };
-    }
-    const bindingBlock = chatGptAppPreSubmitObservation(result.code);
-    if (bindingBlock !== null) return bindingBlock;
-    return result.code === "CHATGPT_PAGE_UNREACHABLE"
-      ? { state: "unreachable" as const }
-      : { state: "unsupported" as const };
-  }
-
   return {
     conversationState: chatGptConversationState,
     admissionFailure: chatGptConversationAdmissionFailure,
     continuity: chatGptConversationContinuity,
     retain: retainChatGptConversation,
-    journalObservation: chatGptJournalObservation,
   };
 }

@@ -114,7 +114,7 @@ func started(t *testing.T, directory string) (host, []operation.Record) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := ledger.New(ledger.Dependencies{Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	owner, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,3 +226,5 @@ func TestACallerThatLeftWritesNothing(t *testing.T) {
 		t.Fatal(held)
 	}
 }
+
+func savedObservation(context.Context, peer.Observation) error { return nil }

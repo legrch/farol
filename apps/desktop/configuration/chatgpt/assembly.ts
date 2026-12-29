@@ -92,9 +92,6 @@ export function assembleChatgpt(
       setPendingChatGptReadonlyTask: ports.setPendingChatGptReadonlyTask,
       recoverableChatGptTask: recovery.task.get,
       setRecoverableChatGptTask: recovery.task.set,
-      recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
-      setRecoverableChatGptObservationPersisted:
-        recovery.observationPersisted.set,
       retainedConversation: ports.retainedConversation,
       operationLedger: ports.operationLedger,
       preparedTasks: ports.preparedTasks,
@@ -122,7 +119,6 @@ export function assembleChatgpt(
       chatGptConversationAdmissionFailure:
         ports.chatGptConversationAdmissionFailure,
       retainChatGptConversation: ports.retainChatGptConversation,
-      chatGptJournalObservation: ports.chatGptJournalObservation,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,

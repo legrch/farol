@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import type { LedgerAnswer } from "../../apps/desktop/bridge/chat/operation";
 import {
   createOperationLedger,
@@ -25,10 +25,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import type {
-  ChatGptTaskJournalRecord,
-  ChatGptTaskJournalResult,
-} from "../../apps/desktop/chatgpt/record";
+import type { ChatGptTaskJournalRecord } from "../../apps/desktop/chatgpt/record";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import { engineChild } from "../support/engine-child";
@@ -130,6 +127,7 @@ async function run<T>(
     ledger: OperationLedger,
     bridge: LedgerBridge,
     host: DesktopGoCore,
+    configuration: ProductConfigurationService,
   ) => Promise<T>,
   // How a Go build starts: nothing of an earlier process is taken as drained.
   fresh = false,
@@ -165,9 +163,10 @@ async function run<T>(
   configuration.attachDocuments(host.documents);
   try {
     return await work(
-      createOperationLedger(() => host.operations),
+      createOperationLedger(() => host.operations, "persist:farol-dev-chatgpt"),
       host.operations,
       host,
+      configuration,
     );
   } finally {
     await host.close();
@@ -176,22 +175,18 @@ async function run<T>(
 
 /** The recovery of a desktop start, as boot orders it. */
 async function recover(ledger: OperationLedger, fresh = false) {
-  const recordObservation = vi.fn(async () => ({ ok: true }));
   let retained: ChatGptTaskJournalRecord | null = null;
-  await recoverChatGptTask<ChatGptTaskJournalRecord, ChatGptTaskJournalResult>({
+  await recoverChatGptTask<ChatGptTaskJournalRecord>({
     recover: async () =>
       (await recoveredOperations(ledger, false, fresh))[0] ?? null,
-    recordObservation,
     setRecoverableTask: (task) => {
       retained = task;
     },
-    setObservationPersisted: () => {},
   });
   const deep = await recoveredOperations(ledger, true, fresh);
   return {
     retained: retained as ChatGptTaskJournalRecord | null,
     deep,
-    recordObservation,
   };
 }
 
@@ -356,6 +351,35 @@ function oldFile(
   return { operationId, bytes };
 }
 
+it("publishes an interrupted result to Setup once across restart and acknowledgement", async () => {
+  const at = profile();
+  const { operationId } = oldFile(at, "dispatch_intent", null);
+  let revision = 0;
+  for (const start of [1, 2]) {
+    await run(at, async (ledger, _bridge, _host, configuration) => {
+      const answer = await recover(ledger);
+      expect(answer.retained?.operationId).toBe(operationId);
+      await configuration.refresh();
+      const view = configuration.snapshot();
+      if (view.status !== "ready") throw new Error(view.error);
+      expect(view.settings.setup.chatgpt.outcomeUnknown).toBe(true);
+      expect(view.settings.setup.chatgpt.observedAt).toBe(
+        answer.retained?.updatedAt,
+      );
+      if (start === 1) {
+        revision = view.settings.revision;
+        return;
+      }
+      expect(view.settings.revision).toBe(revision);
+      done(await ledger.acknowledge(null, operationId));
+      await configuration.refresh();
+      expect(configuration.snapshot()).toMatchObject({
+        settings: { revision },
+      });
+    });
+  }
+}, 60000);
+
 it.each([
   ["dispatch_intent", null],
   ["result_retained", "outcome_unknown"],
@@ -370,7 +394,6 @@ it.each([
       await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger, true);
         expect(started.retained).toBeNull();
-        expect(started.recordObservation).not.toHaveBeenCalled();
         expect(await acknowledgeThroughHandler(ledger, operationId)).toEqual({
           ok: false,
           code: "CHATGPT_TASK_JOURNAL_FAILED",
@@ -402,7 +425,6 @@ it.each([
       async (ledger, _bridge, host) => {
         const started = await recover(ledger, true);
         expect(started.retained).toBeNull();
-        expect(started.recordObservation).not.toHaveBeenCalled();
         expect(done(await ledger.read(null))?.phase).toBe(
           "delivery_acknowledged",
         );
@@ -445,9 +467,7 @@ it.each([
       await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger);
         expect(started.retained?.result?.state ?? null).toBe(delivered);
-        expect(started.recordObservation).toHaveBeenCalledTimes(
-          delivered === null ? 0 : 1,
-        );
+
         expect(done(await ledger.read(null))?.phase).toBe(next);
         expect(await granted(ledger, host, operationId)).toBe(false);
       });
@@ -773,7 +793,6 @@ it("forgets a finished result that a reset dismissed", async () => {
         setRecoverableChatGptTask: (task) => {
           waiting = task;
         },
-        setRecoverableChatGptObservationPersisted: () => {},
         configurationFailure: (code) => ({ ok: false, code }) as never,
       }),
     );
