@@ -58,8 +58,10 @@ export async function cancel(
         if (!leases.current(s, deadline))
           fail("chat_browser_cancel_unknown", "unknown");
         s.settled = true;
-        if (s.turnObservation)
+        if (s.turnObservation) {
           finishTurn(leases, s, reply.state, "PHYSICAL_TERMINAL_CONFIRMED");
+          s.endRecorded = true;
+        }
         return {
           binding: copy(input.binding),
           status: reply.state,

@@ -53,6 +53,29 @@ it.each(["refused", "unknown", "invalid"])(
   },
 );
 
+it("fails a flush whose refused entry was answered as the core went away", async () => {
+  const log = fakeOperationsLog();
+  let gone = false;
+  const writer = new OperationsWriter(
+    () => (gone ? null : log.link),
+    Date.now,
+    16,
+    4096,
+    250,
+  );
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.append" || !body.entries.length)
+      return undefined;
+    gone = true;
+    return Promise.resolve(answered({ entries: ["refused"], saved: true }));
+  };
+  writer.buffer.record(metadata, "done", null, 1);
+  await expect(writer.flush(5000)).resolves.toBe(false);
+  gone = false;
+  await expect(writer.shutdown(5000)).resolves.toBe(true);
+  expect(log.sent()).toHaveLength(1);
+});
+
 it("requires a receipt for each entry before confirming an append", async () => {
   const log = fakeOperationsLog();
   const writer = new OperationsWriter(() => log.link, Date.now, 16, 4096, 250);

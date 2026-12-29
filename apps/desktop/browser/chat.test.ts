@@ -946,23 +946,24 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     expect(f.api.cancel).toHaveBeenCalledTimes(1);
   });
   async function observedTurn() {
-    const finish = vi.fn();
+    const finish = vi.fn(),
+      record = vi.fn();
     const f = fixture({
       operations: {
         begin: ({ kind }) =>
           kind === "chatgpt.consult.turn" ? finish : vi.fn(),
-        record: vi.fn(),
+        record,
       },
     });
     await f.start();
     await f.observe();
-    return { f, finish };
+    return { f, finish, record };
   }
 
   it.each(["confirmed-terminal", "already-terminal"] as const)(
     "finishes the accepted turn once before slot reuse on %s",
     async (state) => {
-      const { f, finish } = await observedTurn();
+      const { f, finish, record } = await observedTurn();
       f.tick(42);
       vi.mocked(f.api.cancel).mockResolvedValue({
         state,
@@ -985,6 +986,16 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
         null,
         42,
       );
+      // The page may still deliver the completed frame. It is the same turn.
+      f.setFrame(frame(true));
+      const late = await f.observe("1", 10);
+      expect(late.events.map(({ kind }) => kind)).toContain("completed");
+      expect(finish).toHaveBeenCalledOnce();
+      expect(
+        record.mock.calls.filter(
+          ([entry]) => entry.kind === "chatgpt.consult.turn",
+        ),
+      ).toEqual([]);
       const newer = clone(lease);
       newer.slotGeneration = "2";
       f.replaceAssignment({ ...f.assignment(), lease: newer });

@@ -183,7 +183,7 @@ export class OperationsWriter {
       )
         return false;
     }
-    if (!this.link()) return !closing || this.buffer.failures() === before;
+    if (!this.link()) return this.buffer.failures() === before;
     let sent: Counters | undefined;
     const outcome = await this.ask(
       "operation.log.flush",

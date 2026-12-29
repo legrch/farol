@@ -161,7 +161,10 @@ function append(
 ): void {
   if (kind === "accepted")
     s.turnObservation = leases.operations?.begin?.(turnMetadata);
-  if (["completed", "refused", "unknown", "awaiting-owner"].includes(kind)) {
+  if (
+    !s.endRecorded &&
+    ["completed", "refused", "unknown", "awaiting-owner"].includes(kind)
+  ) {
     finishTurn(leases, s, kind, fields.code);
   }
   if (s.events.length >= 1024) fail("chat_browser_page_overflow", "unknown");
