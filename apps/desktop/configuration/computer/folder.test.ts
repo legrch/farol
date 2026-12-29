@@ -104,7 +104,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     configurationFailure: (error) =>
       ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
     folderLink: () => (state.served ? (link as never) : null),
-    // A change of the authority is one call of its own; see host/authority.
+    // A change of the authority is one call of its own; see host/computer/authority.
     authority: {
       change: async (command, effect) => {
         if (!state.served)

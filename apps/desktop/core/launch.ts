@@ -58,7 +58,7 @@ export async function launchGoCore(
     configuration: Pick<ProductConfigurationService, "snapshot" | "launch">;
     start: (settings: CoreSettings) => Promise<void>;
     audit: () => Promise<void>;
-    /** Throws once Quit has begun; see host/sequence. */
+    /** Throws once Quit has begun; see host/startup/sequence. */
     proceed: () => void;
     environment: string;
     buildId: string;
