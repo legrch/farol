@@ -1226,7 +1226,15 @@ function answered(tokens, start, end) {
 // qualified name of an import that `forbidden` refuses goes to `report`. With
 // `answers` a method gives only its results, and one of an exported type is a
 // start of its own.
-function publishedTypes(files, start, forbidden, report, answers = false) {
+function publishedTypes(
+  files,
+  start,
+  forbidden,
+  report,
+  answers = false,
+  onFunction,
+) {
+  const fields = [];
   const types = new Map();
   const methods = new Map();
   const functions = [];
@@ -1278,6 +1286,8 @@ function publishedTypes(files, start, forbidden, report, answers = false) {
     if (answers && exported(name)) return;
     for (const method of methods.get(name) ?? [])
       if (exported(method.fn.name)) (answers ? resultsOf : signatureOf)(method);
+    // Visit each field path independently, with a guard against recursive types.
+    if (onFunction) followed.delete(key);
   }
   function walk(file, start, end, handedOut) {
     const { tokens, imported } = file;
@@ -1293,6 +1303,7 @@ function publishedTypes(files, start, forbidden, report, answers = false) {
           (value === "struct" ? field : member)(file, ...spec, handedOut);
         k = close;
       } else if (value === "func" && tokens[k + 1]?.value === "(") {
+        onFunction?.(fields.join("."));
         const close = closing(tokens, k + 1);
         for (const type of listed(tokens, k + 2, close))
           walk(file, ...type, handedOut);
@@ -1329,7 +1340,14 @@ function publishedTypes(files, start, forbidden, report, answers = false) {
       k += 2;
       shown ||= exported(tokens[k].value);
     }
-    if (shown) walk(file, k + 1, end, handedOut);
+    if (!shown) return;
+    if (!onFunction) return walk(file, k + 1, end, handedOut);
+    for (let at = start; at <= k; at += 2) {
+      if (!exported(tokens[at].value)) continue;
+      fields.push(tokens[at].value);
+      walk(file, k + 1, end, handedOut);
+      fields.pop();
+    }
   }
   function member(file, start, end, handedOut) {
     const { tokens } = file;
@@ -1514,20 +1532,27 @@ function portValueReports(sources, report) {
   for (const files of packages.values())
     for (const root of valueRoots(files)) {
       const seen = new Set();
+      function publish(value, key = value) {
+        if (seen.has(key)) return;
+        seen.add(key);
+        report(
+          "GO_PORT_VALUE",
+          root.file.name,
+          `${root.name} publishes ${value}: keep facts in domain and live objects in the constructor`,
+        );
+      }
       publishedTypes(
         files,
         ({ follow }) => follow(root.name, true),
         (target) => target.port,
         (_file, { directory }, type) => {
-          const value = `${path.posix.basename(directory)}.${type}`;
-          if (seen.has(`${directory} ${type}`)) return;
-          seen.add(`${directory} ${type}`);
-          report(
-            "GO_PORT_VALUE",
-            root.file.name,
-            `${root.name} publishes ${value}: keep facts in domain and live objects in the constructor`,
+          publish(
+            `${path.posix.basename(directory)}.${type}`,
+            `${directory} ${type}`,
           );
         },
+        false,
+        (field) => publish(field ? `func at ${field}` : "func"),
       );
     }
 }

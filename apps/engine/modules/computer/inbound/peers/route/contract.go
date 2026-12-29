@@ -9,8 +9,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -22,10 +20,8 @@ var ErrUnavailable = errors.New("route: settings unavailable")
 
 const (
 	configure = "host.configure-codex-tasks"
-	forget    = "host.clear-codex-tasks"
 	invalid   = "SETTINGS_INPUT_INVALID"
 	unsaved   = "SETTINGS_WRITE_FAILED"
-	instant   = "2006-01-02T15:04:05.000Z"
 )
 
 // Status is what became of a change. The zero value is no answer.
@@ -72,27 +68,24 @@ type Response struct {
 	Code   string
 }
 
-type writer interface {
+type reader interface {
 	Snapshot(context.Context, settings.SnapshotQuery) (*settings.SnapshotResult, error)
-	Route(context.Context, settings.RouteCommand) (*settings.RouteResult, error)
-	Change(context.Context, settings.ChangeCommand) (*settings.ChangeResult, error)
-	Announce(context.Context, settings.AnnounceCommand) (*settings.AnnounceResult, error)
-	Retract(context.Context, settings.RetractCommand) (*settings.RetractResult, error)
 }
 
 type changes interface {
 	Admit(context.Context, authority.AdmitQuery) (*authority.AdmitResult, error)
-	Change(context.Context, authority.ChangeCommand) (*authority.ChangeResult, error)
+	RecordRoute(context.Context, authority.RecordRouteCommand) (*authority.RecordRouteResult, error)
+	ClearRoute(context.Context, authority.ClearRouteCommand) (*authority.ClearRouteResult, error)
 }
 
 // Contract is the saved Task route.
 type Contract struct {
-	settings  writer
+	settings  reader
 	authority changes
 }
 
 // New publishes the route of these two owners. Without either it refuses.
-func New(owner writer, admits changes) *Contract {
+func New(owner reader, admits changes) *Contract {
 	if owner == (*settings.Service)(nil) || admits == (*authority.Service)(nil) || owner == nil || admits == nil {
 		return &Contract{}
 	}
@@ -132,18 +125,11 @@ func (c *Contract) Record(ctx context.Context, request Request) (Response, error
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}
-	route, err := document.Input("codexRoute", request.document())
-	if err != nil {
-		return Response{Status: Refused, Code: invalid}, nil
+	made, err := c.authority.RecordRoute(ctx, authority.RecordRouteCommand{Route: request.approval()})
+	if err != nil || made == nil {
+		return Response{Status: Unknown, Code: unsaved}, nil
 	}
-	command := document.New(document.Pair{Key: "kind", Value: configure}, document.Pair{Key: "workspaceId", Value: request.WorkspaceID})
-	return c.change(ctx, command, settings.Routed(route), func(ctx context.Context) (settings.Outcome, error) {
-		saved, err := c.settings.Route(ctx, settings.RouteCommand{Route: route, Revision: &request.Revision, Now: request.ApprovedAt.UTC().Format(instant)})
-		if err != nil {
-			return settings.Outcome{}, err
-		}
-		return saved.Outcome, nil
-	})
+	return answer(made.Status, made.Code), nil
 }
 
 // Clear forgets the route. Where there is none it is done, and it still moves the
@@ -152,80 +138,32 @@ func (c *Contract) Clear(ctx context.Context) (Response, error) {
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}
-	return c.change(ctx, document.New(document.Pair{Key: "kind", Value: forget}), domain.ClearRoute, func(ctx context.Context) (settings.Outcome, error) {
-		saved, err := c.settings.Change(ctx, settings.ChangeCommand{Edit: domain.ClearRoute, Supersedes: true})
-		if err != nil {
-			return settings.Outcome{}, err
-		}
-		return saved.Outcome, nil
-	})
-}
-
-// change is made as every change of the owner is: admitted by the owner of the
-// authority, announced before anything is stopped for it, and marked as his.
-func (c *Contract) change(ctx context.Context, command *document.Object, announced domain.Change, save func(context.Context) (settings.Outcome, error)) (Response, error) {
-	made, err := c.authority.Change(ctx, authority.ChangeCommand{
-		Command: command,
-		Apply: func(ctx context.Context) (connector.Recorded, error) {
-			saved, err := save(settings.ByOwner(ctx))
-			if err != nil {
-				return connector.Recorded{}, err
-			}
-			return connector.Recorded{Status: recorded[saved.Status], Code: saved.Code, Document: saved.Document}, nil
-		},
-		Announce: func(ctx context.Context) func(bool) string {
-			ctx = settings.ByOwner(ctx)
-			// What cannot be marked is said by the change, or by what takes it back.
-			_, _ = c.settings.Announce(ctx, settings.AnnounceCommand{Change: announced})
-			return func(refused bool) string {
-				taken, err := c.settings.Retract(ctx, settings.RetractCommand{Unknown: !refused})
-				if err != nil {
-					return ""
-				}
-				return taken.Code
-			}
-		},
-	})
-	if err != nil {
+	made, err := c.authority.ClearRoute(ctx, authority.ClearRouteCommand{})
+	if err != nil || made == nil {
 		return Response{Status: Unknown, Code: unsaved}, nil
 	}
-	status, known := answered[made.Status]
-	if !known {
-		return Response{Status: Unknown, Code: unsaved}, nil
-	}
-	return Response{Status: status, Code: made.Code}, nil
+	return answer(made.Status, made.Code), nil
 }
 
-var recorded = map[settings.Status]connector.RecordStatus{
-	settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
+func answer(status authority.Status, code string) Response {
+	switch status {
+	case authority.Done:
+		return Response{Status: Done, Code: code}
+	case authority.Refused:
+		return Response{Status: Refused, Code: code}
+	case authority.Unknown:
+		return Response{Status: Unknown, Code: code}
+	default:
+		return Response{Status: Unknown, Code: unsaved}
+	}
 }
 
-var answered = map[connector.RecordStatus]Status{
-	connector.RecordDone: Done, connector.RecordRefused: Refused, connector.RecordUnknown: Unknown,
-}
-
-// document is the route as it is saved, its members in the order that every saved
-// one has them.
-func (r Request) document() *document.Object {
-	identity := func(of Identity) *document.Object {
-		return document.New(document.Pair{Key: "device", Value: of.Device}, document.Pair{Key: "inode", Value: of.Inode})
+func (r Request) approval() domain.TaskRoute {
+	return domain.TaskRoute{
+		Revision: r.Revision, Transport: r.Transport, SocketPath: r.SocketPath, ExpectedCodexHome: r.ExpectedCodexHome,
+		WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, ThreadID: r.ThreadID, TurnID: r.TurnID, ProjectRoot: r.ProjectRoot,
+		Project: domain.RouteIdentity(r.Project), Writer: domain.RouteIdentity(r.Writer), GitCommonDirectory: r.GitCommonDirectory,
+		Sandbox: r.Sandbox, ApprovalPolicy: r.ApprovalPolicy, ComputerGeneration: r.ComputerGeneration, HostGeneration: r.HostGeneration,
+		ApprovedAt: r.ApprovedAt, ExpiresAt: r.ExpiresAt,
 	}
-	pairs := []document.Pair{
-		{Key: "transport", Value: r.Transport}, {Key: "socketPath", Value: r.SocketPath}, {Key: "expectedCodexHome", Value: r.ExpectedCodexHome},
-		{Key: "workspaceId", Value: r.WorkspaceID}, {Key: "projectId", Value: r.ProjectID},
-	}
-	if r.ThreadID != "" {
-		pairs = append(pairs, document.Pair{Key: "observeThreadId", Value: r.ThreadID})
-	}
-	if r.TurnID != "" {
-		pairs = append(pairs, document.Pair{Key: "observeTurnId", Value: r.TurnID})
-	}
-	return document.New(append(pairs,
-		document.Pair{Key: "projectRoot", Value: r.ProjectRoot}, document.Pair{Key: "projectIdentity", Value: identity(r.Project)},
-		document.Pair{Key: "writerIdentity", Value: identity(r.Writer)}, document.Pair{Key: "gitCommonDirectory", Value: r.GitCommonDirectory},
-		document.Pair{Key: "execution", Value: document.New(document.Pair{Key: "sandbox", Value: r.Sandbox}, document.Pair{Key: "approvalPolicy", Value: r.ApprovalPolicy})},
-		document.Pair{Key: "harness", Value: "codex"},
-		document.Pair{Key: "computerGeneration", Value: float64(r.ComputerGeneration)}, document.Pair{Key: "hostGeneration", Value: float64(r.HostGeneration)},
-		document.Pair{Key: "approvedAt", Value: r.ApprovedAt.UTC().Format(instant)}, document.Pair{Key: "expiresAt", Value: float64(r.ExpiresAt.UnixMilli())},
-	)...)
 }

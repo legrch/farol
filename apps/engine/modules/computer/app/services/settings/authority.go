@@ -70,6 +70,29 @@ func (s *Service) announcing(command AnnounceCommand) func(context.Context) (unm
 	}
 }
 
+// SaveRoute saves the Task route.
+func (c Changes) SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
+	saved, err := c.Settings.Route(ctx, RouteCommand{Route: route, Revision: &revision, Now: now})
+	if err != nil {
+		return connector.Recorded{}, err
+	}
+	return connector.Recorded{Status: recorded[saved.Status], Code: saved.Code, Document: saved.Document}, nil
+}
+
+// ForgetRoute forgets the Task route.
+func (c Changes) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
+	return c.Settings.applying(ChangeCommand{Edit: settings.ClearRoute, Supersedes: true})(ctx)
+}
+
+// AnnouncedRoute announces a route or its removal and takes it back.
+func (c Changes) AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string)) {
+	change := settings.Change(settings.ClearRoute)
+	if route != nil {
+		change = Routed(route)
+	}
+	return c.Settings.announcing(AnnounceCommand{Change: change})
+}
+
 // ByOwner is the mark of the owner's write.
 func (Changes) ByOwner(ctx context.Context) context.Context { return ByOwner(ctx) }
 

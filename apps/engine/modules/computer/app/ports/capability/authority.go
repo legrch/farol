@@ -40,6 +40,12 @@ type AuthorityChanges interface {
 	// is stopped for it, and by unmade where it is then not made. An input that is
 	// no change announces nothing.
 	Announced(authority.Change) func(context.Context) (unmade func(refused bool) (code string))
+	// SaveRoute saves the Task route over the revision its owner approved, and
+	// ForgetRoute forgets it, also where there is none.
+	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error)
+	ForgetRoute(context.Context) (connector.Recorded, error)
+	// AnnouncedRoute is Announced for a route, and for its removal where it is nil.
+	AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string))
 	// ByOwner marks what is announced and made under it as the owner's own write.
 	ByOwner(context.Context) context.Context
 }
