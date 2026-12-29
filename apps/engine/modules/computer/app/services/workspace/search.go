@@ -3,12 +3,11 @@ package workspace
 import (
 	"context"
 	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type SearchQuery struct {
@@ -33,13 +32,8 @@ type SearchResult struct {
 // Search uses the selected operation's existing execution lease for both native
 // admission and final disclosure. It publishes no transport or fallback route.
 func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResult, error) {
-	if !validIdentifier(request.Pattern, 4096) {
+	if !workspace.ValidPattern(request.Pattern, workspace.UTF16Units) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
-	}
-	for _, r := range request.Pattern {
-		if r < 32 || r == 127 {
-			return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
-		}
 	}
 	binding := correlation{Binding: authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
 	if err := s.withDiscovery(ctx, binding, func(*authority.Participant, *authority.Approval) error { return nil }); err != nil {
@@ -90,15 +84,15 @@ type SearchMatch struct {
 }
 
 func validSearchResult(result *store.SearchResponse, request SearchQuery, d store.Descriptor) bool {
-	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != request.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > 100 {
+	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != request.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > workspace.MaxMatches {
 		return false
 	}
 	for _, m := range result.Matches {
-		if m.Path == "." || m.Line == 0 || m.Line > 9007199254740991 || !utf8.ValidString(m.Text) || utf8.RuneCountInString(m.Text) > 500 {
+		if !workspace.ValidMatch(request.RelativePath, m.Path, m.Line, m.Text) {
 			return false
 		}
 		absolute, valid := absoluteTarget(d.Root, m.Path)
-		if !valid || (request.RelativePath != "." && m.Path != request.RelativePath && !strings.HasPrefix(m.Path, request.RelativePath+"/")) {
+		if !valid {
 			return false
 		}
 		if d.ExactFilePaths != nil && !slices.Contains(d.ExactFilePaths, m.Path) {
@@ -107,11 +101,6 @@ func validSearchResult(result *store.SearchResponse, request SearchQuery, d stor
 		for _, denied := range d.DeniedPaths {
 			target, valid := absoluteTarget(d.Root, denied)
 			if !valid || authority.ComparableWithin(target, absolute) {
-				return false
-			}
-		}
-		for _, r := range m.Text {
-			if r != '\t' && (r < 32 || r == 127) {
 				return false
 			}
 		}

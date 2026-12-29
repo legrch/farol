@@ -22,7 +22,7 @@ import (
 // This aggregate joins existing real owners with injected storage, endpoint and
 // native effects. It does not launch a backend or qualify a writable MCP route.
 // The mutation family's former boot names, kept for these tests.
-type connectorMutationUnsettled = mutationsvc.Unsettled
+type connectorMutationUnsettled = mutationct.UnsettledError
 
 type connectorMutationObservation = mutationsvc.Observation
 

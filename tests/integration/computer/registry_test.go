@@ -23,7 +23,11 @@ import (
 // goServer is the Go server with the two tools that bundle.mjs gives the
 // JavaScript one.
 func goServer() command.Command {
-	return server.New(dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout}))
+	service, err := dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	if err != nil {
+		panic(err)
+	}
+	return server.New(service)
 }
 
 func serveUnderTest(args []string) int {

@@ -166,13 +166,13 @@ func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 
 // No call can be served before the engine was asked about a Stop.
 func TestAStopIsWatchedForBeforeACallIsServed(t *testing.T) {
-	e, _, service := opening("")
+	e, _, service := opening(t, "")
 	e.asked = make(chan struct{})
 	t.Cleanup(e.end)
 	ready := make(chan struct{})
 	go func() {
 		defer close(ready)
-		if _, err := Open(context.Background(), service, OpenCommand{File: "file"}); err != nil {
+		if _, err := service.Open(context.Background(), OpenCommand{File: "file"}); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -193,7 +193,7 @@ func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
 	out := make(chan string, 1)
 	go func() {
 		// The tool reaches the connection with the context of its work.
-		out <- string(shown(session.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+		out <- string(shown(e.session.Gate.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
 			_, _ = e.session.Member.Call(ctx, client.MemberCall{Method: "one"})
 			return said("ok", "")
 		}})))

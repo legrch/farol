@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type SearchMatch struct {
@@ -42,7 +42,7 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 	if !identifier(workspaceID) || !relative(relativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
-	if !searchPattern(pattern) {
+	if !workspace.ValidPattern(pattern, workspace.Bytes) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -91,7 +91,7 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 	if err != nil {
 		return nil, searchNativeFailure(err)
 	}
-	if checked == nil || checked.Binding == nil || len(checked.Matches) > 100 {
+	if checked == nil || checked.Binding == nil || len(checked.Matches) > workspace.MaxMatches {
 		return nil, malformed()
 	}
 	// Capture every native value before another current-authority callback.
@@ -103,7 +103,7 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	for _, match := range matches {
-		if !searchMatch(match, relativePath) {
+		if !relative(match.Path) || !workspace.ValidMatch(relativePath, match.Path, match.Line, match.Text) {
 			return nil, malformed()
 		}
 		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
@@ -137,32 +137,6 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 		return nil, err
 	}
 	return result, nil
-}
-
-func searchPattern(pattern string) bool {
-	if pattern == "" || len(pattern) > 4096 || !utf8.ValidString(pattern) {
-		return false
-	}
-	for _, r := range pattern {
-		if r < 32 || r == 127 {
-			return false
-		}
-	}
-	return true
-}
-
-func searchMatch(match store.SearchMatch, scope string) bool {
-	if match.Path == "." || !relative(match.Path) || match.Line == 0 || match.Line > 9007199254740991 ||
-		!utf8.ValidString(match.Text) || utf8.RuneCountInString(match.Text) > 500 ||
-		(scope != "." && match.Path != scope && !strings.HasPrefix(match.Path, scope+"/")) {
-		return false
-	}
-	for _, r := range match.Text {
-		if r != '\t' && (r < 32 || r == 127) {
-			return false
-		}
-	}
-	return true
 }
 
 func searchNativeFailure(err error) error {

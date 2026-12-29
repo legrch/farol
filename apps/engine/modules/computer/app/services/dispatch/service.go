@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -23,5 +24,17 @@ type Dependencies struct {
 // Service opens sessions.
 type Service struct{ dependencies Dependencies }
 
-// New returns a service over its dependencies.
-func New(dependencies Dependencies) *Service { return &Service{dependencies: dependencies} }
+// New checks every dependency before a session can start.
+func New(dependencies Dependencies) (*Service, error) {
+	switch {
+	case dependencies.Entry == nil:
+		return nil, failure.New(failure.Unavailable, "dispatch_missing_Entry")
+	case dependencies.Tools == nil:
+		return nil, failure.New(failure.Unavailable, "dispatch_missing_Tools")
+	case dependencies.Timers == nil:
+		return nil, failure.New(failure.Unavailable, "dispatch_missing_Timers")
+	case dependencies.WithTimeout == nil:
+		return nil, failure.New(failure.Unavailable, "dispatch_missing_WithTimeout")
+	}
+	return &Service{dependencies: dependencies}, nil
+}

@@ -3366,6 +3366,42 @@ func (m *taskModule) open(ok bool) error {
     },
   );
 
+  it("GO_ROLE_FILE keeps a service operation with its input and result", () => {
+    const directory = "apps/engine/modules/chat/app/services/turn";
+    const read = `${directory}/read.go`;
+    const send = `${directory}/send.go`;
+    const policy = `${directory}/policy.go`;
+    const query = "type (\nReadQuery struct{}\nReadResult struct{}\n)\n";
+    const command = "type SendCommand struct{}\ntype SendResult struct{}\n";
+    const reader =
+      "func (Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\n";
+    const sender =
+      "func (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n";
+    const helpers =
+      "type Service struct{}\nfunc (*Service) check() {}\ntype Other struct{}\nfunc (Other) Read() {}\nfunc (Other) Send() {}\n";
+    const found = (a: string, b: string, other = "") =>
+      reportsOf(
+        {
+          [read]: `package turn\n${a}`,
+          [send]: `package turn\n${b}`,
+          [policy]: `package turn\n${helpers}${other}`,
+        },
+        "GO_ROLE_FILE",
+      ).map(({ file, detail }) => [file, detail]);
+    expect(found(query + reader, command + sender)).toEqual([]);
+    expect(found(query + reader + command + sender, "")).toEqual([
+      [read, "One file for each method: Read, Send"],
+    ]);
+    expect(found(reader, sender, query + command)).toEqual(
+      [
+        [policy, "ReadQuery belongs with Service.Read in read.go"],
+        [policy, "ReadResult belongs with Service.Read in read.go"],
+        [policy, "SendCommand belongs with Service.Send in send.go"],
+        [policy, "SendResult belongs with Service.Send in send.go"],
+      ].sort(),
+    );
+  });
+
   it("GO_ROLE_FILE asks a server for Register in server.go", () => {
     const directory = "apps/engine/modules/chat/inbound/rpc/turn";
     const role =
