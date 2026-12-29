@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  RuledConfigurationService as ProductConfigurationService,
+  stopSettingsCores,
+} from "../support/rules";
 import { writeSettings, profileParent } from "../support/settings";
 import {
   allFoldersChecked,
@@ -15,6 +18,7 @@ import {
 
 const roots: string[] = [];
 afterEach(async () => {
+  await stopSettingsCores();
   await Promise.all(
     roots
       .splice(0)

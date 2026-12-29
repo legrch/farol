@@ -15,6 +15,9 @@ import {
   readOwnedStartupMarker,
 } from "../e2e/native-preview-admission.mjs";
 
+// The proof root and its singleton socket must both be direct children
+// of the physical system temporary directory.
+const nativeTemp = process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir();
 const roots = [];
 const runNode = promisify(execFile);
 
@@ -146,7 +149,7 @@ describe("owned native startup witness", () => {
 describe("hidden disposable Setup admission", () => {
   async function selection(environment = "preview", normalProfile = false) {
     const profileRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-e2e-home-")),
+      await fs.mkdtemp(path.join(nativeTemp, "farol-e2e-home-")),
     );
     roots.push(profileRoot);
     await fs.chmod(profileRoot, 0o700);
@@ -183,7 +186,7 @@ describe("hidden disposable Setup admission", () => {
       ],
       env: {
         HOME: profileRoot,
-        TMPDIR: os.tmpdir(),
+        TMPDIR: nativeTemp,
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
         LANG: "en_US.UTF-8",
         FAROL_E2E: "1",
@@ -204,7 +207,7 @@ describe("hidden disposable Setup admission", () => {
         home: profileRoot,
         userData,
         sessionData: userData,
-        temp: os.tmpdir(),
+        temp: nativeTemp,
         windows: [{ visible: false, focused: false }],
       },
     };
@@ -315,7 +318,7 @@ describe("hidden disposable Setup admission", () => {
     child.pid = 2147483000;
     selected.actual.pid = child.pid;
     const socketRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-singleton-metadata-")),
+      await fs.mkdtemp(path.join(nativeTemp, "farol-singleton-metadata-")),
     );
     roots.push(socketRoot);
     await fs.chmod(socketRoot, 0o700);
@@ -807,7 +810,7 @@ describe("hidden disposable Setup admission", () => {
   it("binds auxiliary workspace and tunnel fixture metadata", async () => {
     const selected = await selection();
     const auxiliaryRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-guided-setup-")),
+      await fs.mkdtemp(path.join(nativeTemp, "farol-guided-setup-")),
     );
     roots.push(auxiliaryRoot);
     await fs.chmod(auxiliaryRoot, 0o700);

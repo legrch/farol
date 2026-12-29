@@ -36,11 +36,6 @@ const plist = `<?xml version="1.0"?><plist><dict>
 // the fake app is NOT a canonical package. Full verification always invokes the
 // unchanged native canonical verifier and reconstructs real assets itself.
 async function fixture(run) {
-  const directory = await fs.mkdtemp(
-    path.join(await fs.realpath(os.tmpdir()), "farol-preview-contract-"),
-  );
-  const base = path.join(directory, "Farol.app");
-  const app = path.join(directory, "Farol Preview.app");
   const assets = {
     "farol-preview-mark.svg": await previewSvg(),
     "farol-preview-mark.png": Buffer.concat([
@@ -49,6 +44,11 @@ async function fixture(run) {
     ]),
     "farol-preview.icns": Buffer.from("icnsSYNTHETIC ICNS"),
   };
+  const directory = await fs.mkdtemp(
+    path.join(await fs.realpath(os.tmpdir()), "farol-preview-contract-"),
+  );
+  const base = path.join(directory, "Farol.app");
+  const app = path.join(directory, "Farol Preview.app");
   try {
     for (const relative of [
       "Contents/Resources/app",

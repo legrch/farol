@@ -72,8 +72,12 @@ beforeAll(() => {
   settingsOwner();
 }, 300_000);
 
+export async function stopSettingsCores() {
+  await Promise.all([...cores].map(stopSettingsCore));
+}
+
 afterAll(async () => {
-  for (const core of [...cores]) await stopSettingsCore(core);
+  await stopSettingsCores();
   binary = undefined;
   owner = undefined;
   for (const directory of directories.splice(0))

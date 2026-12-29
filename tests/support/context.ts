@@ -2,7 +2,7 @@
 // desktop does, on any platform they run on. The peer is built once for a test
 // process.
 import fs from "node:fs/promises";
-import { rmSync } from "node:fs";
+import { afterAll } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
@@ -12,14 +12,18 @@ import { buildContextCore, startContextCore } from "../../tooling/context-core";
 export const CONTEXT_CORE_MS = 600_000;
 
 let built: Promise<string> | undefined;
+let directory: string | undefined;
+
+afterAll(async () => {
+  if (directory) await fs.rm(directory, { recursive: true, force: true });
+  built = undefined;
+  directory = undefined;
+});
 
 function contextExecutable(): Promise<string> {
   return (built ??= (async () => {
-    const directory = await fs.mkdtemp(
+    directory = await fs.mkdtemp(
       path.join(await fs.realpath(os.tmpdir()), "farol-context-core-"),
-    );
-    process.once("exit", () =>
-      rmSync(directory, { recursive: true, force: true }),
     );
     return buildContextCore(directory, "./tests/fixtures/context-session");
   })());
