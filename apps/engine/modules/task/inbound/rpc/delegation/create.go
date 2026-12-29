@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,4 +25,10 @@ func (s *Server) Create(ctx context.Context, in *taskv1.DelegationRoutedCreate) 
 		return nil, err
 	}
 	return mutation(made), nil
+}
+
+func (g *Ingress) Create(ctx context.Context, operationID string, req CreateRequest) (*controlct.MutationResponse, error) {
+	return enter(ctx, g, selectedTurn, func() (*controlct.MutationResponse, error) {
+		return g.control.Create(ctx, controlct.CreateRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, Selection: g.selection, Parent: g.parent})
+	})
 }

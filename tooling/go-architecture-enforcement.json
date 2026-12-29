@@ -557,26 +557,6 @@
       "detail": "Policy answers selection.TaskPolicy: an adapter gives out only its own responses"
     },
     {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/profile.go",
-      "detail": "ChatCodex answers client.Provider: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/runtime.go",
-      "detail": "Host.Provider answers client.Provider: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/runtime.go",
-      "detail": "Runtime.Service answers task.Service: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/selector.go",
-      "detail": "NewSelector answers profile.Selector: an adapter gives out only its own responses"
-    },
-    {
       "code": "GO_INFRA_SERVICE",
       "file": "apps/engine/modules/computer/infra/process/cancel.go",
       "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"

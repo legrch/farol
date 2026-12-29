@@ -1,0 +1,53 @@
+package task
+
+import "testing"
+
+func TestTurnOwnsThePreparedRecord(t *testing.T) {
+	root := Root{"/project", "device", "inode", "/project/.git"}
+	b := Binding{Provider: Claude, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", ConfigDigest: "digest"}
+	initial, err := New("task", b, Parent{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := Intent{Action: Create, TaskID: "task", OperationID: "launch", Binding: b}
+	turn, err := initial.Prepare(intent, AdmissionBinding{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, copyIntent := turn.Prepared()
+	record.CancelRequested = true
+	copyIntent.OperationID = "foreign"
+	if _, err = record.Prepare(intent, AdmissionBinding{}); err != ErrInvalid {
+		t.Fatal("accepted cancellation before dispatch", err)
+	}
+	receipt := Receipt{State: Known, Lifecycle: Running, Reference: Reference{SessionID: "session", InvocationID: copyIntent.OperationID}}
+	if next, err := turn.Apply(receipt); err != ErrIdentity || next != initial {
+		t.Fatal("accepted another invocation", next, err)
+	}
+	if err := turn.CheckReceipt(Reference{SessionID: "other"}, receipt); err != ErrIdentity {
+		t.Fatal("crossed progress", err)
+	}
+	if err := turn.CheckReceipt(receipt.Reference, Receipt{State: Rejected}); err != ErrIdentity {
+		t.Fatal("refusal erased progress", err)
+	}
+	receipt.Reference.InvocationID = "launch"
+	running, err := turn.Apply(receipt)
+	if err != nil || running.CancelRequested || running.DispatchID != "launch" {
+		t.Fatal(running, err)
+	}
+	if running.CanObserve("pending") || !running.CanObserve("") || initial.CanObserve("") {
+		t.Fatal("incorrect polling eligibility")
+	}
+	stop, err := running.Prepare(Intent{Action: Cancel, TaskID: "task", OperationID: "stop", Binding: b, Expected: running.Reference}, AdmissionBinding{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt.CancelRequested = true
+	stopped, err := stop.Apply(receipt)
+	if err != nil || !stopped.CancelRequested || stopped.Lifecycle != Running {
+		t.Fatal(stopped, err)
+	}
+	if next, err := stop.Apply(Receipt{State: Uncertain}); err == nil || next != running {
+		t.Fatal("settled unknown stop", next, err)
+	}
+}

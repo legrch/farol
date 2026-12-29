@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,4 +25,12 @@ func (s *Server) Message(ctx context.Context, in *taskv1.DelegationRoutedFollow)
 		return nil, err
 	}
 	return mutation(made), nil
+}
+
+// Message targets this selected active dispatch through the original owner.
+// The service owns replay/UNKNOWN fences; no read refreshes admission here.
+func (g *Ingress) Message(ctx context.Context, operationID string, req MessageRequest) (*controlct.MutationResponse, error) {
+	return enter(ctx, g, selectedTurn, func() (*controlct.MutationResponse, error) {
+		return g.control.MessageExact(ctx, controlct.MessageExactRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, ExpectedDispatchID: req.DispatchID})
+	})
 }

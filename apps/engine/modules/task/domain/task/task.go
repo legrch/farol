@@ -121,6 +121,7 @@ func (c Capabilities) Supports(a Action) bool {
 	return false
 }
 
+// Task is the journal record. A Turn takes a checked copy before applying an effect.
 type Task struct {
 	Admission ExecutionAdmission
 	ID        string
@@ -177,48 +178,6 @@ type Intent struct {
 	// its full provider reference. Omit zero preserves all legacy journal bytes.
 	ExactDispatchID string `json:",omitzero"`
 }
-type ReceiptState string
-
-const (
-	Known     ReceiptState = "known"
-	Uncertain ReceiptState = "outcome_unknown"
-	Rejected  ReceiptState = "refused"
-)
-
-type Receipt struct {
-	State           ReceiptState
-	Code            string
-	Reference       Reference
-	Lifecycle       Lifecycle
-	Result          string
-	CancelRequested bool
-}
-
-// NeverKnown is the code of a message or a stop whose outcome nobody will learn:
-// its turn ended, or a later stop took its place. It is stored as a refusal, the
-// one settled form without evidence, and told as Told says.
-const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
-
-// NotSent is the code of an effect that Farol itself kept back before its first
-// byte: Codex was never asked for it.
-const NotSent = "TASK_NOT_SENT"
-
-// RefusesAfter says whether a refusal can settle an effect that recorded at. What
-// the provider made speaks against one. A create that was NotSent may have its
-// thread: that alone runs nothing.
-func (r Receipt) RefusesAfter(action Action, at Reference) bool {
-	return r.State == Rejected && (at == (Reference{}) || r.Code == NotSent && action == Create && at == (Reference{ThreadID: at.ThreadID}))
-}
-
-// Told is what a stored receipt says to anybody. One that is NeverKnown may have
-// had its effect, so it is unknown and never a refusal. Its code says that asking
-// again brings no other answer.
-func (r Receipt) Told() Receipt {
-	if r.State == Rejected && r.Code == NeverKnown {
-		return Receipt{State: Uncertain, Code: NeverKnown}
-	}
-	return r
-}
 
 var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
@@ -236,3 +195,24 @@ var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")
 var ErrNotFound = errors.New("TASK_NOT_FOUND")
 var ErrState = errors.New("TASK_STATE_REFUSED")
 var ErrIdentity = errors.New("TASK_IDENTITY_MISMATCH")
+
+func New(id string, binding Binding, parent Parent) (Task, error) {
+	if !ID(id) || !binding.Valid() || !parent.Valid() {
+		return Task{}, ErrInvalid
+	}
+	return Task{ID: id, Binding: binding, Parent: parent, Lifecycle: Unknown}, nil
+}
+
+// The journal checks links to other records and the canonical encoding.
+func (t Task) valid() bool {
+	if !ID(t.ID) || !t.Binding.Valid() || !t.Parent.Valid() || !t.Lifecycle.Valid() || !validResult(t.Result) {
+		return false
+	}
+	if a := t.Admission; a != (ExecutionAdmission{}) && (!a.Binding.Valid() || a.Binding.TaskID != t.ID || !a.State.Valid()) {
+		return false
+	}
+	if t.Lifecycle == Unknown || t.Lifecycle == Refused {
+		return t.Reference == (Reference{}) && t.DispatchID == "" && t.Result == "" && !t.CancelRequested && t.DeliveryDispatchID == ""
+	}
+	return ID(t.DispatchID) && t.Reference.Complete(t.Binding.Provider) && (t.DeliveryDispatchID == "" || t.DeliveryDispatchID == t.DispatchID && t.Lifecycle.Terminal())
+}

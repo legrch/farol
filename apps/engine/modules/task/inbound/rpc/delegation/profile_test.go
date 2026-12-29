@@ -100,20 +100,3 @@ func TestSelectComposesTheFacadeInsideSelection(t *testing.T) {
 		t.Fatal(g, err)
 	}
 }
-
-type profileTestStoppable struct{ *runtimeTestObserved }
-
-func (profileTestStoppable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
-	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
-}
-
-func TestChatCodexOffersNoStop(t *testing.T) {
-	stoppable := profileTestStoppable{&runtimeTestObserved{delegationTestProvider: &delegationTestProvider{}}}
-	got, err := ChatCodex(stoppable).Supports(context.Background(), task.Binding{})
-	if err != nil || got != (task.Capabilities{Create: true, Continue: true, Message: true}) {
-		t.Fatal(got, err)
-	}
-	if !Missing(ChatCodex(nil)) || !Missing(ChatCodex((*runtimeTestObserved)(nil))) {
-		t.Fatal("an absent provider was wrapped into a present one")
-	}
-}
