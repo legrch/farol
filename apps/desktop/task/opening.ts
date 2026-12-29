@@ -32,17 +32,24 @@ export function createOpening(
 ) {
   let state: State = { kind: "initial" };
   let openAgainAt: number | null = null;
+  let latest = 0;
   let restored = false;
   let unconfirmed = false;
   let doubtedBy: TaskRegistryClient | null = null;
 
   function request() {
     openAgainAt = null;
+    const mine = ++latest;
     const start = state.kind === "initial";
     if (start) state = { kind: "requested" };
     return async () => {
       const answer = await open(start);
-      if (answer.status === "refused" || answer.status === "unavailable") {
+      // Only the last open asked for says whether to ask again: an earlier
+      // refusal must not repeat a later one whose answer was lost.
+      if (
+        mine === latest &&
+        (answer.status === "refused" || answer.status === "unavailable")
+      ) {
         openAgainAt = performance.now() + openPauseMs;
       }
       return answer;
