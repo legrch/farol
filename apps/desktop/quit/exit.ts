@@ -51,13 +51,13 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     }
     const drained = guarded(() => ports.drained(), false);
     const recorded = drained && guarded(() => ports.recorded(), false);
-    const graceful = (announced: boolean) => {
+    const graceful = () => {
       try {
         ports.trace()?.record({
           stage: "exit-begin",
           drained,
           recorded,
-          announced,
+          announced: false,
         });
       } catch {
         // A diagnostic can never change Quit.
@@ -66,9 +66,9 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     };
     // Not fully recorded: announce nothing, so the launcher arms no drained
     // watchdog for a Quit whose record did not complete.
-    if (!recorded) return graceful(false);
+    if (!recorded) return graceful();
     const announced = guarded(() => ports.announce(), false);
-    if (!announced) return graceful(false);
+    if (!announced) return graceful();
     try {
       ports.trace()?.record({
         stage: "exit-begin",

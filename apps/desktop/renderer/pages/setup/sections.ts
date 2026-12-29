@@ -5,7 +5,7 @@ import {
   type SetupSection,
 } from "../../checkpoint/sections";
 
-export type SetupCheckState =
+type SetupCheckState =
   "verified" | "needed" | "pending" | "unknown" | "unavailable";
 export type SetupChecklistEntry = Readonly<{
   step: SetupCheckpoint;

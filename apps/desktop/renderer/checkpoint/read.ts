@@ -20,7 +20,7 @@ import {
 } from "./model";
 
 /** What an entity knows of its step before anything is said of it. */
-export type StepRules = Readonly<{
+type StepRules = Readonly<{
   step: SetupCheckpoint;
   /** Its commands; one that ends in a dot stands for all that begin so. */
   commands: readonly string[];

@@ -8,7 +8,7 @@ import type { DesktopBase } from "./base";
 // The task state and its hosts, and the owner's workspace commands. Everything
 // named in `later` is built after this step and read only when a call runs.
 
-export type TaskStepPorts = Pick<
+type TaskStepPorts = Pick<
   TaskAssemblyPorts,
   | "applyLayout"
   | "publishLayout"

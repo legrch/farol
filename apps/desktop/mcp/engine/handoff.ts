@@ -34,7 +34,7 @@ type Effects = {
   "task.handoff.continue": Omit<TaskHandoffFollow, "deadlineMillis">;
   "task.handoff.stop": Omit<TaskHandoffStop, "deadlineMillis">;
 };
-export type HandoffReadMethod = keyof Reads;
+type HandoffReadMethod = keyof Reads;
 export type HandoffEffectMethod = keyof Effects;
 export type HandoffMethod = HandoffReadMethod | HandoffEffectMethod;
 

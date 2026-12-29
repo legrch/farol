@@ -31,7 +31,7 @@ export type Engine = Readonly<{
   discard(): Promise<void>;
 }>;
 
-export type ReplaceSteps<Core> = Readonly<{
+type ReplaceSteps<Core> = Readonly<{
   /** At once: no request of the old engine acts on a page any more. */
   withdraw(old: Core): void;
   /** Whether work the window admitted before the loss is still open. */
@@ -61,7 +61,7 @@ export type ReplaceSteps<Core> = Readonly<{
   resume(): void;
 }>;
 
-export type ReplacePorts<Core> = Readonly<{
+type ReplacePorts<Core> = Readonly<{
   conditions: RestartConditions;
   /** The steps Quit waits for. */
   sequence: Pick<Sequence, "run" | "proceed">;

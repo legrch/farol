@@ -1,6 +1,6 @@
 export type PreviewWindowMode = "default" | "secondary-visible" | "hidden";
 
-export interface PreviewRectangle {
+interface PreviewRectangle {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -15,7 +15,7 @@ export interface PreviewDisplay {
   readonly workArea: PreviewRectangle;
 }
 
-export interface PreviewWindowPlacement {
+interface PreviewWindowPlacement {
   readonly displayId: number;
   readonly internal: boolean;
   readonly primary: boolean;

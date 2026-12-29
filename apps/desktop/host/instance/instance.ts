@@ -55,7 +55,7 @@ function settlesWithin(
   });
 }
 
-export type InstanceApp = Readonly<{
+type InstanceApp = Readonly<{
   getPath: (name: "userData") => string;
   on: (
     event: "second-instance",

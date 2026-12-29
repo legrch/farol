@@ -60,7 +60,7 @@ func profileTestNew(t *testing.T) *profileTestLifetime {
 				return func(task.Parent) (peerport.ProfileParent, error) { return profileTestParent{}, nil }, nil
 			}}, nil
 		},
-		Missing: Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+		Missing: missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 	l.turn = capability.ProfileTurn{Scope: task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
 		Selection: profileTestSelection{f.provider.binding}, Authority: f.provider, ChatHandle: "chat", Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	return l
@@ -91,7 +91,7 @@ func TestSelectComposesTheFacadeInsideSelection(t *testing.T) {
 	}
 	built := delegationTestNew(t, delegationTestSetup(t, task.Codex).selected(t, 1))
 	g, err = Select(ctx, true, l.Service, l.turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*Ingress, error) {
-		if Missing(route) || client != clientport.ProfileClient(l.client) || Missing(authority) || authority == l.turn.Authority {
+		if missing(route) || client != clientport.ProfileClient(l.client) || missing(authority) || authority == l.turn.Authority {
 			t.Fatal("facade composed outside the selection", route, client, authority)
 		}
 		return built, nil

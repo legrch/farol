@@ -6,21 +6,21 @@
 
 export type ExecutableKind = "codex" | "tunnel-client";
 
-export type DiscoverySource =
+type DiscoverySource =
   | "chatgpt-app"
   | "codex-app"
   | "homebrew"
   | "npm-global"
   | "reviewed-build-dir";
 
-export type DiscoveryOrigin =
+type DiscoveryOrigin =
   | "reviewed-digest"
   | "signed-by-openai"
   | "signature-other-team"
   | "unsigned"
   | "unknown";
 
-export type DiscoveryVerdict = "offer" | "needs-owner-choice" | "refused";
+type DiscoveryVerdict = "offer" | "needs-owner-choice" | "refused";
 
 export type RefusalReason =
   | "not-a-regular-file"

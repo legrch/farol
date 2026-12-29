@@ -12,7 +12,7 @@ import type {
 import { fail, validControlLiteral, validId } from "./check.ts";
 
 export const controls = ["model", "effort", "mode", "connector"] as const;
-export type ControlTranslation = Readonly<{ value: string; literal: string }>;
+type ControlTranslation = Readonly<{ value: string; literal: string }>;
 // Host configuration, never inferred from a requested model or a DOM label.
 export type QualifiedControlTranslation = Readonly<{
   version: "public-controls-v1";

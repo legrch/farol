@@ -12,7 +12,7 @@ type FlushableSession = Readonly<{
   cookies: Readonly<{ flushStore(): Promise<void> }>;
 }>;
 
-export type StorageFlushPorts = Readonly<{
+type StorageFlushPorts = Readonly<{
   /**
    * One resolver per session whose storage should be written. Each resolver is
    * called in its own try, so a lookup failure skips only that session.

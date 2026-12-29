@@ -22,11 +22,11 @@ func TestMissingSeesATypedNil(t *testing.T) {
 	var nilMap map[string]int
 	var nilFunc func()
 	for _, v := range []any{nil, typedNil, nilMap, nilFunc, []int(nil), (chan int)(nil)} {
-		if !Missing(v) {
+		if !missing(v) {
 			t.Fatalf("missing value %#v admitted", v)
 		}
 	}
-	if Missing(0) || Missing(&delegationTestProvider{}) {
+	if missing(0) || missing(&delegationTestProvider{}) {
 		t.Fatal("present value refused")
 	}
 }

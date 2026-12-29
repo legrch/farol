@@ -54,7 +54,7 @@ export function rearmsSetupCompletion(result: Intent): boolean {
   );
 }
 
-export type CompletionPorts = Readonly<{
+type CompletionPorts = Readonly<{
   snapshot: () => WindowSnapshot;
   disposed: () => boolean;
   configure: RendererFacade["configure"];

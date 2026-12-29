@@ -1,11 +1,6 @@
-export const shortcutSections = [
-  "home",
-  "browser",
-  "activity",
-  "setup",
-] as const;
+const shortcutSections = ["home", "browser", "activity", "setup"] as const;
 
-export type ShortcutSection = (typeof shortcutSections)[number];
+type ShortcutSection = (typeof shortcutSections)[number];
 export type SidebarShortcut = "s" | "b" | "off";
 export type NavigationShortcuts = Record<ShortcutSection, number> & {
   sidebar: SidebarShortcut;

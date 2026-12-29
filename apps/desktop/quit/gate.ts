@@ -5,7 +5,7 @@ import type { QuitStage } from "./drain";
 // "timed-out" by the drain) AND the run marker was removed. Only then may the
 // desktop end itself without Electron's teardown.
 
-export type RecordGate = Readonly<{
+type RecordGate = Readonly<{
   observe(stage: QuitStage): void;
   /** Only one side can cross the final marker-removal boundary. */
   claimRemoval(): boolean;

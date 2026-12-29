@@ -25,7 +25,7 @@ export type WindowAdmissionState = {
   readonly quitInProgress: boolean;
   readonly installedUpdateAdmission: boolean;
 };
-export type WindowAdmissionPorts = Readonly<{
+type WindowAdmissionPorts = Readonly<{
   state: WindowAdmissionState;
   coordinator: Pick<WindowOpenCoordinator, "ensure">;
   createWindow(): Promise<void>;

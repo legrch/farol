@@ -20,7 +20,7 @@ import { emitStartupStage, type StartupStage } from "../host/instance/single";
 // diagnostic evidence must never change startup behavior, so every failure
 // while persisting is swallowed. Main keeps every call site and order.
 
-export type StartupStagePorts = Readonly<{
+type StartupStagePorts = Readonly<{
   // Read at call time, as the original read process.env inside the writer.
   env: Readonly<Record<string, string | undefined>>;
   writeStderr: (line: string) => unknown;

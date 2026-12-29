@@ -94,7 +94,7 @@ const CATEGORY: Readonly<Record<string, string>> = {
   "hub-stop": "Farol core",
 };
 
-export function quitProgressCategory(name: string): string {
+function quitProgressCategory(name: string): string {
   return CATEGORY[name] ?? "Local helper";
 }
 

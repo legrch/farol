@@ -5,7 +5,7 @@ export type TaskContextDeletion = "deleted" | "failed" | "none";
 // A close either did not happen, or it happened and reports what became of
 // the private state it then removed: a deletion that failed is named, never
 // folded into an unqualified success.
-export type TaskCloseResult =
+type TaskCloseResult =
   | Readonly<{ ok: true; contextDeletion: TaskContextDeletion }>
   | Readonly<{
       ok: false;
@@ -21,7 +21,7 @@ export type TaskCloseRefusal =
   | "TASK_OUTCOME_UNKNOWN";
 
 // What a task command knows of the desktop as it asks for a close.
-export type TaskCloseFacts = Readonly<{
+type TaskCloseFacts = Readonly<{
   closed: boolean;
   demo: boolean;
   pending: boolean;

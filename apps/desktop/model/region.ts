@@ -4,12 +4,11 @@
 
 export const BLOCK_BEGIN_MARKER =
   "# BEGIN FAROL MANAGED BLOCK — do not edit by hand";
-export const BLOCK_END_MARKER = "# END FAROL MANAGED BLOCK";
+const BLOCK_END_MARKER = "# END FAROL MANAGED BLOCK";
 
-export const SELECTION_BEGIN_MARKER =
+const SELECTION_BEGIN_MARKER =
   "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand";
-export const SELECTION_END_MARKER =
-  "# END FAROL MANAGED MODEL_PROVIDER SELECTION";
+const SELECTION_END_MARKER = "# END FAROL MANAGED MODEL_PROVIDER SELECTION";
 
 // The file's bytes travel as a latin1 string: one JS char per byte, so slicing
 // and concatenation never re-encode anything the owner wrote.
@@ -25,7 +24,7 @@ export const BLOCK_END = bytesOf(BLOCK_END_MARKER);
 export const SELECTION_BEGIN = bytesOf(SELECTION_BEGIN_MARKER);
 export const SELECTION_END = bytesOf(SELECTION_END_MARKER);
 
-export type ManagedRegion = Readonly<{
+type ManagedRegion = Readonly<{
   /** Offset of the BEGIN marker; always at a line start. */
   start: number;
   /** Offset just past the END marker's own line break (or end of file). */
@@ -37,16 +36,16 @@ export type ManagedRegion = Readonly<{
   leading: number;
 }>;
 
-export type LocatedRegion =
+type LocatedRegion =
   | Readonly<{ ok: true; region: ManagedRegion | undefined }>
   | Readonly<{ ok: false }>;
 
-export function atLineStart(bytes: Bytes, offset: number): boolean {
+function atLineStart(bytes: Bytes, offset: number): boolean {
   return offset === 0 || bytes.charAt(offset - 1) === "\n";
 }
 
 /** Length of the line break at `offset`; 0 at end of file; -1 if the line goes on. */
-export function lineBreakAt(bytes: Bytes, offset: number): number {
+function lineBreakAt(bytes: Bytes, offset: number): number {
   if (offset >= bytes.length) return 0;
   if (bytes.startsWith("\r\n", offset)) return 2;
   if (bytes.charAt(offset) === "\n") return 1;

@@ -287,7 +287,7 @@ export function connectorStatus(
     currentConnectionStatus,
   };
 }
-export type ConnectorStatus = ReturnType<typeof connectorStatus>;
+type ConnectorStatus = ReturnType<typeof connectorStatus>;
 
 // Caller supplies only a fixed classification; no endpoint, key, request body
 // or exception text enters this content-free lifecycle diagnostic.
@@ -309,7 +309,7 @@ function reportConnectorTransport(report: ComputerConnectorReport): void {
 }
 
 /** What Go shows, the status timers and the power events told to Go. */
-export function connectorWatch(
+function connectorWatch(
   host: ConnectorSupervisorPorts,
   status: Pick<
     ConnectorStatus,

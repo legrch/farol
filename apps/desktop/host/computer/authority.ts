@@ -27,7 +27,7 @@ export type AuthorityEffect =
   | Readonly<{ verify: ComputerAuthorityVerify }>
   | Readonly<{ codex: ComputerAuthorityCodex }>;
 
-export type DesktopAuthorityPorts = Readonly<{
+type DesktopAuthorityPorts = Readonly<{
   link: () => AuthorityLink | null;
   facts: Pick<DesktopFactsOwner, "changed">;
   warn: (event: string, detail: string) => void;

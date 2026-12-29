@@ -64,7 +64,7 @@ const CLOSE_ON_EXEC =
  * duplicated, moved off its own line, or its partner is gone, so the region's
  * extent is not knowable and nothing is written.
  */
-export type FarolModelConfigRollbackResult = Readonly<{
+type FarolModelConfigRollbackResult = Readonly<{
   status: "restored" | "not_present" | "symlink" | "malformed";
 }>;
 

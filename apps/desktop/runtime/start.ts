@@ -12,7 +12,7 @@ export type RuntimeReady = Readonly<{
   identity: DesktopIdentity["runtimeIdentity"];
 }>;
 
-export type RuntimeStartPorts = Readonly<{
+type RuntimeStartPorts = Readonly<{
   desktopAdmission: Pick<DesktopAdmission, "leaving">;
   runtimeStopping: () => boolean;
   setRuntime: (value: RuntimeReady) => void;

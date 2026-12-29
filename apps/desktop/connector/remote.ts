@@ -47,7 +47,7 @@ export type ConnectorRuntimeLifecycleObservation = Readonly<{
   forced: boolean;
 }>;
 
-export type TunnelClientProbe = Readonly<{
+type TunnelClientProbe = Readonly<{
   executablePath: string;
   executableSha256: string;
   version: string;
@@ -55,7 +55,7 @@ export type TunnelClientProbe = Readonly<{
 }>;
 
 /** The Go core, as far as the tunnel needs it. */
-export type TunnelLink = Readonly<{
+type TunnelLink = Readonly<{
   tunnel: Pick<TunnelBridge, "probe" | "observe">;
   // The connector as Go's owner of its starts and stops shows it.
   connection: Pick<ConnectionBridge, "seen">;

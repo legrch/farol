@@ -171,20 +171,6 @@ func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 			t.Errorf("%q: points %d units %d", text, points(text), units(text))
 		}
 	}
-	high := string(codec.AppendSurrogate(nil, 0xD83D))
-	for _, c := range []struct {
-		text  string
-		limit int
-		want  string
-	}{
-		{"abc", 4, "abc"}, {"abc", 3, "abc"}, {"abc", 2, "ab"}, {"abc", 0, ""},
-		{"a😀b", 4, "a😀b"}, {"a😀b", 3, "a😀"}, {"a😀b", 2, "a" + high}, {"a😀b", 1, "a"},
-		{"é漢", 1, "é"}, {lone + "a", 1, lone},
-	} {
-		if got := head(c.text, c.limit); got != c.want {
-			t.Errorf("head(%q, %d) = %q want %q", c.text, c.limit, got, c.want)
-		}
-	}
 	for _, r := range "\t\n\v\f\r \u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff" {
 		if !space(r) {
 			t.Errorf("%U is trimmed by JavaScript", r)

@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { shellGeometry } from "./geometry";
 
-export const SurfaceSectionSchema = z.enum([
+const SurfaceSectionSchema = z.enum([
   "browser",
   "computer",
   "activity",
   "settings",
 ]);
 
-export const SidebarModeSchema = z.enum(["full", "rail", "overlay"]);
+const SidebarModeSchema = z.enum(["full", "rail", "overlay"]);
 
-export const ShellOverlaySchema = z.enum([
+const ShellOverlaySchema = z.enum([
   "none",
   "sidebar",
   "task-menu",

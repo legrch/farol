@@ -28,7 +28,7 @@ type Window = Readonly<{
   webContents: Readonly<{ send: (channel: string) => unknown }>;
 }>;
 
-export type ConnectorResumePorts = Readonly<{
+type ConnectorResumePorts = Readonly<{
   connection: Link<"resume" | "stop">;
   /** What Go needs of this launch besides what it holds. */
   launch: Readonly<{

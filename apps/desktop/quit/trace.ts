@@ -13,7 +13,7 @@ import type { QuitStage } from "./drain";
 
 export const QUIT_TRACE_FILE_NAME = "quit-trace.jsonl";
 export const QUIT_TRACE_MAX_ATTEMPTS = 10;
-export const QUIT_TRACE_MAX_BYTES = 64 * 1024;
+const QUIT_TRACE_MAX_BYTES = 64 * 1024;
 // Bounds the in-memory queue between writes; older pending records drop.
 export const QUIT_TRACE_MAX_PENDING = 256;
 
@@ -50,7 +50,7 @@ export type QuitTraceEvent =
       announced: boolean;
     }>;
 
-export type QuitTraceRecord = Readonly<
+type QuitTraceRecord = Readonly<
   {
     // Process lifetime and attempt correlate records across a restart.
     lifetime: string;
@@ -68,7 +68,7 @@ export type QuitTrace = Readonly<{
   dropped(): number;
 }>;
 
-export type QuitTraceOptions = Readonly<{
+type QuitTraceOptions = Readonly<{
   directory: string;
   pid: number;
   now?: () => number;

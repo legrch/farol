@@ -7,7 +7,7 @@ export type DesktopWork =
 type Refused = Extract<Entry, { entered: false }>["code"];
 
 export type DesktopReservation = Readonly<{ release(): void }>;
-export type WorkReservation = DesktopReservation &
+type WorkReservation = DesktopReservation &
   Readonly<{
     /**
      * Go's own admission of the work, asked as it was reserved: null once Go
@@ -15,7 +15,7 @@ export type WorkReservation = DesktopReservation &
      */
     refusal(): Promise<Refused | null>;
   }>;
-export type ConnectorPurpose = "manual-diagnostic" | null;
+type ConnectorPurpose = "manual-diagnostic" | null;
 
 export type DesktopPendingWork = Readonly<{
   chatGptReadonlyTask(): boolean;

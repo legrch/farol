@@ -6,7 +6,7 @@ import { updateOutcomeUnresolved } from "../../../../../src/modules/release/cont
 
 // This additive renderer capability stays within the controller slice while
 // transitional facades without it remain observation-only.
-export type InstallOnQuitFacade = RendererFacade & {
+type InstallOnQuitFacade = RendererFacade & {
   setInstallOnQuitPreference(enabled: boolean): Promise<Intent>;
 };
 export function installOnQuitPreferenceEligible(

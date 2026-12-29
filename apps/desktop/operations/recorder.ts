@@ -185,7 +185,7 @@ export interface RecorderSink {
 
 /** All methods return synchronously and never throw or expose a rejection.
  * A failed begin returns an inert finish handle, without retry or fallback. */
-export interface TotalOperationsRecorder extends OperationsRecorder {
+interface TotalOperationsRecorder extends OperationsRecorder {
   beginExecution: NonNullable<OperationsRecorder["beginExecution"]>;
   begin(metadata: OperationMetadata): Finish;
   setWorkspaceLabels(workspaces: Labels): void;

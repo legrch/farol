@@ -571,7 +571,8 @@ func TestTasksContinueUsesFreshSameOwnerScopeAndOriginalExactDispatch(t *testing
 	}
 	f.routes.selected["child"] = facade
 	f.provider.terminal = false
-	out, err := f.tasks.Followup(runtimeCtx, wf.Followup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
+	reply, err := facade.ContinueExact(runtimeCtx, control.ContinueExactRequest{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
+	out, err := mutation(reply, err, "child", "child-follow", control.Continue)
 	if err != nil || out.State != wf.ReceiptKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
 		t.Fatal(out, err)
 	}

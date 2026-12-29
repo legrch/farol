@@ -80,7 +80,6 @@ type WorkflowTasks interface {
 	Observe(context.Context, string) (WorkflowResult, error)
 	Cancel(context.Context, WorkflowTarget) (wf.Record, error)
 	Deliver(context.Context, WorkflowTarget) (wf.Record, error)
-	Followup(context.Context, wf.Followup) (wf.Record, error)
 }
 
 // WorkflowControls reads the control facades a lifetime retains as opaque values.

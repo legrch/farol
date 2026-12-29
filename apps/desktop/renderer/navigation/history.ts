@@ -19,7 +19,7 @@ export type History = Readonly<{
   cursor: number;
 }>;
 
-export type HistoryAction =
+type HistoryAction =
   /** Visit a new destination: forward entries are dropped. */
   | Readonly<{ kind: "push"; destination: Destination }>
   /** Step back (-1) or forward (1); out of range leaves the history as is. */

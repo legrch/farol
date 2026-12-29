@@ -3,8 +3,7 @@ import fs from "node:fs/promises";
 
 // Bounded reads of the owner's private host state: a file or directory that
 // another user could have written, or that moves while it is read, is refused.
-export const FLAGS =
-  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 export type Snapshot = Readonly<{
   bytes: Buffer;
   device: number;

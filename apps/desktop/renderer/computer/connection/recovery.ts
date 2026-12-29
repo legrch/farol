@@ -54,7 +54,7 @@ export function recoveryRetryPatch(
  * document this window holds. Advisory presentation, never owner authority:
  * main re-validates generation, revision, key digest and tunnel on every retry.
  */
-export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
+function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
   const recovery = snapshot.credentialRecovery;
   if (!recovery || snapshot.configuration?.status !== "ready") return false;
   const settings = snapshot.configuration.settings;

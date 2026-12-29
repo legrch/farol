@@ -77,12 +77,12 @@ export type InstanceAcknowledgement = z.infer<
   typeof instanceAcknowledgementSchema
 >;
 
-export type SecondInstanceDecision = Readonly<{
+type SecondInstanceDecision = Readonly<{
   nonce: string;
   status: InstanceAcknowledgement["status"];
 }>;
 
-export type AcknowledgementPublicationOptions = Readonly<{
+type AcknowledgementPublicationOptions = Readonly<{
   afterAtomicPublish?: () => Promise<void>;
 }>;
 

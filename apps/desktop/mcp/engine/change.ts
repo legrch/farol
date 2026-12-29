@@ -43,23 +43,17 @@ export function connectorSupportsMutations(identity: Identity): boolean {
   }
 }
 
-export type ConnectorWriteInput = Omit<
-  ComputerConnectorWrite,
-  "execution" | "callId"
->;
-export type ConnectorEditInput = Omit<
-  ComputerConnectorEdit,
-  "execution" | "callId"
->;
-export type ConnectorRemoveInput = Omit<
+type ConnectorWriteInput = Omit<ComputerConnectorWrite, "execution" | "callId">;
+type ConnectorEditInput = Omit<ComputerConnectorEdit, "execution" | "callId">;
+type ConnectorRemoveInput = Omit<
   ComputerConnectorRemove,
   "execution" | "callId"
 >;
-export type ConnectorMutationReadInput = Omit<
+type ConnectorMutationReadInput = Omit<
   ComputerConnectorMutationRead,
   "execution" | "callId"
 >;
-export type ConnectorMutationResult = Readonly<{
+type ConnectorMutationResult = Readonly<{
   status: Outcome["status"];
   requestId: string;
   context: Context;

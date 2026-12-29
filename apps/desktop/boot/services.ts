@@ -23,7 +23,7 @@ import type { TaskStep } from "./tasks";
 // Admission, the connector and the installed update host. Nothing here starts;
 // each reads later owners when it runs.
 
-export type ServiceStepPorts = Readonly<{
+type ServiceStepPorts = Readonly<{
   applyLayout: () => void;
   /** No Stop of the owner is without a done answer. */
   stopsAnswered: () => boolean;

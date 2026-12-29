@@ -28,7 +28,7 @@ export type Entry =
   | Readonly<{ entered: true; leave: () => Promise<void> }>
   | Readonly<{ entered: false; code: Refused }>;
 
-export type DesktopFactsPorts = Readonly<{
+type DesktopFactsPorts = Readonly<{
   /** The running core, null where there is none. */
   link: () => FactsLink | null;
   /** Null until everything of the first push is known. */

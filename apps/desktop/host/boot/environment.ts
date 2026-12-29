@@ -36,7 +36,7 @@ export function readCompiledDeclarations() {
   };
 }
 
-export type DesktopEnvironmentPorts = Readonly<{
+type DesktopEnvironmentPorts = Readonly<{
   /** The directory of the running bundle, which holds its build records. */
   directory: string;
   app: BootIdentityApp;
@@ -93,7 +93,7 @@ export function readDesktopEnvironment(ports: DesktopEnvironmentPorts) {
   };
 }
 
-export type DesktopNamingPorts = Readonly<{
+type DesktopNamingPorts = Readonly<{
   app: Readonly<{
     setName: (name: string) => void;
     setAppUserModelId: (id: string) => void;

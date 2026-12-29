@@ -35,7 +35,7 @@ const demoTasks = [
   },
 ] as const;
 
-export type LaunchEnvironment = Readonly<{
+type LaunchEnvironment = Readonly<{
   FAROL_E2E?: string | undefined;
   FAROL_E2E_LEGACY_SETUP?: string | undefined;
 }>;

@@ -25,6 +25,3 @@ type SelectedLease struct {
 	Deadline time.Time
 	Current  func(context.Context) error
 }
-
-// selectedAdmission admits one read under the lease of its socket.
-type selectedAdmission func(context.Context) (SelectedLease, error)
