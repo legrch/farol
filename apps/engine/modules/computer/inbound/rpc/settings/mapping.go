@@ -29,7 +29,7 @@ var statuses = map[service.Status]string{service.Done: "done", service.Refused: 
 // answered is one outcome with the document as it then stands.
 func answered(outcome service.Outcome) *computerv1.SettingsAnswer {
 	state := state(service.SnapshotResult{Document: outcome.Document, Sequence: outcome.Sequence, Error: outcome.Error,
-		Held: outcome.Held, Withheld: outcome.Withheld, Served: outcome.Served})
+		Held: outcome.Held, Withheld: outcome.Withheld, Stays: outcome.Stays, Served: outcome.Served})
 	out := &computerv1.SettingsAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
 	if outcome.SourceChanged {
 		out.SourceChanged = &outcome.SourceChanged
@@ -51,6 +51,9 @@ func (s *Server) Shown(ctx context.Context) (*computerv1.SettingsState, error) {
 // why the settings cannot be shown.
 func state(shown service.SnapshotResult) *computerv1.SettingsState {
 	state := &computerv1.SettingsState{Sequence: envelope.Decimal(shown.Sequence), Held: optional(shown.Held), Served: text(string(shown.Served.Kind))}
+	if shown.Stays != nil {
+		state.AccessStays = &computerv1.AccessStays{Allowed: shown.Stays.Allowed, Folder: shown.Stays.Folder}
+	}
 	if shown.Withheld {
 		state.Withheld = &shown.Withheld
 	}

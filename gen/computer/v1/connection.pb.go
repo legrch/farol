@@ -1430,7 +1430,7 @@ var File_computer_v1_connection_proto protoreflect.FileDescriptor
 
 const file_computer_v1_connection_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccomputer/v1/connection.proto\x12\x11farol.computer.v1\x1a\x19computer/v1/custody.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"\xcd\x01\n" +
+	"\x1ccomputer/v1/connection.proto\x12\x11farol.computer.v1\x1a\x19computer/v1/custody.proto\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"\xcd\x01\n" +
 	"\x10ConnectorBinding\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12\x1d\n" +
 	"\n" +
@@ -1650,7 +1650,7 @@ func file_computer_v1_connection_proto_init() {
 		return
 	}
 	file_computer_v1_custody_proto_init()
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	file_computer_v1_connection_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[4].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[5].OneofWrappers = []any{}

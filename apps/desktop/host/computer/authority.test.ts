@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SettingsDocuments } from "../../bridge/computer/settings";
+import { SettingsDocuments } from "../../bridge/computer/settings";
+import type { Client } from "../../bridge/client";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
-import { createDesktopAuthority, type AuthorityEffect } from "./authority";
+import { createDesktopAuthority } from "./authority";
 
 const rename = {
   kind: "computer.rename",
   name: "a",
 } as ProductConfigurationCommand;
-const effect = { change: { kind: "rename", now: "n", input: "{}" } };
+const effect = { change: { kind: "rename", now: "n", input: '{"name":"a"}' } };
 
 function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
@@ -158,163 +159,150 @@ describe("the desktop's change of the authority", () => {
   });
 });
 
-describe("an owner's change that may not be saved", () => {
-  const command = {
-    kind: "computer.any",
-  } as unknown as ProductConfigurationCommand;
-  const change = (kind: string) => ({
-    change: { kind, now: "n", input: "{}" },
-  });
-  const LOST = { status: "unknown" };
-  const DONE = { status: "done", answer: { state: {} } };
-  const FOUND = {
-    status: "done",
-    answer: { state: {}, codex: { evidence: {} } },
-  };
-  const answered = (status: string, withheld?: true) => ({
-    status,
-    code: "SETTINGS_WRITE_FAILED",
-    answer: { state: { ...(withheld ? { withheld } : {}) } },
-  });
-  const probeFailed = (status: string, withheld?: true) => ({
-    status,
-    code: "SETTINGS_WRITE_FAILED",
-    answer: {
-      state: { ...(withheld ? { withheld } : {}) },
-      codex: { code: "CODEX_HOST_PROBE_FAILED" },
-    },
-  });
-  const choices = ["host.select-codex", "host.select-discovered-codex"];
-  const checks = [...choices, "host.verify-codex"];
-  const as = (kind: string) =>
-    ({ kind }) as unknown as ProductConfigurationCommand;
-  function setup() {
+describe("the record sent to the next engine", () => {
+  it("binds the request and a late answer to the operation on the wire", async () => {
     const h = harness();
-    const makes = (
-      effect: AuthorityEffect,
-      reply: object,
-      asked: ProductConfigurationCommand = command,
+    let late!: (answer: object) => void;
+    h.ask.mockImplementationOnce((async (
+      _method: string,
+      _body: unknown,
+      _shapes: unknown,
+      call: { late: (answer: object) => void; operationId: string },
     ) => {
-      h.ask.mockResolvedValueOnce(reply as never);
-      return h.authority.change(asked, effect);
-    };
-    const kinds = () => h.authority.unanswered().map(({ kind }) => kind);
-    return { ...h, makes, kinds };
-  }
-
-  it("is named until his next change is made", async () => {
-    const h = setup();
-    expect(h.authority.unanswered()).toEqual([]);
-    await h.makes(change("remove"), LOST);
-    await h.makes(change("access"), LOST);
-    expect(h.authority.unanswered()).toEqual([
-      change("remove").change,
-      change("access").change,
+      late = call.late;
+      expect(h.authority.unanswered().body.operations).toEqual([
+        {
+          sent: 1,
+          engine: 1,
+          operationId: call.operationId,
+          change: { command: JSON.stringify(rename), ...effect },
+        },
+      ]);
+      return { status: "unknown" };
+    }) as never);
+    await h.authority.change(rename, effect);
+    const evidence = h.authority.unanswered();
+    const id = evidence.body.operations![0]!.operationId;
+    expect(evidence.body.operations![0]?.receipt).toEqual({
+      answered: 2,
+      status: "unknown",
+    });
+    late({ status: "refused", state: { withheld: true } });
+    evidence.settle({ ids: [id], overflow: false });
+    const fresh = h.authority.unanswered();
+    expect(fresh.body.operations).toMatchObject([
+      { receipt: { answered: 3, status: "refused", withheld: true } },
     ]);
-    // Neither a check, nor a record of a failure, nor a refused change ends it.
-    await h.makes({ verify: { workspaceId: "w" } }, DONE);
-    await h.makes({ codex: {} }, probeFailed("done"));
-    await h.makes(change("rename"), answered("refused"));
-    expect(h.kinds()).toEqual(["remove", "access"]);
-    await h.makes(change("rename"), DONE);
-    expect(h.kinds()).toEqual([]);
-    await h.makes(change("remove"), LOST);
-    await h.makes({ add: { access: "read" } }, DONE);
-    expect(h.kinds()).toEqual([]);
+    fresh.settle({ ids: [id], overflow: false });
+    expect(h.authority.unanswered().body).toEqual({});
   });
-
-  it("is that of the engine which answered, unless that one holds it", async () => {
-    const h = setup();
-    // A living engine answers, and nothing is told to the one after it.
-    await h.makes(change("remove"), answered("unknown"));
-    await h.makes(change("access"), answered("refused"));
-    await h.makes(change("exclude"), { status: "refused", unrun: true });
-    await h.makes({ verify: { workspaceId: "w" } }, LOST);
-    await h.makes({ add: { access: "read" } }, LOST);
-    expect(h.kinds()).toEqual([]);
-    // What it withholds may be in its memory alone.
-    await h.makes(change("remove"), answered("refused", true));
-    await h.makes(change("access"), answered("unknown", true));
-    expect(h.kinds()).toEqual(["remove", "access"]);
+  it("forgets only matching ids from the accepted publication", async () => {
+    const h = harness({ status: "unknown" });
+    await h.authority.change(rename, effect);
+    const first = h.authority.unanswered();
+    h.state.link = h.engine();
+    await h.authority.change(rename, effect);
+    const second = h.authority.unanswered().body.operations![1]!;
+    expect(second.engine).toBe(2);
+    first.settle({
+      ids: [first.body.operations![0]!.operationId, second.operationId],
+      overflow: false,
+    });
+    expect(h.authority.unanswered().body.operations).toEqual([second]);
+    expect(h.ask).toHaveBeenCalledTimes(2);
   });
-
-  it("outlives another change that leaves access withheld", async () => {
-    const h = setup();
-    await h.makes(change("remove"), answered("refused", true));
-    const withheld = { ...DONE, answer: { state: { withheld: true } } };
-    await h.makes(change("access"), answered("refused", true));
-    await h.makes(change("rename"), withheld);
-    expect(h.kinds()).toEqual(["remove", "access"]);
-    // Made at last, a change is open no longer, whatever another one withholds.
-    const again = change("access");
-    await h.makes({ change: { ...again.change, now: "later" } }, withheld);
-    expect(h.kinds()).toEqual(["remove"]);
-    await h.makes(change("remove"), DONE);
-    expect(h.kinds()).toEqual([]);
+  it("carries an unreadable frame as overflow", async () => {
+    const h = harness({ status: "unknown" });
+    await h.authority.change(rename, {
+      change: { kind: "rename", now: "n", input: "" },
+    });
+    expect(h.authority.unanswered().body).toEqual({ withheld: true });
   });
-
-  // Before its answer nobody here knows what a choice of a Codex changed, so the
-  // next engine is told of the one thing it may take away. The saved file may have
-  // become another one too.
-  it.each(checks)(
-    "names a lost %s as an end of the Task route",
+  it.each(["grant", "keep"])(
+    "retains a successful %s as operation 33",
     async (kind) => {
-      for (const reply of [
-        LOST,
-        answered("unknown", true),
-        answered("refused", true),
-      ]) {
-        const h = setup();
-        await h.makes({ codex: { path: "/c" } }, reply, as(kind));
-        expect(h.authority.unanswered()).toEqual([
-          { kind: "clearCodexRoute", now: expect.any(String), input: "{}" },
-        ]);
-        // The next choice that is made settles it, whatever is withheld besides.
-        const withheld = {
-          ...FOUND,
-          answer: { ...FOUND.answer, state: { withheld: true } },
-        };
-        await h.makes({ codex: { path: "/d" } }, withheld, as(kind));
-        expect(h.kinds()).toEqual([]);
-      }
+      const h = harness({
+        status: "done",
+        answer: { state: { withheld: false } },
+      });
+      for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+      if (kind === "keep")
+        await h.authority.change(
+          { kind: "computer.keep-settings" },
+          { change: { kind: "keep", now: "n", input: "{}" } },
+        );
+      else
+        await h.authority.change(
+          { kind: "computer.add-workspace", selectionId: "s" },
+          { add: { selectionId: "s" } },
+        );
+      const body = h.authority.unanswered().body;
+      expect(body.withheld).toBeUndefined();
+      expect(body.operations).toHaveLength(32);
+      expect(body.operations?.at(-1)).toMatchObject({
+        sent: 65,
+        receipt: { status: "done", answered: 66, withheld: false },
+      });
     },
   );
-
-  it("names no choice that was answered, or that found no Codex", async () => {
-    const h = setup();
-    const chosen = as(choices[0]!);
-    const codex = { codex: { path: "/c" } };
-    await h.makes(codex, FOUND, chosen);
-    await h.makes(codex, answered("refused"), chosen);
-    await h.makes(codex, { status: "refused", unrun: true }, chosen);
-    await h.makes(codex, probeFailed("unknown", true), chosen);
-    await h.makes(codex, probeFailed("refused", true), chosen);
-    expect(h.kinds()).toEqual([]);
+  it("keeps the newest receipt when two requests exceed the byte budget together", async () => {
+    const h = harness({ status: "unknown" });
+    const large = { change: { ...effect.change, input: "x".repeat(300000) } };
+    await h.authority.change(rename, large);
+    await h.authority.change(rename, large);
+    const body = h.authority.unanswered().body;
+    expect(body.barrier).toEqual({ engine: 1, order: 2 });
+    expect(body.operations).toHaveLength(1);
+    expect(body.operations?.[0]).toMatchObject({
+      sent: 3,
+      receipt: { answered: 4, status: "unknown" },
+    });
   });
-
-  it("is ended by a Codex that was found, as by any change of his", async () => {
-    const h = setup();
-    await h.makes(change("remove"), LOST);
-    await h.makes({ codex: {} }, probeFailed("done"), as("host.verify-codex"));
-    expect(h.kinds()).toEqual(["remove"]);
-    await h.makes({ codex: {} }, FOUND, as("host.verify-codex"));
-    expect(h.kinds()).toEqual([]);
-  });
-
-  it("is not ended by a change made while it was still asked", async () => {
-    const h = setup();
-    let lose!: (reply: object) => void;
-    h.ask.mockImplementationOnce(
-      () => new Promise((resolve) => (lose = resolve)) as never,
+  it("bounds the request count and the encoded bytes", async () => {
+    const h = harness({ status: "unknown" });
+    for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+    expect(h.authority.unanswered().body.operations).toHaveLength(32);
+    await h.authority.change(
+      { kind: "computer.remove-workspace", workspaceId: "folder" },
+      {
+        change: {
+          kind: "remove",
+          now: "n",
+          input: JSON.stringify({ workspaceId: "folder" }),
+        },
+      },
     );
-    const asked = h.authority.change(command, change("remove"));
-    await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
-    await h.makes(change("rename"), DONE);
-    lose(LOST);
-    await asked;
-    expect(h.kinds()).toEqual(["remove"]);
+    const compacted = h.authority.unanswered();
+    expect(compacted.body).toMatchObject({
+      withheld: true,
+      barrier: { engine: 1, order: 2 },
+    });
+    expect(compacted.body.operations).toHaveLength(32);
+    expect(compacted.body.operations?.at(-1)).toMatchObject({
+      change: { change: { kind: "remove" } },
+      sent: 65,
+      receipt: { answered: 66, status: "unknown" },
+    });
+    await h.authority.change(rename, {
+      change: { ...effect.change, input: "x".repeat(524288) },
+    });
+    expect(h.authority.unanswered().body.operations).toEqual(
+      compacted.body.operations,
+    );
+    compacted.settle({
+      ids: compacted.body.operations!.map((op) => op.operationId),
+      overflow: true,
+    });
+    expect(h.authority.unanswered().body).toEqual({
+      withheld: true,
+      barrier: { engine: 1, order: 67 },
+    });
   });
 });
+
+const keep = { kind: "computer.keep-settings" } as const;
+const keeping = { change: { kind: "keep", now: "n", input: "{}" } };
+const saved = { status: "done", answer: { state: { withheld: false } } };
 
 describe("a guided withdrawal", () => {
   const request = {
@@ -335,174 +323,292 @@ describe("a guided withdrawal", () => {
     reconnected: false,
     leftStopped: false,
   } as const;
-  const withdrawals = [
-    {
-      kind: "access",
-      now: expect.any(String),
-      input: '{"workspaceId":"folder","access":"read"}',
-    },
-    { kind: "commands", now: expect.any(String), input: '{"commands":"none"}' },
-    {
-      kind: "history",
-      now: expect.any(String),
-      input: '{"workspaceId":"folder","approved":false}',
-    },
-  ];
-
-  it("publishes every withdrawal before the first write and through engine loss", async () => {
-    const h = harness();
-    const before = vi.fn();
-    h.ask.mockImplementationOnce(async (method) => {
-      h.order.push(method);
-      before(h.authority.changing(), h.authority.unanswered());
-      return { status: "unknown", gone: true };
-    });
-    await h.authority.guide.submit(request);
-    expect(before).toHaveBeenCalledExactlyOnceWith(true, withdrawals);
-    expect(h.order).toEqual(["facts", "computer.folder.guide"]);
-    expect(h.authority.changing()).toBe(false);
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.authority.guide.answered({
-      ...answer,
-      operationId: "another",
-      state: "done",
-    });
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.authority.guide.answered({ ...answer, state: "done" });
-    expect(h.authority.unanswered()).toEqual([]);
-    expect(h.ask).toHaveBeenCalledOnce();
-  });
-
-  it("distinguishes an unavailable reply from proven nonadmission", async () => {
-    for (const unrun of [false, true]) {
-      const h = harness({
-        status: "refused",
-        code: "SETTINGS_UNAVAILABLE",
-        unrun,
-      });
-      await h.authority.guide.submit(request);
-      expect(h.authority.unanswered()).toEqual(unrun ? [] : withdrawals);
-    }
-  });
-
-  it("keeps the reductions when both the settings and hold marker writes fail", async () => {
-    const h = harness({
-      status: "done",
-      answer: {
-        ...answer,
-        state: "failed",
-        step: "access",
-        code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-      },
-    });
-    await h.authority.guide.submit(request);
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.ask.mockResolvedValueOnce({
-      status: "done",
-      answer: { state: { withheld: true } },
-    });
-    await h.authority.change(rename, effect);
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.ask.mockResolvedValueOnce({ status: "done", answer: { state: {} } });
-    await h.authority.change(
-      { kind: "computer.keep-settings" },
-      { change: { kind: "keep", now: "n", input: "{}" } },
-    );
-    expect(h.authority.unanswered()).toEqual([]);
-  });
-
-  it.each(["busy", "refused", "done"])(
-    "retires a %s answer with no pending step",
-    async (state) => {
-      const h = harness({ status: "done", answer: { ...answer, state } });
-      await h.authority.guide.submit(request);
-      expect(h.authority.unanswered()).toEqual([]);
-    },
-  );
-
-  it("keeps a withdrawal whose poll was lost through another change until it is read", async () => {
-    const h = harness();
-    h.ask.mockResolvedValueOnce({ status: "unknown" });
-    h.ask.mockResolvedValueOnce({ status: "unknown" });
-    await h.authority.guide.submit(request);
-    await h.authority.change(rename, effect);
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.authority.guide.answered({
-      ...answer,
-      status: "unknown",
-      state: "unknown",
-      step: "access",
-    });
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    // The guide has ended, so a later change settles them.
-    await h.authority.change(rename, effect);
-    expect(h.authority.unanswered()).toEqual([]);
-  });
-
-  it("leaves the withdrawals of an engine that is gone to the next one", async () => {
-    const h = harness();
-    h.ask.mockResolvedValueOnce({ status: "unknown", gone: true });
-    await h.authority.guide.submit(request);
-    expect(h.authority.unanswered()).toEqual(withdrawals);
-    h.state.link = h.engine();
-    await h.authority.change(rename, effect);
-    expect(h.authority.unanswered()).toEqual([]);
-  });
-
-  it.each(["verify", "check"])(
-    "is settled by a guide that failed only at its %s",
-    async (step) => {
-      const h = harness({
+  it.each(["count", "bytes"])(
+    "keeps a pending withdrawal across %s pressure, a concurrent keep and a late answer",
+    async (limit) => {
+      const h = harness(saved);
+      let finish!: (value: object) => void;
+      h.ask.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const pending = h.authority.guide.submit(request);
+      await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
+      const padding =
+        limit === "count"
+          ? effect
+          : {
+              change: {
+                ...effect.change,
+                input: effect.change.input.padEnd(523600),
+              },
+            };
+      for (let i = 0; i < (limit === "count" ? 31 : 1); i++)
+        await h.authority.change(rename, padding);
+      expect(h.authority.unanswered().body.operations).toHaveLength(
+        limit === "count" ? 32 : 2,
+      );
+      await h.authority.change(keep, keeping);
+      const during = h.authority.unanswered().body;
+      expect(during.operations).toHaveLength(limit === "count" ? 32 : 2);
+      expect(during.operations?.[0]?.guide).toEqual(request);
+      expect(during.operations?.at(-1)?.change?.change?.kind).toBe("keep");
+      expect(during.withheld).toBeUndefined();
+      finish({
         status: "done",
-        answer: { ...answer, state: "failed", step, code: "WORKSPACE_MISSING" },
+        answer: { ...answer, state: "unknown", step: "stop" },
       });
-      await h.authority.guide.submit(request);
-      expect(h.authority.unanswered()).toEqual([]);
+      await pending;
+      const evidence = h.authority.unanswered();
+      const ops = evidence.body.operations!;
+      expect(ops[0]!.receipt!.answered).toBeGreaterThan(ops.at(-1)!.sent);
+      h.state.link = h.engine();
+      await h.authority.change(keep, keeping);
+      expect(h.authority.unanswered().body.operations?.at(-1)).toMatchObject({
+        engine: 2,
+        receipt: { status: "done", withheld: false },
+      });
     },
   );
 
-  it("ends with a later guide that decides the same anew", async () => {
-    const h = harness({
+  it("bounds discarded pending requests even with a concurrent keep", async () => {
+    const h = harness({ status: "unknown" });
+    let finish!: (value: object) => void;
+    h.ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = h.authority.guide.submit(request);
+    await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
+    for (let i = 0; i < 31; i++) await h.authority.change(rename, effect);
+    h.ask.mockResolvedValue(saved);
+    await h.authority.change(keep, keeping);
+    finish({
       status: "done",
-      answer: { ...answer, state: "failed", step: "access" },
+      answer: { ...answer, state: "unknown", step: "stop" },
     });
-    await h.authority.guide.submit(request);
-    const { gitHistoryApproved: _, commands: __, ...grant } = request;
-    const next = { ...grant, operationId: "later", access: "write" } as const;
-    h.ask.mockResolvedValueOnce({
-      status: "done",
-      answer: { ...answer, operationId: "later", state: "done" },
+    await pending;
+    const first = h.authority.unanswered();
+    expect(first.body.barrier).toEqual({ engine: 1, order: 1 });
+    expect(first.body.operations?.at(-1)).toMatchObject({
+      engine: 1,
+      sent: 64,
+      receipt: { status: "done" },
     });
-    await h.authority.guide.submit(next);
-    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
-    h.ask.mockResolvedValueOnce({
-      status: "done",
-      answer: { ...answer, operationId: "other", state: "done" },
+    h.state.link = h.engine();
+    await h.authority.change(keep, keeping);
+    const second = h.authority.unanswered();
+    expect(second.body.barrier).toEqual(first.body.barrier);
+    expect(second.body.operations?.at(-1)).toMatchObject({
+      engine: 2,
+      sent: 66,
+      receipt: { status: "done" },
     });
-    await h.authority.guide.submit({
-      ...next,
-      operationId: "other",
-      workspaceId: "another",
-      gitHistoryApproved: true,
+    second.settle({
+      ids: second.body.operations!.map((op) => op.operationId),
+      overflow: true,
     });
-    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
+    expect(h.authority.unanswered().body).toEqual({});
   });
 
-  it("sends nothing without current facts and never publishes a grant", async () => {
-    const h = harness({ status: "unknown", gone: true });
-    h.state.told = false;
-    await h.authority.guide.submit(request);
-    expect(h.ask).not.toHaveBeenCalled();
-    expect(h.authority.unanswered()).toEqual([]);
-    h.state.told = true;
+  it("keeps a step-less admission answer through an absent observation and two replacements", async () => {
+    const admission = {
+      ...answer,
+      state: "unknown",
+      code: "SETTINGS_WRITE_FAILED",
+      workspaceId: request.workspaceId,
+    };
+    const h = harness(saved);
+    h.ask.mockResolvedValueOnce({ status: "done", answer: admission });
     await h.authority.guide.submit({
       ...request,
       access: "write",
       commands: "workspace",
       gitHistoryApproved: true,
     });
+    h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    )({ ...answer, state: "unknown" });
+    // Script the two replacement engines at the document publication boundary.
+    const publish = async (result: {
+      status: string;
+      code?: string;
+      settled?: { ids: string[]; overflow: boolean };
+    }) => {
+      const peer = { profileId: "profile", backendGeneration: "replacement" };
+      const send = vi.fn(
+        async (
+          _method: string,
+          _body: unknown,
+          options: { id: string; operationId: string },
+        ) => ({
+          status: "ok",
+          requestId: options.id,
+          operationId: options.operationId,
+          context: peer,
+          data: { state: { sequence: "1", served: "none" }, ...result },
+        }),
+      );
+      const link = new SettingsDocuments(
+        {
+          verifiedContext: peer,
+          request: send as unknown as Client["request"],
+        },
+        () => {},
+      );
+      h.state.link = link;
+      const reply = await link.publish(h.authority.unanswered());
+      expect(reply).toMatchObject({ status: result.status });
+      expect(send).toHaveBeenCalledOnce();
+      return send.mock.calls[0]![1];
+    };
+    const first = await publish({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+    });
+    expect(first).toMatchObject({
+      operations: [
+        { receipt: { status: "done", answered: 2, guide: admission } },
+      ],
+    });
+    h.state.link = h.engine();
+    await h.authority.change(keep, keeping);
+    const ids = h.authority
+      .unanswered()
+      .body.operations!.map((op) => op.operationId);
+    const second = await publish({
+      status: "done",
+      settled: { ids, overflow: false },
+    });
+    expect(second).toMatchObject({
+      operations: [
+        { receipt: { guide: admission } },
+        { engine: 2, receipt: { status: "done", withheld: false } },
+      ],
+    });
+    expect(h.authority.unanswered().body).toEqual({});
+  });
+
+  it("records a lost reply when only an absent observation comes back", async () => {
+    const h = harness({
+      status: "done",
+      answer: { ...answer, state: "unknown" },
+    });
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    await h.authority.guide.submit(request);
+    expect(h.authority.unanswered().body.operations?.[0]?.receipt).toEqual({
+      status: "unknown",
+      answered: 2,
+    });
+  });
+
+  it("carries the guide before dispatch and attaches only its own observations", async () => {
+    const h = harness();
+    h.ask.mockImplementationOnce(async () => {
+      expect(h.authority.unanswered().body.operations).toEqual([
+        {
+          engine: 1,
+          sent: 1,
+          operationId: request.operationId,
+          guide: request,
+        },
+      ]);
+      return { status: "unknown", gone: true };
+    });
+    await h.authority.guide.submit(request);
+    const sent = h.authority.unanswered();
+    const answered = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    answered({
+      ...answer,
+      state: "done",
+      operationId: "other",
+    });
+    expect(h.authority.unanswered().body).toEqual(sent.body);
+    answered({ ...answer, state: "done" });
+    expect(h.authority.unanswered().body.operations).toMatchObject([
+      { receipt: { guide: { state: "done" } } },
+    ]);
     expect(h.ask).toHaveBeenCalledOnce();
-    expect(h.authority.unanswered()).toEqual([]);
+  });
+  it("keeps the original terminal order across late and foreign refreshes", async () => {
+    const h = harness({ status: "done", answer: { ...answer, state: "done" } });
+    await h.authority.guide.submit(request);
+    const first = h.authority.unanswered();
+    const late = h.authority.guide.observe(h.state.link, request.operationId);
+    await h.authority.change(rename, effect);
+    late({ ...answer, state: "running" });
+    late({ ...answer, state: "done" });
+    h.state.link = h.engine();
+    const foreign = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    foreign({ ...answer, state: "unknown" });
+    expect(h.authority.unanswered().body.operations![0]).toBe(
+      first.body.operations![0],
+    );
+    first.settle({ ids: [request.operationId], overflow: false });
+    expect(h.authority.unanswered().body.operations).toHaveLength(1);
+  });
+
+  it("ignores an answer from a replacement even while the guide is open", async () => {
+    const h = harness({ status: "unknown", gone: true });
+    await h.authority.guide.submit(request);
+    const first = h.authority.unanswered();
+    h.state.link = h.engine();
+    const foreign = h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    );
+    foreign({ ...answer, state: "done" });
+    expect(h.authority.unanswered().body).toEqual(first.body);
+  });
+
+  it.each(["settled", "overflow"])(
+    "refuses a second dispatch after %s",
+    async (reason) => {
+      const h = harness({
+        status: "done",
+        answer: { ...answer, state: "done" },
+      });
+      await h.authority.guide.submit(request);
+      if (reason === "settled")
+        h.authority
+          .unanswered()
+          .settle({ ids: [request.operationId], overflow: false });
+      else
+        for (let i = 0; i < 32; i++) await h.authority.change(rename, effect);
+      expect(
+        h.authority
+          .unanswered()
+          .body.operations?.some(
+            (item) => item.operationId === request.operationId,
+          ),
+      ).toBeFalsy();
+      h.state.link = h.engine();
+      h.ask.mockClear();
+      await expect(h.authority.guide.submit(request)).resolves.toMatchObject({
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      });
+      expect(h.ask).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends nothing without current facts", async () => {
+    const h = harness();
+    h.state.told = false;
+    await h.authority.guide.submit(request);
+    expect(h.ask).not.toHaveBeenCalled();
+    expect(h.authority.unanswered().body).toEqual({});
   });
 });
 

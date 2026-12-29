@@ -1594,7 +1594,7 @@ var File_computer_v1_folder_proto protoreflect.FileDescriptor
 
 const file_computer_v1_folder_proto_rawDesc = "" +
 	"\n" +
-	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\x8a\x06\n" +
+	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\x8a\x06\n" +
 	"\x12FolderGuideRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1b\n" +
@@ -1848,7 +1848,7 @@ func file_computer_v1_folder_proto_init() {
 	if File_computer_v1_folder_proto != nil {
 		return
 	}
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	file_computer_v1_workspace_proto_init()
 	file_computer_v1_folder_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[2].OneofWrappers = []any{}

@@ -1,3 +1,4 @@
+import type { PublicationEvidence } from "../bridge/computer/settings";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatBridge } from "../bridge/chat/chat.ts";
@@ -20,7 +21,6 @@ import type {
   ComputerCheckClaimRequest,
   ComputerCheckPrepareRequest,
   ComputerCheckAdvanceRequest,
-  SettingsDocumentChange,
 } from "../bridge/wire.ts";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import type { OperationsLink } from "../operations/store.ts";
@@ -141,9 +141,7 @@ export class DesktopGoCore extends CoreBridges {
   // A settings fault only Go finds is shown by the settings and publishes
   // nothing, and so do a Stop left unfinished and a change left open;
   // none ends the app. An unknown answer and a failed request do.
-  async publishStarted(
-    unanswered?: readonly SettingsDocumentChange[],
-  ): Promise<void> {
+  async publishStarted(unanswered?: PublicationEvidence): Promise<void> {
     const { status, code } = await this.documents.publish(unanswered);
     if (status === "done") return;
     if (

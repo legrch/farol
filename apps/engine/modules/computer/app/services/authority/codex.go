@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // choose has the Codex of one command checked and saves what was found under
@@ -16,10 +16,11 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 		result.Status, result.Code = Refused, code
 		return nil
 	}
-	parsed, kind, read := chosen(command)
+	parsed, read := request.Effect(command).Validate()
 	if !read {
 		return refuse(codeInput)
 	}
+	kind := admission.Command(parsed.Text("kind"))
 	if s.deps.Records == nil {
 		return refuse(codeUnavailable)
 	}
@@ -61,27 +62,4 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 		result.Found = checked.Found
 	}
 	return nil
-}
-
-// chosen reads one command that has a Codex checked; false where it is none. A pick
-// names its file, one that a search offered also names what that read there, and a
-// check of the saved one names nothing.
-func chosen(asked ApplyCommand) (*document.Object, admission.Command, bool) {
-	parsed, err := document.Decode([]byte(asked.Command))
-	command, object := parsed.(*document.Object)
-	if err != nil || !object || asked.Change != nil || asked.Add != nil || asked.Verify != nil {
-		return nil, "", false
-	}
-	kind, choice := admission.Command(command.Text("kind")), asked.Codex
-	named, offered := choice.Path != "", choice.Expected != nil
-	switch kind {
-	case admission.VerifyCodex:
-		return command, kind, !named && !offered
-	case admission.SelectCodex:
-		return command, kind, named && !offered
-	case admission.SelectOffered:
-		return command, kind, named && offered && choice.Path == command.Text("path") &&
-			choice.Expected.ExecutablePath != "" && choice.Expected.ExecutableSHA256 != ""
-	}
-	return nil, "", false
 }

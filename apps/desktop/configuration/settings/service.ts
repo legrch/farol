@@ -1,5 +1,4 @@
 import { BridgeError } from "../../bridge/errors";
-import type { SettingsDocumentChange } from "../../bridge/wire";
 import type { DesktopGoCore } from "../../core/host";
 import { ProductConfigurationService, ProductSettingsStore } from "../product";
 
@@ -14,14 +13,11 @@ type TaskCore = Pick<DesktopGoCore, "resolveTaskModel">;
 export type ConfigurationServicePorts = Readonly<{
   root: string;
   desktopGoCore: () => TaskCore | null;
-  /** The owner's changes that may not be saved. */
-  unanswered: () => readonly SettingsDocumentChange[];
 }>;
 
 export function createConfigurationService(ports: ConfigurationServicePorts) {
-  const { root, desktopGoCore, unanswered } = ports;
+  const { root, desktopGoCore } = ports;
   return new ProductConfigurationService(new ProductSettingsStore({ root }), {
-    unanswered,
     taskModelPolicy: async (revision, tasks, selection) => {
       const core = desktopGoCore();
       if (!core)

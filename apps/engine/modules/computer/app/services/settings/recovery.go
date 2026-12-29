@@ -20,18 +20,49 @@ func (s *Service) covered(saved *document.Object) bool {
 	return !slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.Takes(saved) })
 }
 
+// AccessStays names the single folder whose access is still in the file.
+type AccessStays struct{ Allowed, Folder string }
+
+func (s *Service) remaining(saved *document.Object) *AccessStays {
+	var stays *AccessStays
+	var id string
+	for _, item := range s.asked {
+		if !item.Takes(saved) {
+			continue
+		}
+		allowed, folder, label := item.Stays(saved)
+		if allowed == "" || label == "" || id != "" && id != folder {
+			return nil
+		}
+		if stays == nil || allowed == "folder" {
+			stays = &AccessStays{allowed, label}
+			id = folder
+		}
+	}
+	return stays
+}
+
 // judge shows whether the document is withheld, which a write and a publication
 // may have changed. What cannot be read is, where anything was refused. The
 // caller holds the turn.
 func (s *Service) judge() {
 	current := s.current()
 	withheld := len(s.asked) > 0 && (current == nil || !s.covered(s.floored(current)))
+	var stays *AccessStays
+	if withheld && current != nil {
+		stays = s.remaining(s.floored(current))
+	}
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.withheld != withheld {
+	if s.withheld != withheld || !equalAccess(s.stays, stays) {
+		s.stays = stays
 		s.withheld = withheld
 		s.mark()
 	}
+}
+
+func equalAccess(a, b *AccessStays) bool {
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 // judged is an outcome with the state after judge.
@@ -39,7 +70,7 @@ func (s *Service) judged(outcome Outcome) Outcome {
 	s.judge()
 	s.mu.lock()
 	defer s.mu.unlock()
-	outcome.Sequence, outcome.Withheld, outcome.Served = s.sequence, s.withheld, s.served
+	outcome.Sequence, outcome.Withheld, outcome.Served, outcome.Stays = s.sequence, s.withheld, s.served, s.stays
 	return outcome
 }
 

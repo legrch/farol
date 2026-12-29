@@ -16,6 +16,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		kind, command, input string
 	}{
 		{access.Step{Kind: "access", WorkspaceID: "w", Value: "write"}, "access", "computer.update-access", `{"workspaceId":"w","access":"write"}`},
+		{access.Step{Kind: "policy", Value: ""}, "policy", "computer.update-file-policy", `{"filePolicy":""}`},
 		{access.Step{Kind: "policy", Value: "approved-roots-v1"}, "policy", "computer.update-file-policy", `{"filePolicy":"approved-roots-v1"}`},
 		{access.Step{Kind: "commands", Value: "workspace"}, "commands", "computer.update-commands", `{"commands":"workspace"}`},
 		{access.Step{Kind: "git", WorkspaceID: "w", Value: "false"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":false}`},

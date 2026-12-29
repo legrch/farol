@@ -91,6 +91,7 @@ type Outcome struct {
 	Error    string
 	Held     string
 	Withheld bool
+	Stays    *AccessStays
 	Served   settings.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -164,6 +165,7 @@ type Service struct {
 	holding string
 	// withheld is what the asked documents say of the held one; see judge.
 	withheld bool
+	stays    *AccessStays // protected by mu
 	floor    uint64
 	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
