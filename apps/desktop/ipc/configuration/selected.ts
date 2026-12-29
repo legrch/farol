@@ -1,4 +1,16 @@
-import type { SecureMcpConnector } from "./contract";
+import type { ProductSettings, SecureMcpConnector } from "./contract";
+
+// The app is connected while the recorded call was made over the current tunnel
+// with the current key, whatever restarted or changed since.
+export function connectorConfirmed(settings: ProductSettings): boolean {
+  const connector = settings.connectors.secureMcp;
+  const confirmed = connector.confirmed;
+  return (
+    confirmed != null &&
+    confirmed.tunnelId === connector.tunnelId &&
+    confirmed.connectorGeneration === connector.generation
+  );
+}
 
 // An app label is a routing choice, not proof of attachment. The local MCP
 // challenge receipt still has to match the current build/runtime/workspace.

@@ -59,6 +59,13 @@ export const SecureMcpAppSelectionSchema = z.strictObject({
   connectorGeneration: z.number().int().positive(),
 });
 
+// ChatGPT called Farol over this tunnel with this key. It grants no access.
+const SecureMcpConfirmationSchema = z.strictObject({
+  tunnelId: z.string().min(1).max(160),
+  connectorGeneration: z.number().int().positive(),
+  confirmedAt: CanonicalTimestampSchema,
+});
+
 export const SecureMcpConnectorSchema = z.strictObject({
   generation: z.number().int().positive(),
   profile: z.literal("farol"),
@@ -73,6 +80,7 @@ export const SecureMcpConnectorSchema = z.strictObject({
   // Explicit owner choice for embedded checks, never inferred from the build
   // environment or a legacy product name. Old settings have no app selection.
   chatgptApp: SecureMcpAppSelectionSchema.nullable().optional(),
+  confirmed: SecureMcpConfirmationSchema.nullable().default(null),
   // An uncertain external Send is independent of local connector lifecycle.
   appVerificationPending: z.boolean().optional(),
   runtime: SecureMcpRuntimeSchema.nullable(),
@@ -89,6 +97,7 @@ export const DefaultSecureMcpConnector = {
   tunnelId: null,
   tunnelClient: null,
   credential: "missing" as const,
+  confirmed: null,
   runtime: null,
   challenge: null,
   attachment: null,
