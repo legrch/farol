@@ -2,13 +2,12 @@ package session
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verification"
 )
 
 // disclose builds the slot's verification state from its owner's current proof
@@ -47,25 +46,15 @@ func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capabili
 // receipt puts the receipt of proof and its digest on state. A catalogue proof
 // that names what a workspace's does is refused.
 func (s *Service[A]) receipt(state *wire.VerificationState, execution wire.Execution, proof connector.ConnectorVerification) error {
-	sum := sha256.Sum256([]byte(proof.CallID))
-	challenge, call := hex.EncodeToString(proof.ChallengeDigest[:]), hex.EncodeToString(sum[:])
+	if !verification.Attach(state, execution, proof) {
+		return s.unavailable()
+	}
 	var digest string
 	var err error
 	if proof.Catalogue {
-		receipt := wire.CatalogueReceipt{Binding: state.Binding, Execution: execution, ChallengeSHA256: challenge, CallIDSHA256: call}
-		if proof.WorkspaceID != "" || proof.EntryCount != 0 || proof.Truncated || !receipt.Valid() {
-			return s.unavailable()
-		}
-		state.CatalogueReceipt = &receipt
-		digest, err = s.digests.CatalogueReceiptDigest(receipt)
+		digest, err = s.digests.CatalogueReceiptDigest(*state.CatalogueReceipt)
 	} else {
-		receipt := wire.VerificationReceipt{Binding: state.Binding, Execution: execution, ChallengeSHA256: challenge, WorkspaceID: proof.WorkspaceID,
-			CallIDSHA256: call, EntryCount: proof.EntryCount, Truncated: proof.Truncated}
-		if !receipt.Valid() {
-			return s.unavailable()
-		}
-		state.Receipt = &receipt
-		digest, err = s.digests.ReceiptDigest(receipt)
+		digest, err = s.digests.ReceiptDigest(*state.Receipt)
 	}
 	if err != nil {
 		return s.unavailable()

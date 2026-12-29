@@ -33,7 +33,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	if !envelope.ValidID(operation) {
 		return nil, turnsvc.ErrOperationRefused
 	}
-	policy, profiles, err := Policy(in.GetPolicy(), in.GetProfiles())
+	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return nil, refused("chat_start_selection_invalid")
 	}

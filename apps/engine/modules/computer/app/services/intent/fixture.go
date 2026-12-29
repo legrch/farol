@@ -44,9 +44,6 @@ type Preview struct{ c *preview }
 // Owner is the captured Chat owner.
 func (p Preview) Owner() peer.IntentOwner { return p.c.owner }
 
-// Binding is the preview's Chat identity.
-func (p Preview) Binding() intent.Binding { return p.c.binding }
-
 // Admitted reports a committed receipt.
 func (p Preview) Admitted() bool { return p.c.admission != nil }
 
@@ -61,9 +58,6 @@ func (p Preview) Account() peer.IntentAccount { return p.c.account }
 
 // Approved is the published approval receipt, nil without one.
 func (p Preview) Approved() *Approved { return p.c.accountReceipt }
-
-// Promoted is the retained turn, nil before a promotion.
-func (p Preview) Promoted() *intent.Handle { return p.c.promoted }
 
 // Capture is the resolved selection, nil without one.
 func (p Preview) Capture() *intent.Capture { return p.c.modelCapture }

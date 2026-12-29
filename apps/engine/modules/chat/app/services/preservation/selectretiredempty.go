@@ -11,8 +11,8 @@ import (
 // SelectRetiredEmpty accepts only an already retired empty Chat. The canonical native chain and lifecycle must agree under retained claims.
 // The old namespace is archived unchanged; only a fresh physical Chat may
 // publish a NEW retirement/ACK/terminal under the enclosing maintenance gates.
-func SelectRetiredEmpty(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *handoff.Head, retired *capability.RecordedEmptyRetirement, validator capability.EmptyRecoveryRecordValidator) (*recovery.PreservedRecoveryPlan, error) {
-	if !o.RetirementPresent || o.WriteCount != 0 || o.TurnCount != 0 || o.PlanCount != 0 || o.ResultCount != 0 || o.ResultsUnresolved || retired == nil || retired.TurnCount != 0 || head == nil || head.Record == nil || !head.EmptyRetirementChain || validator == nil || validator.Validate(*head.Record) != nil || head.Digest == ([32]byte{}) || head.Digest != s.HandoffDigest || o.HandoffSteps < 3 {
+func SelectRetiredEmpty(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *handoff.Head, retired *capability.RecordedEmptyRetirement) (*recovery.PreservedRecoveryPlan, error) {
+	if !o.RetirementPresent || o.WriteCount != 0 || o.TurnCount != 0 || o.PlanCount != 0 || o.ResultCount != 0 || o.ResultsUnresolved || retired == nil || retired.TurnCount != 0 || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Validate() != nil || head.Digest == ([32]byte{}) || head.Digest != s.HandoffDigest || o.HandoffSteps < 3 {
 		return nil, recovery.Refused
 	}
 	r := head.Record

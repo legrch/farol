@@ -109,7 +109,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			if err != nil || out == nil || !ValidTerminalResult(*out) || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != intent || out.Scope != scope {
 				t.Fatal("complete original result missing", err)
 			}
-			if p.calls != 1 || r.calls != 1 || p.child.cancels != 0 || p.child.reads > maximumTerminalPages || !sameIntent(s.intent, intent) || *s.connector != scope {
+			if p.calls != 1 || r.calls != 1 || p.child.cancels != 0 || p.child.reads > maximumTerminalPages || !s.intent.Same(intent) || *s.connector != scope {
 				t.Fatal("capture renewed or executed")
 			}
 			if size > 1 {

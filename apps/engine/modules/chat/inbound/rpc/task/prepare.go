@@ -20,7 +20,7 @@ var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
 func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.TaskPrepared, error) {
 	command := service.PrepareCommand{
 		ID: in.GetOperationId(), Kind: operation.Kind(in.GetKind()),
-		Workspace: in.GetWorkspaceId(), Shown: in.GetShownId(), Facts: Facts(in.GetFacts()),
+		Workspace: in.GetWorkspaceId(), Shown: in.GetShownId(), Facts: facts(in.GetFacts()),
 	}
 	for _, selected := range in.GetPaths() {
 		command.Paths = append(command.Paths, selected.GetPath())

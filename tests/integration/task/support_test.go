@@ -3,6 +3,7 @@ package task_test
 import (
 	"context"
 	"encoding/json"
+	rootstate "github.com/legrch/farol/tests/support/publication"
 	"strings"
 	"sync"
 	"testing"
@@ -112,7 +113,7 @@ type taskSelection = publicationpeer.Selection
 func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
 
 // rootState reads and sets the root publication state without its locks.
-func (s *ComputerIngress) rootState() publication.Fixture { return publication.FixtureOf(s.root) }
+func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
 // withRenewalCurrent runs inspect while scope is current, as a refresh does.
 func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
@@ -125,7 +126,7 @@ func (s *ComputerIngress) poison() {
 }
 
 // revoked reads the root's revocation as its claim set does.
-func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
+func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }

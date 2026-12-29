@@ -38,7 +38,7 @@ func TestStagedScratchMissingCustodyIsUnknownBeforeSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), selftestsvc.StageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
 		return use(ctx, 1, port.Root{})
 	}))
 	receipt, err := attempt.Execute(context.Background())
@@ -70,7 +70,7 @@ func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) 
 		t.Fatal(err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), selftestsvc.StageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error {
+	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error {
 		return errors.New("native result unconfirmed")
 	}))
 	if _, err := attempt.Execute(context.Background()); err == nil {
@@ -99,7 +99,7 @@ func TestStagedScratchExecuteCancellationReachesOriginalLease(t *testing.T) {
 	}
 	attempt := selected
 	entered := make(chan struct{})
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), selftestsvc.StageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
+	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
 		close(entered)
 		<-ctx.Done()
 		return ctx.Err()

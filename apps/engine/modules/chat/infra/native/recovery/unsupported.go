@@ -5,7 +5,6 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -38,7 +37,7 @@ func pending(recovery.PreparedEmptyInput) (File, error) { return File{}, handoff
 
 // archived is refused: a prepared recovery is inspected on Darwin, and on Linux
 // as a test target.
-func archived(context.Context, recovery.PreparedEmptyInput, capability.HandoffRules) (map[string]File, error) {
+func archived(context.Context, recovery.PreparedEmptyInput) (map[string]File, error) {
 	return nil, handoff.Refused
 }
 

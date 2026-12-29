@@ -303,22 +303,7 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "apps/engine/boot/container/computeractivation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "apps/engine/boot/container/computerconnector_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "apps/engine/boot/container/computercontinuitywithdraw_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "apps/engine/boot/container/computerrenewal_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -349,11 +334,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "apps/engine/boot/container/freshsessionnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "apps/engine/boot/container/freshsessionprocessnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -540,21 +520,6 @@
       "code": "GO_ERROR_INLINE",
       "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"watchdog output unavailable\")"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/task/mapping.go",
-      "detail": "Facts answers task.Facts: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
-      "detail": "Policy answers selection.BrowserProfile: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
-      "detail": "Policy answers selection.TaskPolicy: an adapter gives out only its own responses"
     },
     {
       "code": "GO_INFRA_SERVICE",

@@ -27,7 +27,7 @@ type CommitResult struct{}
 func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	if s.active || s.exhausted || cmd.Fence == 0 || s.revision != cmd.Fence {
+	if !s.activation.Inactive(cmd.Fence) {
 		s.state.Lock()
 		s.unknown = true
 		s.state.Unlock()
@@ -38,8 +38,8 @@ func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, e
 		cmd.Install()
 	}
 	s.state.Unlock()
-	if cmd.Activate && !s.withdrawing {
-		s.active = true
+	if cmd.Activate && !s.activation.Withdrawing {
+		s.activation.Active = true
 	}
 	return &CommitResult{}, nil
 }

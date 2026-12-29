@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -22,7 +21,7 @@ func interruptedFixture() (domainrecovery.InterruptedRetirementSelection, domain
 	d := sha256.Sum256([]byte("canonical empty retired lifecycle fixture"))
 	p := domainhandoff.Publication{Binding: b, HandoffID: "original-handoff", ReceiptDigest: d}
 	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Acknowledged, Origin: domainhandoff.LiveOwner, Publication: p, Receipt: domainjournal.RetirementReceipt{Write: w, PublicationDigest: d}, ACK: &domainhandoff.ACK{Publication: p}}
-	if err := handoff.ValidateRecord(r); err != nil {
+	if err := r.Validate(); err != nil {
 		panic(err)
 	}
 	raw, err := json.Marshal(r)
@@ -37,12 +36,9 @@ func interruptedFixture() (domainrecovery.InterruptedRetirementSelection, domain
 
 func TestSelectInterruptedIsTheDomainRule(t *testing.T) {
 	s, o := interruptedFixture()
-	want, wantErr := domainrecovery.SelectInterrupted(s, o, canonicalValidator{})
-	got, err := selectInterrupted(s, o, canonicalValidator{})
+	want, wantErr := domainrecovery.SelectInterrupted(s, o)
+	got, err := selectInterrupted(s, o)
 	if err != wantErr || got == nil || want == nil || *got != *want {
 		t.Fatalf("selectInterrupted = %+v, %v, want %+v, %v", got, err, want, wantErr)
-	}
-	if p, err := selectInterrupted(s, o, nil); p != nil || err != domainrecovery.InterruptedRefused {
-		t.Fatalf("missing validator = %+v, %v", p, err)
 	}
 }

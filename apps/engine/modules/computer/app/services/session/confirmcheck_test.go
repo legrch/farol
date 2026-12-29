@@ -11,7 +11,7 @@ import (
 func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 	confirmed := func(c *checkHarness) {
 		c.arm(testParent, testCheck)
-		c.slot().statusCheckID = testCheck
+		c.slot().armed.Acknowledged = testCheck
 	}
 	t.Run("status", func(t *testing.T) {
 		c := newCheckHarness(t, true)
@@ -79,7 +79,7 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		{"other attachment", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.AttachmentDigest = digestOf("other") }, storeOnly},
 		{"other check", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.CheckID = testOther }, storeOnly},
 		{"bootstrap scope of the armed status check", func(c *checkHarness, q *ConfirmCheckQuery) { q.Scope = c.scope(check.Bootstrap, "") }, storeOnly},
-		{"not acknowledged", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().statusCheckID = "" }, both},
+		{"not acknowledged", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().armed.Acknowledged = "" }, both},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
@@ -103,8 +103,8 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 			confirmed(c)
 			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}
 			row.vary(&q.Scope)
-			before, armed := c.state(), c.slot().checkScope
-			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().checkScope != armed {
+			before, armed := c.state(), c.slot().armed.Scope
+			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().armed.Scope != armed {
 				t.Fatal(out, err, c.state())
 			}
 			if q.Scope.DocumentDigest == "" {
@@ -120,8 +120,8 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 	t.Run("bootstrap scope before acknowledgement", func(t *testing.T) {
 		c := newCheckHarness(t, true)
 		c.arm(testParent, testCheck)
-		before, armed := c.state(), c.slot().checkScope
-		if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Bootstrap, "")}); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().checkScope != armed {
+		before, armed := c.state(), c.slot().armed.Scope
+		if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Bootstrap, "")}); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().armed.Scope != armed {
 			t.Fatal("a Bootstrap confirmation of an armed Status check", out, err, c.state())
 		}
 		requireCalls(t, c.calls.take(), storeOnly...)
@@ -142,11 +142,11 @@ func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	c.transport.endpoint.Binding = c.binding
 	c.slot().challengeDigest = digestOf("challenge")
 	c.arm(testParent, testCheck)
-	armed, armedScope := c.state(), c.slot().checkScope
-	if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || c.state() != armed || c.slot().checkScope != armedScope {
+	armed, armedScope := c.state(), c.slot().armed.Scope
+	if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: old}); !errors.Is(err, errUnavailable) || c.state() != armed || c.slot().armed.Scope != armedScope {
 		t.Fatal("record", err, c.state())
 	}
-	c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
+	c.slot().armed.Acknowledged, c.slot().armed.Sent = testCheck, true
 	before := c.state()
 	if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: "fresh", CheckID: testCheck, Scope: old}); !errors.Is(err, errUnavailable) {
 		t.Fatal("arm", err)

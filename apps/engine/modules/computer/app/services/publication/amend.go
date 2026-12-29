@@ -44,7 +44,7 @@ func (s *Service) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, er
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	if s.unknown || s.exhausted || s.withdrawing || s.revision != fence || s.known == nil || s.known.Publication != cmd.Publication {
+	if s.unknown || s.activation.Exhausted || s.activation.Withdrawing || s.activation.Revision != fence || s.known == nil || s.known.Publication != cmd.Publication {
 		return &AmendResult{}, nil
 	}
 	s.known.Task = selected

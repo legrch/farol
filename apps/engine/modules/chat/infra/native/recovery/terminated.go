@@ -3,7 +3,6 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -11,20 +10,14 @@ import (
 )
 
 // TerminatedHandoffs acquires the terminated-retirement handoff claim of an
-// inspection, returning the store's errors unchanged. Rules are the handoff
-// store's canonical record rules.
-type TerminatedHandoffs struct{ rules capability.HandoffRules }
-
-// NewTerminatedHandoffs binds the record rules, so no composition can omit them.
-func NewTerminatedHandoffs(rules capability.HandoffRules) TerminatedHandoffs {
-	return TerminatedHandoffs{rules: rules}
-}
+// inspection, returning the store's errors unchanged.
+type TerminatedHandoffs struct{}
 
 var _ repo.TerminatedHandoffs = TerminatedHandoffs{}
 
 // Handoff acquires the terminated-retirement handoff claim.
-func (h TerminatedHandoffs) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.TerminatedHandoffClaim, error) {
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.rules), scope)
+func (TerminatedHandoffs) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.TerminatedHandoffClaim, error) {
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat), scope)
 	if err != nil {
 		return nil, err
 	}

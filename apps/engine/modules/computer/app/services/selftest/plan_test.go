@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -13,7 +14,7 @@ import (
 type plannedOwner struct {
 	calls                         []string
 	failAt, status, cleanupStatus string
-	ids                           IDs
+	ids                           testplan.IDs
 }
 
 func (p *plannedOwner) step(name string) selftest.Step {
@@ -59,7 +60,7 @@ func (p *plannedOwner) WorkspaceCheck(_ context.Context, name, operation string)
 	out.Operation = operation
 	return out
 }
-func (p *plannedOwner) IDs() IDs { return p.ids }
+func (p *plannedOwner) IDs() testplan.IDs { return p.ids }
 
 // blockingOwner blocks its first step until release.
 type blockingOwner struct {
@@ -75,9 +76,9 @@ func (p *blockingOwner) Create(ctx context.Context) selftest.Step {
 
 func validID(id string) bool { return id != "" }
 
-func mustIDs(t *testing.T, version uint8) IDs {
+func mustIDs(t *testing.T, version uint8) testplan.IDs {
 	t.Helper()
-	ids, ok := DeriveIDs(original, version, validID)
+	ids, ok := testplan.DeriveIDs(original, version, validID)
 	if !ok {
 		t.Fatal("invalid IDs", version)
 	}

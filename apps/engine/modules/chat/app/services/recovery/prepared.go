@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -27,11 +26,11 @@ type InspectPreparedResult struct{}
 
 // PreparedObservation checks the new Chat against the prepared selection and
 // projects the private diagnostic. observer is the inspecting build.
-func PreparedObservation(in recovery.PreparedEmptyInput, chat recovery.RecoveryRoot, head *handoff.Head, life *recovery.LifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (recovery.PreparedEmptyInspection, error) {
+func PreparedObservation(in recovery.PreparedEmptyInput, chat recovery.RecoveryRoot, head *handoff.Head, life *recovery.LifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, digests store.PreparedDigests, observer string) (recovery.PreparedEmptyInspection, error) {
 	s := in.Original.Selection
 	root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	expected := handoff.Binding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
-	if root == s.Current.ChatRoot || chat.ProfileID != expected.ProfileID || root.Device != expected.ParentRoot.Device || root.OwnerUID != expected.ParentRoot.OwnerUID || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != handoff.Acknowledged || head.Record.Publication.Binding != expected || head.Record.Publication.HandoffID != s.OperationID || records.Validate(*head.Record) != nil || life == nil {
+	if root == s.Current.ChatRoot || chat.ProfileID != expected.ProfileID || root.Device != expected.ParentRoot.Device || root.OwnerUID != expected.ParentRoot.OwnerUID || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != handoff.Acknowledged || head.Record.Publication.Binding != expected || head.Record.Publication.HandoffID != s.OperationID || head.Record.Validate() != nil || life == nil {
 		return recovery.PreparedEmptyInspection{}, handoff.Refused
 	}
 	w := head.Record.Receipt.Write
@@ -150,7 +149,7 @@ func (s *Service) inspectPrepared(ctx context.Context, in recovery.PreparedEmpty
 				if e != nil {
 					return e
 				}
-				v, e := PreparedObservation(in, chat, h.Observation(), life, rv, files, s.deps.Records, s.deps.Archive, s.deps.BuildID)
+				v, e := PreparedObservation(in, chat, h.Observation(), life, rv, files, s.deps.Archive, s.deps.BuildID)
 				if e != nil {
 					return e
 				}

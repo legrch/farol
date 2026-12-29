@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -52,7 +53,7 @@ const mismatch = "SELF_TEST_RESULT_MISMATCH"
 // newPlanOwner returns the owner of one original plan's steps over its IDs,
 // workspace and the steps of its connector slot. It performs no effect; each
 // step decides its own status from its effect's outcome.
-func (v *Service) newPlanOwner(ids IDs, workspace string, steps Steps) (PlanOwner, error) {
+func (v *Service) newPlanOwner(ids testplan.IDs, workspace string, steps Steps) (PlanOwner, error) {
 	if steps == nil {
 		return nil, ErrUnavailable
 	}
@@ -65,11 +66,11 @@ type planOwner struct {
 	v         *Service
 	steps     Steps
 	workspace string
-	ids       IDs
+	ids       testplan.IDs
 	run       *Run
 }
 
-func (p *planOwner) IDs() IDs { return p.ids }
+func (p *planOwner) IDs() testplan.IDs { return p.ids }
 
 // failed is the step an effect's error leaves. An unsettled mutation and an
 // unclassified error are unknown; a mutation failure that is never retried
@@ -117,7 +118,7 @@ func (p *planOwner) Create(ctx context.Context) selftest.Step {
 	} else if p.ids.Catalogue != "" {
 		version = 2
 	}
-	expected, valid := DeriveIDs(p.ids.Run, version, p.v.valid)
+	expected, valid := testplan.DeriveIDs(p.ids.Run, version, p.v.valid)
 	if !p.steps.Selected() || !valid || p.ids != expected || !mutation.Identifier(p.workspace, 120) {
 		return step
 	}

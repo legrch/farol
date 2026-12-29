@@ -194,7 +194,7 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 		}
 		return handoffrepo.Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
-	roots := handoffrepo.Roots{Rules: handoff.RecordValidator{}, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := handoffrepo.Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	store, err := handoffrepo.New(ctx, roots)
 	if err != nil {
 		t.Fatal(err)

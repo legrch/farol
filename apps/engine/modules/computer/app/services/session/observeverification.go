@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -49,10 +48,6 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if err != nil {
 		return nil, err
 	}
-	acknowledge, echo := check.ObserveStatus(slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded, q.Slot != nil, q.CheckID)
-	if acknowledge {
-		slot.statusCheckID = slot.expectedStatusCheckID
-	}
-	state.CheckID = echo
+	state.CheckID = slot.armed.Observe(q.Slot != nil, q.CheckID)
 	return &ObserveVerificationResult{State: state}, nil
 }

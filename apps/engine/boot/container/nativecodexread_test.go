@@ -264,30 +264,6 @@ func nativeReadAwait(t *testing.T, ch <-chan struct{}) {
 
 func nativeReadRetention(s *scratch.Resource) scratch.Retention { return s.Retention() }
 
-func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
-	for _, in := range []NativeCodexReadSelection{
-		{HostID: "other", TrustedTemp: "/app/tmp"}, {HostID: "codex", TrustedTemp: "relative"},
-		{HostID: "codex", TrustedTemp: "/app/../tmp"}, {HostID: "codex", TrustedTemp: "/"},
-	} {
-		if in.Valid() {
-			t.Fatal("crossed launcher selection accepted", in)
-		}
-		// This validation runs before ANY native runtime construction.
-		if r, err := NewNativeRuntime(context.Background(), NativeLaunch{CodexRead: &in}, "generation", BuildID); r != nil || err == nil {
-			t.Fatal("invalid selection reached native startup")
-		}
-	}
-	if !(NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
-		t.Fatal("explicit codex slot rejected")
-	}
-	r := &nativeRuntime{owners: owners{connector: &Connector{}}}
-	out, err := r.ReadSelectedCodex(context.Background(), thread.Request{})
-	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-	if err := r.Close(); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A shipped build selects no Codex read. Its start composes neither the read nor
 // the handoff beside it: no method of either is served, no check of Codex is
 // asked for, nothing measured travels, and its end has nothing to end.
@@ -493,7 +469,7 @@ func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }
 
 func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error) {
-	if err := chathandoff.ValidateRecord(record); err != nil {
+	if err := record.Validate(); err != nil {
 		return [32]byte{}, err
 	}
 	raw, err := json.Marshal(record)
@@ -512,7 +488,7 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
 	}
-	if err := chathandoff.ValidateTransition(s.head.Record, expected, record); err != nil {
+	if err := record.ValidateTransition(s.head.Record, expected); err != nil {
 		return nil, err
 	}
 	digest, err := s.Digest(record)

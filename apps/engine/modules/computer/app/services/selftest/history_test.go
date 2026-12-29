@@ -198,12 +198,3 @@ func TestObserveParentDisclosesOnlyTheOriginalRecord(t *testing.T) {
 		}
 	}
 }
-
-func TestWriteChildNamesEachVersionsFixtureWrite(t *testing.T) {
-	for version, suffix := range map[uint8]string{1: "-st1-write", 2: "-st2-write", 3: "-st3-write", 4: "-st4-write"} {
-		child := writeChild(parentBinding(parentV2, "work", version))
-		if child.OperationID != parentV2+suffix || child.Scope != mutation.ScopeConnector || child.OwnerID != fileOwner.OwnerID || child.ProfileID != fileOwner.ProfileID || child.ComputerID != fileOwner.ComputerID {
-			t.Fatal(version, child)
-		}
-	}
-}

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -466,7 +465,7 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 	}
 	root := profile.Root{Path: chat, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
 	ctx := context.Background()
-	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root, chathandoff.RecordValidator{}))
+	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root))
 	if err != nil {
 		t.Fatal(err)
 	}

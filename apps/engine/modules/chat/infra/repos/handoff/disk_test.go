@@ -54,7 +54,7 @@ func nativeRoots(t *testing.T) Roots {
 		}
 		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
-	return Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	return Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 }
 
 func nativeBinding(roots Roots) handoff.Binding {
@@ -1208,26 +1208,6 @@ func admitOn(s *lifecycleapp.Service, ctx context.Context, b turn.TurnBinding, d
 func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Handle) error {
 	_, err := s.WithdrawReadIntent(ctx, lifecycleapp.WithdrawReadIntentCommand{Admission: h})
 	return err
-}
-
-// The store judges every record by the rules composition gives it; without them
-// no way of opening it succeeds, so no unjudged record is read or written.
-func TestRootsWithoutRecordRulesOpenNothing(t *testing.T) {
-	ctx := context.Background()
-	roots := nativeRoots(t)
-	roots.Rules = nil
-	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "generation-1"}
-	if repo, err := New(ctx, roots); repo != nil || !errors.Is(err, Invalid) {
-		t.Fatal("owner opened", err)
-	}
-	if lease, err := AcquireInterruptedRetirementInspection(ctx, roots, scope); lease != nil || !errors.Is(err, Invalid) {
-		t.Fatal("inspection opened", err)
-	}
-	budget, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	if lease, err := AcquirePreservationInspection(budget, roots, scope); lease != nil || !errors.Is(err, Invalid) {
-		t.Fatal("preservation inspection opened", err)
-	}
 }
 
 // rootEntries lists everything under a Chat root, so that a refusal can be held

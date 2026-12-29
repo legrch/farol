@@ -42,6 +42,18 @@
     {
       "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
       "added": ["Excluded"]
+    },
+    {
+      "why": "Inputs of a file operation, which the receipt is compared with, and a refusal of such an input. The codec writes a receipt member by member and admits neither this code nor this source (codec.go, v1Failure).",
+      "added": [
+        "COMPUTER_INVALID_REQUEST",
+        "Content",
+        "Edits",
+        "ExpectedSHA256",
+        "NewText",
+        "OldText",
+        "contract"
+      ]
     }
   ],
   "computer-access": [
@@ -892,7 +904,7 @@
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored record. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": ["Rules", "SEND_NOT_SENT"]
+      "added": ["PROVIDER_COMPLETED", "SEND_NOT_SENT"]
     }
   ],
   "chat-sessions": [

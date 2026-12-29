@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -39,12 +40,17 @@ import (
 // physical browser ports. This is neither native storage nor a live provider.
 func readIntentUnapprovedFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intentdomain.Receipt) {
 	t.Helper()
+	return admitReadIntent(t, shareChat)
+}
+
+func admitReadIntent(t *testing.T, install func(*container.ChatIngress, *ComputerIngress) error) (*chatComputerFixture, *ComputerIngress, intentdomain.Receipt) {
+	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	if err := shareChat(f.ingress, computer); err != nil {
+	if err := install(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", readIntentAdmission{
@@ -1183,11 +1189,12 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 			if err := protojson.Unmarshal(shown, asked); err != nil {
 				return nil, err
 			}
-			policy, profiles, err := turnrpc.Policy(asked.GetPolicy(), asked.GetProfiles())
+			var cmd readsvc.SubmitCommand
+			err = turnrpc.ConfigureRead(asked, &cmd)
 			if err != nil {
 				return nil, err
 			}
-			return readCatalogue{policy, profiles}, nil
+			return readCatalogue{cmd.Policy, cmd.Profiles}, nil
 		},
 		Valid: func(intentdomain.Capture) bool { return true }})
 	if err != nil {

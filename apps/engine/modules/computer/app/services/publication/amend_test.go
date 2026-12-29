@@ -42,7 +42,7 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 	}
 	known := h.svc.known
 	if known.Task.(*selection).name != "amended" || before.Task.(*selection).name != "task" || known.Publication != out.Publication ||
-		!reflect.DeepEqual(known.Approval, before.Approval) || h.svc.revision != 1 || len(h.updates) != 1 || len(h.claimed) != 1 {
+		!reflect.DeepEqual(known.Approval, before.Approval) || h.svc.activation.Revision != 1 || len(h.updates) != 1 || len(h.claimed) != 1 {
 		t.Fatalf("record %+v", known)
 	}
 	// A withdrawal that comes while the selection is made wins.

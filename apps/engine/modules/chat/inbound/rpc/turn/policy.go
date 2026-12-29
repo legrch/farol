@@ -3,17 +3,25 @@ package turn
 import (
 	"errors"
 
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 )
 
 var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
 
-// Policy maps the lists of the contract into the existing policy's maps, for a
-// start and, through boot, for the read-only task's Send. Lists keep generated
-// boundaries closed; duplicate names are refused here so that last-wins can
-// never change their meaning.
-func Policy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error) {
+// ConfigureRead admits the model question before the read adapter hashes it.
+func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitCommand) error {
+	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
+	if err != nil {
+		return err
+	}
+	cmd.Policy, cmd.Profiles = policy, profiles
+	return nil
+}
+
+// Reject duplicate names before a map can silently overwrite them.
+func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error) {
 	p := domainselection.TaskPolicy{DefaultHarness: policy.GetDefaultHarness(), Harnesses: make(map[string]domainselection.TaskHarness)}
 	if len(policy.GetHarnesses()) < 1 || len(policy.GetHarnesses()) > 16 || len(sourceProfiles) < 1 || len(sourceProfiles) > 128 {
 		return p, nil, errModelSelectionInvalid

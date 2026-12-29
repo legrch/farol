@@ -1,7 +1,7 @@
 package mutation
 
 import (
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type Receipt struct {
@@ -15,6 +15,6 @@ type OutcomeFailure struct{ Code, Source, Retry string }
 
 // boundary is an engine's error as this contract hands it over.
 func boundary(err error) error {
-	code, source := app.Disclosed(err)
+	code, source := rules.Disclosed(err)
 	return &Failure{Code: code, Source: source, Retry: "never"}
 }

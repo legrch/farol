@@ -28,13 +28,8 @@ func (s *Service[A]) RetireCheck(ctx context.Context, cmd RetireCheckCommand) (*
 	slot := s.current
 	// A closing or uncertain slot retires too, and only the runtime and
 	// backend generation of the binding are compared.
-	if slot == nil || slot.checkParentID != cmd.ParentID ||
-		slot.opened.Endpoint.Binding.RuntimeID != cmd.Scope.RuntimeID ||
-		slot.opened.Endpoint.Binding.BackendGeneration != cmd.Scope.BackendGeneration ||
-		slot.expectedStatusCheckID != cmd.Scope.CheckID {
+	if slot == nil || !slot.armed.Retire(cmd.ParentID, cmd.Scope, slot.opened.Endpoint.Binding) {
 		return nil, s.unavailable()
 	}
-	slot.armStatusCheck("")
-	slot.checkParentID, slot.checkScope = "", check.Scope{}
 	return &RetireCheckResult{}, nil
 }

@@ -35,7 +35,7 @@ func terminatedRetirementInspectionValue(roots Roots, scope journal.Scope, chain
 	}
 	r := h.Record
 	b := r.Publication.Binding
-	if roots.Rules.Validate(*r) != nil || r.Stage != handoff.Terminated || r.Consumption != nil ||
+	if r.Validate() != nil || r.Stage != handoff.Terminated || r.Consumption != nil ||
 		(journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope ||
 		scope.ProfileID != roots.ProfileID || b.ParentRoot != roots.Parent.Identity || b.ChatRoot != roots.Chat.Identity {
 		return ClosedInspection{}, fail(Refused, false)

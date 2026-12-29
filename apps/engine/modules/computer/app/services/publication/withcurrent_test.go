@@ -12,7 +12,7 @@ import (
 // its refusal unchanged.
 func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h := newHarness(t)
-	h.svc.revision, h.svc.active, h.svc.exhausted, h.svc.unknown = 3, true, true, true
+	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown = 3, true, true, true
 	h.svc.known = &Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
 	var seen Current
 	var fence, state bool

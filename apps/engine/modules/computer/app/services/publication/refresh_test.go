@@ -58,8 +58,8 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 		"retiring":      {edit: func(h *harness) { h.svc.retiring = true }, want: unavailable},
 		"no record":     {edit: func(h *harness) { h.svc.known = nil }, want: unavailable},
 		"unknown":       {edit: func(h *harness) { h.svc.unknown = true }, want: unavailable},
-		"exhausted":     {edit: func(h *harness) { h.svc.exhausted = true }, want: unavailable},
-		"fence crossed": {edit: func(h *harness) { h.svc.revision = 2 }, want: unavailable},
+		"exhausted":     {edit: func(h *harness) { h.svc.activation.Exhausted = true }, want: unavailable},
+		"fence crossed": {edit: func(h *harness) { h.svc.activation.Revision = 2 }, want: unavailable},
 		"other owner":   {edit: func(h *harness) { h.identity.OwnerID = "other" }, want: unavailable},
 		"stored absent": {edit: func(h *harness) {
 			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return repo.ApprovalStatus{}, nil }

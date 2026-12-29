@@ -1,6 +1,9 @@
 package process
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // AuditQuery names one original operation by its build and runtime.
 type AuditQuery struct{ OperationID, BuildID, RuntimeID string }
@@ -8,7 +11,7 @@ type AuditQuery struct{ OperationID, BuildID, RuntimeID string }
 // AuditResult is the operation's terminal audit, when this owner observed
 // its acknowledged publication.
 type AuditResult struct {
-	Audit    TerminalAudit
+	Audit    processdomain.TerminalAudit
 	Observed bool
 }
 
@@ -23,7 +26,7 @@ func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
 	if result == nil {
 		return &AuditResult{}, nil
 	}
-	audit, observed := projectTerminalAudit(*result)
+	audit, observed := processdomain.ProjectTerminalAudit(*result)
 	return &AuditResult{Audit: audit, Observed: observed}, nil
 }
 

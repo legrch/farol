@@ -16,14 +16,14 @@ func (c *checkHarness) observe(handle SlotHandle, query *string) (*ObserveVerifi
 func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *testing.T) {
 	c := newCheckHarness(t, true)
 	c.slot().opened.Execution.TurnID = "turn-1"
-	c.slot().expectedStatusCheckID, c.slot().statusSendRecorded = testCheck, true
+	c.slot().armed.Expected, c.slot().armed.Sent = testCheck, true
 	var out *ObserveVerificationResult
 	err := c.waits(func() error {
 		var err error
 		out, err = c.observe(c.slot(), nil)
 		return err
 	})
-	if err != nil || out.State.Binding != c.binding || out.State.Receipt == nil && out.State.CatalogueReceipt == nil || disclosedTurn(out.State) != "turn-1" || out.State.CheckID == nil || *out.State.CheckID != testCheck || c.slot().statusCheckID != testCheck {
+	if err != nil || out.State.Binding != c.binding || out.State.Receipt == nil && out.State.CatalogueReceipt == nil || disclosedTurn(out.State) != "turn-1" || out.State.CheckID == nil || *out.State.CheckID != testCheck || c.slot().armed.Acknowledged != testCheck {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take(), "admit first catalogue=true held=true", "proof held=true", "disclose first participant held=true")
@@ -33,8 +33,8 @@ func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *t
 	if out, err = c.observe(nil, &id); err != nil || out.State.CheckID == nil || *out.State.CheckID != testCheck {
 		t.Fatal("host echo", out, err)
 	}
-	c.slot().statusCheckID = ""
-	if out, err = c.observe(nil, &id); err != nil || out.State.CheckID != nil || c.slot().statusCheckID != "" {
+	c.slot().armed.Acknowledged = ""
+	if out, err = c.observe(nil, &id); err != nil || out.State.CheckID != nil || c.slot().armed.Acknowledged != "" {
 		t.Fatal("host acknowledged", out, err)
 	}
 }
@@ -71,8 +71,8 @@ func TestObserveVerificationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			slot := c.slot()
-			slot.checkParentID = testParent
-			slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded = row.expected, row.ack, row.send
+			slot.armed.ParentID = testParent
+			slot.armed.Expected, slot.armed.Acknowledged, slot.armed.Sent = row.expected, row.ack, row.send
 			var handle SlotHandle
 			if row.socket {
 				handle = slot
@@ -89,8 +89,8 @@ func TestObserveVerificationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 			if out.State.CheckID != nil {
 				echo = *out.State.CheckID
 			}
-			if echo != row.echo || slot.statusCheckID != row.after || slot.statusSendRecorded != row.send ||
-				slot.expectedStatusCheckID != row.expected || slot.checkParentID != testParent {
+			if echo != row.echo || slot.armed.Acknowledged != row.after || slot.armed.Sent != row.send ||
+				slot.armed.Expected != row.expected || slot.armed.ParentID != testParent {
 				t.Fatalf("echo %q, %s", echo, c.state())
 			}
 		})
@@ -119,7 +119,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailur
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
-			c.slot().expectedStatusCheckID = testCheck
+			c.slot().armed.Expected = testCheck
 			handle, query := row.prepare(c)
 			if out, err := c.observe(handle, query); !errors.Is(err, errUnavailable) || out != nil {
 				t.Fatal(out, err)
@@ -138,10 +138,10 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailur
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
-			c.slot().expectedStatusCheckID = testCheck
+			c.slot().armed.Expected = testCheck
 			row.prepare(c)
 			id := testCheck
-			if out, err := c.observe(c.slot(), &id); err == nil || errors.Is(err, errUnavailable) || out != nil || c.slot().statusCheckID != "" {
+			if out, err := c.observe(c.slot(), &id); err == nil || errors.Is(err, errUnavailable) || out != nil || c.slot().armed.Acknowledged != "" {
 				t.Fatal(out, err)
 			}
 			requireCalls(t, c.calls.take(), row.calls...)
@@ -159,14 +159,14 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := c.slot()
-	current.expectedStatusCheckID = testCheck
+	current.armed.Expected = testCheck
 	c.calls.take()
 	id := testCheck
-	if out, err := c.observe(old, &id); !errors.Is(err, errUnavailable) || out != nil || current.statusCheckID != "" {
+	if out, err := c.observe(old, &id); !errors.Is(err, errUnavailable) || out != nil || current.armed.Acknowledged != "" {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take())
-	if out, err := c.observe(current, &id); err != nil || out.State.CheckID == nil || current.statusCheckID != testCheck {
+	if out, err := c.observe(current, &id); err != nil || out.State.CheckID == nil || current.armed.Acknowledged != testCheck {
 		t.Fatal("the new slot's own socket", out, err)
 	}
 }

@@ -29,7 +29,7 @@ func awaitProcessCollection(t *testing.T, s *computerConnector, operation string
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
 	s.mutations().fixture().Gate().Lock()
-	done := processsvc.Inspect(s.mutations().fixture().Records()[operation].Process).CollectionDone
+	done := s.mutations().fixture().Records()[operation].Process.CollectionDone()
 	s.mutations().fixture().Gate().Unlock()
 	return done
 }
@@ -143,7 +143,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationID)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			if s.mutations().fixture().Records()[start.OperationID].Settled || processsvc.Inspect(s.mutations().fixture().Records()[start.OperationID].Process).CollectionErr == nil {
+			if s.mutations().fixture().Records()[start.OperationID].Settled || s.mutations().fixture().Records()[start.OperationID].Process.CollectionErr() == nil {
 				t.Fatal("unknown collection became settlement")
 			}
 			published := publisher.publishes

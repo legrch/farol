@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	rootstate "github.com/legrch/farol/tests/support/publication"
 	"reflect"
 	"strconv"
 	"strings"
@@ -447,7 +448,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 
 // rootState reads and sets the root publication state without its locks, as
 // tests read its fields before it moved to the publication service.
-func (s *ComputerIngress) rootState() publication.Fixture { return publication.FixtureOf(s.root) }
+func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
 // withRenewalCurrent runs inspect while scope is current, as a refresh does.
 func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
@@ -460,7 +461,7 @@ func (s *ComputerIngress) poison() {
 }
 
 // revoked reads the root's revocation as its claim set does.
-func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
+func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }

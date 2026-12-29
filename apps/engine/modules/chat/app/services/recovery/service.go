@@ -22,7 +22,6 @@ type Dependencies struct {
 	Stores     repo.RecoveryStores
 	Retirement capability.RecoveryRetirement
 	Handoffs   capability.RecoveryHandoffs
-	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
@@ -142,9 +141,9 @@ func (s *Service) withClaims(ctx context.Context, in recovery.EmptyRecoveryInput
 			observation := recovery.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
 			var plan *recovery.EmptyRecoveryPlan
 			if in.Interrupted == nil {
-				plan, err = recovery.SelectEmpty(in.Selection, observation, s.deps.Records)
+				plan, err = recovery.SelectEmpty(in.Selection, observation)
 			} else {
-				plan, err = selectInterrupted(recovery.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, recovery.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, s.deps.Records)
+				plan, err = selectInterrupted(recovery.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, recovery.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement})
 			}
 			if err != nil {
 				return err

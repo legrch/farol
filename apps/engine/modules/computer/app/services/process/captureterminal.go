@@ -69,7 +69,7 @@ func (s *Service) CaptureTerminal(ctx context.Context, cmd CaptureTerminalComman
 				s.gate.Lock()
 				defer s.gate.Unlock()
 				if s.uncertain || !s.terminal || s.pending || !s.started || s.handle != handle ||
-					!sameIntent(s.intent, original) || *s.connector != scope {
+					!s.intent.Same(original) || *s.connector != scope {
 					return fail("PROCESS_OUTCOME_UNKNOWN", true)
 				}
 				return nil

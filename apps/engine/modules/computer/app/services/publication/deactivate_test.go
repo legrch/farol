@@ -9,9 +9,9 @@ import (
 
 func TestDeactivateClaimsWithdrawsThenReadsTheStore(t *testing.T) {
 	h := newHarness(t)
-	h.svc.active = true
+	h.svc.activation.Active = true
 	out, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"})
-	if err != nil || *out != (DeactivateResult{Fence: 1, StoreRevision: 7}) || h.svc.active || len(h.claimed) != 1 || h.statuses != 1 {
+	if err != nil || *out != (DeactivateResult{Fence: 1, StoreRevision: 7}) || h.svc.activation.Active || len(h.claimed) != 1 || h.statuses != 1 {
 		t.Fatal(out, err)
 	}
 }
@@ -32,17 +32,17 @@ func TestDeactivateRefusalOrder(t *testing.T) {
 	h := newHarness(t)
 	refused := errors.New("claimed")
 	h.refuse = refused
-	if _, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, refused) || h.svc.revision != 0 || h.statuses != 0 {
+	if _, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, refused) || h.svc.activation.Revision != 0 || h.statuses != 0 {
 		t.Fatal("claim refusal", err)
 	}
-	h.svc.revision = math.MaxUint64
-	if _, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, errUnavailable) || !h.svc.exhausted || h.statuses != 0 {
+	h.svc.activation.Revision = math.MaxUint64
+	if _, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, errUnavailable) || !h.svc.activation.Exhausted || h.statuses != 0 {
 		t.Fatal("exhausted", err)
 	}
 	h = newHarness(t)
 	h.statusErr = errStatus
-	h.svc.active = true
-	if out, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, errStatus) || out != nil || h.svc.active || h.svc.revision != 1 {
+	h.svc.activation.Active = true
+	if out, err := h.svc.Deactivate(context.Background(), DeactivateCommand{OperationID: "op"}); !errors.Is(err, errStatus) || out != nil || h.svc.activation.Active || h.svc.activation.Revision != 1 {
 		t.Fatal("status failure", out, err)
 	}
 }

@@ -3,6 +3,7 @@ package selftest
 import (
 	"context"
 
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -28,7 +29,7 @@ type PlanOwner interface {
 	Cleanup(context.Context) selftest.Step
 	Shell(context.Context, ShellKind) selftest.Step
 	WorkspaceCheck(ctx context.Context, name, operation string) selftest.Step
-	IDs() IDs
+	IDs() testplan.IDs
 }
 
 // plan is the one original execution of a plan version. A caller retains it

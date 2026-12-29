@@ -28,7 +28,7 @@ func (s *Service) ownedCurrentLocked(selected *ownedSelection) error {
 	sameConnector := s.connector == nil && selected.connector == nil ||
 		s.connector != nil && selected.connector != nil && *s.connector == *selected.connector
 	if !sameOwnedChild(s.child, selected.child, selected.handle) ||
-		s.handle != selected.handle || !sameIntent(s.intent, selected.intent) || !sameConnector {
+		s.handle != selected.handle || !s.intent.Same(selected.intent) || !sameConnector {
 		s.uncertain = true
 		return fail("PROCESS_OUTCOME_UNKNOWN", true)
 	}

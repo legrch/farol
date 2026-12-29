@@ -10,13 +10,13 @@ import (
 // exhausted fence still ends unknown.
 func TestPoisonWithdrawsBeforeUnknown(t *testing.T) {
 	h := newHarness(t)
-	h.svc.active = true
-	if _, err := h.svc.Poison(context.Background(), PoisonCommand{}); err != nil || h.svc.active || h.svc.revision != 1 || !h.svc.unknown {
+	h.svc.activation.Active = true
+	if _, err := h.svc.Poison(context.Background(), PoisonCommand{}); err != nil || h.svc.activation.Active || h.svc.activation.Revision != 1 || !h.svc.unknown {
 		t.Fatal("poison", err)
 	}
 	h = newHarness(t)
-	h.svc.revision, h.svc.active = math.MaxUint64, true
-	if _, err := h.svc.Poison(context.Background(), PoisonCommand{}); err != nil || h.svc.active || !h.svc.exhausted || !h.svc.unknown {
+	h.svc.activation.Revision, h.svc.activation.Active = math.MaxUint64, true
+	if _, err := h.svc.Poison(context.Background(), PoisonCommand{}); err != nil || h.svc.activation.Active || !h.svc.activation.Exhausted || !h.svc.unknown {
 		t.Fatal("exhausted poison", err)
 	}
 	if mutexHeld(&h.fence) || mutexHeld(&h.state) {

@@ -172,9 +172,9 @@ func (r *HistoryReader) currentLocked(ctx context.Context, lease capability.Hist
 func (r *HistoryReader) match(v repo.HistoryMatch, scope capability.HistoryReadScope) bool {
 	b := v.Origin.Binding
 	current := r.origin.anchor.Consumption.NextBinding
-	return v.Anchor == r.origin.anchor && validBinding(b) && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
+	return v.Anchor == r.origin.anchor && b.Valid() && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
 		b.ProfileID == scope.ProfileID && b.BackendGeneration != scope.BackendGeneration && b.BuildID == current.BuildID && b.ParentRoot == current.ParentRoot && b.ChatRoot == current.ChatRoot &&
-		v.Turn.Binding.OwnerID == scope.OwnerID && completedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
+		v.Turn.Binding.OwnerID == scope.OwnerID && domainhandoff.CompletedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
 }
 
 func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListing, error) {

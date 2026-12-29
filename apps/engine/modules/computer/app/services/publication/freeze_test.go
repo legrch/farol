@@ -9,11 +9,11 @@ import (
 
 func TestFreezeClosesUnderTheEffectsGateAndWithdraws(t *testing.T) {
 	h := newHarness(t)
-	h.svc.active = true
-	if _, err := h.svc.Freeze(context.Background(), FreezeCommand{}); err != nil || !h.svc.retiring || h.svc.active || h.svc.revision != 1 {
+	h.svc.activation.Active = true
+	if _, err := h.svc.Freeze(context.Background(), FreezeCommand{}); err != nil || !h.svc.retiring || h.svc.activation.Active || h.svc.activation.Revision != 1 {
 		t.Fatal("freeze", err)
 	}
-	if _, err := h.svc.Freeze(context.Background(), FreezeCommand{}); err != nil || h.svc.revision != 2 {
+	if _, err := h.svc.Freeze(context.Background(), FreezeCommand{}); err != nil || h.svc.activation.Revision != 2 {
 		t.Fatal("repeated freeze", err)
 	}
 	if mutexHeld(&h.effects) {
@@ -64,13 +64,13 @@ func TestFreezeRefusalsStillClose(t *testing.T) {
 		ctx  context.Context
 		edit func(*Service)
 	}{
-		"exhausted": {context.Background(), func(s *Service) { s.revision = math.MaxUint64 }},
+		"exhausted": {context.Background(), func(s *Service) { s.activation.Revision = math.MaxUint64 }},
 		"unknown":   {context.Background(), func(s *Service) { s.unknown = true }},
 		"ended":     {ended, func(*Service) {}},
 	} {
 		h := newHarness(t)
 		c.edit(h.svc)
-		if out, err := h.svc.Freeze(c.ctx, FreezeCommand{}); !errors.Is(err, errUnavailable) || out != nil || !h.svc.retiring || h.svc.active {
+		if out, err := h.svc.Freeze(c.ctx, FreezeCommand{}); !errors.Is(err, errUnavailable) || out != nil || !h.svc.retiring || h.svc.activation.Active {
 			t.Fatal(name, out, err)
 		}
 	}

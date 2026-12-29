@@ -17,7 +17,7 @@ type planner struct {
 	err   error
 }
 
-func (p *planner) Select(s recovery.EmptyRecoverySelection, _ recovery.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
+func (p *planner) Select(s recovery.EmptyRecoverySelection, _ recovery.EmptyRecoveryObservation) (*recovery.EmptyRecoveryPlan, error) {
 	p.calls = append(p.calls, s)
 	if p.err != nil {
 		return nil, p.err
@@ -38,7 +38,7 @@ func consumed() (recovery.PreservedRecoverySelection, store.PreservedRecoveryObs
 func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 	s, o, head := consumed()
 	p := &planner{}
-	plan, err := Select(s, o, head, nil, nil, p)
+	plan, err := Select(s, o, head, nil, p)
 	if err != nil || plan == nil || plan.Selection != s || plan.ArchiveName != "chat-retired-"+s.OperationID || plan.RetainsUnresolvedResults {
 		t.Fatalf("Select = %+v, %v", plan, err)
 	}
@@ -47,7 +47,7 @@ func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 		t.Fatalf("empty policy calls = %+v", p.calls)
 	}
 	failure := errors.New("empty policy")
-	if plan, err := Select(s, o, head, nil, nil, &planner{err: failure}); err != failure || plan != nil {
+	if plan, err := Select(s, o, head, nil, &planner{err: failure}); err != failure || plan != nil {
 		t.Fatalf("empty policy error = %+v, %v", plan, err)
 	}
 }
@@ -100,12 +100,12 @@ func TestSelectRefusesConsumedEmptyHistoryBeforeTheEmptyPolicy(t *testing.T) {
 		s, o, head := consumed()
 		edit(&s, &o, &head)
 		p := &planner{}
-		if plan, err := Select(s, o, head, nil, nil, p); err != recovery.Refused || plan != nil || len(p.calls) != 0 {
+		if plan, err := Select(s, o, head, nil, p); err != recovery.Refused || plan != nil || len(p.calls) != 0 {
 			t.Errorf("%s: Select = %+v, %v after %d empty policy calls", name, plan, err, len(p.calls))
 		}
 	}
 	s, o, head := consumed()
-	if plan, err := Select(s, o, head, nil, nil, nil); err != recovery.Refused || plan != nil {
+	if plan, err := Select(s, o, head, nil, nil); err != recovery.Refused || plan != nil {
 		t.Errorf("no empty policy: Select = %+v, %v", plan, err)
 	}
 }
@@ -126,21 +126,13 @@ func TestSelectRoutesNonemptyAndRetiredHistoryAwayFromTheEmptyPolicy(t *testing.
 		// policy refuses it; the empty policy is never asked.
 		wantPlan, wantErr := SelectNonempty(s, o)
 		if name == "retired" {
-			wantPlan, wantErr = SelectRetiredEmpty(s, o, head, nil, nil)
+			wantPlan, wantErr = SelectRetiredEmpty(s, o, head, nil)
 		}
-		plan, err := Select(s, o, head, nil, nil, p)
+		plan, err := Select(s, o, head, nil, p)
 		if err != wantErr || plan != wantPlan || len(p.calls) != 0 || err == nil {
 			t.Errorf("%s: Select = %+v, %v, want %+v, %v after %d empty policy calls", name, plan, err, wantPlan, wantErr, len(p.calls))
 		}
 	}
-}
-
-// witness records the records it was asked to validate.
-type witness struct{ asked []handoff.Record }
-
-func (w *witness) Validate(r handoff.Record) error {
-	w.asked = append(w.asked, r)
-	return nil
 }
 
 // selectable is consumed with the metadata that both archive selectors require.
@@ -155,34 +147,38 @@ func TestSelectGivesEachArchiveRouteItsOwnEvidence(t *testing.T) {
 	t.Run("nonempty", func(t *testing.T) {
 		s, o, head := selectable()
 		o.WriteCount = 1
-		p, rules := &planner{}, &witness{}
-		plan, err := Select(s, o, head, nil, rules, p)
-		if err != nil || plan == nil || plan.ArchiveName != "chat-retired-"+s.OperationID || len(p.calls) != 0 || len(rules.asked) != 0 {
+		p := &planner{}
+		plan, err := Select(s, o, head, nil, p)
+		if err != nil || plan == nil || plan.ArchiveName != "chat-retired-"+s.OperationID || len(p.calls) != 0 {
 			t.Fatalf("Select = %+v, %v", plan, err)
 		}
 	})
 	t.Run("retired", func(t *testing.T) {
 		s, o, head := selectable()
 		o.RetirementPresent = true
-		publication := handoff.Publication{Binding: handoff.Binding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, ParentRoot: parentID, ChatRoot: chatID, HostLifetimeID: "retired-host", ChildLaunchID: "retired-child"}}
+		publication := handoff.Publication{HandoffID: "original", ReceiptDigest: [32]byte{7}, Binding: handoff.Binding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, ParentRoot: parentID, ChatRoot: chatID, BuildID: "build", HostLifetimeID: "retired-host", ChildLaunchID: "retired-child"}}
 		exit := 0
-		head.Record = &handoff.Record{Stage: handoff.Terminated, Publication: publication,
-			Receipt:  domainjournal.RetirementReceipt{Write: domainjournal.RetirementWrite{Scope: scope, Root: chatID, PreviousRevision: 1, Revision: 2}},
+		head.Record = &handoff.Record{Version: 1, Origin: handoff.LiveOwner, Stage: handoff.Terminated, Publication: publication,
+			Receipt:  domainjournal.RetirementReceipt{PublicationDigest: publication.ReceiptDigest, Write: domainjournal.RetirementWrite{Scope: scope, Root: chatID, Revision: 1, Turns: []domainjournal.RetirementTurn{}}},
 			ACK:      &handoff.ACK{Publication: publication},
 			Terminal: &handoff.Terminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &exit}}
 		head.EmptyRetirementChain = true
-		retired := &capability.RecordedEmptyRetirement{PreviousRevision: 1, Revision: 2}
-		p, rules := &planner{}, &witness{}
-		plan, err := Select(s, o, head, retired, rules, p)
+		retired := &capability.RecordedEmptyRetirement{PreviousRevision: 0, Revision: 1}
+		p := &planner{}
+		plan, err := Select(s, o, head, retired, p)
 		if err != nil || plan == nil || plan.ArchiveName != "chat-retired-"+s.OperationID || len(p.calls) != 0 {
 			t.Fatalf("Select = %+v, %v", plan, err)
 		}
-		// The head, the recorded retirement and the rules are the ones given.
-		if len(rules.asked) != 1 || rules.asked[0].Publication != publication {
-			t.Fatalf("rules asked of %+v", rules.asked)
+		if head.Record.Publication != publication || head.Record.Validate() != nil {
+			t.Fatalf("unexpected publication: %+v", head.Record)
 		}
+		head.Record.Version++
+		if plan, err := Select(s, o, head, retired, p); err != recovery.Refused || plan != nil {
+			t.Fatalf("invalid head = %+v, %v", plan, err)
+		}
+		head.Record.Version--
 		retired.Revision++
-		if plan, err := Select(s, o, head, retired, rules, p); err != recovery.Refused || plan != nil {
+		if plan, err := Select(s, o, head, retired, p); err != recovery.Refused || plan != nil {
 			t.Fatalf("crossed retirement = %+v, %v", plan, err)
 		}
 	})

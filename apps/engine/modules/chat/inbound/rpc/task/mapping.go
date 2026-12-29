@@ -1,14 +1,14 @@
 package task
 
 import (
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// Facts is what the owner judges by: what only the desktop knows, for this
-// adapter and for that of the read-only task, which boot gives it to.
-func Facts(in *chatv1.TaskFacts) task.Facts {
+// facts maps what only the desktop knows.
+func facts(in *chatv1.TaskFacts) task.Facts {
 	out := task.Facts{Build: in.GetBuildId()}
 	held := in.GetSettings()
 	if held == nil {
@@ -29,6 +29,11 @@ func Facts(in *chatv1.TaskFacts) task.Facts {
 	out.Settings = settings
 	return out
 }
+
+// PrepareRead and SubmitRead apply the same desktop facts to both read commands.
+func PrepareRead(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) { cmd.Facts = facts(in) }
+
+func SubmitRead(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) { cmd.Facts = facts(in) }
 
 func files(held []task.File) []*chatv1.TaskFile {
 	out := make([]*chatv1.TaskFile, 0, len(held))

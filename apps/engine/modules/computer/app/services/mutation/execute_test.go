@@ -310,16 +310,6 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 	}
 }
 
-// An edit is known by the number of texts it replaced.
-func TestAReceiptOfAnotherEditIsNoResult(t *testing.T) {
-	before := strings.Repeat("a", 64)
-	edit := state.Edit{RelativePath: "note.md", ExpectedSHA256: before, Edits: []state.TextEdit{{OldText: "one", NewText: "1"}, {OldText: "two", NewText: "2"}}}
-	for count, want := range map[uint32]bool{1: false, 2: true, 3: false} {
-		if got := resultMatches(edit, state.Receipt{Operation: state.EditKind, Replacements: count, BeforeSHA256: &before, AfterSHA256: before}); got != want {
-			t.Error(count, got)
-		}
-	}
-}
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {

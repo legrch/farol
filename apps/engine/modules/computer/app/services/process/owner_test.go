@@ -337,7 +337,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				out, err := f.s.capture(context.Background())
 				if err != nil || out == nil || !ValidTerminalResult(*out) || !bytes.Equal(out.Observation.Stdout, stdout) ||
 					!bytes.Equal(out.Observation.Stderr, stderr) || !out.Observation.TimedOut || !out.Observation.AuthorityLost ||
-					!sameIntent(out.Intent, intent) || out.Scope != scope || f.lease.accesses != accesses {
+					!out.Intent.Same(intent) || out.Scope != scope || f.lease.accesses != accesses {
 					t.Fatal("private retention lost complete original facts or consulted authority", err)
 				}
 				wantReads := max(1, (max(len(stdout), len(stderr))+WindowBytes-1)/WindowBytes)
