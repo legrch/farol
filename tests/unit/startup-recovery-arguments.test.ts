@@ -9,13 +9,11 @@ it.each(
     ["--saved-settings", "--normal-host-crash"],
     ["--saved-settings", "--stored-replies"],
     ["--saved-settings", "--stored-replies", "--force-quit"],
-    ["--saved-settings", "--stored-replies", "--backend-crash"],
     ["--saved-settings", "--stored-replies", "--computer-store-refusal"],
   ].map((args) => ({ args })),
 )("selects explicit recovery journey %#", ({ args }) => {
   const result = parseRecoveryArguments(["--run-native", ...args]);
   expect(Object.isFrozen(result)).toBe(true);
-  expect(result.backendCrash).toBe(args.includes("--backend-crash"));
   expect(result.forceQuit).toBe(args.includes("--force-quit"));
   expect(result.savedSettings).toBe(args.includes("--saved-settings"));
   expect(result.storedReplies).toBe(args.includes("--stored-replies"));
@@ -27,17 +25,8 @@ it.each(
 it.each(
   [
     [],
-    ["--run-native", "--backend-crash"],
-    ["--run-native", "--saved-settings", "--backend-crash"],
     ["--run-native", "--stored-replies"],
     ["--run-native", "--force-quit"],
-    [
-      "--run-native",
-      "--saved-settings",
-      "--stored-replies",
-      "--force-quit",
-      "--backend-crash",
-    ],
     [
       "--run-native",
       "--saved-settings",
@@ -68,12 +57,10 @@ it.each(
     refusalJourney.slice(1),
     [...refusalJourney, "--unrecognized"],
     [...refusalJourney, "--computer-store-refusal=/arbitrary/profile"],
-    ...["--force-quit", "--normal-host-crash", "--backend-crash"].flatMap(
-      (crash) => [
-        [...refusalJourney, crash],
-        [...refusalJourney.slice(0, -1), crash, "--computer-store-refusal"],
-      ],
-    ),
+    ...["--force-quit", "--normal-host-crash"].flatMap((crash) => [
+      [...refusalJourney, crash],
+      [...refusalJourney.slice(0, -1), crash, "--computer-store-refusal"],
+    ]),
     ...refusalJourney.flatMap((flag) => [
       [...refusalJourney, flag],
       [flag, ...refusalJourney],

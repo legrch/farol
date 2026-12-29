@@ -168,7 +168,9 @@ type OperationRecover struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Deep  bool                   `protobuf:"varint,1,opt,name=deep,proto3" json:"deep,omitempty"`
 	// A start that keeps the history of an earlier one as it is.
-	Fresh         bool `protobuf:"varint,2,opt,name=fresh,proto3" json:"fresh,omitempty"`
+	Fresh bool `protobuf:"varint,2,opt,name=fresh,proto3" json:"fresh,omitempty"`
+	// The isolated page's partition, supplied by the window for the shared journal.
+	Partition     *string `protobuf:"bytes,3,opt,name=partition,proto3,oneof" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -217,12 +219,21 @@ func (x *OperationRecover) GetFresh() bool {
 	return false
 }
 
+func (x *OperationRecover) GetPartition() string {
+	if x != nil && x.Partition != nil {
+		return *x.Partition
+	}
+	return ""
+}
+
 type OperationRecovered struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most 256.
-	Records       []*OperationRecord `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Records []*OperationRecord `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
+	// Delivery succeeded even if the separate settings effect is uncertain.
+	ObservationUnknown *bool `protobuf:"varint,2,opt,name=observation_unknown,json=observationUnknown,proto3,oneof" json:"observation_unknown,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *OperationRecovered) Reset() {
@@ -260,6 +271,13 @@ func (x *OperationRecovered) GetRecords() []*OperationRecord {
 		return x.Records
 	}
 	return nil
+}
+
+func (x *OperationRecovered) GetObservationUnknown() bool {
+	if x != nil && x.ObservationUnknown != nil {
+		return *x.ObservationUnknown
+	}
+	return false
 }
 
 type OperationRecord struct {
@@ -453,12 +471,17 @@ const file_chat_v1_operation_proto_rawDesc = "" +
 	"\aattempt\x18\x01 \x01(\tH\x00R\aattempt\x88\x01\x01\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationIdB\n" +
 	"\n" +
-	"\b_attempt\"<\n" +
+	"\b_attempt\"m\n" +
 	"\x10OperationRecover\x12\x12\n" +
 	"\x04deep\x18\x01 \x01(\bR\x04deep\x12\x14\n" +
-	"\x05fresh\x18\x02 \x01(\bR\x05fresh\"N\n" +
+	"\x05fresh\x18\x02 \x01(\bR\x05fresh\x12!\n" +
+	"\tpartition\x18\x03 \x01(\tH\x00R\tpartition\x88\x01\x01B\f\n" +
+	"\n" +
+	"_partition\"\x9c\x01\n" +
 	"\x12OperationRecovered\x128\n" +
-	"\arecords\x18\x01 \x03(\v2\x1e.farol.chat.v1.OperationRecordR\arecords\"\xd4\x01\n" +
+	"\arecords\x18\x01 \x03(\v2\x1e.farol.chat.v1.OperationRecordR\arecords\x124\n" +
+	"\x13observation_unknown\x18\x02 \x01(\bH\x00R\x12observationUnknown\x88\x01\x01B\x16\n" +
+	"\x14_observation_unknown\"\xd4\x01\n" +
 	"\x0fOperationRecord\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -531,6 +554,8 @@ func file_chat_v1_operation_proto_init() {
 	}
 	file_chat_v1_operation_proto_msgTypes[0].OneofWrappers = []any{}
 	file_chat_v1_operation_proto_msgTypes[2].OneofWrappers = []any{}
+	file_chat_v1_operation_proto_msgTypes[3].OneofWrappers = []any{}
+	file_chat_v1_operation_proto_msgTypes[4].OneofWrappers = []any{}
 	file_chat_v1_operation_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

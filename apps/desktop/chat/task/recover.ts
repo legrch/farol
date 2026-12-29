@@ -8,39 +8,20 @@ import type { OperationRecord } from "../../bridge/chat/operation";
 import { withinQuitDeadline } from "../../quit/drain";
 import type { OperationLedger } from "./ledger";
 
-// Two steps publish through setter ports, not a returned value: between their
-// awaits a Quit can run, and it must see exactly the assignments that had
-// already happened, in the order they happened.
-
-type ChatGptTaskPorts<
-  Task extends { readonly result?: Result | null | undefined },
-  Result,
-> = Readonly<{
-  // What waits for delivery after the one recovery of this start; null for
-  // nothing, and it throws where that was not answered.
-  recover: () => Promise<Task | null>;
-  recordObservation: (result: Result) => Promise<Readonly<{ ok: boolean }>>;
-  setRecoverableTask: (task: Task | null) => void;
-  setObservationPersisted: (persisted: boolean) => void;
-}>;
-
-// The ledger recovers its shared journal and a retained result is recorded as an
-// observation. A failure anywhere clears both published values.
-export async function recoverChatGptTask<
-  Task extends { readonly result?: Result | null | undefined },
-  Result,
->(ports: ChatGptTaskPorts<Task, Result>): Promise<void> {
+/** Go returns the retained task even if its settings write failed. */
+export async function recoverChatGptTask<Task>(
+  ports: Readonly<{
+    recover: () => Promise<Task | null>;
+    setRecoverableTask: (task: Task | null) => void;
+  }>,
+): Promise<void> {
+  let task: Task | null = null;
   try {
-    const task = await ports.recover();
-    ports.setRecoverableTask(task);
-    if (task?.result) {
-      const recorded = await ports.recordObservation(task.result);
-      ports.setObservationPersisted(recorded.ok);
-    }
+    task = await ports.recover();
   } catch {
-    ports.setRecoverableTask(null);
-    ports.setObservationPersisted(false);
+    // The journal itself could not be read.
   }
+  ports.setRecoverableTask(task);
 }
 
 /** The records a recovery answered; one that was not done is thrown. */

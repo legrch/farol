@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import {
   createChatGptSession,
   type ChatGptSessionFailureCode,
@@ -19,21 +18,6 @@ type Saved = Pick<
 type View = ReturnType<Saved["view"]>;
 
 const conversationUrl = "https://chatgpt.com/c/abc";
-
-function journalResult(
-  state: ChatGptTaskJournalResult["state"],
-  code: string | null = null,
-): ChatGptTaskJournalResult {
-  return {
-    state,
-    code,
-    deltaCount: 0,
-    observedCharacters: 0,
-    attachmentCount: 0,
-    totalBytes: 0,
-    stagingCleanup: null,
-  };
-}
 
 function build(
   options: Readonly<{
@@ -69,8 +53,6 @@ function build(
     chatGptRoute: () => state.route,
     goReadonlyConversation: () => (state.readonly ? {} : null),
     directChatStart: () => (state.direct ? {} : null),
-    activeDesktopIdentity: { chatGptPartition: "persist:farol-test" },
-    buildIdentity: { buildId: "build-7" },
     configurationFailure: (error) => ({ failure: error }),
   };
   return {
@@ -123,105 +105,6 @@ describe("conversation admission failure", () => {
       failure: "CHATGPT_TASK_IN_PROGRESS",
     });
   });
-});
-
-describe("app pre-submit observation", () => {
-  it.each([
-    "CHATGPT_APP_SELECTION_MISSING",
-    "CHATGPT_APP_SELECTION_AMBIGUOUS",
-    "CHATGPT_APP_SELECTION_CONFLICT",
-    "CHATGPT_APP_SELECTION_LOST",
-    "CHATGPT_COMPOSER_DRAFT_PRESENT",
-  ])("reports %s as an authenticated binding block", (code) => {
-    const { subject } = build();
-    expect(
-      subject.journalObservation(journalResult("failed_before_submit", code)),
-    ).toEqual({
-      state: "authenticated",
-      profile: "chatgpt.app-partition/1",
-      runtimeGeneration: "persist:farol-test:build-7",
-      buildId: "build-7",
-      protocol: "chatgpt-page-app-binding-block/1",
-    });
-  });
-
-  it.each([null, "CHATGPT_PAGE_UNREACHABLE", "", "chatgpt_app_selection_lost"])(
-    "reports no binding block for %o",
-    (code) => {
-      const { subject } = build();
-      expect(
-        subject.journalObservation(journalResult("failed_before_submit", code))
-          .state,
-      ).not.toBe("authenticated");
-    },
-  );
-});
-
-describe("journal observation", () => {
-  it("reports a completed task as authenticated recovery", () => {
-    const { subject } = build();
-    expect(subject.journalObservation(journalResult("completed"))).toEqual({
-      state: "authenticated",
-      profile: "chatgpt.app-partition/1",
-      runtimeGeneration: "persist:farol-test:build-7",
-      buildId: "build-7",
-      protocol: "chatgpt-page-task-recovery/1",
-    });
-  });
-
-  it("reports a task that found no account as signed out", () => {
-    const { subject } = build();
-    expect(
-      subject.journalObservation(journalResult("not_authenticated")),
-    ).toEqual({ state: "signed_out" });
-  });
-
-  it("keeps an unknown outcome unknown whatever the code", () => {
-    const { subject } = build();
-    expect(
-      subject.journalObservation(
-        journalResult("outcome_unknown", "CHATGPT_APP_SELECTION_LOST"),
-      ),
-    ).toEqual({ state: "outcome_unknown" });
-  });
-
-  it("reports a binding block before the submit as the binding block", () => {
-    const { subject } = build();
-    expect(
-      subject.journalObservation(
-        journalResult("failed_before_submit", "CHATGPT_COMPOSER_DRAFT_PRESENT"),
-      ),
-    ).toMatchObject({
-      state: "authenticated",
-      protocol: "chatgpt-page-app-binding-block/1",
-    });
-  });
-
-  it("reports an unreachable page", () => {
-    const { subject } = build();
-    expect(
-      subject.journalObservation(
-        journalResult("failed_before_submit", "CHATGPT_PAGE_UNREACHABLE"),
-      ),
-    ).toEqual({ state: "unreachable" });
-  });
-
-  it.each([
-    ["failed_before_submit", "CHATGPT_SOMETHING_ELSE"],
-    ["failed_before_submit", null],
-    ["send_requested", null],
-    ["send_requested", "CHATGPT_PAGE_UNREACHABLE"],
-  ] as const)(
-    "reports %s / %s as unsupported or unreachable by code",
-    (state, code) => {
-      const { subject } = build();
-      expect(subject.journalObservation(journalResult(state, code))).toEqual(
-        code === "CHATGPT_PAGE_UNREACHABLE"
-          ? { state: "unreachable" }
-          : { state: "unsupported" },
-      );
-    },
-  );
 });
 
 describe("conversation retention", () => {

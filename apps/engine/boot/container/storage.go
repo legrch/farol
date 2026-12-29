@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
+	observationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/observation"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
@@ -30,9 +31,11 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	observationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
@@ -248,7 +251,7 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessE
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
 // over the state directory. It touches nothing until the host asks; a launch
 // without a state directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
+func chatOperations(state func(func(string) error) error, buildID string, settings *settingssvc.Service) (owned *chatoperation.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
@@ -259,7 +262,8 @@ func chatOperations(state func(func(string) error) error, buildID string) (owned
 			return err
 		}
 		owned, err = chatoperation.New(chatoperation.Dependencies{
-			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+			SaveObservation: observationpeer.New(observationct.New(settings)).Save,
+			Gate:            gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
 		return err
 	})
@@ -290,7 +294,7 @@ func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
 // the owners of the saved conversation, of the prepared task, of the manual check
 // and of the read-only task. All act when asked.
 func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
-	r.operations, err = chatOperations(state, buildID)
+	r.operations, err = chatOperations(state, buildID, r.settings)
 	if err != nil {
 		return err
 	}

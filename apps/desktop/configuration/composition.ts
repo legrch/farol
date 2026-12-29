@@ -43,7 +43,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "applyLayout"
       | "chatGptConversationContinuity"
       | "retainChatGptConversation"
-      | "chatGptJournalObservation"
       | "chatGptReadonlyTaskPreview"
       | "discardPreparedReadonlyTask"
       | "readonlyAccountCurrent"

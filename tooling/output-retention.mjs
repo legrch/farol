@@ -30,6 +30,10 @@ export const PROTECTED_EVIDENCE = Object.freeze(
       ...Object.values(EVIDENCE_LANES).map(({ root }) =>
         path.relative("_output/evidence", root),
       ),
+      // Retired lanes retain custody of unresolved attempts after catalog removal.
+      "lifecycle-soak-packaged",
+      "two-generation-state",
+      "predecessors",
       "hunt",
       "test-scopes",
       "owner-setup-recovery-20261007",

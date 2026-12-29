@@ -127,113 +127,65 @@ export async function disconnectMac(page) {
   }
 }
 
-// These exact journeys relied on UI deliberately removed by the Setup redesign.
-// Fail before navigation or dispatch so a retired assertion cannot be counted as
-// current native coverage. Current controls and unknown fences are covered by
-// tests/renderer/{setup-wizard,settings}.test.tsx; native requalification is separate.
-const retiredActions = {
-  "Add workspace…":
-    "The workspace-detail approval/receipt form was replaced by workspace rows and + Add workspace.",
-  "Verify workspace":
-    "The workspace-detail verification receipt was replaced by row-level Check access and Works status.",
-  "Save & connect":
-    "The separate save form was replaced by the Connect this Mac form; use connectMac for new journeys.",
-  "Connect this Mac":
-    "The former action label is now the step title; use connectMac for the Connect submit.",
-  "Check connection":
-    "The separate local check action was folded into Connect.",
-  "Check attachment":
-    "External challenge confirmation was replaced by Test in ChatGPT; these are different one-shot journeys.",
-  "Save file permissions":
-    "The advanced This Mac policy form was removed; workspace rows own access and Commands.",
-  "Stop connection":
-    "The advanced connection controls were removed; use disconnectMac for the current Disconnect control.",
-  Disconnect:
-    "The old Settings receipt observer cannot prove the current Disconnect action; use disconnectMac.",
-};
-function retired(journey, reason) {
-  throw new Error(`E2E_JOURNEY_RETIRED:${journey}: ${reason}`);
-}
 // Check access binds its one click and fresh receipt to the selected row. The
 // single-workspace shorthand remains available; multiple rows need an exact ID.
 export async function setupAction(page, name, { workspaceId } = {}) {
-  if (name === "+ Add workspace" || name === "Check access") {
-    const before = await readSetupSettings(page);
-    assert.equal(connectionOutcomeUnknown(before), false);
-    const target =
-      name === "Check access"
-        ? workspaceId === undefined && before.computer.workspaces.length === 1
-          ? before.computer.workspaces[0]
-          : before.computer.workspaces.find(
-              (workspace) => workspace.workspaceId === workspaceId,
-            )
-        : null;
-    if (name === "Check access")
-      assert.ok(
-        target,
-        workspaceId === undefined
-          ? "SETUP_WORKSPACE_TARGET_REQUIRED"
-          : `SETUP_WORKSPACE_TARGET_MISSING:${workspaceId}`,
-      );
-    const scope = target
-      ? page
-          .locator(".setup-workspace-row")
-          .filter({ has: page.getByText(target.root, { exact: true }) })
-      : page.locator(".setup-page");
-    await scope.getByRole("button", { name, exact: true }).click();
-    const deadline = Date.now() + 15_000;
-    for (;;) {
-      const current = await readSetupSettings(page);
-      if (connectionOutcomeUnknown(current))
-        throw new Error(`SETUP_ACTION_OUTCOME_UNKNOWN:${name}`);
-      const checked = current.computer.workspaces.find((workspace) => {
-        const prior = before.computer.workspaces.find(
-          (item) => item.workspaceId === workspace.workspaceId,
-        );
-        return (
-          workspace.accessCheck?.checkId &&
-          workspace.accessCheck.checkId !== prior?.accessCheck?.checkId &&
-          (!target ||
-            (workspace.workspaceId === target.workspaceId &&
-              workspace.root === target.root)) &&
-          (name !== "+ Add workspace" || !prior)
-        );
-      });
-      if (checked) {
-        await page
-          .locator(".setup-workspace-row")
-          .filter({ has: page.getByText(checked.root, { exact: true }) })
-          .locator(".setup-success")
-          .filter({ hasText: "Works" })
-          .waitFor({ state: "visible" });
-        return current;
-      }
-      if (Date.now() >= deadline)
-        throw new Error(`SETUP_ACTION_UNCONFIRMED:${name}`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  }
   assert.ok(
-    Object.hasOwn(retiredActions, name),
+    name === "+ Add workspace" || name === "Check access",
     `SETUP_ACTION_UNSUPPORTED:${name}`,
   );
-  retired(name, retiredActions[name]);
-}
-export function assertSetupOverviewEvidence() {
-  retired(
-    "setup-overview-evidence",
-    "The optional-sign-in readiness checklist and Open Home card were removed; Setup now has a welcome screen and required linear steps.",
-  );
-}
-export async function assertSetupOverview() {
-  retired(
-    "setup-overview",
-    "The Setup overview checklist, optional sign-in badges and Open Home action were removed; use the welcome/progress UI in new journeys.",
-  );
-}
-export async function reviewSetupWithoutChanges() {
-  retired(
-    "review-setup-retained-actions",
-    "Review Setup and the Diagnostics retained-action list were removed; General now exposes Open Setup and the renderer retains outcome fences.",
-  );
+  const before = await readSetupSettings(page);
+  assert.equal(connectionOutcomeUnknown(before), false);
+  const target =
+    name === "Check access"
+      ? workspaceId === undefined && before.computer.workspaces.length === 1
+        ? before.computer.workspaces[0]
+        : before.computer.workspaces.find(
+            (workspace) => workspace.workspaceId === workspaceId,
+          )
+      : null;
+  if (name === "Check access")
+    assert.ok(
+      target,
+      workspaceId === undefined
+        ? "SETUP_WORKSPACE_TARGET_REQUIRED"
+        : `SETUP_WORKSPACE_TARGET_MISSING:${workspaceId}`,
+    );
+  const scope = target
+    ? page
+        .locator(".setup-workspace-row")
+        .filter({ has: page.getByText(target.root, { exact: true }) })
+    : page.locator(".setup-page");
+  await scope.getByRole("button", { name, exact: true }).click();
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const current = await readSetupSettings(page);
+    if (connectionOutcomeUnknown(current))
+      throw new Error(`SETUP_ACTION_OUTCOME_UNKNOWN:${name}`);
+    const checked = current.computer.workspaces.find((workspace) => {
+      const prior = before.computer.workspaces.find(
+        (item) => item.workspaceId === workspace.workspaceId,
+      );
+      return (
+        workspace.accessCheck?.checkId &&
+        workspace.accessCheck.checkId !== prior?.accessCheck?.checkId &&
+        (!target ||
+          (workspace.workspaceId === target.workspaceId &&
+            workspace.root === target.root)) &&
+        (name !== "+ Add workspace" || !prior)
+      );
+    });
+    if (checked) {
+      await page
+        .locator(".setup-workspace-row")
+        .filter({ has: page.getByText(checked.root, { exact: true }) })
+        .locator(".setup-success")
+        .filter({ hasText: "Works" })
+        .waitFor({ state: "visible" });
+      return current;
+    }
+    if (Date.now() >= deadline)
+      throw new Error(`SETUP_ACTION_UNCONFIRMED:${name}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }

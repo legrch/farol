@@ -454,20 +454,6 @@ export function retainedApprovedSettings(current, previous) {
   assert.deepEqual(current, previous, "READ_REOPEN_SETTINGS_CHANGED");
 }
 
-export function consumedReadHandoffWitness(current, original) {
-  assert.equal(original.Stage, "CHILD_TERMINATED");
-  assert.ok(current.Consumption, "READ_HANDOFF_CONSUMPTION_MISSING");
-  assert.deepEqual(
-    current,
-    {
-      ...original,
-      Stage: "SUCCESSOR_CONSUMED",
-      Consumption: current.Consumption,
-    },
-    "READ_HANDOFF_ORIGINAL_CHANGED",
-  );
-}
-
 export function readWitnessSelfTest(pass, reject) {
   const initial = {
     version: 3,
@@ -809,29 +795,5 @@ export function readWitnessSelfTest(pass, reject) {
         preview.operationId,
         "prepared",
       ),
-    );
-  const original = {
-    Stage: "CHILD_TERMINATED",
-    Publication: { Binding: binding },
-    Receipt: { Write: retirement },
-    ACK: { Publication: binding },
-    Terminal: { KnownACKDigest: [1], Kind: "NORMAL_EXIT" },
-    Consumption: null,
-  };
-  const consumed = {
-    ...original,
-    Stage: "SUCCESSOR_CONSUMED",
-    Consumption: { Next: { BackendGeneration: "next" } },
-  };
-  pass(() => consumedReadHandoffWitness(consumed, original));
-  for (const mutation of [
-    { ACK: null },
-    { Terminal: { ...original.Terminal, KnownACKDigest: [2] } },
-    { Receipt: { Write: { ...retirement, Turns: [] } } },
-    { Publication: { Binding: { ...binding, TaskID: "crossed" } } },
-    { Consumption: null },
-  ])
-    reject(() =>
-      consumedReadHandoffWitness({ ...consumed, ...mutation }, original),
     );
 }

@@ -23,12 +23,6 @@ export const cloudDeferredFiles = Object.freeze(
       prerequisite: "Trusted Node at the producer's fixed clean search paths",
       mixed: true,
     },
-    {
-      file: "tests/unit/unregistered-app-copy.test.mjs",
-      prerequisite:
-        "macOS /bin/cp -c (APFS clonefile) to copy an app bundle under a non-package name",
-      mixed: false,
-    },
   ].map((entry) => Object.freeze(entry)),
 );
 

@@ -310,7 +310,7 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			before := d.file(shared)
 			records, err := operationrepo.New(d.state)
 			must(t, err)
-			s, err := service.New(service.Dependencies{Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
+			s, err := service.New(service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
 			must(t, err)
 			result, err := s.Recover(background, service.RecoverCommand{Fresh: fresh})
 			if result != nil || !errors.Is(err, service.ErrExcluded) || failure.Of(err) != failure.Refused {

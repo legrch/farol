@@ -9,10 +9,7 @@ import type {
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
 } from "../chatgpt/profile/signin";
-import type {
-  ChatGptTaskJournalRecord,
-  ChatGptTaskJournalResult,
-} from "../chatgpt/record";
+import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
 import type { OperationLedger } from "../chat/task/ledger";
 import type { PreparedTasks } from "../chat/task/prepared";
 import type { RetainedConversation } from "../chat/history/retained";
@@ -124,8 +121,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   ) => void;
   recoverableChatGptTask: () => ChatGptTaskJournalRecord | null;
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
-  recoverableChatGptObservationPersisted: () => boolean;
-  setRecoverableChatGptObservationPersisted: (value: boolean) => void;
   retainedConversation: Pick<
     RetainedConversation,
     "remove" | "refusal" | "mark" | "holds"
@@ -169,7 +164,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     taskState: ConversationTaskState,
     finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ) => Promise<ConversationContinuity>;
-  chatGptJournalObservation: (result: ChatGptTaskJournalResult) => unknown;
   chatGptReadonlyTaskPreview: (
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;

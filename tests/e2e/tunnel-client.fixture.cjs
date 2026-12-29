@@ -131,12 +131,7 @@ function initRecordPath() {
 function runInit(argv) {
   const recordPath = initRecordPath();
   if (recordPath) {
-    // Preserve argv exactly, in order, including the `--mcp-command` value
-    // as one element — preview.e2e.mjs's n09-connector case reads this
-    // back and asserts `--tunnel-id` is immediately followed by the
-    // tunnel id it typed into Settings.
-    // Recording is evidence for the harness, never a reason to fail the
-    // invocation the product is waiting on.
+    // The Setup and lifecycle checks compare argv in order, including spaces within one argument.
     try {
       fs.mkdirSync(path.dirname(recordPath), { recursive: true, mode: 0o700 });
       writeFileAtomic(recordPath, JSON.stringify(argv));

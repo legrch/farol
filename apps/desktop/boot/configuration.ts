@@ -116,7 +116,6 @@ export function composeConfiguration(
     chatGptConversationAdmissionFailure:
       done.chatGptConversationAdmissionFailure,
     retainChatGptConversation: done.retainChatGptConversation,
-    chatGptJournalObservation: done.chatGptJournalObservation,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
