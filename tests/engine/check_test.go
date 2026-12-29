@@ -211,8 +211,9 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	advance("sent")
 	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
 		WorkspaceId: fx.folder, CallId: c.callID()}, "")
-	if done := advance("confirm"); done.Phase != "verified" || done.ReceiptDigest == nil {
-		t.Fatalf("confirm: %+v", done)
+	// Nothing asks for the end: the engine finds the receipt by itself.
+	if done := e.settled(attempt); done.Phase != "verified" || done.ReceiptDigest == nil {
+		t.Fatalf("settled: %+v", done)
 	}
 	e.refused("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "dispatch"}, "dispatch-again")
 	if seen := data[wire.ComputerCheckObserveResponse](t, "ComputerCheckObserveResponse",

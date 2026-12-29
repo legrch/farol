@@ -45,6 +45,21 @@ func TestAProofIsRecordedOnceAndAnsweredAgain(t *testing.T) {
 	}
 }
 
+// A Stop withdraws the check even where its attachment stands already.
+func TestAWithdrawnCheckIsNotAnsweredWithTheStandingAttachment(t *testing.T) {
+	s, f := service(t)
+	proven(f)
+	scope := asked()
+	command := AttachCommand{Scope: &scope, Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}}
+	want(t, attach(t, s, command).Outcome, Done, "")
+	command.Admit = func() bool { return false }
+	out := attach(t, s, command)
+	want(t, out.Outcome, Refused, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
+	if out.Evidence != nil {
+		t.Fatal(out.Evidence)
+	}
+}
+
 func TestADocumentThatMovedWhileTheProofWasReadRecordsNothing(t *testing.T) {
 	for label, path := range map[string]string{
 		"computer":  "computer.generation",

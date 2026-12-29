@@ -427,8 +427,6 @@ type CheckAdvanceResponse struct {
 	OperationId    string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	Phase          string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
 	SendAuthorized bool                   `protobuf:"varint,3,opt,name=send_authorized,json=sendAuthorized,proto3" json:"send_authorized,omitempty"`
-	ReceiptDigest  *string                `protobuf:"bytes,4,opt,name=receipt_digest,json=receiptDigest,proto3,oneof" json:"receipt_digest,omitempty"`
-	Attachment     *string                `protobuf:"bytes,5,opt,name=attachment,proto3,oneof" json:"attachment,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -484,20 +482,6 @@ func (x *CheckAdvanceResponse) GetSendAuthorized() bool {
 	return false
 }
 
-func (x *CheckAdvanceResponse) GetReceiptDigest() string {
-	if x != nil && x.ReceiptDigest != nil {
-		return *x.ReceiptDigest
-	}
-	return ""
-}
-
-func (x *CheckAdvanceResponse) GetAttachment() string {
-	if x != nil && x.Attachment != nil {
-		return *x.Attachment
-	}
-	return ""
-}
-
 type CheckObserveRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
@@ -543,16 +527,21 @@ func (x *CheckObserveRequest) GetOperationId() string {
 }
 
 type CheckObserveResponse struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	OperationId      string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	Phase            string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
-	Mode             *string                `protobuf:"bytes,3,opt,name=mode,proto3,oneof" json:"mode,omitempty"`
-	CheckId          *string                `protobuf:"bytes,4,opt,name=check_id,json=checkId,proto3,oneof" json:"check_id,omitempty"`
-	ReceiptDigest    *string                `protobuf:"bytes,5,opt,name=receipt_digest,json=receiptDigest,proto3,oneof" json:"receipt_digest,omitempty"`
-	Delivery         string                 `protobuf:"bytes,6,opt,name=delivery,proto3" json:"delivery,omitempty"`
-	ReceiptAvailable bool                   `protobuf:"varint,7,opt,name=receipt_available,json=receiptAvailable,proto3" json:"receipt_available,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Phase         string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
+	Mode          *string                `protobuf:"bytes,3,opt,name=mode,proto3,oneof" json:"mode,omitempty"`
+	CheckId       *string                `protobuf:"bytes,4,opt,name=check_id,json=checkId,proto3,oneof" json:"check_id,omitempty"`
+	ReceiptDigest *string                `protobuf:"bytes,5,opt,name=receipt_digest,json=receiptDigest,proto3,oneof" json:"receipt_digest,omitempty"`
+	Delivery      string                 `protobuf:"bytes,6,opt,name=delivery,proto3" json:"delivery,omitempty"`
+	// Whether the engine still waits for the receipt or records what it proved.
+	// The phase is not the answer before that ended.
+	Settling bool `protobuf:"varint,7,opt,name=settling,proto3" json:"settling,omitempty"`
+	// What became of the record of a verified attachment, for the attempt that
+	// this engine ended last.
+	Attachment    *string `protobuf:"bytes,8,opt,name=attachment,proto3,oneof" json:"attachment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CheckObserveResponse) Reset() {
@@ -627,11 +616,18 @@ func (x *CheckObserveResponse) GetDelivery() string {
 	return ""
 }
 
-func (x *CheckObserveResponse) GetReceiptAvailable() bool {
+func (x *CheckObserveResponse) GetSettling() bool {
 	if x != nil {
-		return x.ReceiptAvailable
+		return x.Settling
 	}
 	return false
+}
+
+func (x *CheckObserveResponse) GetAttachment() string {
+	if x != nil && x.Attachment != nil {
+		return *x.Attachment
+	}
+	return ""
 }
 
 var File_computer_v1_check_proto protoreflect.FileDescriptor
@@ -677,30 +673,28 @@ const file_computer_v1_check_proto_rawDesc = "" +
 	"\r_workspace_id\"N\n" +
 	"\x13CheckAdvanceRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
-	"\x05stage\x18\x02 \x01(\tR\x05stage\"\xeb\x01\n" +
+	"\x05stage\x18\x02 \x01(\tR\x05stage\"x\n" +
 	"\x14CheckAdvanceResponse\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12'\n" +
-	"\x0fsend_authorized\x18\x03 \x01(\bR\x0esendAuthorized\x12*\n" +
-	"\x0ereceipt_digest\x18\x04 \x01(\tH\x00R\rreceiptDigest\x88\x01\x01\x12#\n" +
-	"\n" +
-	"attachment\x18\x05 \x01(\tH\x01R\n" +
-	"attachment\x88\x01\x01B\x11\n" +
-	"\x0f_receipt_digestB\r\n" +
-	"\v_attachment\"8\n" +
+	"\x0fsend_authorized\x18\x03 \x01(\bR\x0esendAuthorized\"8\n" +
 	"\x13CheckObserveRequest\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xa6\x02\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xc9\x02\n" +
 	"\x14CheckObserveResponse\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x17\n" +
 	"\x04mode\x18\x03 \x01(\tH\x00R\x04mode\x88\x01\x01\x12\x1e\n" +
 	"\bcheck_id\x18\x04 \x01(\tH\x01R\acheckId\x88\x01\x01\x12*\n" +
 	"\x0ereceipt_digest\x18\x05 \x01(\tH\x02R\rreceiptDigest\x88\x01\x01\x12\x1a\n" +
-	"\bdelivery\x18\x06 \x01(\tR\bdelivery\x12+\n" +
-	"\x11receipt_available\x18\a \x01(\bR\x10receiptAvailableB\a\n" +
+	"\bdelivery\x18\x06 \x01(\tR\bdelivery\x12\x1a\n" +
+	"\bsettling\x18\a \x01(\bR\bsettling\x12#\n" +
+	"\n" +
+	"attachment\x18\b \x01(\tH\x03R\n" +
+	"attachment\x88\x01\x01B\a\n" +
 	"\x05_modeB\v\n" +
 	"\t_check_idB\x11\n" +
-	"\x0f_receipt_digest2\xe6\x03\n" +
+	"\x0f_receipt_digestB\r\n" +
+	"\v_attachment2\xe6\x03\n" +
 	"\fCheckService\x12n\n" +
 	"\x05Claim\x12$.farol.computer.v1.CheckClaimRequest\x1a%.farol.computer.v1.CheckClaimResponse\"\x18\xca\xf3\x18\x14computer.check.claim\x12v\n" +
 	"\aPrepare\x12&.farol.computer.v1.CheckPrepareRequest\x1a'.farol.computer.v1.CheckPrepareResponse\"\x1a\xca\xf3\x18\x16computer.check.prepare\x12v\n" +
@@ -753,7 +747,6 @@ func file_computer_v1_check_proto_init() {
 	}
 	file_computer_v1_check_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_check_proto_msgTypes[3].OneofWrappers = []any{}
-	file_computer_v1_check_proto_msgTypes[5].OneofWrappers = []any{}
 	file_computer_v1_check_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

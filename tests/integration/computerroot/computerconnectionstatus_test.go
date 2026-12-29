@@ -62,6 +62,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		}
 	})
 	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	timers := heldCheck(t, owner)
 	id := "0311add3-b03c-4f89-b916-aea6a0a39242"
 	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
 		t.Fatal("claim", first, err)
@@ -84,7 +85,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	// prepared check even when its exact ID is asked for.
 	exact := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding, CheckId: &prepared.Scope.CheckID}
 	out, err = verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verification"], exact)
-	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
+	if state := verificationState(t, out, err); state.CheckId != nil || receiptNow(t, owner, s, id) {
 		t.Fatal("saved attachment or preparation counted as fresh evidence")
 	}
 	if _, err = owner.Arm(ctx, id); err != nil {
@@ -92,33 +93,33 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	}
 	query := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding, CheckId: &prepared.Scope.CheckID}
 	out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], query)
-	if host := verificationState(t, out, err); host.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
+	if host := verificationState(t, out, err); host.CheckId != nil || receiptNow(t, owner, s, id) {
 		t.Fatal("host observation acknowledged a provider call")
 	}
 	wrong := "49a0cb44-5c67-4aae-9b56-41db024507d3"
 	wrongQuery := query
 	wrongQuery.CheckId = &wrong
 	out, err = verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verification"], wrongQuery)
-	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
+	if state := verificationState(t, out, err); state.CheckId != nil || receiptNow(t, owner, s, id) {
 		t.Fatal("wrong provider ID accepted")
 	}
-	if _, _, err = owner.Confirm(ctx, id); err == nil {
+	if receiptNow(t, owner, s, id) {
 		t.Fatal("uncorrelated receipt confirmed")
 	}
 	// ChatGPT's cached schema sends {}: a public call acknowledges once this
 	// check's own Send was durably recorded.
-	if _, err = owner.RetainSend(ctx, id, true); err != nil {
+	if _, err = owner.RecordSend(ctx, id); err != nil {
 		t.Fatal("send acknowledgement", err)
 	}
 	passive := query
 	passive.CheckId = nil
 	out, err = verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verification"], passive)
-	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
+	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !receiptNow(t, owner, s, id) {
 		t.Fatal("argument-free provider call was not observed")
 	}
-	confirmed, _, err := owner.Confirm(ctx, id)
-	if err != nil || confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
-		t.Fatal("original receipt not confirmed", err)
+	confirmed := ended(t, owner, id, timers.tick)
+	if confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
+		t.Fatal("original receipt not confirmed", confirmed.Phase)
 	}
 	if native.calls != 1 {
 		t.Fatal("status repeated native verification", native.calls)
@@ -140,13 +141,13 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		if _, _, err = owner.Prepare(ctx, next, selection); err != nil {
 			t.Fatal("repeated check prepare", i, err)
 		}
-		// The previous attempt ended unknown without confirming; the slot is
+		// The previous attempt ended unknown without a receipt; the slot is
 		// re-armed for the new check instead of staying locked.
 		if _, err = owner.Arm(ctx, next); err != nil {
 			t.Fatal("repeated check arm", i, err)
 		}
-		if _, err = owner.RetainSend(ctx, next, false); err != nil {
-			t.Fatal("unknown outcome", i, err)
+		if got := ended(t, owner, next, timers.window); got.Phase != check.OutcomeUnknown {
+			t.Fatal("unknown outcome", i, got.Phase)
 		}
 	}
 }
@@ -332,6 +333,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 		}
 	})
 	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	timers := heldCheck(t, owner)
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
@@ -359,7 +361,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	}
 	earlier := "0311add3-b03c-4f89-b916-aea6a0a39242"
 	armed(earlier, strings.Repeat("a", 64))
-	if _, err = owner.RetainSend(ctx, earlier, true); err != nil {
+	if _, err = owner.RecordSend(ctx, earlier); err != nil {
 		t.Fatal("earlier send", err)
 	}
 	// The owner clicks again before the earlier call arrived. The earlier
@@ -372,18 +374,18 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	// A delayed argument-free call from the earlier prompt now arrives. The
 	// newer check's Send has not been acknowledged, so it cannot be its call.
 	out, err = verificationInvoke(t, socket, argumentFree)
-	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, later) {
+	if state := verificationState(t, out, err); state.CheckId != nil || receiptNow(t, owner, s, later) {
 		t.Fatal("an argument-free call before this check's Send acknowledged it")
 	}
-	if _, _, err = owner.Confirm(ctx, later); err == nil {
+	if receiptNow(t, owner, s, later) {
 		t.Fatal("a call before Send confirmed the newer check")
 	}
-	if _, err = owner.RetainSend(ctx, later, true); err != nil {
+	if _, err = owner.RecordSend(ctx, later); err != nil {
 		t.Fatal("later send", err)
 	}
 	// A wrong explicit ID still never acknowledges, even after Send.
 	out, err = verificationInvoke(t, socket, otherWrongQuery(argumentFree))
-	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, later) {
+	if state := verificationState(t, out, err); state.CheckId != nil || receiptNow(t, owner, s, later) {
 		t.Fatal("wrong provider ID accepted after Send")
 	}
 	// The trusted host observation can never acknowledge, with or without ID.
@@ -391,17 +393,17 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	hostQuery.CheckId = &prepared.Scope.CheckID
 	for _, q := range []wire.ComputerConnectorVerificationQuery{argumentFree, hostQuery} {
 		out, err = verificationInvoke(t, s.Methods()["computer.connector.verification"], q)
-		if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, later) {
+		if state := verificationState(t, out, err); state.CheckId != nil || receiptNow(t, owner, s, later) {
 			t.Fatal("host observation acknowledged the check")
 		}
 	}
 	out, err = verificationInvoke(t, socket, argumentFree)
-	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, later) {
+	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !receiptNow(t, owner, s, later) {
 		t.Fatal("argument-free call after this check's Send was not observed")
 	}
-	confirmed, _, err := owner.Confirm(ctx, later)
-	if err != nil || confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
-		t.Fatal("newer check was not confirmed", err)
+	confirmed := ended(t, owner, later, timers.tick)
+	if confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
+		t.Fatal("newer check was not confirmed", confirmed.Phase)
 	}
 	if prior, _, _ := store.CheckStatus(ctx, earlier); prior.Phase != check.OutcomeUnknown {
 		t.Fatal("superseded attempt changed", prior.Phase)
@@ -434,6 +436,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		}
 	})
 	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	timers := heldCheck(t, owner)
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
@@ -463,7 +466,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	// and maps its classified failure to the outcome the caller sees. The
 	// recorder keeps the owner's own error, so one Send proves both the
 	// classification and the outcome.
-	recorder := &retainSendRecorder{ConnectionCheckOwner: owner}
+	recorder := &recordSendRecorder{ConnectionCheckOwner: owner}
 	outcome, err := checkMethods(t, recorder)["computer.check.advance"].Handle(ctx, envelope.Request{
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
@@ -482,8 +485,8 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId != nil {
 		t.Fatal("an argument-free call acknowledged a check whose Send was not recorded")
 	}
-	if _, _, err = owner.Confirm(ctx, id); err == nil {
-		t.Fatal("an unknown check was confirmed")
+	if got := ended(t, owner, id, timers.tick); got.Phase != check.OutcomeUnknown {
+		t.Fatal("an unknown check was confirmed", got.Phase)
 	}
 }
 
@@ -503,14 +506,14 @@ func checkMethods(t *testing.T, owner checkrpc.Owner) map[string]envelope.Method
 	return methods
 }
 
-// retainSendRecorder keeps the real owner's RetainSend error for assertion.
-type retainSendRecorder struct {
+// recordSendRecorder keeps the real owner's RecordSend error for assertion.
+type recordSendRecorder struct {
 	*connectorsvc.ConnectionCheckOwner
 	err error
 }
 
-func (r *retainSendRecorder) RetainSend(ctx context.Context, id string, knownSend bool) (check.Entry, error) {
-	e, err := r.ConnectionCheckOwner.RetainSend(ctx, id, knownSend)
+func (r *recordSendRecorder) RecordSend(ctx context.Context, id string) (check.Entry, error) {
+	e, err := r.ConnectionCheckOwner.RecordSend(ctx, id)
 	r.err = err
 	return e, err
 }
@@ -562,6 +565,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 		}
 	})
 	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	timers := heldCheck(t, owner)
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("reopened proof", err)
@@ -581,7 +585,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 	if _, err = owner.Arm(ctx, id); err != nil {
 		t.Fatal("arm", err)
 	}
-	if _, err = owner.RetainSend(ctx, id, true); err != nil {
+	if _, err = owner.RecordSend(ctx, id); err != nil {
 		t.Fatal("send", err)
 	}
 	argumentFree := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
@@ -589,19 +593,19 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 	exact.CheckId = &prepared.Scope.CheckID
 	for _, q := range []wire.ComputerConnectorVerificationQuery{argumentFree, exact} {
 		out, err = verificationInvoke(t, oldSocket, q)
-		if err == nil && out != nil && out.Status == "ok" || owner.ReceiptAvailable(ctx, id) {
+		if err == nil && out != nil && out.Status == "ok" || receiptNow(t, owner, s, id) {
 			t.Fatal("the closed slot's socket observed or acknowledged the new slot", out, err)
 		}
 	}
-	if _, _, err = owner.Confirm(ctx, id); err == nil {
+	if receiptNow(t, owner, s, id) {
 		t.Fatal("an old socket callback confirmed the new slot's check")
 	}
 	out, err = verificationInvoke(t, newSocket, argumentFree)
-	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
+	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !receiptNow(t, owner, s, id) {
 		t.Fatal("the new slot's own socket was not observed")
 	}
-	if confirmed, _, err := owner.Confirm(ctx, id); err != nil || confirmed.Phase != check.Verified {
-		t.Fatal("new slot's check was not confirmed", err)
+	if confirmed := ended(t, owner, id, timers.tick); confirmed.Phase != check.Verified {
+		t.Fatal("new slot's check was not confirmed", confirmed.Phase)
 	}
 }
 
@@ -1210,7 +1214,7 @@ func TestRecordOriginalStatusSendNamingAClosedSlotIsRefusedAfterReopen(t *testin
 // P6a pin: only a durably published VERIFIED retires the slot's check. The
 // slot is still armed when VERIFIED is published, and a failed publication
 // leaves it armed.
-func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
+func TestASettlementRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		f := newCheckNativeFixture(t, true)
 		base, err := filepath.EvalSymlinks(t.TempDir())
@@ -1228,6 +1232,7 @@ func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
 		t.Cleanup(func() { _ = store.Close() })
 		probe := &verifiedProbeStore{ConnectionCheckStore: store}
 		owner := connectorsvc.NewConnectionCheckOwner(probe, f.s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+		timers := heldCheck(t, owner)
 		ctx := context.Background()
 		id := "0311add3-b03c-4f89-b916-aea6a0a39245"
 		if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
@@ -1267,12 +1272,12 @@ func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
 		if fail {
 			probe.err = errors.New("verified publication failed")
 		}
-		_, _, err = owner.Confirm(ctx, id)
+		settled := ended(t, owner, id, timers.tick)
 		if !atPublication {
 			t.Fatal("the check was retired before VERIFIED was published")
 		}
-		if fail && (err == nil || !confirmable()) || !fail && (err != nil || confirmable()) {
-			t.Fatal(fail, err)
+		if fail && (settled.Phase == check.Verified || !confirmable()) || !fail && (settled.Phase != check.Verified || confirmable()) {
+			t.Fatal(fail, settled.Phase)
 		}
 	}
 }

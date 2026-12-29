@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -39,7 +40,7 @@ type pinging struct {
 	attachments *attachDouble
 }
 
-// sentPing is a Ping over a proof, sent and ready to be confirmed. before
+// sentPing is a Ping over a proof, sent and waiting for its receipt. before
 // changes what the check is prepared over.
 func sentPing(t *testing.T, before func(*readyDouble)) pinging {
 	t.Helper()
@@ -55,17 +56,20 @@ func sentPing(t *testing.T, before func(*readyDouble)) pinging {
 	return pinging{owner, store, native, slot, ready, attachments}
 }
 
-func (p pinging) confirmed(t *testing.T, want check.AttachmentRecord) {
+// verified lets the settlement find the receipt and expects the record want.
+func (p pinging) verified(t *testing.T, want check.AttachmentRecord) {
 	t.Helper()
-	entry, record, err := p.owner.Confirm(ctx, checkID)
-	if err != nil || entry.Phase != check.Verified || entry.Receipt == nil || record != want {
-		t.Fatal(entry.Phase, record, err)
+	tick, _ := p.slot.timers.settlement(t)
+	tick <- time.Time{}
+	seen := settled(t, p.owner, checkID)
+	if seen.Entry.Phase != check.Verified || seen.Entry.Receipt == nil || seen.Attachment != want {
+		t.Fatal(seen.Entry.Phase, seen.Attachment)
 	}
 }
 
 func TestAVerifiedCheckIsRecordedAfterItsDurablePhase(t *testing.T) {
 	p := sentPing(t, nil)
-	p.confirmed(t, check.AttachmentRecorded)
+	p.verified(t, check.AttachmentRecorded)
 	want, folder := check.AppScope{TunnelID: "tunnel", ConnectorGeneration: 1, ComputerGeneration: 1, RuntimeGeneration: "live",
 		ChallengeSHA256: checkDigest, BuildID: "build", AppName: "app"}, "work"
 	want.WorkspaceID = &folder
@@ -75,9 +79,9 @@ func TestAVerifiedCheckIsRecordedAfterItsDurablePhase(t *testing.T) {
 	if p.slot.count() != 0 {
 		t.Fatal("the check is still held")
 	}
-	// The desktop asks once: a repeat is refused and records nothing.
-	if _, record, err := p.owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || record != "" || len(p.attachments.scopes) != 1 {
-		t.Fatal(record, err, p.attachments.scopes)
+	// The receipt is asked for once, and what it gave is told as often as asked.
+	if seen := settled(t, p.owner, checkID); seen.Attachment != check.AttachmentRecorded || p.native.asks != 1 || len(p.attachments.scopes) != 1 {
+		t.Fatal(seen.Attachment, p.native.asks, p.attachments.scopes)
 	}
 }
 
@@ -86,7 +90,7 @@ func TestAFailedRecordChangesNothingOfTheVerifiedCheck(t *testing.T) {
 	for _, answer := range []check.AttachmentRecord{check.AttachmentChanged, check.AttachmentUnsaved} {
 		p := sentPing(t, nil)
 		p.attachments.answer = answer
-		p.confirmed(t, answer)
+		p.verified(t, answer)
 		if p.store.entry().Phase != check.Verified {
 			t.Fatal(p.store.entry().Phase)
 		}
@@ -96,8 +100,10 @@ func TestAFailedRecordChangesNothingOfTheVerifiedCheck(t *testing.T) {
 func TestNothingIsAttachedWithoutADurableVerifiedPhase(t *testing.T) {
 	p := sentPing(t, nil)
 	p.store.verify = errors.New("receipt ACK lost")
-	if _, record, err := p.owner.Confirm(ctx, checkID); err == nil || record != "" || len(p.attachments.scopes) != 0 {
-		t.Fatal(record, err, p.attachments.scopes)
+	tick, _ := p.slot.timers.settlement(t)
+	tick <- time.Time{}
+	if seen := settled(t, p.owner, checkID); seen.Attachment != "" || len(p.attachments.scopes) != 0 {
+		t.Fatal(seen.Attachment, p.attachments.scopes)
 	}
 }
 
@@ -121,7 +127,7 @@ func TestSettingsThatMovedSinceThePreparationRecordNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := sentPing(t, nil)
 			p.ready.document = p.ready.document.With(row.path, row.value)
-			p.confirmed(t, check.AttachmentChanged)
+			p.verified(t, check.AttachmentChanged)
 			if len(p.attachments.scopes) != 0 {
 				t.Fatal("recorded over moved settings")
 			}
@@ -134,29 +140,30 @@ func TestACheckOverAnUnverifiedFolderRecordsNothing(t *testing.T) {
 		d.document = d.document.With("setup.computer.verified.configRevision", uint64(9))
 	}
 	p := sentPing(t, stale)
-	p.confirmed(t, check.AttachmentUnverified)
+	p.verified(t, check.AttachmentUnverified)
 	if len(p.attachments.scopes) != 0 {
 		t.Fatal("recorded over an unverified folder")
 	}
 	// A verification that selects a folder since is not this check's.
 	p = sentPing(t, stale)
 	p.ready.document = p.ready.document.With("setup.computer.verified.configRevision", uint64(1))
-	p.confirmed(t, check.AttachmentChanged)
+	p.verified(t, check.AttachmentChanged)
 }
 
 func TestACheckTheStopEndedRecordsNothing(t *testing.T) {
 	// Ended once its receipt was written.
 	p := sentPing(t, nil)
 	p.native.retiring = p.slot.end
-	p.confirmed(t, check.AttachmentChanged)
+	p.verified(t, check.AttachmentChanged)
 	if len(p.attachments.scopes) != 0 {
 		t.Fatal("recorded for an ended check")
 	}
-	// Ended before: the outcome is unknown and there is nothing to record.
+	// Ended before: the Stop made it unknown and there is nothing to record.
 	p = sentPing(t, nil)
 	p.slot.end()
-	if _, record, err := p.owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || record != "" || len(p.attachments.scopes) != 0 {
-		t.Fatal(record, err)
+	if seen := settled(t, p.owner, checkID); seen.Entry.Phase != check.OutcomeUnknown || seen.Attachment != "" ||
+		p.native.asks != 0 || len(p.attachments.scopes) != 0 {
+		t.Fatal(seen, p.native.asks)
 	}
 }
 
@@ -164,30 +171,30 @@ func TestACheckTheStopEndedRecordsNothing(t *testing.T) {
 // written: the record is no longer admitted from then on.
 func TestAStopDuringTheRecordWithdrawsIt(t *testing.T) {
 	p := sentPing(t, nil)
-	p.confirmed(t, check.AttachmentRecorded)
+	p.verified(t, check.AttachmentRecorded)
 	if !p.attachments.admitted {
 		t.Fatal("a standing check was not admitted")
 	}
 	p = sentPing(t, nil)
 	p.attachments.during, p.attachments.answer = p.slot.end, check.AttachmentUnsaved
-	p.confirmed(t, check.AttachmentChanged)
+	p.verified(t, check.AttachmentChanged)
 	if p.attachments.admitted || p.store.entry().Phase != check.Verified {
 		t.Fatal("still admitted, or the verified attempt changed", p.store.entry().Phase)
 	}
 }
 
-// A second confirm while the first is under way takes nothing from it.
-func TestACompetingConfirmLeavesTheFirstItsRecord(t *testing.T) {
+// A repeated arm while the receipt is recorded takes nothing from it.
+func TestARepeatedArmLeavesTheSettlementItsRecord(t *testing.T) {
 	p := sentPing(t, nil)
 	p.native.retiring = func() {
-		if _, record, err := p.owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || record != "" {
-			t.Error("the second confirm", record, err)
+		if _, err := p.owner.Arm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || p.native.armed != 1 {
+			t.Error("the second arm", err, p.native.armed)
 		}
 		if p.slot.count() == 0 {
-			t.Error("the second confirm ended the hold of the first")
+			t.Error("the second arm ended the hold of the first")
 		}
 	}
-	p.confirmed(t, check.AttachmentRecorded)
+	p.verified(t, check.AttachmentRecorded)
 	if len(p.attachments.scopes) != 1 {
 		t.Fatal(p.attachments.scopes)
 	}
@@ -196,17 +203,23 @@ func TestACompetingConfirmLeavesTheFirstItsRecord(t *testing.T) {
 // What was prepared over is in memory alone: an owner that did not prepare the
 // check, or saw no runtime then, has nothing to hold its proof against.
 func TestAnEngineWithoutTheFrozenValueRecordsNothing(t *testing.T) {
-	p := sentPing(t, nil)
-	next := connector.NewConnectionCheckOwner(p.store, p.native, scopes,
-		connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	next.Judges(connector.CheckReadiness{Records: p.ready, Process: p.ready, Claims: p.ready, Recovered: p.ready,
-		Attachments: p.attachments, BuildID: "build"})
-	p.owner = next
-	p.confirmed(t, check.AttachmentChanged)
-
-	owner, store, native, _, ready := judging(t)
+	owner, store, native, slot, ready := judging(t)
 	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = true, checkDigest, "work"
 	attachments := &attachDouble{store: store}
+	composed := connector.CheckReadiness{Records: ready, Process: ready, Claims: ready, Recovered: ready,
+		Attachments: attachments, BuildID: "build"}
+	owner.Judges(composed)
+	taken(t, owner, claiming, preparing)
+	next := connector.NewConnectionCheckOwner(store, native, scopes,
+		connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	next.Judges(composed)
+	next.Holds(slot, slot.timers)
+	taken(t, next, arming, sent)
+	pinging{owner: next, slot: slot}.verified(t, check.AttachmentChanged)
+
+	owner, store, native, slot, ready = judging(t)
+	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = true, checkDigest, "work"
+	attachments = &attachDouble{store: store}
 	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, Claims: ready, Recovered: ready,
 		Attachments: attachments, BuildID: "build"})
 	taken(t, owner, claiming)
@@ -214,8 +227,8 @@ func TestAnEngineWithoutTheFrozenValueRecordsNothing(t *testing.T) {
 	ready.document = saved.With("connectors.secureMcp.runtime", nil)
 	taken(t, owner, preparing, arming, sent)
 	ready.document = saved
-	pinging{owner: owner}.confirmed(t, check.AttachmentChanged)
-	if len(p.attachments.scopes) != 0 || len(attachments.scopes) != 0 {
+	pinging{owner: owner, slot: slot}.verified(t, check.AttachmentChanged)
+	if len(attachments.scopes) != 0 {
 		t.Fatal("recorded without a frozen value")
 	}
 }

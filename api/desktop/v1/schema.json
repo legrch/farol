@@ -1268,7 +1268,7 @@
         "operationId": { "type": "id" },
         "stage": {
           "type": "text",
-          "values": ["dispatch", "sent", "unknown", "confirm", "refuse"]
+          "values": ["dispatch", "sent", "refuse"]
         }
       }
     },
@@ -1288,17 +1288,7 @@
             "outcome_unknown"
           ]
         },
-        "sendAuthorized": { "type": "boolean" },
-        "receiptDigest": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        },
-        "attachment": {
-          "type": "text",
-          "values": ["recorded", "unverified", "changed", "unsaved"],
-          "optional": true
-        }
+        "sendAuthorized": { "type": "boolean" }
       }
     },
     "ComputerCheckObserveRequest": {
@@ -1335,7 +1325,12 @@
           "optional": true
         },
         "delivery": { "type": "text", "values": ["not_recorded"] },
-        "receiptAvailable": { "type": "boolean" }
+        "settling": { "type": "boolean" },
+        "attachment": {
+          "type": "text",
+          "values": ["recorded", "unverified", "changed", "unsaved"],
+          "optional": true
+        }
       }
     },
     "TaskSourceRoot": {

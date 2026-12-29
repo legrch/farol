@@ -310,26 +310,22 @@ describe("actual separate-check desktop admission", () => {
             ? "dispatch_intent"
             : stage === "sent"
               ? "send_acknowledged"
-              : stage === "confirm"
-                ? "verified"
-                : stage === "refuse"
-                  ? "refused_before_send"
-                  : "outcome_unknown";
-        return {
-          phase,
-          sendAuthorized: stage === "dispatch",
-          ...(phase === "verified" ? { receiptDigest } : {}),
-          ...(stage === "confirm" ? { attachment: "recorded" } : {}),
-        };
+              : "refused_before_send";
+        return { phase, sendAuthorized: stage === "dispatch" };
       },
     );
-    core.observeConnectionCheck = vi.fn(async () => ({
-      operationId,
-      mode: "status",
-      checkId,
-      phase,
-      receiptAvailable,
-    }));
+    // The engine ends the check once it holds the connector's receipt.
+    core.observeConnectionCheck = vi.fn(async () => {
+      if (receiptAvailable) phase = "verified";
+      return {
+        operationId,
+        mode: "status",
+        checkId,
+        phase,
+        settling: !receiptAvailable,
+        ...(receiptAvailable ? { receiptDigest, attachment: "recorded" } : {}),
+      };
+    });
     f.context.connectorVerificationProof = () => ({
       receipt: { challengeSha256: "c".repeat(64), binding: f.binding },
       workspaceId: fixtureWorkspaceId,
@@ -373,7 +369,7 @@ describe("actual separate-check desktop admission", () => {
       original.connectors.secureMcp.attachment,
     );
     expect(connector.challenge).toBeNull();
-    // Go recorded with its confirm: Setup's re-check reserved nothing more.
+    // Go recorded the attachment itself: Setup's re-check reserved nothing more.
     expect(f.extraAdmissions()).toBe(0);
   });
 

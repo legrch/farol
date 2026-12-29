@@ -387,8 +387,8 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     if (outcome.state !== "verified") return configurationFailure(outcome.code);
     let unverified = false;
     if (!outcome.retained) {
-      // Go recorded the attachment, or did not, with the confirm: what it wrote
-      // is shown first.
+      // Go recorded the attachment, or did not, before it ended the check: what
+      // it wrote is shown first.
       await config.refresh();
       if (
         desktopGoCore() !== core ||

@@ -43,11 +43,13 @@ type ConnectionCheckOwner struct {
 	readiness *CheckReadiness
 	// checked is what the newest prepared check was over.
 	checked checkedOver
+	// settlements end the armed checks.
+	settlements *settlements
 }
 
 func NewConnectionCheckOwner(store ConnectionCheckStore, native capability.ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
 	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope,
-		checked: checkedOver{turn: make(chan struct{}, 1), confirming: map[string]bool{}}}
+		checked: checkedOver{turn: make(chan struct{}, 1)}, settlements: newSettlements()}
 }
 func (o *ConnectionCheckOwner) valid() bool {
 	return o != nil && o.store != nil && o.native != nil && o.digester != nil && o.scope.ProfileID != "" &&
@@ -80,10 +82,35 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	}
 	return e, first, err
 }
-func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (check.Entry, error) {
+
+// Observation is one attempt as the engine holds it now.
+type Observation struct {
+	Entry check.Entry
+	// Settling says that the engine has not ended the armed check yet.
+	Settling bool
+	// Attachment is what became of the record of a verified attachment, for the
+	// attempt that this engine ended last.
+	Attachment check.AttachmentRecord
+}
+
+func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (Observation, error) {
 	if !o.valid() || ctx == nil || ctx.Err() != nil {
-		return check.Entry{}, check.ErrRefused
+		return Observation{}, check.ErrRefused
 	}
+	// The settlement is read before the entry: it publishes its phase before it
+	// says that it ended, so a check it verified is never told as ended without.
+	// Where somebody else ended the check, that phase may still be on its way.
+	settling, attachment := o.settlements.state(id)
+	e, err := o.entry(ctx, id)
+	if err != nil {
+		return Observation{}, err
+	}
+	o.holds.ask(id)
+	return Observation{Entry: e, Settling: settling, Attachment: attachment}, nil
+}
+
+// entry reads the durable attempt id.
+func (o *ConnectionCheckOwner) entry(ctx context.Context, id string) (check.Entry, error) {
 	e, ok, err := o.store.CheckStatus(ctx, id)
 	if err != nil {
 		return check.Entry{}, err
@@ -91,7 +118,6 @@ func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (check.En
 	if !ok {
 		return check.Entry{}, check.ErrRefused
 	}
-	o.holds.ask(id)
 	return e, nil
 }
 
@@ -117,7 +143,7 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 	if ctx.Err() != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	existing, err := o.Observe(ctx, id)
+	existing, err := o.entry(ctx, id)
 	if err != nil || existing.Phase != check.Claimed {
 		return check.Entry{}, "", check.ErrRefused
 	}
@@ -177,7 +203,7 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 	})
 	if err == nil && ctx.Err() == nil {
 		// Ended while it was prepared: nothing was armed, and nothing will be.
-		if !o.holds.keep(id, claimed) {
+		if _, standing := o.holds.keep(id, claimed); !standing {
 			return check.Entry{}, "", check.ErrRefused
 		}
 		kept = true
@@ -188,21 +214,40 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 
 // Arm publishes the one original dispatch intent BEFORE permitting browser
 // activation. Go owns the active checkId and arms only the matching live slot.
-// A failed status arm after WAL intent leaves UNKNOWN, never a second dispatch.
+// An arm that fails after the intent gave no permit, so nothing was sent: the
+// attempt is settled at once, never dispatched again. An armed check is ended
+// by its settlement, whether anybody asks about it or not.
 func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry, error) {
 	if !o.valid() || ctx == nil {
 		return check.Entry{}, check.ErrRefused
+	}
+	// Without holds nobody would end the check.
+	if o.holds == nil {
+		return check.Entry{}, check.ErrBusy
 	}
 	release, err := o.holds.enter(id)
 	if err != nil {
 		return check.Entry{}, err
 	}
 	defer release()
-	kept := false
+	started, intended := false, false
+	pending, open := o.settlements.admit(id)
+	if !open {
+		o.holds.fail(id, armed)
+		return check.Entry{}, check.ErrRefused
+	}
+	// Close waits for this arm too, and so for what it records.
 	defer func() {
-		if !kept {
-			o.holds.fail(id, armed)
+		if started {
+			return
 		}
+		// Whoever ends the hold settles the attempt. Once this arm has let go of
+		// it nobody else can, so an attempt is not settled twice.
+		o.holds.fail(id, armed)
+		if intended && !o.holds.ended(id) {
+			o.settle(id)
+		}
+		o.settlements.finish(pending, "")
 	}()
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
@@ -211,6 +256,7 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	if err != nil || !first {
 		return check.Entry{}, check.ErrUnknown
 	}
+	intended = true
 	if e.Scope == nil {
 		return check.Entry{}, check.ErrUnknown
 	}
@@ -222,48 +268,32 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrUnknown
 	}
-	// Ended while it was armed: the intent is recorded, so the outcome is
-	// unknown, and the desktop sends nothing for a check that did not arm.
-	if !o.holds.keep(id, armed) {
+	// Ended while it was armed: the desktop sends nothing for such a check.
+	ended, standing := o.holds.keep(id, armed)
+	if !standing {
 		return check.Entry{}, check.ErrUnknown
 	}
-	kept = true
+	if !o.settlements.start(pending) {
+		o.holds.end(id)
+		return check.Entry{}, check.ErrUnknown
+	}
+	started = true
+	o.await(pending, *e.Scope, ended)
 	return e, nil
 }
 
-// RetainSend records what became of the Send. No slot refuses it: the record is
-// of what already happened. Only a recorded and acknowledgeable Send leaves the
-// check under way.
-func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownSend bool) (check.Entry, error) {
-	if !o.valid() || ctx == nil {
+// RecordSend records a known Send. No slot refuses it: the record is of what
+// already happened. The hold stays the settlement's, save where the Send cannot
+// count for its check.
+func (o *ConnectionCheckOwner) RecordSend(ctx context.Context, id string) (check.Entry, error) {
+	if !o.valid() || ctx == nil || ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
-	// The check goes on after a recorded Send; an unknown one, once recorded,
-	// ends it.
-	goes, over := false, false
-	defer func() {
-		switch {
-		case goes:
-			o.holds.reach(id, sent)
-		case over:
-			o.holds.end(id)
-		default:
-			o.holds.fail(id, sent)
-		}
-	}()
-	if ctx.Err() != nil {
-		return check.Entry{}, check.ErrRefused
-	}
-	phase := check.OutcomeUnknown
-	if knownSend {
-		phase = check.SendAcknowledged
-	}
-	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, phase, nil)
+	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, check.SendAcknowledged, nil)
 	if err != nil && o.holds.ended(id) {
 		return check.Entry{}, check.ErrUnknown
 	}
-	if err != nil || !knownSend || e.Scope == nil {
-		over = err == nil
+	if err != nil || e.Scope == nil {
 		return e, err
 	}
 	// Only a durably recorded Send lets an argument-free status call count for
@@ -273,11 +303,19 @@ func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownS
 	// It is never re-sent and never verified. A failed settle leaves the
 	// recorded Send, which the next owner check settles as unknown.
 	if err = o.native.RecordOriginalStatusSend(ctx, id, *e.Scope); err != nil {
-		_, _, _ = o.store.AdvanceConnectionCheck(ctx, id, check.OutcomeUnknown, nil)
-		over = true
+		kept := context.WithoutCancel(ctx)
+		if _, _, err = o.store.AdvanceConnectionCheck(kept, id, check.OutcomeUnknown, nil); err != nil {
+			// A receipt may have verified the attempt meanwhile, which retired the
+			// slot's check: the Send counted, and the settlement keeps the hold
+			// while it records.
+			if now, readErr := o.entry(kept, id); readErr == nil && now.Phase == check.Verified {
+				return now, nil
+			}
+		}
+		o.holds.end(id)
 		return check.Entry{}, errors.Join(check.ErrUnknown, check.ErrSendUnrecorded)
 	}
-	goes = true
+	o.holds.ask(id)
 	return e, nil
 }
 func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id string) (check.Entry, error) {
@@ -291,70 +329,4 @@ func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id stri
 	}
 	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, check.RefusedBeforeSend, nil)
 	return e, err
-}
-
-// A sent result is not verification. Only the retained Go connector owner can
-// supply an exact matching current proof (status nonce or original challenge).
-// A verified check then has its attachment recorded, and the answer says what
-// became of that record, which changes nothing of the verified attempt.
-func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.Entry, check.AttachmentRecord, error) {
-	if !o.valid() || ctx == nil {
-		return check.Entry{}, "", check.ErrRefused
-	}
-	if !o.checked.confirm(id) {
-		return check.Entry{}, "", check.ErrRefused
-	}
-	// The desktop asks once: whatever the answer, the check is over.
-	defer o.holds.end(id)
-	defer o.checked.drop(id)
-	if ctx.Err() != nil {
-		return check.Entry{}, "", check.ErrRefused
-	}
-	entry, err := o.confirm(ctx, id)
-	if err != nil {
-		// The owner's Stop or removal ended it: what became of its Send is unknown.
-		if o.holds.ended(id) {
-			return check.Entry{}, "", check.ErrUnknown
-		}
-		return entry, "", err
-	}
-	// The verified attempt is durable: a caller who left does not lose its record.
-	return entry, o.record(context.WithoutCancel(ctx), id), nil
-}
-
-func (o *ConnectionCheckOwner) confirm(ctx context.Context, id string) (check.Entry, error) {
-	e, err := o.Observe(ctx, id)
-	if err != nil || (e.Phase != check.SendAcknowledged && e.Phase != check.DispatchIntent) || e.Scope == nil {
-		return check.Entry{}, check.ErrRefused
-	}
-	digest, err := o.native.ConfirmOriginalConnectionCheck(ctx, id, *e.Scope)
-	if err != nil || digest == "" || ctx.Err() != nil {
-		return check.Entry{}, check.ErrUnknown
-	}
-	receipt := check.Receipt{CheckID: e.Scope.CheckID, Kind: string(e.Scope.Mode), Digest: digest}
-	verified, _, err := o.store.AdvanceConnectionCheck(ctx, id, check.Verified, &receipt)
-	if err == nil {
-		// Only a confirmed durable terminal record releases this transient slot.
-		// Failure to retire withholds a later check; it cannot erase this receipt.
-		_ = o.native.RetireOriginalConnectionCheck(ctx, id, *e.Scope)
-	}
-	return verified, err
-}
-
-// ReceiptAvailable is a READ-ONLY original-attempt observation. Polling it never
-// publishes a phase, arms an expectation, or obtains another dispatch right.
-// A late proof can be reported for UNKNOWN, but cannot rewrite its history.
-func (o *ConnectionCheckOwner) ReceiptAvailable(ctx context.Context, id string) bool {
-	e, err := o.Observe(ctx, id)
-	if err != nil || e.Scope == nil {
-		return false
-	}
-	if e.Phase == check.Verified {
-		return true
-	}
-	if e.Phase != check.DispatchIntent && e.Phase != check.SendAcknowledged && e.Phase != check.OutcomeUnknown {
-		return false
-	}
-	digest, err := o.native.ConfirmOriginalConnectionCheck(ctx, id, *e.Scope)
-	return err == nil && digest != "" && ctx.Err() == nil
 }

@@ -236,6 +236,10 @@ func (r *nativeRuntime) withdrawAndCloseRead() error {
 	return errors.Join(withdrawn, r.closeCodexRead())
 }
 
+// closeChecks ends the settlement of a connection check, which may still write the
+// attachment that its receipt proved to the settings.
+func closeChecks(s *ComputerIngress) error { return s.checkOwner.Close(context.Background()) }
+
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
 // with the connection and with the settings, before anything a start or a
 // publication would write to is frozen.
@@ -244,6 +248,10 @@ func (r *nativeRuntime) closeOwnWork() error {
 		return err
 	}
 	err := lifetime.Owned(r.connection, closeConnection)()
+	if err != nil {
+		return err
+	}
+	err = lifetime.Owned(r.ingress, closeChecks)()
 	if err != nil {
 		return err
 	}

@@ -386,3 +386,18 @@ func (e *engine) armed(id string, selection wire.ComputerCheckPrepareRequest) wi
 	return data[wire.ComputerCheckAdvanceResponse](e.t, "ComputerCheckAdvanceResponse",
 		e.ok("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: id, Stage: "dispatch"}, "dispatch-"+id))
 }
+
+// settled waits until the engine has ended the armed check id by itself.
+func (e *engine) settled(id string) wire.ComputerCheckObserveResponse {
+	e.t.Helper()
+	for deadline := time.Now().Add(answerBound); ; time.Sleep(20 * time.Millisecond) {
+		seen := data[wire.ComputerCheckObserveResponse](e.t, "ComputerCheckObserveResponse",
+			e.ok("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: id}, ""))
+		if !seen.Settling {
+			return seen
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("the check is still settling: %+v", seen)
+		}
+	}
+}
