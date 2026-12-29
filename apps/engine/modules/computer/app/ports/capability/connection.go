@@ -2,6 +2,8 @@ package capability
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -181,4 +183,29 @@ type TunnelJudge interface {
 	// Admit judges a health check before anything is sampled.
 	Admit(ctx context.Context, runtime string) (*TunnelAdmission, error)
 	Judge(context.Context, connector.HealthSample) (*TunnelJudgement, error)
+}
+
+// ConnectionBuild names the client pinned to the desktop build, if any.
+type ConnectionBuild interface {
+	Shipped() *tunnel.Executable
+}
+
+// ConnectionDiscovery probes the bundled client or an isolated host fixture.
+type ConnectionDiscovery interface {
+	Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
+}
+
+// ConnectionHealth samples the runtime under its open binding.
+type ConnectionHealth interface {
+	SampleHealth(context.Context, string) (*tunnel.Polling, string)
+}
+
+// ConnectionCounters reads the polling counters of the sampled session.
+type ConnectionCounters interface {
+	ReadPolling(context.Context, wire.Binding, *tunnel.Polling) (string, uint64, error)
+}
+
+// ConnectionClients records the selected client at the revision that was probed.
+type ConnectionClients interface {
+	SaveClient(context.Context, connector.ClientSelection, uint64) connector.Recorded
 }

@@ -41,6 +41,22 @@ function receipt(
     externalVerification: "not-proven" as const,
   };
 }
+function refusal(
+  command: ProductConfigurationCommand,
+  code: string,
+  stoppedAt = "saved-connection",
+) {
+  if (command.kind !== "connector.save-and-connect")
+    throw new Error(command.kind);
+  return {
+    ...receipt(command),
+    state: "refused",
+    code,
+    stoppedAt,
+    credentials: "not-started",
+    connection: stoppedAt === "saved-connection" ? "refused" : "not-started",
+  };
+}
 async function connection(
   options: {
     value?: Settings;
@@ -295,25 +311,23 @@ describe("Setup Connect this Mac page", () => {
     },
   );
 
-  it("starts a stored connection and then checks its health", async () => {
-    const h = await connection({ value: stored("none") });
-    h.reply(async () => h.reflect());
-    await h.click("Connect");
-    expect(h.sent()).toEqual([
-      { kind: "connector.start" },
-      { kind: "connector.check-health" },
-    ]);
-  });
-
-  it("repairs an unreachable runtime and then checks its health", async () => {
-    const h = await connection({ value: stored("unreachable") });
-    h.reply(async () => h.reflect());
-    await h.click("Connect");
-    expect(h.sent()).toEqual([
-      { kind: "connector.repair" },
-      { kind: "connector.check-health" },
-    ]);
-  });
+  it.each(["none", "unreachable"] as const)(
+    "sends one request over a %s runtime",
+    async (runtime) => {
+      const value = stored(runtime);
+      const h = await connection({ value });
+      h.reply(async () => h.reflect());
+      await h.click("Connect");
+      expect(h.sent()).toEqual([
+        expect.objectContaining({
+          kind: "connector.save-and-connect",
+          revision: value.revision,
+          tunnelId: tunnel,
+          runtimeKey: "",
+        }),
+      ]);
+    },
+  );
 
   it("submits the form with Enter the same way as Connect", async () => {
     const h = await connection({ value: stored("none") });
@@ -325,11 +339,8 @@ describe("Setup Connect this Mac page", () => {
           new Event("submit", { bubbles: true, cancelable: true }),
         ),
     );
-    await vi.waitFor(() => expect(h.sent()).toHaveLength(2));
-    expect(h.sent().map((c) => c.kind)).toEqual([
-      "connector.start",
-      "connector.check-health",
-    ]);
+    await vi.waitFor(() => expect(h.sent()).toHaveLength(1));
+    expect(h.sent()[0]?.kind).toBe("connector.save-and-connect");
   });
 
   it("discovers the helper, saves the key and connects, then checks health", async () => {
@@ -356,15 +367,15 @@ describe("Setup Connect this Mac page", () => {
     expect(h.button("Connect")!.disabled).toBe(false);
     await h.click("Connect");
     expect(h.sent()).toEqual([
-      { kind: "connector.discover-client" },
       {
         kind: "connector.save-and-connect",
         operationId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
         buildId: "3".repeat(64),
         tunnelId: tunnel,
         runtimeKey: key,
+        revision: expect.any(Number),
+        computerId: expect.any(String),
       },
-      { kind: "connector.check-health" },
     ]);
     expect(h.inputs()[1]!.value).toBe("");
     expect(
@@ -395,15 +406,15 @@ describe("Setup Connect this Mac page", () => {
     await change(h.inputs()[1]!, key);
     await h.click("Save and connect");
     expect(h.sent()).toEqual([
-      { kind: "connector.stop" },
       {
         kind: "connector.save-and-connect",
         operationId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
         buildId: "3".repeat(64),
         tunnelId: tunnel,
         runtimeKey: key,
+        revision: expect.any(Number),
+        computerId: expect.any(String),
       },
-      { kind: "connector.check-health" },
     ]);
     expect(h.inputs()[1]!.value).toBe("");
   });
@@ -453,9 +464,7 @@ describe("Setup Connect this Mac page", () => {
     ).toEqual([
       "connector.test-connection",
       "connector.stop",
-      "connector.start",
-      // Connect ends with a look at the connection that it made.
-      "connector.check-health",
+      "connector.save-and-connect",
     ]);
   });
 
@@ -483,13 +492,20 @@ describe("Setup Connect this Mac page", () => {
 
   it("reports a refused start and offers the setup guide", async () => {
     const h = await connection({ value: stored("none") });
-    h.reply(async () => ({
+    h.reply(async (command) => ({
+      connectorSetup: refusal(
+        command,
+        "CONNECTOR_RUNTIME_UNREACHABLE",
+        "saved-connection",
+      ),
       ok: false,
       error: "CONNECTOR_RUNTIME_UNREACHABLE",
       snapshot: h.configuration(),
     }));
     await h.click("Connect");
-    expect(h.sent()).toEqual([{ kind: "connector.start" }]);
+    expect(h.sent()).toEqual([
+      expect.objectContaining({ kind: "connector.save-and-connect" }),
+    ]);
     const status = h.gate();
     expect(status.getAttribute("role")).toBe("alert");
     expect(status.getAttribute("data-result-state")).toBe("refused");
@@ -521,7 +537,16 @@ describe("Setup Connect this Mac page", () => {
       ...h.configuration(),
       earlierClient,
     });
-    h.reply(async () => ({
+    h.reply(async (command) => ({
+      connectorSetup: {
+        ...refusal(
+          command,
+          "CONNECTOR_EARLIER_CLIENT_ENDING",
+          "saved-connection",
+        ),
+        state: "unknown",
+        connection: "unknown",
+      },
       ok: false,
       error: "CONNECTOR_EARLIER_CLIENT_ENDING",
       snapshot: told("closing"),
@@ -543,9 +568,9 @@ describe("Setup Connect this Mac page", () => {
     );
     h.reply(async () => h.reflect());
     await h.click("Connect");
-    expect(h.sent().filter((c) => c.kind === "connector.start")).toHaveLength(
-      2,
-    );
+    expect(
+      h.sent().filter((c) => c.kind === "connector.save-and-connect"),
+    ).toHaveLength(2);
   });
 
   it("says that Farol asks by itself, also where a Stop holds the folders", async () => {
@@ -570,13 +595,20 @@ describe("Setup Connect this Mac page", () => {
     const value = readySettings();
     value.connectors.secureMcp.tunnelClient = null;
     const h = await connection({ value });
-    h.reply(async () => ({
+    h.reply(async (command) => ({
+      connectorSetup: refusal(
+        command,
+        "TUNNEL_CLIENT_DISCOVERY_FAILED",
+        "discovery",
+      ),
       ok: false,
       error: "TUNNEL_CLIENT_DISCOVERY_FAILED",
       snapshot: h.configuration(),
     }));
     await h.click("Connect");
-    expect(h.sent()).toEqual([{ kind: "connector.discover-client" }]);
+    expect(h.sent()).toEqual([
+      expect.objectContaining({ kind: "connector.save-and-connect" }),
+    ]);
     const status = h.gate();
     expect(status.getAttribute("data-result-state")).toBe("refused");
     expect(status.querySelector("p")?.textContent).toBe(
@@ -612,14 +644,17 @@ describe("Setup Connect this Mac page", () => {
 
   it("never continues past a refused stop", async () => {
     const h = await connection({ value: readySettings() });
-    h.reply(async () => ({
+    h.reply(async (command) => ({
+      connectorSetup: refusal(command, "CONNECTOR_RUNTIME_UNREACHABLE", "stop"),
       ok: false,
       error: "CONNECTOR_RUNTIME_UNREACHABLE",
       snapshot: h.configuration(),
     }));
     await change(h.inputs()[1]!, key);
     await h.click("Save and connect");
-    expect(h.sent()).toEqual([{ kind: "connector.stop" }]);
+    expect(h.sent()).toEqual([
+      expect.objectContaining({ kind: "connector.save-and-connect" }),
+    ]);
     // The refused stop leaves the earlier healthy connection in place.
     expect(h.gate().getAttribute("data-result-state")).toBe("success");
     expect(h.button("Disconnect")!.disabled).toBe(false);
@@ -632,7 +667,9 @@ describe("Setup Connect this Mac page", () => {
       throw Error("scripted lost reply");
     });
     await h.click("Connect");
-    expect(h.sent()).toEqual([{ kind: "connector.start" }]);
+    expect(h.sent()).toEqual([
+      expect.objectContaining({ kind: "connector.save-and-connect" }),
+    ]);
     const status = h.gate();
     expect(status.getAttribute("role")).toBe("alert");
     expect(status.getAttribute("data-result-state")).toBe("unknown");

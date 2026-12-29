@@ -7868,7 +7868,11 @@
       "fields": {
         "tunnelId": { "type": "string", "maxBytes": 1024 },
         "key": { "type": "string", "maxBytes": 512, "optional": true },
-        "recovery": { "type": "ComputerCustodyRecovery", "optional": true }
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
+        "revision": { "type": "decimal" },
+        "fixture": { "type": "string", "maxBytes": 4096, "optional": true },
+        "computerId": { "type": "id" },
+        "afterStops": { "type": "decimal", "optional": true }
       }
     },
     "ComputerConnectorConnected": {
@@ -7879,8 +7883,14 @@
         "step": {
           "type": "text",
           "values": [
+            "discovery",
+            "stop",
             "credential-admission",
             "credentials",
+            "saved-connection",
+            "repair",
+            "saved-health",
+            "health",
             "connection-admission",
             "connection",
             "complete"
@@ -7896,7 +7906,12 @@
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
         "evidence": { "type": "ComputerConnectorEvidence", "optional": true },
-        "stopSettles": { "type": "boolean", "optional": true }
+        "stopSettles": { "type": "boolean", "optional": true },
+        "polling": {
+          "type": "ComputerConnectorPollingState",
+          "optional": true
+        },
+        "checkedRuntime": { "type": "text", "optional": true }
       }
     },
     "ComputerConnectorObserve": {
@@ -7952,6 +7967,28 @@
           "optional": true
         },
         "keepsStopping": { "type": "boolean" },
+        "ownerStops": { "type": "decimal", "optional": true },
+        "step": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "discovery",
+            "stop",
+            "credential-admission",
+            "credentials",
+            "connection-admission",
+            "connection",
+            "saved-connection",
+            "saved-health",
+            "health",
+            "complete"
+          ]
+        },
+        "outcome": {
+          "type": "text",
+          "optional": true,
+          "values": ["done", "refused", "unknown"]
+        },
         "restarts": { "type": "ComputerConnectorRestart[]", "maxItems": 3 },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }

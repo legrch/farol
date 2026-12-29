@@ -142,7 +142,9 @@ export function connectPage({
           : "Paste the complete key without spaces or line breaks."
       : null;
   const helperMissing =
-    Boolean(result?.id.includes("discover-client")) && !connector.tunnelClient;
+    (Boolean(result?.id.includes("discover-client")) ||
+      result?.connectorSetup?.stoppedAt === "discovery") &&
+    !connector.tunnelClient;
   const down = engineDown(snapshot.engine);
   // A key change under way raises the same fence: it is not left yet.
   const recoveryHint =
@@ -224,7 +226,13 @@ export function connectPage({
       presentation.restoring ||
       (connector.runtime !== null && !presentation.notConnected)
         ? starting
-          ? "Cancel"
+          ? snapshot.configuration?.status === "ready" &&
+            !snapshot.configuration.connectionOutcome &&
+            ["health", "saved-health"].includes(
+              snapshot.configuration.connectionStep ?? "",
+            )
+            ? "Disconnect"
+            : "Cancel"
           : "Disconnect"
         : null,
     pause: reason === "connection-blocked" ? pause : null,

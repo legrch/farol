@@ -25,7 +25,11 @@ function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
         latest && order(latest) > order(intent) ? latest : intent,
       undefined,
     );
-  return last?.state === "refused" && !last.cancelled ? last : null;
+  if (last?.state !== "refused" || last.cancelled) return null;
+  const step = last.connectorSetup?.stoppedAt;
+  return !step || step === "credentials" || step === "credential-admission"
+    ? last
+    : null;
 }
 function keyRefusal(last: Intent | null) {
   if (!last) return "";
@@ -57,6 +61,10 @@ export const connectionStep: StepCheck = (
       "connector.check-health",
     ],
     confirming: ["connector.check-health"],
+    confirms: (intent) =>
+      ["health", "saved-health", "complete", "saved-complete"].includes(
+        intent.connectorSetup?.stoppedAt ?? "",
+      ),
     fence: "computer",
     live: true,
     checked: connector?.runtime != null,
@@ -66,7 +74,8 @@ export const connectionStep: StepCheck = (
   });
   const { refusal, turnedAway } = seen;
   const helperMissing =
-    refusal?.id.startsWith("settings:connector.discover-client:") &&
+    (refusal?.id.startsWith("settings:connector.discover-client:") ||
+      refusal?.connectorSetup?.stoppedAt === "discovery") &&
     !connector?.tunnelClient;
   const keyRefused = refusedKey(seen.intents, snapshot);
   return tellStep(seen, {

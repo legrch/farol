@@ -16,7 +16,7 @@ var connecting = invocation.Call[wire.ComputerConnectorConnect, *computerv1.Conn
 
 // Connect saves the tunnel and its key and starts the connector.
 func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (*computerv1.ConnectorConnected, error) {
-	command := service.ConnectCommand{TunnelID: in.GetTunnelId()}
+	command := service.ConnectCommand{TunnelID: in.GetTunnelId(), Revision: in.GetRevision(), ComputerID: in.GetComputerId(), AfterStops: in.AfterStops, Fixture: in.GetFixture()}
 	if in.Key != nil {
 		// The message would print the key, so it gives it up.
 		key := connector.NewSecret(*in.Key)
@@ -35,6 +35,10 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 	}
 	out := &computerv1.ConnectorConnected{Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
 		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), StopSettles: stopSettles(result.Outcome)}
+	if read := result.Polling; read != nil {
+		out.CheckedRuntime = optional(read.Runtime)
+		out.Polling = &computerv1.ConnectorPollingState{Binding: binding(read.Binding), State: read.State, ObservedAtMillis: read.ObservedAtMillis}
+	}
 	if held := result.Recovery; held != nil {
 		out.Recovery = &computerv1.CustodyRecovery{Generation: held.Generation, Revision: held.Revision}
 		if held.TunnelID != nil {

@@ -193,6 +193,8 @@ describe("the connection client", () => {
                 {
                   ...identity,
                   kind: "connector.save-and-connect",
+                  revision: 1,
+                  computerId: "00000000-0000-4000-8000-000000000001",
                   tunnelId: "tunnel",
                   runtimeKey: "fixture",
                 },
@@ -202,7 +204,19 @@ describe("the connection client", () => {
         h.of("connector." + kind)[0]!.answer({
           ...started(status),
           ...(kind === "connect"
-            ? { step: status === "done" ? "complete" : "connection" }
+            ? {
+                step: status === "done" ? "complete" : "connection",
+                ...(status === "done"
+                  ? {
+                      checkedRuntime: "b".repeat(64),
+                      polling: {
+                        binding: report("1").binding,
+                        state: "recent",
+                        observedAtMillis: "1234567",
+                      },
+                    }
+                  : {}),
+              }
             : {}),
           ...(status === "done"
             ? {
@@ -289,7 +303,11 @@ describe("the connection client", () => {
     ["refused", "complete"],
   ])("rejects inconsistent setup %s at %s", async (status, step) => {
     const h = harness();
-    const reply = h.connection.connect({ tunnelId: "tunnel" });
+    const reply = h.connection.connect({
+      revision: "1",
+      computerId: "desktop",
+      tunnelId: "tunnel",
+    });
     h.calls[0]!.answer({ status, step, state: state("3") });
     await readBack(h);
     await expect(reply).resolves.toEqual({ status: "unknown" });
@@ -304,6 +322,39 @@ describe("the connection client", () => {
       { kind: "start", resume: true },
       { kind: "owner", resume: true },
     ]);
+  });
+
+  it("reads progress after losing Connect without issuing another command", async () => {
+    const h = harness();
+    const reply = h.connection.connect({
+      tunnelId: "tunnel",
+      revision: "7",
+      computerId: "desktop",
+    });
+    expect(h.calls[0]?.body).toEqual({
+      tunnelId: "tunnel",
+      revision: "7",
+      computerId: "desktop",
+      afterStops: "0",
+    });
+    h.calls[0]!.fail(new BridgeError("unknown", "response_timeout"));
+    await settle();
+    expect(h.of("connector.observe")).toHaveLength(1);
+    h.of("connector.observe")[0]!.answer(
+      seen("5", {
+        running: true,
+        step: "complete",
+        outcome: "done",
+        ownerStops: "2",
+      }),
+    );
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    expect(h.connection.seen).toMatchObject({
+      step: "complete",
+      outcome: "done",
+      ownerStops: "2",
+    });
+    expect(h.of("connector.connect")).toHaveLength(1);
   });
 
   it("reads the state after a lost answer and never asks again", async () => {
@@ -352,7 +403,12 @@ describe("the connection client", () => {
 
   it("waits past the client's own wait for the same answer", async () => {
     const h = harness();
-    const reply = h.connection.connect({ tunnelId: "tunnel_1", key: "secret" });
+    const reply = h.connection.connect({
+      revision: "1",
+      computerId: "desktop",
+      tunnelId: "tunnel_1",
+      key: "secret",
+    });
     h.calls[0]!.fail(new ReadExpiredError());
     await settle();
     h.calls[0]!.late({ status: "done", step: "complete", state: state("3") });

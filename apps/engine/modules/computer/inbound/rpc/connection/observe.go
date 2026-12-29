@@ -33,7 +33,11 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (
 			ComputerGeneration: report.ComputerGeneration, ConnectorGeneration: report.ConnectorGeneration,
 			Code: text(report.Code), Disposition: optional(report.Disposition)})
 	}
-	return &computerv1.ConnectorObserved{Sequence: seen.Sequence, Running: seen.Running, Unresolved: seen.Unresolved,
+	var stops *uint64
+	if seen.OwnerStops > 0 {
+		stops = &seen.OwnerStops
+	}
+	return &computerv1.ConnectorObserved{Sequence: seen.Sequence, OwnerStops: stops, Step: optional(string(seen.Step)), Outcome: optional(statuses[seen.Outcome]), Running: seen.Running, Unresolved: seen.Unresolved,
 		Starting: seen.Starting, Busy: seen.Busy, Reserved: seen.Reserved, RuntimeGeneration: optional(seen.Runtime),
 		Session: session(seen.Session), Folder: optional(string(seen.Folder)), Restoring: seen.Restoring,
 		EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping,

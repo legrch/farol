@@ -19,6 +19,9 @@ type WatchQuery struct{ After uint64 }
 type WatchResult struct {
 	Sequence uint64
 	connector.Process
+	OwnerStops     uint64
+	Step           Step
+	Outcome        Status
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
@@ -61,6 +64,9 @@ type look struct {
 	Folder         connector.FolderCheck
 	Restoring      bool
 	Earlier        connector.EarlierClient
+	stops          uint64
+	step           Step
+	outcome        Status
 	reported       uint64
 }
 
@@ -81,6 +87,8 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
+	seen.stops = s.ownerStops
+	seen.step, seen.outcome = s.phase, s.outcome
 	seen.reported, seen.Earlier = s.reported, s.earlier()
 	// A recovery gives the connection back by itself too.
 	seen.Restoring = seen.Restoring || seen.Recovering && s.stopping == 0
@@ -88,7 +96,7 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 		s.sequence++
 		s.shown = seen
 	}
-	return &WatchResult{Sequence: s.sequence, Process: s.shown.Process, Busy: s.shown.Busy,
+	return &WatchResult{Sequence: s.sequence, OwnerStops: seen.stops, Step: seen.step, Outcome: seen.outcome, Process: s.shown.Process, Busy: s.shown.Busy,
 		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring, Earlier: s.shown.Earlier,
 		Reports: slices.Clone(s.reports)}, changed, s.closed
 }

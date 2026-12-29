@@ -5,6 +5,7 @@ import {
   retainedSetupIntents,
   useSettingsFeedback,
 } from "../../command/feedback/feedback";
+import { actionNames } from "../../command/controls/names";
 import { Command } from "../../command/controls/button";
 import { type PageProps } from "../../command/dispatch/actions";
 import { SetupWalkthrough } from "../../checkpoint/walkthrough";
@@ -52,6 +53,24 @@ export function Connection({
     allowed: actions.allowed("connector.save-and-connect"),
     pauseReason: actions.computerPauseReason,
   });
+  const step =
+    snapshot.configuration?.status === "ready" &&
+    !snapshot.configuration.connectionOutcome
+      ? snapshot.configuration.connectionStep
+      : undefined;
+  const progress = {
+    discovery: "connector.discover-client",
+    stop: "connector.stop",
+    credentials: "connector.save-and-connect",
+    "credential-admission": "connector.save-and-connect",
+    "connection-admission": "connector.start",
+    connection: "connector.start",
+    "saved-connection": "connector.start",
+    repair: "connector.repair",
+    health: "connector.check-health",
+    "saved-health": "connector.check-health",
+    complete: "connector.save-and-connect",
+  } as const;
   async function connect() {
     if (running.current || composing.current || !page.valid || page.connected)
       return;
@@ -62,7 +81,7 @@ export function Connection({
     try {
       await connectMac(
         {
-          snapshot: () => facade.getSnapshot(),
+          snapshot,
           run: (...args) => actions.run(...args),
         },
         { tunnelId, secret },
@@ -178,6 +197,9 @@ export function Connection({
             >
               {page.connect.label}
             </button>
+          )}
+          {busy && step && (
+            <span role="status">{actionNames[progress[step]]}</span>
           )}
           {page.status && (
             <span

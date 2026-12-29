@@ -18,11 +18,18 @@ type StopCommand struct{ By Stopper }
 type StopResult struct {
 	Outcome
 	StopNumber uint64
+	revision   uint64
 }
 
 // Stop takes a Stop at once: nothing is started after it began, by the owner or
 // by Farol, until it ends.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+	return s.stop(ctx, command, nil, nil), nil
+}
+
+// A replacement ends its own runtime without withdrawing the enclosing Connect.
+// Every later Stop still finds that Connect in starts.
+func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, revision *uint64) *StopResult {
 	kept := context.WithoutCancel(ctx)
 	// Looked at before anything is signalled or withdrawn.
 	live := s.live(kept)
@@ -46,10 +53,12 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if command.By == Owner || command.By == renewed || command.By == Change {
 		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
 		for start := range s.starts {
-			start.stop = pending
+			if start != keep {
+				start.stop = pending
+			}
 		}
 	}
-	s.withdraw(owners)
+	s.withdrawExcept(owners, keep)
 	s.mu.unlock()
 	s.move()
 	defer func() {
@@ -107,14 +116,14 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// Quit records only the owner's Stop that was still owed: its own halt has
 	// now found the client gone.
 	if halted.Status != Done || command.By == Quit && !owners {
-		return result, nil
+		return result
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
 	var recorded connector.Recorded
 	if s.clientEnded(kept) {
 		recorded = s.deps.Records.Settled(kept)
 	} else {
-		recorded = s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
+		recorded = s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested, Revision: revision}, s.deps.Now())
 	}
 	if recorded.Status != Done {
 		code := connector.RefusedStopUnconfirmed
@@ -125,7 +134,10 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 			code = connector.RefusedUnknown
 		}
 		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
-		return result, nil
+		return result
+	}
+	if recorded.Document != nil {
+		result.revision = recorded.Document.Count("revision")
 	}
 	if owners {
 		saved = connector.StopSaved
@@ -141,7 +153,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.confirmedStops = max(s.confirmedStops, stopNumber)
 		s.mu.unlock()
 	}
-	return result, nil
+	return result
 }
 
 // Stopper is who asks for a Stop.

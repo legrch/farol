@@ -244,7 +244,7 @@ func flows() []flow {
 		}, act: func(e *engine, operation string) string {
 			typed := saved
 			typed.Recovery = e.recovery
-			outcome := e.call("computer.connector.connect", typed, operation)
+			outcome := e.call("computer.connector.connect", e.shownConnect(typed), operation)
 			if outcome.Status != "ok" {
 				return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
 			}

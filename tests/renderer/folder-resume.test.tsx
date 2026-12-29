@@ -142,6 +142,32 @@ async function page(during?: Moment | typeof lost) {
       }
       case "connector.stop":
         return end("owner");
+      case "connector.save-and-connect": {
+        // A fresh click after the guide is the owner's own saved-key Connect.
+        const applied = edits((s) => {
+          ended = "";
+          connects++;
+          s.connectors.secureMcp.runtime = {
+            ...runtime,
+            computerGeneration: s.computer.generation,
+            runtimeGeneration: String(connects).repeat(64),
+          };
+        });
+        return {
+          ...applied,
+          connectorSetup: {
+            kind: command.kind,
+            operationId: command.operationId,
+            buildId: command.buildId,
+            state: "completed",
+            stoppedAt: "saved-complete",
+            credentials: "not-started",
+            connection: "connected",
+            code: null,
+            externalVerification: "not-proven",
+          },
+        };
+      }
       case "connector.start": {
         ended = "";
         connects += 1;
@@ -193,11 +219,10 @@ async function page(during?: Moment | typeof lost) {
     await vi.waitFor(() => expect(h.button("Connect")?.disabled).toBe(false));
     await h.click("Connect");
     await vi.waitFor(() => expect(connects).toBe(1));
-    expect(
-      sent()
-        .filter(({ kind }) => kind === "connector.start")
-        .at(-1),
-    ).toEqual({ kind: "connector.start" });
+    expect(sent().at(-1)).toMatchObject({
+      kind: "connector.save-and-connect",
+      runtimeKey: "",
+    });
   };
   return {
     ...h,

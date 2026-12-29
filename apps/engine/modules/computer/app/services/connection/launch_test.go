@@ -151,7 +151,7 @@ func TestAStartOfTheOwnerDuringTheWithdrawalKeepsTheLaunchFromStarting(t *testin
 		calls []string
 	}{
 		"save and connect": {func(s *Service) (Status, error) {
-			got, err := s.Connect(ctx, ConnectCommand{TunnelID: "a"})
+			got, err := s.Connect(ctx, windowCommand())
 			return got.Status, err
 		}, []string{"folders", "supersede", "reserve", "launch", "launched"}},
 		"the folder flow": {func(s *Service) (Status, error) {

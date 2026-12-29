@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 import { configuredLine } from "../e2e/lib/configured-mcp.mjs";
 import { Decoder } from "../../apps/desktop/bridge/frame.ts";
 import type {
+  SettingsDocumentAnswer,
   ComputerConnectorConnected,
   ComputerConnectorOpened,
   Json,
@@ -172,8 +173,19 @@ export async function connectStandIn(
       protocol: "openai-tunnel-client/v1",
     }),
   });
-  await call("computer.settings.document.publish", {});
+  const shown = (await call(
+    "computer.settings.document.publish",
+    {},
+  )) as SettingsDocumentAnswer;
+  const settings = JSON.parse(
+    Buffer.from(shown.state.document!, "base64").toString("utf8"),
+  ) as {
+    revision: number;
+    computer: { computerId: string };
+  };
   const connected = (await call("computer.connector.connect", {
+    revision: String(settings.revision),
+    computerId: settings.computer.computerId,
     tunnelId: `tunnel_${"a".repeat(32)}`,
     key: "fixture-runtime-key-0000000000000000",
   })) as ComputerConnectorConnected;

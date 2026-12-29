@@ -87,13 +87,28 @@ func (e *engine) choose(client tunnel) {
 		"executableSha256": client.executable.Sha256, "version": "1.0.0", "protocol": "openai-tunnel-client/v1"})
 }
 
-// connects saves the key and starts the connector as the owner's button does.
-func (e *engine) connects(operation string) {
+// shownConnect binds each submission to the settings visible before dispatch.
+func (e *engine) shownConnect(input wire.ComputerConnectorConnect) wire.ComputerConnectorConnect {
 	e.t.Helper()
-	made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, operation))
-	if made.Status != "done" || made.Step != "complete" || made.Evidence == nil {
+	var window struct {
+		Revision uint64
+		Computer struct{ ComputerID string }
+	}
+	must(e.t, json.Unmarshal(e.fx.saved(e.t), &window))
+	input.Revision = strconv.FormatUint(window.Revision, 10)
+	input.ComputerId = window.Computer.ComputerID
+	return input
+}
+
+// connects saves the key and starts the connector as the owner's button does.
+func (e *engine) connects(operation string) wire.ComputerConnectorConnect {
+	e.t.Helper()
+	input := e.shownConnect(saved)
+	made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", e.ok("computer.connector.connect", input, operation))
+	if made.Status != "done" || made.Step != "complete" || made.Polling == nil || made.CheckedRuntime == nil {
 		e.t.Fatalf("connect: %s at %s: %s %+v", made.Status, made.Step, value(made.Code), made.Attempt)
 	}
+	return input
 }
 
 // starts asks one start or repair.
@@ -121,6 +136,38 @@ func (fx *fixture) runs(t *testing.T) []string {
 	return addresses
 }
 
+// A disposable core and its stand-in client. No window, live account or external verification.
+func TestOneWindowConnectDiscoversSavesStartsAndChecks(t *testing.T) {
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, false)
+	ask := func(input wire.ComputerConnectorConnect, operation string) wire.ComputerConnectorConnected {
+		return data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(input), operation))
+	}
+	for _, row := range []struct {
+		name  string
+		fresh bool
+	}{{"first", true}, {"check", false}, {"replace", true}} {
+		input := saved
+		if !row.fresh {
+			input.Key = nil
+		}
+		result := ask(input, row.name)
+		if result.Status != "done" || result.Step != "complete" || result.Polling == nil || result.CheckedRuntime == nil {
+			t.Fatalf("%s: %s %s %s", row.name, result.Status, result.Step, value(result.Code))
+		}
+		seen := e.connection()
+		if value(seen.Step) != "complete" || value(seen.Outcome) != "done" || value(seen.RuntimeGeneration) != *result.CheckedRuntime {
+			t.Fatal("observation did not confirm the runtime checked")
+		}
+	}
+	if len(fx.contracts(t)) != 2 {
+		t.Fatal("the check restarted a current runtime")
+	}
+}
+
 // The owner's button saves the key and starts the client, once: a repeated
 // request runs nothing. The owner's Stop ends it, and a start brings it back.
 func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
@@ -137,16 +184,16 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 	}
 	e.choose(client)
 	keyless := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
-		e.ok("computer.connector.connect", wire.ComputerConnectorConnect{TunnelId: saved.TunnelId}, "keyless"))
-	if keyless.Status != "refused" || value(keyless.Code) != "CONNECTOR_CREDENTIAL_REQUIRED" || len(fx.contracts(t)) != 0 {
+		e.ok("computer.connector.connect", e.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId}), "keyless"))
+	if keyless.Status != "refused" || value(keyless.Code) != "CONNECTOR_SETUP_BINDING_CHANGED" || len(fx.contracts(t)) != 0 {
 		t.Fatalf("a connect without a saved key: %s %s", keyless.Status, value(keyless.Code))
 	}
-	e.connects("connect")
+	sent := e.connects("connect")
 	first := e.session("")
 	if seen := e.connection(); !seen.Running || seen.Unresolved || seen.Busy || seen.Reserved || seen.RuntimeGeneration == nil {
 		t.Fatalf("after the start: %+v", seen)
 	}
-	if again := e.call("computer.connector.connect", saved, "connect"); again.Status != "unknown" {
+	if again := e.call("computer.connector.connect", sent, "connect"); again.Status != "unknown" {
 		t.Fatalf("a repeated request: %s %s", again.Status, value(again.Code))
 	}
 	if got := e.starts("start", "beside"); got != "refused CONNECTOR_ALREADY_RUNNING" {
@@ -527,7 +574,7 @@ func TestAFolderTakenAwayDuringAStartIsServedByNoLaterStart(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	hold := fx.write(t, filepath.Join("home", holdName), "")
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	connecting := e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	first := fx.begun(t, 1)
 	during := e.changed(e.ok("computer.authority.change", fx.takeAway(), "during"))
 	if during.Status != "refused" || during.Stopped {
@@ -555,7 +602,7 @@ func TestTheOwnersStopEndsAStartUnderWay(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	hold := fx.write(t, filepath.Join("home", holdName), "")
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	connecting := e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	first := fx.begun(t, 1)
 	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
@@ -977,10 +1024,10 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	entered := strings.Repeat("n", 32)
 	enters := func(operation string, named *wire.ComputerCustodyRecovery) string {
 		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", next.ok("computer.connector.connect",
-			wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered, Recovery: named}, operation))
+			next.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered, Recovery: named}), operation))
 		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
 	}
-	if got := enters("unnamed", nil); got != "refused credentials CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+	if got := enters("unnamed", nil); got != "unknown credential-admission CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal("a key that names no fence:", got)
 	}
 	left := fx.left(t)
@@ -994,7 +1041,7 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	if len(fx.runs(t)) != 2 || !next.connection().Running {
 		t.Fatalf("the client ran %d times", len(fx.runs(t)))
 	}
-	if got := enters("again", fence); got != "refused credentials CONNECTOR_RECOVERY_STALE" {
+	if got := enters("again", fence); got != "refused credential-admission CONNECTOR_RECOVERY_STALE" {
 		t.Fatal("the same fence a second time:", got)
 	}
 	next.end(t)
@@ -1019,7 +1066,7 @@ func TestNoKeyIsSavedBesideAClientThatWasLeft(t *testing.T) {
 	held, entered := fx.left(t), strings.Repeat("n", 32)
 	enters := func(operation string) string {
 		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect",
-			wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered}, operation))
+			e.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered}), operation))
 		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
 	}
 	file := filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key")
@@ -1347,7 +1394,7 @@ func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
 		}
 	}
 	held := fx.write(t, filepath.Join("home", commandName), "init")
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	connecting := e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	fx.asks(t, "init", 1)
 	refused("publish-starting")
 	must(t, os.Remove(held))
@@ -1370,15 +1417,14 @@ func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
 	e.end(t)
 }
 
-// A client whose check fails, or which ends before it is ready, is gone and
-// recorded so: the connection is refused with its cause, and the next start works.
-// The window's test reads the same answers.
+// Connect reports an unknown start until the running client is checked. A
+// subsequent Start can refuse the same failure once its client is known gone.
 func TestAConnectionOfAFailedClientIsRefused(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connect-failed-client.json"))
 	must(t, err)
 	var answers map[string]struct {
-		Status, Step, Code string
+		Status, ConnectStatus, Step, Code string
 	}
 	must(t, json.Unmarshal(raw, &answers))
 	for command, want := range answers {
@@ -1392,8 +1438,8 @@ func TestAConnectionOfAFailedClientIsRefused(t *testing.T) {
 			e.choose(client)
 			fail := fx.write(t, filepath.Join("home", failName), command)
 			made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
-				e.ok("computer.connector.connect", saved, "connect"))
-			if made.Status != want.Status || made.Step != want.Step || value(made.Code) != want.Code {
+				e.ok("computer.connector.connect", e.shownConnect(saved), "connect"))
+			if made.Status != want.ConnectStatus || made.Step != want.Step || value(made.Code) != want.Code {
 				t.Fatalf("connect: %s at %s: %s", made.Status, made.Step, value(made.Code))
 			}
 			if got := e.starts("start", "again"); got != want.Status+" "+want.Code {

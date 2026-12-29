@@ -333,17 +333,20 @@ export function createConfigurationConnector(
           const owner = configuration();
           if (!owner)
             return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
-          return connectorCommands().saveAndConnect(command, (recovery) =>
-            retain(
-              recovery && {
-                owner,
-                recovery: {
-                  generation: Number(recovery.generation),
-                  revision: Number(recovery.revision),
-                  tunnelId: recovery.tunnelId ?? null,
+          return connectorCommands().saveAndConnect(
+            command,
+            (recovery) =>
+              retain(
+                recovery && {
+                  owner,
+                  recovery: {
+                    generation: Number(recovery.generation),
+                    revision: Number(recovery.revision),
+                    tunnelId: recovery.tunnelId ?? null,
+                  },
                 },
-              },
-            ),
+              ),
+            e2eTunnelClientExecutable(),
           );
         };
         const saved = await save();

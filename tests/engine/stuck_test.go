@@ -313,7 +313,7 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 			t.Errorf("a %s in the core the Stop binds: %s", kind, got)
 		}
 	}
-	keyed := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, "key-same-core"))
+	keyed := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(saved), "key-same-core"))
 	if keyed.Status != "refused" || value(keyed.Code) != "AUTHORITY_STOP_UNFINISHED" {
 		t.Errorf("a key in the core the Stop binds: %s %s at %s", keyed.Status, value(keyed.Code), keyed.Step)
 	}

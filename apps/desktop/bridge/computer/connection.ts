@@ -219,7 +219,7 @@ export class ConnectionBridge {
   ): Promise<ConnectionReply<ComputerConnectorConnected>> {
     return this.command(
       "computer.connector.connect",
-      input as unknown as Json,
+      { ...input, afterStops: this.seen?.ownerStops ?? "0" } as unknown as Json,
       "ComputerConnectorConnect",
       "ComputerConnectorConnected",
     );

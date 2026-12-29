@@ -40,8 +40,6 @@ export const openHoles: Record<string, string> = {
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | setup/connection | chatgpt.present-browser":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | setup/connection | connector.discover-client":
-    "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED",
   "general | setup/connection | onboarding.open-help":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | setup/folders | onboarding.open-help":
@@ -115,6 +113,8 @@ export const unsent: string[] = [
   "computer.ack-workspace-edit",
   "computer.keep-settings",
   "connector.check-attachment",
+  "connector.discover-client",
+  "connector.start",
   "connector.verify-separate-app",
   "setup.progress",
 ].sort();

@@ -561,7 +561,10 @@ func (m *machine) connect() {
 	if len(m.contracts()) == 0 {
 		key := strings.Repeat("k", 32)
 		made := ok[wire.ComputerConnectorConnected](e.line, "computer.connector.connect", "ComputerConnectorConnected",
-			wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key}, "connect")
+			wire.ComputerConnectorConnect{
+				ComputerId: computerID, Revision: strconv.FormatUint(m.saved().Revision, 10),
+				TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key,
+			}, "connect")
 		if made.Status != "done" {
 			t.Fatal("connect ", made.Status, " ", text(made.Code))
 		}

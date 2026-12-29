@@ -13,6 +13,7 @@ import type { ConnectionBridge } from "../bridge/computer/connection";
 import type {
   ComputerConnectorAttempt,
   ComputerConnectorEvidence,
+  ComputerConnectorPollingState,
   ComputerCustodyRecovery,
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
@@ -92,6 +93,27 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     });
   }
 
+  function checked(
+    read: ComputerConnectorPollingState,
+    runtimeGeneration: string,
+  ): ProductConfigurationResult {
+    const current = ports.configurationFailure("SETTINGS_UNAVAILABLE").snapshot;
+    return ProductConfigurationResultSchema.parse({
+      ok: true,
+      snapshot: current,
+      evidence: {
+        kind: "connector.polling",
+        state: read.state,
+        observedAtMillis: read.observedAtMillis,
+        runtimeGeneration,
+        connectorGeneration: read.binding.connectorGeneration,
+        computerGeneration:
+          current.status === "ready" ? current.settings.computer.generation : 0,
+        buildId: read.binding.buildId,
+      },
+    });
+  }
+
   // Quit and the window see a start under way for as long as it is asked.
   async function inFlight<T>(work: () => Promise<T>): Promise<T> {
     let finish!: () => void;
@@ -145,7 +167,12 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         if (settles) {
           const failed = ports.configurationFailure("CONNECTOR_START_FAILED");
           return result.connectorSetup
-            ? receipted(result.connectorSetup, failed, "connection", false)
+            ? receipted(
+                result.connectorSetup,
+                failed,
+                result.connectorSetup.stoppedAt,
+                false,
+              )
             : failed;
         }
       }
@@ -255,7 +282,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // The receipt of the two steps, from the one step Go's answer names.
+  // Project Go's terminal step into the window's credential and connection receipt.
   function receipted(
     identity: ConnectorSetupIdentity,
     result: ProductConfigurationResult,
@@ -264,7 +291,10 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     lost = false,
   ): ProductConfigurationResult {
     const attempt =
-      !result.ok && stoppedAt === "connection"
+      !result.ok &&
+      (stoppedAt === "connection" ||
+        stoppedAt === "saved-connection" ||
+        stoppedAt === "repair")
         ? result.connectorAttempt
         : undefined;
     const step = result.ok
@@ -275,7 +305,24 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
           ...(attempt ? { connectorAttempt: attempt } : {}),
         });
     const failure = step.state === "completed" ? undefined : step.state;
+    const idle = {
+      credentials: "not-started",
+      connection: "not-started",
+    } as const;
     const stages = {
+      discovery: idle,
+      stop: idle,
+      repair: {
+        credentials: "not-started",
+        connection: failure ?? "connected",
+      },
+      "saved-connection": {
+        credentials: "not-started",
+        connection: failure ?? "connected",
+      },
+      "saved-health": { credentials: "not-started", connection: "connected" },
+      health: { credentials: "saved", connection: "connected" },
+      "saved-complete": { credentials: "not-started", connection: "connected" },
       "credential-admission": {
         credentials: "not-started",
         connection: "not-started",
@@ -345,6 +392,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     command: SaveAndConnectCommand,
     /** What Go says it can still settle of the key, where it changed one. */
     recovered: (recovery: ComputerCustodyRecovery | null) => void,
+    fixture?: string,
   ): Promise<ProductConfigurationResult> {
     const identity = {
       operationId: command.operationId,
@@ -361,7 +409,10 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         const named = command.recovery;
         const reply = await link.connect({
           tunnelId: command.tunnelId,
-          key: command.runtimeKey,
+          ...(command.runtimeKey ? { key: command.runtimeKey } : {}),
+          revision: String(command.revision),
+          computerId: command.computerId,
+          ...(fixture === undefined ? {} : { fixture }),
           ...(named === undefined
             ? {}
             : {
@@ -376,7 +427,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         });
         answered(reply);
         const { answer } = reply;
-        if (answer && answer.step !== "credential-admission")
+        if (
+          answer &&
+          command.runtimeKey &&
+          !["discovery", "stop", "credential-admission"].includes(answer.step)
+        )
           recovered(answer.recovery ?? null);
         if (!answer)
           // A snapshot cannot identify the writer of a key.
@@ -385,17 +440,26 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             : receipted(
                 identity,
                 ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-                "credentials",
+                command.runtimeKey ? "credentials" : "saved-connection",
                 true,
                 true,
               );
-        if (answer.status === "done")
+        if (answer.status === "done") {
+          if (!answer.polling || !answer.checkedRuntime)
+            return receipted(
+              identity,
+              ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
+              command.runtimeKey ? "credentials" : "saved-connection",
+              true,
+              true,
+            );
           return receipted(
             identity,
-            succeeded(answer.evidence),
-            "complete",
+            checked(answer.polling, answer.checkedRuntime),
+            command.runtimeKey ? "complete" : "saved-complete",
             false,
           );
+        }
         const failure = codeOf(
           reply,
           "CONNECTOR_START_FAILED",

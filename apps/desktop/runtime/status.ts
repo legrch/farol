@@ -121,6 +121,15 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
   } = ports;
 
   function bootstrap() {
+    const connection = desktopGoCore()?.connection ?? null;
+    const seen = connection?.seen;
+    const snapshot = withGoSays(
+      configuration()?.snapshot() ?? {
+        status: "error",
+        error: "SETTINGS_READ_FAILED",
+      },
+      connection,
+    );
     const taskState = productTasksState();
     return {
       schema: 3,
@@ -134,13 +143,14 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       build: buildIdentity,
       demoMode,
       legacySetupTestMode,
-      configuration: withGoSays(
-        configuration()?.snapshot() ?? {
-          status: "error",
-          error: "SETTINGS_READ_FAILED",
-        },
-        desktopGoCore()?.connection ?? null,
-      ),
+      configuration:
+        snapshot.status === "ready" && seen?.step
+          ? {
+              ...snapshot,
+              connectionStep: seen.step,
+              ...(seen.outcome ? { connectionOutcome: seen.outcome } : {}),
+            }
+          : snapshot,
       runtimeState: runtimeState(),
       engine: engine.state(),
       engineRestarts: engine.restarts(),

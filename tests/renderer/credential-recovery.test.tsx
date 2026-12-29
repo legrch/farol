@@ -745,7 +745,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     await change(h.inputs()[1]!, key);
     await h.click("Connect");
 
-    expect(h.sent()[0]).toEqual({ kind: "connector.discover-client" });
+    expect(h.sent()[0]).toMatchObject({
+      kind: "connector.save-and-connect",
+      revision: bare.revision,
+    });
   });
 
   it("keeps the identity a retry named when a duplicate of it is refused", async () => {
@@ -754,6 +757,8 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     const operationId = "33333333-3333-4333-8333-333333333333";
     const command = {
       kind: "connector.save-and-connect" as const,
+      revision,
+      computerId: fenced().computer.computerId,
       operationId,
       buildId,
       tunnelId,

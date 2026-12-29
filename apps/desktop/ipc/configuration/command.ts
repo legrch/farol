@@ -95,23 +95,27 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),
   z.strictObject({ kind: z.literal("host.remove-codex") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
-  z.strictObject({
-    kind: z.literal("connector.save-and-connect"),
-    operationId: IdentifierSchema,
-    buildId: Sha256Schema,
-    tunnelId: ConnectorTunnelIdSchema,
-    runtimeKey: ConnectorRuntimeKeySchema,
-    // Present only on a key that settles the fence of an earlier key change: the
-    // one Go retains, with its tunnel, or the bare one the settings show. Go
-    // admits the key solely over exactly that fence.
-    recovery: z
-      .strictObject({
-        generation: z.number().int().positive(),
-        revision: z.number().int().positive(),
-        tunnelId: ConnectorTunnelIdSchema.nullable(),
-      })
-      .optional(),
-  }),
+  z
+    .strictObject({
+      kind: z.literal("connector.save-and-connect"),
+      operationId: IdentifierSchema,
+      buildId: Sha256Schema,
+      tunnelId: ConnectorTunnelIdSchema,
+      revision: z.number().int().positive().safe(),
+      computerId: IdentifierSchema,
+      runtimeKey: z.union([ConnectorRuntimeKeySchema, z.literal("")]),
+      // Present only on a key that settles the fence of an earlier key change: the
+      // one Go retains, with its tunnel, or the bare one the settings show. Go
+      // admits the key solely over exactly that fence.
+      recovery: z
+        .strictObject({
+          generation: z.number().int().positive(),
+          revision: z.number().int().positive(),
+          tunnelId: ConnectorTunnelIdSchema.nullable(),
+        })
+        .optional(),
+    })
+    .refine((c) => c.runtimeKey !== "" || !c.recovery),
   // Marked, the folder flow asks for back what a change ended. The owner's own
   // buttons never mark it: Go judges the two apart.
   z.strictObject({

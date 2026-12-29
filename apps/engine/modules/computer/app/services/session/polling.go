@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // PollingQuery asks for the polling observation of the slot Binding names. The
@@ -22,6 +23,22 @@ type PollingResult struct {
 	State                      string
 	ObservedAtMillis           uint64
 	Cycles, Errors, AgeSeconds *uint64
+}
+
+// Counters lends the local polling query to Connect.
+type Counters struct {
+	Sessions interface {
+		Polling(context.Context, PollingQuery) (*PollingResult, error)
+	}
+}
+
+// ReadPolling reads a local Connect sample on the same slot as Polling.
+func (s Counters) ReadPolling(ctx context.Context, binding wire.Binding, sample *tunnel.Polling) (string, uint64, error) {
+	read, err := s.Sessions.Polling(ctx, PollingQuery{Binding: binding, Cycles: sample.Cycles, Errors: sample.Errors, LastSuccessMillis: sample.LastSuccessMillis})
+	if err != nil {
+		return "", 0, err
+	}
+	return read.State, read.ObservedAtMillis, nil
 }
 
 // Polling reads the polling observation of the current slot of exactly the

@@ -289,6 +289,7 @@ func (m *machine) seed(how string, route map[string]any) {
 }
 
 type saved struct {
+	Revision              uint64
 	Computer, NativeHosts struct{ Generation uint64 }
 }
 

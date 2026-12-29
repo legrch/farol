@@ -498,7 +498,13 @@ type ConnectorConnect struct {
 	// message. The method takes the key out of it before it does anything else.
 	Key *string `protobuf:"bytes,2,opt,name=key,proto3,oneof" json:"key,omitempty"`
 	// The change of the key it means to settle.
-	Recovery      *CustodyRecovery `protobuf:"bytes,3,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Recovery *CustodyRecovery `protobuf:"bytes,3,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	// A window Connect names the settings it shows. No key uses the saved one.
+	Revision   uint64  `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	Fixture    *string `protobuf:"bytes,5,opt,name=fixture,proto3,oneof" json:"fixture,omitempty"`
+	ComputerId string  `protobuf:"bytes,6,opt,name=computer_id,json=computerId,proto3" json:"computer_id,omitempty"`
+	// A Disconnect processed ahead of this concurrent request wins too.
+	AfterStops    *uint64 `protobuf:"varint,7,opt,name=after_stops,json=afterStops,proto3,oneof" json:"after_stops,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -554,6 +560,118 @@ func (x *ConnectorConnect) GetRecovery() *CustodyRecovery {
 	return nil
 }
 
+func (x *ConnectorConnect) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ConnectorConnect) GetFixture() string {
+	if x != nil && x.Fixture != nil {
+		return *x.Fixture
+	}
+	return ""
+}
+
+func (x *ConnectorConnect) GetComputerId() string {
+	if x != nil {
+		return x.ComputerId
+	}
+	return ""
+}
+
+func (x *ConnectorConnect) GetAfterStops() uint64 {
+	if x != nil && x.AfterStops != nil {
+		return *x.AfterStops
+	}
+	return 0
+}
+
+type ConnectorPollingState struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Binding          *ConnectorBinding      `protobuf:"bytes,1,opt,name=binding,proto3" json:"binding,omitempty"`
+	State            string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	ObservedAtMillis uint64                 `protobuf:"varint,3,opt,name=observed_at_millis,json=observedAtMillis,proto3" json:"observed_at_millis,omitempty"`
+	Cycles           *uint64                `protobuf:"varint,4,opt,name=cycles,proto3,oneof" json:"cycles,omitempty"`
+	Errors           *uint64                `protobuf:"varint,5,opt,name=errors,proto3,oneof" json:"errors,omitempty"`
+	AgeSeconds       *uint64                `protobuf:"varint,6,opt,name=age_seconds,json=ageSeconds,proto3,oneof" json:"age_seconds,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ConnectorPollingState) Reset() {
+	*x = ConnectorPollingState{}
+	mi := &file_computer_v1_connection_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorPollingState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorPollingState) ProtoMessage() {}
+
+func (x *ConnectorPollingState) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_connection_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorPollingState.ProtoReflect.Descriptor instead.
+func (*ConnectorPollingState) Descriptor() ([]byte, []int) {
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ConnectorPollingState) GetBinding() *ConnectorBinding {
+	if x != nil {
+		return x.Binding
+	}
+	return nil
+}
+
+func (x *ConnectorPollingState) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ConnectorPollingState) GetObservedAtMillis() uint64 {
+	if x != nil {
+		return x.ObservedAtMillis
+	}
+	return 0
+}
+
+func (x *ConnectorPollingState) GetCycles() uint64 {
+	if x != nil && x.Cycles != nil {
+		return *x.Cycles
+	}
+	return 0
+}
+
+func (x *ConnectorPollingState) GetErrors() uint64 {
+	if x != nil && x.Errors != nil {
+		return *x.Errors
+	}
+	return 0
+}
+
+func (x *ConnectorPollingState) GetAgeSeconds() uint64 {
+	if x != nil && x.AgeSeconds != nil {
+		return *x.AgeSeconds
+	}
+	return 0
+}
+
 type ConnectorConnected struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
@@ -567,14 +685,16 @@ type ConnectorConnected struct {
 	Attempt  *ConnectorAttempt  `protobuf:"bytes,7,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	Evidence *ConnectorEvidence `protobuf:"bytes,9,opt,name=evidence,proto3" json:"evidence,omitempty"`
 	// A later confirmed owner Stop settles this unknown start.
-	StopSettles   *bool `protobuf:"varint,10,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StopSettles    *bool                  `protobuf:"varint,10,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
+	Polling        *ConnectorPollingState `protobuf:"bytes,11,opt,name=polling,proto3" json:"polling,omitempty"`
+	CheckedRuntime *string                `protobuf:"bytes,12,opt,name=checked_runtime,json=checkedRuntime,proto3,oneof" json:"checked_runtime,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ConnectorConnected) Reset() {
 	*x = ConnectorConnected{}
-	mi := &file_computer_v1_connection_proto_msgTypes[8]
+	mi := &file_computer_v1_connection_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +706,7 @@ func (x *ConnectorConnected) String() string {
 func (*ConnectorConnected) ProtoMessage() {}
 
 func (x *ConnectorConnected) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[8]
+	mi := &file_computer_v1_connection_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +719,7 @@ func (x *ConnectorConnected) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorConnected.ProtoReflect.Descriptor instead.
 func (*ConnectorConnected) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{8}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ConnectorConnected) GetStatus() string {
@@ -665,6 +785,20 @@ func (x *ConnectorConnected) GetStopSettles() bool {
 	return false
 }
 
+func (x *ConnectorConnected) GetPolling() *ConnectorPollingState {
+	if x != nil {
+		return x.Polling
+	}
+	return nil
+}
+
+func (x *ConnectorConnected) GetCheckedRuntime() string {
+	if x != nil && x.CheckedRuntime != nil {
+		return *x.CheckedRuntime
+	}
+	return ""
+}
+
 type ConnectorSignal struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -674,7 +808,7 @@ type ConnectorSignal struct {
 
 func (x *ConnectorSignal) Reset() {
 	*x = ConnectorSignal{}
-	mi := &file_computer_v1_connection_proto_msgTypes[9]
+	mi := &file_computer_v1_connection_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +820,7 @@ func (x *ConnectorSignal) String() string {
 func (*ConnectorSignal) ProtoMessage() {}
 
 func (x *ConnectorSignal) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[9]
+	mi := &file_computer_v1_connection_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +833,7 @@ func (x *ConnectorSignal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorSignal.ProtoReflect.Descriptor instead.
 func (*ConnectorSignal) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{9}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ConnectorSignal) GetKind() string {
@@ -718,7 +852,7 @@ type ConnectorSignalled struct {
 
 func (x *ConnectorSignalled) Reset() {
 	*x = ConnectorSignalled{}
-	mi := &file_computer_v1_connection_proto_msgTypes[10]
+	mi := &file_computer_v1_connection_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +864,7 @@ func (x *ConnectorSignalled) String() string {
 func (*ConnectorSignalled) ProtoMessage() {}
 
 func (x *ConnectorSignalled) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[10]
+	mi := &file_computer_v1_connection_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +877,7 @@ func (x *ConnectorSignalled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorSignalled.ProtoReflect.Descriptor instead.
 func (*ConnectorSignalled) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{10}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ConnectorSignalled) GetStatus() string {
@@ -763,7 +897,7 @@ type ConnectorRestart struct {
 
 func (x *ConnectorRestart) Reset() {
 	*x = ConnectorRestart{}
-	mi := &file_computer_v1_connection_proto_msgTypes[11]
+	mi := &file_computer_v1_connection_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -775,7 +909,7 @@ func (x *ConnectorRestart) String() string {
 func (*ConnectorRestart) ProtoMessage() {}
 
 func (x *ConnectorRestart) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[11]
+	mi := &file_computer_v1_connection_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -788,7 +922,7 @@ func (x *ConnectorRestart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorRestart.ProtoReflect.Descriptor instead.
 func (*ConnectorRestart) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{11}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ConnectorRestart) GetAtMillis() uint64 {
@@ -816,7 +950,7 @@ type ResumeLaunch struct {
 
 func (x *ResumeLaunch) Reset() {
 	*x = ResumeLaunch{}
-	mi := &file_computer_v1_connection_proto_msgTypes[12]
+	mi := &file_computer_v1_connection_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -828,7 +962,7 @@ func (x *ResumeLaunch) String() string {
 func (*ResumeLaunch) ProtoMessage() {}
 
 func (x *ResumeLaunch) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[12]
+	mi := &file_computer_v1_connection_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -841,7 +975,7 @@ func (x *ResumeLaunch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeLaunch.ProtoReflect.Descriptor instead.
 func (*ResumeLaunch) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{12}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ResumeLaunch) GetEnvironment() string {
@@ -897,7 +1031,7 @@ type ResumeSignal struct {
 
 func (x *ResumeSignal) Reset() {
 	*x = ResumeSignal{}
-	mi := &file_computer_v1_connection_proto_msgTypes[13]
+	mi := &file_computer_v1_connection_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -909,7 +1043,7 @@ func (x *ResumeSignal) String() string {
 func (*ResumeSignal) ProtoMessage() {}
 
 func (x *ResumeSignal) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[13]
+	mi := &file_computer_v1_connection_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -922,7 +1056,7 @@ func (x *ResumeSignal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeSignal.ProtoReflect.Descriptor instead.
 func (*ResumeSignal) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{13}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ResumeSignal) GetKind() string {
@@ -954,7 +1088,7 @@ type ResumeFolders struct {
 
 func (x *ResumeFolders) Reset() {
 	*x = ResumeFolders{}
-	mi := &file_computer_v1_connection_proto_msgTypes[14]
+	mi := &file_computer_v1_connection_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +1100,7 @@ func (x *ResumeFolders) String() string {
 func (*ResumeFolders) ProtoMessage() {}
 
 func (x *ResumeFolders) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[14]
+	mi := &file_computer_v1_connection_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -979,7 +1113,7 @@ func (x *ResumeFolders) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeFolders.ProtoReflect.Descriptor instead.
 func (*ResumeFolders) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{14}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ResumeFolders) GetDrifts() []string {
@@ -1024,7 +1158,7 @@ type ResumeSignalled struct {
 
 func (x *ResumeSignalled) Reset() {
 	*x = ResumeSignalled{}
-	mi := &file_computer_v1_connection_proto_msgTypes[15]
+	mi := &file_computer_v1_connection_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1036,7 +1170,7 @@ func (x *ResumeSignalled) String() string {
 func (*ResumeSignalled) ProtoMessage() {}
 
 func (x *ResumeSignalled) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[15]
+	mi := &file_computer_v1_connection_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1049,7 +1183,7 @@ func (x *ResumeSignalled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeSignalled.ProtoReflect.Descriptor instead.
 func (*ResumeSignalled) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{15}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResumeSignalled) GetStatus() string {
@@ -1090,7 +1224,7 @@ type ConnectorObserve struct {
 
 func (x *ConnectorObserve) Reset() {
 	*x = ConnectorObserve{}
-	mi := &file_computer_v1_connection_proto_msgTypes[16]
+	mi := &file_computer_v1_connection_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1102,7 +1236,7 @@ func (x *ConnectorObserve) String() string {
 func (*ConnectorObserve) ProtoMessage() {}
 
 func (x *ConnectorObserve) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[16]
+	mi := &file_computer_v1_connection_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1115,7 +1249,7 @@ func (x *ConnectorObserve) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorObserve.ProtoReflect.Descriptor instead.
 func (*ConnectorObserve) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{16}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ConnectorObserve) GetAfter() uint64 {
@@ -1147,7 +1281,7 @@ type ConnectorReport struct {
 
 func (x *ConnectorReport) Reset() {
 	*x = ConnectorReport{}
-	mi := &file_computer_v1_connection_proto_msgTypes[17]
+	mi := &file_computer_v1_connection_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1159,7 +1293,7 @@ func (x *ConnectorReport) String() string {
 func (*ConnectorReport) ProtoMessage() {}
 
 func (x *ConnectorReport) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[17]
+	mi := &file_computer_v1_connection_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1172,7 +1306,7 @@ func (x *ConnectorReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorReport.ProtoReflect.Descriptor instead.
 func (*ConnectorReport) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{17}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ConnectorReport) GetSequence() uint64 {
@@ -1229,7 +1363,7 @@ type ConnectorSession struct {
 
 func (x *ConnectorSession) Reset() {
 	*x = ConnectorSession{}
-	mi := &file_computer_v1_connection_proto_msgTypes[18]
+	mi := &file_computer_v1_connection_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1375,7 @@ func (x *ConnectorSession) String() string {
 func (*ConnectorSession) ProtoMessage() {}
 
 func (x *ConnectorSession) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[18]
+	mi := &file_computer_v1_connection_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1388,7 @@ func (x *ConnectorSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorSession.ProtoReflect.Descriptor instead.
 func (*ConnectorSession) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{18}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ConnectorSession) GetBinding() *ConnectorBinding {
@@ -1294,13 +1428,16 @@ type ConnectorObserved struct {
 	KeepsStopping     bool                   `protobuf:"varint,12,opt,name=keeps_stopping,json=keepsStopping,proto3" json:"keeps_stopping,omitempty"`
 	Restarts          []*ConnectorRestart    `protobuf:"bytes,13,rep,name=restarts,proto3" json:"restarts,omitempty"`
 	Reports           []*ConnectorReport     `protobuf:"bytes,14,rep,name=reports,proto3" json:"reports,omitempty"`
+	Step              *string                `protobuf:"bytes,15,opt,name=step,proto3,oneof" json:"step,omitempty"`
+	Outcome           *string                `protobuf:"bytes,16,opt,name=outcome,proto3,oneof" json:"outcome,omitempty"`
+	OwnerStops        *uint64                `protobuf:"varint,17,opt,name=owner_stops,json=ownerStops,proto3,oneof" json:"owner_stops,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ConnectorObserved) Reset() {
 	*x = ConnectorObserved{}
-	mi := &file_computer_v1_connection_proto_msgTypes[19]
+	mi := &file_computer_v1_connection_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1312,7 +1449,7 @@ func (x *ConnectorObserved) String() string {
 func (*ConnectorObserved) ProtoMessage() {}
 
 func (x *ConnectorObserved) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connection_proto_msgTypes[19]
+	mi := &file_computer_v1_connection_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1325,7 +1462,7 @@ func (x *ConnectorObserved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorObserved.ProtoReflect.Descriptor instead.
 func (*ConnectorObserved) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connection_proto_rawDescGZIP(), []int{19}
+	return file_computer_v1_connection_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ConnectorObserved) GetSequence() uint64 {
@@ -1426,6 +1563,27 @@ func (x *ConnectorObserved) GetReports() []*ConnectorReport {
 	return nil
 }
 
+func (x *ConnectorObserved) GetStep() string {
+	if x != nil && x.Step != nil {
+		return *x.Step
+	}
+	return ""
+}
+
+func (x *ConnectorObserved) GetOutcome() string {
+	if x != nil && x.Outcome != nil {
+		return *x.Outcome
+	}
+	return ""
+}
+
+func (x *ConnectorObserved) GetOwnerStops() uint64 {
+	if x != nil && x.OwnerStops != nil {
+		return *x.OwnerStops
+	}
+	return 0
+}
+
 var File_computer_v1_connection_proto protoreflect.FileDescriptor
 
 const file_computer_v1_connection_proto_rawDesc = "" +
@@ -1473,12 +1631,32 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
 	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05stateB\a\n" +
-	"\x05_codeJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\x93\x01\n" +
+	"\x05_codeJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb1\x02\n" +
 	"\x10ConnectorConnect\x12\x1b\n" +
 	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x12\x1a\n" +
 	"\x03key\x18\x02 \x01(\tB\x03\x80\x01\x01H\x00R\x03key\x88\x01\x01\x12>\n" +
-	"\brecovery\x18\x03 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecoveryB\x06\n" +
-	"\x04_key\"\xd5\x03\n" +
+	"\brecovery\x18\x03 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\x12\x1d\n" +
+	"\afixture\x18\x05 \x01(\tH\x01R\afixture\x88\x01\x01\x12\x1f\n" +
+	"\vcomputer_id\x18\x06 \x01(\tR\n" +
+	"computerId\x12$\n" +
+	"\vafter_stops\x18\a \x01(\x04H\x02R\n" +
+	"afterStops\x88\x01\x01B\x06\n" +
+	"\x04_keyB\n" +
+	"\n" +
+	"\b_fixtureB\x0e\n" +
+	"\f_after_stops\"\xa0\x02\n" +
+	"\x15ConnectorPollingState\x12=\n" +
+	"\abinding\x18\x01 \x01(\v2#.farol.computer.v1.ConnectorBindingR\abinding\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12,\n" +
+	"\x12observed_at_millis\x18\x03 \x01(\x04R\x10observedAtMillis\x12\x1b\n" +
+	"\x06cycles\x18\x04 \x01(\x04H\x00R\x06cycles\x88\x01\x01\x12\x1b\n" +
+	"\x06errors\x18\x05 \x01(\x04H\x01R\x06errors\x88\x01\x01\x12$\n" +
+	"\vage_seconds\x18\x06 \x01(\x04H\x02R\n" +
+	"ageSeconds\x88\x01\x01B\t\n" +
+	"\a_cyclesB\t\n" +
+	"\a_errorsB\x0e\n" +
+	"\f_age_seconds\"\xdb\x04\n" +
 	"\x12ConnectorConnected\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x12\n" +
@@ -1489,10 +1667,13 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\aattempt\x18\a \x01(\v2#.farol.computer.v1.ConnectorAttemptR\aattempt\x12@\n" +
 	"\bevidence\x18\t \x01(\v2$.farol.computer.v1.ConnectorEvidenceR\bevidence\x12&\n" +
 	"\fstop_settles\x18\n" +
-	" \x01(\bH\x02R\vstopSettles\x88\x01\x01B\a\n" +
+	" \x01(\bH\x02R\vstopSettles\x88\x01\x01\x12B\n" +
+	"\apolling\x18\v \x01(\v2(.farol.computer.v1.ConnectorPollingStateR\apolling\x12,\n" +
+	"\x0fchecked_runtime\x18\f \x01(\tH\x03R\x0echeckedRuntime\x88\x01\x01B\a\n" +
 	"\x05_codeB\x12\n" +
 	"\x10_retry_at_millisB\x0f\n" +
-	"\r_stop_settles\"%\n" +
+	"\r_stop_settlesB\x12\n" +
+	"\x10_checked_runtime\"%\n" +
 	"\x0fConnectorSignal\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\",\n" +
 	"\x12ConnectorSignalled\x12\x16\n" +
@@ -1540,7 +1721,7 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\abinding\x18\x01 \x01(\v2#.farol.computer.v1.ConnectorBindingR\abinding\x12\x12\n" +
 	"\x04open\x18\x02 \x01(\bR\x04open\x12\x19\n" +
 	"\x05ended\x18\x03 \x01(\tH\x00R\x05ended\x88\x01\x01B\b\n" +
-	"\x06_ended\"\xea\x04\n" +
+	"\x06_ended\"\xed\x05\n" +
 	"\x11ConnectorObserved\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x18\n" +
 	"\arunning\x18\x02 \x01(\bR\arunning\x12\x1e\n" +
@@ -1558,10 +1739,18 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\x0eearlier_client\x18\v \x01(\tH\x02R\rearlierClient\x88\x01\x01\x12%\n" +
 	"\x0ekeeps_stopping\x18\f \x01(\bR\rkeepsStopping\x12?\n" +
 	"\brestarts\x18\r \x03(\v2#.farol.computer.v1.ConnectorRestartR\brestarts\x12<\n" +
-	"\areports\x18\x0e \x03(\v2\".farol.computer.v1.ConnectorReportR\areportsB\x15\n" +
+	"\areports\x18\x0e \x03(\v2\".farol.computer.v1.ConnectorReportR\areports\x12\x17\n" +
+	"\x04step\x18\x0f \x01(\tH\x03R\x04step\x88\x01\x01\x12\x1d\n" +
+	"\aoutcome\x18\x10 \x01(\tH\x04R\aoutcome\x88\x01\x01\x12$\n" +
+	"\vowner_stops\x18\x11 \x01(\x04H\x05R\n" +
+	"ownerStops\x88\x01\x01B\x15\n" +
 	"\x13_runtime_generationB\t\n" +
 	"\a_folderB\x11\n" +
-	"\x0f_earlier_client2\xba\x05\n" +
+	"\x0f_earlier_clientB\a\n" +
+	"\x05_stepB\n" +
+	"\n" +
+	"\b_outcomeB\x0e\n" +
+	"\f_owner_stops2\xba\x05\n" +
 	"\x11ConnectionService\x12m\n" +
 	"\x05Start\x12!.farol.computer.v1.ConnectorStart\x1a#.farol.computer.v1.ConnectorStarted\"\x1c\xca\xf3\x18\x18computer.connector.start\x12j\n" +
 	"\x04Stop\x12 .farol.computer.v1.ConnectorStop\x1a#.farol.computer.v1.ConnectorStopped\"\x1b\xca\xf3\x18\x17computer.connector.stop\x12u\n" +
@@ -1582,66 +1771,69 @@ func file_computer_v1_connection_proto_rawDescGZIP() []byte {
 	return file_computer_v1_connection_proto_rawDescData
 }
 
-var file_computer_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_computer_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_computer_v1_connection_proto_goTypes = []any{
-	(*ConnectorBinding)(nil),   // 0: farol.computer.v1.ConnectorBinding
-	(*ConnectorAttempt)(nil),   // 1: farol.computer.v1.ConnectorAttempt
-	(*ConnectorEvidence)(nil),  // 2: farol.computer.v1.ConnectorEvidence
-	(*ConnectorStart)(nil),     // 3: farol.computer.v1.ConnectorStart
-	(*ConnectorStarted)(nil),   // 4: farol.computer.v1.ConnectorStarted
-	(*ConnectorStop)(nil),      // 5: farol.computer.v1.ConnectorStop
-	(*ConnectorStopped)(nil),   // 6: farol.computer.v1.ConnectorStopped
-	(*ConnectorConnect)(nil),   // 7: farol.computer.v1.ConnectorConnect
-	(*ConnectorConnected)(nil), // 8: farol.computer.v1.ConnectorConnected
-	(*ConnectorSignal)(nil),    // 9: farol.computer.v1.ConnectorSignal
-	(*ConnectorSignalled)(nil), // 10: farol.computer.v1.ConnectorSignalled
-	(*ConnectorRestart)(nil),   // 11: farol.computer.v1.ConnectorRestart
-	(*ResumeLaunch)(nil),       // 12: farol.computer.v1.ResumeLaunch
-	(*ResumeSignal)(nil),       // 13: farol.computer.v1.ResumeSignal
-	(*ResumeFolders)(nil),      // 14: farol.computer.v1.ResumeFolders
-	(*ResumeSignalled)(nil),    // 15: farol.computer.v1.ResumeSignalled
-	(*ConnectorObserve)(nil),   // 16: farol.computer.v1.ConnectorObserve
-	(*ConnectorReport)(nil),    // 17: farol.computer.v1.ConnectorReport
-	(*ConnectorSession)(nil),   // 18: farol.computer.v1.ConnectorSession
-	(*ConnectorObserved)(nil),  // 19: farol.computer.v1.ConnectorObserved
-	(*SettingsState)(nil),      // 20: farol.computer.v1.SettingsState
-	(*CustodyRecovery)(nil),    // 21: farol.computer.v1.CustodyRecovery
+	(*ConnectorBinding)(nil),      // 0: farol.computer.v1.ConnectorBinding
+	(*ConnectorAttempt)(nil),      // 1: farol.computer.v1.ConnectorAttempt
+	(*ConnectorEvidence)(nil),     // 2: farol.computer.v1.ConnectorEvidence
+	(*ConnectorStart)(nil),        // 3: farol.computer.v1.ConnectorStart
+	(*ConnectorStarted)(nil),      // 4: farol.computer.v1.ConnectorStarted
+	(*ConnectorStop)(nil),         // 5: farol.computer.v1.ConnectorStop
+	(*ConnectorStopped)(nil),      // 6: farol.computer.v1.ConnectorStopped
+	(*ConnectorConnect)(nil),      // 7: farol.computer.v1.ConnectorConnect
+	(*ConnectorPollingState)(nil), // 8: farol.computer.v1.ConnectorPollingState
+	(*ConnectorConnected)(nil),    // 9: farol.computer.v1.ConnectorConnected
+	(*ConnectorSignal)(nil),       // 10: farol.computer.v1.ConnectorSignal
+	(*ConnectorSignalled)(nil),    // 11: farol.computer.v1.ConnectorSignalled
+	(*ConnectorRestart)(nil),      // 12: farol.computer.v1.ConnectorRestart
+	(*ResumeLaunch)(nil),          // 13: farol.computer.v1.ResumeLaunch
+	(*ResumeSignal)(nil),          // 14: farol.computer.v1.ResumeSignal
+	(*ResumeFolders)(nil),         // 15: farol.computer.v1.ResumeFolders
+	(*ResumeSignalled)(nil),       // 16: farol.computer.v1.ResumeSignalled
+	(*ConnectorObserve)(nil),      // 17: farol.computer.v1.ConnectorObserve
+	(*ConnectorReport)(nil),       // 18: farol.computer.v1.ConnectorReport
+	(*ConnectorSession)(nil),      // 19: farol.computer.v1.ConnectorSession
+	(*ConnectorObserved)(nil),     // 20: farol.computer.v1.ConnectorObserved
+	(*SettingsState)(nil),         // 21: farol.computer.v1.SettingsState
+	(*CustodyRecovery)(nil),       // 22: farol.computer.v1.CustodyRecovery
 }
 var file_computer_v1_connection_proto_depIdxs = []int32{
-	20, // 0: farol.computer.v1.ConnectorStarted.state:type_name -> farol.computer.v1.SettingsState
+	21, // 0: farol.computer.v1.ConnectorStarted.state:type_name -> farol.computer.v1.SettingsState
 	1,  // 1: farol.computer.v1.ConnectorStarted.attempt:type_name -> farol.computer.v1.ConnectorAttempt
 	2,  // 2: farol.computer.v1.ConnectorStarted.evidence:type_name -> farol.computer.v1.ConnectorEvidence
-	20, // 3: farol.computer.v1.ConnectorStopped.state:type_name -> farol.computer.v1.SettingsState
-	21, // 4: farol.computer.v1.ConnectorConnect.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	20, // 5: farol.computer.v1.ConnectorConnected.state:type_name -> farol.computer.v1.SettingsState
-	21, // 6: farol.computer.v1.ConnectorConnected.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	1,  // 7: farol.computer.v1.ConnectorConnected.attempt:type_name -> farol.computer.v1.ConnectorAttempt
-	2,  // 8: farol.computer.v1.ConnectorConnected.evidence:type_name -> farol.computer.v1.ConnectorEvidence
-	11, // 9: farol.computer.v1.ResumeLaunch.restarts:type_name -> farol.computer.v1.ConnectorRestart
-	12, // 10: farol.computer.v1.ResumeSignal.launch:type_name -> farol.computer.v1.ResumeLaunch
-	14, // 11: farol.computer.v1.ResumeSignalled.folders:type_name -> farol.computer.v1.ResumeFolders
-	0,  // 12: farol.computer.v1.ConnectorReport.binding:type_name -> farol.computer.v1.ConnectorBinding
-	0,  // 13: farol.computer.v1.ConnectorSession.binding:type_name -> farol.computer.v1.ConnectorBinding
-	18, // 14: farol.computer.v1.ConnectorObserved.session:type_name -> farol.computer.v1.ConnectorSession
-	11, // 15: farol.computer.v1.ConnectorObserved.restarts:type_name -> farol.computer.v1.ConnectorRestart
-	17, // 16: farol.computer.v1.ConnectorObserved.reports:type_name -> farol.computer.v1.ConnectorReport
-	3,  // 17: farol.computer.v1.ConnectionService.Start:input_type -> farol.computer.v1.ConnectorStart
-	5,  // 18: farol.computer.v1.ConnectionService.Stop:input_type -> farol.computer.v1.ConnectorStop
-	7,  // 19: farol.computer.v1.ConnectionService.Connect:input_type -> farol.computer.v1.ConnectorConnect
-	9,  // 20: farol.computer.v1.ConnectionService.Signal:input_type -> farol.computer.v1.ConnectorSignal
-	13, // 21: farol.computer.v1.ConnectionService.Resume:input_type -> farol.computer.v1.ResumeSignal
-	16, // 22: farol.computer.v1.ConnectionService.Observe:input_type -> farol.computer.v1.ConnectorObserve
-	4,  // 23: farol.computer.v1.ConnectionService.Start:output_type -> farol.computer.v1.ConnectorStarted
-	6,  // 24: farol.computer.v1.ConnectionService.Stop:output_type -> farol.computer.v1.ConnectorStopped
-	8,  // 25: farol.computer.v1.ConnectionService.Connect:output_type -> farol.computer.v1.ConnectorConnected
-	10, // 26: farol.computer.v1.ConnectionService.Signal:output_type -> farol.computer.v1.ConnectorSignalled
-	15, // 27: farol.computer.v1.ConnectionService.Resume:output_type -> farol.computer.v1.ResumeSignalled
-	19, // 28: farol.computer.v1.ConnectionService.Observe:output_type -> farol.computer.v1.ConnectorObserved
-	23, // [23:29] is the sub-list for method output_type
-	17, // [17:23] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	21, // 3: farol.computer.v1.ConnectorStopped.state:type_name -> farol.computer.v1.SettingsState
+	22, // 4: farol.computer.v1.ConnectorConnect.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	0,  // 5: farol.computer.v1.ConnectorPollingState.binding:type_name -> farol.computer.v1.ConnectorBinding
+	21, // 6: farol.computer.v1.ConnectorConnected.state:type_name -> farol.computer.v1.SettingsState
+	22, // 7: farol.computer.v1.ConnectorConnected.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	1,  // 8: farol.computer.v1.ConnectorConnected.attempt:type_name -> farol.computer.v1.ConnectorAttempt
+	2,  // 9: farol.computer.v1.ConnectorConnected.evidence:type_name -> farol.computer.v1.ConnectorEvidence
+	8,  // 10: farol.computer.v1.ConnectorConnected.polling:type_name -> farol.computer.v1.ConnectorPollingState
+	12, // 11: farol.computer.v1.ResumeLaunch.restarts:type_name -> farol.computer.v1.ConnectorRestart
+	13, // 12: farol.computer.v1.ResumeSignal.launch:type_name -> farol.computer.v1.ResumeLaunch
+	15, // 13: farol.computer.v1.ResumeSignalled.folders:type_name -> farol.computer.v1.ResumeFolders
+	0,  // 14: farol.computer.v1.ConnectorReport.binding:type_name -> farol.computer.v1.ConnectorBinding
+	0,  // 15: farol.computer.v1.ConnectorSession.binding:type_name -> farol.computer.v1.ConnectorBinding
+	19, // 16: farol.computer.v1.ConnectorObserved.session:type_name -> farol.computer.v1.ConnectorSession
+	12, // 17: farol.computer.v1.ConnectorObserved.restarts:type_name -> farol.computer.v1.ConnectorRestart
+	18, // 18: farol.computer.v1.ConnectorObserved.reports:type_name -> farol.computer.v1.ConnectorReport
+	3,  // 19: farol.computer.v1.ConnectionService.Start:input_type -> farol.computer.v1.ConnectorStart
+	5,  // 20: farol.computer.v1.ConnectionService.Stop:input_type -> farol.computer.v1.ConnectorStop
+	7,  // 21: farol.computer.v1.ConnectionService.Connect:input_type -> farol.computer.v1.ConnectorConnect
+	10, // 22: farol.computer.v1.ConnectionService.Signal:input_type -> farol.computer.v1.ConnectorSignal
+	14, // 23: farol.computer.v1.ConnectionService.Resume:input_type -> farol.computer.v1.ResumeSignal
+	17, // 24: farol.computer.v1.ConnectionService.Observe:input_type -> farol.computer.v1.ConnectorObserve
+	4,  // 25: farol.computer.v1.ConnectionService.Start:output_type -> farol.computer.v1.ConnectorStarted
+	6,  // 26: farol.computer.v1.ConnectionService.Stop:output_type -> farol.computer.v1.ConnectorStopped
+	9,  // 27: farol.computer.v1.ConnectionService.Connect:output_type -> farol.computer.v1.ConnectorConnected
+	11, // 28: farol.computer.v1.ConnectionService.Signal:output_type -> farol.computer.v1.ConnectorSignalled
+	16, // 29: farol.computer.v1.ConnectionService.Resume:output_type -> farol.computer.v1.ResumeSignalled
+	20, // 30: farol.computer.v1.ConnectionService.Observe:output_type -> farol.computer.v1.ConnectorObserved
+	25, // [25:31] is the sub-list for method output_type
+	19, // [19:25] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_connection_proto_init() }
@@ -1657,19 +1849,20 @@ func file_computer_v1_connection_proto_init() {
 	file_computer_v1_connection_proto_msgTypes[6].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[7].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[8].OneofWrappers = []any{}
-	file_computer_v1_connection_proto_msgTypes[12].OneofWrappers = []any{}
-	file_computer_v1_connection_proto_msgTypes[14].OneofWrappers = []any{}
+	file_computer_v1_connection_proto_msgTypes[9].OneofWrappers = []any{}
+	file_computer_v1_connection_proto_msgTypes[13].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[15].OneofWrappers = []any{}
-	file_computer_v1_connection_proto_msgTypes[17].OneofWrappers = []any{}
+	file_computer_v1_connection_proto_msgTypes[16].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[18].OneofWrappers = []any{}
 	file_computer_v1_connection_proto_msgTypes[19].OneofWrappers = []any{}
+	file_computer_v1_connection_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_connection_proto_rawDesc), len(file_computer_v1_connection_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

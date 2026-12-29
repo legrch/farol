@@ -107,72 +107,79 @@ const sentences: Record<keyof typeof answers, string> = {
 describe.each(Object.entries(answers))(
   "where the client's %s ends badly",
   (command, answer) => {
-    it.each(["connector.save-and-connect", "connector.start"] as const)(
-      "%s says why, and Connect may be pressed again",
-      async (kind) => {
-        const settings = readySettings();
-        settings.connectors.secureMcp!.runtime = null;
-        const held = { status: "ready" as const, settings };
-        const reply = {
-          status: answer.status,
-          code: answer.code,
-          answer,
-        };
-        const main = createConnectorCommands({
-          connection: () =>
-            ({
-              connect: async () => reply,
-              start: async () => reply,
-            }) as never,
-          desktopAdmission: openAdmission({
-            engineDown: () => false,
-          }),
-          setStartInFlight: () => {},
-          operationsStore: () => ({ record() {} }) as never,
-          configurationFailure: (error) => ({
-            ok: false,
-            error,
-            snapshot: held,
-          }),
-          observeStatus: () => {},
-        });
-        const f = fixture();
-        const c = new WindowController({
-          ...f.api,
-          configure: vi.fn(async (sent) =>
-            sent.kind === "connector.save-and-connect"
-              ? main.saveAndConnect(sent, () => {})
-              : sent.kind === "connector.start"
-                ? main.start(false)
-                : { ok: true as const, snapshot: held },
-          ),
-        });
-        await c.start();
-        await c.configure(
-          kind === "connector.start"
-            ? { kind }
-            : {
-                kind,
-                operationId: "465a9d2b-2080-4324-8d68-190efb462e01",
-                buildId: c.getSnapshot().buildId!,
-                tunnelId: settings.connectors.secureMcp!.tunnelId!,
-                runtimeKey: "synthetic-private-key",
-              },
-          `settings:${kind}:`,
-        );
-        const seen: WindowSnapshot = {
-          ...c.getSnapshot(),
-          status: "current",
-          runtime: "ready",
-          configuration: held,
-        };
-        expect(setupStepCheck(seen, "connection")).toMatchObject({
-          state: "refused",
-          cause: sentences[command as keyof typeof answers],
-        });
-        expect(commandAllowed(seen, "connector.save-and-connect")).toBe(true);
-        c.dispose();
-      },
-    );
+    it.each([
+      ["connector.start", answer.status],
+      ["connector.save-and-connect", answer.connectStatus],
+    ] as const)("%s reports the client's %s outcome", async (kind, status) => {
+      const settings = readySettings();
+      settings.connectors.secureMcp!.runtime = null;
+      const held = { status: "ready" as const, settings };
+      const reply = {
+        status,
+        code: answer.code,
+        answer,
+      };
+      const main = createConnectorCommands({
+        connection: () =>
+          ({
+            connect: async () => reply,
+            start: async () => reply,
+          }) as never,
+        desktopAdmission: openAdmission({
+          engineDown: () => false,
+        }),
+        setStartInFlight: () => {},
+        operationsStore: () => ({ record() {} }) as never,
+        configurationFailure: (error) => ({
+          ok: false,
+          error,
+          snapshot: held,
+        }),
+        observeStatus: () => {},
+      });
+      const f = fixture();
+      const c = new WindowController({
+        ...f.api,
+        configure: vi.fn(async (sent) =>
+          sent.kind === "connector.save-and-connect"
+            ? main.saveAndConnect(sent, () => {})
+            : sent.kind === "connector.start"
+              ? main.start(false)
+              : { ok: true as const, snapshot: held },
+        ),
+      });
+      await c.start();
+      await c.configure(
+        kind === "connector.start"
+          ? { kind }
+          : {
+              kind,
+              operationId: "465a9d2b-2080-4324-8d68-190efb462e01",
+              buildId: c.getSnapshot().buildId!,
+              revision: settings.revision,
+              computerId: settings.computer.computerId,
+              tunnelId: settings.connectors.secureMcp!.tunnelId!,
+              runtimeKey: "synthetic-private-key",
+            },
+        `settings:${kind}:`,
+      );
+      const seen: WindowSnapshot = {
+        ...c.getSnapshot(),
+        status: "current",
+        runtime: "ready",
+        configuration: held,
+      };
+      expect(setupStepCheck(seen, "connection")).toMatchObject({
+        state: status,
+        cause:
+          status === "unknown"
+            ? "Connection result could not be confirmed. Refresh its saved result; do not repeat the action."
+            : sentences[command as keyof typeof answers],
+      });
+      expect(commandAllowed(seen, "connector.save-and-connect")).toBe(
+        status === "refused",
+      );
+      c.dispose();
+    });
   },
 );

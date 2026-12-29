@@ -4139,6 +4139,8 @@ describe("Farol product configuration", () => {
   it("admits connector setup commands and only content-free evidence", () => {
     const save = {
       kind: "connector.save-and-connect",
+      revision: 1,
+      computerId: "00000000-0000-4000-8000-000000000001",
       operationId: "11111111-1111-4111-8111-111111111111",
       buildId: "a".repeat(64),
       tunnelId: "tunnel_farol",

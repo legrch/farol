@@ -448,18 +448,42 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 	const key = "marker-runtime-key-0123456789abcdef"
 	tunnel := "tunnel_" + strings.Repeat("a", 32)
 	marked := key
-	body := wire.ComputerConnectorConnect{TunnelId: tunnel, Key: &marked}
+	published := ask[wire.SettingsDocumentAnswer](s, "computer.settings.document.publish", wire.SettingsDocumentPublish{})
+	raw, err := base64.StdEncoding.DecodeString(code(published.State.Document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shown struct {
+		Revision uint64
+		Computer struct{ ComputerID string }
+	}
+	if err := json.Unmarshal(raw, &shown); err != nil {
+		t.Fatal(err)
+	}
+	body := wire.ComputerConnectorConnect{TunnelId: tunnel, Key: &marked, Revision: strconv.FormatUint(shown.Revision, 10), ComputerId: shown.Computer.ComputerID}
 	early := s.send(context.Background(), "early", "computer.connector.connect", body)
 	if !bytes.Contains(early.Data, []byte(`"credential-admission"`)) || !bytes.Contains(early.Data, []byte(`"refused"`)) {
 		t.Fatal(string(early.Data))
 	}
 	s.push("1", false)
+	chosen := ask[wire.SettingsDocumentAnswer](s, "computer.settings.document.change", wire.SettingsDocumentChange{Kind: "selectClient", Now: "2026-12-23T00:00:00.000Z", Input: `{"executablePath":"/synthetic/tunnel-client","executableSha256":"` + strings.Repeat("a", 64) + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`})
+	if chosen.Status != "done" {
+		t.Fatal(chosen.Status, code(chosen.Code))
+	}
+	raw, err = base64.StdEncoding.DecodeString(code(chosen.State.Document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &shown); err != nil {
+		t.Fatal(err)
+	}
+	body.Revision = strconv.FormatUint(shown.Revision, 10)
 	made := s.send(context.Background(), "connect", "computer.connector.connect", body)
 	var got wire.ComputerConnectorConnected
 	if err := json.Unmarshal(made.Data, &got); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing was chosen to connect with, so the start behind the key refuses.
+	// The selected fixture is absent, so the start after the write refuses.
 	if got.Step != "connection" || got.Status != "refused" || !shows(t, got.State, tunnel) {
 		t.Fatal(got.Step, got.Status, code(got.Code))
 	}
@@ -474,7 +498,7 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 		}
 	}
 	kept := 0
-	err := filepath.WalkDir(s.launch.Profile.Root, func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(s.launch.Profile.Root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}

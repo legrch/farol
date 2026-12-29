@@ -83,6 +83,11 @@ type desktop interface {
 // Dependencies are the owners around the connection.
 type Dependencies struct {
 	Records     Records
+	Discovery   capability.ConnectionDiscovery
+	Build       capability.ConnectionBuild
+	Clients     capability.ConnectionClients
+	Counters    capability.ConnectionCounters
+	Health      capability.ConnectionHealth
 	Starts      capability.ConnectionStarts
 	Resume      capability.ConnectionResume
 	Keys        capability.ConnectionKeys
@@ -143,6 +148,8 @@ type Service struct {
 	confirmedStops uint64
 	starts         map[*begun]struct{}
 	connecting     bool
+	phase          Step
+	outcome        Status
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
 	spent, looks, launching bool

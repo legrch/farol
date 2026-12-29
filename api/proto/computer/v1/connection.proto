@@ -115,6 +115,21 @@ message ConnectorConnect {
   optional string key = 2 [debug_redact = true];
   // The change of the key it means to settle.
   CustodyRecovery recovery = 3;
+  // A window Connect names the settings it shows. No key uses the saved one.
+  uint64 revision = 4;
+  optional string fixture = 5;
+  string computer_id = 6;
+  // A Disconnect processed ahead of this concurrent request wins too.
+  optional uint64 after_stops = 7;
+}
+
+message ConnectorPollingState {
+  ConnectorBinding binding = 1;
+  string state = 2;
+  uint64 observed_at_millis = 3;
+  optional uint64 cycles = 4;
+  optional uint64 errors = 5;
+  optional uint64 age_seconds = 6;
 }
 
 message ConnectorConnected {
@@ -130,6 +145,8 @@ message ConnectorConnected {
   ConnectorEvidence evidence = 9;
   // A later confirmed owner Stop settles this unknown start.
   optional bool stop_settles = 10;
+  ConnectorPollingState polling = 11;
+  optional string checked_runtime = 12;
 }
 
 message ConnectorSignal {
@@ -221,4 +238,7 @@ message ConnectorObserved {
   bool keeps_stopping = 12;
   repeated ConnectorRestart restarts = 13;
   repeated ConnectorReport reports = 14;
+  optional string step = 15;
+  optional string outcome = 16;
+  optional uint64 owner_stops = 17;
 }

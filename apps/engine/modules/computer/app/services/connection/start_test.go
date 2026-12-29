@@ -143,7 +143,7 @@ func TestAStopWithdrawsAStart(t *testing.T) {
 func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 	ctx := context.Background()
 	start := func(s *Service) error { _, err := s.Start(ctx, StartCommand{}); return err }
-	connect := func(s *Service) error { _, err := s.Connect(ctx, ConnectCommand{TunnelID: "a"}); return err }
+	connect := func(s *Service) error { _, err := s.Connect(ctx, windowCommand()); return err }
 	for name, row := range map[string]struct {
 		change func(*world)
 		asks   func(*Service) error
@@ -159,7 +159,7 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 		"connect refused last": {func(w *world) { w.start.Status = Refused }, connect, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, saves: saved("a"),
+			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, document: withClient(first()), saves: saved("tunnel").With("revision", 3.0),
 				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
 			row.change(w)
 			s := serve(t, w)
@@ -203,10 +203,10 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 	ctx := context.Background()
 	for name, asks := range map[string]func(*Service) error{
 		"start":   func(s *Service) error { _, err := s.Start(ctx, StartCommand{}); return err },
-		"connect": func(s *Service) error { _, err := s.Connect(ctx, ConnectCommand{TunnelID: "a"}); return err },
+		"connect": func(s *Service) error { _, err := s.Connect(ctx, windowCommand()); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{key: capability.KeyAnswer{Status: Done}, saves: saved("a"),
+			w := &world{key: capability.KeyAnswer{Status: Done}, document: withClient(first()), saves: saved("tunnel").With("revision", 3.0),
 				starting: make(chan struct{}), lateAfter: make(chan struct{}),
 				late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"},
 				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}

@@ -168,6 +168,8 @@ func (s starts) Start(ctx context.Context, asked capability.ConnectionStart) cap
 	switch {
 	case asked.Change:
 		s.note("start change")
+	case asked.Held && asked.Repair:
+		s.note("repair held")
 	case asked.Held:
 		s.note("start held")
 	case asked.Repair:

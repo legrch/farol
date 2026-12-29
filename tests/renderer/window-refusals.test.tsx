@@ -292,8 +292,10 @@ async function open(
   place: Place,
   fixture: number,
   answer: (command: ProductConfigurationCommand) => Code | null,
+  stored = false,
 ) {
-  const [value, signIn, form] = fixtures[fixture]!;
+  const [value, signIn, draft] = fixtures[fixture]!;
+  const form = stored ? "as-stored" : draft;
   const h = await mount({ shell: true, value: value(), signIn });
   h.reply(async (command) => {
     const code = answer(command);
@@ -393,7 +395,14 @@ async function discover(): Promise<Send[]> {
       await first.h.dispose();
       const queue = top.map((mark) => [mark]);
       for (const path of queue) {
-        const page = await open(place, fixture, () => null);
+        // Stop is now the Disconnect button itself. Exercise it on the
+        // saved form, without first filling in a replacement key.
+        const page = await open(
+          place,
+          fixture,
+          () => null,
+          path.at(-1) === "BUTTON Disconnect#0",
+        );
         const before = page.h.c.getSnapshot().destination;
         let known = true;
         for (const mark of path.slice(0, -1))
@@ -446,11 +455,16 @@ describe("a refusal from main", () => {
         for (const code of codesOf(kind)) {
           let answering = false;
           let asked: ProductConfigurationCommand | undefined;
-          const page = await open(place, fixture, (command) => {
-            if (!answering || command.kind !== kind) return null;
-            asked = command;
-            return code;
-          });
+          const page = await open(
+            place,
+            fixture,
+            (command) => {
+              if (!answering || command.kind !== kind) return null;
+              asked = command;
+              return code;
+            },
+            kind === "connector.stop",
+          );
           for (const mark of path.slice(0, -1)) await press(mark, page.form);
           const before = words();
           answering = true;
