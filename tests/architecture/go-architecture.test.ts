@@ -4225,8 +4225,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ["a pointer", "type StartResult struct{ Claim *repo.Claim }"],
     ["a slice", "type StartResult struct{ Claims []repo.Claim }"],
     ["a map", "type StartResult struct{ Claims map[string]repo.Claim }"],
-    ["a func parameter", "type StartResult struct{ Run func(repo.Claim) }"],
-    ["a func result", "type StartResult struct{ Run func() repo.Claim }"],
     [
       "an anonymous struct",
       "type StartResult struct{ Inner struct{ Claim repo.Claim } }",
@@ -4243,7 +4241,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ["another name for a pointer", "type StartResult = *repo.Claim"],
     ["a list", "type StartResult []repo.Claim"],
     ["a table", "type StartResult map[string]*repo.Claim"],
-    ["a function", "type StartResult func(repo.Claim) error"],
     ["a channel", "type StartResult chan repo.Claim"],
     [
       "another name for a type of the package",
@@ -4251,6 +4248,82 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
   ])("GO_PORT_VALUE refuses %s", (_name, body) => {
     expect(valueFindings(body)).toEqual([refused("StartResult", "repo.Claim")]);
+  });
+
+  it.each([
+    ["type StartResult struct{ Run func(repo.Claim) }", "func at Run"],
+    ["type StartResult struct{ Run func() repo.Claim }", "func at Run"],
+    ["type StartResult func(repo.Claim) error", "func"],
+  ])("GO_PORT_VALUE reports the callback and its port in %s", (body, value) => {
+    expect(valueFindings(body)).toEqual([
+      refused("StartResult", value),
+      refused("StartResult", "repo.Claim"),
+    ]);
+  });
+
+  it.each([
+    ["Command", "Run func(error)", "", "Run"],
+    ["Query", "Next retry", "type retry func(error)", "Next"],
+    [
+      "Result",
+      "Items []item",
+      "type item struct{ Child struct{ Run func(error) } }",
+      "Items.Child.Run",
+    ],
+    [
+      "Command",
+      "entry",
+      "type entry struct{ Retry retry }; type retry = func(error)",
+      "Retry",
+    ],
+  ])(
+    "GO_PORT_VALUE follows functions without imports in a %s with %s",
+    (suffix, field, rest, path) => {
+      expect(
+        inChat(
+          {
+            [`${scenario}/start.go`]: `package start\ntype Start${suffix} struct{ ${field} }\n`,
+            [`${scenario}/policy.go`]: `package start\n${rest}\n`,
+          },
+          "GO_PORT_VALUE",
+        ),
+      ).toEqual([refused(`Start${suffix}`, `func at ${path}`)]);
+    },
+  );
+
+  it.each([
+    "type StartCommand struct{ run func(error) }",
+    "type StartQuery struct{ Item item }; type item struct{ retry func(error) }",
+    "type StartResult struct{ Count int; Next *StartResult }",
+  ])(
+    "GO_PORT_VALUE allows private callbacks and plain values in %s",
+    (body) => {
+      expect(valueFindings(body)).toEqual([]);
+    },
+  );
+
+  it("GO_PORT_VALUE names each public field of a named function type", () => {
+    expect(
+      valueFindings(
+        "type StartCommand struct{ First, Second retry; hidden retry }",
+        "type retry func(error)",
+      ),
+    ).toEqual([
+      refused("StartCommand", "func at First"),
+      refused("StartCommand", "func at Second"),
+    ]);
+  });
+
+  it("GO_PORT_VALUE names each embedded function type", () => {
+    expect(
+      valueFindings(
+        "type StartCommand struct{ First; Second }\ntype First func(repo.Claim)\ntype Second = First",
+      ),
+    ).toEqual([
+      refused("StartCommand", "func at First"),
+      refused("StartCommand", "func at Second"),
+      refused("StartCommand", "repo.Claim"),
+    ]);
   });
 
   it("GO_PORT_VALUE reports each root once for each port type", () => {

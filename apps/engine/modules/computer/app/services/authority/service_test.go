@@ -257,6 +257,7 @@ func (w *world) QuietForUpdate() (func(), bool) {
 // wishes are the owners of the settings and of the folders, which note what they
 // were asked.
 type wishes struct {
+	capability.AuthorityChanges
 	changes   []authority.Change
 	announced []string
 	facts     []capability.AuthorityFacts

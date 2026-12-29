@@ -9,26 +9,38 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // owners stand in for the two owners: what each was asked, and what it says.
 type owners struct {
-	shown   settings.SnapshotResult
-	saved   settings.Outcome
-	refuses string
-	code    string
-	fails   map[string]bool
+	capability.AuthorityChanges
+	capability.AuthorityDesktop
+	capability.AuthorityRecords
+	capability.OriginalStops
+	capability.ExecutionConnector
+	capability.ExecutionLifecycle
+	savedRevision uint64
+	shown         settings.SnapshotResult
+	saved         settings.Outcome
+	refuses       string
+	code          string
+	fails         map[string]bool
 
 	asked   []string
 	command string
 	route   settings.RouteCommand
-	// announced and written are the route in a document that one change was made to.
-	announced, written any
-	supersedes         bool
-	retracted          settings.RetractCommand
+	// announced is the route, and written the one in a document after the change.
+	announced  *document.Object
+	written    any
+	supersedes bool
+	retracted  settings.RetractCommand
 }
 
 var errLost = errors.New("private")
@@ -53,21 +65,50 @@ func applied(change func(*document.Object) (*document.Object, error)) any {
 func (o *owners) Snapshot(context.Context, settings.SnapshotQuery) (*settings.SnapshotResult, error) {
 	return &o.shown, o.reached("snapshot")
 }
-func (o *owners) Route(_ context.Context, command settings.RouteCommand) (*settings.RouteResult, error) {
+func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
+	command := settings.RouteCommand{Route: route, Revision: &revision, Now: now}
 	o.route = command
-	return &settings.RouteResult{Outcome: o.saved}, o.reached("route")
+	if o.savedRevision != revision {
+		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}, o.reached("route")
+	}
+	return o.answer(), o.reached("route")
 }
-func (o *owners) Change(_ context.Context, command settings.ChangeCommand) (*settings.ChangeResult, error) {
-	o.written, o.supersedes = applied(command.Edit), command.Supersedes
-	return &settings.ChangeResult{Outcome: o.saved}, o.reached("change")
+func (o *owners) answer() connector.Recorded {
+	return connector.Recorded{Status: map[settings.Status]connector.RecordStatus{
+		settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
+	}[o.saved.Status], Code: o.saved.Code}
 }
-func (o *owners) Announce(_ context.Context, command settings.AnnounceCommand) (*settings.AnnounceResult, error) {
-	o.announced = applied(command.Change)
-	return &settings.AnnounceResult{}, o.reached("announce")
+func (o *owners) ForgetRoute(context.Context) (connector.Recorded, error) {
+	o.written, o.supersedes = applied(domain.ClearRoute), true
+	return o.answer(), o.reached("change")
 }
-func (o *owners) Retract(_ context.Context, command settings.RetractCommand) (*settings.RetractResult, error) {
-	o.retracted = command
-	return &settings.RetractResult{Code: o.code}, o.reached("retract")
+func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) func(bool) string {
+	return func(context.Context) func(bool) string {
+		o.announced = route
+		_ = o.reached("announce")
+		return func(refused bool) string {
+			o.retracted = settings.RetractCommand{Unknown: !refused}
+			if o.reached("retract") != nil {
+				return ""
+			}
+			return o.code
+		}
+	}
+}
+func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.ByOwner(ctx) }
+func (o *owners) Closed() bool                                { return false }
+func (o *owners) Running() bool                               { return false }
+func (o *owners) Busy() bool                                  { return false }
+func (o *owners) Starting() bool                              { return false }
+func (o *owners) Current(context.Context) *document.Object    { return nil }
+func (o *owners) Status(context.Context) (journal.StopLedger, error) {
+	return journal.StopLedger{}, nil
+}
+func (o *owners) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
+func (o *owners) Unresolved() bool                                 { return false }
+func (o *owners) Claim() (func(), bool)                            { return func() {}, true }
+func (o *owners) StopIdle(context.Context) (bool, error) {
+	return o.refuses == "", o.reached("idle")
 }
 
 // admission is the owner of the authority: it announces, and then applies or
@@ -78,24 +119,28 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 	a.command = string(query.Kind)
 	return &authority.AdmitResult{Code: a.refuses}, a.reached("admit")
 }
-func (a admission) Change(ctx context.Context, command authority.ChangeCommand) (*authority.ChangeResult, error) {
-	a.command = string(document.Compact(command.Command))
+func (a admission) service() *authority.Service {
+	return authority.New(authority.Dependencies{
+		Records: a.owners, Changes: a.owners, Connector: a.owners, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
+	})
+}
+
+func (a admission) RecordRoute(ctx context.Context, command authority.RecordRouteCommand) (*authority.RecordRouteResult, error) {
 	if err := a.reached("authority"); err != nil {
 		return nil, err
 	}
-	unmade := command.Announce(ctx)
-	if a.refuses != "" {
-		return &authority.ChangeResult{Outcome: authority.Outcome{Status: authority.Refused, Code: a.refuses + unmade(true)}}, nil
+	return a.service().RecordRoute(ctx, command)
+}
+
+func (a admission) ClearRoute(ctx context.Context, command authority.ClearRouteCommand) (*authority.ClearRouteResult, error) {
+	if err := a.reached("authority"); err != nil {
+		return nil, err
 	}
-	recorded, err := command.Apply(ctx)
-	if err != nil {
-		return &authority.ChangeResult{Outcome: authority.Outcome{Status: authority.Unknown, Code: "SETTINGS_WRITE_FAILED"}}, nil
-	}
-	return &authority.ChangeResult{Applied: true, Outcome: authority.Outcome{Status: recorded.Status, Code: recorded.Code}}, nil
+	return a.service().ClearRoute(ctx, command)
 }
 
 func open() (*Contract, *owners) {
-	o := &owners{fails: map[string]bool{}, saved: settings.Outcome{Status: settings.Done}}
+	o := &owners{savedRevision: 1, fails: map[string]bool{}, saved: settings.Outcome{Status: settings.Done}}
 	return New(o, admission{o}), o
 }
 
@@ -124,10 +169,10 @@ func TestTheRecordedRouteIsTheOneTheDesktopSaved(t *testing.T) {
 	if text := string(document.Compact(o.route.Route)); text != saved || *o.route.Revision != 1 || o.route.Now != "2026-12-27T10:00:00.123Z" {
 		t.Error(text, *o.route.Revision, o.route.Now)
 	}
-	if o.announced != any(o.route.Route) || o.command != `{"kind":"host.configure-codex-tasks","workspaceId":"00000000-0000-4000-8000-000000000001"}` {
+	if !reflect.DeepEqual(o.announced, o.route.Route) {
 		t.Error(o.announced, o.command)
 	}
-	if !slices.Equal(o.asked, []string{"authority", "announce", "route"}) {
+	if !slices.Equal(o.asked, []string{"authority", "announce", "idle", "route"}) {
 		t.Error(o.asked)
 	}
 	followed := request()
@@ -137,7 +182,7 @@ func TestTheRecordedRouteIsTheOneTheDesktopSaved(t *testing.T) {
 	}
 }
 
-func TestARouteThatIsNoneIsNeverOffered(t *testing.T) {
+func TestARouteThatIsNoneIsNeverAnnounced(t *testing.T) {
 	for name, change := range map[string]func(*Request){
 		"transport": func(r *Request) { r.Transport = "other" }, "socket": func(r *Request) { r.SocketPath = "s" }, "project": func(r *Request) { r.ProjectID = "p" },
 		"identity": func(r *Request) { r.Writer = Identity{} }, "sandbox": func(r *Request) { r.Sandbox = "danger-full-access" }, "policy": func(r *Request) { r.ApprovalPolicy = "never" },
@@ -146,16 +191,25 @@ func TestARouteThatIsNoneIsNeverOffered(t *testing.T) {
 		c, o := open()
 		asked := request()
 		change(&asked)
-		if got, err := c.Record(context.Background(), asked); err != nil || got != (Response{Status: Refused, Code: "SETTINGS_INPUT_INVALID"}) || o.asked != nil {
+		if got, err := c.Record(context.Background(), asked); err != nil || got != (Response{Status: Refused, Code: "SETTINGS_INPUT_INVALID"}) || !slices.Equal(o.asked, []string{"authority"}) {
 			t.Error(name, got, err, o.asked)
 		}
+	}
+}
+
+func TestAnApprovalOverAnotherRevisionIsRefused(t *testing.T) {
+	c, o := open()
+	o.savedRevision++
+	got, err := c.Record(context.Background(), request())
+	if err != nil || got != (Response{Status: Refused, Code: invalid}) || !slices.Equal(o.asked, []string{"authority", "announce", "idle", "route"}) {
+		t.Error(got, err, o.asked)
 	}
 }
 
 func TestClearForgetsTheRoute(t *testing.T) {
 	c, o := open()
 	got, err := c.Clear(context.Background())
-	if err != nil || got != (Response{Status: Done}) || !o.supersedes || o.written != nil || o.announced != nil || o.command != `{"kind":"host.clear-codex-tasks"}` {
+	if err != nil || got != (Response{Status: Done}) || !o.supersedes || o.written != nil || o.announced != nil {
 		t.Error(got, err, o.written, o.announced, o.command)
 	}
 }
@@ -173,7 +227,7 @@ func TestAnswersSayWhatIsKnown(t *testing.T) {
 		"a silent save":     {func(o *owners) { o.saved = settings.Outcome{} }, Response{Unknown, lost}},
 		"a lost save":       {func(o *owners) { o.fails["route"], o.fails["change"] = true, true }, Response{Unknown, lost}},
 		"a lost change":     {func(o *owners) { o.fails["authority"] = true }, Response{Unknown, lost}},
-		"not admitted":      {func(o *owners) { o.refuses = "NO" }, Response{Refused, "NO"}},
+		"not admitted":      {func(o *owners) { o.refuses = "NO" }, Response{Refused, "AUTHORITY_CHANGE_IN_PROGRESS"}},
 	} {
 		for call, change := range map[string]func(*Contract) (Response, error){
 			"record": func(c *Contract) (Response, error) { return c.Record(context.Background(), request()) },
@@ -191,11 +245,15 @@ func TestAnswersSayWhatIsKnown(t *testing.T) {
 	}
 	c, o := open()
 	o.refuses, o.code = "NO", "+HELD"
-	if got, _ := c.Clear(context.Background()); got.Code != "NO+HELD" {
+	if got, _ := c.Clear(context.Background()); got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || o.retracted.Unknown {
+		t.Error("a refusal lost its code: ", got)
+	}
+	o.fails["idle"] = true
+	if got, _ := c.Clear(context.Background()); got.Code != "+HELD" || !o.retracted.Unknown {
 		t.Error("what the owner of the settings holds was not told: ", got)
 	}
 	o.fails["retract"] = true
-	if got, _ := c.Clear(context.Background()); got.Code != "NO" {
+	if got, _ := c.Clear(context.Background()); got.Code != "CONNECTOR_STOP_UNCONFIRMED" {
 		t.Error("an answer that was lost was told: ", got)
 	}
 }

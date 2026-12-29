@@ -221,16 +221,16 @@ and its baseline.
 
 Each code reports everywhere and blocks in a module once that module is clean.
 
-| Code                   | Reports                                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `GO_PORT_SHAPE`        | A function, method, function literal, test file, or a package variable other than `errors.New("text")` in a port package. |
-| `GO_PORT_IMPORT`       | A port package imports a kind that is not below its own, or another module\'s port.                                       |
-| `GO_CAPABILITY_IMPORT` | A service or infrastructure imports a capability.                                                                         |
-| `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                            |
-| `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |
-| `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
-| `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.               |
-| `GO_PORT_VALUE`        | A `Command`, `Query` or `Result` of an application service reaches a type of a port through its exported parts.           |
+| Code                   | Reports                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GO_PORT_SHAPE`        | A function, method, function literal, test file, or a package variable other than `errors.New("text")` in a port package.     |
+| `GO_PORT_IMPORT`       | A port package imports a kind that is not below its own, or another module\'s port.                                           |
+| `GO_CAPABILITY_IMPORT` | A service or infrastructure imports a capability.                                                                             |
+| `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                                |
+| `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                             |
+| `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                               |
+| `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.                   |
+| `GO_PORT_VALUE`        | A `Command`, `Query` or `Result` of an application service reaches a type of a port or a function through its exported parts. |
 
 The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
 concatenated text, or a text stored by an earlier statement. A name that hides
