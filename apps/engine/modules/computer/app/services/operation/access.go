@@ -41,7 +41,7 @@ type View[P Record[P], A comparable] struct {
 // NewView returns the view of l for attempt kind A.
 func NewView[P Record[P], A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A], error) {
 	if l == nil || a.Attempt == nil || a.New == nil || a.Owner == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &View[P, A]{l: l, a: a}, nil
 }
@@ -56,7 +56,7 @@ func NewView[P Record[P], A comparable](l *Ledger[P], a Access[P, A]) (*View[P, 
 func (v *View[P, A]) Admit(_ context.Context, cmd repo.LedgerAdmission[A]) (ledger.Refusal, error) {
 	var none A
 	if cmd.Attempt == none || cmd.Decide == nil {
-		panic(ErrNoRecord)
+		panic(errNoRecord)
 	}
 	refusal := v.decide(cmd)
 	if refusal != ledger.Admitted {

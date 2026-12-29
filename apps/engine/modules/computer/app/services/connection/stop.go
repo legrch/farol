@@ -36,7 +36,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under an update's and Quit's.
-	owners := command.By == Owner || command.By == Renewed || s.owed != nil && s.owed.owner
+	owners := command.By == Owner || command.By == renewed || s.owed != nil && s.owed.owner
 	s.owed = nil
 	s.withdraw(owners)
 	s.mu.unlock()
@@ -63,8 +63,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == Renewed || command.By == Change,
-		Update: command.By == Update, Renewed: command.By == Renewed, Change: command.By == Change})
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == renewed || command.By == Change,
+		Update: command.By == Update, Renewed: command.By == renewed, Change: command.By == Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
@@ -151,7 +151,7 @@ const (
 	Update Stopper = "update"
 	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
 	// It is the owner's in all but who the operations log says asked.
-	Renewed Stopper = "renewed"
+	renewed Stopper = "renewed"
 	// Change: the window's folder flow, before it checks the folders. It is no
 	// Disconnect: what it ended may be given back.
 	Change Stopper = "change"

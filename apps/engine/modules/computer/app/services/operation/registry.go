@@ -168,7 +168,7 @@ func access[M mutating, P supervised, S targeted, A comparable](claim func(strin
 // Mutations is the connector mutation view. A nil Records has none.
 func (r *Records[M, P, S]) Mutations() (repo.Ledger[M], error) {
 	if r == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return r.mutations, nil
 }
@@ -176,7 +176,7 @@ func (r *Records[M, P, S]) Mutations() (repo.Ledger[M], error) {
 // Processes is the connector process view. A nil Records has none.
 func (r *Records[M, P, S]) Processes() (repo.Ledger[P], error) {
 	if r == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return r.processes, nil
 }
@@ -184,7 +184,7 @@ func (r *Records[M, P, S]) Processes() (repo.Ledger[P], error) {
 // Stages is the self-test scratch view. A nil Records has none.
 func (r *Records[M, P, S]) Stages() (repo.Ledger[S], error) {
 	if r == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return r.stages, nil
 }

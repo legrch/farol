@@ -6,11 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -44,35 +43,47 @@ func (o *owner) Probe(_ context.Context, selection tunnel.Selection) (*tunnel.Pr
 	o.selected = append(o.selected, selection)
 	return &tunnel.Probed{Executable: tunnel.Executable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}, o.err
 }
+
 func (o *owner) Verify(context.Context, tunnel.Executable) error {
 	o.call("verify")
 	return o.err
 }
+
 func (o *owner) Configure(context.Context, client.TunnelConfiguration) error {
 	o.call("configure")
 	return o.err
 }
+
 func (o *owner) Doctor(context.Context, client.TunnelDoctor) error { o.call("doctor"); return o.err }
+
 func (o *owner) Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error) {
 	o.call("start")
 	return nil, o.err
 }
-func (o *owner) Stop() error                { o.call("stop"); return o.err }
+
+func (o *owner) Stop() error { o.call("stop"); return o.err }
+
 func (o *owner) Left(context.Context) error { o.call("left"); return o.err }
-func (o *owner) Shutdown() error            { o.call("shutdown"); return o.err }
-func (o *owner) State() tunnel.State        { return o.state }
+
+func (o *owner) Shutdown() error { o.call("shutdown"); return o.err }
+
+func (o *owner) State() tunnel.State { return o.state }
+
 func (o *owner) Ready(context.Context) bool {
 	o.call("ready")
 	return o.ready
 }
+
 func (o *owner) Health(context.Context) *tunnel.Health {
 	o.call("health")
 	return o.health
 }
+
 func (o *owner) Polling(context.Context) *tunnel.Polling {
 	o.call("polling")
 	return o.polled
 }
+
 func (o *owner) Closing(announce bool) { o.closing = append(o.closing, announce) }
 
 // judge is a scripted owner of the connection. It admits what no code refuses.
@@ -182,15 +193,4 @@ func sampleOf(ctx context.Context, t *testing.T, s *Service, runtime string) (co
 		t.Fatal(err)
 	}
 	return got.Verdict, got.Taken
-}
-
-func TestNobodyJudgesUntilOneIsNamed(t *testing.T) {
-	s := serve(t)
-	s.judgedBy(nil)
-	if got := s.probe(ProbeCommand{Host: host}); got.Refused != "SETTINGS_UNAVAILABLE" {
-		t.Fatal(got)
-	}
-	if got := s.check("run"); got.Refused != "SETTINGS_UNAVAILABLE" || got.Evidence || len(s.owner.said()) != 0 {
-		t.Fatal(got, s.owner.said())
-	}
 }

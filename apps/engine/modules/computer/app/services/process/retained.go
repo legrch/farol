@@ -18,7 +18,7 @@ type RetainedObserver struct {
 	workspace ObservationWorkspace
 }
 
-// NewRetainedObserver clones a validated result without owner or physical IO.
+// newRetainedObserver clones a validated result without owner or physical IO.
 // Trusted root MUST reject an original UNKNOWN outcome and select the exact
 // retained value using existing repository/lifecycle provenance. Valid bytes or
 // this constructor alone do not prove known publication, a known ACK, clean
@@ -26,7 +26,7 @@ type RetainedObserver struct {
 // Original owner/profile/computer and workspace/root/physical identity/cwd stay
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
-func NewRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
 	if current == nil || workspace == nil || clock == nil || !ValidTerminalResult(result) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

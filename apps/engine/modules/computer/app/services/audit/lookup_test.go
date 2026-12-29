@@ -40,7 +40,7 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 	if _, err := s.Label(context.Background(), LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := looked(t, s, nil); got.Status != NotRetained {
+	if got := looked(t, s, nil); got.Status != notRetained {
 		t.Fatal(got)
 	}
 	diagnosed(t, s, 1)
@@ -51,13 +51,13 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 		change func(*LookupQuery)
 		want   string
 	}{
-		"bad request":       {func(q *LookupQuery) { q.RequestID = "x" }, Unavailable},
-		"no authority":      {func(q *LookupQuery) { q.Authorize = func(context.Context) string { return "" } }, Unavailable},
-		"unknown workspace": {func(q *LookupQuery) { q.WorkspaceID = "other" }, Unavailable},
+		"bad request":       {func(q *LookupQuery) { q.RequestID = "x" }, unavailable},
+		"no authority":      {func(q *LookupQuery) { q.Authorize = func(context.Context) string { return "" } }, unavailable},
+		"unknown workspace": {func(q *LookupQuery) { q.WorkspaceID = "other" }, unavailable},
 		"a writer lost":     {func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, Incomplete},
 		"another authority": {func(q *LookupQuery) {
 			q.Authorize = func(context.Context) string { return strings.Repeat("b", 64) }
-		}, Unavailable},
+		}, unavailable},
 		"authority withdrawn": {func(q *LookupQuery) {
 			calls := 0
 			q.Authorize = func(context.Context) string {
@@ -67,7 +67,7 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 				}
 				return binding
 			}
-		}, Unavailable},
+		}, unavailable},
 	} {
 		if got := looked(t, s, c.change); got.Status != c.want {
 			t.Error(name, got)

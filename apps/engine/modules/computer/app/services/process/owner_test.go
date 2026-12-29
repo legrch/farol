@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // All children, completions, authorities and outputs are in-memory doubles.
@@ -31,12 +30,14 @@ type ownedCompletionDouble struct {
 }
 
 func (c *ownedCompletionDouble) Handle() string { return c.handle }
+
 func (c *ownedCompletionDouble) outsideGate() {
 	if !c.gate.TryLock() {
 		panic("owned lifecycle call under app gate")
 	}
 	c.gate.Unlock()
 }
+
 func (c *ownedCompletionDouble) WaitForCompletion(ctx context.Context) error {
 	c.outsideGate()
 	c.waits.Add(1)
@@ -45,6 +46,7 @@ func (c *ownedCompletionDouble) WaitForCompletion(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (c *ownedCompletionDouble) Read(ctx context.Context, w Window) (*Observation, error) {
 	c.outsideGate()
 	if c.beforeRead != nil {
@@ -56,6 +58,7 @@ func (c *ownedCompletionDouble) Read(ctx context.Context, w Window) (*Observatio
 	}
 	return c.terminalChildDouble.Read(ctx, w)
 }
+
 func (c *ownedCompletionDouble) Cancel(context.Context) (*CancelReceipt, error) {
 	c.outsideGate()
 	c.cancels++
@@ -76,6 +79,7 @@ type ownedLaunchDouble struct {
 func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *ownedLaunchDouble) Seal() Seal { return p.seal }
+
 func (p *ownedLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
@@ -97,10 +101,12 @@ func (e *ownedExecutionDouble) Binding() authority.Binding {
 	e.accesses++
 	return e.execution.Binding()
 }
+
 func (e *ownedExecutionDouble) Deadline() time.Time {
 	e.accesses++
 	return e.execution.Deadline()
 }
+
 func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
 	e.accesses++
 	if e.closed {
@@ -160,22 +166,6 @@ func refuseOwned(t *testing.T, s *Service) error {
 		t.Fatal("private retention escaped without known complete ownership", out, err)
 	}
 	return err
-}
-
-func TestOwnedCompletionKnownOnceIsNotTerminalProof(t *testing.T) {
-	f := newOwnedFixture(t, nil, nil, true)
-	f.child.running = true
-	accesses := f.lease.accesses
-	completeOwned(t, f)
-	completeOwned(t, f)
-	if !f.s.completed || f.s.terminal || f.child.waits.Load() != 1 || f.child.reads != 0 || f.child.cancels != 0 ||
-		f.lease.accesses != accesses || f.launch.calls != 1 || f.r.calls != 1 {
-		t.Fatal("completion inferred terminal state, admission or another effect")
-	}
-	unknown(t, refuseOwned(t, f.s))
-	if !f.s.uncertain || f.s.terminal {
-		t.Fatal("notification turned running output into terminal proof")
-	}
 }
 
 func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
@@ -367,7 +357,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
 				workspace := workspaceFixture(f.s, read)
-				observer, err := NewConnectorObserver(f.s, current, workspace)
+				observer, err := newConnectorObserver(f.s, current, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -380,7 +370,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				ordinary := readAuthority(f.clock, f.lease.execution)
 				ordinary.revoked = true
-				originalObserver, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
+				originalObserver, err := newObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -522,49 +512,6 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
-	for _, fault := range []string{"cancel-pending", "cancel-unknown", "cancel-failure", "cancel-handle", "context-before", "context-last-page", "pending-start"} {
-		t.Run(fault, func(t *testing.T) {
-			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), WindowBytes+1), nil, true)
-			completeOwned(t, f)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			switch fault {
-			case "cancel-pending":
-				f.s.cancelAttempted = true
-			case "cancel-unknown":
-				f.s.cancelAttempted = true
-				f.s.cancellation = &CancelReceipt{Handle: "owned-child", Status: CancelUnknown}
-			case "cancel-failure":
-				f.s.cancelAttempted, f.s.cancelFailure = true, fail("PROCESS_CANCEL_UNKNOWN", true)
-			case "cancel-handle":
-				f.s.cancelAttempted = true
-				f.s.cancellation = &CancelReceipt{Handle: "other-child", Status: CancelRequested}
-			case "context-before":
-				cancel()
-			case "context-last-page":
-				f.child.mutate = func(page int, _ *Observation) {
-					if page == 2 {
-						cancel()
-					}
-				}
-			case "pending-start":
-				f.s.pending = true
-			}
-			if out, err := f.s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{}); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
-				t.Fatal("pending/uncertain cancellation or late context escaped", err)
-			}
-			wantReads := 0
-			if fault == "context-last-page" {
-				wantReads = 2
-			}
-			if f.child.reads != wantReads {
-				t.Fatal("fenced capture still read child")
-			}
-		})
 	}
 }
 

@@ -80,9 +80,9 @@ func newShell(t *testing.T, p *commandsDouble, kind ShellKind) *ShellCheck {
 	return check
 }
 
-func shellCode(t *testing.T, err error) ShellFailure {
+func shellCode(t *testing.T, err error) shellFailure {
 	t.Helper()
-	var f *ShellFailure
+	var f *shellFailure
 	if !errors.As(err, &f) || f == nil {
 		t.Fatal("unclassified", err)
 	}
@@ -111,7 +111,7 @@ func TestNewShellRefusesAnIncompleteSelection(t *testing.T) {
 		"kind":        {c, "work", "op", "call", "cancel", 0},
 	} {
 		check, err := test.connector.NewShell(test.workspace, test.operation, test.call, test.cancellation, test.kind)
-		if check != nil || shellCode(t, err) != (ShellFailure{Code: "PROCESS_INPUT_INVALID", Refused: true}) {
+		if check != nil || shellCode(t, err) != (shellFailure{Code: "PROCESS_INPUT_INVALID", Refused: true}) {
 			t.Fatal(name, check, err)
 		}
 	}
@@ -125,7 +125,7 @@ func TestNewShellRefusesAnIncompleteSelection(t *testing.T) {
 func TestShellCheckWithoutALedgerOwnerRunsNothing(t *testing.T) {
 	p := &commandsDouble{}
 	check := newShell(t, p, ShellCancel)
-	if p.selected[0] != (client.SelfTestCommand{OperationID: "op", CallID: "call", CancelOperationID: "cancel", Input: ShellInput(ShellCancel, "work")}) {
+	if p.selected[0] != (client.SelfTestCommand{OperationID: "op", CallID: "call", CancelOperationID: "cancel", Input: shellInput(ShellCancel, "work")}) {
 		t.Fatal("command", p.selected)
 	}
 	if out := check.Check(context.Background()); out != (CheckShellResult{Status: "unknown", Operation: "op"}) {
@@ -185,7 +185,7 @@ func TestShellStartsAndCancelsItsOriginalProcessOnce(t *testing.T) {
 		t.Fatal("quick check cancelled")
 	}
 	// A failed confirmation still consumes the one cancellation.
-	q = &commandsDouble{cancelEr: &ShellFailure{Code: "CONNECTOR_STALE", Refused: true}}
+	q = &commandsDouble{cancelEr: &shellFailure{Code: "CONNECTOR_STALE", Refused: true}}
 	cancel := newShell(t, q, ShellCancel)
 	if _, err := cancel.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -248,9 +248,9 @@ func TestShellBindsOnceBeforeStart(t *testing.T) {
 
 // A start whose outcome is unknown is never made a second time.
 func TestShellKeepsItsAttemptWhenTheStartIsLost(t *testing.T) {
-	p := &commandsDouble{startErr: &ShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}}
+	p := &commandsDouble{startErr: &shellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}}
 	s := newShell(t, p, ShellQuick)
-	if _, err := s.Start(context.Background()); shellCode(t, err) != (ShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}) {
+	if _, err := s.Start(context.Background()); shellCode(t, err) != (shellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}) {
 		t.Fatal("start error", err)
 	}
 	if _, err := s.Start(context.Background()); shellCode(t, err).Code != "PROCESS_SELF_TEST_ALREADY_ATTEMPTED" || p.starts != 1 {

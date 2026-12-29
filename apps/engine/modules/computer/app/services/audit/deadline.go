@@ -50,7 +50,7 @@ func begin[T any](waiting, running context.Context, c *calls, own bool, serve wo
 	c.gate.Lock()
 	if c.closed && !own || c.late > 0 {
 		c.gate.Unlock()
-		return nil, ErrBusy
+		return nil, errBusy
 	}
 	c.working++
 	c.gate.Unlock()

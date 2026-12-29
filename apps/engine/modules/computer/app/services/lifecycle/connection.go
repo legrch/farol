@@ -6,11 +6,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-// Gate is one mutual exclusion lock of a connection's own.
-type Gate interface {
+// gate is one mutual exclusion lock of a connection's own.
+type gate interface {
 	Lock()
 	Unlock()
 }
@@ -18,8 +17,8 @@ type Gate interface {
 // ConnectionDependencies are what one connection is admitted with beside the
 // owner of its launch root.
 type ConnectionDependencies struct {
-	// Gate guards the membership. No other connection has it.
-	Gate   Gate
+	// gate guards the membership. No other connection has it.
+	Gate   gate
 	Fence  capability.ExecutionFence
 	Timers client.Timers
 	// Work begins one change or command, false while an update holds the
@@ -64,54 +63,6 @@ func Connect(s *Service, d ConnectionDependencies) *Connection {
 	return c
 }
 
-// AdmitCommand carries the digest of the launch file the connection serves.
-type AdmitCommand struct{ Digest string }
-
-type AdmitResult struct{}
-
-// Admit makes the connection a member, once.
-func (c *Connection) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
-	switch {
-	case c.member != nil || c.left:
-		return nil, domain.ErrJoined
-	case c.lifetime == nil:
-		return nil, domain.ErrAbsent
-	}
-	joined, err := c.lifetime.Join(ctx, JoinCommand(cmd))
-	if err != nil {
-		return nil, err
-	}
-	c.member = joined.Member
-	return &AdmitResult{}, nil
-}
-
-type DepartCommand struct {
-	// EffectsUnresolved keeps the member's marker as history.
-	EffectsUnresolved bool
-}
-
-type DepartResult struct{}
-
-// Depart ends the membership. It is refused under the member's own calls: the
-// lifetime is held until they have returned.
-func (c *Connection) Depart(ctx context.Context, cmd DepartCommand) (*DepartResult, error) {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
-	switch {
-	case c.member == nil || c.left:
-		return nil, domain.ErrUnjoined
-	case c.calls > 0:
-		return nil, domain.ErrBusy
-	}
-	c.left = true
-	if _, err := c.lifetime.Leave(ctx, LeaveCommand{Member: c.member, EffectsUnresolved: cmd.EffectsUnresolved}); err != nil {
-		return nil, err
-	}
-	return &DepartResult{}, nil
-}
-
 // End is a connection that is gone, with every call of it returned. One that
 // did not leave, or whose departure was not recorded, is a member that crashed:
 // its marker stays as history and its hold on the lifetime goes.
@@ -124,13 +75,6 @@ func (c *Connection) End() {
 	c.left = true
 	// There is no caller left to tell.
 	_, _ = c.lifetime.Drop(context.Background(), DropCommand{Member: c.member})
-}
-
-// joined reports a member that has not left.
-func (c *Connection) joined() bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
-	return c.member != nil && !c.left
 }
 
 // enter counts calls under way, and refuses a new one outside a membership.

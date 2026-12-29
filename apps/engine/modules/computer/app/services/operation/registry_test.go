@@ -211,20 +211,20 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 func TestRecordsNeedEveryPort(t *testing.T) {
 	h := newHarness(t)
 	claim := func(string) error { return nil }
-	if _, err := NewRecords[*fileAttempt, *processAttempt, *fileAttempt](LedgerDependencies{Claims: h.claims, Staging: h.staging.ports()}, claim); err != ErrDependencies {
+	if _, err := NewRecords[*fileAttempt, *processAttempt, *fileAttempt](LedgerDependencies{Claims: h.claims, Staging: h.staging.ports()}, claim); err != errDependencies {
 		t.Fatal("missing gate accepted", err)
 	}
-	if _, err := NewRecords[*fileAttempt, *processAttempt, *fileAttempt](LedgerDependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()}, nil); err != ErrDependencies {
+	if _, err := NewRecords[*fileAttempt, *processAttempt, *fileAttempt](LedgerDependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()}, nil); err != errDependencies {
 		t.Fatal("missing claim accepted", err)
 	}
 	var none *testRecords
-	if view, err := none.Mutations(); view != nil || err != ErrDependencies {
+	if view, err := none.Mutations(); view != nil || err != errDependencies {
 		t.Fatal("nil records has a mutation view", err)
 	}
-	if view, err := none.Processes(); view != nil || err != ErrDependencies {
+	if view, err := none.Processes(); view != nil || err != errDependencies {
 		t.Fatal("nil records has a process view", err)
 	}
-	if view, err := none.Stages(); view != nil || err != ErrDependencies {
+	if view, err := none.Stages(); view != nil || err != errDependencies {
 		t.Fatal("nil records has a stage view", err)
 	}
 	if (*Fields[*fileAttempt, *processAttempt, *fileAttempt])(nil).Entry() != (ledger.Entry{Missing: true}) {

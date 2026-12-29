@@ -92,8 +92,8 @@ func TestPrepareThenStartMapsExactInvocationWithoutDispatch(t *testing.T) {
 	}
 }
 func TestPrepareCannotChooseAnotherRuntimeAdmissionOrMutablePayload(t *testing.T) {
-	for _, change := range []func(*PrepareCommand){func(r *PrepareCommand) { r.OperationID = "other" }, func(r *PrepareCommand) { r.Invocation.RuntimeID = "other" }, func(r *PrepareCommand) { r.Invocation.AdmissionID = "other" }, func(r *PrepareCommand) { r.Invocation.SessionID = "" }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{"\x00"} }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{string([]byte{255})} }, func(r *PrepareCommand) { r.Invocation.Input = make([]byte, MaximumInput+1) }, func(r *PrepareCommand) { r.Invocation.Arguments = make([]string, MaximumArguments+1) }, func(r *PrepareCommand) {
-		r.Invocation.Arguments = []string{strings.Repeat("x", MaximumArgumentBytes+1)}
+	for _, change := range []func(*PrepareCommand){func(r *PrepareCommand) { r.OperationID = "other" }, func(r *PrepareCommand) { r.Invocation.RuntimeID = "other" }, func(r *PrepareCommand) { r.Invocation.AdmissionID = "other" }, func(r *PrepareCommand) { r.Invocation.SessionID = "" }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{"\x00"} }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{string([]byte{255})} }, func(r *PrepareCommand) { r.Invocation.Input = make([]byte, maximumInput+1) }, func(r *PrepareCommand) { r.Invocation.Arguments = make([]string, maximumArguments+1) }, func(r *PrepareCommand) {
+		r.Invocation.Arguments = []string{strings.Repeat("x", maximumArgumentBytes+1)}
 	}} {
 		s, p, _, _, r, request := prepareSetup(t)
 		change(&request)

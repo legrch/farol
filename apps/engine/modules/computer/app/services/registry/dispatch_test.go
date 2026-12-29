@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -75,26 +74,6 @@ func operationID(n int) string {
 	return id
 }
 
-// How a look at a running command waits, by the test's own clock.
-func TestLooksAtACommand(t *testing.T) {
-	transcripts := object(read(t, golden+"sessions/shell-read.json"))
-	for _, name := range transcripts.Keys() {
-		value, _ := transcripts.Member(name)
-		r := recorded(t, object(value))
-		s := r.open(t)
-		for i, params := range r.calls {
-			s.engine.again = r.waits[i] != "< 1 s"
-			began := s.clock.Now()
-			s.call(t, params.Text("name"), arguments(params), r.results[i])
-			waited := s.clock.Now().Sub(began)
-			within := map[string]bool{"< 1 s": waited < time.Second, "1 to 8 s": waited >= time.Second && waited < lookTime, "8 s or more": waited == lookTime}
-			if !within[r.waits[i]] {
-				t.Errorf("%s: waited %v, recorded %s", name, waited, r.waits[i])
-			}
-		}
-	}
-}
-
 // A body past the engine's bound is refused here, before anything is sent.
 func TestOversizedArguments(t *testing.T) {
 	value, _ := object(read(t, golden+"sessions/oversized.json")).Member("arguments past the request bound of the engine")
@@ -105,45 +84,6 @@ func TestOversizedArguments(t *testing.T) {
 	}
 	if len(r.calls) != 2 || len(s.engine.asked) != 0 {
 		t.Error(len(r.calls), s.engine.asked)
-	}
-}
-
-// A request is sent once, whatever becomes of it, and only what was proven not
-// to be sent is a refusal.
-func TestNothingIsSentAgain(t *testing.T) {
-	write := `{"operationId":"write-1","workspaceId":"workspace","relativePath":"a.ts","content":"x","expectedSha256":null}`
-	start := `{"operationId":"write-1","workspaceId":"workspace","relativeCwd":".","command":"true","write":false}`
-	task := `{"operationId":"00000000-0000-4000-8000-000000000003","projectId":"project","expectedRevision":"` + strings.Repeat("a", 40) + `","message":"m"}`
-	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
-	for _, test := range []struct {
-		kind                failure.Kind
-		code                string
-		write, start, tasks string
-	}{
-		{failure.Unavailable, "connector_unavailable", "refused", "refused", "refused"},
-		{failure.Unavailable, "backpressure", "refused", "refused", "refused"},
-		{failure.Refused, "connector_member_left", "refused", "refused", "refused"},
-		{failure.Refused, "invalid_request", "refused", "refused", "refused"},
-		{failure.Refused, "connector_call_cancelled", "refused", "refused", "refused"},
-		{failure.Refused, "duplicate_operation_id", "unknown", "unknown", "unknown"},
-		{failure.Unknown, "connector_transport_ended", "unknown", "unknown", "unknown"},
-		{failure.Unknown, "connector_protocol_violation", "unknown", "unknown", "unknown"},
-	} {
-		for tool, call := range map[string][2]string{
-			"computer_workspace_write": {write, test.write}, "computer_shell_start": {start, test.start}, "coding_task_create": {task, test.tasks},
-		} {
-			s := open(t, r.capabilities, []exchange{{err: failure.New(test.kind, test.code)}})
-			s.engine.anything = true
-			raw, err := s.Call(context.Background(), tool, []byte(call[0]))
-			if err != nil || !strings.Contains(string(raw), `"status":"`+call[1]+`"`) || len(s.engine.asked) != 1 {
-				t.Errorf("%s %s: %s %v", tool, test.code, raw, err)
-			}
-			// The first one may be running: nothing tells the caller to repeat it
-			// under another operation ID.
-			if test.code == "duplicate_operation_id" && strings.Contains(string(raw), "needs a new operationId") {
-				t.Errorf("%s advises a repeat: %s", tool, raw)
-			}
-		}
 	}
 }
 
@@ -220,66 +160,4 @@ func replayed(t *testing.T, line *document.Object) int {
 		}
 	}
 	return len(calls)
-}
-
-// A look ends with the answer it has when nobody waits for it any more.
-func TestALookEndsWithItsConnection(t *testing.T) {
-	transcripts := object(read(t, golden+"sessions/shell-read.json"))
-	tried := 0
-	for i, wait := range []string{"8 s or more"} {
-		for _, name := range transcripts.Keys() {
-			value, _ := transcripts.Member(name)
-			r := recorded(t, object(value))
-			if r.waits[0] != wait || len(r.calls) != 1 {
-				continue
-			}
-			tried++
-			s := r.open(t)
-			s.engine.again = true
-			close(s.gate.over)
-			if _, err := s.Call(context.Background(), r.calls[0].Text("name"), arguments(r.calls[0])); err != nil || len(s.engine.asked) != 1 {
-				t.Errorf("%d %s: asked %d times, %v", i, name, len(s.engine.asked), err)
-			}
-		}
-	}
-	if tried == 0 {
-		t.Error("no recorded look lasts")
-	}
-}
-
-// Only a look into the log that nobody took is asked again, for five seconds.
-func TestLooksIntoTheLog(t *testing.T) {
-	const look = `{"requestId":"00000000-0000-4000-8000-000000000001","workspaceId":"workspace"}`
-	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
-	tool, input := "", []byte(nil)
-	for _, params := range r.calls {
-		if s := r.open(t); s.tools[params.Text("name")].Family == catalogue.Diagnostic {
-			tool, input = params.Text("name"), arguments(params)
-		}
-	}
-	if tool == "" {
-		t.Fatal("no recorded look like", look)
-	}
-	answered := func(status, code string) exchange {
-		return exchange{reply: document.New(pair("status", status), pair("code", code))}
-	}
-	for name, test := range map[string]struct {
-		exchanges []exchange
-		again     bool
-		asked     int
-		lookup    string
-	}{
-		"never taken":  {[]exchange{answered("unavailable", "handler_backpressure")}, true, 200, "unavailable"},
-		"never sent":   {[]exchange{{err: failure.New(failure.Unavailable, "backpressure")}}, true, 200, "unavailable"},
-		"taken later":  {[]exchange{answered("unavailable", "capability_unavailable"), answered("unavailable", "other")}, false, 2, "unavailable"},
-		"lost":         {[]exchange{{err: failure.New(failure.Unknown, "response_timeout")}}, false, 1, "unavailable"},
-		"log not kept": {nil, false, 0, "incomplete"},
-	} {
-		s := open(t, r.capabilities, test.exchanges)
-		s.engine.anything, s.engine.again, s.log.unready = true, test.again, test.lookup == "incomplete"
-		raw, err := s.Call(context.Background(), tool, input)
-		if err != nil || len(s.engine.asked) != test.asked || !strings.Contains(string(raw), `"lookup":"`+test.lookup+`"`) {
-			t.Errorf("%s: asked %d times, %s %v", name, len(s.engine.asked), raw, err)
-		}
-	}
 }

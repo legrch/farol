@@ -52,21 +52,21 @@ func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult
 	}), nil
 }
 
-// End is what one longer call came to.
-type End string
+// end is what one longer call came to.
+type end string
 
 // The ends of a longer call.
 const (
-	EndOK      End = "ok"
-	EndRefused End = "refused"
-	EndFailed  End = "failed"
-	EndUnknown End = "unknown"
+	EndOK      end = "ok"
+	EndRefused end = "refused"
+	EndFailed  end = "failed"
+	EndUnknown end = "unknown"
 )
 
 // Done is the end of one job. Probed is set only of one that ended well.
 type Done struct {
 	Job    uint64
-	End    End
+	End    end
 	Code   string
 	Probed tunnel.Probed
 }

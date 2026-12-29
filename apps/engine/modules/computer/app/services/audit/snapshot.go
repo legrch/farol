@@ -57,7 +57,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 				return page(read, since, offset), nil
 			}
 		}
-		return nil, ErrExpired
+		return nil, errExpired
 	}
 	last := s.newest()
 	read := s.take(query.Writer)
@@ -83,30 +83,6 @@ const heldLimit = 4
 
 // pageRoom is what a page's entries leave for the rest of its answer.
 const pageRoom = audit.PageBytes - 8192
-
-// held is one read of the log, kept so that its pages agree with each other.
-type held struct {
-	revision string
-	// rows are the entries as read and entries as they are sent. A row that
-	// reads as it did in the read before keeps the same bytes, by which it is
-	// known in a delta.
-	rows       []audit.Entry
-	entries    [][]byte
-	counters   []byte
-	corrupt    int64
-	incomplete bool
-	// names is the digest of the workspace names the rows were resolved under.
-	names string
-	// mark is the state of the log this was read from, empty where the read
-	// stands for no later one. While the state is that one, from the time of
-	// the read until until, the log reads the same.
-	mark        string
-	from, until int64
-	// delta is what a reader of the revision since lacked of this read when it
-	// was last answered so.
-	since string
-	delta [][]byte
-}
 
 // written is each row as it is sent: the very bytes last holds where the row
 // reads as it did.
@@ -201,14 +177,6 @@ func (s *Service) mark(writer string, labels []audit.Label) string {
 	return string(sum[:])
 }
 
-// forget ends what the held reads say of the log as it is now. Their pages
-// stay: they are of the read, not of the log.
-func (s *Service) forget() {
-	for n := range s.held {
-		s.held[n].mark = ""
-	}
-}
-
 // hold keeps read as the newest of the reads that can be paged.
 func (s *Service) hold(read held) {
 	s.held = slices.DeleteFunc(s.held, func(each held) bool { return each.revision == read.revision })
@@ -291,29 +259,4 @@ func page(read held, since string, offset int) *SnapshotResult {
 		result.Next = read.revision + ":" + strconv.Itoa(end) + ":" + since
 	}
 	return result
-}
-
-// RetainedQuery asks for the whole log under Labels, without the stored counts
-// of Writer, whose owner holds newer ones.
-type RetainedQuery struct {
-	Writer string
-	Labels []audit.Label
-}
-
-// RetainedResult is the retained log: its settled entries, what nobody could
-// record and whether the read lost anything.
-type RetainedResult struct{ Read audit.Read }
-
-// Retained reads the log once for a reader that names the workspaces itself. It
-// keeps no page and never prunes.
-func (s *Service) Retained(ctx context.Context, query RetainedQuery) (*RetainedResult, error) {
-	if err := s.open(); err != nil {
-		return nil, err
-	}
-	if err := ready(ctx); err != nil {
-		return nil, err
-	}
-	s.Gate.Lock()
-	defer s.Gate.Unlock()
-	return &RetainedResult{Read: s.read(query.Labels, query.Writer)}, nil
 }

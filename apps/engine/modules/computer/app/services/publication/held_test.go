@@ -1,0 +1,73 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+// The claim set is built over the State gate itself and reads the
+// revocation with it held, so a poison and a claim are one decision.
+func TestNewBuildsTheClaimSetOverTheStateGate(t *testing.T) {
+	h := &harness{}
+	var gate Gate
+	d := h.dependencies()
+	inner := d.Claims
+	d.Claims = func(state Gate, revoked func() bool) (Claims, error) {
+		gate = state
+		return inner(state, revoked)
+	}
+	svc, err := New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.svc = svc
+	if gate != Gate(&h.state) {
+		t.Fatal("claim set gate is not the State gate")
+	}
+	if err := svc.claims.Claim("op"); err != nil || len(h.stateHeld) != 1 || !h.stateHeld[0] {
+		t.Fatal("claim", err, h.stateHeld)
+	}
+	if _, err := svc.Poison(context.Background(), PoisonCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.claims.Claim("after"); !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
+		t.Fatal("unknown root claimed", err, h.claimed)
+	}
+}
+
+// Held reads only the fields of the gates the caller names, and takes none.
+func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
+	h := newHarness(t)
+	h.effects.Lock()
+	h.fence.Lock()
+	h.state.Lock()
+	h.svc.revision, h.svc.active, h.svc.exhausted, h.svc.unknown, h.svc.retiring = 4, true, true, true, true
+	h.svc.known = &Known{Publication: connector.Publication{Fence: "4"}, RefreshCount: 2}
+	held := func(q HeldQuery) HeldResult {
+		out, err := h.svc.Held(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *out
+	}
+	all := held(HeldQuery{Fence: true, State: true, Effects: true, Known: true})
+	fence, state, effects := held(HeldQuery{Fence: true, Known: true}), held(HeldQuery{State: true, Known: true}), held(HeldQuery{Effects: true, Known: true})
+	bit, none := held(HeldQuery{State: true}), held(HeldQuery{})
+	h.state.Unlock()
+	h.fence.Unlock()
+	h.effects.Unlock()
+	if all.Known == nil || state.Known == nil || all.Known == h.svc.known || state.Known == h.svc.known ||
+		!reflect.DeepEqual(*all.Known, *h.svc.known) || !reflect.DeepEqual(*state.Known, *h.svc.known) {
+		t.Fatal("record not copied under State", all.Known, state.Known)
+	}
+	all.Known, state.Known = nil, nil
+	if all != (HeldResult{Revision: 4, Active: true, Exhausted: true, Unknown: true, Retiring: true}) ||
+		fence != (HeldResult{Revision: 4, Active: true, Exhausted: true}) || state != (HeldResult{Unknown: true}) ||
+		effects != (HeldResult{Retiring: true}) || bit != (HeldResult{Unknown: true}) || none != (HeldResult{}) {
+		t.Fatal(all, fence, state, effects, bit, none)
+	}
+}

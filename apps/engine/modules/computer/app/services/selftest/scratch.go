@@ -192,24 +192,24 @@ func (v *Service) keepScratchCustody(run *Run, custody store.ScratchDirectoryCus
 	return nil
 }
 
-// ScratchRead is how an observation reads one scratch record.
-type ScratchRead uint8
+// scratchRead is how an observation reads one scratch record.
+type scratchRead uint8
 
 const (
 	// ScratchAbsent: the operation has no record.
-	ScratchAbsent ScratchRead = iota
+	scratchAbsent scratchRead = iota
 	// ScratchCrossed: the record is not this scratch creation.
-	ScratchCrossed
+	scratchCrossed
 	// ScratchPending: the original attempt has not ended.
-	ScratchPending
+	scratchPending
 	// ScratchEnded: the original attempt ended; its engine and error follow.
-	ScratchEnded
+	scratchEnded
 )
 
 // scratchReading is one scratch record's reading and, once ended, the
 // original attempt's engine and error.
 type scratchReading struct {
-	read    ScratchRead
+	read    scratchRead
 	engine  any
 	failure error
 }
@@ -225,14 +225,14 @@ func (v *Service) readScratch(operation, workspace string, generation uint64) sc
 		}
 		e := h.Entry(operation)
 		if a == nil || e.Edit == nil || e.Edit.Workspace != workspace || e.Edit.Path != mutation.ScratchPath(operation) || e.Edit.Generation != generation {
-			out.read = ScratchCrossed
+			out.read = scratchCrossed
 			return
 		}
 		if e.Phase == ledger.Pending {
-			out.read = ScratchPending
+			out.read = scratchPending
 			return
 		}
-		out = scratchReading{read: ScratchEnded, engine: a.st.engine, failure: h.Failure(operation)}
+		out = scratchReading{read: scratchEnded, engine: a.st.engine, failure: h.Failure(operation)}
 	})
 	return out
 }

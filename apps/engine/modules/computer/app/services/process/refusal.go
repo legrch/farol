@@ -18,7 +18,7 @@ const (
 	RefusalDirectoryPolicy       = processdomain.RefusalDirectoryPolicy
 	RefusalFilesystemPolicy      = processdomain.RefusalFilesystemPolicy
 	RefusalRuntimeIntegrity      = processdomain.RefusalRuntimeIntegrity
-	RefusalHelperPreflight       = processdomain.RefusalHelperPreflight
+	refusalHelperPreflight       = processdomain.RefusalHelperPreflight
 	RefusalUnclassified          = processdomain.RefusalUnclassified
 )
 

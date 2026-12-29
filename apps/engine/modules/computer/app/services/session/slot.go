@@ -45,9 +45,9 @@ type Slot[A any] struct {
 	participant *Participant
 }
 
-// SlotSpec is what an Open knows when it installs its slot, before the first
+// slotSpec is what an Open knows when it installs its slot, before the first
 // possible publication. Only Open and the test Fixture install a slot.
-type SlotSpec[A any] struct {
+type slotSpec[A any] struct {
 	Guard           capability.ConnectorRevocation
 	Host            connector.Host
 	Publication     connector.Publication
@@ -102,7 +102,7 @@ func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
 
 // install makes a new slot current before its first possible publication.
 // Its startup stays uncertain until its Open completes.
-func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
+func (s *Service[A]) install(spec slotSpec[A]) *Slot[A] {
 	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
 		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, participantID: spec.ParticipantID, startupUncertain: true}
 	s.current = slot

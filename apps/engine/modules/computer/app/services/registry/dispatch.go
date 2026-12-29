@@ -2,8 +2,6 @@ package registry
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"regexp"
 	"strconv"
@@ -13,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
@@ -102,155 +99,11 @@ func joined(parts ...*document.Object) *document.Object {
 
 var check = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
-func (a *attempt) connection(ctx context.Context) *document.Object {
-	r := a.registry
-	if _, asked := a.input.Member("checkId"); asked && !check.MatchString(a.input.Text("checkId")) {
-		return a.failure("refused", "invalid_connector_status_check_id")
-	}
-	verdict := a.verified(ctx, joined(document.New(pair("binding", r.binding)), a.input))
-	if verdict.Status != "ok" {
-		return a.failure(verdict.Status, verdict.Code)
-	}
-	attachment := "not_checked"
-	if verdict.Data.At("receipt") != nil || verdict.Data.At("catalogueReceipt") != nil {
-		attachment = "verified"
-	}
-	// Registration is no proof that a tool may be used now, or was.
-	registered := func(method string) string {
-		if r.offer.Serves(method) {
-			return "registered_not_tested"
-		}
-		return "not_registered"
-	}
-	verdict.Data = document.New(
-		pair("connection", "responding"),
-		pair("attachment", attachment),
-		pair("verification", verdict.Data),
-		pair("capabilities", document.New(
-			pair("fileReads", "registered_not_tested"),
-			pair("fileMutations", registered("computer.workspace.write")),
-			pair("shell", registered("computer.process.start")),
-			pair("tasks", "not_registered"),
-		)),
-		pair("newFileOrCommandTests", false),
-	)
-	return a.answer(a.id, true, verdict)
-}
-
-func (a *attempt) verification(ctx context.Context) *document.Object {
-	body := a.input.With("callId", a.id)
-	if !a.registry.valid(a.tool.Asks, body) {
-		return a.failure("refused", "invalid_connector_verification")
-	}
-	// A stale or invented phrase is refused before anything is sent.
-	sum := sha256.Sum256([]byte(a.input.Text("challenge")))
-	if hex.EncodeToString(sum[:]) != a.registry.session.Launch.ChallengeSHA256 {
-		return a.failure("refused", "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH")
-	}
-	verdict := a.verified(ctx, body)
-	if verdict.Status != "ok" {
-		return a.failure(verdict.Status, verdict.Code)
-	}
-	return a.answer(a.id, true, verdict)
-}
-
-func (a *attempt) verified(ctx context.Context, body *document.Object) response.Verdict {
-	reply, fault := a.send(ctx, a.tool.Method, "", body)
-	if fault != nil {
-		return response.Verdict{Status: fault.status, Code: fault.code}
-	}
-	return response.Verification(a.call(a.id, "", body), reply, a.registry.session.Launch.ChallengeSHA256, a.tool.Answers, a.registry.valid)
-}
-
-func (a *attempt) files(ctx context.Context) *document.Object {
-	input := a.input
-	_, from := input.Member("offset")
-	_, size := input.Member("length")
-	if from || size {
-		length := input.Count("length")
-		if !size {
-			length = 65536
-		}
-		input = input.Without("offset").Without("length").With("range", document.New(
-			pair("offset", strconv.FormatUint(input.Count("offset"), 10)), pair("length", float64(length))))
-	}
-	body := joined(a.registry.execution.With("callId", a.id), input)
-	if !a.registry.valid(a.tool.Asks, body) {
-		return a.failure("refused", "invalid_computer_request")
-	}
-	reply, fault := a.send(ctx, a.tool.Method, "", body)
-	if fault != nil {
-		return a.failure(fault.status, fault.code)
-	}
-	return a.answer(a.id, false, response.Workspace(a.call(a.id, "", body), reply, a.tool.Answers, a.tool.Refusal, a.registry.valid))
-}
-
 const (
 	// How long a look into the log may be asked for, and how often.
 	lookupTime  = 5 * time.Second
 	lookupEvery = 25 * time.Millisecond
 )
-
-// untaken says that no handler ran: the request was never sent, or the engine
-// had no room for it.
-func untaken(reply response.Reply, fault *fault) bool {
-	if fault != nil {
-		return fault.unsent && fault.status == "unavailable"
-	}
-	return reply.Status == "unavailable" && (reply.Code == "handler_backpressure" || reply.Code == "capability_unavailable")
-}
-
-func (a *attempt) diagnostic(ctx context.Context) *document.Object {
-	found := func(pairs ...document.Pair) *document.Object {
-		return a.answer(a.id, false, response.Verdict{Status: "ok", Data: document.New(pairs...)})
-	}
-	unavailable := found(pair("lookup", "unavailable"))
-	deps := a.registry.deps
-	until := deps.Clock.Now().Add(lookupTime)
-	writer, counts, ok := a.registry.journal.Flush(ctx, lookupTime)
-	if !ok {
-		return found(pair("lookup", "incomplete"))
-	}
-	diagnostics, err := document.Decode(counts)
-	id, unnamed := deps.IDs.NewID()
-	if err != nil || unnamed != nil {
-		return unavailable
-	}
-	subject := a.input.Text("requestId")
-	body := document.New(
-		pair("writer", writer), pair("diagnostics", diagnostics), pair("requestId", subject),
-		pair("read", joined(a.registry.execution.With("callId", id), a.input.Without("requestId"))),
-	)
-	reply, fault := a.send(ctx, a.tool.Method, "", body)
-	// A look that nobody took is asked again: it changes nothing.
-	for untaken(reply, fault) && deps.Clock.Now().Add(lookupEvery).Before(until) {
-		tick, stop := deps.Timers.Timer(lookupEvery)
-		<-tick
-		stop()
-		reply, fault = a.send(ctx, a.tool.Method, "", body)
-	}
-	if fault != nil {
-		return unavailable
-	}
-	// A look the engine would not serve is not a log without an answer: it keeps
-	// its class and its code.
-	if (reply.Status == "refused" || reply.Status == "unknown") && reply.Code != "" {
-		return a.failure(reply.Status, reply.Code)
-	}
-	data, _ := reply.Data.(*document.Object)
-	if reply.Status != "ok" || data == nil || !a.registry.valid(a.tool.Answers, data) {
-		return unavailable
-	}
-	if data.Text("status") != "found" {
-		return found(pair("lookup", data.Text("status")))
-	}
-	stage, reason := data.Text("stage"), data.Text("reason")
-	if !response.Diagnostic(stage, reason) {
-		return unavailable
-	}
-	return found(pair("lookup", "found"), pair("subjectRequestId", subject),
-		pair("diagnostic", document.New(pair("stage", stage), pair("reason", reason))))
-}
 
 // owned is the body of a change or of a command: what was asked, and whose call
 // it is.
@@ -382,123 +235,4 @@ const (
 	lookPage  = 65536
 )
 
-func (a *attempt) process(ctx context.Context) *document.Object {
-	switch a.tool.Kind {
-	case catalogue.Start:
-		return a.start(ctx)
-	case catalogue.Cancel:
-		id := a.input.Text("cancelOperationId")
-		return a.processed(ctx, a.id, id, a.input.Without("cancelOperationId"))
-	}
-	input := a.input
-	for _, name := range []string{"stdoutOffset", "stderrOffset"} {
-		input = input.Without(name).With(name, strconv.FormatUint(a.input.Count(name), 10))
-	}
-	return a.watched(ctx, input)
-}
-
-// processed asks one method of a command and gives its answer.
-func (a *attempt) processed(ctx context.Context, id, operationID string, input *document.Object) *document.Object {
-	body := a.owned(id, input)
-	if !a.sendable(body) {
-		return a.failure("refused", "invalid_connector_process_request")
-	}
-	reply, fault := a.send(ctx, a.tool.Method, operationID, body)
-	verdict := response.Verdict{}
-	switch {
-	case fault == nil:
-		verdict = response.Process(a.call(id, operationID, body), reply, a.tool.Answers, a.registry.valid)
-	case fault.unsent:
-		verdict = a.unanswered(fault)
-	default:
-		verdict = response.Verdict{Status: "unknown", Code: fault.code}
-	}
-	return a.answer(id, true, verdict)
-}
-
-// watched looks at a command that still runs again here, so that the caller asks
-// once for what a command writes over several seconds. Each look is a read of its
-// own, and reads change nothing.
-func (a *attempt) watched(ctx context.Context, input *document.Object) *document.Object {
-	deps := a.registry.deps
-	began := deps.Clock.Now()
-	answer := a.processed(ctx, a.id, "", input)
-	written, since := uint64(0), began
-	for {
-		data := answer.At("data")
-		if answer.Text("status") != "ok" || data.Text("state") != "running" {
-			return answer
-		}
-		now, total, most := deps.Clock.Now(), uint64(0), uint64(0)
-		for _, stream := range []string{"stdout", "stderr"} {
-			bytes := outcome.Decimal(data.Text(stream + "Bytes"))
-			total += bytes
-			most = max(most, bytes-outcome.Decimal(data.Text(stream+"Offset")))
-		}
-		if total != written {
-			written, since = total, now
-		}
-		if now.Sub(began) >= lookTime || most >= lookPage || most > 0 && now.Sub(since) >= lookQuiet {
-			return answer
-		}
-		tick, stop := deps.Timers.Timer(lookEvery)
-		select {
-		case <-tick:
-		case <-a.over:
-		}
-		stop()
-		select {
-		case <-a.over:
-			return answer
-		default:
-		}
-		id, err := deps.IDs.NewID()
-		if err != nil {
-			return answer
-		}
-		later := a.processed(ctx, id, "", input)
-		// A look that was never served takes nothing from the one already held.
-		if later.Text("status") == "unavailable" {
-			return answer
-		}
-		answer = later
-	}
-}
-
 const repeated = "This operationId already started this command: do not start it again. Read it with computer_shell_read by this operationId and the handle here."
-
-// start sends one command once. Where the same request comes again and its first
-// answer did not arrive, the handle of the command it started is this
-// connection's to give.
-func (a *attempt) start(ctx context.Context) *document.Object {
-	input := a.input.Without("operationId").Without("stdin")
-	stdin, piped := a.input.Member("stdin")
-	// Which request this is, without keeping the command or its input.
-	sum := sha256.Sum256(document.Compact([]any{input, stdin}))
-	asked := hex.EncodeToString(sum[:])
-	var known *start
-	first := false
-	a.registry.locked(func(starts *ledger[start]) {
-		if known = starts.get(a.operationID); known == nil {
-			known, first = starts.add(a.operationID, &start{asked: asked, target: a.target()}), true
-		}
-	})
-	if piped {
-		input = input.With("stdin", stdin)
-	}
-	answer := a.processed(ctx, a.id, a.operationID, input)
-	status, data := answer.Text("status"), answer.At("data")
-	a.registry.locked(func(starts *ledger[start]) {
-		switch {
-		case status == "refused":
-			if first {
-				starts.drop(a.operationID, known)
-			}
-		case first && data != nil:
-			known.handle = data.Text("handle")
-		case status != "ok" && known.asked == asked && known.handle != "":
-			answer = answer.With("data", document.New(pair("handle", known.handle))).With("message", repeated)
-		}
-	})
-	return answer
-}

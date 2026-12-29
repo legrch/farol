@@ -14,10 +14,10 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Settings is the owner of the mutations as the Settings edits ask it: the
+// settings is the owner of the mutations as the Settings edits ask it: the
 // owner engine over one root's approval and journal/native owner, as that root
 // holds them now.
-type Settings struct {
+type settings struct {
 	OwnerID, ProfileID, ComputerID string
 	// Authority resolves the settings authority of a publication.
 	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
@@ -30,14 +30,14 @@ type Settings struct {
 	Clock, Fallback port.Clock
 }
 
-var _ capability.SettingsEngine = Settings{}
+var _ capability.SettingsEngine = settings{}
 
-func (o Settings) selection(operation string, generation uint64) OwnerSelection {
+func (o settings) selection(operation string, generation uint64) OwnerSelection {
 	return OwnerSelection{OperationID: operation, OwnerID: o.OwnerID, ProfileID: o.ProfileID, ComputerID: o.ComputerID, ComputerGeneration: generation}
 }
 
 // Reader implements capability.SettingsEngine.
-func (o Settings) Reader(operation string, generation uint64) (repo.SettingsObserver, error) {
+func (o settings) Reader(operation string, generation uint64) (repo.SettingsObserver, error) {
 	reader, err := NewOwnerObserver(o.selection(operation, generation), o.Repository)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (o Settings) Reader(operation string, generation uint64) (repo.SettingsObse
 }
 
 // Open implements capability.SettingsEngine.
-func (o Settings) Open(ctx context.Context, operation string, generation uint64, publication connector.Publication) (capability.SettingsExecution, error) {
+func (o settings) Open(ctx context.Context, operation string, generation uint64, publication connector.Publication) (capability.SettingsExecution, error) {
 	current, err := o.Authority(ctx, publication)
 	if err != nil {
 		return nil, err

@@ -27,8 +27,8 @@ func (p Proofs) Proof(ctx context.Context) (*capability.VerificationProof, error
 // proofWait bounds one read of the current slot's proof.
 const proofWait = 10 * time.Second
 
-// ProofSessions is what Proofs asks of the Service.
-type ProofSessions interface {
+// proofSessions is what Proofs asks of the Service.
+type proofSessions interface {
 	CurrentStopBinding(context.Context, CurrentStopBindingQuery) (*CurrentStopBindingResult, error)
 	ObserveVerification(context.Context, ObserveVerificationQuery) (*ObserveVerificationResult, error)
 }
@@ -36,7 +36,7 @@ type ProofSessions interface {
 // Proofs is the current slot's answered challenge as the owner of the app
 // verification reads it: the host's observation of whatever slot is current.
 type Proofs struct {
-	Sessions ProofSessions
+	Sessions proofSessions
 	// WithTimeout is context.WithTimeout.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }

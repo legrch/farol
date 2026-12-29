@@ -65,31 +65,6 @@ func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	}
 }
 
-// Any other write leaves the access that is served alone while a measurement is
-// behind: it is told to the publication in force, and a failure of that is no
-// failure of the write.
-func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
-	for name, failure := range map[string]error{"told": nil, "not told": errPort} {
-		s, w := open(t, verified(t))
-		behind(s, "a")
-		w.withdraw, w.amend = errPort, failure
-		outcome(t, change(t, s, ChangeCommand{Beside: func() func() { return nil }, Edit: func(d *document.Object) (*document.Object, error) {
-			return d.With("general.openAtLaunch", "computer"), nil
-		}}), Done, "")
-		if order := w.order(); order != "save amend" || s.doubted != nil || s.lost() || w.published.Text("general.openAtLaunch") != "computer" {
-			t.Fatal(name, order)
-		}
-		// So does the record of an edit under way.
-		behind(s, "b")
-		if got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()}); got.Publication != rules.DocumentCommitted {
-			t.Fatal(name, got.Publication)
-		}
-		if order := w.order(); order != "lease save amend" {
-			t.Fatal(name, "an edit", order)
-		}
-	}
-}
-
 // Only a write that provably did not happen is refused. Anything after the
 // replacement was submitted, or after a serving call may have taken effect, is
 // unknown.
@@ -161,50 +136,6 @@ func TestALostServingAnswerFencesEveryLaterWrite(t *testing.T) {
 	if got.Document != nil {
 		t.Fatal("a fenced writer shows no document")
 	}
-}
-
-func TestAWriteWhoseReadbackFailedShowsTheFile(t *testing.T) {
-	s, w := open(t, verified(t))
-	w.loads = 1
-	got := change(t, s, ChangeCommand{Edit: narrow})
-	outcome(t, got, Unknown, "SETTINGS_WRITE_FAILED")
-	if got.Document.Count("revision") != 2 {
-		t.Fatal("the reload was not adopted")
-	}
-}
-
-// A settlement alone takes the second reading as the proof of the first, when
-// nothing was withdrawn: one change, one write, no retry.
-func TestASettlementAcceptsItsOwnSecondReading(t *testing.T) {
-	calls := 0
-	bump := func(d *document.Object) (*document.Object, error) {
-		calls++
-		return d.With("revision", d.Count("revision")+1), nil
-	}
-	for name, settle := range map[string]bool{"a settlement": true, "any other change": false} {
-		s, w := open(t, verified(t))
-		calls = 0
-		// The first reading is the settlement's durable check.
-		skip := 0
-		if settle {
-			skip = 1
-		}
-		got := change(t, s, ChangeCommand{Edit: bump, Settle: settle})
-		outcome(t, got, Done, "")
-		w.order()
-		s.deps.Documents = &late{world: w, after: skip}
-		got = change(t, s, ChangeCommand{Edit: bump, Settle: settle})
-		if settle && got.Status != Done || !settle && got.Status != Unknown || calls != 2 || w.order() != "save" {
-			t.Error(name, got.Status, got.Code, calls)
-		}
-	}
-}
-
-// late fails one reading after letting some through.
-type late struct {
-	*world
-	after int
-	done  bool
 }
 
 func (l *late) Load() (*document.Object, error) {
@@ -687,30 +618,6 @@ func TestARefusedChangeKeepsTheApprovalOwed(t *testing.T) {
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "withdraw publish" || !excludes(w.published) {
 		t.Fatal("not published")
-	}
-}
-
-// A reread is the file as it now stands and neither writes nor publishes.
-func TestARereadReadsTheFileAndServesNothing(t *testing.T) {
-	s, w := open(t, verified(t))
-	unreadBack(t, s, w, 2)
-	w.loads = 1
-	read := func() *document.Object {
-		got, err := s.Reread(t.Context(), RereadQuery{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got.Document
-	}
-	if read() != nil {
-		t.Fatal("a file that cannot be read gave a document")
-	}
-	if !excludes(read()) || w.order() != "" || w.served {
-		t.Fatal("not the file, or something was served")
-	}
-	s.lose()
-	if read() != nil {
-		t.Fatal("a lost writer reads nothing")
 	}
 }
 

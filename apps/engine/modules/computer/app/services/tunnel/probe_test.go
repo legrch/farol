@@ -73,7 +73,7 @@ func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 func TestAFailureKeepsItsClass(t *testing.T) {
 	for _, c := range []struct {
 		err  error
-		end  End
+		end  end
 		code string
 	}{
 		{failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING"), EndRefused, "CONNECTOR_ALREADY_RUNNING"},

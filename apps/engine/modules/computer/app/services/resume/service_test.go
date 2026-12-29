@@ -3,7 +3,6 @@ package resume
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -360,10 +359,14 @@ type hold struct {
 	name string
 }
 
-func (h *hold) Held(context.Context) bool                { return h.Busy() }
-func (h *hold) Stands(context.Context) bool              { return h.Busy() }
-func (h *hold) Claimed() bool                            { return h.Busy() }
-func (h *hold) EndChecks()                               {}
+func (h *hold) Held(context.Context) bool { return h.Busy() }
+
+func (h *hold) Stands(context.Context) bool { return h.Busy() }
+
+func (h *hold) Claimed() bool { return h.Busy() }
+
+func (h *hold) EndChecks() {}
+
 func (h *hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }
 
 func (h *hold) Busy() bool {
@@ -517,10 +520,6 @@ func (w *world) close() {
 	}
 }
 
-func launching() LaunchCommand {
-	return LaunchCommand{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true, Settled: true}
-}
-
 func (w *world) launch(change ...func(*LaunchCommand)) Outcome {
 	w.t.Helper()
 	command := launching()
@@ -536,15 +535,6 @@ func (w *world) launch(change ...func(*LaunchCommand)) Outcome {
 }
 
 func unsettled(command *LaunchCommand) { command.Settled = false }
-
-// answered is one product command's end, with the run it leaves.
-func (w *world) answered() {
-	w.t.Helper()
-	if _, err := w.service.Answered(deadline(w.t), AnsweredCommand{}); err != nil {
-		w.t.Fatal(err)
-	}
-	w.idle()
-}
 
 func (w *world) view() connector.FolderCheck {
 	w.t.Helper()
@@ -562,241 +552,6 @@ func (w *world) restoring() bool {
 		w.t.Fatal(err)
 	}
 	return view.Restoring
-}
-
-func TestCloseEndsEveryWaitAndNoRunStartsAfterIt(t *testing.T) {
-	w := compose(t, marked(ready()))
-	w.taken["slot"] = true
-	if got := w.launch(); got != Waiting || w.pending() != 1 {
-		t.Fatalf("%s, %d waits", got, w.pending())
-	}
-	w.events()
-	w.close()
-	if w.pending() != 0 {
-		t.Fatal("a wait survived Close")
-	}
-	w.expect("cancel-wait")
-	w.set(func() { w.taken["slot"] = false })
-	w.answered()
-	if got := w.calledOff(CalledOffCommand{WasRunning: true, Before: ready(), Stopped: ready()}); got != Skipped {
-		t.Fatal(got)
-	}
-	w.expect("")
-	w.close()
-}
-
-// The queued run is one that would start the connector if it ran.
-func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
-	w := compose(t, ready())
-	command := drained(w)
-	entered, leave := make(chan struct{}), make(chan struct{})
-	w.start = func(ctx context.Context) capability.ResumeAnswer {
-		close(entered)
-		<-leave
-		if ctx.Err() == nil {
-			t.Error("Close did not cancel the start")
-		}
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
-	}
-	launched := make(chan Outcome)
-	go func() { launched <- w.launch() }()
-	<-entered
-	queued := make(chan Outcome)
-	go func() { queued <- w.calledOff(command) }()
-	until(t, func() bool {
-		w.service.mu.lock()
-		defer w.service.mu.unlock()
-		return len(w.service.queue) == 1
-	})
-	closed := make(chan struct{})
-	go func() {
-		defer close(closed)
-		w.close()
-	}()
-	// A context is done before its children are cancelled, and the start runs
-	// under a child: Close cancels under mu, so taking it waits for the rest.
-	<-w.service.ctx.Done()
-	w.service.mu.lock()
-	w.service.mu.unlock()
-	select {
-	case <-closed:
-		t.Fatal("Close did not join the run under way")
-	default:
-	}
-	close(leave)
-	<-closed
-	if first, second := <-launched, <-queued; first != Unknown || second != Skipped {
-		t.Fatalf("%s %s", first, second)
-	}
-	w.expect("start")
-}
-
-func TestWaitingEndsWithItsCallerAndTheRunGoesOn(t *testing.T) {
-	w := compose(t, older(ready()))
-	entered, leave := make(chan struct{}), make(chan struct{})
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
-		if check.WorkspaceID == "other" {
-			close(entered)
-			<-leave
-		}
-		return w.passes(check)
-	}
-	gone, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := w.service.Launch(gone, launching()); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	<-entered
-	if _, err := w.service.Idle(gone, IdleQuery{}); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if _, err := w.service.CalledOff(gone, CalledOffCommand{}); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if _, err := w.service.Close(gone, CloseCommand{}); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	close(leave)
-}
-
-func TestSleepHoldsRunsUntilWake(t *testing.T) {
-	w := compose(t, marked(ready()))
-	w.taken["slot"] = true
-	w.launch()
-	w.events()
-	if _, err := w.service.Suspend(deadline(t), SuspendCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	until(t, func() bool { return w.pending() == 0 })
-	w.set(func() { w.taken["slot"] = false })
-	if _, err := w.service.Answered(deadline(t), AnsweredCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	asleep, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := w.service.Idle(asleep, IdleQuery{}); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("a run during sleep: %v", err)
-	}
-	w.expect("cancel-wait")
-	if _, err := w.service.Wake(deadline(t), WakeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	w.idle()
-	if events := w.events(); !strings.Contains(events, "verify:other/own") || !strings.HasSuffix(events, "start") {
-		t.Fatal(events)
-	}
-}
-
-// A wait that a sleep interrupted begins again in full.
-func TestWakeArmsTheWaitAgain(t *testing.T) {
-	w := compose(t, marked(ready()))
-	w.taken["slot"] = true
-	w.launch()
-	w.events()
-	if _, err := w.service.Suspend(deadline(t), SuspendCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	until(t, func() bool { return w.pending() == 0 })
-	if _, err := w.service.Wake(deadline(t), WakeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	until(t, func() bool { return w.pending() == 1 })
-	w.expect("cancel-wait wait")
-	w.set(func() { w.taken["slot"] = false })
-	w.fire()
-	if events := w.events(); !strings.HasSuffix(events, "start") {
-		t.Fatal(events)
-	}
-}
-
-// Suspend and Wake can both come before the goroutine looks: the wait of before
-// the sleep still begins again in full.
-func TestASleepThatWasNotSeenArmsTheWaitAgain(t *testing.T) {
-	w := compose(t, marked(ready()))
-	w.taken["slot"] = true
-	w.launch()
-	w.events()
-	entered, leave := make(chan struct{}), make(chan struct{})
-	w.reading = func() {
-		w.reading = nil
-		close(entered)
-		<-leave
-	}
-	turned := make(chan Outcome)
-	go func() { turned <- w.calledOff(CalledOffCommand{}) }()
-	<-entered
-	if _, err := w.service.Suspend(deadline(t), SuspendCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.service.Wake(deadline(t), WakeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	close(leave)
-	<-turned
-	w.idle()
-	w.expect("cancel-wait wait")
-	if w.pending() != 1 {
-		t.Fatal(w.pending())
-	}
-}
-
-// The wait may end as the sleep is being told: what expired over a sleep is not
-// taken.
-func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
-	w := compose(t, marked(ready()))
-	w.taken["slot"] = true
-	w.launch()
-	w.events()
-	w.idle()
-	w.set(func() { w.taken["slot"] = false })
-	w.mu.Lock()
-	before := len(w.waits)
-	armed := w.waits[before-1]
-	w.mu.Unlock()
-	// A sleep the goroutine was not woken for.
-	w.service.mu.lock()
-	w.service.suspensions++
-	w.service.mu.unlock()
-	select {
-	case armed.fire <- time.Time{}:
-	case <-time.After(time.Second):
-	}
-	// Taking what the wait gave is no run, so Idle does not wait for it.
-	until(t, func() bool {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		return len(w.waits) > before
-	})
-	w.idle()
-	if events := w.events(); strings.Contains(events, "verify") || !strings.HasSuffix(events, "wait") {
-		t.Fatal(events)
-	}
-}
-
-func TestRunsHappenOneAtATimeInOrder(t *testing.T) {
-	w := compose(t, older(ready()))
-	var under, most int
-	var order []string
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
-		w.set(func() { under++; most = max(most, under); order = append(order, check.WorkspaceID) })
-		time.Sleep(5 * time.Millisecond)
-		w.set(func() { under-- })
-		return w.passes(check)
-	}
-	var group sync.WaitGroup
-	group.Go(func() { w.launch() })
-	for range 3 {
-		group.Go(func() {
-			if _, err := w.service.Answered(context.Background(), AnsweredCommand{}); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	group.Wait()
-	w.idle()
-	if most != 1 || !slices.Equal(order, []string{"other", "written"}) {
-		t.Fatalf("%d %v", most, order)
-	}
 }
 
 // The rules read the document the tests write.

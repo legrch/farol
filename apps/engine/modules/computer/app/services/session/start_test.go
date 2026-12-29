@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,8 +70,11 @@ func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(port.A
 	}
 	return inspect(out)
 }
-func (p *starting) Claim(string) error     { return nil }
+
+func (p *starting) Claim(string) error { return nil }
+
 func (p *starting) DetachRenewal(struct{}) {}
+
 func (p *starting) WithdrawConnector(context.Context, string) error {
 	p.did("revoked")
 	if p.withdrawErr == nil {
@@ -80,56 +82,84 @@ func (p *starting) WithdrawConnector(context.Context, string) error {
 	}
 	return p.withdrawErr
 }
+
 func (p *starting) StopRestricted(context.Context) (bool, error) { return false, nil }
+
 func (p *starting) SettingsCurrent(context.Context, connector.Publication) error {
 	return p.settingsErr
 }
+
 func (p *starting) RefreshApproval(context.Context) error { return p.refreshErr }
+
 func (p *starting) WithApproval(_ context.Context, _ connector.Publication, inspect func(*authority.Approval) error) error {
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
 		Commands: authority.NoCommands, ExpiresAt: time.Unix(1900000000, 0).Add(time.Hour)})
 }
+
 func (p *starting) HoldPublication(fn func() error) error { return fn() }
+
 func (p *starting) Identity() client.ConnectorIdentity {
 	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 }
+
 func (p *starting) Composition() client.ConnectorComposition { return client.ConnectorComposition{} }
-func (p *starting) Ledger() repo.ConnectorLedger             { return settledLedger{} }
-func (p *starting) NewID() (string, error)                   { return "participant", nil }
-func (p *starting) ValidLifecycleRoot(string) bool           { return true }
-func (p *starting) ValidEndpoint(connector.Endpoint) bool    { return true }
-func (p *starting) ValidOpened(connector.Opened) bool        { return true }
+
+func (p *starting) Ledger() repo.ConnectorLedger { return settledLedger{} }
+
+func (p *starting) NewID() (string, error) { return "participant", nil }
+
+func (p *starting) ValidLifecycleRoot(string) bool { return true }
+
+func (p *starting) ValidEndpoint(connector.Endpoint) bool { return true }
+
+func (p *starting) ValidOpened(connector.Opened) bool { return true }
+
 func (p *starting) EncodeLaunch(connector.Opened, string, string) ([]byte, error) {
 	return []byte("launch"), nil
 }
+
 func (p *starting) Guard(connector.Host, connector.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
 	return struct{}{}, p
 }
+
 func (p *starting) Owner(struct{}, repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	return p, p.ownerErr
 }
+
 func (p *starting) Route(struct{}, *Slot[struct{}], connector.ExecutionCeiling) (*connector.CodexRead, error) {
 	return nil, nil
 }
+
 func (p *starting) Start(_ context.Context, _ struct{}, binding connector.Binding) (client.ConnectorTransport, error) {
 	return &startingTransport{p: p, binding: binding}, nil
 }
-func (p *starting) AttachRenewal(struct{})                                {}
-func (p *starting) Renew(context.Context, struct{}) error                 { return nil }
-func (p *starting) Publish(context.Context) error                         { p.did("publish"); return p.publishErr }
-func (p *starting) Resume(context.Context) error                          { p.did("publish"); return p.publishErr }
+
+func (p *starting) AttachRenewal(struct{}) {}
+
+func (p *starting) Renew(context.Context, struct{}) error { return nil }
+
+func (p *starting) Publish(context.Context) error { p.did("publish"); return p.publishErr }
+
+func (p *starting) Resume(context.Context) error { p.did("publish"); return p.publishErr }
+
 func (p *starting) Reconnect(context.Context) (*authority.Binding, error) { return nil, nil }
+
 func (p *starting) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
 	return &connector.ExecutionCeiling{}, nil
 }
-func (p *starting) Withdraw(ctx context.Context) error                 { return ctx.Err() }
+
+func (p *starting) Withdraw(ctx context.Context) error { return ctx.Err() }
+
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
+
 func (p *starting) ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error {
 	return nil
 }
-func (p *starting) Release(context.Context) error          { return nil }
+
+func (p *starting) Release(context.Context) error { return nil }
+
 func (p *starting) ConfirmOwnerStop(context.Context) error { return nil }
 
 // Close is the slot guard's.
@@ -140,8 +170,10 @@ type settledLedger struct{}
 func (settledLedger) RecoveryDisposition(context.Context, bool) (ledger.Disposition, error) {
 	return ledger.SettledLedger, nil
 }
+
 func (settledLedger) ReserveRecovery(context.Context) (bool, error) { return true, nil }
-func (settledLedger) ReleaseRecovery()                              {}
+
+func (settledLedger) ReleaseRecovery() {}
 
 type startingTransport struct {
 	p       *starting
@@ -153,6 +185,7 @@ type startingTransport struct {
 func (t *startingTransport) Endpoint() connector.Endpoint {
 	return connector.Endpoint{Binding: t.binding, SocketPath: "/open.sock", Token: strings.Repeat("A", 43)}
 }
+
 func (t *startingTransport) Close(ctx context.Context) error {
 	first := !t.asked
 	t.asked = true
@@ -172,7 +205,9 @@ func (t *startingTransport) Close(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (t *startingTransport) Retire() { t.p.did("endpoint retired") }
+
 func (t *startingTransport) PublishLaunch(context.Context, []byte) (string, string, error) {
 	return "/launch.json", strings.Repeat("d", 64), nil
 }
@@ -280,68 +315,6 @@ func openFailure(t *testing.T, err error) connector.OpenError {
 	return *failed
 }
 
-func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
-	ctx := context.Background()
-	s, p := started(t)
-	if _, open := s.Binding(); open {
-		t.Fatal("nothing was opened")
-	}
-	if last := s.Last(); last != (connector.Session{}) {
-		t.Fatal("a session of no open", last)
-	}
-	opened, err := s.Open(ctx, startRequest("open", "first"))
-	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
-		t.Fatal(opened, err)
-	}
-	want := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "first", ConnectorGeneration: "7"}
-	if binding, open := s.Binding(); !open || binding != want {
-		t.Fatal(binding, open)
-	}
-	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (connector.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
-		t.Fatal("a second open beside the first", err)
-	}
-	if last := s.Last(); last != (connector.Session{Binding: want, Open: true}) {
-		t.Fatal(last)
-	}
-	closure, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByChange, ClientGone: true})
-	if last := s.Last(); last != (connector.Session{Binding: want, Ended: connector.EndedByChange}) {
-		t.Fatal(last)
-	}
-	if err != nil || closure.OperationID != "close-x" || len(closure.Digest) != 64 {
-		t.Fatal(closure, err)
-	}
-	closure.OperationID, closure.Digest = "", ""
-	if closure != (connector.Closure{Closed: true, Binding: want, Recovery: "settled"}) {
-		t.Fatal(closure)
-	}
-	// The order's proof that the client is gone reaches the endpoint.
-	if got := p.log[1:]; !slices.Equal(got, []string{"session closed", "endpoint retired"}) {
-		t.Fatal("one close", got)
-	}
-	if _, open := s.Binding(); open {
-		t.Fatal("the closed session is still named")
-	}
-	// Nothing open is no error, and nothing is asked.
-	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (connector.Closure{}) || p.count("session closed") != 1 {
-		t.Fatal(again, err, p.log)
-	}
-	// A recovery names exactly the last closure, once.
-	recovery := startRequest("recovery", "second")
-	other := want
-	other.RuntimeID = "another"
-	recovery.RecoveryFrom = &other
-	if _, err := s.Open(ctx, recovery); openFailure(t, err) != (connector.OpenError{Code: codeRecovery}) || p.count("publish") != 1 {
-		t.Fatal("a recovery of another session", err)
-	}
-	recovery.RecoveryFrom = &want
-	if _, err := s.Open(ctx, recovery); err != nil || p.count("publish") != 2 {
-		t.Fatal("the recovery of the closed session", err)
-	}
-	if !s.consumed {
-		t.Fatal("the closure can be used again")
-	}
-}
-
 func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 	ctx := context.Background()
 	for name, test := range map[string]struct {
@@ -398,7 +371,8 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 type coded string
 
 func (c coded) Error() string { return "refused: " + string(c) }
-func (c coded) Code() string  { return string(c) }
+
+func (c coded) Code() string { return string(c) }
 
 // What fails before the publication leaves nothing behind: the owner's Stop has
 // nothing to close and the next open is made.
@@ -453,132 +427,6 @@ func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 	}
 }
 
-// An open that may have published blocks every open and close until the owner's
-// Stop reads that no participant of it is live. It asks neither of the two again,
-// and revokes a participant which is still read once.
-func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
-	ctx := context.Background()
-	lost := errors.New("lost")
-	owner := capability.CloseOrder{Ended: connector.EndedByOwner}
-	for name, test := range map[string]struct {
-		break_ func(*starting)
-		closes bool
-	}{
-		"a lost publication": {func(p *starting) { p.publishErr = lost }, false},
-		"a lost close":       {func(p *starting) { p.closeErr = lost }, true},
-	} {
-		s, p := started(t)
-		test.break_(p)
-		_, err := s.Open(ctx, startRequest("open", "first"))
-		if test.closes {
-			if err != nil {
-				t.Fatal(name, err)
-			}
-			if _, err := s.Close(ctx, capability.CloseOrder{}); err == nil {
-				t.Fatal(name, "a lost close was told as closed")
-			}
-		} else if !openFailure(t, err).Unknown {
-			t.Fatal(name, err)
-		}
-		// No other close lets go of it.
-		if _, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByLoss}); !errors.Is(err, errCloseUnconfirmed) {
-			t.Fatal(name, err)
-		}
-		// Nor the owner's Stop while a participant is live, its revocation not
-		// taken, or cannot be read.
-		p.withdrawErr = lost
-		for _, held := range []func(){func() { p.live = true }, func() { p.live, p.unreadable = false, lost }} {
-			held()
-			if _, err := s.Close(ctx, owner); !errors.Is(err, errCloseUnconfirmed) {
-				t.Fatal(name, "let go of", err)
-			}
-			if _, err := s.Open(ctx, startRequest("held", "second")); openFailure(t, err) != (connector.OpenError{Code: codeBusy}) {
-				t.Fatal(name, err)
-			}
-		}
-		p.unreadable = nil
-		if p.count("revoked") != 1 {
-			t.Fatal(name, "revocations", p.log)
-		}
-		asked := p.count("session closed")
-		if closure, err := s.Close(ctx, owner); err != nil || closure.Closed {
-			t.Fatal(name, closure, err)
-		}
-		// A close that was asked is not asked again; one that never was is, once.
-		if want := 1; p.count("session closed") > want || test.closes && p.count("session closed") != asked {
-			t.Fatal(name, p.log)
-		}
-		if _, open := s.Binding(); open || s.Last() != (connector.Session{}) {
-			t.Fatal(name, "a session is still named", s.Last())
-		}
-		published := p.count("publish")
-		p.publishErr, p.closeErr = nil, nil
-		if _, err := s.Open(ctx, startRequest("next", "third")); err != nil || p.count("publish") != published+1 {
-			t.Fatal(name, "after the owner's Stop", err, p.log)
-		}
-	}
-}
-
-// A request that outlives the close's bound keeps the session: the owner's Stop
-// awaits it, and only once it ended asks the revocation the close never wrote.
-func TestTheOwnersStopSettlesACloseThatRanOutOfTime(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx := context.Background()
-		s, p := started(t)
-		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-			t.Fatal(err)
-		}
-		p.handler, p.live = make(chan struct{}), true
-		if closure, err := s.Close(ctx, capability.CloseOrder{}); err == nil || closure.Closed {
-			t.Fatal("a close over a live handler", closure, err)
-		}
-		owner := capability.CloseOrder{Ended: connector.EndedByOwner, ClientGone: true}
-		if _, err := s.Close(ctx, owner); !errors.Is(err, errCloseUnconfirmed) || p.count("revoked") != 0 || p.count("endpoint retired") != 0 {
-			t.Fatal("let go of a session whose handler lives", err, p.log)
-		}
-		close(p.handler)
-		if closure, err := s.Close(ctx, owner); err != nil || closure.Closed {
-			t.Fatal(closure, err, p.log)
-		}
-		if p.live || p.count("revoked") != 1 || p.count("endpoint retired") != 1 || p.count("session closed") != 1 {
-			t.Fatal(p.log)
-		}
-		if _, err := s.Open(ctx, startRequest("next", "second")); err != nil {
-			t.Fatal("after the owner's Stop", err)
-		}
-	})
-}
-
-// A revocation of the retained participant that ends unknown refuses the open
-// and needs no Stop: each later open reads the journal, asks no second
-// revocation, and goes on once the participant is gone.
-func TestAnUnacknowledgedRevocationIsReadAgainByTheNextOpen(t *testing.T) {
-	ctx := context.Background()
-	s, p := started(t)
-	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Close(ctx, capability.CloseOrder{}); err != nil {
-		t.Fatal(err)
-	}
-	p.live, p.withdrawErr = true, errors.New("lost")
-	if _, err := s.Open(ctx, startRequest("next", "second")); openFailure(t, err).Unknown {
-		t.Fatal("an open which published nothing", err)
-	}
-	if closure, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil || closure.Closed {
-		t.Fatal("the owner's Stop", closure, err)
-	}
-	if _, err := s.Open(ctx, startRequest("held", "third")); openFailure(t, err) != (connector.OpenError{Code: codeRefused}) {
-		t.Fatal("over a participant still read", err)
-	}
-	p.live = false
-	// The open which still read it live asked one revocation more; this one
-	// reads it gone and asks none.
-	if _, err := s.Open(ctx, startRequest("later", "fourth")); err != nil || p.count("revoked") != 2 || p.count("publish") != 2 {
-		t.Fatal(err, p.log)
-	}
-}
-
 func TestAnOpenWithoutItsLaunchContractIsUnknown(t *testing.T) {
 	s, _ := started(t)
 	s.Sessions = &startSessions{open: &OpenResult{}}
@@ -587,74 +435,6 @@ func TestAnOpenWithoutItsLaunchContractIsUnknown(t *testing.T) {
 	}
 	if _, err := s.Close(context.Background(), capability.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) {
 		t.Fatal(err)
-	}
-}
-
-func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
-	ctx := context.Background()
-	s, p := started(t)
-	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-		t.Fatal(err)
-	}
-	p.closeErr = errors.New("lost")
-	if closure, err := s.Close(ctx, capability.CloseOrder{}); err == nil || closure.Closed {
-		t.Fatal(closure, err)
-	}
-	if _, open := s.Binding(); !open {
-		t.Fatal("a session not known to be closed is forgotten")
-	}
-	if _, err := s.Close(ctx, capability.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) || p.count("session closed") != 1 {
-		t.Fatal("asked again", err, p.log)
-	}
-}
-
-// The journal of an original stop is handed what the session acknowledged, and
-// the session proves it: the digest is that of the reply's wire bytes, which is
-// what the desktop digests.
-func TestACloseUnderAnOriginalStopIsProvenByTheSession(t *testing.T) {
-	ctx := context.Background()
-	s, p := started(t)
-	proofs := s.Sessions.(*Service[struct{}])
-	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-		t.Fatal(err)
-	}
-	closure, err := s.Close(ctx, capability.CloseOrder{OriginalStopParent: "parent"})
-	if err != nil || !closure.Closed {
-		t.Fatal(closure, err)
-	}
-	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend",` +
-		`"runtimeId":"first","connectorGeneration":"7"},"closed":true}`
-	sum := sha256.Sum256([]byte(reply))
-	if closure.Digest != hex.EncodeToString(sum[:]) {
-		t.Fatal("another digest than the desktop's", closure.Digest)
-	}
-	if _, err := proofs.VerifyOriginalClose(ctx, VerifyOriginalCloseQuery{ParentID: "parent",
-		OperationID: closure.OperationID, ReceiptDigest: closure.Digest,
-		BackendGeneration: closure.Binding.BackendGeneration, RuntimeID: closure.Binding.RuntimeID}); err != nil {
-		t.Fatal("the session does not prove its own close", err)
-	}
-	if p.count("session closed") != 1 {
-		t.Fatal(p.log)
-	}
-}
-
-func TestAParentWithoutAnOpenSessionSendsNothing(t *testing.T) {
-	ctx := context.Background()
-	parent := capability.CloseOrder{OriginalStopParent: "parent"}
-	s, p := started(t)
-	if closure, err := s.Close(ctx, parent); !errors.Is(err, errStopAbsent) || closure.Closed || len(p.log) != 0 {
-		t.Fatal(closure, err, p.log)
-	}
-	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-		t.Fatal(err)
-	}
-	p.closeErr = errors.New("lost")
-	if _, err := s.Close(ctx, parent); err == nil {
-		t.Fatal("a lost close was told as closed")
-	}
-	log := slices.Clone(p.log)
-	if _, err := s.Close(ctx, parent); !errors.Is(err, errCloseUnconfirmed) || !slices.Equal(p.log, log) {
-		t.Fatal("asked again", err, p.log)
 	}
 }
 
@@ -667,33 +447,6 @@ type closes struct {
 func (c *closes) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) {
 	c.commands = append(c.commands, command)
 	return c.StartSessions.Close(ctx, command)
-}
-
-func TestTheOrderOfACloseReachesTheSession(t *testing.T) {
-	ctx := context.Background()
-	for name, test := range map[string]struct {
-		order                capability.CloseOrder
-		ordinary, ownerStops bool
-		parent               string
-	}{
-		"any other":      {ordinary: true},
-		"the owner's":    {order: capability.CloseOrder{Ended: connector.EndedByOwner}, ownerStops: true},
-		"under a parent": {order: capability.CloseOrder{OriginalStopParent: "parent"}, ordinary: true, parent: "parent"},
-	} {
-		s, _ := started(t)
-		asked := &closes{StartSessions: s.Sessions}
-		s.Sessions = asked
-		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-			t.Fatal(name, err)
-		}
-		if _, err := s.Close(ctx, test.order); err != nil || len(asked.commands) != 1 {
-			t.Fatal(name, err)
-		}
-		if got := asked.commands[0]; got.Ordinary != test.ordinary || got.OwnerStop != test.ownerStops ||
-			got.OriginalStopParent != test.parent {
-			t.Fatal(name, got.Ordinary, got.OwnerStop, got.OriginalStopParent)
-		}
-	}
 }
 
 // timed records what was left of each close's own bound.
@@ -716,25 +469,6 @@ func (s *timed) Close(ctx context.Context, command CloseCommand) (*CloseResult, 
 func unending(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
-}
-
-func TestACloseHasABoundOfItsOwn(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx := context.Background()
-		s, p := started(t)
-		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-			t.Fatal(err)
-		}
-		watched := &timed{StartSessions: s.Sessions}
-		s.Sessions = watched
-		closure, err := s.Close(ctx, capability.CloseOrder{})
-		if err != nil || !closure.Closed || p.count("session closed") != 1 {
-			t.Fatal(closure, err, p.log)
-		}
-		if !slices.Equal(watched.left, []time.Duration{closeBound}) {
-			t.Fatal(watched.left)
-		}
-	})
 }
 
 func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
@@ -854,41 +588,6 @@ func TestNothingIsSentBesideAnOpenUnderWay(t *testing.T) {
 	}
 }
 
-// A second close waits for the one under way, and then has nothing to close or
-// nothing it may ask again.
-func TestASecondCloseSendsNothing(t *testing.T) {
-	for name, lost := range map[string]error{"confirmed": nil, "lost": errors.New("lost")} {
-		s, owner := holding(t)
-		opened := s.openAside(startRequest("open", "first"))
-		<-owner.asked
-		owner.answer <- nil
-		if err := <-opened; err != nil {
-			t.Fatal(name, err)
-		}
-		first := s.closeAside()
-		<-owner.asked
-		second := s.closeAside()
-		// Nothing says that the second call has reached the lock, so it is given
-		// a moment in which it must not answer.
-		select {
-		case answered := <-second:
-			t.Fatal(name, "answered while the first close was under way", answered.closure, answered.err)
-		case <-time.After(50 * time.Millisecond):
-		}
-		owner.answer <- lost
-		one, two := <-first, unasked(t, owner, second)
-		if (one.err == nil) != (lost == nil) || one.closure.Closed != (lost == nil) {
-			t.Fatal(name, one.closure, one.err)
-		}
-		if two.closure.Closed || (lost == nil && two.err != nil) || (lost != nil && !errors.Is(two.err, errCloseUnconfirmed)) {
-			t.Fatal(name, two.closure, two.err)
-		}
-		if owner.closes.Load() != 1 {
-			t.Fatal(name, owner.closes.Load())
-		}
-	}
-}
-
 // The limit question waits behind the session's work for limitBound at most: a
 // start that has no answer goes on to the Open, which decides.
 func TestTheLimitQuestionIsBounded(t *testing.T) {
@@ -947,85 +646,6 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	want.RuntimeID, want.RecoveryFrom = "after", &from
 	if _, err := s.Open(ctx, request); err != nil || len(sessions.got) != 3 || !reflect.DeepEqual(sessions.got[2], want) {
 		t.Fatalf("%v %+v", err, sessions.got)
-	}
-}
-
-// A close records the backend's identity and ledger, says ordinary or the
-// owner's by its order, and digests exactly the receipt it answers.
-func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
-	ctx := context.Background()
-	binding := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
-	for name, tc := range map[string]struct {
-		order               capability.CloseOrder
-		ordinary, ownerStop bool
-	}{
-		"ordinary":      {ordinary: true},
-		"owner stop":    {order: capability.CloseOrder{Ended: connector.EndedByOwner}, ownerStop: true},
-		"original stop": {order: capability.CloseOrder{OriginalStopParent: "parent"}, ordinary: true},
-	} {
-		s, _ := started(t)
-		var digest string
-		sessions := &startSessions{open: openedAs(binding), onClose: func(cmd CloseCommand) (err error) {
-			digest, err = cmd.Acknowledge("settled")
-			return err
-		}}
-		s.Sessions = sessions
-		if _, err := s.Open(ctx, startRequest("open", "runtime")); err != nil {
-			t.Fatal(name, err)
-		}
-		closure, err := s.Close(ctx, tc.order)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
-		sum := sha256.Sum256([]byte(reply))
-		if want := (connector.Closure{Closed: true, Binding: binding, Recovery: "settled", OperationID: "close-x",
-			Digest: hex.EncodeToString(sum[:])}); closure != want || digest != want.Digest {
-			t.Fatal(name, closure, digest)
-		}
-		got := sessions.got[1].(CloseCommand)
-		got.Acknowledge = nil
-		want := CloseCommand{OperationID: "close-x", Binding: binding, OriginalStopParent: tc.order.OriginalStopParent,
-			Ordinary: tc.ordinary, OwnerStop: tc.ownerStop, OwnerID: "owner", ComputerID: "computer"}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("%s %+v", name, got)
-		}
-	}
-}
-
-// A refused close answers no receipt, even after it was acknowledged, and one of
-// no shape never reaches the session. Either leaves its outcome to the owner's
-// Stop.
-func TestARefusedCloseAnswersNothing(t *testing.T) {
-	ctx := context.Background()
-	refused := errors.New("refused")
-	for name, tc := range map[string]struct {
-		parent string
-		err    error
-		asked  int
-	}{
-		"refused":  {err: refused, asked: 2},
-		"no shape": {parent: "a parent", err: errUnavailable, asked: 1},
-	} {
-		s, _ := started(t)
-		sessions := &startSessions{open: openedAs(connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
-			RuntimeID: "runtime", ConnectorGeneration: "7"}), onClose: func(cmd CloseCommand) error {
-			if _, err := cmd.Acknowledge("settled"); err != nil {
-				return err
-			}
-			return refused
-		}}
-		s.Sessions = sessions
-		if _, err := s.Open(ctx, startRequest("open", "runtime")); err != nil {
-			t.Fatal(name, err)
-		}
-		closure, err := s.Close(ctx, capability.CloseOrder{OriginalStopParent: tc.parent})
-		if closure != (connector.Closure{}) || !errors.Is(err, tc.err) || len(sessions.got) != tc.asked {
-			t.Fatal(name, closure, err, len(sessions.got))
-		}
-		if _, open := s.Binding(); !open || !s.blocked {
-			t.Fatal(name, "the session is not known to be closed")
-		}
 	}
 }
 

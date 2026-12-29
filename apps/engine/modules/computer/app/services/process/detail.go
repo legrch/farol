@@ -5,10 +5,10 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// ProjectTerminalDetails accepts only the original validated terminal result.
+// projectTerminalDetails accepts only the original validated terminal result.
 // The caller supplies a command filtered before it entered any audit queue or store.
 // A missing filter is deliberately unavailable, never an unfiltered fallback.
-func ProjectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
+func projectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
 	if !ValidTerminalResult(result) {
 		return processdomain.AuditDetails{}, false
 	}

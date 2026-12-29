@@ -245,10 +245,6 @@ func (s starts) Observe(ctx context.Context) []connectiondomain.Report {
 	}
 }
 
-func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
-	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
-}
-
 func (s starts) Inherit(restarts connector.Restarts, successor bool) {
 	if successor || restarts != (connector.Restarts{}) {
 		s.note("inherit")
@@ -280,7 +276,9 @@ func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) 
 	r.note("called off")
 	return r.run, nil
 }
-func (r resumes) Answered()  { r.note("answered") }
+
+func (r resumes) Answered() { r.note("answered") }
+
 func (r resumes) Supersede() { r.note("supersede") }
 
 // Started keeps the hold as the resume does.
@@ -298,6 +296,7 @@ func (r resumes) Ended(live bool) {
 		r.note("ended")
 	}
 }
+
 func (r resumes) GivesBack() connector.Refusal { r.note("gives back"); return r.keeps }
 
 func (r resumes) Stop(context.Context) error {
@@ -305,12 +304,16 @@ func (r resumes) Stop(context.Context) error {
 	r.set(func() { r.resumeHeld = true })
 	return nil
 }
+
 func (r resumes) Stopped(record connector.StopRecord) {
 	r.note("resume stopped")
 	r.set(func() { r.resumeHeld, r.record = false, record })
 }
+
 func (r resumes) Suspend() { r.note("suspend") }
-func (r resumes) Wake()    { r.note("wake") }
+
+func (r resumes) Wake() { r.note("wake") }
+
 func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
 	r.mu.Lock()
 	viewing := r.viewing
@@ -322,11 +325,11 @@ func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
 	defer r.mu.Unlock()
 	return "", r.restoring
 }
-func (r resumes) Close(context.Context) error { r.note("resume close"); return nil }
 
 func (w *world) Timer(time.Duration) (<-chan time.Time, func() bool) {
 	return nil, func() bool { return true }
 }
+
 func (w *world) Ticker(time.Duration) (<-chan time.Time, func()) { return w.times, func() {} }
 
 // first is the document of a first run.
@@ -379,41 +382,38 @@ func expect(t *testing.T, w *world, calls ...string) {
 	}
 }
 
-func TestADesktopThatIsGoneIsToldToTheStarts(t *testing.T) {
-	w := &world{}
-	s := serve(t, w)
-	if _, err := s.Abandon(context.Background(), AbandonCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	expect(t, w, "abandoned")
+// runs is a document whose saved runtime is in that state.
+func runs(state string) *document.Object {
+	d := saved("tunnel")
+	return d.With("connectors.secureMcp.runtime", document.New(
+		document.Pair{Key: "state", Value: state},
+		document.Pair{Key: "runtimeGeneration", Value: "run"},
+		document.Pair{Key: "connectorGeneration", Value: d.Get("connectors.secureMcp.generation")},
+		document.Pair{Key: "computerGeneration", Value: d.Get("computer.generation")},
+		document.Pair{Key: "buildId", Value: "build"},
+		document.Pair{Key: "observedAt", Value: "2026-01-01T00:00:00.000Z"},
+	))
 }
 
-func TestACloseJoinsTheChecksAndEndsTheWaits(t *testing.T) {
-	w := &world{}
-	s := serve(t, w)
-	if _, err := s.Signal(context.Background(), SignalCommand{Event: Sample}); err != nil {
-		t.Fatal(err)
-	}
-	shown, err := s.Watch(context.Background(), WatchQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ended := make(chan error, 1)
-	go func() {
-		_, err := s.Watch(context.Background(), WatchQuery{After: shown.Sequence + 100})
-		ended <- err
-	}()
-	if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-ended; err != nil {
-		t.Fatal(err)
-	}
-	expect(t, w, "closed", "resume close")
-	// Nothing is checked any more, and nothing is saved and connected.
-	s.check()
-	refused, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "a"})
-	if err != nil || refused.Status != Refused || refused.Step != KeyAdmission {
-		t.Fatal(refused, err)
+// unreadable is a document the connector rules cannot read.
+func unreadable() *document.Object {
+	return saved("tunnel").With("connectors.secureMcp.generation", "none")
+}
+
+func (s *Service) begunChecks() int {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.checks
+}
+
+func (noRecords) Current(context.Context) *document.Object { return nil }
+
+// until waits for that many checks under way.
+func until(t *testing.T, s *Service, want int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); s.begunChecks() != want; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal(s.begunChecks())
+		}
 	}
 }

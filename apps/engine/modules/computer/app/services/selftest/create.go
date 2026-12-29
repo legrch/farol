@@ -127,10 +127,10 @@ func (v *Service) observeScratch(ctx context.Context, q scratchObservation) (*se
 		return nil, q.invalid()
 	}
 	read := v.readScratch(q.operation, q.workspace, q.generation)
-	if read.read == ScratchCrossed {
+	if read.read == scratchCrossed {
 		return nil, q.invalid()
 	}
-	if read.read == ScratchPending {
+	if read.read == scratchPending {
 		return nil, q.unavailable()
 	}
 	checked := func(out *selftest.Scratch, err error) (*selftest.Scratch, error) {
@@ -145,7 +145,7 @@ func (v *Service) observeScratch(ctx context.Context, q scratchObservation) (*se
 	if engine, _ := read.engine.(capability.SelfTestEngine); engine != nil {
 		return checked(engine.Observe(ctx, q.workspace, leaf))
 	}
-	if read.read == ScratchEnded {
+	if read.read == scratchEnded {
 		if read.failure != nil {
 			return nil, read.failure
 		}

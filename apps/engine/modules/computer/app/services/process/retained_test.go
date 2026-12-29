@@ -48,7 +48,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				}
 				result, current, _, workspace, c := retainedFixture(stdout, stderr)
 				before := result.Clone()
-				o, err := NewRetainedObserver(result, current, workspace, c)
+				o, err := newRetainedObserver(result, current, workspace, c)
 				if err != nil || workspace.calls != 0 {
 					t.Fatal("constructor performed observation or refused valid value", err)
 				}
@@ -83,7 +83,7 @@ func TestRetainedObserverFreshLifetimeAndImmutableCopies(t *testing.T) {
 	if result.Intent.Binding == current.Binding() || result.Scope.Host == current.ConnectorScope().Host || result.Scope.ComputerGeneration == current.ConnectorScope().ComputerGeneration || c.now.Before(result.Intent.Deadline) {
 		t.Fatal("fixture lacks independent fresh lifetime")
 	}
-	o, err := NewRetainedObserver(result, current, workspace, c)
+	o, err := newRetainedObserver(result, current, workspace, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 	result, current, _, workspace, c := retainedFixture([]byte("out"), []byte("err"))
 	// The current owner serializes its snapshots; physical observation is a
 	// separate immutable double, outside that owner gate and with no child.
-	o, err := NewRetainedObserver(result, &retainedConcurrentAuthority{ConnectorObservationAuthority: current}, retainedPhysicalValue(*workspace.value), c)
+	o, err := newRetainedObserver(result, &retainedConcurrentAuthority{ConnectorObservationAuthority: current}, retainedPhysicalValue(*workspace.value), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 func TestRetainedObserverPreservesSignalMetadata(t *testing.T) {
 	result, current, _, workspace, c := retainedFixture(nil, nil)
 	result.Observation.ExitCode, result.Observation.ExitSignal = nil, 15
-	o, err := NewRetainedObserver(result, current, workspace, c)
+	o, err := newRetainedObserver(result, current, workspace, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 			case "old-result":
 				result.Observation.Root = RootRunning
 			}
-			if out, err := NewRetainedObserver(result, current, physical, timing); out != nil || err == nil || workspace.calls != 0 {
+			if out, err := newRetainedObserver(result, current, physical, timing); out != nil || err == nil || workspace.calls != 0 {
 				t.Fatal("invalid constructor observed or returned reader", out, err)
 			}
 		})
@@ -228,7 +228,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 
 func TestRetainedObserverRejectsHandleAndOffsetsBeforePhysical(t *testing.T) {
 	result, current, _, workspace, c := retainedFixture([]byte("out"), []byte("err"))
-	o, err := NewRetainedObserver(result, current, workspace, c)
+	o, err := newRetainedObserver(result, current, workspace, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestRetainedObserverCurrentDenialsBeforeAndDuringPhysical(t *testing.T) {
 		for _, phase := range []string{"preflight", "physical"} {
 			t.Run(fault+"/"+phase, func(t *testing.T) {
 				result, current, read, workspace, c := retainedFixture([]byte("out"), []byte("err"))
-				o, err := NewRetainedObserver(result, current, workspace, c)
+				o, err := newRetainedObserver(result, current, workspace, c)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -325,7 +325,7 @@ func TestRetainedObserverPhysicalRefusalsAndCancellation(t *testing.T) {
 	for _, fault := range []string{"root", "workspace", "device", "inode", "missing", "failure", "cancelled-before", "cancelled-during"} {
 		t.Run(fault, func(t *testing.T) {
 			result, current, _, workspace, c := retainedFixture(nil, nil)
-			o, err := NewRetainedObserver(result, current, workspace, c)
+			o, err := newRetainedObserver(result, current, workspace, c)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -408,7 +408,7 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 					read.p.Grant.ExpiresAt = c.now.Add(time.Millisecond)
 				}
 				current.ObservationAuthority = late
-				o, err := NewRetainedObserver(result, current, workspace, c)
+				o, err := newRetainedObserver(result, current, workspace, c)
 				if err != nil {
 					t.Fatal(err)
 				}

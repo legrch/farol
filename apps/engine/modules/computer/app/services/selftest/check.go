@@ -16,14 +16,14 @@ import (
 // shellPoll paces a shell check's reads of a running process.
 const shellPoll = 25 * time.Millisecond
 
-// ShellFailure is a classified failure of a ShellProcess call: its code, and
+// shellFailure is a classified failure of a ShellProcess call: its code, and
 // whether the call was refused before any effect. Any other error is an
 // unknown outcome.
-type ShellFailure = mutation.SelfTestShellFailure
+type shellFailure = mutation.SelfTestShellFailure
 
-// ShellInput is the read-only foreground command of one check of kind in
+// shellInput is the read-only foreground command of one check of kind in
 // workspace: a fixed output, a 30 s sleep to cancel, or the Git version.
-func ShellInput(kind ShellKind, workspace string) process.ShellInput {
+func shellInput(kind ShellKind, workspace string) process.ShellInput {
 	command := "printf 'farol self-test\\n'"
 	if kind == ShellCancel {
 		command = "/bin/sleep 30"
@@ -33,9 +33,9 @@ func ShellInput(kind ShellKind, workspace string) process.ShellInput {
 	return process.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
 }
 
-// ShellProcess is the one foreground process of one shell check: Start
+// shellProcess is the one foreground process of one shell check: Start
 // starts it at most once, Read reads it, and Cancel cancels it at most once.
-type ShellProcess interface {
+type shellProcess interface {
 	Start(context.Context) (*selftest.ShellStarted, error)
 	Read(context.Context) (*selftest.ShellRead, error)
 	Cancel(context.Context) (*selftest.ShellCancelled, error)
@@ -55,7 +55,7 @@ type CheckShellResult struct {
 // reads it every 25 ms until it ends or ctx does. It passes only on
 // confirmed, bounded output; a refusal before Start fails; anything
 // uncertain is unknown. It never retries a call.
-func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind, operation, cancelOperation string) CheckShellResult {
+func (v *Service) checkShell(ctx context.Context, s shellProcess, kind ShellKind, operation, cancelOperation string) CheckShellResult {
 	result := CheckShellResult{Status: "unknown", Operation: operation}
 	if s == nil {
 		return result
@@ -68,7 +68,7 @@ func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind
 		result.OutputDrained = out.OutputDrained
 	}
 	classify := func(err error) CheckShellResult {
-		var failure *ShellFailure
+		var failure *shellFailure
 		if !errors.As(err, &failure) || failure == nil {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result

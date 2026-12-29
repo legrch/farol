@@ -1,0 +1,51 @@
+package connection
+
+import "context"
+
+const (
+	KeyAdmission     Step = "credential-admission"
+	KeySaved         Step = "credentials"
+	connectAdmission Step = "connection-admission"
+	connecting       Step = "connection"
+	Connected        Step = "complete"
+)
+
+// begun is one start of the owner. ctx ends with every Stop, and word, that it is
+// his last one, with a Stop of his own alone.
+type begun struct {
+	ctx, word          context.Context
+	cancel, contradict context.CancelFunc
+}
+
+// begin registers one start of the owner, which a Stop then finds. Of those that
+// save and connect there is one at a time.
+func (s *Service) begin(ctx context.Context, connects bool) (*begun, func(), bool) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.closed || s.stopping > 0 || connects && s.connecting {
+		return nil, nil, false
+	}
+	mine := new(begun)
+	mine.word, mine.contradict = context.WithCancel(ctx)
+	mine.ctx, mine.cancel = context.WithCancel(mine.word)
+	s.starts[mine] = struct{}{}
+	s.connecting = s.connecting || connects
+	return mine, func() {
+		s.mu.lock()
+		delete(s.starts, mine)
+		s.connecting = s.connecting && !connects
+		s.mu.unlock()
+		mine.contradict()
+	}, true
+}
+
+// withdraw ends every start of the owner under way. After a Stop of his own none
+// of them is his last word any more. The caller holds mu.
+func (s *Service) withdraw(owners bool) {
+	for start := range s.starts {
+		start.cancel()
+		if owners {
+			start.contradict()
+		}
+	}
+}

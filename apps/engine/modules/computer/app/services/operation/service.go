@@ -24,7 +24,6 @@
 package operation
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
@@ -58,34 +57,13 @@ type Service struct {
 	claimed     *fence.Fence
 }
 
-// ErrDependencies reports an owner constructed without a required port.
-var ErrDependencies = errors.New("operation: missing dependency")
+// errDependencies reports an owner constructed without a required port.
+var errDependencies = errors.New("operation: missing dependency")
 
 // New returns an empty claim set over its ports.
 func New(d Dependencies) (*Service, error) {
 	if d.Gate == nil || d.Revoked == nil || d.Valid == nil || d.Unavailable == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{gate: d.Gate, revoked: d.Revoked, valid: d.Valid, unavailable: d.Unavailable, claimed: fence.New()}, nil
-}
-
-// ClaimCommand consumes one operation ID.
-type ClaimCommand struct {
-	OperationID string
-}
-
-// ClaimResult reports a fresh claim.
-type ClaimResult struct{}
-
-// Claim consumes the ID for this lifetime. After a revocation, for an invalid
-// ID and for any ID claimed before, whatever its outcome, it refuses with the
-// one refusal and changes nothing. The context is not consulted: a claim
-// never waits and is decided by the claim set alone.
-func (s *Service) Claim(_ context.Context, cmd ClaimCommand) (*ClaimResult, error) {
-	s.gate.Lock()
-	defer s.gate.Unlock()
-	if s.revoked() || !s.valid(cmd.OperationID) || s.claimed.Claim(cmd.OperationID) != nil {
-		return nil, s.unavailable()
-	}
-	return &ClaimResult{}, nil
 }

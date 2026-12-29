@@ -27,6 +27,7 @@ import (
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Status is what became of one command.
@@ -65,15 +66,15 @@ type Records interface {
 	Settled(context.Context) connector.Recorded
 }
 
-// Receipts is the launch root's verification receipt as a Stop removes it.
-type Receipts interface{ Clear(context.Context) error }
+// receipts is the launch root's verification receipt as a Stop removes it.
+type receipts interface{ Clear(context.Context) error }
 
-// Slot is the connector's slot, where no check begins that could send until the
+// slot is the connector's slot, where no check begins that could send until the
 // release of a Stop.
-type Slot interface{ Stop() (release func()) }
+type slot interface{ Stop() (release func()) }
 
-// Desktop is what only the desktop knows, from memory.
-type Desktop interface {
+// desktop is what only the desktop knows, from memory.
+type desktop interface {
 	Closed() bool
 	// Quitting is a Closed that never ends.
 	Quitting() bool
@@ -90,14 +91,14 @@ type Dependencies struct {
 	Reservation capability.KeyReservation
 	// Folders is asked once before the start of a launch.
 	Folders capability.LaunchFolders
-	Slot    Slot
+	Slot    slot
 	// Taken reports a holder of the reservation, Busy one of the slot.
 	Taken, Busy func() bool
 	// Earlier reports that a client this process does not own holds the client's
 	// lock.
 	Earlier  func() bool
-	Receipts Receipts
-	Desktop  Desktop
+	Receipts receipts
+	Desktop  desktop
 	// CommandsEnded waits until every command of the connector has ended, and is
 	// false where that is not known within the time or as ctx is over.
 	CommandsEnded func(ctx context.Context, within time.Duration) bool
@@ -112,7 +113,8 @@ type Dependencies struct {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
+func (g gate) lock() { g <- struct{}{} }
+
 func (g gate) unlock() { <-g }
 
 // Service is the one owner of the commands of the connection.
@@ -183,62 +185,20 @@ type Outcome struct {
 	Gone bool
 }
 
-func refused(code connector.Refusal) Outcome { return Outcome{Status: Refused, Code: string(code)} }
-
-func answered(answer capability.ConnectionAnswer) Outcome {
-	return Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
-		Gone: answer.Gone}
+// saved is the connector record as the settings now show it.
+func (s *Service) saved(ctx context.Context) (connector.Settings, bool) {
+	shown := s.deps.Records.Current(ctx)
+	if shown == nil {
+		return connector.Settings{}, false
+	}
+	held, err := settings.Held(shown)
+	return held, err == nil
 }
 
-// leave ends one goroutine of this service. The timer leaves only after a close,
-// and a check is begun by none after it, so the last to leave is the last.
-func (s *Service) leave() {
-	s.mu.lock()
-	defer s.mu.unlock()
-	if s.jobs--; s.jobs == 0 {
-		close(s.ended)
+// refusalOf is the code of a rule's answer, empty where it admits.
+func refusalOf(err error) string {
+	if err == nil {
+		return ""
 	}
-}
-
-// AbandonCommand says that the pipe to the desktop ended.
-type AbandonCommand struct{}
-
-// AbandonResult is its answer.
-type AbandonResult struct{}
-
-// Abandon is the desktop gone, with or without a Quit of its own: no start sends
-// anything more, and a client that is not ready is waited for no longer. A write
-// of the client's profile that is under way is still waited for. It waits for
-// nothing itself.
-func (s *Service) Abandon(ctx context.Context, _ AbandonCommand) (*AbandonResult, error) {
-	s.deps.Starts.Signal(ctx, capability.ConnectionAbandoned)
-	return &AbandonResult{}, nil
-}
-
-// CloseCommand ends the service.
-type CloseCommand struct{}
-
-// CloseResult says that nothing of it is left running.
-type CloseResult struct{}
-
-// Close ends every wait and check, closes what Farol does by itself and joins
-// both. It stops no connector. Ending ctx ends the waiting, not the close.
-func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
-	s.mu.lock()
-	s.closed, s.due = true, false
-	s.withdraw(false)
-	s.mu.unlock()
-	s.cancel()
-	s.move()
-	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionClosed)
-	err := s.deps.Resume.Close(ctx)
-	select {
-	case <-s.ended:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &CloseResult{}, nil
+	return err.Error()
 }

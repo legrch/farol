@@ -73,7 +73,7 @@ func (s liveSteps) Cleanup(ctx context.Context, run *Run) (*selftest.Outcome, er
 	return &selftest.Outcome{Phase: out.Phase, Publication: out.Publication, FailureCode: out.FailureCode}, nil
 }
 
-func (s liveSteps) Shell(kind ShellKind, workspace, operation, call, cancelOperation string) (ShellProcess, error) {
+func (s liveSteps) Shell(kind ShellKind, workspace, operation, call, cancelOperation string) (shellProcess, error) {
 	check, err := s.connector.NewShell(workspace, operation, call, cancelOperation, kind)
 	if err != nil {
 		return nil, err

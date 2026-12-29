@@ -20,3 +20,40 @@ func TestFilePolicyListDescriptorPreservesRestrictions(t *testing.T) {
 		t.Fatalf("lost list policy: %+v", d)
 	}
 }
+
+func TestListRevokedDescendantIsNotDisclosed(t *testing.T) {
+	for _, store := range []string{"grant", "approval"} {
+		t.Run(store, func(t *testing.T) {
+			s, p, a, n, _, r := fixture(t)
+			n.hook = func() {
+				if store == "grant" {
+					p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+				} else {
+					a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+				}
+			}
+			result, err := s.List(context.Background(), listRequest(r))
+			if result != nil || n.lists != 1 {
+				t.Fatal("disclosed/retried")
+			}
+			source := "owner-restriction"
+			if store == "approval" {
+				source = "computer-policy"
+			}
+			expectFailure(t, err, "AUTHORITY_PATH_DENIED", source)
+		})
+	}
+}
+
+func TestListReturnsIndependentCorrelatedOutput(t *testing.T) {
+	s, _, _, n, _, r := fixture(t)
+	n.list.Truncated = true
+	result, err := s.List(context.Background(), listRequest(r))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.list.Entries[0] = "changed"
+	if result.Entries[0] != "readme" || !result.Truncated || result.CallID != r.CallID || n.lists != 1 || result.RelativePath != "." {
+		t.Fatal("aliased/lost list output")
+	}
+}

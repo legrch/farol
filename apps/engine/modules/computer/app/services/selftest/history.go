@@ -8,28 +8,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
-// Disclosure runs fn under the current read lease of the mutation of an
+// disclosure runs fn under the current read lease of the mutation of an
 // identity in a workspace at a path, and refuses when that lease does not
 // cover it.
-type Disclosure func(context.Context, mutation.Identity, string, string, func() error) error
+type disclosure func(context.Context, mutation.Identity, string, string, func() error) error
 
-// HistoryAccess is how a self-test observation reads: Confirm rechecks the
+// historyAccess is how a self-test observation reads: Confirm rechecks the
 // connector slot as it is now, Guard admits one read lease on it, Owner
 // names whose records are read, and Invalid and Unavailable are the
 // boundary's refusals.
-type HistoryAccess struct {
+type historyAccess struct {
 	Owner                Owner
 	Confirm              func(context.Context) error
-	Guard                func(context.Context) (Disclosure, error)
+	Guard                func(context.Context) (disclosure, error)
 	Invalid, Unavailable func() error
 }
 
-func (a HistoryAccess) ready() bool {
+func (a historyAccess) ready() bool {
 	return a.Confirm != nil && a.Guard != nil && a.Invalid != nil && a.Unavailable != nil
 }
 
 // owns reports b a binding of a's owner.
-func (a HistoryAccess) owns(b mutation.SelfTestBinding) bool {
+func (a historyAccess) owns(b mutation.SelfTestBinding) bool {
 	return b.Identity.OwnerID == a.Owner.OwnerID && b.Identity.ProfileID == a.Owner.ProfileID && b.Identity.ComputerID == a.Owner.ComputerID
 }
 
@@ -60,7 +60,7 @@ func checkPath(b mutation.SelfTestBinding) string {
 // observation only. Marker history is scoped and rechecked
 // under the current read lease before any original operation identity is
 // exposed; a refused or incomplete inventory is never an empty one.
-func (v *Service) listMarkers(ctx context.Context, workspace string, repository repo.SelfTestMarkerHistoryRepository, a HistoryAccess) ([]selftest.MarkerHistoryEntry, error) {
+func (v *Service) listMarkers(ctx context.Context, workspace string, repository repo.SelfTestMarkerHistoryRepository, a historyAccess) ([]selftest.MarkerHistoryEntry, error) {
 	if !a.ready() {
 		return nil, ErrUnavailable
 	}
@@ -120,7 +120,7 @@ func (v *Service) listMarkers(ctx context.Context, workspace string, repository 
 // original identities without renewing them. Every
 // returned item is qualified against the current workspace read lease; a
 // refused or incomplete inventory is never an empty one.
-func (v *Service) listHistory(ctx context.Context, workspace string, repository repo.SelfTestHistoryRepository, a HistoryAccess) ([]selftest.HistoryEntry, error) {
+func (v *Service) listHistory(ctx context.Context, workspace string, repository repo.SelfTestHistoryRepository, a historyAccess) ([]selftest.HistoryEntry, error) {
 	if !a.ready() {
 		return nil, ErrUnavailable
 	}
@@ -180,7 +180,7 @@ func (v *Service) listHistory(ctx context.Context, workspace string, repository 
 // resume or repeat a child; missing and Prepared are unknown. The current
 // read lease is checked before and after repository IO. The report is unknown
 // unless disclosed, and unknown beside an error.
-func (v *Service) observeParent(ctx context.Context, binding mutation.SelfTestBinding, repository repo.SelfTestRepository, a HistoryAccess) (selftest.Report, error) {
+func (v *Service) observeParent(ctx context.Context, binding mutation.SelfTestBinding, repository repo.SelfTestRepository, a historyAccess) (selftest.Report, error) {
 	unknown := selftest.Report{Status: "unknown"}
 	if !a.ready() {
 		return unknown, ErrUnavailable

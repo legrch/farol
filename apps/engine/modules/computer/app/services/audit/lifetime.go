@@ -14,9 +14,9 @@ import (
 // it takes effect is not known.
 var ErrStalled = failure.New(failure.Unknown, "OPERATION_LOG_STALLED")
 
-// ErrBusy answers a call that was not begun, as a full pipe does: a writer keeps
+// errBusy answers a call that was not begun, as a full pipe does: a writer keeps
 // what it sent and asks again.
-var ErrBusy = failure.New(failure.Unavailable, "handler_backpressure")
+var errBusy = failure.New(failure.Unavailable, "handler_backpressure")
 
 const (
 	// callBound is how long a log call may take before its answer is given up. A
@@ -90,7 +90,7 @@ func (l *Lifetime) record(ctx context.Context, row Item, ended func()) {
 		defer ended()
 		return l.Log.Append(ctx, AppendCommand{Items: []Item{row}})
 	})
-	if errors.Is(err, ErrBusy) {
+	if errors.Is(err, errBusy) {
 		ended()
 		l.calls.lose(row)
 	}

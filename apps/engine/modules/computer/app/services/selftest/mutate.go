@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
-// FileMutate is the one connector mutation of a fixture file under
+// fileMutate is the one connector mutation of a fixture file under
 // operation and call as the run's own check.
-type FileMutate func(ctx context.Context, operation, call string, request selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error)
+type fileMutate func(ctx context.Context, operation, call string, request selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error)
 
 // fileRequestValid reports request one of the two fixture operations: the
 // write of the original text without an expected digest, or its one edit
@@ -51,7 +51,7 @@ type fileMutation struct {
 	valid                func(string) bool
 	native               store.ScratchBoundMutableWorkspace
 	load                 func(context.Context, mutation.Identity) (*mutation.State, error)
-	mutate               FileMutate
+	mutate               fileMutate
 	invalid, unavailable func() error
 }
 

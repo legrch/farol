@@ -9,7 +9,7 @@ func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
 	for _, reason := range []NativeRefusalReason{
 		RefusalAdmissionPolicy, RefusalConfinementPolicy, RefusalExecutableIntegrity,
 		RefusalWorkspaceRootIdentity, RefusalCwdFence, RefusalDirectoryPolicy,
-		RefusalFilesystemPolicy, RefusalRuntimeIntegrity, RefusalHelperPreflight, RefusalUnclassified,
+		RefusalFilesystemPolicy, RefusalRuntimeIntegrity, refusalHelperPreflight, RefusalUnclassified,
 	} {
 		t.Run(string(reason), func(t *testing.T) {
 			var got *Failure

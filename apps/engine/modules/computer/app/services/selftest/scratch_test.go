@@ -88,25 +88,25 @@ func TestReadScratchReadsOnlyTheExactCreation(t *testing.T) {
 	read := func(workspace string, generation uint64) scratchReading {
 		return h.v.readScratch(original, workspace, generation)
 	}
-	if got := read("work", 1); got.read != ScratchAbsent {
+	if got := read("work", 1); got.read != scratchAbsent {
 		t.Fatal("absent record read", got)
 	}
 	a := h.admit(t, nil, original)
 	if a.Workspace() != "work" || a.Path() != mutation.ScratchPath(original) || a.Generation() != 1 {
 		t.Fatal("attempt identity")
 	}
-	if got := read("other", 1); got.read != ScratchCrossed {
+	if got := read("other", 1); got.read != scratchCrossed {
 		t.Fatal("foreign workspace read", got)
 	}
-	if got := read("work", 2); got.read != ScratchCrossed {
+	if got := read("work", 2); got.read != scratchCrossed {
 		t.Fatal("other generation read", got)
 	}
-	if got := read("work", 1); got.read != ScratchPending {
+	if got := read("work", 1); got.read != scratchPending {
 		t.Fatal("pending attempt read as ended", got)
 	}
 	failure, engine := errors.New("uncertain"), &struct{}{}
 	_ = h.v.finishScratch(original, scratchEnd{engine: engine, failure: failure})
-	if got := read("work", 1); got.read != ScratchEnded || got.engine != engine || got.failure != failure {
+	if got := read("work", 1); got.read != scratchEnded || got.engine != engine || got.failure != failure {
 		t.Fatal("ended attempt", got)
 	}
 	select {
@@ -130,7 +130,7 @@ func TestFinishScratchEndsOnlyAPendingAttemptOnce(t *testing.T) {
 		t.Fatal("finished attempt finished again")
 	}
 	read := h.v.readScratch(original, "work", 1)
-	if read.read != ScratchEnded || read.engine != engine || read.failure != unknown || a.st.created || h.l.records[original].settled {
+	if read.read != scratchEnded || read.engine != engine || read.failure != unknown || a.st.created || h.l.records[original].settled {
 		t.Fatal("second completion changed the original outcome", read, a.st.created, h.l.records[original].settled)
 	}
 }

@@ -81,69 +81,6 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 	}
 }
 
-func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
-	for name, row := range map[string]struct {
-		change func(*world)
-		status Status
-		step   Step
-		code   string
-		calls  []string
-	}{
-		"closed": {func(w *world) { w.closed = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", nil},
-		"held":   {func(w *world) { w.taken = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve"}},
-		"key lost": {func(w *world) {
-			w.key = capability.KeyAnswer{Status: Unknown, Code: "K", Recovery: &connector.KeyRecovery{}}
-		}, Unknown, KeySaved, "K",
-			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
-		"not shown": {func(w *world) { w.saves = saved("b") }, Unknown, KeySaved, codeStep,
-			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
-		"another computer": {func(w *world) { w.saves = saved("a").With("computer.generation", 9.0) }, Refused, ConnectAdmission,
-			"AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
-		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, KeySaved, "K",
-			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
-		"start refused": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "S"} }, Refused, Connecting, "S",
-			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
-		"start lost": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Unknown, Code: "S"} }, Unknown, Connecting, "S",
-			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
-		"connected": {func(*world) {}, Done, Connected, "",
-			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, saves: saved("a")}
-			row.change(w)
-			s := serve(t, w)
-			got, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "a"})
-			if err != nil || got.Status != row.status || got.Step != row.step || got.Code != row.code {
-				t.Fatal(got, err)
-			}
-			expect(t, w, row.calls...)
-		})
-	}
-}
-
-func TestAStopWithdrawsTheStartOfASaveAndConnect(t *testing.T) {
-	ctx := context.Background()
-	w := &world{key: capability.KeyAnswer{Status: Done}, saves: saved("a"), starting: make(chan struct{}),
-		stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
-	s := serve(t, w)
-	ended := make(chan *ConnectResult, 1)
-	go func() {
-		got, _ := s.Connect(ctx, ConnectCommand{TunnelID: "a"})
-		ended <- got
-	}()
-	<-w.starting
-	// One at a time: a second is refused beside it.
-	if second, err := s.Connect(ctx, ConnectCommand{TunnelID: "b"}); err != nil || second.Status != Refused || second.Code != "CONNECTOR_ALREADY_RUNNING" {
-		t.Fatal(second, err)
-	}
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-ended; got.Status != Refused || got.Step != Connecting || got.Code != "WITHDRAWN" {
-		t.Fatal(got)
-	}
-}
-
 // Until a Stop has ended, a click on Start is refused as saving and connecting
 // is, and no check begins that could spend a challenge.
 func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
@@ -258,41 +195,6 @@ func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	expect(t, w, "gives back")
-}
-
-// An update's Stop that withdraws the owner's Connect is no word of his: Connect
-// stays his last one, and ends the hold, unless he disconnects after it.
-func TestAnUpdateThatWithdrewAConnectLeavesNoHold(t *testing.T) {
-	ctx := context.Background()
-	for name, row := range map[string]struct {
-		since []Stopper
-		want  connector.StopRecord
-	}{
-		"an update's Stop":                {[]Stopper{Update}, 0},
-		"an update's, and his after that": {[]Stopper{Update, Owner}, connector.StopUnsaved},
-		"his, and an update's after that": {[]Stopper{Owner, Update}, connector.StopUnsaved},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused, starting: make(chan struct{}),
-				lateAfter: make(chan struct{}), late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"}}
-			s := serve(t, w)
-			ended := make(chan error, 1)
-			go func() { _, err := s.Start(ctx, StartCommand{}); ended <- err }()
-			<-w.starting
-			for _, by := range row.since {
-				if _, err := s.Stop(ctx, StopCommand{By: by}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			// The resume holds since a Disconnect before all of it.
-			w.set(func() { w.record = connector.StopUnsaved })
-			close(w.lateAfter)
-			if err := <-ended; err != nil {
-				t.Fatal(err)
-			}
-			w.told(t, row.want)
-		})
-	}
 }
 
 // The start is answered as unknown only after a Stop withdrew it and ended

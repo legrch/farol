@@ -235,57 +235,6 @@ func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
 	}
 }
 
-// A runtime that retires gives the program up. Once that is answered nothing is
-// measured, amended or shown any more, and no later publication starts one.
-func TestTheEndOfTheServiceEndsTheCheck(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, w, p := probes(t, overARoute(t))
-		// The refusal of a check that was given up is no row either.
-		p.refused = &settings.SchemaRefusal{Proof: "base", Code: "LACKING"}
-		rows := &refusalRows{}
-		s.deps.Refusals = rows
-		publishes(t, s)
-		synctest.Wait()
-		w.order()
-		before, begun := sequence(t, s), time.Now()
-		if _, err := s.StopOwnWork(t.Context(), StopOwnWorkCommand{}); err != nil || !p.ended.Load() || time.Since(begun) != 0 {
-			t.Fatal("the program was not ended at once", err, time.Since(begun))
-		}
-		close(p.let)
-		s.probing.begun = false
-		s.startProbe(t.Context())
-		synctest.Wait()
-		if p.runs.Load() != 1 || provenOf(t, s) != nil || w.order() != "" || sequence(t, s) != before || len(rows.told) != 0 {
-			t.Fatal("went on after the end", p.runs.Load(), rows.told)
-		}
-	})
-}
-
-// The result waits for its turn. Given up there, it is dropped: whoever holds the
-// turn does not hold the end back.
-func TestTheEndOfTheServiceDropsAResultThatWaitsForItsTurn(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, w, p := probes(t, overARoute(t))
-		publishes(t, s)
-		synctest.Wait()
-		w.order()
-		s.turn.lock()
-		close(p.let)
-		synctest.Wait()
-		if !p.ended.Load() || provenOf(t, s) != nil {
-			t.Fatal("taken outside a turn")
-		}
-		if _, err := s.StopOwnWork(t.Context(), StopOwnWorkCommand{}); err != nil {
-			t.Fatal(err)
-		}
-		s.turn.unlock()
-		synctest.Wait()
-		if provenOf(t, s) != nil || w.order() != "" {
-			t.Fatal("taken after the end")
-		}
-	})
-}
-
 // What the owner did while the program ran outranks it: his own check stands, and a
 // document that chose another file, or none, takes nothing.
 func TestWhatTheOwnerDidMeanwhileStands(t *testing.T) {

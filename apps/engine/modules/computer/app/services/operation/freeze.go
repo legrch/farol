@@ -27,7 +27,7 @@ type FreezeResult struct {
 // keeps the outcome unknown.
 func (l *Ledger[P]) Freeze(_ context.Context, cmd FreezeCommand) (*FreezeResult, error) {
 	if cmd.Unknown == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	l.gate.Lock()
 	defer l.gate.Unlock()

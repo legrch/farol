@@ -5,7 +5,6 @@
 package audit
 
 import (
-	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -14,12 +13,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
-// ErrUnavailable refuses every call of a launch that has no state directory:
+// errUnavailable refuses every call of a launch that has no state directory:
 // nothing was read or written.
-var ErrUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
+var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 
-// ErrExpired refuses a page of a snapshot that is no longer held.
-var ErrExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
+// errExpired refuses a page of a snapshot that is no longer held.
+var errExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
 
 // Clock is the time entries are kept and pruned by.
 type Clock interface{ Now() time.Time }
@@ -76,67 +75,4 @@ type Service struct {
 // New composes the service; it touches nothing until it is called.
 func New(d Dependencies) *Service {
 	return &Service{Dependencies: d, unknown: map[audit.Process]bool{}, observer: audit.NewObserver(d.Generation)}
-}
-
-func (s *Service) open() error {
-	if s == nil || s.Repository == nil {
-		return ErrUnavailable
-	}
-	return nil
-}
-
-// current is the owner index as last told, else as stored.
-func (s *Service) current() []audit.Label {
-	if s.told {
-		return s.labels
-	}
-	return s.Repository.Labels()
-}
-
-// failed counts a failure of the log's own work and publishes the count.
-func (s *Service) failed(dropped int64) {
-	s.count(audit.Counters{WriteFailures: 1, DroppedEntries: dropped})
-}
-
-// add writes entries. A write that failed may have written a part.
-func (s *Service) add(entries []audit.Entry) error {
-	s.known = false
-	s.forget()
-	return s.Repository.Append(entries)
-}
-
-func (s *Service) prune() {
-	s.pruned, s.known = s.Clock.Now(), false
-	s.forget()
-	if s.Repository.Prune() != nil {
-		s.failed(0)
-	}
-}
-
-// read is the retained log under labels: the settled entries and what nobody
-// could record, the named writers' own counters excepted.
-func (s *Service) read(labels []audit.Label, exclude ...string) audit.Read {
-	read := s.Repository.Read(labels, append(exclude, s.Repository.Writer())...)
-	read.Entries = audit.Settle(read.Entries, s.Limits.Entries)
-	read.Counters.Add(s.own)
-	return read
-}
-
-// keep stores a writer's counters as its diagnostics file. It reports false for
-// a file that could not be written; counters it cannot read are not kept.
-func (s *Service) keep(writer string, counters []byte) bool {
-	if len(counters) == 0 {
-		return true
-	}
-	s.forget()
-	value, ok := audit.ParseCounters(counters)
-	return ok && audit.Writer(writer) && s.Repository.SaveCounters(writer, value) == nil
-}
-
-// ready is a context that may still start work.
-func ready(ctx context.Context) error {
-	if ctx == nil || ctx.Err() != nil {
-		return ErrUnavailable
-	}
-	return nil
 }

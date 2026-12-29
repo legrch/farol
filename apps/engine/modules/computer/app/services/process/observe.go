@@ -45,13 +45,13 @@ type Observer struct {
 	connector *ConnectorReadScope
 }
 
-// NewObserver binds an independent READ lifetime to s's original operation. The
+// newObserver binds an independent READ lifetime to s's original operation. The
 // entire binding must match: owner/session/task/epoch/participant/turn. Connector
 // bindings are opaque lifetime correlation, not Task/Chat membership; a new
 // connector lifetime does not inherit this process. No body IDs map authority.
 // The original operation, seal, handle, invocation and execution deadline remain
 // unchanged. Construction performs no admission, owner IO or process effects.
-func NewObserver(s *Service, current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func newObserver(s *Service, current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
 	if s == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

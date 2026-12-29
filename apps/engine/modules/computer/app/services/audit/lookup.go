@@ -28,11 +28,11 @@ func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult,
 		return nil, err
 	}
 	if ready(ctx) != nil || query.Authorize == nil || !audit.RequestID(query.RequestID) {
-		return status(Unavailable)
+		return status(unavailable)
 	}
 	binding := query.Authorize(ctx)
 	if !audit.Binding(binding) {
-		return status(Unavailable)
+		return status(unavailable)
 	}
 	entries, incomplete := s.incomplete(query.Writer, query.Counters)
 	if incomplete {
@@ -43,19 +43,19 @@ func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult,
 	s.Gate.Unlock()
 	identity, ok := audit.Workspace(labels, query.WorkspaceID, query.RelativePath)
 	if !ok {
-		return status(Unavailable)
+		return status(unavailable)
 	}
 	matches := audit.Diagnosed(entries, query.RequestID, identity, query.RelativePath)
 	switch {
 	// No authorization is begun for a caller that has left.
 	case ctx.Err() != nil || query.Authorize(ctx) != binding:
-		return status(Unavailable)
+		return status(unavailable)
 	case len(matches) > 1:
 		return status(Incomplete)
 	case len(matches) == 0:
-		return status(NotRetained)
+		return status(notRetained)
 	case matches[0].DiagnosticBinding == nil || *matches[0].DiagnosticBinding != binding:
-		return status(Unavailable)
+		return status(unavailable)
 	}
 	diagnostic := matches[0].ReadDiagnostic
 	return &LookupResult{Status: Found, Stage: diagnostic.Stage, Reason: diagnostic.Reason}, nil
@@ -64,9 +64,9 @@ func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult,
 // What a lookup answers. Only found proves anything.
 const (
 	Found       = "found"
-	Unavailable = "unavailable"
+	unavailable = "unavailable"
 	Incomplete  = "incomplete"
-	NotRetained = "not_retained"
+	notRetained = "not_retained"
 )
 
 func status(value string) (*LookupResult, error) { return &LookupResult{Status: value}, nil }

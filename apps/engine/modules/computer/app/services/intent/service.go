@@ -28,8 +28,8 @@ var (
 	errNotOwned    = errors.New("read_intent_not_owned")
 )
 
-// Gate is one non-recursive lock.
-type Gate interface {
+// gate is one non-recursive lock.
+type gate interface {
 	Lock()
 	Unlock()
 }
@@ -40,7 +40,7 @@ type Gate interface {
 // approvals. Issue builds the authority of one Send. Route selects the route of
 // one admission; it is called once, before the admission commits.
 type Dependencies struct {
-	Effects, State Gate
+	Effects, State gate
 	Root           capability.IntentRoot
 	Claim          func(string) error
 	Store          repo.IntentStore
@@ -135,19 +135,4 @@ func Share(s *Service, chat peer.IntentChat) error {
 	}
 	s.shared = chat
 	return nil
-}
-
-// lookup selects the preview of one exact receipt. The caller holds Effects, or
-// is a test.
-func (s *Service) lookup(receipt intent.Receipt) (*preview, error) {
-	s.deps.State.Lock()
-	defer s.deps.State.Unlock()
-	if s.deps.Root.Unknown() || s.shared == nil {
-		return nil, errUnavailable
-	}
-	c := s.captured[receipt.OperationID]
-	if c == nil || c.owner == nil || c.admission == nil || *c.admission != receipt {
-		return nil, errNotOwned
-	}
-	return c, nil
 }

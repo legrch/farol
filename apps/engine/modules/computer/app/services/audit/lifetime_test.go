@@ -93,7 +93,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 		"snapshot": func() error { _, err := l.Snapshot(t.Context(), SnapshotQuery{}); return err },
 		"lookup":   func() error { _, err := l.Lookup(t.Context(), LookupQuery{}); return err },
 	} {
-		if err := call(); !errors.Is(err, ErrBusy) {
+		if err := call(); !errors.Is(err, errBusy) {
 			t.Error(name, err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestCloseAndStoppedAreBoundedOverAStuckWrite(t *testing.T) {
 		expire(t, timers, bound, n)
 		<-over
 	}
-	if _, err := l.Snapshot(t.Context(), SnapshotQuery{}); !errors.Is(err, ErrBusy) {
+	if _, err := l.Snapshot(t.Context(), SnapshotQuery{}); !errors.Is(err, errBusy) {
 		t.Fatal("a closed log began a call", err)
 	}
 }
@@ -179,7 +179,7 @@ func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
 	if len(timers.Durations()) != 0 {
 		t.Fatal("work without a log")
 	}
-	if _, err := l.Drain(t.Context(), FlushCommand{}); !errors.Is(err, ErrUnavailable) {
+	if _, err := l.Drain(t.Context(), FlushCommand{}); !errors.Is(err, errUnavailable) {
 		t.Fatal(err)
 	}
 	l.Close()
@@ -218,7 +218,7 @@ func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 func TestACloseWithoutAFlushStoresWhatABatchLost(t *testing.T) {
 	s, store, _ := composed(t)
 	l, _ := lasting(s)
-	if out, err := l.Append(t.Context(), AppendCommand{Writer: writer, Items: []Item{{Event: []byte(`{}`)}}}); err != nil || out.Entries[0] != Refused {
+	if out, err := l.Append(t.Context(), AppendCommand{Writer: writer, Items: []Item{{Event: []byte(`{}`)}}}); err != nil || out.Entries[0] != refused {
 		t.Fatal(out, err)
 	}
 	if store.counters[store.Writer()].DroppedEntries != 0 {

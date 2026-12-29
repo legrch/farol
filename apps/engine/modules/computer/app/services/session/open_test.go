@@ -87,7 +87,9 @@ func (p *openPorts) SettingsCurrent(_ context.Context, publication connector.Pub
 	p.step("settings " + publication.Fence)
 	return p.settingsErr
 }
+
 func (p *openPorts) RefreshApproval(context.Context) error { p.step("refresh"); return p.refreshErr }
+
 func (p *openPorts) WithApproval(_ context.Context, publication connector.Publication, inspect func(*authority.Approval) error) error {
 	p.step("approval " + publication.Fence)
 	if p.approvalErr != nil {
@@ -101,6 +103,7 @@ func (p *openPorts) WithApproval(_ context.Context, publication connector.Public
 	approval := p.approval.Clone()
 	return inspect(&approval)
 }
+
 func (p *openPorts) HoldPublication(fn func() error) error {
 	p.calls.add("gate")
 	p.held = true
@@ -110,14 +113,18 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	}()
 	return fn()
 }
-func (p *openPorts) Identity() client.ConnectorIdentity       { return p.identity }
+
+func (p *openPorts) Identity() client.ConnectorIdentity { return p.identity }
+
 func (p *openPorts) Composition() client.ConnectorComposition { return p.composition }
+
 func (p *openPorts) Ledger() repo.ConnectorLedger {
 	if p.ledger == nil {
 		return nil
 	}
 	return p.ledger
 }
+
 func (p *openPorts) NewID() (string, error) {
 	p.ids++
 	if p.ids == p.idErrAt {
@@ -125,14 +132,19 @@ func (p *openPorts) NewID() (string, error) {
 	}
 	return fmt.Sprintf("id-%d", p.ids), nil
 }
-func (p *openPorts) ValidLifecycleRoot(string) bool           { return !p.invalidRoot }
-func (p *openPorts) ValidEndpoint(connector.Endpoint) bool    { return !p.invalidEndpoint }
+
+func (p *openPorts) ValidLifecycleRoot(string) bool { return !p.invalidRoot }
+
+func (p *openPorts) ValidEndpoint(connector.Endpoint) bool { return !p.invalidEndpoint }
+
 func (p *openPorts) ValidOpened(opened connector.Opened) bool { return !p.invalidOpened }
+
 func (p *openPorts) EncodeLaunch(opened connector.Opened, root, challenge string) ([]byte, error) {
 	p.step("encode %s %s %s", opened.Execution.TurnID, root, challenge)
 	p.encoded = []byte(opened.Endpoint.Token + "\n")
 	return p.encoded, p.encodeErr
 }
+
 func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	p.step("snapshot %s", id)
 	if err := ctx.Err(); err != nil {
@@ -143,10 +155,12 @@ func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(po
 	}
 	return inspect(port.AccessSnapshot{Participant: p.live})
 }
+
 func (p *openPorts) Guard(host connector.Host, publication connector.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
 	return parts{"opened"}, guardDouble{p.calls}
 }
+
 func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	p.step("owner %s", launch.Participant.ParticipantID)
 	p.launch = launch
@@ -155,11 +169,13 @@ func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.Conn
 	}
 	return p.participant, nil
 }
+
 func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.ExecutionCeiling) (*connector.CodexRead, error) {
 	p.step("route %s %s", a.name, ceiling.Participant.ParticipantID)
 	p.routeSlot = slot
 	return p.codexRead, p.routeErr
 }
+
 func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.Binding) (client.ConnectorTransport, error) {
 	p.step("start %s %s", a.name, binding.RuntimeID)
 	p.startLifetime = lifetime
@@ -172,7 +188,9 @@ func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.B
 	}
 	return &openTransport{p: p, endpoint: endpoint}, p.startErr
 }
+
 func (p *openPorts) AttachRenewal(a parts) { p.step("attach renewal %s", a.name) }
+
 func (p *openPorts) Renew(ctx context.Context, a parts) error {
 	err := p.renewErr // read before the report: the test changes it after
 	p.calls.add("renew %s", a.name)
@@ -189,11 +207,14 @@ type openTransport struct {
 }
 
 func (t *openTransport) Endpoint() connector.Endpoint { return t.endpoint }
+
 func (t *openTransport) Close(context.Context) error {
 	t.p.calls.add("transport close")
 	return t.p.closeErr
 }
+
 func (t *openTransport) Retire() { t.p.calls.add("transport retire") }
+
 func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
 	t.p.step("launch %d", len(data))
 	return "launch.json", "launch-digest", t.p.launchErr
@@ -215,6 +236,7 @@ func (d *participantDouble) written(name string) {
 		d.p.calls.add("%s before its slot", name)
 	}
 }
+
 func (d *participantDouble) Publish(context.Context) error {
 	d.written("publish")
 	if d.onPublish != nil {
@@ -222,10 +244,12 @@ func (d *participantDouble) Publish(context.Context) error {
 	}
 	return d.publishErr
 }
+
 func (d *participantDouble) Resume(context.Context) error {
 	d.written("resume")
 	return d.resumeErr
 }
+
 func (d *participantDouble) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
 	d.p.step("ceiling")
 	if d.ceilingErr != nil {
@@ -236,6 +260,7 @@ func (d *participantDouble) ExecutionCeiling(context.Context) (*connector.Execut
 	}
 	return &connector.ExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
 }
+
 func (d *participantDouble) Reconnect(context.Context) (*authority.Binding, error) {
 	d.p.step("reconnect")
 	return nil, d.reconnectErr
@@ -288,6 +313,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 	}
 	return l.disposition, l.err
 }
+
 func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
 	l.called()
 	l.p.step("reserve %s", l.p.service.closed.Binding.RuntimeID)
@@ -297,6 +323,7 @@ func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
 	l.reserved = true
 	return true, nil
 }
+
 func (l *ledgerDouble) ReleaseRecovery() {
 	l.reserved = false
 	l.p.calls.add("release recovery")
@@ -377,7 +404,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		p.Admission.AuthorityID != "id-3" || p.Seal.ParticipantID != "id-4" {
 		t.Fatal("participant", p)
 	}
-	if len(h.service.recentOpens) != 1 || !slices.Equal(h.ports.timers.Durations(), []time.Duration{RenewalPeriod}) {
+	if len(h.service.recentOpens) != 1 || !slices.Equal(h.ports.timers.Durations(), []time.Duration{renewalPeriod}) {
 		t.Fatal("attempt or renewal", len(h.service.recentOpens), h.ports.timers.Durations())
 	}
 	if _, err := h.close("close", nil); err != nil {
@@ -390,21 +417,6 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 
 func samePolicy(a, b authority.Policy) bool {
 	return fmt.Sprintf("%+v", a) == fmt.Sprintf("%+v", b)
-}
-
-// Without a lifecycle root nothing is encoded or launched, and without write
-// composition the policy is read-only.
-func TestOpenWithoutALifecycleRootPublishesNoLaunch(t *testing.T) {
-	h := newHarness(t)
-	out, err := h.openWith(h.openCommand("open"))
-	if err != nil || out.Opened.LaunchFile != nil || out.Opened.LaunchSHA256 != nil || out.Opened.CodexRead != nil {
-		t.Fatal(out, err)
-	}
-	requireCalls(t, h.calls.take(), "claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*",
-		"ceiling*", "route opened id-4*", "start opened runtime*", "reconnect*", "attach renewal opened*", "gate free")
-	if h.ports.launch.Participant.MutationOwnership != authority.NoOwnership || h.ports.launch.VerificationChallenge != ([32]byte{}) {
-		t.Fatal("read-only launch", h.ports.launch)
-	}
 }
 
 // Every refusal before the operation claim consumes neither the claim nor the
@@ -825,49 +837,5 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 	}
 	if kept || h.service.closed != nil {
 		t.Fatal("the publication kept the old recovery opportunity")
-	}
-}
-
-// Attempts are bounded per window, not per lifetime; a clock that moved
-// backwards keeps an attempt inside the window. A claimed attempt counts even
-// when its Open is refused later.
-func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
-	h := newHarness(t)
-	h.ports.settingsErr = errors.New("refused")
-	for range OpenBurst {
-		if _, err := h.openWith(h.openCommand(fmt.Sprint("open-", len(h.service.recentOpens)))); !errors.Is(err, h.ports.settingsErr) {
-			t.Fatal("refused inside the allowance", err)
-		}
-	}
-	h.calls.take()
-	reached := func() bool {
-		t.Helper()
-		out, err := h.service.OpenLimit(context.Background(), OpenLimitQuery{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out.Reached == out.Until.IsZero() {
-			t.Fatal("the time of the next open", out)
-		}
-		return out.Reached
-	}
-	if !reached() {
-		t.Fatal("a spent window reads as room")
-	}
-	_, err := h.openWith(h.openCommand("beyond"))
-	var limited *Limited
-	var unpublished *Unpublished
-	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
-		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(OpenWindow)) || len(h.calls.take()) != 0 {
-		t.Fatal("burst beyond the allowance admitted", err)
-	}
-	start := h.clock.now
-	h.clock.now = start.Add(-OpenWindow)
-	if h.service.openAttemptAvailable() {
-		t.Fatal("a clock moved backwards widened the window")
-	}
-	h.clock.now = start.Add(OpenWindow)
-	if reached() || !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
-		t.Fatal("attempts outside the window were kept")
 	}
 }

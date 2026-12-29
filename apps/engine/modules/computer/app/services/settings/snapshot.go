@@ -1,0 +1,42 @@
+package settings
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+// SnapshotQuery asks for the document.
+type SnapshotQuery struct{}
+
+// SnapshotResult is the document, or why it cannot be shown.
+type SnapshotResult struct {
+	Document *document.Object
+	Error    string
+	Held     string
+	// Withheld says that the document grants what a refused write was to take
+	// away, so that it is not published until that is settled.
+	Withheld bool
+	// Unread says that the file may hold another document than this one: a write
+	// was sent and never read back.
+	Unread   bool
+	Sequence uint64
+	Served   settings.Served
+}
+
+// Snapshot answers the current document without waiting for a turn.
+func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.shown(), nil
+}
+
+// shown is the current document under the floor, or why there is none, with
+// its place in the order of shown states. The caller holds mu.
+func (s *Service) shown() *SnapshotResult {
+	if s.held == nil {
+		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
+	}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+}
