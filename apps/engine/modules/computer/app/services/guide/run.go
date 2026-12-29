@@ -11,7 +11,12 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 	defer func() {
 		// Even stale consent can withdraw rights. Never retry a dispatched withdrawal.
 		if reduction.Kind != "" && a.State != "done" && s.begin(r, reduction) {
-			s.execute(ctx, reduction, r.stops)
+			outcome := s.execute(ctx, reduction, r.stops)
+			// An earlier unknown step stays the one that is told.
+			if outcome.Status == "unknown" && (a.State != "unknown" || a.Step == "") {
+				a.State, a.Code = "unknown", outcome.Code
+				a.Step, a.WorkspaceID = reduction.Kind, reduction.WorkspaceID
+			}
 		}
 		a.LeftStopped = owed && !a.Reconnected && s.deps.Connection.OwnerStops() == r.stops
 		s.finish(r, a)

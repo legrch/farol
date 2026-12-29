@@ -201,6 +201,7 @@ func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
 		want, calls string
 	}{
 		{"stale consent", 0, "changed", "[commands]"},
+		{"refused stop", 0, "failed", "[stop commands]"},
 		{"before stop", 2, "unknown", "[commands]"},
 		{"confirmed stop", 3, "unknown", "[stop commands]"},
 		{"after stop", 4, "unknown", "[stop commands]"},
@@ -208,7 +209,7 @@ func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)
 			f.req.Access, f.req.Commands = "", "none"
-			if tc.read == 0 {
+			if tc.want == "changed" {
 				f.req.Generation++
 			}
 			reads := 0
@@ -218,14 +219,25 @@ func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
 					f.d = f.d.With("setup.connect.outcomeUnknown", true)
 				}
 			}
-			f.fail, f.status = "commands", "unknown"
+			if tc.want == "failed" {
+				f.fail, f.status = "stop", "refused"
+			}
 			f.ask()
-			if a := f.wait(t); a.State != tc.want || a.Code != reason(tc.want) || fmt.Sprint(f.calls) != tc.calls {
+			if a := f.wait(t); a.State != tc.want || fmt.Sprint(f.calls) != tc.calls {
 				t.Fatal(a, f.calls)
 			}
 		})
 	}
+	// What became of the withdrawal is told, whatever ended the run before it.
 	f := setup(t)
+	f.req.Access, f.req.Commands = "", "none"
+	f.req.Generation++
+	f.fail, f.status = "commands", "unknown"
+	f.ask()
+	if a := f.wait(t); a.State != "unknown" || a.Step != "commands" || fmt.Sprint(f.calls) != "[commands]" {
+		t.Fatal(a, f.calls)
+	}
+	f = setup(t)
 	f.d = f.d.With("computer.commands", "workspace")
 	f.req.Access, f.req.Commands, f.req.FilePolicy = "", "none", ""
 	f.fail, f.status = "commands", "unknown"

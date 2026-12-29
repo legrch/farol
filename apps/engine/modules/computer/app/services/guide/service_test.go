@@ -249,7 +249,7 @@ func TestStartAfterFolderChange(t *testing.T) {
 			}
 			f.owed = tc.owed
 			if tc.owed {
-				f.req.Continues = "removal"
+				f.req.Continues, f.req.PreviousRuntime = "removal", "before"
 			}
 			if tc.refused {
 				f.fail, f.status = "start", "refused"

@@ -71,10 +71,13 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 		return &AddResult{Outcome: Outcome{Status: Done, Code: rules.CodeSelection}}, nil
 	}
 	id := state.Computer.Workspaces[at].WorkspaceID
+	// A second pick of an approved folder adds nothing, and what an earlier
+	// addition left over is not its own.
+	s.mu.lock()
+	s.addedID, s.addedGeneration = "", state.Computer.Generation
 	if id == newID {
-		s.mu.lock()
-		s.addedID, s.addedGeneration = id, state.Computer.Generation
-		s.mu.unlock()
+		s.addedID = id
 	}
+	s.mu.unlock()
 	return &AddResult{Outcome: done(), WorkspaceID: id}, nil
 }

@@ -187,7 +187,7 @@ func TestResume(t *testing.T) {
 		{d.With(mcp+".tunnelClient", nil), true, "done"},
 	} {
 		consent := r
-		consent.Continues = "removal"
+		consent.Continues, consent.PreviousRuntime = "removal", "before"
 		consent.ExecutableSHA256 = tc.doc.Text(mcp + ".tunnelClient.executableSha256")
 		p := begin(t, tc.doc, consent, tc.owed)
 		step, _ := p.Next(tc.doc)
@@ -229,10 +229,7 @@ func TestOnlyAnAdditionInheritsTheOtherFoldersCommands(t *testing.T) {
 	for _, other := range []bool{false, true} {
 		d = editFolder(d, "b", func(w *document.Object) *document.Object { return w.With("gitHistoryApproved", other) })
 		for _, added := range []bool{false, true} {
-			r.Continues = ""
-			if added {
-				r.Continues = "addition"
-			}
+			r.Continues, r.NewlyAdded = "addition", added
 			p := begin(t, d, r, false)
 			if (p.request.Commands == "workspace") != (added && other) {
 				t.Fatal(added, other, p.request)

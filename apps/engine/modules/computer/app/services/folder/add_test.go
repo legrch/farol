@@ -31,6 +31,12 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	if second.WorkspaceID != first.WorkspaceID {
 		t.Fatal(second.WorkspaceID, first.WorkspaceID)
 	}
+	// A second pick of an abandoned addition does not take that one up.
+	s.addedID = first.WorkspaceID
+	must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again}))
+	if g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+		t.Fatal("the second pick inherits the first addition")
+	}
 	w.disk[added] = authority.RootIdentity{Device: "1", Inode: "41"}
 	writes := w.called("add")
 	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again})).Outcome, Refused, rules.CodeRootChanged)

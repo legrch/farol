@@ -83,10 +83,13 @@ func TestOnlyAnAdmittedAdditionConsumesThePick(t *testing.T) {
 	if a := f.wait(t); a.State != "done" || f.added || !slices.Contains(f.calls, "git") {
 		t.Fatal(a, f.calls)
 	}
+	// Without its addition the folder is only checked.
+	f.d = f.d.With("computer.workspaces", list)
 	f.req.Generation = f.d.Count("computer.generation")
-	f.req.OperationID = "again"
-	if f.ask() != "changed" {
-		t.Fatal("spent addition accepted")
+	f.req.OperationID, f.calls = "again", nil
+	f.ask()
+	if a := f.wait(t); a.State != "done" || !slices.Contains(f.calls, "verify") || slices.Contains(f.calls, "git") {
+		t.Fatal(a, f.calls)
 	}
 }
 
@@ -109,6 +112,13 @@ func TestOnlyAContinuationReturnsAnEarlierConnection(t *testing.T) {
 				if a := f.wait(t); a.State != "done" || !a.LeftStopped || a.Reconnected || !slices.Contains(f.calls[before:], "verify") || slices.Contains(f.calls, "start") {
 					t.Fatal(a, f.calls)
 				}
+			}
+			// One that found no connection takes over none that the check ended.
+			f.added = true
+			f.req.OperationID, f.req.Continues = "offline", kind
+			f.ask()
+			if a := f.wait(t); a.State != "done" || !a.LeftStopped || a.Reconnected || slices.Contains(f.calls, "start") {
+				t.Fatal(a, f.calls)
 			}
 			// The acknowledged command ended a live connector before its follow-up.
 			f.returning.Ended(true)

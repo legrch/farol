@@ -44,8 +44,11 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	if pending != nil && state == "" {
 		state = "unknown"
 	}
-	if state == "" && req.Continues == "addition" && !s.deps.Folder.NewlyAdded(req.WorkspaceID, req.Generation) {
-		state = "changed"
+	// The addition is spent only by a request whose consent holds. Without it the
+	// folder is checked, and nothing is approved beside it.
+	if state == "" && req.Continues == "addition" && s.deps.Folder.NewlyAdded(req.WorkspaceID, req.Generation) {
+		req.NewlyAdded = true
+		plan, state = access.New(req, s.deps.BuildID, d, owed)
 	}
 	reduction, reduces := access.Reduction(req)
 	if state != "" && (!reduces || state == "refused") {

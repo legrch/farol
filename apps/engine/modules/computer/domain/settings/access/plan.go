@@ -11,6 +11,8 @@ import (
 
 // Request binds the choices to the Computer and connector the owner saw.
 type Request struct {
+	// Only the engine knows whether the folder is that of the last addition.
+	NewlyAdded                                                   bool
 	Continues                                                    string
 	PreviousRuntime                                              string
 	OperationID, WorkspaceID, Access, Commands, FilePolicy       string
@@ -117,7 +119,8 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if req.GitHistoryApproved == nil && req.Commands == "workspace" {
 		req.GitHistoryApproved = new(true)
 	}
-	p := &Plan{request: req, saved: d, owed: req.Continues != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
+	// A change that found no connection takes over none that an earlier one ended.
+	p := &Plan{request: req, saved: d, owed: req.PreviousRuntime != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
 	p.prepare(d, target)
 	return p, ""
 }
@@ -129,7 +132,7 @@ func commandsReady(d *document.Object, req Request) bool {
 	for _, w := range folders(d) {
 		// Adding a folder starts it without Git. Inherit only what was
 		// ready for every folder before this addition.
-		if req.Continues == "addition" && w.Text("workspaceId") == req.WorkspaceID {
+		if req.NewlyAdded && w.Text("workspaceId") == req.WorkspaceID {
 			continue
 		}
 		if !w.Flag("gitHistoryApproved") {
