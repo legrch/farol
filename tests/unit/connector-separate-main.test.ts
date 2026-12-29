@@ -100,7 +100,7 @@ function fixture() {
       if (page.state === "failed_before_submit")
         return {
           result: { ok: false, error: page.code },
-          answer: { status: "refused", code: page.code },
+          answer: { status: "refused", code: page.code, withdrawn: false },
         };
     }
     // No receipt ever arrives here: only a proof that already stands is answered.
