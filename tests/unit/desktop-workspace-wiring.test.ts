@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The workspace host lives in apps/desktop/configuration/workspace.ts and is
+// The workspace host lives in apps/desktop/configuration/computer/workspace.ts and is
 // composed by apps/desktop/shell/workspace.ts, each tested there with injected
 // ports. Nothing else checks which main-process state each port reads or that
 // every consumer still gets the functions by their old names, so a swapped
@@ -12,7 +12,7 @@ import { composition, everyStep, lends } from "../support/composition";
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
+  "../../apps/desktop/configuration/computer/assembly.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {

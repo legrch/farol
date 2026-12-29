@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSequence } from "../host/sequence";
+import { createSequence } from "../host/startup/sequence";
 import { prepareAfterStartup } from "./startup";
 
 const context = { deadlineAt: 10_000, canStartEffect: () => true };

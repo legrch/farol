@@ -11,7 +11,7 @@ import {
   stands,
 } from "../../../tests/support/prepared";
 import { createPreparedTasks, type PreparedBridge } from "../chat/prepared";
-import { createCleanups } from "../host/cleanups";
+import { createCleanups } from "../host/quit/cleanups";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import { createRetainedConversation } from "../chat/retained";
 import { taskFacts } from "../chat/facts";

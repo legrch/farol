@@ -36,12 +36,12 @@ class AffectedAdmission(unittest.TestCase):
         self.assertNotIn("--testNamePattern", issued[2][1])
 
     def test_colocated_test_beside_source_is_an_ordinary_portable_batch_member(self):
-        colocated = "apps/desktop/host/paths.test.ts"
+        colocated = "apps/desktop/host/profile/paths.test.ts"
         self.plan["selected"] = [{"path": colocated}]
         self.plan["changes"]["paths"] = [{"path": colocated}]
         self.suite["files"] = [colocated, *self.suite["files"]]
         self.assertEqual(self.project()["suites"], [self.suite])
-        for stray in ["apps/desktop/host/paths.test.mjs", "tooling/paths.test.ts", "apps/other/paths.test.ts"]:
+        for stray in ["apps/desktop/host/profile/paths.test.mjs", "tooling/paths.test.ts", "apps/other/paths.test.ts"]:
             with self.subTest(stray=stray), self.assertRaisesRegex(ValueError, "PARTIAL_OR_NATIVE"):
                 projection(self.plan, {**self.cloud, "suites": [{**self.suite, "files": [colocated, stray]}]},
                            self.metadata)

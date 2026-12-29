@@ -20,7 +20,7 @@ import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
 } from "../support/rules";
-import type { SetupSignIn } from "../../apps/desktop/configuration/input";
+import type { SetupSignIn } from "../../apps/desktop/configuration/settings/input";
 import { writeSettings, profileParent } from "../support/settings";
 import {
   ProductConfigurationCommandSchema,

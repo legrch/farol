@@ -679,10 +679,10 @@ Paths are below `apps/desktop`.
 | `configuration/product.ts`, `bridge/computer/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                                                     |
 | `connector/{command,remote}.ts`                           | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                                                        |
 | `connector/stops.ts`                                      | whether an owner's Stop was done              | the new engine is asked for a Stop of its own; until one is done it resumes nothing and Quit stays unconfirmed                                            |
-| `configuration/folder.ts`                                 | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                                          |
+| `configuration/computer/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                                          |
 | `task/remote.ts`                                          | the context of an earlier version             | the new engine is asked to recover; a summary it does not prove over keeps its fence                                                                      |
 | **Stays unknown**                                         |                                               |                                                                                                                                                           |
-| `configuration/{readonly,deep}.ts`                        | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                                   |
+| `configuration/{readonly,chatgpt/deep}.ts`                | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                                   |
 | `connector/connection.ts`                                 | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                                                |
 | `connector/verify.ts`                                     | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                                               |
 | `configuration/product.ts` (key)                          | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                                                    |
@@ -705,7 +705,7 @@ A lost conversation is in no journal that the new engine reads, so nothing but t
 answers above holds the owner off from a second message, as after an app relaunch. A
 one-shot task is different: its stored intent keeps the shared journal closed.
 
-Facts (`host/facts.ts`), holds and plain reads leave nothing: they end with their
+Facts (`host/computer/facts.ts`), holds and plain reads leave nothing: they end with their
 engine and are pushed or asked anew. The loss of a `update/driver/driver.ts` is final;
 `update/host.ts` begins a new one over the next engine, unless the lost one left
 anything open ([who decides](reference/modules/release/README.md#who-decides)).

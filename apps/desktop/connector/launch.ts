@@ -10,8 +10,8 @@ import type {
   ComputerResumeSignalled,
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
-import type { DesktopFactsOwner } from "../host/facts";
-import type { StartupStage } from "../host/single";
+import type { DesktopFactsOwner } from "../host/computer/facts";
+import type { StartupStage } from "../host/instance/single";
 import type { ConnectorStops } from "./stops";
 
 // What the desktop tells Go about what Farol does by itself with the

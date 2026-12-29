@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "../client.ts";
 import { BridgeError } from "../errors.ts";
 import { validate, type TaskCodexDiscoverResponse } from "../wire.ts";
-import type { DiscoveryResult } from "../../host/discovery";
+import type { DiscoveryResult } from "../../host/computer/discovery";
 
 // Go bounds its own search below this; the wire allows no longer call.
 const DISCOVERY_TIMEOUT_MS = 30_000;

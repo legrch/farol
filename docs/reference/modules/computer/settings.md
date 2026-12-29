@@ -109,7 +109,7 @@ starts a second core yet.
 
 Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
-(`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
+(`configuration/settings/store.ts`): it creates, repairs and migrates nothing. A first run
 has no settings to show, and names no computer to the core: the core takes the one
 its profile recorded, or makes one, writes the first document and shows it. Only
 the core makes that document. The start of a compiled core is held back by a file

@@ -21,7 +21,7 @@ import type {
 import type {
   MutationResult,
   ProductConfigurationDependencies,
-} from "../../apps/desktop/configuration/input";
+} from "../../apps/desktop/configuration/settings/input";
 import {
   ProductConfigurationService,
   type ProductSettingsStore,

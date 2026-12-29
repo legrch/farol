@@ -16,19 +16,19 @@ import {
   createConfigurationRequest,
   type ConfigurationRequestPorts,
 } from "../../apps/desktop/configuration/request";
-import { configurationFailures } from "../../apps/desktop/host/failure";
+import { configurationFailures } from "../../apps/desktop/host/startup/failure";
 import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
 import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
+import { createConfigurationSupport } from "../../apps/desktop/configuration/support/commands";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
-import { supportHostFacts } from "../../apps/desktop/configuration/facts";
+import { supportHostFacts } from "../../apps/desktop/configuration/support/facts";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
 import {
   storedAgentVerification,

@@ -14,7 +14,7 @@ import {
   vi,
 } from "vitest";
 import { startDesktop } from "../../apps/desktop/boot/startup";
-import { runPrimaryStartup } from "../../apps/desktop/host/primary";
+import { runPrimaryStartup } from "../../apps/desktop/host/startup/primary";
 import { hostCells } from "../../apps/desktop/host/state";
 import {
   runMarkerPath,
@@ -31,7 +31,7 @@ import {
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
-import { createInstance } from "../../apps/desktop/host/instance";
+import { createInstance } from "../../apps/desktop/host/instance/instance";
 import { createGracefulQuitSignals } from "../../apps/desktop/quit/signal";
 import { createShellRequests } from "../../apps/desktop/shell/request";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
@@ -152,7 +152,7 @@ vi.mock("../../apps/desktop/update/host", () => ({
     });
   },
 }));
-vi.mock("../../apps/desktop/configuration/service", () => ({
+vi.mock("../../apps/desktop/configuration/settings/service", () => ({
   createConfigurationService: () => ({
     initialize: async () => {
       host.state.log.push("configuration");

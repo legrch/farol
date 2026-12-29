@@ -8,12 +8,12 @@ import type { DesktopGoCore } from "../../apps/desktop/core/host";
 import {
   createDesktopAuthority,
   type DesktopAuthority,
-} from "../../apps/desktop/host/authority";
+} from "../../apps/desktop/host/computer/authority";
 import {
   createDesktopFacts,
   type DesktopFactsOwner,
   type FactsLink,
-} from "../../apps/desktop/host/facts";
+} from "../../apps/desktop/host/computer/facts";
 
 /** A Go that takes every push and admits every entry. */
 export function openFacts(): DesktopFactsOwner {

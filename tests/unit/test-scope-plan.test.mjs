@@ -108,7 +108,7 @@ describe("source test scopes", () => {
     expect(accepted("tests/renderer/discovery-example.test.tsx")).toBe(false);
   });
   describe("co-located tests beside source", () => {
-    const real = "apps/desktop/host/paths.test.ts";
+    const real = "apps/desktop/host/profile/paths.test.ts";
     const node = [
       "src/modules/chat/domain/turn.test.ts",
       "src/pkg/agent.test.ts",

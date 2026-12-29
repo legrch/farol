@@ -612,7 +612,7 @@ async function attest(selected) {
   if (selected.editSnapshot) {
     editSnapshotInputs = [
       "apps/desktop/boot/run.ts",
-      "apps/desktop/configuration/folder.ts",
+      "apps/desktop/configuration/computer/folder.ts",
       "apps/desktop/core/host.ts",
       "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/computer/settings.ts",
@@ -641,9 +641,9 @@ async function attest(selected) {
     );
     mutationInputs = [
       "apps/desktop/boot/run.ts",
-      "apps/desktop/configuration/folder.ts",
+      "apps/desktop/configuration/computer/folder.ts",
       "apps/desktop/configuration/product.ts",
-      "apps/desktop/configuration/rules.ts",
+      "apps/desktop/configuration/settings/rules.ts",
       "apps/desktop/renderer/command/run.ts",
       "apps/desktop/renderer/window/controller.ts",
       "apps/desktop/renderer/window/configure.ts",
@@ -2510,7 +2510,7 @@ async function native(selected, inputs, report, save) {
           controlPath:
             "Existing normal window.farol.configure; React Settings has no Prepare/edit/Cancel controls. Real edit UI acceptance remains open.",
           executorOrigin:
-            "Source-bound normal packaged main -> configuration/folder.ts -> computer.folder.prepare and computer.folder.preview -> the Go folder owner; no independent Go RPC counter",
+            "Source-bound normal packaged main -> configuration/computer/folder.ts -> computer.folder.prepare and computer.folder.preview -> the Go folder owner; no independent Go RPC counter",
           sourceBinding: {
             packageSourceCommit: inputs.identity.sourceCommit,
             productionMainSHA: inputs.mainSHA,

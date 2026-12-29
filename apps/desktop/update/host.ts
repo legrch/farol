@@ -3,7 +3,7 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { ConnectionBridge } from "../bridge/computer/connection";
 import type { TaskMutationGate } from "../task/gate";
-import type { DesktopAuthority } from "../host/authority";
+import type { DesktopAuthority } from "../host/computer/authority";
 import { BridgeError } from "../bridge/errors";
 import { RESTART_REQUIRED } from "./driver/lifetime";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";

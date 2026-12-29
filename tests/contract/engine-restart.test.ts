@@ -33,7 +33,7 @@ import {
   type Engine as Core,
 } from "../../apps/desktop/core/replace.ts";
 import { createCell } from "../../apps/desktop/host/cell.ts";
-import { createSequence } from "../../apps/desktop/host/sequence.ts";
+import { createSequence } from "../../apps/desktop/host/startup/sequence.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
 let directory: string;

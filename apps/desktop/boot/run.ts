@@ -3,14 +3,14 @@ import { composeDesktopHost } from "./host";
 import {
   readCompiledDeclarations,
   readDesktopEnvironment,
-} from "../host/environment";
+} from "../host/boot/environment";
 import { UPDATE_IDLE_CHECK_MS } from "../../../src/modules/release/contract/updater";
 import {
   announceDrainedQuit,
   desktopLifetimePipes,
 } from "../../../src/modules/release/infra/native/lifetime";
 import { app, dialog } from "electron";
-import { guardDiagnosticPipes } from "../host/pipes";
+import { guardDiagnosticPipes } from "../host/startup/pipes";
 
 // The process entry: the pipes are guarded, the build identity and profile are
 // read, the host is composed with the module classes application code does not

@@ -92,7 +92,7 @@ describe("main startup update ordering", () => {
       /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*async \([\s\S]*?await startup\.admit\(\.\.\.lent\);[\s\S]*?quitSignals\.hold\(\);/,
     );
     const startup = readFileSync(
-      path.resolve("apps/desktop/host/startup.ts"),
+      path.resolve("apps/desktop/host/startup/startup.ts"),
       "utf8",
     );
     expect(startup).toMatch(

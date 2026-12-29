@@ -1,5 +1,5 @@
 import { dialog } from "electron";
-import { discoverExecutables } from "../host/discovery";
+import { discoverExecutables } from "../host/computer/discovery";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
 import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";

@@ -6,7 +6,7 @@ import {
   createPreparedTasks,
   type PreparedBridge,
 } from "../../apps/desktop/chat/prepared";
-import { createCleanups } from "../../apps/desktop/host/cleanups";
+import { createCleanups } from "../../apps/desktop/host/quit/cleanups";
 
 // Test-only. A scripted Go owner of the prepared task: every call answers done
 // unless the test says otherwise. It holds nothing and judges nothing; the

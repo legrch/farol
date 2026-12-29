@@ -22,7 +22,7 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   and reads the journal the desktop wrote itself before it delivered edits through
   Go.
 
-The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
+The desktop (`apps/desktop/configuration/computer/folder.ts`) keeps the native folder and
 file pickers, the native consent and the display. What a command asks of the
 Quit and the connector's slot it asks of the
 [owners in Go](authority.md#the-desktops-facts), once per call; no request says
@@ -85,7 +85,7 @@ reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers. Only that call
 is lost: the core and the connector go on.
 
 The desktop measures the folder itself at a pick
-(`apps/desktop/configuration/workspace.ts`): that identity is what the add
+(`apps/desktop/configuration/computer/workspace.ts`): that identity is what the add
 compares with, so it stays with the dialog. It is bounded at 10 seconds, after
 which the pick is `invalid`, as for any failed measurement there, and the add is
 refused. The calls are left to run and what they find is dropped; while they do,
@@ -213,7 +213,7 @@ A launch without mutation storage refuses an edit before anything is saved.
 
 | Window command                                         | Owner calls                                                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.                                 |
+| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/computer/workspace.ts`), `Pick`.                        |
 | `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                           |
 | `computer.check-folder`                                | `Check`.                                                                                                             |
 | `computer.verify-workspace`                            | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |

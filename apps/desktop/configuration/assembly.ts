@@ -1,23 +1,12 @@
-import { captureChatStartupProfile } from "../chat/startup";
-import { AccountObservationConfirmation } from "../chat/confirmation";
-import { ReadAccountConfirmation } from "../chat/verification";
-import type { BrowserWindow } from "electron";
-import type { ChatGptRoute } from "../chatgpt/route";
-import type { ProductConfigurationService } from "./product";
-import type { DesktopGoCore } from "../core/host";
-import type { DesktopAdmission } from "../host/admission";
-import type { DesktopAuthority } from "../host/authority";
-import { changesComputerAuthority, type AuthorityCommands } from "./authority";
-import type { OperationsStore } from "../operations/store";
-import { ReadConversationClient } from "../bridge/chat/conversation";
-import type { ConnectorHost } from "../connector/assembly";
+import type { ConfigurationAssemblyPorts } from "./composition";
+export type { ConfigurationAssemblyPorts } from "./composition";
+import { assembleComputer } from "./computer/assembly";
+import { assembleChatgpt } from "./chatgpt/assembly";
+import { changesComputerAuthority } from "./computer/authority";
 import { ConnectorSetupReplies } from "../connector/setup";
-import type { connectorCells } from "../host/state";
-import type { recoveryCells, signInCells } from "../host/state";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
-import { discoverExecutables } from "../host/discovery";
 import {
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
@@ -27,137 +16,18 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import { selectedConnectorApp } from "../ipc/configuration/selected";
-import { createConfigurationChatgpt } from "./chatgpt";
-import { createConfigurationComputer } from "./computer";
-import { createConfigurationConnector } from "./connector";
-import { createConfigurationDeep } from "./deep";
+import { createConfigurationConnector } from "./connector/commands";
 import { createConfigurationDispatch } from "./dispatch";
-import { createFolderCommands, type FolderCommandPorts } from "./folder";
-import { createConfigurationHost } from "./host";
-import { createConfigurationModel } from "./model";
+import { createConfigurationModel } from "./model/commands";
 import { createConfigurationObserved } from "./observed";
 import { createConfigurationRequest } from "./request";
-import { createConfigurationSupport } from "./support";
+import { createConfigurationSupport } from "./support/commands";
 
 // The configuration host: the product command pipeline and every command
 // family behind it. Each part is built once, on first use; only the E2E reply
 // fault and the setup replies exist from the start. Main keeps every owner and
 // lends its `let`s as getters and setters, and the concrete module classes,
 // which application code does not import.
-
-type PortsOf<Factory extends (ports: never) => unknown> =
-  Parameters<Factory>[0];
-
-type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
-type Connector = PortsOf<typeof createConfigurationConnector>;
-type Deep = PortsOf<typeof createConfigurationDeep>;
-type Host = PortsOf<typeof createConfigurationHost>;
-type Model = PortsOf<typeof createConfigurationModel>;
-type Observed = PortsOf<typeof createConfigurationObserved>;
-type Support = PortsOf<typeof createConfigurationSupport>;
-
-type Constants = { SIGN_IN_WINDOW_TITLE: string };
-
-export type ConfigurationAssemblyPorts = Readonly<
-  Constants &
-    Pick<
-      Chatgpt,
-      | "chatGptE2eOrigin"
-      | "goChatStartupProfile"
-      | "setDirectChatStart"
-      | "setGoReadonlyConversation"
-      | "setPendingChatGptReadonlyTask"
-      | "chatGptSignInBlocked"
-      | "readonlyAccountConfirmations"
-      | "applyLayout"
-      | "chatGptConversationContinuity"
-      | "retainChatGptConversation"
-      | "chatGptJournalObservation"
-      | "chatGptReadonlyTaskPreview"
-      | "discardPreparedReadonlyTask"
-      | "readonlyAccountCurrent"
-      | "operationLedger"
-      | "preparedTasks"
-      | "retainedConversation"
-    > &
-    Pick<
-      FolderCommandPorts,
-      | "selectedWorkspace"
-      | "pickedWorkspaceFile"
-      | "getPreviewedEdit"
-      | "setPreviewedEdit"
-    > &
-    Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
-    Pick<
-      Host,
-      | "selectedCodexExecutable"
-      | "e2eCodexExecutable"
-      | "reverifyDiscoveredCandidate"
-    > &
-    Pick<
-      Connector,
-      "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable" | "directory"
-    > &
-    Pick<Model, "farolModelCodexConfigPath"> &
-    Pick<
-      Support,
-      | "selectedSupportExportTarget"
-      | "productTasksState"
-      | "runtime"
-      | "runtimeState"
-      | "taskSurfaceFailures"
-      | "openExternal"
-    > &
-    Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
-    Pick<
-      Observed,
-      | "deepTestAcknowledgements"
-      | "deepTestRequests"
-      | "readonlyAccountCommands"
-      | "lostChat"
-    > & {
-      /** The connector host this one drives; see connector/assembly. */
-      connector: ConnectorHost;
-      connectorState: ReturnType<typeof connectorCells>;
-      desktopAuthority: DesktopAuthority;
-      authorityCommands: AuthorityCommands;
-      recovery: ReturnType<typeof recoveryCells>;
-      signIn: ReturnType<typeof signInCells>;
-      env: NodeJS.ProcessEnv;
-      configuration: () => ProductConfigurationService | null;
-      desktopGoCore: () => DesktopGoCore | null;
-      supportWithoutCore: Support["supportWithoutCore"];
-      supportHostFacts: Support["hostFacts"];
-      window: () => BrowserWindow | null;
-      chatGptRoute: () => ChatGptRoute | null;
-      directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
-      goReadonlyConversation: () => ReturnType<
-        Chatgpt["goReadonlyConversation"]
-      >;
-      pendingChatGptReadonlyTask: () => ReturnType<
-        Chatgpt["pendingChatGptReadonlyTask"]
-      >;
-      selectedTaskId: () => string;
-      browserHomeSurfaceOpen: () => boolean;
-      setBrowserHomeSurfaceOpen: (value: boolean) => void;
-      desktopAdmission: DesktopAdmission;
-      liveTaskRoutes: Map<string, ChatGptRoute>;
-      buildIdentity: Chatgpt["buildIdentity"] & Support["buildIdentity"];
-      runtimeEnvironment: Chatgpt["runtimeEnvironment"];
-      activeDesktopIdentity: Chatgpt["activeDesktopIdentity"];
-      operationsStore: () => OperationsStore;
-      configurationFailure: (
-        code: Extract<ProductConfigurationResult, { ok: false }>["error"],
-        connectorAttempt?: Extract<
-          ProductConfigurationResult,
-          { ok: false }
-        >["connectorAttempt"],
-      ) => ProductConfigurationResult;
-      embeddedBrowserEnabled: () => boolean;
-      chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
-    }
->;
 
 export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const { connector, connectorState, recovery, signIn } = ports;
@@ -202,35 +72,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationRequest
   > | null = null;
 
-  function folderCommands() {
-    return (folderCommandsCache ??= createFolderCommands({
-      configuration,
-      configurationFailure,
-      folderLink: () => desktopGoCore()?.documents ?? null,
-      authority: ports.desktopAuthority,
-      desktopAdmission,
-      runtime: ports.runtime,
-      selectedWorkspace: ports.selectedWorkspace,
-      pickedWorkspaceFile: ports.pickedWorkspaceFile,
-      getPreviewedEdit: ports.getPreviewedEdit,
-      setPreviewedEdit: ports.setPreviewedEdit,
-    }));
-  }
-  let folderCommandsCache: ReturnType<typeof createFolderCommands> | null =
-    null;
-
-  function configurationComputer() {
-    return (configurationComputerCache ??= createConfigurationComputer({
-      configuration,
-      configurationFailure,
-      folders: folderCommands(),
-      authority: ports.authorityCommands,
-    }));
-  }
-  let configurationComputerCache: ReturnType<
-    typeof createConfigurationComputer
-  > | null = null;
-
   function configurationConnector() {
     return (configurationConnectorCache ??= createConfigurationConnector({
       authority: ports.desktopAuthority,
@@ -270,24 +111,23 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     connectorStartInFlight() !== null ||
     desktopGoCore()?.connection.seen?.starting === true;
 
-  function configurationHost() {
-    return (configurationHostCache ??= createConfigurationHost({
-      configuration,
-      desktopGoCore,
-      desktopAdmission,
-      authorityCommands: ports.authorityCommands,
-      connectorRunning,
-      configurationFailure,
-      selectedCodexExecutable: ports.selectedCodexExecutable,
-      e2eCodexExecutable: ports.e2eCodexExecutable,
-      reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
-      discoverExecutables,
-    }));
-  }
-  let configurationHostCache: ReturnType<
-    typeof createConfigurationHost
-  > | null = null;
-
+  const shared = {
+    configuration,
+    configurationFailure,
+    desktopGoCore,
+    desktopAdmission,
+  };
+  const { configurationComputer, configurationHost, workspaceFiles } =
+    assembleComputer(ports, shared, connectorRunning);
+  const { configurationDeep, configurationChatgpt } = assembleChatgpt(ports, {
+    ...shared,
+    recovery,
+    signIn,
+    secureMcpConnectorRuntime,
+    connectorStartInFlight,
+    connectorServing,
+    workspaceFiles,
+  });
   function configurationModel() {
     return (configurationModelCache ??= createConfigurationModel({
       configuration,
@@ -324,101 +164,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   }
   let configurationSupportCache: ReturnType<
     typeof createConfigurationSupport
-  > | null = null;
-
-  function configurationDeep() {
-    return (configurationDeepCache ??= createConfigurationDeep({
-      authority: ports.desktopAuthority,
-      configuration,
-      desktopGoCore,
-      secureMcpConnectorRuntime,
-      chatGptRoute: ports.chatGptRoute,
-      liveTaskRoutes: ports.liveTaskRoutes,
-      selectedTaskId: ports.selectedTaskId,
-      section: ports.section,
-      shellOverlay: ports.shellOverlay,
-      browserHomeSurfaceOpen: ports.browserHomeSurfaceOpen,
-      setBrowserHomeSurfaceOpen: ports.setBrowserHomeSurfaceOpen,
-      deepTestRecoveryReady: recovery.deepTestsReady.get,
-      setDeepTestRecoveryReady: recovery.deepTestsReady.set,
-      recoverableDeepTests: recovery.deepTests.get,
-      setRecoverableDeepTests: recovery.deepTests.set,
-      pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
-      recoverableChatGptTask: recovery.task.get,
-      connectorStartInFlight,
-      desktopAdmission,
-      operationLedger: ports.operationLedger,
-      configurationFailure,
-      directChatStart: ports.directChatStart,
-      goReadonlyConversation: ports.goReadonlyConversation,
-      currentSurfaceLayout: ports.currentSurfaceLayout,
-      selectedConnectorApp,
-    }));
-  }
-  let configurationDeepCache: ReturnType<
-    typeof createConfigurationDeep
-  > | null = null;
-
-  function configurationChatgpt() {
-    return (configurationChatgptCache ??= createConfigurationChatgpt({
-      configuration,
-      chatGptRoute: ports.chatGptRoute,
-      connectorServing,
-      chatGptE2eOrigin: ports.chatGptE2eOrigin,
-      desktopGoCore,
-      goChatStartupProfile: ports.goChatStartupProfile,
-      directChatStart: ports.directChatStart,
-      setDirectChatStart: ports.setDirectChatStart,
-      goReadonlyConversation: ports.goReadonlyConversation,
-      setGoReadonlyConversation: ports.setGoReadonlyConversation,
-      pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
-      setPendingChatGptReadonlyTask: ports.setPendingChatGptReadonlyTask,
-      recoverableChatGptTask: recovery.task.get,
-      setRecoverableChatGptTask: recovery.task.set,
-      recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
-      setRecoverableChatGptObservationPersisted:
-        recovery.observationPersisted.set,
-      retainedConversation: ports.retainedConversation,
-      operationLedger: ports.operationLedger,
-      preparedTasks: ports.preparedTasks,
-      chatGptSignInGeneration: signIn.generation.get,
-      setChatGptSignInGeneration: signIn.generation.set,
-      chatGptSignInOpenGeneration: signIn.openGeneration.get,
-      setChatGptSignInOpenGeneration: signIn.openGeneration.set,
-      setChatGptSignInOutcome: signIn.outcome.set,
-      selectedTaskId: ports.selectedTaskId,
-      browserHomeSurfaceOpen: ports.browserHomeSurfaceOpen,
-      setBrowserHomeSurfaceOpen: ports.setBrowserHomeSurfaceOpen,
-      setSetupSignInCheck: signIn.check.set,
-      desktopAdmission,
-      chatGptSignInBlocked: ports.chatGptSignInBlocked,
-      liveTaskRoutes: ports.liveTaskRoutes,
-      readonlyAccountConfirmations: ports.readonlyAccountConfirmations,
-      buildIdentity: ports.buildIdentity,
-      activeDesktopIdentity: ports.activeDesktopIdentity,
-      runtimeEnvironment: ports.runtimeEnvironment,
-      SIGN_IN_WINDOW_TITLE: ports.SIGN_IN_WINDOW_TITLE,
-      configurationFailure,
-      embeddedBrowserEnabled: ports.embeddedBrowserEnabled,
-      applyLayout: ports.applyLayout,
-      chatGptConversationContinuity: ports.chatGptConversationContinuity,
-      chatGptConversationAdmissionFailure:
-        ports.chatGptConversationAdmissionFailure,
-      retainChatGptConversation: ports.retainChatGptConversation,
-      chatGptJournalObservation: ports.chatGptJournalObservation,
-      chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
-      discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
-      readonlyAccountCurrent: ports.readonlyAccountCurrent,
-      selectedWorkspaceFile: ports.selectedWorkspaceFile,
-      workspaceReadFailure: ports.workspaceReadFailure,
-      captureChatStartupProfile,
-      ReadConversationClient,
-      AccountObservationConfirmation,
-      ReadAccountConfirmation,
-    }));
-  }
-  let configurationChatgptCache: ReturnType<
-    typeof createConfigurationChatgpt
   > | null = null;
 
   function configurationObserved() {

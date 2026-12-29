@@ -4,7 +4,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import { workspaceDeniedPaths } from "./denied";
+import { workspaceDeniedPaths } from "./computer/denied";
 import { BridgeError } from "../bridge/errors";
 import type { ChatStarted, ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";

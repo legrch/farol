@@ -13,7 +13,7 @@ import {
   openAdmission,
   openFacts,
 } from "../../../tests/support/desktop-admission";
-import type { Entry } from "../host/facts";
+import type { Entry } from "../host/computer/facts";
 import { createChatgptConversation } from "./conversation";
 import type { GoReadonlyConversation } from "./ports";
 

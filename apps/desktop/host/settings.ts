@@ -1,187 +1,76 @@
 import fs from "node:fs";
 import path from "node:path";
-import {
-  DEV_DATA_DIRECTORY_NAME,
-  LEGACY_DEV_DATA_DIRECTORY_NAME,
-  type DevDataDirectoryName,
-} from "./profile.ts";
+import type { DesktopEnvironment } from "./profile/channel.ts";
+import { freshReviewAppData } from "./profile/review.ts";
 
-export const DEV_DISPLAY_NAME = "Farol Dev";
+export {
+  DEV_DISPLAY_NAME,
+  desktopIdentity,
+  desktopEnvironment,
+  desktopProfileEnvironment,
+  type DesktopIdentity,
+  type DesktopEnvironment,
+} from "./profile/channel.ts";
+export {
+  OWNER_PREVIEW_IDENTITY,
+  ownerPreviewIdentity,
+  assertOwnerPreviewProfileSeparation,
+  prepareOwnerPreviewProfile,
+} from "./profile/preview.ts";
+export { desktopUserDataPath } from "./profile/data.ts";
+export {
+  codexChildHomePath,
+  desktopCodexConfigPath,
+  desktopCodexChildHomes,
+} from "./profile/child.ts";
 
-// Fixed owner-operated channel. It never selects the historical installed
-// profile or the development profile, and has no installed updater authority.
-export const OWNER_PREVIEW_IDENTITY = Object.freeze({
-  environment: "owner-preview",
-  displayName: "Farol Preview",
-  displayEdition: "",
-  applicationId: "local.farol.owner.preview",
-  applicationName: "Farol Preview",
-  dataDirectoryName: "Farol Preview",
-  runtimePartition: "persist:farol-owner-preview-runtime",
-  chatGptPartition: "persist:farol-owner-preview-chatgpt",
-  runtimeIdentity: "farol-owner-preview-runtime",
-  runtimeServiceName: "Farol Preview Runtime",
-} as const);
-
-/** Fixed identity calculation; this neither opens nor migrates a profile. */
-export function ownerPreviewIdentity(appData: string) {
-  if (!path.isAbsolute(appData) || appData.includes("\0")) {
-    throw new Error("DESKTOP_APP_DATA_INVALID");
-  }
-  const { dataDirectoryName, ...identity } = OWNER_PREVIEW_IDENTITY;
-  const userData = path.join(appData, dataDirectoryName);
-  return {
-    ...identity,
-    userData,
-    sessionData: userData,
-    codexHome: path.join(userData, "farol-private", "codex-home"),
-  };
-}
-
-/** Read-only admission before Electron selects or writes the Preview profile.
- * No alias adoption, directory repair, creation or profile-content reads.
- */
-export function assertOwnerPreviewProfileSeparation(appData: string): void {
-  const invalid = () => new Error("OWNER_PREVIEW_PROFILE_DIRECTORY_UNSAFE");
-  const uid = process.getuid?.();
-  if (
-    uid === undefined ||
-    !path.isAbsolute(appData) ||
-    appData.includes("\0") ||
-    path.resolve(appData) !== appData
-  )
-    throw invalid();
-  const profile = ownerPreviewIdentity(appData).userData;
-  const privateRoot = path.join(profile, "farol-private");
-  // Fixed storage ancestors used by private-home, credential, state and
-  // Chromium partition consumers. Inspect metadata only, without following
-  // an alias or reading existing profile contents.
-  const storageDirectories = [
-    profile,
-    privateRoot,
-    ...[
-      "codex-home",
-      "process-home",
-      "secure-mcp-connector",
-      "model-endpoint",
-    ].map((name) => path.join(privateRoot, name)),
-    path.join(profile, "farol-state"),
-    path.join(profile, "Partitions"),
-    ...[
-      OWNER_PREVIEW_IDENTITY.runtimePartition,
-      OWNER_PREVIEW_IDENTITY.chatGptPartition,
-    ].map((partition) =>
-      path.join(profile, "Partitions", partition.slice("persist:".length)),
-    ),
-  ];
-  const storage = new Set(storageDirectories);
-  const directories: string[] = [];
-  for (let parent = appData; ; parent = path.dirname(parent)) {
-    directories.unshift(parent);
-    if (parent === path.dirname(parent)) break;
-  }
-  try {
-    for (const directory of [...directories, ...storageDirectories]) {
-      let info;
-      try {
-        info = fs.lstatSync(directory);
-      } catch (error) {
-        if (
-          storage.has(directory) &&
-          (error as NodeJS.ErrnoException).code === "ENOENT"
-        )
-          continue;
-        throw error;
-      }
-      // The canonical system temporary root is a sticky ancestor of disposable
-      // tests. App-data/profile themselves must always be owned and non-writable
-      // by other users; a sticky application-data root is never sufficient.
-      const temporaryAncestor =
-        directory !== appData &&
-        directory !== profile &&
-        info.uid === 0 &&
-        (info.mode & 0o1000) !== 0 &&
-        (directory === "/tmp" || directory === "/private/tmp");
-      if (
-        !info.isDirectory() ||
-        info.isSymbolicLink() ||
-        (info.uid !== 0 && info.uid !== uid) ||
-        ((directory === appData || storage.has(directory)) &&
-          info.uid !== uid) ||
-        (directory === profile && (info.mode & 0o077) !== 0) ||
-        ((info.mode & 0o022) !== 0 && !temporaryAncestor) ||
-        fs.realpathSync.native(directory) !== directory
-      )
-        throw invalid();
+export function desktopAppDataPath(
+  environment: DesktopEnvironment,
+  nativeAppData: string,
+  options: Readonly<{
+    enabled: boolean;
+    override: string | undefined;
+    acceptanceProfile?: string | undefined;
+    testRoot?: string | undefined;
+    testHome?: string | undefined;
+    testProof?: string | undefined;
+  }>,
+): string {
+  if (options.acceptanceProfile?.startsWith("review:") === true) {
+    if (
+      environment !== "dev" ||
+      options.enabled ||
+      options.override !== undefined ||
+      options.testRoot !== undefined ||
+      options.testProof !== undefined
+    ) {
+      throw new Error("DESKTOP_ACCEPTANCE_PROFILE_CONFLICT");
     }
-  } catch {
-    throw invalid();
+    return freshReviewAppData(nativeAppData, options.acceptanceProfile);
   }
-}
-
-/** Create only the missing fixed Preview leaf privately, after physical
- * ancestor admission. Never chmod, migrate or replace an existing profile.
- */
-export function prepareOwnerPreviewProfile(appData: string): void {
-  assertOwnerPreviewProfileSeparation(appData);
-  const profile = ownerPreviewIdentity(appData).userData;
-  try {
-    fs.mkdirSync(profile, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST")
-      throw new Error("OWNER_PREVIEW_PROFILE_DIRECTORY_UNSAFE");
+  if (
+    options.acceptanceProfile !== undefined &&
+    options.acceptanceProfile !== "1"
+  ) {
+    throw new Error("DESKTOP_ACCEPTANCE_PROFILE_INVALID");
   }
-  // Recheck before Electron observes the leaf, including an EEXIST race.
-  assertOwnerPreviewProfileSeparation(appData);
-}
-
-export type DesktopEnvironment = "preview" | "dev" | "owner-preview";
-
-export type DesktopIdentity = Readonly<{
-  environment: DesktopEnvironment;
-  displayName: string;
-  displayEdition: string;
-  applicationId: string;
-  applicationName: string;
-  userData: string;
-  sessionData: string;
-  runtimePartition: string;
-  chatGptPartition:
-    | "persist:farol-app-chatgpt"
-    | "persist:farol-dev-chatgpt"
-    | "persist:farol-owner-preview-chatgpt";
-  runtimeIdentity:
-    "farol-runtime" | "farol-dev-runtime" | "farol-owner-preview-runtime";
-  runtimeServiceName:
-    "Farol Runtime" | "Farol Dev Runtime" | "Farol Preview Runtime";
-  codexHome: string;
-}>;
-
-/**
- * App-owned launchers select only fixed, independent channel identities.
- * An absent marker retains the historical installed identity. Unknown markers
- * fail before any profile access; package verification is independent.
- */
-export function desktopEnvironment(
-  marker: string | undefined,
-): DesktopEnvironment {
-  if (marker === undefined || marker === "") return "preview";
-  if (marker === "dev") return "dev";
-  if (marker === "owner-preview") return "owner-preview";
-  throw new Error("DESKTOP_ENVIRONMENT_INVALID");
-}
-
-// Production and ordinary Dev own separate state. The retired shared marker
-// fails before profile access; build admission remains independently enforced.
-export function desktopProfileEnvironment(
-  buildEnvironment: DesktopEnvironment,
-  marker: string | undefined,
-  _acceptanceProfile: string | undefined,
-): DesktopEnvironment {
-  if (marker !== undefined) {
-    throw new Error("DESKTOP_PROFILE_SELECTION_INVALID");
+  if (options.acceptanceProfile === "1") {
+    if (environment !== "dev" || options.enabled) {
+      throw new Error("DESKTOP_ACCEPTANCE_PROFILE_CONFLICT");
+    }
+    // A real, persistent first-run profile. No E2E seams and no mutation of
+    // the ordinary DEV directory. The launcher owns the marker.
+    return path.join(nativeAppData, "Farol Dev Acceptance");
   }
-  return buildEnvironment;
+  if (!options.enabled) return nativeAppData;
+  // Validate before Electron selects userData/sessionData or opens a lock. A
+  // missing override must never fall back to either ordinary owner profile.
+  return isolatedE2EAppData(
+    options.override,
+    options.testRoot,
+    options.testHome,
+    options.testProof,
+  );
 }
 
 const E2E_ROOT_MARKER = ".farol-e2e-root";
@@ -365,298 +254,4 @@ function assertNativeE2EAppData(
   } finally {
     fs.closeSync(fd);
   }
-}
-
-const REVIEW_NAMESPACE = "Farol Dev Review";
-const REVIEW_RECEIPT = ".farol-dev-review-profile";
-const REVIEW_OPENED = ".farol-dev-review-opened";
-const REVIEW_MARKER =
-  /^review:([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
-
-function freshReviewAppData(nativeAppData: string, marker: string): string {
-  const invalid = () => new Error("DESKTOP_REVIEW_PROFILE_INVALID");
-  const token = REVIEW_MARKER.exec(marker)?.[1];
-  if (
-    token === undefined ||
-    nativeAppData.includes("\0") ||
-    !path.isAbsolute(nativeAppData) ||
-    path.resolve(nativeAppData) !== nativeAppData
-  )
-    throw invalid();
-  const namespace = path.join(nativeAppData, REVIEW_NAMESPACE);
-  const root = path.join(namespace, token);
-  try {
-    const directories = [nativeAppData, namespace, root];
-    const before = directories.map((directory, index) => {
-      const info = fs.lstatSync(directory);
-      if (
-        !info.isDirectory() ||
-        info.isSymbolicLink() ||
-        info.uid !== process.getuid?.() ||
-        (info.mode & 0o022) !== 0 ||
-        (index > 0 && (info.mode & 0o777) !== 0o700) ||
-        fs.realpathSync(directory) !== directory
-      )
-        throw invalid();
-      return info;
-    });
-    // Only a freshly minted leaf is admitted, before any Electron state opens.
-    // A prior/partial launch is retained and cannot be silently reopened.
-    const names = fs.readdirSync(root);
-    if (names.length !== 1 || names[0] !== REVIEW_RECEIPT) throw invalid();
-    const receipt = path.join(root, REVIEW_RECEIPT);
-    const fd = fs.openSync(
-      receipt,
-      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
-    );
-    try {
-      const info = fs.fstatSync(fd);
-      if (
-        !info.isFile() ||
-        info.uid !== process.getuid?.() ||
-        info.nlink !== 1 ||
-        (info.mode & 0o777) !== 0o600 ||
-        info.size !== token.length
-      )
-        throw invalid();
-      const bytes = Buffer.alloc(token.length + 1);
-      const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
-      const after = fs.fstatSync(fd);
-      const named = fs.lstatSync(receipt);
-      if (
-        count !== token.length ||
-        bytes.subarray(0, count).toString("utf8") !== token ||
-        after.size !== info.size ||
-        after.mode !== info.mode ||
-        after.uid !== info.uid ||
-        after.nlink !== info.nlink ||
-        after.mtimeMs !== info.mtimeMs ||
-        after.ctimeMs !== info.ctimeMs ||
-        named.dev !== info.dev ||
-        named.ino !== info.ino
-      )
-        throw invalid();
-    } finally {
-      fs.closeSync(fd);
-    }
-    directories.forEach((directory, index) => {
-      const now = fs.lstatSync(directory);
-      const prior = before[index];
-      if (
-        prior === undefined ||
-        now.dev !== prior.dev ||
-        now.ino !== prior.ino ||
-        now.mode !== prior.mode ||
-        now.uid !== prior.uid ||
-        fs.realpathSync(directory) !== directory
-      )
-        throw invalid();
-    });
-    // Exclusive admission also fences two concurrent starts of the same identity.
-    fs.writeFileSync(path.join(root, REVIEW_OPENED), token, {
-      flag: "wx",
-      mode: 0o600,
-    });
-  } catch {
-    throw invalid();
-  }
-  return root;
-}
-
-export function desktopAppDataPath(
-  environment: DesktopEnvironment,
-  nativeAppData: string,
-  options: Readonly<{
-    enabled: boolean;
-    override: string | undefined;
-    acceptanceProfile?: string | undefined;
-    testRoot?: string | undefined;
-    testHome?: string | undefined;
-    testProof?: string | undefined;
-  }>,
-): string {
-  if (options.acceptanceProfile?.startsWith("review:") === true) {
-    if (
-      environment !== "dev" ||
-      options.enabled ||
-      options.override !== undefined ||
-      options.testRoot !== undefined ||
-      options.testProof !== undefined
-    ) {
-      throw new Error("DESKTOP_ACCEPTANCE_PROFILE_CONFLICT");
-    }
-    return freshReviewAppData(nativeAppData, options.acceptanceProfile);
-  }
-  if (
-    options.acceptanceProfile !== undefined &&
-    options.acceptanceProfile !== "1"
-  ) {
-    throw new Error("DESKTOP_ACCEPTANCE_PROFILE_INVALID");
-  }
-  if (options.acceptanceProfile === "1") {
-    if (environment !== "dev" || options.enabled) {
-      throw new Error("DESKTOP_ACCEPTANCE_PROFILE_CONFLICT");
-    }
-    // A real, persistent first-run profile. No E2E seams and no mutation of
-    // the ordinary DEV directory. The launcher owns the marker.
-    return path.join(nativeAppData, "Farol Dev Acceptance");
-  }
-  if (!options.enabled) return nativeAppData;
-  // Validate before Electron selects userData/sessionData or opens a lock. A
-  // missing override must never fall back to either ordinary owner profile.
-  return isolatedE2EAppData(
-    options.override,
-    options.testRoot,
-    options.testHome,
-    options.testProof,
-  );
-}
-
-/** The app-data root has already passed desktopAppDataPath's E2E proof. */
-export function desktopUserDataPath(
-  identity: DesktopIdentity,
-  options: Readonly<{
-    enabled: boolean;
-    override: string | undefined;
-    devProfileArguments?: readonly string[];
-  }>,
-): string {
-  if (identity.environment === "dev") {
-    // This is a profile assertion, not Chromium's storage-selection switch.
-    // Chromium creates --user-data-dir before our fresh-review admission runs.
-    const assertions =
-      options.devProfileArguments?.filter((argument) =>
-        argument.startsWith("--farol-dev-user-data-dir"),
-      ) ?? [];
-    if (
-      (options.override && options.override !== identity.userData) ||
-      assertions.length > 1 ||
-      (assertions.length === 1 &&
-        assertions[0] !== `--farol-dev-user-data-dir=${identity.userData}`)
-    )
-      throw new Error("DESKTOP_DEV_USER_DATA_MISMATCH");
-    return identity.userData;
-  }
-  if (
-    !options.enabled ||
-    identity.environment !== "preview" ||
-    options.override === undefined ||
-    options.override === ""
-  ) {
-    return identity.userData;
-  }
-  const override = options.override;
-  const root = path.dirname(path.dirname(identity.userData));
-  if (
-    override !== identity.userData &&
-    !["user-data", "Farol user-data"].some(
-      (name) => override === path.join(root, name),
-    )
-  ) {
-    throw new Error("DESKTOP_E2E_USER_DATA_INVALID");
-  }
-  try {
-    const info = fs.lstatSync(override);
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      fs.realpathSync(override) !==
-        path.join(fs.realpathSync(root), path.relative(root, override))
-    ) {
-      throw new Error("DESKTOP_E2E_USER_DATA_INVALID");
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  return override;
-}
-
-export function desktopIdentity(
-  environment: DesktopEnvironment,
-  appData: string,
-  devDataDirectoryName: DevDataDirectoryName = DEV_DATA_DIRECTORY_NAME,
-): DesktopIdentity {
-  if (!path.isAbsolute(appData) || appData.includes("\0")) {
-    throw new Error("DESKTOP_APP_DATA_INVALID");
-  }
-  if (environment === "owner-preview") return ownerPreviewIdentity(appData);
-  const dev = environment === "dev";
-  if (
-    dev &&
-    devDataDirectoryName !== DEV_DATA_DIRECTORY_NAME &&
-    devDataDirectoryName !== LEGACY_DEV_DATA_DIRECTORY_NAME
-  ) {
-    throw new Error("DEV_PROFILE_DIRECTORY_INVALID");
-  }
-  const userData = path.join(
-    appData,
-    dev ? devDataDirectoryName : "io.github.legrch.farol",
-  );
-  return {
-    environment,
-    displayName: dev ? DEV_DISPLAY_NAME : "Farol",
-    displayEdition: dev ? "Development" : "",
-    applicationId: dev ? "local.farol.dev" : "io.github.legrch.farol",
-    applicationName: dev ? DEV_DISPLAY_NAME : "Farol",
-    userData,
-    sessionData: userData,
-    runtimePartition: dev
-      ? "persist:farol-dev-runtime"
-      : "persist:farol-runtime",
-    chatGptPartition: dev
-      ? "persist:farol-dev-chatgpt"
-      : "persist:farol-app-chatgpt",
-    runtimeIdentity: dev ? "farol-dev-runtime" : "farol-runtime",
-    runtimeServiceName: dev ? "Farol Dev Runtime" : "Farol Runtime",
-    codexHome: path.join(userData, "farol-private", "codex-home"),
-  };
-}
-
-export function codexChildHomePath(
-  environment: DesktopEnvironment,
-  privateCodexHome: string,
-  configuredCodexHome: string | undefined,
-): string | undefined {
-  if (!path.isAbsolute(privateCodexHome) || privateCodexHome.includes("\0")) {
-    throw new Error("DESKTOP_CODEX_HOME_INVALID");
-  }
-  if (environment !== "preview") return privateCodexHome;
-  return configuredCodexHome !== undefined &&
-    path.isAbsolute(configuredCodexHome) &&
-    !configuredCodexHome.includes("\0")
-    ? configuredCodexHome
-    : undefined;
-}
-
-// Model configuration follows build authority; Dev and owner Preview stay private.
-export function desktopCodexConfigPath(
-  buildEnvironment: DesktopEnvironment,
-  identity: DesktopIdentity,
-  nativeHome: string,
-): string {
-  return path.join(
-    buildEnvironment !== "preview"
-      ? identity.codexHome
-      : path.join(nativeHome, ".codex"),
-    "config.toml",
-  );
-}
-
-export function desktopCodexChildHomes(
-  buildEnvironment: DesktopEnvironment,
-  identity: DesktopIdentity,
-  nativeHome: string,
-  configuredCodexHome: string | undefined,
-): Readonly<{ codexHomePath: string | undefined; processHomePath: string }> {
-  return {
-    codexHomePath: codexChildHomePath(
-      buildEnvironment,
-      identity.codexHome,
-      configuredCodexHome,
-    ),
-    processHomePath:
-      buildEnvironment !== "preview"
-        ? path.join(identity.userData, "farol-private", "process-home")
-        : nativeHome,
-  };
 }

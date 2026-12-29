@@ -4,8 +4,8 @@ import { chatGptAdmissionReady } from "../chat/outcome";
 import type {
   readCompiledDeclarations,
   readDesktopEnvironment,
-} from "../host/environment";
-import { configurationFailures } from "../host/failure";
+} from "../host/boot/environment";
+import { configurationFailures } from "../host/startup/failure";
 import { hostCells } from "../host/state";
 import type { DesktopParts } from "./parts";
 

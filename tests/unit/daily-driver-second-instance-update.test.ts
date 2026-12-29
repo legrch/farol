@@ -3,11 +3,11 @@ import {
   windowAdmission,
   type WindowAdmissionState,
 } from "../../apps/desktop/window/main";
-import { createInstance } from "../../apps/desktop/host/instance";
+import { createInstance } from "../../apps/desktop/host/instance/instance";
 import { expect, it, vi } from "vitest";
-import { PrimaryStartup } from "../../apps/desktop/host/single";
+import { PrimaryStartup } from "../../apps/desktop/host/instance/single";
 import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
-import { createInstanceRequest } from "../../apps/desktop/host/peer";
+import { createInstanceRequest } from "../../apps/desktop/host/instance/peer";
 
 // Real request codec/decision, startup/readiness and coordinator, plus the real
 // single-instance host over fake ports. Native window mechanics and ACK

@@ -1,16 +1,16 @@
 import { app } from "electron";
-import type { AuthorityCommands } from "../configuration/authority";
-import { createAuthorityCommands } from "../configuration/authority";
+import type { AuthorityCommands } from "../configuration/computer/authority";
+import { createAuthorityCommands } from "../configuration/computer/authority";
 import type { DesktopAdmission } from "../host/admission";
 import {
   createDesktopAuthority,
   type DesktopAuthority,
-} from "../host/authority";
+} from "../host/computer/authority";
 import {
   createDesktopFacts,
   measureFacts,
   type DesktopFactsOwner,
-} from "../host/facts";
+} from "../host/computer/facts";
 import type { createInstalledUpdateHost } from "../update/host";
 import type { DesktopBase } from "./base";
 

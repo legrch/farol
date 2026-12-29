@@ -4,7 +4,7 @@ import {
   handedOffBlocker,
   type DesktopPendingWork,
 } from "./admission";
-import type { DesktopFactsOwner } from "./facts";
+import type { DesktopFactsOwner } from "./computer/facts";
 
 function fixture() {
   const flags = {

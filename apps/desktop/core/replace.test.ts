@@ -3,7 +3,7 @@ import type { EngineState } from "../ipc/shell/runtime";
 import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/errors";
 import { createCell } from "../host/cell";
-import { createSequence } from "../host/sequence";
+import { createSequence } from "../host/startup/sequence";
 import { createReplacement, type Engine } from "./replace";
 
 // The order of a restart over the real policy and the real startup sequence.

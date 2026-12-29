@@ -22,8 +22,8 @@ const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
 );
-const subject = "apps/desktop/host/paths.ts";
-const colocated = "apps/desktop/host/paths.test.ts";
+const subject = "apps/desktop/host/profile/paths.ts";
+const colocated = "apps/desktop/host/profile/paths.test.ts";
 
 const node = { platform: "node", format: "cjs" };
 const bundles = [

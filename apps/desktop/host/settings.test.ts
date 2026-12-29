@@ -1,42 +1,30 @@
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { desktopIdentity } from "./settings";
+import { expect, it } from "vitest";
+import { desktopAppDataPath } from "./settings";
 
-describe("Farol Dev naming contract", () => {
-  const appData = "/private/tmp/Owner's Mac/Application Support";
+it("admits a persistent acceptance profile only for Dev", () => {
+  const options = {
+    enabled: false,
+    override: undefined,
+    acceptanceProfile: "1",
+  };
+  expect(desktopAppDataPath("dev", "/data", options)).toBe(
+    path.join("/data", "Farol Dev Acceptance"),
+  );
+  expect(() => desktopAppDataPath("preview", "/data", options)).toThrow(
+    "DESKTOP_ACCEPTANCE_PROFILE_CONFLICT",
+  );
+});
 
-  it("uses title case for human names without changing machine identities", () => {
-    expect(desktopIdentity("dev", appData)).toMatchObject({
-      displayName: "Farol Dev",
-      displayEdition: "Development",
-      applicationName: "Farol Dev",
-      runtimeServiceName: "Farol Dev Runtime",
-      environment: "dev",
-      applicationId: "local.farol.dev",
-      runtimeIdentity: "farol-dev-runtime",
-      runtimePartition: "persist:farol-dev-runtime",
-      chatGptPartition: "persist:farol-dev-chatgpt",
-    });
-  });
-
-  it("uses the explicit new-install directory, including paths with spaces", () => {
-    const identity = desktopIdentity("dev", appData);
-    expect(identity.userData).toBe(path.join(appData, "Farol Dev"));
-    expect(identity.sessionData).toBe(identity.userData);
-    expect(identity.codexHome).toBe(
-      path.join(identity.userData, "farol-private", "codex-home"),
-    );
-  });
-
-  it("keeps production's persistent identity separate from Dev", () => {
-    expect(desktopIdentity("preview", appData)).toMatchObject({
-      displayName: "Farol",
-      displayEdition: "",
-      applicationName: "Farol",
-      applicationId: "io.github.legrch.farol",
-      userData: path.join(appData, "io.github.legrch.farol"),
-      runtimeIdentity: "farol-runtime",
-      runtimeServiceName: "Farol Runtime",
-    });
-  });
+it("rejects a missing override even when the disposable root is named", () => {
+  const root = "/tmp/farol-e2e-home-abcdef";
+  expect(() =>
+    desktopAppDataPath("dev", "/data", {
+      enabled: true,
+      override: undefined,
+      testRoot: root,
+      testHome: root,
+      testProof: "12345678-1234-4321-8123-123456789abc",
+    }),
+  ).toThrow("DESKTOP_E2E_APP_DATA_INVALID");
 });
