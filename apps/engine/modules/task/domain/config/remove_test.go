@@ -40,7 +40,7 @@ func TestRedaction(t *testing.T) {
 }
 
 func TestSpellings(t *testing.T) {
-	keys := []string{"experimental_bearer_token", "\"experimental_bearer_token\"", "'experimental_bearer_token'", "\"experimental\\u005fbearer_token\"", "\"experimental_bearer\\U0000005ftoken\"", "model_providers.farol.experimental_bearer_token", "model_providers.farol.\"experimental_bearer_token\""}
+	keys := []string{`"experimental\x5fbearer_token"`, "experimental_bearer_token", "\"experimental_bearer_token\"", "'experimental_bearer_token'", "\"experimental\\u005fbearer_token\"", "\"experimental_bearer\\U0000005ftoken\"", "model_providers.farol.experimental_bearer_token", "model_providers.farol.\"experimental_bearer_token\""}
 	values := []string{"\"fixture-mark-value\"", "'fixture-mark-value'", "\"fixture-\\\"mark-value\"", "\"\"\"\nfixture-mark-value\n\"\"\"", "\"\"\"fixture-mark-value\nsecond-fixture-mark-value\"\"\"", "'''\nfixture-mark-value\n'''", "fixture-mark-value", "\"fixture-mark-value", "'fixture-mark-value", "\"\"\"fixture-mark-value", "'''fixture-mark-value"}
 	wrappers := []string{"%s", "# experimental_bearer_token = \"\"\"\n%s", "{ note = \"experimental_bearer_token = \", %s }", "note = '''\nexperimental_bearer_token = \"\n'''\n%s", "{ %s }", "{ farol = { %s, x = 1 } }", "# note\n%s\nafter = 1"}
 	mark := "fixture-mark-value"
@@ -95,10 +95,32 @@ func TestBackups(t *testing.T) {
 	raw := key + " = \"fixture\""
 	body := "# " + key + " = \"\"\"\n" + key + " = \"\"\"\nfixture\n\"\"\"\nafter = 1"
 	want := "# " + key + " = \"\"\"\n" + key + " = \"" + placeholder + "\"\nafter = 1"
-	if got := Clean(raw + "\n" + managed(block, body) + "\n" + raw); got != raw+"\n"+managed(block, want)+"\n"+raw {
+	if got, err := Clean(raw + "\n" + managed(block, body) + "\n" + raw); err != nil || got != raw+"\n"+managed(block, want)+"\n"+raw {
 		t.Fatal(got)
 	}
-	if Clean(raw) != raw || Clean(block.begin+"\n"+raw) != block.begin+"\n"+raw {
+	if got, err := Clean(raw); err != nil || got != raw {
 		t.Fatal("owner text changed")
+	}
+	if got, err := Clean(block.begin + "\n" + raw); err != ErrMalformed || got != block.begin+"\n"+raw {
+		t.Fatal("owner text changed")
+	}
+}
+
+func TestBackupComments(t *testing.T) {
+	real := managed(block, key+" = 'fixture'")
+	for _, quote := range []string{"'''", "\"\"\""} {
+		owner := "example = " + quote + "\n" + real + "\n" + quote + "\n"
+		got, err := Clean(owner + real)
+		if err != nil || !strings.HasPrefix(got, owner) || strings.Count(got, "fixture") != 1 {
+			t.Fatal(got, err)
+		}
+	}
+	raw := managed(block, key+" = [\n'fixture'") + "\r\nowner = 1"
+	got, err := Clean(raw)
+	if err != nil || !strings.HasSuffix(got, "\n"+block.end+"\r\nowner = 1") || strings.Contains(got, "fixture") {
+		t.Fatal(got, err)
+	}
+	if again, err := Clean(got); err != nil || again != got {
+		t.Fatal(again, err)
 	}
 }

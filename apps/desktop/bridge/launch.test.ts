@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { PassThrough } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BridgeError } from "./errors.ts";
 import {
   copyNativeCodexReadLaunch,
@@ -290,21 +290,4 @@ describe("model launch facts", () => {
       else expect(args).not.toContain("--account-home");
     },
   );
-  it.each([
-    ["0", "/fixture", false],
-    ["1", "relative", false],
-    ["1", "", false],
-    ["1", "/fixture", true],
-  ] as const)("gates the test override (%s, %s)", (e2e, path, enabled) => {
-    try {
-      vi.stubEnv("FAROL_E2E", e2e);
-      vi.stubEnv("FAROL_MODEL_E2E_CODEX_CONFIG_PATH", path);
-      const args = nativeArguments(launch({ buildEnvironment: "dev" }));
-      expect(args.includes("--codex-config")).toBe(enabled);
-      if (enabled) expect(args[args.indexOf("--codex-config") + 1]).toBe(path);
-      expect(nativeArguments(launch())).not.toContain("--codex-config");
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
 });

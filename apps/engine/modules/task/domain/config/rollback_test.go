@@ -85,3 +85,22 @@ func TestLayouts(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotedMarkers(t *testing.T) {
+	for _, quote := range []string{"'''", "\"\"\""} {
+		for _, m := range []markers{block, selection} {
+			owner := "example = " + quote + "\n" + managed(m, "keep = 1") + "\n" + quote
+			edit, err := Rollback(owner)
+			if err != nil || edit.Text != owner || edit.Block || edit.Selection {
+				t.Fatalf("quoted example %q: %+v %v", owner, edit, err)
+			}
+			edit, err = Rollback(owner + "\n" + managed(m, "remove = 1"))
+			if err != nil || edit.Text != owner {
+				t.Fatalf("real marker beside example: %q %v", edit.Text, err)
+			}
+			if _, err := Rollback(strings.TrimSuffix(owner, quote)); err != ErrMalformed {
+				t.Fatal("unterminated example accepted")
+			}
+		}
+	}
+}

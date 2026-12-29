@@ -16,6 +16,7 @@ type fixture struct {
 	saved                      string
 }
 
+func (f *fixture) Close() {}
 func (f *fixture) Read() (repo.ConfigFile, error) {
 	f.events += "read "
 	return repo.ConfigFile{Text: f.text}, f.read
@@ -28,8 +29,11 @@ func (f *fixture) Save(before repo.ConfigFile, text string) error {
 	}
 	return f.save
 }
-func (f *fixture) Sweep() error                      { f.events += "sweep "; return f.sweep }
-func (f *fixture) Backups(func(string) string) error { f.events += "backups"; return f.backups }
+func (f *fixture) Sweep() error { f.events += "sweep "; return f.sweep }
+func (f *fixture) Backups(func(string) (string, error)) error {
+	f.events += "backups"
+	return f.backups
+}
 
 func TestRefusalOrder(t *testing.T) {
 	const block = "# BEGIN FAROL MANAGED BLOCK — do not edit by hand\nx = 1\n# END FAROL MANAGED BLOCK\n"

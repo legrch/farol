@@ -297,17 +297,10 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
 	})
-	if area.launch.BuildEnvironment != "" {
-		home := area.launch.Home
-		if area.launch.AccountHome != "" {
-			home = area.launch.AccountHome
-		}
-		target := modelconfig.Path(area.launch.BuildEnvironment, home, directory)
-		if area.launch.CodexConfig != "" {
-			target = area.launch.CodexConfig
-		}
+	area.launch.Model(func(build, home string) {
+		target := modelconfig.Path(build, home, directory)
 		r.modelRollback = modelsvc.New(configrepo.Open(target))
-	}
+	})
 	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 }
 

@@ -4,6 +4,7 @@
 package launch
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/legrch/farol/pkg/profile"
@@ -36,7 +37,6 @@ type Launch[R Read, S any] struct {
 	// composition of its own may not.
 	StateDirectory   string `json:",omitempty"`
 	BuildEnvironment string `json:"-"`
-	CodexConfig      string `json:"-"`
 	AccountHome      string `json:"-"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.
@@ -54,7 +54,7 @@ func (l Launch[R, S]) Arguments(valid func(string) bool) error {
 	if l.StartupMode == "fresh" && (l.PreviousHostDrainConfirmed || l.HostLifetimeID == "" || l.ChildLaunchID == "") {
 		return refusal
 	}
-	if !validModel(l.StateDirectory != "", l.BuildEnvironment, l.CodexConfig, l.AccountHome) {
+	if !validModel(l.StateDirectory != "", l.BuildEnvironment, l.AccountHome) {
 		return refusal
 	}
 	var none R
@@ -112,12 +112,16 @@ func (l Launch[R, S]) State(compose func(directory string) error) error {
 	return compose(l.StateDirectory)
 }
 
-func validModel(native bool, build, override, account string) bool {
-	if !native {
-		return build == "" && override == "" && account == ""
+// Model supplies the profile facts only for a channel selected at launch.
+func (l Launch[R, S]) Model(compose func(build, home string)) {
+	if l.BuildEnvironment != "" {
+		compose(l.BuildEnvironment, cmp.Or(l.AccountHome, l.Home))
 	}
-	if override != "" && !profile.ValidPath(override) {
-		return false
+}
+
+func validModel(native bool, build, account string) bool {
+	if !native {
+		return build == "" && account == ""
 	}
 	if account != "" && (build != "preview" || !profile.ValidPath(account)) {
 		return false

@@ -21,24 +21,17 @@ type markers struct{ begin, end string }
 var block = markers{"# BEGIN FAROL MANAGED BLOCK — do not edit by hand", "# END FAROL MANAGED BLOCK"}
 var selection = markers{"# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand", "# END FAROL MANAGED MODEL_PROVIDER SELECTION"}
 
-type region struct{ start, end int }
+type region struct{ start, closing, end int }
 
 // Rollback follows the old selection-first order in memory. An invalid second
 // cut therefore leaves even a valid selection untouched on disk.
 func Rollback(text string) (Edit, error) {
-	inner, err := selection.find(text)
-	if err != nil {
-		return Edit{}, err
-	}
-	outer, err := block.find(text)
+	inner, outer, err := regions(text)
 	if err != nil {
 		return Edit{}, err
 	}
 	edit := Edit{Block: outer != nil, Selection: inner != nil}
 	nested := inner != nil && outer != nil && inner.start > outer.start && inner.end <= outer.end
-	if inner != nil && outer != nil && !nested && inner.start < outer.end && outer.start < inner.end {
-		return Edit{}, ErrMalformed
-	}
 	if nested {
 		// Early builds put the selection in the block. First lift it in memory.
 		lifted := strings.TrimSuffix(text[inner.start:inner.end], "\n")
@@ -62,24 +55,52 @@ func Rollback(text string) (Edit, error) {
 	return edit, nil
 }
 
+func regions(text string) (*region, *region, error) {
+	inner, err := selection.find(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	outer, err := block.find(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	if inner != nil && outer != nil && inner.start < outer.end && outer.start < inner.end &&
+		(inner.start <= outer.start || inner.end > outer.end) {
+		return nil, nil, ErrMalformed
+	}
+	return inner, outer, nil
+}
+
 func (m markers) find(text string) (*region, error) {
-	start, stop := strings.Index(text, m.begin), strings.Index(text, m.end)
-	if start < 0 && stop < 0 {
+	if !strings.Contains(text, m.begin) && !strings.Contains(text, m.end) {
 		return nil, nil
 	}
-	if start < 0 || stop < start+len(m.begin) ||
-		strings.LastIndex(text, m.begin) != start ||
-		strings.LastIndex(text, m.end) != stop ||
-		!lineStart(text, start) || !lineStart(text, stop) ||
-		lineBreak(text[start+len(m.begin):]) < 0 {
+	var found *region
+	for _, t := range scan(text) {
+		raw := text[t.start:t.end]
+		if !strings.Contains(raw, m.begin) && !strings.Contains(raw, m.end) {
+			continue
+		}
+		if t.kind == 's' && t.closed {
+			continue
+		}
+		if t.kind != '#' || !lineStart(text, t.start) || lineBreak(text[t.end:]) < 0 {
+			return nil, ErrMalformed
+		}
+		switch {
+		case raw == m.begin && found == nil:
+			found = &region{start: t.start}
+		case raw == m.end && found != nil && found.end == 0:
+			found.closing = t.start
+			found.end = t.end + lineBreak(text[t.end:])
+		default:
+			return nil, ErrMalformed
+		}
+	}
+	if found != nil && found.end == 0 {
 		return nil, ErrMalformed
 	}
-	end := stop + len(m.end)
-	n := lineBreak(text[end:])
-	if n < 0 {
-		return nil, ErrMalformed
-	}
-	return &region{start, end + n}, nil
+	return found, nil
 }
 
 func lineStart(text string, at int) bool { return at == 0 || text[at-1] == '\n' }

@@ -10,12 +10,15 @@ const withheld = "<withheld: text after an unterminated multi-line string>"
 const key = "experimental_bearer_token"
 
 // Clean changes only a well-bounded provider block in a historical backup.
-func Clean(text string) string {
-	r, err := block.find(text)
+func Clean(text string) (string, error) {
+	_, r, err := regions(text)
 	if err != nil || r == nil {
-		return text
+		return text, err
 	}
-	return text[:r.start] + redact(text[r.start:r.end]) + text[r.end:]
+	// A broken composite can consume the rest of the input. Keep the closing
+	// comment and its preceding line break outside that input.
+	body := strings.TrimSuffix(strings.TrimSuffix(text[r.start:r.closing], "\n"), "\r")
+	return text[:r.start] + redact(body) + text[r.start+len(body):], nil
 }
 
 func redact(text string) string {

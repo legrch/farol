@@ -80,9 +80,8 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	previousDrain := flags.Bool("previous-host-drain-confirmed", false, "trusted exact-profile previous host drain witness; never inferred from journal")
 	childLaunch := flags.String("child-launch", "", "exact child launch identity")
 	shellFD := flags.Int("shell-support-fd", 0, "optional inherited trusted Shell metadata descriptor; only 3 is supported")
-	var build, override, account once
+	var build, account once
 	flags.Var(&build, "build-environment", "trusted desktop build channel")
-	flags.Var(&override, "codex-config", "absolute configuration file for a test launch")
 	flags.Var(&account, "account-home", "account home where it differs from the native home")
 	var state once
 	flags.Var(&state, "state-directory", "private state directory, whose native profile this engine opens and makes")
@@ -95,8 +94,8 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	// A state directory is what makes a start native, and it names the profile
 	// itself. Given at all, it is one absolute, clean path.
 	native := state.count != 0
-	if !build.optional() || !override.optional() || !account.optional() ||
-		!validModel(native, build.value, override.value, account.value) {
+	if !build.optional() || !account.optional() ||
+		!validModel(native, build.value, account.value) {
 		return 2
 	}
 	if native && (state.count != 1 || *id != "" || !profile.ValidPath(state.value)) {
@@ -133,7 +132,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	if native {
 		launch = &Launch[R, S]{
 			OwnerID: *owner, ComputerID: *computer, Home: *home,
-			BuildEnvironment: build.value, CodexConfig: override.value, AccountHome: account.value,
+			BuildEnvironment: build.value, AccountHome: account.value,
 			StartupMode:    *startupMode,
 			HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain,
 			CodexRead: codexRead, StateDirectory: state.value,

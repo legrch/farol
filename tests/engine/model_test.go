@@ -14,11 +14,12 @@ import (
 func TestModelRollback(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
-	target := filepath.Join(fx.home, "config.toml")
+	target := filepath.Join(filepath.Dir(fx.state), "farol-private", "codex-home", "config.toml")
+	must(t, os.MkdirAll(filepath.Dir(target), 0700))
 	const text = "owner = 1\r\n\n# BEGIN FAROL MANAGED BLOCK — do not edit by hand\nx = 1\n# END FAROL MANAGED BLOCK\n"
 	must(t, os.WriteFile(target, []byte(text), 0600))
 	fx.wrap = func(_ *testing.T, c *exec.Cmd) func() {
-		c.Args = append(c.Args, "--build-environment=dev", "--codex-config="+target)
+		c.Args = append(c.Args, "--build-environment=dev")
 		return func() {}
 	}
 	e := fx.start(t)

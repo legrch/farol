@@ -35,6 +35,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		return refusal(Failed), nil
 	}
 	current, err := s.file.Read()
+	defer s.file.Close()
 	if errors.Is(err, config.ErrLink) {
 		return refusal(config.ErrLink.Error()), nil
 	}

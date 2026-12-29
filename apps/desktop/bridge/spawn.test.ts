@@ -76,7 +76,6 @@ describe("inherited Shell startup metadata", () => {
       TZ: "Europe/Lisbon",
       SSL_CERT_FILE: "/other.pem",
       FAROL_DESKTOP_BUILD_ENVIRONMENT: "dev",
-      FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "/fixture",
       SSL_CERT_DIR: "/other",
     };
     expect(engineEnvironment(given)).toEqual({

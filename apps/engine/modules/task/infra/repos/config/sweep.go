@@ -5,18 +5,25 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"golang.org/x/sys/unix"
 )
 
 func (f *File) Sweep() error {
-	directory := filepath.Dir(f.path)
-	entries, err := os.ReadDir(directory)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err := f.pin(); err != nil || f.missing {
+		return err
 	}
+	directory := filepath.Dir(f.path)
+	fd, err := unix.Openat(int(f.dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	list := os.NewFile(uintptr(fd), directory)
+	defer list.Close()
+	entries, err := list.ReadDir(-1)
 	if err != nil {
 		return err
 	}
@@ -28,11 +35,7 @@ func (f *File) Sweep() error {
 			if !ok || !strings.HasSuffix(id, ".tmp") || !uuid.V4(strings.TrimSuffix(id, ".tmp")) {
 				continue
 			}
-			path := filepath.Join(directory, entry.Name())
-			if _, active := f.writing.Load(path); active {
-				continue
-			}
-			err = sweep(path)
+			err = f.sweep(entry.Name())
 			if first == nil {
 				first = err
 			}
@@ -41,22 +44,28 @@ func (f *File) Sweep() error {
 	return first
 }
 
-func sweep(path string) error {
-	info, err := os.Lstat(path)
+func (f *File) sweep(name string) error {
+	dir := int(f.dir.Fd())
+	var info unix.Stat_t
+	err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || int(info.Sys().(*syscall.Stat_t).Uid) != os.Geteuid() {
+	if info.Mode&unix.S_IFMT != unix.S_IFREG || int(info.Uid) != os.Geteuid() {
 		return nil
 	}
-	if age := time.Since(info.ModTime()); age >= 0 && age < time.Minute {
+	if age := time.Since(time.Unix(0, info.Mtim.Nano())); age >= 0 && age < time.Minute {
 		return os.ErrExist
 	}
-	if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
-		return nil
+	old, _, err := read(dir, name)
+	if err != nil || old.Version == "" {
+		return err
 	}
-	return err
+	if old != snapshot(info, old.Text) {
+		return os.ErrInvalid
+	}
+	return f.remove(name, old, repo.ConfigFile{})
 }

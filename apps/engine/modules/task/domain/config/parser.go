@@ -108,9 +108,14 @@ func (t token) key(text string) string {
 		}
 		i++
 		c := body[i]
-		if c == 'u' || c == 'U' {
-			n := 4
-			if c == 'U' {
+		if c == 'x' || c == 'u' || c == 'U' {
+			var n int
+			switch c {
+			case 'x':
+				n = 2
+			case 'u':
+				n = 4
+			case 'U':
 				n = 8
 			}
 			if end := i + 1 + n; end <= len(body) {

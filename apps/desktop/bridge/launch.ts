@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { isAbsolute, normalize } from "node:path";
+import { isAbsolute } from "node:path";
 import type { Writable } from "node:stream";
 import { BridgeError } from "./errors.ts";
 import { safeIdentity, type BackendLifecycleObservation } from "./lifecycle.ts";
@@ -143,14 +143,6 @@ export function nativeArguments(native: NativeCoreLaunch): string[] {
       const account = homedir();
       if (account !== native.home) args.push("--account-home", account);
     }
-    const override = process.env.FAROL_MODEL_E2E_CODEX_CONFIG_PATH;
-    if (
-      process.env.FAROL_E2E === "1" &&
-      override &&
-      isAbsolute(override) &&
-      !override.includes("\0")
-    )
-      args.push("--codex-config", normalize(override));
   }
   if (native.hostLifetimeId !== undefined && native.childLaunchId !== undefined)
     args.push(

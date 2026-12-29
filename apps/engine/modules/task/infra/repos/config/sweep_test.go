@@ -94,17 +94,15 @@ func TestUnremovableCopy(t *testing.T) {
 	missing(t, old)
 }
 
-func TestActiveWrite(t *testing.T) {
+func TestSweepLeavesStaging(t *testing.T) {
 	f := fixture(t)
-	name := filepath.Join(filepath.Dir(f.path), ".config.toml."+dead+".tmp")
-	f.writing.Store(name, struct{}{})
-	leave(t, name)
-	if err := f.Sweep(); err != nil || contents(t, name) != "fixture" {
+	dir := filepath.Join(filepath.Dir(f.path), ".config.toml."+dead+".stage")
+	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	f.writing.Delete(name)
-	if err := f.Sweep(); err != nil {
+	saved := filepath.Join(dir, "new")
+	leave(t, saved)
+	if err := f.Sweep(); err != nil || contents(t, saved) != "fixture" {
 		t.Fatal(err)
 	}
-	missing(t, name)
 }
