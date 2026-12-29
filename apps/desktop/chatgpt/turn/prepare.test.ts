@@ -16,12 +16,19 @@ const composed = {
 // Answers the scripts of a turn without a required app: activity, then compose.
 function preparing(
   answers: readonly unknown[],
-  over: { status?: string; state?: string } = {},
+  over: {
+    status?: string;
+    state?: string;
+    url?: string;
+    states?: string[];
+  } = {},
 ) {
   let document = 1;
+  const url = over.url ?? URL;
+  const states = [...(over.states ?? [])];
   const candidate = {
     isDestroyed: () => false,
-    webContents: { getURL: () => URL },
+    webContents: { getURL: () => url },
   };
   const observation = { state: over.state ?? "authenticated" };
   const execute = vi.fn();
@@ -30,10 +37,12 @@ function preparing(
     call: {
       prompt: "hello",
       attachments: [],
-      observer: {},
+      observer: { ping: over.states !== undefined || over.url !== undefined },
       profile: "ordinary",
     },
     route: {
+      options: { homeUrl: URL },
+      pollDelay: async () => {},
       open: async () => ({ status: over.status ?? "opened" }),
       surface: () => candidate,
       markTurn: () => {},
@@ -44,7 +53,7 @@ function preparing(
         latest: () => ({
           surface: candidate,
           documentGeneration: 1,
-          url: URL,
+          url,
           observation,
           sequence: 1,
         }),
@@ -56,7 +65,10 @@ function preparing(
     timing: () => {},
     superseded: () => false,
     throwIfCancelled: () => {},
-    observeReadiness: async () => observation,
+    observeReadiness: async () => {
+      const state = states.shift();
+      return state ? { state } : observation;
+    },
     execute,
   } as unknown as Turn;
   return { turn, execute, replaceDocument: () => (document += 1) };
@@ -90,3 +102,21 @@ it.each([
     expect(h.execute).toHaveBeenCalledTimes(scripts);
   },
 );
+
+it("lets a Ping wait for a chat that has not drawn its composer", async () => {
+  const h = preparing([{ running: false }, composed], {
+    states: ["signed_out", "unknown"],
+  });
+  expect(await prepareTurn(h.turn)).toHaveProperty("task");
+});
+
+it.each([
+  "https://chatgpt.com/c/old",
+  "https://chatgpt.com/?temporary-chat=true",
+])("sends no Ping into %s", async (url) => {
+  const h = preparing([], { url });
+  await expect(prepareTurn(h.turn)).resolves.toMatchObject({
+    refused: { code: "CHATGPT_PAGE_UNREACHABLE" },
+  });
+  expect(h.execute).not.toHaveBeenCalled();
+});

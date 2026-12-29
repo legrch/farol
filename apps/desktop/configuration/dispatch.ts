@@ -156,7 +156,7 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     if (!configuration() && command.kind !== "support.export")
       return configurationFailure("SETTINGS_UNAVAILABLE");
     if (command.kind === "connector.test-connection")
-      return connectorPing().ping();
+      return connectorPing().ping(command.operationId);
     if (isComputerCommand(command)) {
       return configurationComputer().configureAdmittedComputer(command);
     }

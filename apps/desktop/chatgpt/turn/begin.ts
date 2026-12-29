@@ -44,6 +44,7 @@ export type ActiveTurn = {
 // moment the step needs the answer, and nothing here is a copy.
 export type TurnRoute = Readonly<{
   options: Readonly<{
+    homeUrl: string;
     e2eOrigin: string | null;
     requiredAppName?: string;
     publicOutputProfile?: "message-anchors-v1";

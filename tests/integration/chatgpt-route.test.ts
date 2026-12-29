@@ -1,3 +1,4 @@
+import { composerSelectors } from "../../apps/desktop/chatgpt/scripts/selectors";
 import { windowHost } from "../support/window-host";
 import { SUBMIT_WINDOW_MS } from "../../apps/desktop/chatgpt/turn/task";
 import { EventEmitter } from "node:events";
@@ -70,6 +71,23 @@ function latestReadinessOf(route: object): unknown {
     latest: () => unknown;
   };
   return observer.latest();
+}
+
+// A page answers a query for all composers as it answers a query for one.
+function withComposers<
+  Page extends {
+    querySelector: (selector: string) => unknown;
+    querySelectorAll?: (selector: string) => readonly unknown[];
+  },
+>(page: Page) {
+  const all = page.querySelectorAll;
+  return {
+    ...page,
+    querySelectorAll: (selector: string): readonly unknown[] =>
+      (composerSelectors as readonly string[]).includes(selector)
+        ? [page.querySelector(selector)].filter(Boolean)
+        : (all?.(selector) ?? []),
+  };
 }
 
 describe("main auth presentation composes automatic primary fitting", () => {
@@ -2524,7 +2542,7 @@ describe("ChatGPT route submission boundary", () => {
     picker.querySelectorAll = () => [option];
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
         querySelectorAll: () => (pickerVisible ? [picker] : []),
@@ -2535,7 +2553,7 @@ describe("ChatGPT route submission boundary", () => {
           composer.innerText = value;
           return true;
         },
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       setTimeout: (callback: () => void) => {
         pickerDelayTicks += 1;
@@ -2579,6 +2597,7 @@ describe("ChatGPT route submission boundary", () => {
       class HTMLElement {
         parentElement: HTMLElement | null = null;
         article = false;
+        send = false;
         textContent = "";
         innerText = "";
         children: HTMLElement[] = [];
@@ -2597,6 +2616,7 @@ describe("ChatGPT route submission boundary", () => {
           return null;
         }
         closest(selector: string): HTMLElement | null {
+          if (selector.includes("send-button")) return this.send ? this : null;
           if (
             selector.includes("article") ||
             selector.includes("data-message-author-role")
@@ -2749,7 +2769,7 @@ describe("ChatGPT route submission boundary", () => {
       };
       const context = vm.createContext({
         location: { href: expectedHref },
-        document: {
+        document: withComposers({
           querySelector: (selector: string) =>
             selector.includes("prompt-textarea") ? composer : null,
           querySelectorAll: (selector: string) =>
@@ -2774,7 +2794,7 @@ describe("ChatGPT route submission boundary", () => {
             pickerVisible = pickerAvailable;
             return true;
           },
-        },
+        }),
         getComputedStyle: (element: HTMLElement) => ({
           display: "block",
           visibility: "visible",
@@ -2818,7 +2838,19 @@ describe("ChatGPT route submission boundary", () => {
       expect(clicks).toBe(1);
       expect(buttonClicks).toBe(1);
 
+      // The Send button is no app, whatever the app is called.
       selected = false;
+      headingVisible = false;
+      appButton.send = true;
+      await expect(
+        vm.runInContext(
+          bindChatGptAppScript("Farol Dev", expectedHref),
+          context,
+        ),
+      ).resolves.toEqual({ state: "blocked", reason: "missing" });
+      expect(buttonClicks).toBe(1);
+      appButton.send = false;
+
       buttonAvailable = false;
       headingVisible = true;
       duplicateVisible = true;
@@ -2989,13 +3021,13 @@ describe("ChatGPT route submission boundary", () => {
     }
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
         querySelectorAll: (selector: string) =>
           selector.includes('role="listbox"') ? [picker] : [],
         createTextNode: (text: string) => ({ text }),
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       setTimeout: (callback: () => void) => {
         callback();
@@ -3061,10 +3093,10 @@ describe("ChatGPT route submission boundary", () => {
     decorator.textContent = "Farol DEV";
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       HTMLElement,
       HTMLTextAreaElement,
@@ -3328,7 +3360,7 @@ describe("ChatGPT route submission boundary", () => {
         },
       );
 
-      const document = {
+      const document = withComposers({
         documentElement: {
           appendChild(element: HTMLElement) {
             notice = element;
@@ -3347,7 +3379,7 @@ describe("ChatGPT route submission boundary", () => {
         ): void => {
           listeners.set(type, listener);
         },
-      };
+      });
       const context = vm.createContext({
         document,
         getComputedStyle: () => ({ display: "block", visibility: "visible" }),
@@ -6814,7 +6846,7 @@ describe("ChatGPT in-page navigation guard (S35-H2-4)", () => {
       ) {}
     }
 
-    const document = {
+    const document = withComposers({
       querySelector: (selector: string): unknown => {
         if (selector.includes("prompt-textarea")) return composer;
         if (
@@ -6834,7 +6866,7 @@ describe("ChatGPT in-page navigation guard (S35-H2-4)", () => {
       },
       createRange: () => ({ selectNodeContents() {}, collapse() {} }),
       getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
-    };
+    });
 
     const context = vm.createContext({
       location: { href },

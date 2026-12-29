@@ -13,7 +13,7 @@ import { selectedConnectorApp } from "../ipc/configuration/selected";
 
 // Ping is a plain send, as if the owner typed it by hand: a new ordinary chat,
 // the Farol app, one text and one click. It ends at the click. It reads no
-// answer, records nothing and gives no verdict, and it never sends again by
+// answer, keeps no receipt and gives no verdict, and it never sends again by
 // itself.
 
 export const PING_PROMPT = "farol test";
@@ -99,7 +99,7 @@ export function createConnectorPing(ports: ConnectorPingPorts) {
     });
   }
 
-  async function ping(): Promise<ProductConfigurationResult> {
+  async function once(): Promise<ProductConfigurationResult> {
     if (desktopAdmission.occupied("chatgpt-task"))
       return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
     const admission = desktopAdmission.reserveAdmitted("chatgpt-task");
@@ -111,6 +111,14 @@ export function createConnectorPing(ports: ConnectorPingPorts) {
     } finally {
       admission.release();
     }
+  }
+
+  // One press sends at most once, however often its command arrives.
+  const pressed = new Map<string, Promise<ProductConfigurationResult>>();
+  function ping(operationId: string): Promise<ProductConfigurationResult> {
+    const running = pressed.get(operationId) ?? once();
+    pressed.set(operationId, running);
+    return running;
   }
 
   return { ping };

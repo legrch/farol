@@ -3,13 +3,19 @@ import { appSelectionPrelude } from "./selection";
 
 // Read-only. "held" when the current composer holds anything the owner could
 // lose by leaving the page: typed text, a staged attachment or file. A page
-// without a composer, a signed-out one for instance, holds nothing. Ping asks
-// this before it navigates anywhere, and never types over or clears what it
-// finds.
+// without a composer, a signed-out one for instance, holds nothing, unless a
+// composer that is not shown keeps a text or a file. Ping asks this before it
+// navigates anywhere, and never types over or clears what it finds.
 export function composerHoldsContentProbe(appName: string): string {
   return `(() => {
     ${appSelectionPrelude(appName)}
-    if (!(findComposer() instanceof HTMLElement)) return 'clean';
+    if (!(findComposer() instanceof HTMLElement)) {
+      const typed = [...document.querySelectorAll(${JSON.stringify(composerSelectorList)})]
+        .some((element) => (element.value || element.textContent || '').trim() !== '');
+      const staged = [...document.querySelectorAll('input[type="file"]')]
+        .some((element) => element.files && element.files.length > 0);
+      return typed || staged ? 'held' : 'clean';
+    }
     ${draftGuard("", "return 'held';")}
     return 'clean';
   })()`;

@@ -196,7 +196,7 @@ describe.each<
       if (old.refusal === null) expect(refused).toBeNull();
       else expect(refused).toMatchObject({ ok: false, error: old.refusal });
       const { send, ping } = pinger();
-      expect(await ping()).toMatchObject({ ok: true });
+      expect(await ping("press")).toMatchObject({ ok: true });
       expect(send).toHaveBeenCalledTimes(1);
       expect(readdirSync(folder)).toEqual([old.file]);
       expect(readFileSync(path.join(folder, old.file), "utf8")).toBe(

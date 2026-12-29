@@ -28,11 +28,13 @@ Use [Troubleshooting](troubleshooting.md) for a mismatch and [Recovery](recovery
 
 ## Ping
 
-**Ping** in the ChatGPT toolbar (**Test in ChatGPT** on the Setup page of a finished setup) sends one plain message, as if you typed it yourself. Farol shows the ChatGPT home page, opens a new ordinary chat, selects the app chosen in Setup, types `farol test` and clicks Send once. It does not wait for the answer or judge it, records nothing and does not change the Setup check or the connection status.
+**Ping** in the ChatGPT toolbar (**Test in ChatGPT** on the Setup page of a finished setup) sends one plain message, as if you typed it yourself. Farol shows the ChatGPT home page, opens a new ordinary chat, selects the app chosen in Setup, types `farol test` and clicks Send once. It does not wait for the answer or judge it, keeps no receipt and does not change the Setup check or the connection status.
 
 - **Sent. Look at the answer in ChatGPT.** The click was made.
 - **Not known whether the message was sent.** Look in ChatGPT before you ping again. Farol never sends again by itself.
 - **Nothing was sent**, with the reason: for example, the composer already holds a draft, or the app could not be selected.
+
+The Activity log keeps the command and its outcome, like any other.
 
 **Activity** shows requests by default. Select **System** to inspect background connection observations or **All** to see both. A terminal process record displays its exit separately from the fact that the observation was recorded; expand the entry for its details.
 

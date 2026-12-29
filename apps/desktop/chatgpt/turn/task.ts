@@ -27,6 +27,19 @@ export type SubmissionPhase =
 // Budgets ------------------------------------------------------------------
 
 export const PING_BUDGET_MS = 15_000;
+// How long a Ping lets a page that has just opened draw its composer.
+export const PING_READY_MS = 6_000;
+
+/** Whether an address is a new ordinary chat: home itself, and neither a kept
+ * conversation nor a temporary chat it may have been sent on to. */
+export function newOrdinaryChat(url: string, homeUrl: string): boolean {
+  const [page, home] = [new URL(url), new URL(homeUrl)];
+  return (
+    page.origin === home.origin &&
+    page.pathname === home.pathname &&
+    page.searchParams.get("temporary-chat") !== "true"
+  );
+}
 export const DEFAULT_TASK_TIMEOUT_MS = 180_000;
 export const SUBMIT_WINDOW_MS = 5_000;
 export const DEFAULT_TASK_POLL_MS = 250;

@@ -8,6 +8,8 @@ import {
   appBindingRefusal,
   initialReadinessRefusal,
   instantProfileFailureCode,
+  newOrdinaryChat,
+  PING_READY_MS,
   preparedTaskDecision,
   readinessRefusal,
   remainingMs,
@@ -62,6 +64,11 @@ export async function prepareTurn(turn: Turn): Promise<PreparedTurn | Refused> {
       return { refused: turn.seen.notReady(readinessRefusal(state)) };
   }
   const target = bindTarget(turn, candidate);
+  if (
+    turn.call.observer.ping === true &&
+    !newOrdinaryChat(target.url, turn.route.options.homeUrl)
+  )
+    return { refused: turn.seen.refused("CHATGPT_PAGE_UNREACHABLE") };
   const running = await refuseRunningPage(turn, candidate);
   if (running) return { refused: running };
   const beforeBinding = target.refusal();
@@ -91,8 +98,20 @@ async function openPage(
   turn.throwIfCancelled();
   if (opened.status !== "opened")
     return { refused: seen.refused("CHATGPT_PAGE_UNREACHABLE") };
-  const readiness = await turn.observeReadiness();
+  let readiness = await turn.observeReadiness();
   turn.throwIfCancelled();
+  // A new chat opens before it has drawn its composer or its session.
+  const drawn = monotonicNow() + PING_READY_MS;
+  while (
+    turn.call.observer.ping === true &&
+    readiness.state !== "authenticated" &&
+    monotonicNow() < drawn
+  ) {
+    await route.pollDelay(150);
+    turn.throwIfCancelled();
+    readiness = await turn.observeReadiness();
+    turn.throwIfCancelled();
+  }
   const unready = initialReadinessRefusal(readiness);
   if (unready !== null) return { refused: seen.notReady(unready) };
   const candidate = route.surface();

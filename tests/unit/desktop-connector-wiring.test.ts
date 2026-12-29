@@ -109,7 +109,7 @@ describe("connector supervisor wiring in main", () => {
     // configuration dispatch holds Ping's call; the configuration assembly
     // lends it the accessor.
     expect(await readFile(dispatchSource, "utf8")).toContain(
-      "connectorPing().ping()",
+      "connectorPing().ping(command.operationId)",
     );
     const configuration = await readFile(configurationAssemblySource, "utf8");
     expect(configuration).toContain(

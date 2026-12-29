@@ -344,10 +344,12 @@ describe("configuration dispatch", () => {
 
     it("routes Ping to the plain send, not the connector", async () => {
       const f = build();
-      const cmd = command("connector.test-connection");
+      const cmd = command("connector.test-connection", {
+        operationId: "press",
+      });
       await expect(f.dispatch.configureAdmittedProduct(cmd)).resolves.toEqual({
         route: "connectorPing.ping",
-        args: [],
+        args: ["press"],
       });
       expect(f.owners.configurationConnector.get).not.toHaveBeenCalled();
     });

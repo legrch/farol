@@ -198,7 +198,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           workspaceId,
         )
       )
-        return connectorPing().ping();
+        return connectorPing().ping(randomUUID());
     }
     // Reserve both routes before the first await so concurrent IPC calls cannot
     // both pass the check and race to claim or release the same verification.

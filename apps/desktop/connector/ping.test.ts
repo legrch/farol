@@ -41,7 +41,7 @@ function build() {
   };
   const facts = openFacts();
   const admission = openAdmission({ engineDown: () => false }, facts);
-  const { ping } = createConnectorPing({
+  const made = createConnectorPing({
     configuration: () =>
       ({
         snapshot: () =>
@@ -55,6 +55,9 @@ function build() {
       ({ ok: false, error }) as ProductConfigurationResult,
     embeddedBrowserEnabled: () => state.embedded,
   });
+  let presses = 0;
+  // Each call is a new press, unless it names one.
+  const ping = (press = `press-${(presses += 1)}`) => made.ping(press);
   return { ping, route, admission, facts, state, settings, calls };
 }
 type Fixture = ReturnType<typeof build>;
@@ -114,6 +117,20 @@ describe("Ping", () => {
     expect(await f.ping()).toMatchObject({ ok: true });
     expect(during).toEqual([true, false]);
     expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends once for one press, however often its command arrives", async () => {
+    const f = build();
+    f.route.runReadonlyTask.mockRejectedValueOnce(new Error("lost"));
+    const [first, during] = await Promise.all([f.ping("a"), f.ping("a")]);
+    const late = await f.ping("a");
+    for (const answer of [first, during, late])
+      expect(answer).toMatchObject({
+        error: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+      });
+    expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
+    expect(await f.ping("b")).toMatchObject({ ok: true });
+    expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(2);
   });
 
   it("touches nothing while Go holds tasks off", async () => {
