@@ -11,7 +11,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -44,11 +43,7 @@ type Roots struct {
 
 // RootsOf maps a qualified profile and its Chat directory: the profile root is
 // the parent, and both directories have the owner that was qualified for Chat.
-func RootsOf(binding profile.Binding, chat profile.Root, rules capability.HandoffRules) Roots {
-	// Existing launchers require a configured recovery policy before opening.
-	if rules == nil {
-		return Roots{}
-	}
+func RootsOf(binding profile.Binding, chat profile.Root) Roots {
 	return Roots{
 		ProfileID: binding.ProfileID,
 		Parent:    Root{Path: binding.Root, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},

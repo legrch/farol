@@ -204,7 +204,7 @@ func terminalHead(t *testing.T, launch role.Launch, generation string) handoffre
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, chat, chathandoff.RecordValidator{}), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, chat), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
 	if err != nil {
 		t.Fatal("terminated head unavailable", err)
 	}
@@ -379,7 +379,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	dependencies := container.ChatInspection(boot.BuildID)
 	switch stop {
 	case "before-attempt":
-		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: boot.BuildID}, Now: time.Now})
+		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: boot.BuildID}, Now: time.Now})
 		dependencies.Record = service.Record
 	case "before-reply":
 		record := dependencies.Record
@@ -666,7 +666,7 @@ func requireTerminalUnknown(t *testing.T, launch role.Launch, observation wire.C
 		qualified.Close()
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, root, chathandoff.RecordValidator{}), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, root), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
 	if lease != nil {
 		lease.Close()
 	}

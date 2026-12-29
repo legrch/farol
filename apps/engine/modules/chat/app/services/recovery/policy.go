@@ -13,6 +13,6 @@ type Planner struct{}
 var _ capability.EmptyRecoveryPlanner = Planner{}
 
 // Select applies the domain's rule unchanged.
-func (Planner) Select(s domainrecovery.EmptyRecoverySelection, o domainrecovery.EmptyRecoveryObservation, validator capability.EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error) {
-	return domainrecovery.SelectEmpty(s, o, validator)
+func (Planner) Select(s domainrecovery.EmptyRecoverySelection, o domainrecovery.EmptyRecoveryObservation) (*domainrecovery.EmptyRecoveryPlan, error) {
+	return domainrecovery.SelectEmpty(s, o)
 }

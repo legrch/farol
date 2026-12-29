@@ -3,7 +3,6 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -17,20 +16,13 @@ import (
 var limits = lifecyclerepo.Limits{Bytes: 1048576, Records: 4096}
 
 // Journals acquires the Chat journal claims of a recovery from the handoff,
-// lifecycle and results stores, returning their errors unchanged. Rules are the
-// handoff store's canonical record rules.
-type Journals struct{ rules capability.HandoffRules }
-
-// NewJournals binds the record rules, so no composition can omit them.
-func NewJournals(rules capability.HandoffRules) Journals { return Journals{rules: rules} }
+// lifecycle and results stores, returning their errors unchanged.
+type Journals struct{}
 
 var _ repo.RecoveryJournals = Journals{}
 
 // handoffRoots binds the selected parent and the Chat root of a handoff store.
-func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot, rules capability.HandoffRules) handoffrepo.Roots {
-	if rules == nil {
-		return handoffrepo.Roots{}
-	}
+func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot) handoffrepo.Roots {
 	return handoffrepo.Roots{
 		ProfileID: p.ProfileID,
 		Parent:    handoffrepo.Root{Path: p.Root, Identity: journal.Root{Device: p.Device, Inode: p.Inode, OwnerUID: chat.OwnerUID}},
@@ -47,12 +39,12 @@ func resultsRoot(chat recovery.RecoveryRoot) result.Root {
 }
 
 // Handoff acquires the closed, or the interrupted-retirement, handoff claim.
-func (j Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (repo.RecoveryHandoffClaim, error) {
+func (Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (repo.RecoveryHandoffClaim, error) {
 	acquire := handoffrepo.AcquireClosedInspection
 	if interrupted {
 		acquire = handoffrepo.AcquireInterruptedRetirementInspection
 	}
-	lease, err := acquire(ctx, handoffRoots(p, chat, j.rules), scope)
+	lease, err := acquire(ctx, handoffRoots(p, chat), scope)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +74,8 @@ func (Journals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope j
 }
 
 // Acknowledged acquires the acknowledged handoff claim of handoffID.
-func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (repo.RecoveryAcknowledgedClaim, error) {
-	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat, j.rules), expected, handoffID)
+func (Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (repo.RecoveryAcknowledgedClaim, error) {
+	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat), expected, handoffID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,20 +117,14 @@ func (c resultsClaim) Observation() (repo.RecoveryResultsObservation, error) {
 }
 
 // PreservedJournals acquires the preservation claims of a preserved profile's
-// original Chat journals, returning the stores' errors unchanged. Rules are the
-// handoff store's canonical record rules.
-type PreservedJournals struct{ rules capability.HandoffRules }
-
-// NewPreservedJournals binds the record rules, so no composition can omit them.
-func NewPreservedJournals(rules capability.HandoffRules) PreservedJournals {
-	return PreservedJournals{rules: rules}
-}
+// original Chat journals, returning the stores' errors unchanged.
+type PreservedJournals struct{}
 
 var _ repo.PreservedJournals = PreservedJournals{}
 
 // Handoff acquires the handoff preservation claim.
-func (j PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.PreservedHandoffClaim, error) {
-	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat, j.rules), scope)
+func (PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.PreservedHandoffClaim, error) {
+	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat), scope)
 	if err != nil {
 		return nil, err
 	}

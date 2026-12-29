@@ -17,7 +17,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -71,7 +70,7 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root
 	for name, file := range files {
 		converted[name] = store.RecoveryFile(file)
 	}
-	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, recoverynative.Digests{}, boot.BuildID)
+	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, recoverynative.Digests{}, boot.BuildID)
 }
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,

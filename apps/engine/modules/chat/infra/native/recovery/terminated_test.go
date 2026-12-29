@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	handoffpolicy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -29,7 +28,7 @@ func TestTerminatedObservationKeepsEveryJoinedField(t *testing.T) {
 func TestTerminatedHandoffsReturnNoClaimOnFailure(t *testing.T) {
 	absent := recovery.RecoveryRoot{Path: filepath.Join(t.TempDir(), "absent"), ProfileID: "p1", Device: 1, Inode: 2, OwnerUID: 501, Mode: 0700}
 	profile := recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Dir(absent.Path), Device: 1, Inode: 1}
-	if c, err := NewTerminatedHandoffs(handoffpolicy.RecordValidator{}).Handoff(context.Background(), profile, absent, journal.Scope{ProfileID: "p1", BackendGeneration: "g"}); c != nil || err == nil {
+	if c, err := (TerminatedHandoffs{}).Handoff(context.Background(), profile, absent, journal.Scope{ProfileID: "p1", BackendGeneration: "g"}); c != nil || err == nil {
 		t.Fatalf("Handoff = %v, %v", c, err)
 	}
 }

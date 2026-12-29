@@ -10,10 +10,6 @@ import (
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-type canonicalValidator struct{}
-
-func (canonicalValidator) Validate(r domainhandoff.Record) error { return r.Validate() }
-
 // These are canonical metadata fixtures, never a stopped-child or live origin
 // proof. Native preservation and actual fresh retirement need separate tests.
 func fixture() (domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecoveryObservation) {
@@ -39,7 +35,7 @@ func fixture() (domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecov
 
 func TestEmptyRecoverySelectionPreservesExactFailedBindingWithoutRetirement(t *testing.T) {
 	s, o := fixture()
-	p, err := domainrecovery.SelectEmpty(s, o, canonicalValidator{})
+	p, err := domainrecovery.SelectEmpty(s, o)
 	if err != nil || p == nil || p.Selection != s || p.ArchiveName != "chat-retired-"+s.OperationID {
 		t.Fatal(p, err)
 	}
@@ -147,7 +143,7 @@ func TestEmptyRecoveryRefusesNonemptyStaleUnknownOrReusedIncarnation(t *testing.
 			s, o := fixture()
 			change(&s, &o)
 			before := domainhandoff.CopyRecord(*fixtureRecord(&o))
-			p, err := domainrecovery.SelectEmpty(s, o, canonicalValidator{})
+			p, err := domainrecovery.SelectEmpty(s, o)
 			if err != domainrecovery.EmptyRefused || p != nil {
 				t.Fatal("unsafe selection", p, err)
 			}
@@ -155,13 +151,6 @@ func TestEmptyRecoveryRefusesNonemptyStaleUnknownOrReusedIncarnation(t *testing.
 				t.Fatal("refusal changed old head")
 			}
 		})
-	}
-}
-
-func TestEmptyRecoveryMissingCanonicalOwnerRefuses(t *testing.T) {
-	s, o := fixture()
-	if p, err := domainrecovery.SelectEmpty(s, o, nil); err != domainrecovery.EmptyRefused || p != nil {
-		t.Fatal(p, err)
 	}
 }
 

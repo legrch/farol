@@ -6,12 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-// RecordValidator judges one persisted handoff record by the handoff owner's
-// canonical rules; recovery defines no second codec.
-type RecordValidator interface {
-	Validate(handoff.Record) error
-}
-
 // EmptyRecoveryObservation is supplied only by bounded canonical inspectors
 // while their existing claims remain held. No prompt, result or handle crosses
 // this boundary. Process closure and unrelated owner settlement belong to the
@@ -33,13 +27,13 @@ type EmptyRecoveryObservation struct {
 // process absence, enclosing profile lease, Computer settlement and durable
 // preservation are still required before an effect. Historical terminal/ACK
 // fields do not establish the closure of the consumed successor.
-func SelectEmpty(s EmptyRecoverySelection, o EmptyRecoveryObservation, validator RecordValidator) (*EmptyRecoveryPlan, error) {
+func SelectEmpty(s EmptyRecoverySelection, o EmptyRecoveryObservation) (*EmptyRecoveryPlan, error) {
 	b := s.Current
 	if !OperationID(s.OperationID) || !opaque.Valid(b.ProfileID) || !opaque.Valid(b.BackendGeneration) || !opaque.Valid(b.BuildID) || !opaque.Valid(b.HostLifetimeID) || !opaque.Valid(b.ChildLaunchID) || !b.ParentRoot.Valid() || !b.ChatRoot.Valid() || b.ParentRoot == b.ChatRoot || b.ParentRoot.Device != b.ChatRoot.Device || b.ParentRoot.OwnerUID != b.ChatRoot.OwnerUID || s.HeadDigest == ([32]byte{}) || s.LifecycleDigest == ([32]byte{}) || !opaque.Valid(s.BuildID) || !opaque.Valid(s.HostLifetimeID) || !opaque.Valid(s.ChildLaunchID) || s.HostLifetimeID == b.HostLifetimeID || s.ChildLaunchID == b.ChildLaunchID || s.Next.ProfileID != b.ProfileID || !opaque.Valid(s.Next.BackendGeneration) || s.Next.BackendGeneration == b.BackendGeneration {
 		return nil, EmptyRefused
 	}
 	h := o.Head
-	if h.Record == nil || validator == nil || h.Digest != s.HeadDigest || !h.EmptyRetirementChain || validator.Validate(handoff.CopyRecord(*h.Record)) != nil || h.Record.Stage != handoff.Consumed || h.Record.Consumption == nil || h.Record.Consumption.NextBinding != b || h.Record.Consumption.Next != o.Scope || o.Scope != (journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || o.RetirementPresent || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {
+	if h.Record == nil || h.Digest != s.HeadDigest || !h.EmptyRetirementChain || h.Record.Validate() != nil || h.Record.Stage != handoff.Consumed || h.Record.Consumption == nil || h.Record.Consumption.NextBinding != b || h.Record.Consumption.Next != o.Scope || o.Scope != (journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || o.RetirementPresent || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {
 		return nil, EmptyRefused
 	}
 	// Preserve incarnation tombstones and refuse reuse even from an earlier

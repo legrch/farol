@@ -6,9 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -41,7 +39,7 @@ func interruptedFixture() (domainrecovery.InterruptedRetirementSelection, domain
 func TestSelectPreservesExactInterruptedRetirementWithoutCleanProof(t *testing.T) {
 	s, o := interruptedFixture()
 	before := domainhandoff.CopyRecord(*o.Head.Record)
-	p, err := domainrecovery.SelectInterrupted(s, o, canonicalValidator{})
+	p, err := domainrecovery.SelectInterrupted(s, o)
 	if err != nil || p == nil || p.Selection != s.EmptyRecoverySelection || p.ArchiveName != "chat-retired-"+s.OperationID {
 		t.Fatal(p, err)
 	}
@@ -51,13 +49,13 @@ func TestSelectPreservesExactInterruptedRetirementWithoutCleanProof(t *testing.T
 	if !reflect.DeepEqual(before, *o.Head.Record) || o.Head.Record.Terminal != nil || o.Head.Record.Consumption != nil {
 		t.Fatal("old unknown head changed")
 	}
-	if p, err := domainrecovery.SelectEmpty(s.EmptyRecoverySelection, o.EmptyRecoveryObservation, canonicalValidator{}); p != nil || err != domainrecovery.EmptyRefused {
+	if p, err := domainrecovery.SelectEmpty(s.EmptyRecoverySelection, o.EmptyRecoveryObservation); p != nil || err != domainrecovery.EmptyRefused {
 		t.Fatal("interrupted ACK broadened prior empty recovery", p, err)
 	}
 	// Same-build fresh owners are allowed; freshness concerns host, child and
 	// backend identities rather than requiring a software update.
 	s.BuildID = s.Current.BuildID
-	if p, err := domainrecovery.SelectInterrupted(s, o, canonicalValidator{}); p == nil || err != nil {
+	if p, err := domainrecovery.SelectInterrupted(s, o); p == nil || err != nil {
 		t.Fatal("fresh owner unnecessarily requires another build", p, err)
 	}
 }
@@ -279,7 +277,7 @@ func TestSelectRefusesStaleCrossedNonemptyOrInventedClosure(t *testing.T) {
 			s, o := interruptedFixture()
 			change(&s, &o)
 			before, _ := json.Marshal(o)
-			if p, err := domainrecovery.SelectInterrupted(s, o, canonicalValidator{}); p != nil || err != domainrecovery.InterruptedRefused {
+			if p, err := domainrecovery.SelectInterrupted(s, o); p != nil || err != domainrecovery.InterruptedRefused {
 				t.Fatal("unsafe selection", p, err)
 			}
 			after, _ := json.Marshal(o)
@@ -301,32 +299,19 @@ func TestSelectRefusesOriginalHandoffAsMaintenanceOperation(t *testing.T) {
 	}
 	s.HeadDigest = sha256.Sum256(raw)
 	s.ExpectedACKDigest, o.Head.Digest = s.HeadDigest, s.HeadDigest
-	if p, err := domainrecovery.SelectInterrupted(s, o, canonicalValidator{}); p != nil || err != domainrecovery.InterruptedRefused {
+	if p, err := domainrecovery.SelectInterrupted(s, o); p != nil || err != domainrecovery.InterruptedRefused {
 		t.Fatal("original unresolved handoff ID reused", p, err)
 	}
 }
 
-type validatorFunc func(domainhandoff.Record) error
-
-func (f validatorFunc) Validate(r domainhandoff.Record) error { return f(r) }
-
-func TestSelectRequiresCanonicalOwnerAndCopiesValidatorInput(t *testing.T) {
+func TestSelectInterruptedChecksTheRecordWithoutChangingTheObservation(t *testing.T) {
 	s, o := interruptedFixture()
-	for _, validator := range []capability.EmptyRecoveryRecordValidator{nil, validatorFunc(func(domainhandoff.Record) error { return handoff.Invalid })} {
-		if p, err := domainrecovery.SelectInterrupted(s, o, validator); p != nil || err != domainrecovery.InterruptedRefused {
-			t.Fatal("missing/rejecting canonical validator accepted", p, err)
-		}
-	}
 	before := domainhandoff.CopyRecord(*o.Head.Record)
-	validator := validatorFunc(func(r domainhandoff.Record) error {
-		if err := r.Validate(); err != nil {
-			return err
-		}
-		r.ACK.Publication.HandoffID = "changed"
-		r.Receipt.Write.Turns = append(r.Receipt.Write.Turns, journal.RetirementTurn{})
-		return nil
-	})
-	if p, err := domainrecovery.SelectInterrupted(s, o, validator); p == nil || err != nil || !reflect.DeepEqual(before, *o.Head.Record) {
-		t.Fatal("validator input aliases observation", p, err)
+	if p, err := domainrecovery.SelectInterrupted(s, o); p == nil || err != nil || !reflect.DeepEqual(before, *o.Head.Record) {
+		t.Fatal("selection changed observation", p, err)
+	}
+	o.Head.Record.Version++
+	if p, err := domainrecovery.SelectInterrupted(s, o); p != nil || err != domainrecovery.InterruptedRefused {
+		t.Fatal("invalid record accepted", p, err)
 	}
 }

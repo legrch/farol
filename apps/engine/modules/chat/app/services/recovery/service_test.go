@@ -83,7 +83,7 @@ func input() recovery.EmptyRecoveryInput {
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build"})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build"})
 }
 
 // Profiles and the qualified profile.
@@ -261,9 +261,6 @@ func (o owner) Acknowledge(context.Context, handoff.ACK) ([32]byte, error) {
 	return [32]byte{9}, o.h.record("acknowledge")
 }
 
-// Record rules; the interrupted selection asks them once, at its planning step.
-func (h *harness) Validate(handoff.Record) error { return h.record("plan") }
-
 // Computer peer: each inspection holds its claim across visit.
 func (h *harness) InspectAccess(_ context.Context, _ string, _ recovery.ComputerAccessBinding, _ [32]byte, visit func(recovery.ComputerAccessInspection) error) error {
 	if err := h.record("access"); err != nil {
@@ -299,7 +296,7 @@ func (h *harness) InspectEmpty(context.Context, recovery.ComputerRoot) (*recover
 func sequence(events ...string) []string { return events }
 
 // claimsOpen is the acquisition and first recheck every empty recovery shares.
-var claimsOpen = sequence("qualify", "task", "access", "handoff", "lifecycle", "results", "plan", "handoff verify", "lifecycle verify", "results verify", "namespaces", "interrupted")
+var claimsOpen = sequence("qualify", "task", "access", "handoff", "lifecycle", "results", "handoff verify", "lifecycle verify", "results verify", "namespaces", "interrupted")
 
 // claimsClose is the release order: the Computer peer, the Chat claims in
 // reverse, access, Task and the qualified profile last.

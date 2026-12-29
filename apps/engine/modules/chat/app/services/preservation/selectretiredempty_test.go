@@ -1,7 +1,6 @@
 package preservation_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -12,16 +11,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-type recordValidator struct{ err error }
-
-func (v recordValidator) Validate(handoff.Record) error { return v.err }
-
 type retiredInput struct {
 	selection recovery.PreservedRecoverySelection
 	observed  store.PreservedRecoveryObservation
 	head      *handoff.Head
 	retired   *capability.RecordedEmptyRetirement
-	validator capability.EmptyRecoveryRecordValidator
 }
 
 // Synthetic metadata only: a terminated, acknowledged, never-consumed empty
@@ -30,23 +24,23 @@ func retiredFixture() retiredInput {
 	s, o := fixture()
 	s.HandoffDigest, o.HandoffDigest, o.HandoffSteps = [32]byte{3}, [32]byte{3}, 3
 	o.RetirementPresent, o.WriteCount = true, 0
-	publication := handoff.Publication{Binding: handoff.Binding{
+	publication := handoff.Publication{HandoffID: "original", ReceiptDigest: [32]byte{7}, Binding: handoff.Binding{
 		ProfileID: s.Current.Scope.ProfileID, BackendGeneration: s.Current.Scope.BackendGeneration,
 		ParentRoot: s.Current.ParentRoot, ChatRoot: s.Current.ChatRoot,
-		HostLifetimeID: "retired-host", ChildLaunchID: "retired-child",
+		BuildID: "build", HostLifetimeID: "retired-host", ChildLaunchID: "retired-child",
 	}}
 	exit := 0
 	record := &handoff.Record{
-		Stage: handoff.Terminated, Publication: publication,
-		Receipt:  journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: o.Scope, Root: o.ChatRoot, PreviousRevision: 4, Revision: 5}},
+		Version: 1, Origin: handoff.LiveOwner, Stage: handoff.Terminated, Publication: publication,
+		Receipt:  journal.RetirementReceipt{PublicationDigest: publication.ReceiptDigest, Write: journal.RetirementWrite{Scope: o.Scope, Root: o.ChatRoot, Revision: 1, Turns: []journal.RetirementTurn{}}},
 		ACK:      &handoff.ACK{Publication: publication},
 		Terminal: &handoff.Terminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &exit},
 	}
-	return retiredInput{s, o, &handoff.Head{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
+	return retiredInput{s, o, &handoff.Head{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{Revision: 1}}
 }
 
 func (in retiredInput) run() (*recovery.PreservedRecoveryPlan, error) {
-	return preservation.SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
+	return preservation.SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired)
 }
 
 func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {
@@ -67,8 +61,7 @@ func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {
 		"no head":            func(in *retiredInput) { in.head = nil },
 		"no record":          func(in *retiredInput) { in.head.Record = nil },
 		"nonempty chain":     func(in *retiredInput) { in.head.EmptyRetirementChain = false },
-		"no validator":       func(in *retiredInput) { in.validator = nil },
-		"invalid record":     func(in *retiredInput) { in.validator = recordValidator{errors.New("invalid")} },
+		"invalid record":     func(in *retiredInput) { in.head.Record.Version++ },
 		"crossed head":       func(in *retiredInput) { in.head.Digest = [32]byte{9} },
 		"short chain":        func(in *retiredInput) { in.observed.HandoffSteps = 2 },
 		"not terminated":     func(in *retiredInput) { in.head.Record.Stage = "other" },

@@ -883,7 +883,7 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 
 func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 	roots := RootsOf(profile.Binding{ProfileID: "profile", Root: "/p", Device: 1, Inode: 2},
-		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501}, policy.RecordValidator{})
+		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501})
 	want := Roots{ProfileID: "profile",
 		Parent: Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}},
 		Chat:   Root{Path: "/p/chat", Identity: journal.Root{Device: 3, Inode: 4, OwnerUID: 501}}}
@@ -977,10 +977,4 @@ func TestAdjacencyRequiresCaptureFirst(t *testing.T) {
 	if !store.owner.follows(&handoff.Head{}, nil, first) || store.owner.follows(&handoff.Head{}, nil, ack) {
 		t.Fatal("only capture can start the chain")
 	}
-}
-
-func withoutRules(r Roots) Roots {
-	return RootsOf(
-		profile.Binding{Root: r.Parent.Path, ProfileID: r.ProfileID, Device: r.Parent.Identity.Device, Inode: r.Parent.Identity.Inode},
-		profile.Root{Path: r.Chat.Path, ProfileID: r.ProfileID, Device: r.Chat.Identity.Device, Inode: r.Chat.Identity.Inode, OwnerUID: r.Chat.Identity.OwnerUID}, nil)
 }

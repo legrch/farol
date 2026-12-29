@@ -13,7 +13,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -67,7 +66,7 @@ func freshID(t *testing.T) string {
 }
 
 func handoffRoots(launch role.Launch, chat profile.Root) handoffrepo.Roots {
-	return handoffrepo.RootsOf(launch.Profile, chat, chathandoff.RecordValidator{})
+	return handoffrepo.RootsOf(launch.Profile, chat)
 }
 
 // chatInspection is the inspection role as boot registers it.

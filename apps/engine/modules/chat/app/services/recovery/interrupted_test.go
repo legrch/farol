@@ -36,12 +36,9 @@ func interruptedFixture() (domainrecovery.InterruptedRetirementSelection, domain
 
 func TestSelectInterruptedIsTheDomainRule(t *testing.T) {
 	s, o := interruptedFixture()
-	want, wantErr := domainrecovery.SelectInterrupted(s, o, canonicalValidator{})
-	got, err := selectInterrupted(s, o, canonicalValidator{})
+	want, wantErr := domainrecovery.SelectInterrupted(s, o)
+	got, err := selectInterrupted(s, o)
 	if err != wantErr || got == nil || want == nil || *got != *want {
 		t.Fatalf("selectInterrupted = %+v, %v, want %+v, %v", got, err, want, wantErr)
-	}
-	if p, err := selectInterrupted(s, o, nil); p != nil || err != domainrecovery.InterruptedRefused {
-		t.Fatalf("missing validator = %+v, %v", p, err)
 	}
 }

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -75,7 +74,7 @@ func made(t *testing.T, root profile.Root, generation string, more func(*testing
 	must(t, unix.Lstat(directory, &st))
 	live := stores{
 		scope: journal.Scope{ProfileID: root.ProfileID, BackendGeneration: generation},
-		roots: handoffrepo.RootsOf(profile.Binding{Root: directory, ProfileID: root.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, chat, chathandoff.RecordValidator{}),
+		roots: handoffrepo.RootsOf(profile.Binding{Root: directory, ProfileID: root.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, chat),
 	}
 	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: live.roots.Chat.Identity}, live.scope, result.TextLimits(), "create")
 	must(t, err)

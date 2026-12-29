@@ -8,10 +8,6 @@ import (
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-type canonicalValidator struct{}
-
-func (canonicalValidator) Validate(r domainhandoff.Record) error { return r.Validate() }
-
 // These are canonical metadata fixtures, never a stopped-child or live origin
 // proof. Native preservation and actual fresh retirement need separate tests.
 func fixture() (domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecoveryObservation) {
@@ -37,13 +33,13 @@ func fixture() (domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecov
 
 func TestPlannerIsTheDomainRule(t *testing.T) {
 	s, o := fixture()
-	want, wantErr := domainrecovery.SelectEmpty(s, o, canonicalValidator{})
-	got, err := (Planner{}).Select(s, o, canonicalValidator{})
+	want, wantErr := domainrecovery.SelectEmpty(s, o)
+	got, err := (Planner{}).Select(s, o)
 	if err != wantErr || got == nil || want == nil || *got != *want {
 		t.Fatalf("Planner.Select = %+v, %v, want %+v, %v", got, err, want, wantErr)
 	}
 	o.WriteCount = 1
-	if p, err := (Planner{}).Select(s, o, canonicalValidator{}); p != nil || err != domainrecovery.EmptyRefused {
+	if p, err := (Planner{}).Select(s, o); p != nil || err != domainrecovery.EmptyRefused {
 		t.Fatalf("nonempty observation = %+v, %v", p, err)
 	}
 }

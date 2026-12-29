@@ -1210,24 +1210,6 @@ func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Ha
 	return err
 }
 
-func TestRootsWithoutRecordRulesOpenNothing(t *testing.T) {
-	ctx := context.Background()
-	roots := nativeRoots(t)
-	roots = withoutRules(roots)
-	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "generation-1"}
-	if repo, err := New(ctx, roots); repo != nil || !errors.Is(err, Invalid) {
-		t.Fatal("owner opened", err)
-	}
-	if lease, err := AcquireInterruptedRetirementInspection(ctx, roots, scope); lease != nil || !errors.Is(err, Invalid) {
-		t.Fatal("inspection opened", err)
-	}
-	budget, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	if lease, err := AcquirePreservationInspection(budget, roots, scope); lease != nil || !errors.Is(err, Invalid) {
-		t.Fatal("preservation inspection opened", err)
-	}
-}
-
 // rootEntries lists everything under a Chat root, so that a refusal can be held
 // to have created nothing.
 func rootEntries(t *testing.T, path string) []string {

@@ -8,7 +8,7 @@ import (
 )
 
 func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
-	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding", "rules", "profile"} {
+	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding", "profile"} {
 		t.Run(kind, func(t *testing.T) {
 			d := &memoryDisk{}
 			r := recordFixture()
@@ -37,9 +37,6 @@ func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
 				selected.HostLifetimeID = "crossed"
 			}
 			roots := repoFixture(d).owner.roots
-			if kind == "rules" {
-				roots = withoutRules(roots)
-			}
 			if kind == "profile" {
 				roots.ProfileID = ""
 			}

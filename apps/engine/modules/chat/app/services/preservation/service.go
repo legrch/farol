@@ -30,7 +30,6 @@ type Dependencies struct {
 	Retirement capability.RecoveryRetirement
 	Handoffs   capability.RecoveryHandoffs
 	Empty      capability.EmptyRecoveryPlanner
-	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
@@ -171,7 +170,7 @@ func (s *Service) retain(ctx context.Context, in recovery.PreservedRecoveryInput
 			if lv.Retirement != nil {
 				retired = &capability.RecordedEmptyRetirement{PreviousRevision: lv.Retirement.PreviousRevision, Revision: lv.Retirement.Revision, TurnCount: lv.Retirement.TurnCount}
 			}
-			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Records, s.deps.Empty)
+			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Empty)
 			if err != nil {
 				return err
 			}
