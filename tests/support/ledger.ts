@@ -1,5 +1,6 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import type {
+  CheckPage,
   LedgerAnswer,
   OperationAttempt,
   OperationRecord,
@@ -76,25 +77,43 @@ export function memoryLedger() {
     return record;
   }
 
+  // The test supplies both sides independently. Never infer a verdict from the page.
+  const defaults = {
+    deltaCount: 0,
+    observedCharacters: 0,
+    notDispatched: false,
+    intentRefused: false,
+  };
+  let expected: CheckPage = { ...defaults, phase: "submitted", event: "click" };
+  let reply: {
+    state: NonNullable<OperationRecord["result"]>["state"];
+    code: string | null;
+    cause?: string;
+  } = { state: "send_requested", code: null };
   const bridge: LedgerBridge = {
-    begin: (operationId, test, appName) =>
-      answer("begin", () => {
-        if (records.has(operationId)) return null;
-        records.set(operationId, {
-          schema: 1,
-          operationId,
-          kind: "readonly",
-          phase: "prepared",
-          createdAt: stamp,
-          updatedAt: stamp,
-          result: null,
-        });
-        const app = appName ?? "Farol";
-        return {
-          prompt: `${test} check through ${app}: ${operationId}`,
-          appName: app,
-        };
-      }),
+    begin: (operationId, test, { appName, unread }) =>
+      unread
+        ? Promise.resolve({
+            status: "refused",
+            code: "CHATGPT_TASK_RESULT_UNREAD",
+          } as const)
+        : answer("begin", () => {
+            if (records.has(operationId)) return null;
+            records.set(operationId, {
+              schema: 1,
+              operationId,
+              kind: "readonly",
+              phase: "prepared",
+              createdAt: stamp,
+              updatedAt: stamp,
+              result: null,
+            });
+            const app = appName ?? "Farol";
+            return {
+              prompt: `${test} check through ${app}: ${operationId}`,
+              appName: app,
+            };
+          }),
     intent: (operationId) =>
       answer("intent", () => {
         if (records.get(operationId)?.phase === "dispatch_intent")
@@ -104,18 +123,30 @@ export function memoryLedger() {
         });
         return record && { granted: true };
       }),
-    finish: (operationId, result) =>
-      answer("finish", () =>
-        move(operationId, operationId, ["prepared", "dispatch_intent"], {
-          phase: "result_retained",
-          result: {
-            attachmentCount: 0,
-            totalBytes: 0,
-            stagingCleanup: null,
-            ...result,
+    finish: (operationId, page) => {
+      expect.soft(page).toEqual(expected);
+      return answer("finish", () => {
+        const { state, code, cause } = reply;
+        const record = move(
+          operationId,
+          operationId,
+          ["prepared", "dispatch_intent"],
+          {
+            phase: "result_retained",
+            result: {
+              attachmentCount: 0,
+              totalBytes: 0,
+              stagingCleanup: null,
+              state,
+              code,
+              deltaCount: page.deltaCount,
+              observedCharacters: page.observedCharacters,
+            },
           },
-        }),
-      ),
+        );
+        return record && { record, ...(cause ? { cause } : {}) };
+      });
+    },
     acknowledge: (attempt, operationId) =>
       answer("acknowledge", () =>
         move(attempt, operationId, ["result_retained"], {
@@ -140,6 +171,13 @@ export function memoryLedger() {
 
   return {
     bridge,
+    script(
+      facts: Pick<CheckPage, "phase" | "event" | "intentRefused">,
+      result: typeof reply,
+    ) {
+      expected = { ...defaults, ...facts };
+      reply = result;
+    },
     calls,
     faults,
     record: (attempt: OperationAttempt) => records.get(key(attempt)) ?? null,

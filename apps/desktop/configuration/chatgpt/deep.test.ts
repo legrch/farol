@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CheckInterruption } from "../../chatgpt/turn/run";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deepFixture,
@@ -113,6 +114,7 @@ describe("runManualDeepTest", () => {
       await (observer as DeepObserver).onDispatchIntent();
       entered();
       await gate;
+      observer.onCheckPhase("submitted");
       return sendRequested;
     });
     const pending = f.run();
@@ -233,11 +235,6 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.readonlyConversation = { running: true }),
       ],
       [
-        "recoverable task",
-        refusal("CHATGPT_TASK_RESULT_UNREAD"),
-        (f) => void (f.state.recoverableTask = { recoverable: true }),
-      ],
-      [
         "connector start in flight",
         inProgress,
         (f) => void (f.state.connectorStart = Promise.resolve()),
@@ -279,6 +276,20 @@ describe("runManualDeepTest", () => {
         );
       },
     );
+  });
+
+  it("reports the previous task to Begin and shows its refusal", async () => {
+    const f = await deepFixture();
+    f.state.recoverableTask = { recoverable: true };
+    const begin = vi.spyOn(f.ledger.bridge, "begin");
+    expect(await f.run()).toEqual(refusal("CHATGPT_TASK_RESULT_UNREAD"));
+    expect(begin).toHaveBeenCalledWith(
+      expect.any(String),
+      "deep",
+      expect.objectContaining({ unread: true }),
+    );
+    expectNoSend(f);
+    expect(f.state.recoveryReady).toBe(true);
   });
 
   describe("the layout wait", () => {
@@ -405,7 +416,10 @@ describe("runManualDeepTest", () => {
       expect(await f.run(id)).toEqual(
         refusal("CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
       );
-      expect(begin).toHaveBeenCalledExactlyOnceWith(id, "deep", null);
+      expect(begin).toHaveBeenCalledExactlyOnceWith(id, "deep", {
+        appName: null,
+        unread: false,
+      });
       expectNoSend(f);
     });
 
@@ -437,6 +451,14 @@ describe("runManualDeepTest", () => {
       async (_name, arrange) => {
         const f = await deepFixture();
         const id = randomUUID();
+        f.ledger.script(
+          { phase: "not_attempted", event: "session" },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+            cause: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+          },
+        );
         arrange(f);
         expect(await f.run(id)).toMatchObject({
           ok: true,
@@ -473,6 +495,7 @@ describe("runManualDeepTest", () => {
           seen.push(phase(f, id));
           await (observer as DeepObserver).onDispatchIntent();
           seen.push(phase(f, id));
+          observer.onCheckPhase("submitted");
           return sendRequested;
         },
       );
@@ -510,6 +533,13 @@ describe("runManualDeepTest", () => {
     it("keeps a known pre-submit refusal without claiming an intent", async () => {
       const f = await deepFixture();
       const id = randomUUID();
+      f.ledger.script(
+        { phase: "not_attempted", event: "CHATGPT_COMPOSER_DRAFT_PRESENT" },
+        {
+          state: "failed_before_submit",
+          code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(async () => ({
         state: "failed_before_submit",
         code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
@@ -545,13 +575,23 @@ describe("runManualDeepTest", () => {
       async (_name, change) => {
         const f = await deepFixture();
         const id = randomUUID();
+        f.ledger.script(
+          { phase: "not_attempted", event: "CHATGPT_SUBMIT_UNAVAILABLE" },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          },
+        );
         let last: boolean | undefined;
         f.route.runReadonlyTask.mockImplementationOnce(
           async (prompt, _a, observer) => {
             await observer.onDispatchIntent();
             change(f);
             last = observer.beforeSend();
-            if (last) f.send(prompt);
+            if (last) {
+              f.send(prompt);
+              observer.onCheckPhase("submitted");
+            }
             return last ? sendRequested : unsent;
           },
         );
@@ -587,6 +627,18 @@ describe("runManualDeepTest", () => {
           code,
         }));
         f.ledger.bridge.intent = intent;
+        f.ledger.script(
+          {
+            phase: "not_attempted",
+            event: "CHATGPT_SUBMIT_UNAVAILABLE",
+            intentRefused: true,
+          },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+            cause: told,
+          },
+        );
         f.route.runReadonlyTask.mockImplementationOnce(
           async (prompt, _a, observer) => {
             try {
@@ -595,6 +647,7 @@ describe("runManualDeepTest", () => {
               return unsent;
             }
             f.send(prompt);
+            observer.onCheckPhase("submitted");
             return sendRequested;
           },
         );
@@ -625,6 +678,13 @@ describe("runManualDeepTest", () => {
     it("retains a refusal after intent when the session changes before the click", async () => {
       const f = await deepFixture();
       const id = randomUUID();
+      f.ledger.script(
+        { phase: "not_attempted", event: "CHATGPT_SUBMIT_UNAVAILABLE" },
+        {
+          state: "failed_before_submit",
+          code: "CHATGPT_SUBMIT_UNAVAILABLE",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
           await (observer as DeepObserver).onDispatchIntent();
@@ -656,6 +716,7 @@ describe("runManualDeepTest", () => {
         async (_p, _a, observer) => {
           f.state.shellOverlay = "task-menu";
           await (observer as DeepObserver).onDispatchIntent();
+          observer.onCheckPhase("submitted");
           return sendRequested;
         },
       );
@@ -669,12 +730,66 @@ describe("runManualDeepTest", () => {
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
     });
 
+    it.each([
+      "not_attempted",
+      "awaiting_acknowledgement",
+      "submitted",
+    ] as const)(
+      "sends the raw phase of a document change at %s",
+      async (step) => {
+        const f = await deepFixture();
+        const id = randomUUID();
+        const finish = vi.spyOn(f.ledger.bridge, "finish");
+        f.ledger.script(
+          { phase: step, event: "document" },
+          {
+            state:
+              step === "not_attempted"
+                ? "failed_before_submit"
+                : "outcome_unknown",
+            code:
+              step === "not_attempted"
+                ? "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
+                : "CHATGPT_TASK_PAGE_LOST",
+          },
+        );
+        f.route.runReadonlyTask.mockImplementationOnce(
+          async (_prompt, _a, observer) => {
+            await observer.onDispatchIntent();
+            throw new CheckInterruption({
+              phase: step,
+              documentChanged: true,
+              notDispatched: false,
+            });
+          },
+        );
+        expect(await f.run(id)).toMatchObject({ ok: true });
+        expect(finish).toHaveBeenCalledExactlyOnceWith(id, {
+          phase: step,
+          event: "document",
+          intentRefused: false,
+          notDispatched: false,
+          deltaCount: 0,
+          observedCharacters: 0,
+        });
+        expect(f.send).not.toHaveBeenCalled();
+      },
+    );
+
     it("retains an unknown outcome and never re-sends the same operation", async () => {
       const f = await deepFixture();
       const id = randomUUID();
+      f.ledger.script(
+        { phase: "awaiting_acknowledgement", event: "CHATGPT_TASK_ERROR" },
+        {
+          state: "outcome_unknown",
+          code: "CHATGPT_TASK_ERROR",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
           await (observer as DeepObserver).onDispatchIntent();
+          (observer as DeepObserver).onCheckPhase("awaiting_acknowledgement");
           return {
             state: "outcome_unknown",
             code: "CHATGPT_TASK_ERROR",
@@ -849,6 +964,13 @@ describe("deep test against a ledger that does not answer done", () => {
   it("touches no route when the target changed while the attempt was stored", async () => {
     const f = await deepFixture();
     const id = randomUUID();
+    f.ledger.script(
+      { phase: "not_attempted", event: "session" },
+      {
+        state: "failed_before_submit",
+        code: "CHATGPT_SUBMIT_UNAVAILABLE",
+      },
+    );
     const begin = f.ledger.bridge.begin;
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -869,6 +991,29 @@ describe("deep test against a ledger that does not answer done", () => {
     expect(phase(f, id)).toBe("result_retained");
   });
 
+  it("never finishes or re-asks when the permit call itself throws", async () => {
+    const f = await deepFixture();
+    const id = randomUUID();
+    const permit = vi
+      .spyOn(f.operationLedger, "permit")
+      .mockRejectedValueOnce(new Error("lost"));
+    f.route.runReadonlyTask.mockImplementationOnce(
+      async (_prompt, _a, observer) => {
+        await expect(
+          (observer as DeepObserver).onDispatchIntent(),
+        ).rejects.toThrow("lost");
+        await expect(
+          (observer as DeepObserver).onDispatchIntent(),
+        ).rejects.toThrow("DEEP_TEST_UNAVAILABLE");
+        return unsent;
+      },
+    );
+    expect(await f.run(id)).toEqual(unconfirmed);
+    expect(permit).toHaveBeenCalledOnce();
+    expect(f.ledger.calls).toEqual(["begin"]);
+    expect(f.send).not.toHaveBeenCalled();
+  });
+
   it("sends nothing on an intent that another call stored", async () => {
     const f = await deepFixture();
     const id = randomUUID();
@@ -876,6 +1021,7 @@ describe("deep test against a ledger that does not answer done", () => {
       await f.operationLedger.permit(id);
       await (observer as DeepObserver).onDispatchIntent();
       f.send("never");
+      observer.onCheckPhase("submitted");
       return sendRequested;
     });
     expect(await f.run(id)).toEqual(unconfirmed);

@@ -45,6 +45,16 @@ describe("what a turn answers", () => {
     });
   });
 
+  it("reports the physical phase without a verdict for a check", () => {
+    const seen = new TurnSeen();
+    seen.phase = "awaiting_acknowledgement";
+    expect(seen.interruption(new Error("private"))).toStrictEqual({
+      phase: seen.phase,
+      documentChanged: false,
+      notDispatched: false,
+    });
+  });
+
   it("judges a throw by whether the Send may have left", () => {
     const seen = new TurnSeen();
     expect(seen.thrown(new Error("x")).state).toBe("failed_before_submit");

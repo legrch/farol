@@ -1,6 +1,11 @@
 package check
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+)
 
 // IntentCommand asks for the one Send, directly before the page's click.
 type IntentCommand struct{ ID string }
@@ -26,11 +31,17 @@ func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult,
 	case s.intended:
 		return &IntentResult{}, nil
 	}
+	s.intentCause = ""
 	over, err := s.parts.Connections.Current(ctx)
 	if err != nil {
+		var own *failure.Error
+		if errors.As(err, &own) && own.Kind() == failure.Refused {
+			s.intentCause = own.Code()
+		}
 		return nil, err
 	}
 	if over != s.over {
+		s.intentCause = ErrChanged.Code()
 		return nil, ErrChanged
 	}
 	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)

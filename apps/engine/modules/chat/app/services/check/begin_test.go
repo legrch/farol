@@ -93,3 +93,15 @@ func TestAConnectionThatCannotCarryACheckRecordsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnreadTaskBlocksPreparationUntilItsDelivery(t *testing.T) {
+	s, e := made(t)
+	if _, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep, Unread: true}); err != ErrUnread {
+		t.Fatal(err)
+	}
+	did(t, e)
+	if err := begin(s, one); err != nil {
+		t.Fatal(err)
+	}
+	did(t, e, "prepare")
+}
