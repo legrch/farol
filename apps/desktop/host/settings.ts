@@ -18,11 +18,7 @@ export {
   prepareOwnerPreviewProfile,
 } from "./profile/preview.ts";
 export { desktopUserDataPath } from "./profile/data.ts";
-export {
-  codexChildHomePath,
-  desktopCodexConfigPath,
-  desktopCodexChildHomes,
-} from "./profile/child.ts";
+export { codexChildHomePath, desktopCodexChildHomes } from "./profile/child.ts";
 
 export function desktopAppDataPath(
   environment: DesktopEnvironment,

@@ -3,7 +3,6 @@ import path from "node:path";
 import type { App, BrowserWindow, Dialog, SaveDialogOptions } from "electron";
 import type {
   desktopCodexChildHomes,
-  desktopCodexConfigPath,
   DesktopEnvironment,
   DesktopIdentity,
 } from "../host/settings";
@@ -17,12 +16,10 @@ export type ModelHostPorts = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
   app: Pick<App, "getPath">;
   dialog: Pick<Dialog, "showSaveDialog">;
-  os: Readonly<{ homedir: () => string }>;
   window: () => BrowserWindow | null;
   buildIdentity: Readonly<{ version: string }>;
   buildEnvironment: DesktopEnvironment;
   activeDesktopIdentity: DesktopIdentity;
-  desktopCodexConfigPath: typeof desktopCodexConfigPath;
   desktopCodexChildHomes: typeof desktopCodexChildHomes;
 }>;
 
@@ -31,12 +28,10 @@ export function createModelHost(ports: ModelHostPorts) {
     env,
     app,
     dialog,
-    os,
     window,
     buildIdentity,
     buildEnvironment,
     activeDesktopIdentity,
-    desktopCodexConfigPath,
     desktopCodexChildHomes,
   } = ports;
 
@@ -65,22 +60,6 @@ export function createModelHost(ports: ModelHostPorts) {
     return selected.canceled || !selected.filePath ? null : selected.filePath;
   }
 
-  // DEV manages only the config inside its app-owned Codex home. It never
-  // reads, writes or falls back to the owner's ~/.codex. Packaged Preview keeps
-  // its existing explicitly owner-operated configuration behavior.
-  function farolModelCodexConfigPath(): string {
-    const override =
-      env.FAROL_E2E === "1" ? env.FAROL_MODEL_E2E_CODEX_CONFIG_PATH : undefined;
-    if (override && path.isAbsolute(override) && !override.includes("\0")) {
-      return override;
-    }
-    return desktopCodexConfigPath(
-      buildEnvironment,
-      activeDesktopIdentity,
-      os.homedir(),
-    );
-  }
-
   async function codexHostProcessHomePath(): Promise<string> {
     const { processHomePath: root } = desktopCodexChildHomes(
       buildEnvironment,
@@ -105,7 +84,6 @@ export function createModelHost(ports: ModelHostPorts) {
 
   return {
     selectedSupportExportTarget,
-    farolModelCodexConfigPath,
     codexHostProcessHomePath,
   };
 }

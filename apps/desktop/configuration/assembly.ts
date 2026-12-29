@@ -7,10 +7,6 @@ import { ConnectorSetupReplies } from "../connector/setup";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
-import {
-  rollbackFarolModelConfigBlock,
-  rollbackFarolModelProviderSelection,
-} from "../model/block";
 import { channels } from "../ipc/channels";
 import type {
   ProductConfigurationCommand,
@@ -135,9 +131,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationModelCache ??= createConfigurationModel({
       configuration,
       configurationFailure,
-      farolModelCodexConfigPath: ports.farolModelCodexConfigPath,
-      rollbackFarolModelConfigBlock,
-      rollbackFarolModelProviderSelection,
+      desktopGoCore,
     }));
   }
   let configurationModelCache: ReturnType<

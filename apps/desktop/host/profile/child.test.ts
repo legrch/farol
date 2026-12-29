@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, it } from "vitest";
 import { desktopIdentity } from "../settings";
-import { desktopCodexChildHomes, desktopCodexConfigPath } from "./child";
+import { desktopCodexChildHomes } from "./child";
 
 it("keeps the configured home separate from the installed config path", () => {
   const identity = desktopIdentity("preview", "/data");
@@ -11,9 +11,6 @@ it("keeps the configured home separate from the installed config path", () => {
     codexHomePath: "/custom",
     processHomePath: "/home",
   });
-  expect(desktopCodexConfigPath("preview", identity, "/home")).toBe(
-    path.join("/home", ".codex", "config.toml"),
-  );
 });
 
 it.each(["dev", "owner-preview"] as const)(
@@ -30,8 +27,5 @@ it.each(["dev", "owner-preview"] as const)(
         "process-home",
       ),
     });
-    expect(desktopCodexConfigPath(channel, identity, "/home")).toBe(
-      path.join(identity.codexHome, "config.toml"),
-    );
   },
 );

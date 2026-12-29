@@ -6,7 +6,6 @@ import {
   desktopEnvironment,
   desktopIdentity,
   ownerPreviewIdentity,
-  desktopCodexConfigPath,
   desktopCodexChildHomes,
 } from "./harness-identity.ts";
 import { PREVIEW_ASSET_RECIPE } from "./owner-preview-assets.mjs";
@@ -128,10 +127,7 @@ export function requireOwnerPreviewRuntimeIntegration() {
         "farol-private/process-home",
       ),
     });
-    assert.equal(
-      desktopCodexConfigPath(environment, identity, "/__owner_home__"),
-      path.join(identity.codexHome, "config.toml"),
-    );
+
     for (const existing of ["preview", "dev"]) {
       const other = desktopIdentity(existing, appData);
       for (const key of [

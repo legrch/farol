@@ -15,7 +15,6 @@ import type { createConfigurationConnector } from "./connector/commands";
 import type { createConfigurationDeep } from "./chatgpt/deep";
 import type { FolderCommandPorts } from "./computer/folder";
 import type { createConfigurationHost } from "./computer/host";
-import type { createConfigurationModel } from "./model/commands";
 import type { createConfigurationObserved } from "./observed";
 import type { createConfigurationSupport } from "./support/commands";
 type PortsOf<Factory extends (ports: never) => unknown> =
@@ -25,7 +24,6 @@ type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
 type Deep = PortsOf<typeof createConfigurationDeep>;
 type Host = PortsOf<typeof createConfigurationHost>;
-type Model = PortsOf<typeof createConfigurationModel>;
 type Observed = PortsOf<typeof createConfigurationObserved>;
 type Support = PortsOf<typeof createConfigurationSupport>;
 
@@ -70,7 +68,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       Connector,
       "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable" | "directory"
     > &
-    Pick<Model, "farolModelCodexConfigPath"> &
     Pick<
       Support,
       | "selectedSupportExportTarget"

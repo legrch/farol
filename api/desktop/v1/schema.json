@@ -35,6 +35,7 @@
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
     "task.codex.discover": "read",
+    "task.model.rollback": "effect",
     "task.codex.route.approve": "effect",
     "task.codex.route.revoke": "effect",
     "task.resume": "effect",
@@ -1593,6 +1594,23 @@
           "type": "boolean",
           "optional": true
         }
+      }
+    },
+    "TaskModelRolledBack": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "MODEL_CONFIG_SYMLINK",
+            "MODEL_CONFIG_MALFORMED",
+            "MODEL_CONFIG_ROLLBACK_FAILED"
+          ]
+        },
+        "providerBlockRestored": { "type": "boolean", "optional": true },
+        "providerSelectionRestored": { "type": "boolean", "optional": true }
       }
     },
     "TaskCodexRouteApprove": {

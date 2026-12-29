@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   desktopAppDataPath,
   desktopCodexChildHomes,
-  desktopCodexConfigPath,
   desktopEnvironment,
   desktopIdentity,
   desktopUserDataPath,
@@ -18,9 +17,7 @@ describe("owner Preview runtime isolation", () => {
   it("selects only the fixed Preview profile and ignores personal child homes", () => {
     expect(desktopEnvironment("owner-preview")).toBe("owner-preview");
     expect(identity.userData).toBe(path.join(appData, "Farol Preview"));
-    expect(
-      desktopCodexConfigPath("owner-preview", identity, "/Users/owner"),
-    ).toBe(path.join(identity.codexHome, "config.toml"));
+
     expect(
       desktopCodexChildHomes(
         "owner-preview",

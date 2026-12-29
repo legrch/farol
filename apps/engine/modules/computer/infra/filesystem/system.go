@@ -18,7 +18,7 @@ var (
 )
 
 // nativeMutation is the adapter of Darwin and of Linux, which is a test target:
-// every call but the two renames is the same on both.
+// the descriptor kit supplies the platform-specific renames.
 type nativeMutation struct{}
 
 func nativeMutationFS() mutationFS { return nativeMutation{} }
@@ -85,7 +85,7 @@ func (nativeMutation) link(from int, name string, to int, target string) error {
 	return unix.Linkat(from, name, to, target, 0)
 }
 func (nativeMutation) swap(from int, name string, to int, target string) error {
-	return renameExchange(from, name, to, target)
+	return descriptor.Exchange(from, name, to, target)
 }
 func (nativeMutation) moveExclusive(from int, name string, to int, target string) error {
 	return descriptor.MoveNew(from, name, to, target)

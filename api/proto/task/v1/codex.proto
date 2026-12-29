@@ -17,6 +17,22 @@ service CodexService {
   }
 }
 
+// Only the desktop can request removal. The engine owns the profile.
+service ModelService {
+  rpc Rollback(ModelRollback) returns (ModelRolledBack) {
+    option (farol.method.v1.outer_name) = "task.model.rollback";
+  }
+}
+
+message ModelRollback {}
+
+message ModelRolledBack {
+  string status = 1;
+  optional string code = 2;
+  optional bool provider_block_restored = 3;
+  optional bool provider_selection_restored = 4;
+}
+
 // The one approved route to the local Codex.
 service RouteService {
   // Asks Codex for up to half a minute and saves the route that it proved.
