@@ -8,63 +8,29 @@ import {
 import { recoveredOperations } from "./recover.ts";
 import { ledgerBridge } from "../../../../tests/support/ledger";
 
-// The desktop's rules over a scripted Go ledger: which answer permits a Send and
-// what Quit are told.
+// The desktop's rules over a scripted Go ledger: what the owner and Quit are
+// told.
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90";
 const unknown = { status: "unknown", code: "X" } as const;
 const refused = { status: "refused", code: "X" } as const;
-const granted = (value: boolean) =>
-  ({ status: "done", value: { granted: value } }) as never;
 
 function ledger(script: Partial<LedgerBridge> = {}) {
   const go = ledgerBridge(script);
   return { go, owner: createOperationLedger(() => go) };
 }
 
-describe("the permit to send", () => {
-  it.each([
-    ["the call that stored the intent", granted(true), "done"],
-    ["a repeated intent", granted(false), "unknown"],
-    ["a lost answer", unknown, "unknown"],
-    ["a refusal", refused, "refused"],
-  ])("for %s is %s", async (_name, answer, status) => {
-    const { go, owner } = ledger({ intent: async () => answer });
-    expect((await owner.permit(id)).status).toBe(status);
-    expect(go.intent).toHaveBeenCalledTimes(1);
-  });
-
-  it("is not given once Quit began, before or during the call", async () => {
-    let answer!: (value: never) => void;
-    const { go, owner } = ledger({
-      intent: () => new Promise((resolve) => (answer = resolve)),
-    });
-    const under = owner.permit(id);
-    owner.stop();
-    answer(granted(true));
-    expect(await under).toEqual({
-      status: "unknown",
-      code: expect.any(String),
-    });
-    expect((await owner.permit(id)).status).toBe("refused");
-    expect(
-      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
-        .status,
-    ).toBe("refused");
-    expect(go.intent).toHaveBeenCalledTimes(1);
-    expect(go.begin).not.toHaveBeenCalled();
-  });
-
+describe("a call of the ledger", () => {
   it("is refused without a core, and a thrown call is unknown", async () => {
     const without = createOperationLedger(() => null);
-    expect((await without.permit(id)).status).toBe("refused");
+    expect((await without.acknowledge(id)).status).toBe("refused");
     expect(await without.saved()).toBe(true);
     const { owner } = ledger({
-      finish: async () => {
+      acknowledge: async () => {
         throw new Error("anything");
       },
     });
-    expect((await owner.finish(id, {} as never)).status).toBe("unknown");
+    expect((await owner.acknowledge(id)).status).toBe("unknown");
   });
 
   it("names each failure to the owner", () => {
@@ -93,32 +59,8 @@ describe("after a fresh start", () => {
         observationUnknown: true,
       }),
     });
-    expect(await recoveredOperations(owner, false, false)).toEqual([]);
+    expect(await recoveredOperations(owner, false)).toEqual([]);
     expect(await owner.saved()).toBe(false);
-  });
-  it("sends the next operation where Go reopened the journal", async () => {
-    const { go, owner } = ledger();
-    expect(await recoveredOperations(owner, false, true)).toEqual([]);
-    expect(
-      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
-        .status,
-    ).toBe("done");
-    expect(await owner.permit(id)).toEqual({ status: "done" });
-    expect((await owner.finish(id, {} as never)).status).toBe("done");
-    expect(go.recover.mock.calls).toEqual([[false, true]]);
-  });
-
-  it("permits nothing where Go kept it closed", async () => {
-    const { owner } = ledger({
-      begin: async () => refused,
-      intent: async () => refused,
-    });
-    expect(await recoveredOperations(owner, false, true)).toEqual([]);
-    expect(
-      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
-        .status,
-    ).toBe("refused");
-    expect((await owner.permit(id)).status).toBe("refused");
   });
 });
 
@@ -145,7 +87,7 @@ describe("after the engine was replaced", () => {
     const command = owner.operation(
       async () => {
         await new Promise<void>((resolve) => (proceed = resolve));
-        return (await owner.finish(id, {} as never)).status;
+        return (await owner.acknowledge(id)).status;
       },
       () => "refused",
     );
@@ -155,11 +97,11 @@ describe("after the engine was replaced", () => {
     expect(second.recover).not.toHaveBeenCalled();
     // Its result reaches a ledger that has recovered nothing yet, and Go
     // refuses it: the outcome stays unknown, and that doubt ends here.
-    second.finish.mockResolvedValueOnce(refused as never);
+    second.acknowledge.mockResolvedValueOnce(refused as never);
     proceed();
     expect(await command).toBe("refused");
     await reopened;
-    expect(second.finish.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(second.acknowledge.mock.invocationCallOrder[0]).toBeLessThan(
       second.recover.mock.invocationCallOrder[0]!,
     );
     await owner.seal(Date.now() + 1_000, Promise.resolve());
@@ -168,14 +110,13 @@ describe("after the engine was replaced", () => {
   // The recovery of an engine that was given up on meets the next one here.
   it.each([
     ["while a command still ran", 0],
-    ["between the two journals", 1],
-    ["while the last one was read", 2],
+    ["while the journal was read", 1],
   ])("ends without a word once it was given up on %s", async (_name, asked) => {
     let given = false;
     let end = () => {};
     const ends = () => new Promise<void>((resolve) => (end = resolve));
     const { second, owner, swap } = swapped(
-      { finish: async () => unknown },
+      { acknowledge: async () => unknown },
       {
         recover: async () => {
           if (second.recover.mock.calls.length === asked) await ends();
@@ -183,7 +124,7 @@ describe("after the engine was replaced", () => {
         },
       },
     );
-    await owner.finish(id, {} as never);
+    await owner.acknowledge(id);
     swap();
     const command =
       asked === 0
@@ -205,9 +146,9 @@ describe("after the engine was replaced", () => {
   it("counts nothing of a call the old engine answered late", async () => {
     let answer!: (value: typeof unknown) => void;
     const { second, owner, swap } = swapped({
-      finish: () => new Promise((resolve) => (answer = resolve)),
+      acknowledge: () => new Promise((resolve) => (answer = resolve)),
     });
-    const late = owner.finish(id, {} as never);
+    const late = owner.acknowledge(id);
     swap();
     const reopened = owner.reopen(false, live);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -215,114 +156,74 @@ describe("after the engine was replaced", () => {
     answer(unknown);
     expect(await late).toEqual(unknown);
     await reopened;
-    expect(second.recover.mock.calls).toEqual([
-      [false, false],
-      [true, false],
-    ]);
-    expect(second.finish).not.toHaveBeenCalled();
+    expect(second.recover.mock.calls).toEqual([[false]]);
+    expect(second.acknowledge).not.toHaveBeenCalled();
     expect(await owner.saved()).toBe(true);
     await owner.seal(Date.now() + 1_000, Promise.resolve());
   });
 
-  it.each([
-    ["the shared journal", false, unknown],
-    ["the shared journal", false, refused],
-    ["the deep tests", true, unknown],
-    ["the deep tests", true, refused],
-  ])(
-    "stays unproven where %s was not recovered (deep %s): %o",
-    async (_name, deep, failed) => {
+  it.each([unknown, refused])(
+    "stays unproven where the journal was not recovered: %o",
+    async (failed) => {
       const { owner, swap } = swapped(
-        { finish: async () => unknown },
-        {
-          recover: async (asked) =>
-            asked === deep ? failed : { status: "done", value: [] },
-        },
+        { acknowledge: async () => unknown },
+        { recover: async () => failed },
       );
-      await owner.finish(id, {} as never);
+      await owner.acknowledge(id);
       swap();
-      const answers = await owner.reopen(false, live);
-      expect(answers[deep ? "deep" : "task"]).toEqual(failed);
+      expect(await owner.reopen(false, live)).toEqual(failed);
       await expect(
         owner.seal(Date.now() + 1_000, Promise.resolve()),
       ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
     },
   );
 
-  // A fresh start over a stored intent answers done and takes no change. That
-  // is Go's to keep: the desktop forgets its own doubt and permits nothing.
-  it("forgets a refused result and opens nothing Go keeps closed", async () => {
+  it("keeps an unknown answer that the new engine gave while it recovered", async () => {
+    let recovered!: () => void;
     const { second, owner, swap } = swapped(
-      { finish: async () => refused },
-      { begin: async () => refused, intent: async () => refused },
+      {},
+      {
+        recover: () =>
+          new Promise(
+            (resolve) =>
+              (recovered = () => resolve({ status: "done", value: [] })),
+          ),
+        acknowledge: async () => unknown,
+      },
     );
-    await owner.finish(id, {} as never);
     swap();
-    await owner.reopen(true, live);
-    expect(second.recover.mock.calls).toEqual([
-      [false, true],
-      [true, true],
-    ]);
-    expect(
-      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
-        .status,
-    ).toBe("refused");
-    expect((await owner.permit(id)).status).toBe("refused");
-    await owner.seal(Date.now() + 1_000, Promise.resolve());
+    const reopened = owner.reopen(false, live);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await owner.acknowledge(id);
+    recovered();
+    await reopened;
+    expect(second.acknowledge).toHaveBeenCalledTimes(1);
+    expect(await owner.saved()).toBe(false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
-
-  it.each([
-    ["an unknown answer", "acknowledge", unknown],
-    ["a refused result", "finish", refused],
-  ] as const)(
-    "keeps %s that the new engine gave while it recovered",
-    async (_name, step, failed) => {
-      let recovered!: () => void;
-      const { second, owner, swap } = swapped(
-        {},
-        {
-          // The shared journal's recovery is held; the deep one answers at once.
-          recover: (deep) =>
-            deep
-              ? Promise.resolve({ status: "done", value: [] })
-              : new Promise(
-                  (resolve) =>
-                    (recovered = () => resolve({ status: "done", value: [] })),
-                ),
-          [step]: async () => failed,
-        },
-      );
-      swap();
-      const reopened = owner.reopen(false, live);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await (step === "finish"
-        ? owner.finish(id, {} as never)
-        : owner.acknowledge(null, id));
-      recovered();
-      await reopened;
-      expect(second[step]).toHaveBeenCalledTimes(1);
-      // A refused result holds back Quit. An unknown result also leaves the write unconfirmed.
-      expect(await owner.saved()).toBe(failed === refused);
-      await expect(
-        owner.seal(Date.now() + 1_000, Promise.resolve()),
-      ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
-    },
-  );
 
   it("gives back nothing that Quit claimed", async () => {
     const { second, owner, swap } = swapped({});
     owner.stop();
     swap();
     await owner.reopen(false, live);
-    expect((await owner.permit(id)).status).toBe("refused");
-    expect(second.intent).not.toHaveBeenCalled();
+    expect(owner.open()).toBe(false);
+    expect(
+      await owner.operation(
+        async () => "ran",
+        () => "refused",
+      ),
+    ).toBe("refused");
+    expect(second.acknowledge).not.toHaveBeenCalled();
   });
 });
 
 describe("confirmation of ledger writes", () => {
   it("is saved for a run that never reached the ledger", async () => {
     const { go, owner } = ledger({ recover: async () => refused });
-    await owner.recover(false, false);
+    await owner.recover(false);
     expect(await owner.saved()).toBe(true);
     expect(go.read).not.toHaveBeenCalled();
   });
@@ -333,18 +234,18 @@ describe("confirmation of ledger writes", () => {
     ["refused", refused, false],
   ])("follows a %s read once it was reached", async (_name, read, saved) => {
     const { owner } = ledger({ read: async () => read as never });
-    await owner.recover(false, false);
+    await owner.recover(false);
     expect(await owner.saved()).toBe(saved);
   });
 
-  it.each(["begin", "finish", "acknowledge", "recover"] as const)(
+  it.each(["acknowledge", "recover"] as const)(
     "never shows a lost %s as clean",
     async (name) => {
       const { owner } = ledger({ [name]: async () => unknown });
       const run = owner[name] as (
         ...values: unknown[]
       ) => Promise<LedgerAnswer<never>>;
-      await run(null, id);
+      await run(id);
       expect(await owner.saved()).toBe(false);
       await expect(
         owner.seal(Date.now() + 1_000, Promise.resolve()),
@@ -355,9 +256,9 @@ describe("confirmation of ledger writes", () => {
   it("waits for the call under way", async () => {
     let answer!: (value: never) => void;
     const { owner } = ledger({
-      finish: () => new Promise((resolve) => (answer = resolve)),
+      acknowledge: () => new Promise((resolve) => (answer = resolve)),
     });
-    void owner.finish(id, {} as never);
+    void owner.acknowledge(id);
     const saved = vi.fn();
     const asked = owner.saved().then(saved);
     await Promise.resolve();
@@ -369,18 +270,18 @@ describe("confirmation of ledger writes", () => {
 });
 
 describe("Quit", () => {
-  it("lets a result leave behind the tasks' saves and then sends nothing", async () => {
+  it("lets a call leave behind the tasks' saves and then sends nothing", async () => {
     const { go, owner } = ledger();
     let saved!: () => void;
     const sealed = owner.seal(
       Date.now() + 1_000,
       new Promise<void>((resolve) => (saved = resolve)),
     );
-    expect((await owner.finish(id, {} as never)).status).toBe("done");
+    expect((await owner.acknowledge(id)).status).toBe("done");
     saved();
     await sealed;
-    expect((await owner.finish(id, {} as never)).status).toBe("refused");
-    expect(go.finish).toHaveBeenCalledTimes(1);
+    expect((await owner.acknowledge(id)).status).toBe("refused");
+    expect(go.acknowledge).toHaveBeenCalledTimes(1);
   });
 
   it("tells when the other saves and every admitted command have ended", async () => {
@@ -421,8 +322,10 @@ describe("Quit", () => {
   });
 
   it("is unconfirmed when a call is unanswered at the deadline", async () => {
-    const { owner } = ledger({ finish: () => new Promise(() => undefined) });
-    void owner.finish(id, {} as never);
+    const { owner } = ledger({
+      acknowledge: () => new Promise(() => undefined),
+    });
+    void owner.acknowledge(id);
     await expect(
       owner.seal(Date.now() + 20, Promise.resolve()),
     ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
@@ -434,7 +337,7 @@ describe("Quit", () => {
     const command = owner.operation(
       async () => {
         await new Promise<void>((resolve) => (proceed = resolve));
-        return (await owner.finish(id, {} as never)).status;
+        return (await owner.acknowledge(id)).status;
       },
       () => "refused",
     );
@@ -451,10 +354,10 @@ describe("Quit", () => {
     proceed();
     expect(await command).toBe("done");
     await sealed;
-    expect(go.finish).toHaveBeenCalledTimes(1);
+    expect(go.acknowledge).toHaveBeenCalledTimes(1);
   });
 
-  it("fails Quit for a command that does not end and for a refused result", async () => {
+  it("fails Quit for a command that does not end", async () => {
     const held = ledger().owner;
     void held.operation(
       () => new Promise<void>(() => undefined),
@@ -463,14 +366,6 @@ describe("Quit", () => {
     await expect(held.seal(Date.now() + 20, Promise.resolve())).rejects.toThrow(
       "CHATGPT_TASK_JOURNAL_FAILED",
     );
-
-    const { owner } = ledger({
-      finish: async () => ({ status: "refused", code: "X" }),
-    });
-    await owner.finish(id, {} as never);
-    await expect(
-      owner.seal(Date.now() + 1_000, Promise.resolve()),
-    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
   it("waits for every call it sends, whenever it is made", async () => {
@@ -478,13 +373,13 @@ describe("Quit", () => {
       let answer!: (value: never) => void;
       let sent = false;
       const { owner } = ledger({
-        finish: () => new Promise((resolve) => (answer = resolve)),
-        acknowledge: () => {
+        acknowledge: () => new Promise((resolve) => (answer = resolve)),
+        recover: () => {
           sent = true;
           return new Promise(() => undefined);
         },
       });
-      void owner.finish(id, {} as never);
+      void owner.acknowledge(id);
       const closed = vi.fn();
       void owner
         .seal(Date.now() + 40, Promise.resolve())
@@ -492,27 +387,10 @@ describe("Quit", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       answer({ status: "done", value: {} } as never);
       for (let passed = 0; passed < tick; passed += 1) await null;
-      void owner.acknowledge(null, id);
+      void owner.recover(false);
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
     }
-  });
-
-  it("drives no page for a check stored while Quit claimed", async () => {
-    let answer!: (value: never) => void;
-    const { owner } = ledger({
-      begin: () => new Promise((resolve) => (answer = resolve)),
-    });
-    const preparing = owner.begin(id, "deep", {
-      appName: "Farol",
-      unread: false,
-    });
-    owner.stop();
-    answer({ status: "done", value: {} } as never);
-    expect(await preparing).toEqual({
-      status: "unknown",
-      code: "CHATGPT_TASK_JOURNAL_FAILED",
-    });
   });
 
   it("keeps the failure of the saves beside it", async () => {

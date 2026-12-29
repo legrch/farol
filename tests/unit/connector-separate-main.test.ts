@@ -7,30 +7,19 @@ import { connectorWorkspaceSelection } from "../../apps/desktop/ipc/configuratio
 import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof";
-import { createConnectorCheck } from "../../apps/desktop/connector/check";
+import { createConnectorPing } from "../../apps/desktop/connector/ping";
 import { createConnectorVerify } from "../../apps/desktop/connector/verify";
 import { appVerificationBegun } from "../support/app-verification";
-import { connectorCheckHost } from "../support/connector-check-ports";
 import { connectorVerifyHost } from "../support/connector-verify-ports";
-import {
-  runExplicitConnectionCheck,
-  ConnectionCheckRefusal,
-  connectionCheckDigest,
-} from "../../apps/desktop/connector/connection";
-import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/contract";
 import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observer";
-import type {
-  ComputerCheckAdvanceRequest,
-  ComputerCheckObserveResponse,
-  ComputerCustodyBegin,
-} from "../../apps/desktop/bridge/wire";
+import type { ComputerCustodyBegin } from "../../apps/desktop/bridge/wire";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 
-// Execute the actual connector check and verify modules with synthetic ports,
+// Execute the actual Ping and verify modules with synthetic ports,
 // not an Electron, native-owner-dialog or provider witness. No source-string
 // assertion of safety.
 function fixture() {
@@ -164,11 +153,7 @@ function fixture() {
     runReadonlyTask: route,
     composerHoldsContent: vi.fn(async () => false),
     openTemporaryChat: vi.fn(async () => ({ status: "opened" })),
-    captureManualTaskTarget: () => () => true,
-    captureConnectionCheckDocument: () => ({
-      identity: "retained-check-document",
-      current: () => true,
-    }),
+    openOrdinaryChat: vi.fn(async () => ({ status: "opened" })),
   };
   const createRoute = vi.fn((_options: unknown) => ({
     runReadonlyTask: route,
@@ -197,11 +182,6 @@ function fixture() {
       randomUUID: () => "status-check-fixture",
       currentConnectorAttachment,
       connectorVerificationProof,
-      runExplicitConnectionCheck,
-      ConnectionCheckRefusal,
-      connectionCheckDigest,
-      ProductConfigurationResultSchema,
-      selectedTaskId: "",
       prepareConnectorCheckDocument,
       chatGptWindowPresentationOption: () => ({
         windowPresentation: { mode: "hidden" },
@@ -235,36 +215,30 @@ function fixture() {
       confirmSeparateAppVerificationAttempt,
     }),
   );
-  // The module reads Main's state from the same fixture, as Main lends it. The
-  // attachment publication is the module's own: it is counted by the connector
-  // admission it reserves after the check released its own two.
+  // The modules read Main's state from the same fixture, as Main lends it.
   const reservations: string[] = [];
   const reserve = context.desktopAdmission.reserveAdmitted.bind(
     context.desktopAdmission,
   );
-  context.desktopAdmission.reserveAdmitted = (
-    kind: string,
-    purpose?: unknown,
-  ) => {
+  context.desktopAdmission.reserveAdmitted = (kind: string) => {
     reservations.push(kind);
-    return reserve(kind, purpose);
+    return reserve(kind);
   };
-  const check = createConnectorCheck(connectorCheckHost(context));
-  const testConnection = vi.fn(check.testConnectionCommand);
-  context.connectorCheck = () => ({
-    testConnectionCommand: testConnection,
-    checkSecureMcpAttachment: check.checkSecureMcpAttachment,
+  const connectorPing = createConnectorPing({
+    configuration: () => context.configuration,
+    chatGptRoute: () => context.chatGptRoute,
+    desktopAdmission: context.desktopAdmission,
+    configurationFailure: context.configurationFailure,
+    embeddedBrowserEnabled: context.embeddedBrowserEnabled,
   });
+  const ping = vi.fn(connectorPing.ping);
+  context.connectorPing = () => ({ ping });
   const verify = createConnectorVerify(connectorVerifyHost(context))
     .verifySecureMcpApp as (
     scope?: typeof expected,
   ) => Promise<{ ok: false; error: string }>;
   return {
-    // Admissions reserved beyond the check's own pair: a check publishes under
-    // the connector admission it already holds for its Send, so none.
-    extraAdmissions: () =>
-      reservations.filter((kind) => kind === "connector-task").length -
-      reservations.filter((kind) => kind === "chatgpt-task").length,
+    reservations,
     expected,
     settings,
     nativeConfirmation,
@@ -274,7 +248,7 @@ function fixture() {
     route,
     clearOld,
     verify,
-    testConnection,
+    ping,
     context,
     binding,
     createRoute,
@@ -284,7 +258,7 @@ function fixture() {
 }
 
 describe("actual separate-check desktop admission", () => {
-  it("rechecks a current attachment after consuming its one-shot challenge", async () => {
+  it("pings a current attachment after consuming its one-shot challenge", async () => {
     const f = fixture();
     const original = guidedSettingsFixture();
     const connector = f.settings.connectors.secureMcp;
@@ -292,93 +266,24 @@ describe("actual separate-check desktop admission", () => {
     connector.attachment = original.connectors.secureMcp.attachment;
     connector.appVerificationPending = false;
     f.settings.setup.connect = original.setup.connect;
-    const operationId = "0311add3-b03c-4f89-b916-aea6a0a39242";
-    const checkId = "49a0cb44-5c67-4aae-9b56-41db024507d3";
-    const receiptDigest = "d".repeat(64);
-    f.context.randomUUID = () => operationId;
-    let phase: ComputerCheckObserveResponse["phase"] = "claimed";
-    let receiptAvailable = false;
-    const core = f.context.desktopGoCore;
-    core.claimConnectionCheck = vi.fn(async () => ({ first: true }));
-    core.prepareConnectionCheck = vi.fn(async () => {
-      phase = "prepared";
-      return {
-        operationId,
-        mode: "status",
-        checkId,
-        workspaceId: fixtureWorkspaceId,
-        prompt: `Call computer_connection_status ONCE. Use checkId "${checkId}".`,
-      };
-    });
-    core.advanceConnectionCheck = vi.fn(
-      async ({ stage }: ComputerCheckAdvanceRequest) => {
-        phase =
-          stage === "dispatch"
-            ? "dispatch_intent"
-            : stage === "sent"
-              ? "send_acknowledged"
-              : "refused_before_send";
-        return { phase, sendAuthorized: stage === "dispatch" };
-      },
-    );
-    // The engine ends the check once it holds the connector's receipt.
-    core.observeConnectionCheck = vi.fn(async () => {
-      if (receiptAvailable) phase = "verified";
-      return {
-        operationId,
-        mode: "status",
-        checkId,
-        phase,
-        settling: !receiptAvailable,
-        outcome: receiptAvailable ? "verified" : "observe",
-        ...(receiptAvailable ? { receiptDigest, attachment: "recorded" } : {}),
-      };
-    });
-    f.context.connectorVerificationProof = () => ({
-      receipt: { challengeSha256: "c".repeat(64), binding: f.binding },
-      workspaceId: fixtureWorkspaceId,
-    });
     f.route.mockImplementation(async (prompt, _files, hooks) => {
-      expect(prompt).toContain("computer_connection_status ONCE.");
-      expect(prompt).toContain(`checkId "${checkId}"`);
-      expect(hooks.connectionCheck).toBe(true);
-      await hooks.onDispatchIntent!();
-      expect(core.advanceConnectionCheck).toHaveBeenCalledExactlyOnceWith({
-        operationId,
-        stage: "dispatch",
-      });
-      expect(await hooks.readConnectorReceipt?.()).toBe(false);
+      expect(prompt).toBe("farol test");
+      expect(hooks.ping).toBe(true);
       f.send();
-      await hooks.onSendAcknowledged!();
-      receiptAvailable = true;
-      expect(await hooks.readConnectorReceipt?.()).toBe(true);
-      return { state: "receipt_confirmed" };
+      return { state: "send_requested" };
     });
     expect(await f.verify()).toEqual({
       ok: true,
       snapshot: { status: "ready", settings: f.settings },
-      evidence: {
-        kind: "connector.connection-check",
-        operationId,
-        receiptSha256: receiptDigest,
-        retained: false,
-      },
     });
-    expect(f.testConnection).toHaveBeenCalledExactlyOnceWith(
-      { kind: "connector.test-connection", operationId, taskId: "" },
-      "setup",
-    );
-    expect(core.prepareConnectionCheck).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ operationId, mode: "status" }),
-    );
+    expect(f.ping).toHaveBeenCalledTimes(1);
     expect(f.send).toHaveBeenCalledTimes(1);
     expect(f.claim).not.toHaveBeenCalled();
+    expect(f.reservations).toEqual(["chatgpt-task"]);
     expect(connector.attachment).toEqual(
       original.connectors.secureMcp.attachment,
     );
     expect(connector.challenge).toBeNull();
-    // Go recorded the attachment itself: Setup's re-check reserved nothing more.
-    expect(f.extraAdmissions()).toBe(0);
   });
 
   it("runs an explicit fresh check by navigating the retained browser", async () => {
