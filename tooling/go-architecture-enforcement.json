@@ -281,41 +281,6 @@
     },
     {
       "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/approval/policy.go",
-      "detail": "One file for each method: Approve, Revoke, Revision",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when approval/policy.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
-      "detail": "CaptureCommand belongs with Service.Capture in capture.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
-      "detail": "CaptureResult belongs with Service.Capture in capture.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
-      "detail": "ConsumeCommand belongs with Service.Consume in consume.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
-      "detail": "ConsumeResult belongs with Service.Consume in consume.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
       "detail": "One file for each method: PrepareNext, Send, PreparedOwner",
       "reason": "This file predates the service operation placement check.",
@@ -397,41 +362,6 @@
       "detail": "FinishResult belongs with Service.Finish in finish.go",
       "reason": "This file predates the service operation placement check.",
       "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/operation/recover.go",
-      "detail": "One file for each method: Recover, RecoverDeep",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when operation/recover.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/turn/acknowledge.go",
-      "detail": "One file for each method: Acknowledge, AcknowledgeFrame",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when turn/acknowledge.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
-      "detail": "One file for each method: Retain, Get, Count",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when turn/registry.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/turn/result.go",
-      "detail": "One file for each method: Read, Events, State",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when turn/result.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/turn/send.go",
-      "detail": "One file for each method: Send, Observe",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when turn/send.go has one operation per file with its own input and result."
     },
     {
       "code": "GO_ROLE_FILE",
@@ -572,41 +502,6 @@
       "detail": "One file for each method: ConfirmIdentity, WaitExit, AwaitAbsence",
       "reason": "This file predates the service operation placement check.",
       "removal": "Remove when wait/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/task/app/services/profile/read.go",
-      "detail": "One file for each method: Claim, Unattempted",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when profile/read.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/task/app/services/registry/cancel.go",
-      "detail": "One file for each method: Cancel, Cancelled",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when registry/cancel.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/task/app/services/registry/recovery.go",
-      "detail": "One file for each method: RecoverContexts, DeleteContext, SealContexts",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when registry/recovery.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/task/app/services/selection/close.go",
-      "detail": "One file for each method: Close, Shut",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when selection/close.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/task/app/services/source/result.go",
-      "detail": "ResolveResult belongs with Service.Resolve in service.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when source/result.go has one operation per file with its own input and result."
     }
   ],
   "baseline": [
@@ -952,18 +847,18 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/handoff/open.go",
-      "detail": "OpenCommand publishes repo.JournalOpening: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "file": "apps/engine/modules/chat/app/services/handoff/capture.go",
       "detail": "CaptureCommand publishes repo.CleanRetirement: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "file": "apps/engine/modules/chat/app/services/handoff/consume.go",
       "detail": "ConsumeResult publishes repo.CleanRetirement: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/handoff/open.go",
+      "detail": "OpenCommand publishes repo.JournalOpening: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1067,12 +962,12 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
+      "file": "apps/engine/modules/chat/app/services/turn/get.go",
       "detail": "GetQuery publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
+      "file": "apps/engine/modules/chat/app/services/turn/retain.go",
       "detail": "RetainCommand publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
     },
     {
@@ -1172,7 +1067,7 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/read.go",
+      "file": "apps/engine/modules/task/app/services/profile/claim.go",
       "detail": "ClaimCommand publishes client.ProfileSource: keep facts in domain and live objects in the constructor"
     },
     {

@@ -4,9 +4,19 @@ import (
 	"context"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
+
+// CaptureCommand names one publication of the actual origin's retirement.
+type CaptureCommand struct {
+	Binding   domainhandoff.Binding
+	HandoffID string
+	Origin    repo.CleanRetirement
+}
+
+type CaptureResult struct{ Publication domainhandoff.Publication }
 
 // Capture copies only inside the actual owner's callback. Store IO happens after
 // WithRetirement has returned, outside that owner's gate. No public receipt-only

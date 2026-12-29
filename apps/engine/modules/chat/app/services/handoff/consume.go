@@ -9,6 +9,22 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
+// ConsumeCommand consumes the recorded terminated publication for one successor.
+type ConsumeCommand struct {
+	Publication domainhandoff.Publication
+	Consumption domainhandoff.Consumption
+}
+
+// ConsumeResult pairs proof with the ONLY next scope consumed in durable storage.
+// Existing CleanRetirement cannot inspect NewAfterRetirement's next argument:
+// trusted boot MUST pass this exact Scope to that constructor. Never expose proof
+// through wire DTOs. Lost launch/open/handshake cannot replay Consume.
+type ConsumeResult struct {
+	Scope   journal.Scope
+	Proof   repo.CleanRetirement
+	History *HistoryOrigin
+}
+
 func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResult, error) {
 	p, c := cmd.Publication, cmd.Consumption
 	if s == nil || s.guard == nil {
