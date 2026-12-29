@@ -259,15 +259,35 @@ async function singleton(
       (processPair && !desktopTerminal)
     )
       throw invalid("SINGLETON_TERMINAL_UNCONFIRMED");
+    const left = new Map();
     for (const name of singletonNames) {
+      const file = path.join(userData, name);
       try {
-        await fs.lstat(path.join(userData, name));
-        throw invalid("SINGLETON_NOT_RELEASED");
+        await fs.lstat(file);
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
+        continue;
       }
+      left.set(file, await singletonLink(file));
     }
-    return undefined;
+    if (left.size === 0) return undefined;
+    // A drained Quit of the packaged app ends Electron without its teardown, so
+    // Chromium's own links outlive the confirmed end of their process. Only the
+    // exact links witnessed while it ran qualify; the next launch replaces them.
+    if (
+      !processPair ||
+      left.size !== singletonNames.length ||
+      [...left].some(([file, link]) => {
+        const held = admitted.singleton.links.get(file);
+        return (
+          !held ||
+          held.target !== link.target ||
+          !same(link.witness, held.witness)
+        );
+      })
+    )
+      throw invalid("SINGLETON_NOT_RELEASED");
+    return { links: left, ended: true };
   }
   const links = new Map();
   for (const name of singletonNames) {
@@ -351,6 +371,8 @@ async function singleton(
   };
 }
 async function recheckSingleton(resource, child) {
+  // The tree walk has just compared the links an ended process left.
+  if (resource?.ended) return;
   if (!resource) return;
   for (const [file, link] of [
     ...resource.links,
@@ -506,7 +528,11 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
     const directories = {};
     for (const value of new Set(Object.values(paths)))
       directories[value] = await directory(value);
-    await tree(profileRoot);
+    const prior = previous === undefined ? undefined : admissions.get(previous);
+    await tree(
+      profileRoot,
+      prior?.singleton?.ended ? prior.singleton.links : undefined,
+    );
     try {
       await fs.lstat(path.join(selected, "farol-state/running.json"));
       throw invalid("PRIOR_RUN_UNCONFIRMED");
@@ -533,7 +559,6 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
       )
         throw invalid("AUXILIARY_INVALID");
     }
-    const prior = previous === undefined ? undefined : admissions.get(previous);
     if (
       previous !== undefined &&
       (!prior ||

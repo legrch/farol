@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 // Independent observations of native Go JSON, not DTO inputs, boot authority,
 // journal replay or an import of a production adapter. Zero values below follow
@@ -86,6 +88,7 @@ export function previewWitness(preview, workspace) {
       "contextTruncated",
       "excludedPaths",
       "expiresAt",
+      "sendAvailable",
     ].sort(),
     "READ_PREVIEW_SCHEMA_CHANGED",
   );
@@ -115,6 +118,7 @@ export function previewWitness(preview, workspace) {
   );
   assert.equal(preview.contextLimit, 24000);
   assert.equal(preview.contextTruncated, false);
+  assert.equal(typeof preview.sendAvailable, "boolean");
   assert.deepEqual(
     preview.excludedPaths,
     workspace.excludedPaths.map((value) =>
@@ -427,31 +431,51 @@ export function readAccessWitness(profile, access, settings, binding) {
   );
 }
 
-export function legacyPreviewWitness(record, operationId, phase) {
-  assert.deepEqual(
-    Object.keys(record).sort(),
-    [
-      "schema",
-      "operationId",
-      "kind",
-      "phase",
-      "createdAt",
-      "updatedAt",
-      "result",
-    ].sort(),
+/** A read-only preview has no record of its own on disk, prepared or discarded. */
+export async function noPreviewRecord(stateRoot) {
+  await assert.rejects(
+    fs.lstat(
+      path.join(stateRoot, "chatgpt-task-journal/chatgpt-task-journal.json"),
+    ),
+    { code: "ENOENT" },
+    "READ_PREVIEW_RECORDED",
   );
-  assert.equal(record.schema, 1);
-  assert.equal(record.operationId, operationId, "READ_LEGACY_ID_CROSSED");
-  assert.equal(record.kind, "readonly");
-  assert.equal(record.phase, phase);
-  assert.equal(record.result, null, "READ_PROVIDER_RESULT_PERSISTED");
-  for (const key of ["createdAt", "updatedAt"])
-    assert.equal(new Date(record[key]).toISOString(), record[key]);
-  assert.ok(Date.parse(record.updatedAt) >= Date.parse(record.createdAt));
 }
 
 export function retainedApprovedSettings(current, previous) {
   assert.deepEqual(current, previous, "READ_REOPEN_SETTINGS_CHANGED");
+}
+
+/**
+ * The reopened window may check the sign-in once more, which renews the time of
+ * that check and the revision. Everything else stays under the comparison.
+ */
+export function signInRenewed(current, previous) {
+  const now = current.setup.chatgpt;
+  const before = previous.setup.chatgpt;
+  if (now.verified?.verifiedAt === before.verified?.verifiedAt) return current;
+  assert.ok(
+    Date.parse(now.verified?.verifiedAt) >
+      Date.parse(before.verified?.verifiedAt),
+    "READ_REOPEN_SIGN_IN_CHANGED",
+  );
+  assert.equal(
+    current.revision,
+    previous.revision + 1,
+    "READ_REOPEN_REVISION_CHANGED",
+  );
+  return {
+    ...current,
+    revision: previous.revision,
+    setup: {
+      ...current.setup,
+      chatgpt: {
+        ...now,
+        observedAt: before.observedAt,
+        verified: { ...now.verified, verifiedAt: before.verified.verifiedAt },
+      },
+    },
+  };
 }
 
 export function readWitnessSelfTest(pass, reject) {
@@ -481,6 +505,7 @@ export function readWitnessSelfTest(pass, reject) {
     contextCharacters: readCanary.text.length,
     contextLimit: 24000,
     contextTruncated: false,
+    sendAvailable: true,
     excludedPaths: [],
     expiresAt: "2026-10-04T12:00:00.000Z",
   };
@@ -764,36 +789,6 @@ export function readWitnessSelfTest(pass, reject) {
         },
         settings,
         binding,
-      ),
-    );
-  const legacy = {
-    schema: 1,
-    operationId: preview.operationId,
-    kind: "readonly",
-    phase: "prepared",
-    createdAt: "2026-10-04T12:00:00.000Z",
-    updatedAt: "2026-10-04T12:00:00.000Z",
-    result: null,
-  };
-  pass(() => legacyPreviewWitness(legacy, preview.operationId, "prepared"));
-  pass(() =>
-    legacyPreviewWitness(
-      { ...legacy, phase: "delivery_acknowledged" },
-      preview.operationId,
-      "delivery_acknowledged",
-    ),
-  );
-  for (const mutation of [
-    { operationId: "crossed" },
-    { phase: "dispatch_intent" },
-    { result: { state: "completed" } },
-    { kind: "attachment" },
-  ])
-    reject(() =>
-      legacyPreviewWitness(
-        { ...legacy, ...mutation },
-        preview.operationId,
-        "prepared",
       ),
     );
 }
