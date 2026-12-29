@@ -625,6 +625,7 @@ type CustodyClaim struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Separate      *CustodySeparate       `protobuf:"bytes,2,opt,name=separate,proto3" json:"separate,omitempty"`
+	Attempt       *string                `protobuf:"bytes,3,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -673,10 +674,19 @@ func (x *CustodyClaim) GetSeparate() *CustodySeparate {
 	return nil
 }
 
+func (x *CustodyClaim) GetAttempt() string {
+	if x != nil && x.Attempt != nil {
+		return *x.Attempt
+	}
+	return ""
+}
+
 type CustodyClear struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Separate      bool                   `protobuf:"varint,2,opt,name=separate,proto3" json:"separate,omitempty"`
+	Page          *CheckPage             `protobuf:"bytes,3,opt,name=page,proto3" json:"page,omitempty"`
+	Claim         string                 `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
+	Attempt       *string                `protobuf:"bytes,5,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -718,11 +728,25 @@ func (x *CustodyClear) GetScope() *CustodyScope {
 	return nil
 }
 
-func (x *CustodyClear) GetSeparate() bool {
+func (x *CustodyClear) GetPage() *CheckPage {
 	if x != nil {
-		return x.Separate
+		return x.Page
 	}
-	return false
+	return nil
+}
+
+func (x *CustodyClear) GetClaim() string {
+	if x != nil {
+		return x.Claim
+	}
+	return ""
+}
+
+func (x *CustodyClear) GetAttempt() string {
+	if x != nil && x.Attempt != nil {
+		return *x.Attempt
+	}
+	return ""
 }
 
 type CustodyWanted struct {
@@ -978,14 +1002,16 @@ func (x *CustodyEvidence) GetReceiptSha256() string {
 }
 
 type CustodyAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	State         *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	Recovery      *CustodyRecovery       `protobuf:"bytes,4,opt,name=recovery,proto3" json:"recovery,omitempty"`
-	Stored        *bool                  `protobuf:"varint,5,opt,name=stored,proto3,oneof" json:"stored,omitempty"`
-	Begun         *CustodyBegun          `protobuf:"bytes,6,opt,name=begun,proto3" json:"begun,omitempty"`
-	Evidence      *CustodyEvidence       `protobuf:"bytes,7,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Status   string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code     *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	State    *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	Recovery *CustodyRecovery       `protobuf:"bytes,4,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Stored   *bool                  `protobuf:"varint,5,opt,name=stored,proto3,oneof" json:"stored,omitempty"`
+	Begun    *CustodyBegun          `protobuf:"bytes,6,opt,name=begun,proto3" json:"begun,omitempty"`
+	Evidence *CustodyEvidence       `protobuf:"bytes,7,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	// Present on Clear. True only after a matching pending mark was withdrawn.
+	Withdrawn     *bool `protobuf:"varint,8,opt,name=withdrawn,proto3,oneof" json:"withdrawn,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1069,11 +1095,18 @@ func (x *CustodyAnswer) GetEvidence() *CustodyEvidence {
 	return nil
 }
 
+func (x *CustodyAnswer) GetWithdrawn() bool {
+	if x != nil && x.Withdrawn != nil {
+		return *x.Withdrawn
+	}
+	return false
+}
+
 var File_computer_v1_custody_proto protoreflect.FileDescriptor
 
 const file_computer_v1_custody_proto_rawDesc = "" +
 	"\n" +
-	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"}\n" +
+	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x17computer/v1/check.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"}\n" +
 	"\x0fCustodyRecovery\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\x04R\n" +
@@ -1126,13 +1159,20 @@ const file_computer_v1_custody_proto_rawDesc = "" +
 	"\bseparate\x18\x02 \x01(\v2'.farol.computer.v1.CustodySeparateScopeR\bseparate\"]\n" +
 	"\fCustodyBegun\x125\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12\x16\n" +
-	"\x06prompt\x18\x02 \x01(\tR\x06prompt\"\x85\x01\n" +
+	"\x06prompt\x18\x02 \x01(\tR\x06prompt\"\xb0\x01\n" +
 	"\fCustodyClaim\x125\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12>\n" +
-	"\bseparate\x18\x02 \x01(\v2\".farol.computer.v1.CustodySeparateR\bseparate\"a\n" +
+	"\bseparate\x18\x02 \x01(\v2\".farol.computer.v1.CustodySeparateR\bseparate\x12\x1d\n" +
+	"\aattempt\x18\x03 \x01(\tH\x00R\aattempt\x88\x01\x01B\n" +
+	"\n" +
+	"\b_attempt\"\xbe\x01\n" +
 	"\fCustodyClear\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12\x1a\n" +
-	"\bseparate\x18\x02 \x01(\bR\bseparate\"H\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x120\n" +
+	"\x04page\x18\x03 \x01(\v2\x1c.farol.computer.v1.CheckPageR\x04page\x12\x14\n" +
+	"\x05claim\x18\x04 \x01(\tR\x05claim\x12\x1d\n" +
+	"\aattempt\x18\x05 \x01(\tH\x00R\aattempt\x88\x01\x01B\n" +
+	"\n" +
+	"\b_attemptJ\x04\b\x02\x10\x03\"H\n" +
 	"\rCustodyWanted\x12&\n" +
 	"\fworkspace_id\x18\x01 \x01(\tH\x00R\vworkspaceId\x88\x01\x01B\x0f\n" +
 	"\r_workspace_id\"\x80\x01\n" +
@@ -1148,7 +1188,7 @@ const file_computer_v1_custody_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x03 \x01(\tH\x00R\vworkspaceId\x88\x01\x01\x12)\n" +
 	"\x10challenge_sha256\x18\x04 \x01(\tR\x0fchallengeSha256\x12%\n" +
 	"\x0ereceipt_sha256\x18\x05 \x01(\tR\rreceiptSha256B\x0f\n" +
-	"\r_workspace_id\"\xe0\x02\n" +
+	"\r_workspace_id\"\x91\x03\n" +
 	"\rCustodyAnswer\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
@@ -1156,9 +1196,12 @@ const file_computer_v1_custody_proto_rawDesc = "" +
 	"\brecovery\x18\x04 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\x12\x1b\n" +
 	"\x06stored\x18\x05 \x01(\bH\x01R\x06stored\x88\x01\x01\x125\n" +
 	"\x05begun\x18\x06 \x01(\v2\x1f.farol.computer.v1.CustodyBegunR\x05begun\x12>\n" +
-	"\bevidence\x18\a \x01(\v2\".farol.computer.v1.CustodyEvidenceR\bevidenceB\a\n" +
+	"\bevidence\x18\a \x01(\v2\".farol.computer.v1.CustodyEvidenceR\bevidence\x12!\n" +
+	"\twithdrawn\x18\b \x01(\bH\x02R\twithdrawn\x88\x01\x01B\a\n" +
 	"\x05_codeB\t\n" +
-	"\a_stored2\x80\x06\n" +
+	"\a_storedB\f\n" +
+	"\n" +
+	"_withdrawn2\x80\x06\n" +
 	"\x0eCustodyService\x12r\n" +
 	"\tConfigure\x12#.farol.computer.v1.CustodyConfigure\x1a .farol.computer.v1.CustodyAnswer\"\x1e\xca\xf3\x18\x1acomputer.custody.configure\x12f\n" +
 	"\x05Begin\x12\x1f.farol.computer.v1.CustodyBegin\x1a .farol.computer.v1.CustodyAnswer\"\x1a\xca\xf3\x18\x16computer.custody.begin\x12f\n" +
@@ -1199,7 +1242,8 @@ var file_computer_v1_custody_proto_goTypes = []any{
 	(*CustodySettle)(nil),        // 14: farol.computer.v1.CustodySettle
 	(*CustodyEvidence)(nil),      // 15: farol.computer.v1.CustodyEvidence
 	(*CustodyAnswer)(nil),        // 16: farol.computer.v1.CustodyAnswer
-	(*SettingsState)(nil),        // 17: farol.computer.v1.SettingsState
+	(*CheckPage)(nil),            // 17: farol.computer.v1.CheckPage
+	(*SettingsState)(nil),        // 18: farol.computer.v1.SettingsState
 }
 var file_computer_v1_custody_proto_depIdxs = []int32{
 	0,  // 0: farol.computer.v1.CustodySetup.recovery:type_name -> farol.computer.v1.CustodyRecovery
@@ -1212,32 +1256,33 @@ var file_computer_v1_custody_proto_depIdxs = []int32{
 	3,  // 7: farol.computer.v1.CustodyClaim.scope:type_name -> farol.computer.v1.CustodyScope
 	6,  // 8: farol.computer.v1.CustodyClaim.separate:type_name -> farol.computer.v1.CustodySeparate
 	3,  // 9: farol.computer.v1.CustodyClear.scope:type_name -> farol.computer.v1.CustodyScope
-	11, // 10: farol.computer.v1.CustodyAttach.wanted:type_name -> farol.computer.v1.CustodyWanted
-	3,  // 11: farol.computer.v1.CustodyAttach.scope:type_name -> farol.computer.v1.CustodyScope
-	3,  // 12: farol.computer.v1.CustodyConfirm.scope:type_name -> farol.computer.v1.CustodyScope
-	17, // 13: farol.computer.v1.CustodyAnswer.state:type_name -> farol.computer.v1.SettingsState
-	0,  // 14: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	8,  // 15: farol.computer.v1.CustodyAnswer.begun:type_name -> farol.computer.v1.CustodyBegun
-	15, // 16: farol.computer.v1.CustodyAnswer.evidence:type_name -> farol.computer.v1.CustodyEvidence
-	2,  // 17: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
-	7,  // 18: farol.computer.v1.CustodyService.Begin:input_type -> farol.computer.v1.CustodyBegin
-	9,  // 19: farol.computer.v1.CustodyService.Claim:input_type -> farol.computer.v1.CustodyClaim
-	10, // 20: farol.computer.v1.CustodyService.Clear:input_type -> farol.computer.v1.CustodyClear
-	12, // 21: farol.computer.v1.CustodyService.Attach:input_type -> farol.computer.v1.CustodyAttach
-	13, // 22: farol.computer.v1.CustodyService.Confirm:input_type -> farol.computer.v1.CustodyConfirm
-	14, // 23: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
-	16, // 24: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 25: farol.computer.v1.CustodyService.Begin:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 26: farol.computer.v1.CustodyService.Claim:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 27: farol.computer.v1.CustodyService.Clear:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 28: farol.computer.v1.CustodyService.Attach:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 29: farol.computer.v1.CustodyService.Confirm:output_type -> farol.computer.v1.CustodyAnswer
-	16, // 30: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
-	24, // [24:31] is the sub-list for method output_type
-	17, // [17:24] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	17, // 10: farol.computer.v1.CustodyClear.page:type_name -> farol.computer.v1.CheckPage
+	11, // 11: farol.computer.v1.CustodyAttach.wanted:type_name -> farol.computer.v1.CustodyWanted
+	3,  // 12: farol.computer.v1.CustodyAttach.scope:type_name -> farol.computer.v1.CustodyScope
+	3,  // 13: farol.computer.v1.CustodyConfirm.scope:type_name -> farol.computer.v1.CustodyScope
+	18, // 14: farol.computer.v1.CustodyAnswer.state:type_name -> farol.computer.v1.SettingsState
+	0,  // 15: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	8,  // 16: farol.computer.v1.CustodyAnswer.begun:type_name -> farol.computer.v1.CustodyBegun
+	15, // 17: farol.computer.v1.CustodyAnswer.evidence:type_name -> farol.computer.v1.CustodyEvidence
+	2,  // 18: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
+	7,  // 19: farol.computer.v1.CustodyService.Begin:input_type -> farol.computer.v1.CustodyBegin
+	9,  // 20: farol.computer.v1.CustodyService.Claim:input_type -> farol.computer.v1.CustodyClaim
+	10, // 21: farol.computer.v1.CustodyService.Clear:input_type -> farol.computer.v1.CustodyClear
+	12, // 22: farol.computer.v1.CustodyService.Attach:input_type -> farol.computer.v1.CustodyAttach
+	13, // 23: farol.computer.v1.CustodyService.Confirm:input_type -> farol.computer.v1.CustodyConfirm
+	14, // 24: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
+	16, // 25: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 26: farol.computer.v1.CustodyService.Begin:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 27: farol.computer.v1.CustodyService.Claim:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 28: farol.computer.v1.CustodyService.Clear:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 29: farol.computer.v1.CustodyService.Attach:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 30: farol.computer.v1.CustodyService.Confirm:output_type -> farol.computer.v1.CustodyAnswer
+	16, // 31: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
+	25, // [25:32] is the sub-list for method output_type
+	18, // [18:25] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_custody_proto_init() }
@@ -1245,11 +1290,14 @@ func file_computer_v1_custody_proto_init() {
 	if File_computer_v1_custody_proto != nil {
 		return
 	}
+	file_computer_v1_check_proto_init()
 	file_computer_v1_settings_proto_init()
 	file_computer_v1_custody_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[4].OneofWrappers = []any{}
+	file_computer_v1_custody_proto_msgTypes[9].OneofWrappers = []any{}
+	file_computer_v1_custody_proto_msgTypes[10].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[11].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[15].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[16].OneofWrappers = []any{}

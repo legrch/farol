@@ -13,6 +13,7 @@ import (
 
 // ClaimCommand claims the one Send of a challenge.
 type ClaimCommand struct {
+	Attempt  string
 	Scope    connector.AppScope
 	Separate *Separate
 }
@@ -34,7 +35,15 @@ func (s *Service) Claim(ctx context.Context, command ClaimCommand) (*ClaimResult
 	defer release()
 	s.turn.lock()
 	defer s.turn.unlock()
-	return &ClaimResult{s.claim(context.WithoutCancel(ctx), command)}, nil
+	out := s.claim(context.WithoutCancel(ctx), command)
+	if out.Status == Done {
+		// The pending mark of a separate attempt belongs to an earlier Send.
+		s.attempt = ""
+		if command.Separate == nil {
+			s.attempt, s.challenge = command.Attempt, command.Scope.ChallengeSHA256
+		}
+	}
+	return &ClaimResult{out}, nil
 }
 
 // Separate is the second check the owner consented to, with the connector

@@ -55,6 +55,8 @@ const observed = {
   receiptDigest: digest,
   delivery: "not_recorded",
   settling: false,
+  attachment: "recorded",
+  outcome: "verified",
 };
 
 describe("connection check replies", () => {
@@ -182,11 +184,23 @@ describe("connection check replies", () => {
   );
 
   it.each([
-    { settling: true },
+    { settling: true, attachment: undefined, outcome: "observe" },
     { attachment: "recorded" },
     { attachment: "unsaved" },
-    { phase: "outcome_unknown", receiptDigest: undefined },
-    { phase: "dispatch_intent", receiptDigest: undefined, settling: true },
+    {
+      phase: "outcome_unknown",
+      receiptDigest: undefined,
+      attachment: undefined,
+      outcome: "unknown",
+      code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    },
+    {
+      phase: "dispatch_intent",
+      receiptDigest: undefined,
+      attachment: undefined,
+      settling: true,
+      outcome: "observe",
+    },
   ])("accepts the observation %o", async (part) => {
     const data = JSON.parse(
       JSON.stringify({ ...observed, ...part }),
@@ -196,6 +210,10 @@ describe("connection check replies", () => {
 
   it.each([
     { operationId: "other" },
+    { outcome: "refused", code: "CONNECTION_CHECK_BLOCKED" },
+    { outcome: "unknown" },
+    { outcome: "observe" },
+    { outcome: "verified", attachment: undefined },
     { receiptDigest: undefined },
     { mode: undefined },
     { phase: "outcome_unknown" },

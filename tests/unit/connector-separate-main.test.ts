@@ -94,7 +94,15 @@ function fixture() {
       };
     }
     if (call === "claim") await claim(body);
-    if (call === "clear") await clearOld(body);
+    if (call === "clear") {
+      await clearOld(body);
+      const { page } = body as { page: { state: string; code?: string } };
+      if (page.state === "failed_before_submit")
+        return {
+          result: { ok: false, error: page.code },
+          answer: { status: "refused", code: page.code },
+        };
+    }
     // No receipt ever arrives here: only a proof that already stands is answered.
     if (call === "attach" && connector.attachment === null)
       return {
@@ -322,6 +330,7 @@ describe("actual separate-check desktop admission", () => {
         checkId,
         phase,
         settling: !receiptAvailable,
+        outcome: receiptAvailable ? "verified" : "observe",
         ...(receiptAvailable ? { receiptDigest, attachment: "recorded" } : {}),
       };
     });
@@ -452,7 +461,11 @@ describe("actual separate-check desktop admission", () => {
     expect(f.readGo).toHaveBeenCalledTimes(2);
     expect(f.claim).toHaveBeenCalledTimes(1);
     expect(f.send).toHaveBeenCalledTimes(1);
-    expect(f.clearOld).not.toHaveBeenCalled();
+    expect(f.clearOld).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        page: expect.objectContaining({ state: "outcome_unknown" }),
+      }),
+    );
     expect(f.settings.setup.connect.outcomeUnknown).toBe(true);
     expect(f.ownerRoute.openTemporaryChat).toHaveBeenCalledTimes(1);
     expect(f.createRoute).not.toHaveBeenCalled();
@@ -495,7 +508,10 @@ describe("actual separate-check desktop admission", () => {
     expect(f.send).not.toHaveBeenCalled();
     // Go is asked about the settings and leaves the mark, which is not its own.
     expect(f.clearOld).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ separate: true }),
+      expect.objectContaining({
+        claim: "none",
+        page: expect.objectContaining({ state: "failed_before_submit" }),
+      }),
     );
     expect(f.settings.setup.connect.outcomeUnknown).toBe(true);
     expect(f.settings.connectors.secureMcp.appVerificationPending).toBe(true);

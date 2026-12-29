@@ -80,16 +80,30 @@ message CheckAdvanceRequest {
   // The prepared attempt, which is not the operation of this call.
   string operation_id = 1;
   string stage = 2;
+  CheckPage page = 3;
+}
+
+// The page reports only a state and a vocabulary code, never its text.
+message CheckPage {
+  string state = 1;
+  optional string code = 2;
+  bool acknowledged = 3;
+  optional string stage = 4;
+  optional bool signed_out = 5;
+  optional bool dispatched = 6;
 }
 
 message CheckAdvanceResponse {
   string operation_id = 1;
   string phase = 2;
   bool send_authorized = 3;
+  optional string outcome = 4;
+  optional string code = 5;
 }
 
 message CheckObserveRequest {
   string operation_id = 1;
+  optional bool replay = 2;
 }
 
 message CheckObserveResponse {
@@ -105,4 +119,6 @@ message CheckObserveResponse {
   // What became of the record of a verified attachment, for the attempt that
   // this engine ended last.
   optional string attachment = 8;
+  string outcome = 9;
+  optional string code = 10;
 }

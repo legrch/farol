@@ -114,6 +114,17 @@ export class ConnectionCheckBridge {
     );
     if (
       value.operationId !== input.operationId ||
+      (input.stage === "report") !== !!input.page ||
+      (input.stage === "report") !== !!value.outcome ||
+      (value.outcome === "refused" &&
+        (value.phase !== "refused_before_send" ||
+          !value.code ||
+          value.code === "CONNECTION_CHECK_OUTCOME_UNKNOWN")) ||
+      (value.outcome === "unknown" &&
+        value.code !== "CONNECTION_CHECK_OUTCOME_UNKNOWN") ||
+      (value.outcome !== "unknown" &&
+        value.outcome !== "refused" &&
+        value.code !== undefined) ||
       (input.stage === "dispatch" &&
         (value.phase !== "dispatch_intent" || value.sendAuthorized !== true)) ||
       (input.stage !== "dispatch" && value.sendAuthorized !== false) ||
@@ -127,8 +138,11 @@ export class ConnectionCheckBridge {
     return Object.freeze({ ...value });
   }
 
-  async observe(operationId: string): Promise<ComputerCheckObserveResponse> {
-    const input = { operationId };
+  async observe(
+    operationId: string,
+    replay = false,
+  ): Promise<ComputerCheckObserveResponse> {
+    const input = { operationId, ...(replay ? { replay } : {}) };
     if (!validate("ComputerCheckObserveRequest", input))
       throw new BridgeError("refused", "connection_check_invalid_observation");
     const value = await this.call<ComputerCheckObserveResponse>(
@@ -139,6 +153,18 @@ export class ConnectionCheckBridge {
       behindSaveMillis,
     );
     if (
+      (value.outcome === "verified" &&
+        (value.phase !== "verified" ||
+          value.settling ||
+          (!replay && !value.attachment))) ||
+      (value.outcome === "refused" &&
+        (!replay || value.phase !== "refused_before_send" || !value.code)) ||
+      (value.outcome === "observe" && (replay || !value.settling)) ||
+      (value.outcome === "unknown" &&
+        value.code !== "CONNECTION_CHECK_OUTCOME_UNKNOWN") ||
+      (value.outcome !== "refused" &&
+        value.outcome !== "unknown" &&
+        value.code !== undefined) ||
       value.operationId !== operationId ||
       value.delivery !== "not_recorded" ||
       (value.phase === "verified") !== (value.receiptDigest !== undefined) ||

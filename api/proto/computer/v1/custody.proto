@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
+import "computer/v1/check.proto";
 import "computer/v1/settings.proto";
 import "method/v1/name.proto";
 
@@ -29,7 +30,8 @@ service CustodyService {
   rpc Claim(CustodyClaim) returns (CustodyAnswer) {
     option (farol.method.v1.outer_name) = "computer.custody.claim";
   }
-  // Withdraws the mark of a check that sent nothing.
+  // Reports the page. Only a granted, unsent first attempt can lose its mark.
+  // Done asks for Confirm after the browser admissions are released.
   rpc Clear(CustodyClear) returns (CustodyAnswer) {
     option (farol.method.v1.outer_name) = "computer.custody.clear";
   }
@@ -114,11 +116,15 @@ message CustodyBegun {
 message CustodyClaim {
   CustodyScope scope = 1;
   CustodySeparate separate = 2;
+  optional string attempt = 3;
 }
 
 message CustodyClear {
   CustodyScope scope = 1;
-  bool separate = 2;
+  reserved 2;
+  CheckPage page = 3;
+  string claim = 4;
+  optional string attempt = 5;
 }
 
 message CustodyWanted {
@@ -152,4 +158,6 @@ message CustodyAnswer {
   optional bool stored = 5;
   CustodyBegun begun = 6;
   CustodyEvidence evidence = 7;
+  // Present on Clear. True only after a matching pending mark was withdrawn.
+  optional bool withdrawn = 8;
 }

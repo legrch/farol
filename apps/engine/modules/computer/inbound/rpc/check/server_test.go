@@ -103,7 +103,11 @@ func (o *fakeOwner) RecordSend(_ context.Context, id string) (domain.Entry, erro
 
 func (o *fakeOwner) RefuseBeforeDispatch(_ context.Context, id string) (domain.Entry, error) {
 	o.steps = append(o.steps, step{name: "refuse", id: id})
-	return o.c.entry, o.c.err
+	entry := o.c.entry
+	if entry.Phase == domain.Claimed || entry.Phase == domain.Prepared {
+		entry.Phase = domain.RefusedBeforeSend
+	}
+	return entry, o.c.err
 }
 
 func (o *fakeOwner) Observe(_ context.Context, id string) (checksvc.Observation, error) {

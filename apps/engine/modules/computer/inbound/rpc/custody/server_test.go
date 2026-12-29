@@ -358,7 +358,7 @@ func bodies() map[string]any {
 		"computer.custody.configure": change(&key),
 		"computer.custody.begin":     wire.ComputerCustodyBegin{},
 		"computer.custody.claim":     wire.ComputerCustodyClaim{Scope: waitingScope()},
-		"computer.custody.clear":     wire.ComputerCustodyClear{Scope: waitingScope()},
+		"computer.custody.clear":     wire.ComputerCustodyClear{Scope: waitingScope(), Page: wire.ComputerCheckPage{State: "failed_before_submit"}, Claim: "none"},
 		"computer.custody.attach":    wire.ComputerCustodyAttach{},
 		"computer.custody.confirm":   wire.ComputerCustodyConfirm{Scope: waitingScope()},
 		"computer.custody.settle":    struct{}{},

@@ -1,3 +1,4 @@
+import { validate, type ComputerCheckPage } from "../bridge/wire.ts";
 import { createHash } from "node:crypto";
 import { BridgeError } from "../bridge/errors.ts";
 import type { ConnectionCheckBridge } from "../bridge/computer/check.ts";
@@ -62,24 +63,20 @@ export type ConnectionCheckCommandResult =
       operationId: string;
       code: ConnectionCheckCode;
     }>;
-// What the page said of a message it did not send, as the check says it, or
-// null where it gave no reason of its own.
-const pageRefusals: Readonly<Record<string, ConnectionCheckCode>> = {
-  CHATGPT_SIGN_IN_REQUIRED: "CHATGPT_SIGN_IN_REQUIRED",
-  CHATGPT_PAGE_UNREACHABLE: "CHATGPT_ROUTE_UNAVAILABLE",
-  CHATGPT_TASK_IN_PROGRESS: "CHATGPT_TASK_IN_PROGRESS",
-  CHATGPT_COMPOSER_DRAFT_PRESENT: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-  CHATGPT_COMPOSER_UNAVAILABLE: "CHATGPT_COMPOSER_UNAVAILABLE",
-  CHATGPT_UI_UNRECOGNIZED: "CHATGPT_UI_UNRECOGNIZED",
-  CHATGPT_APP_SELECTION_MISSING: "CHATGPT_APP_SELECTION_MISSING",
-  CHATGPT_APP_SELECTION_AMBIGUOUS: "CHATGPT_APP_SELECTION_AMBIGUOUS",
-  CHATGPT_APP_SELECTION_CONFLICT: "CHATGPT_APP_SELECTION_CONFLICT",
-  CHATGPT_APP_SELECTION_LOST: "CHATGPT_APP_SELECTION_LOST",
-};
-export const pageRefusal = (code: string | null): ConnectionCheckCode | null =>
-  code !== null && Object.hasOwn(pageRefusals, code)
-    ? pageRefusals[code]!
-    : null;
+// Keep only the vocabulary admitted by the wire. Unknown page codes carry
+// no text across the bridge.
+export function checkPage(
+  state: string,
+  code: string | null | undefined,
+  acknowledged: boolean,
+): ComputerCheckPage {
+  const page = { state, acknowledged, ...(code ? { code } : {}) };
+  if (validate("ComputerCheckPage", page)) return page as ComputerCheckPage;
+  const bare = { state, acknowledged };
+  return validate("ComputerCheckPage", bare)
+    ? (bare as ComputerCheckPage)
+    : { state: "threw", acknowledged };
+}
 // Ping binds no document: this digest only fills the field Go requires.
 export type ConnectionCheckDocument = Readonly<{ documentDigest: string }>;
 export type ConnectionCheckBrowser = Readonly<{
@@ -189,16 +186,16 @@ export async function runExplicitConnectionCheck(
   }
   if (!first) {
     try {
-      const prior = await go.observe(operationId);
-      if (prior.phase === "verified" && !prior.settling && prior.receiptDigest)
+      const prior = await go.observe(operationId, true);
+      if (prior.outcome === "verified" && prior.receiptDigest)
         return {
           state: "verified",
           operationId,
           receiptDigest: prior.receiptDigest,
           retained: true,
         };
-      return prior.phase === "refused_before_send"
-        ? refused("CONNECTION_CHECK_BLOCKED")
+      return prior.outcome === "refused" && prior.code
+        ? refused(prior.code)
         : unknown();
     } catch {
       return unknown();
@@ -211,7 +208,7 @@ export async function runExplicitConnectionCheck(
   // The dispatch, then the last read that succeeded.
   let readAt = 0;
   let sendAcknowledged = false;
-  const advance = async (stage: "dispatch" | "sent" | "refuse") => {
+  const advance = async (stage: "dispatch" | "sent") => {
     try {
       return await go.advance({ operationId, stage });
     } catch (error) {
@@ -223,14 +220,18 @@ export async function runExplicitConnectionCheck(
       throw error;
     }
   };
-  const refuseBeforeDispatch = async (code: ConnectionCheckCode) => {
-    if (dispatchRequested || rpcUncertain) return unknown();
+  const report = async (page: ComputerCheckPage) => {
     try {
-      await advance("refuse");
-      return refused(code);
+      const answer = await go.advance({ operationId, stage: "report", page });
+      if (
+        (answer.outcome === "unknown" || answer.outcome === "refused") &&
+        answer.code
+      )
+        return { state: answer.outcome, operationId, code: answer.code };
     } catch {
-      return unknown();
+      // The report may have been published. Never repeat it.
     }
+    return unknown();
   };
   let browser: ConnectionCheckBrowser;
   let document: ConnectionCheckDocument;
@@ -238,10 +239,12 @@ export async function runExplicitConnectionCheck(
     browser = await capture();
     document = await browser.prepareDocument();
   } catch (error) {
-    return refuseBeforeDispatch(
-      error instanceof ConnectionCheckRefusal
-        ? error.code
-        : "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+    return report(
+      checkPage(
+        "document",
+        error instanceof ConnectionCheckRefusal ? error.code : null,
+        false,
+      ),
     );
   }
   let prepared: Awaited<ReturnType<GoOwner["prepare"]>>;
@@ -307,7 +310,7 @@ export async function runExplicitConnectionCheck(
       readConnectorReceipt: async () => {
         if (go.lost())
           throw new BridgeError("unavailable", "backend_unavailable");
-        return (await observe()).phase === "verified";
+        return (await observe()).receiptDigest !== undefined;
       },
     })
     .then(
@@ -324,20 +327,13 @@ export async function runExplicitConnectionCheck(
   // as soon as Go has ended the check. The Send is never cancelled and never
   // repeated; whoever called this keeps its admission until it has settled.
   for (;;) {
-    if (sendOutcome) {
+    if (sendOutcome && !authorized) {
+      // Once the permit was requested, only the journal can speak for it.
+      if (dispatchRequested || rpcUncertain) return unknown();
       const result = sendOutcome.threw ? undefined : sendOutcome.result;
-      if (
-        result &&
-        !dispatchRequested &&
-        (result.state === "failed_before_submit" ||
-          result.state === "not_authenticated")
-      ) {
-        return refuseBeforeDispatch(
-          pageRefusal(result.code) ?? "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-        );
-      }
-      // Without a permit there is nothing to wait for.
-      if (!authorized) return unknown();
+      return report(
+        checkPage(result?.state ?? "threw", result?.code, sendAcknowledged),
+      );
     }
     // The next engine has no receipt of this check, and it is not started
     // before the check's admissions are given back.
@@ -349,8 +345,8 @@ export async function runExplicitConnectionCheck(
       // flight, and that answer wins.
       if (rpcUncertain) return unknown();
       if (value) readAt = timing.now();
-      if (value && !value.settling)
-        return value.phase === "verified" &&
+      if (value && value.outcome !== "observe")
+        return value.outcome === "verified" &&
           value.receiptDigest &&
           value.attachment
           ? {

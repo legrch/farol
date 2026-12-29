@@ -100,6 +100,8 @@ type Service struct {
 	deps Dependencies
 	// turn admits one command at a time.
 	turn gate
+	// Only the first claim that this process granted may withdraw its own mark.
+	attempt, challenge string
 	// mu guards retained, which Recovery reads beside a command.
 	mu       gate
 	retained *retained

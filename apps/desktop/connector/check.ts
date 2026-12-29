@@ -295,7 +295,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           },
           prepare: (input) => core.prepareConnectionCheck(input),
           advance: (input) => core.advanceConnectionCheck(input),
-          observe: (id) => core.observeConnectionCheck(id),
+          observe: (id, replay) => core.observeConnectionCheck(id, replay),
           lost: () => !core.backendAvailable,
         },
         async () => {
