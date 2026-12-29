@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { verifyPackage } from "../core/evidence";
+import { verifyPackage } from "../core/qualify";
 import { coreArtifactRoot } from "../core/start";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { GracefulQuitSignals } from "../quit/signal";
@@ -21,7 +21,7 @@ import { armQuit, resumeConnector } from "./quit";
 // The primary instance's startup, in order: admission behind the promotion
 // lease, then Quit, settings and the owners over them, recovery and the window.
 
-async function admitStartup(
+export async function admitStartup(
   base: DesktopBase,
   done: DesktopSteps,
   quitSignals: GracefulQuitSignals,
@@ -38,21 +38,20 @@ async function admitStartup(
     primaryInstanceLock,
     runtimeStopping: cells.run.stopping.get,
     startupStage: done.startupStage,
-    verifyPackage: () =>
-      runDesktopStartupBoundary("go-core", () =>
-        verifyPackage({
-          compiledArtifact: base.declarations.compiledGoCore,
-          compiledResources: base.declarations.compiledGoResources,
-          build: buildIdentity,
-          artifactRoot: () =>
-            coreArtifactRoot({
-              directory: base.directory,
-              runtimeEnvironment,
-            }),
-        }),
-      ),
   });
 
+  // A damaged package must leave the profile as it found it, so this comes
+  // before the lease, which writes its record there.
+  await runDesktopStartupBoundary("go-core", () =>
+    verifyPackage({
+      compiledArtifact: base.declarations.compiledGoCore,
+      compiledResources: base.declarations.compiledGoResources,
+      compiledShell: base.declarations.compiledGoShell,
+      build: buildIdentity,
+      artifactRoot: () =>
+        coreArtifactRoot({ directory: base.directory, runtimeEnvironment }),
+    }),
+  );
   const previousHostAdmissionReady = await withStartupPromotionLease(
     app.getPath("userData"),
     buildIdentity.buildId,

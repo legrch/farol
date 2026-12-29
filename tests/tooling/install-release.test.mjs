@@ -417,6 +417,27 @@ test("isolated copy that fails its check is never placed", () => {
   });
 });
 
+for (const scenario of ["copy-altered", "copy-short", "copy-extra"])
+  test(`isolated ${scenario} is never placed although its signatures hold`, () => {
+    isolatedInstall(scenario, (result, root, log) => {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /written copy differs from the release/);
+      assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+      assert.doesNotMatch(log, /open/);
+    });
+  });
+
+test("isolated placement whose answer was lost is not told as untouched", () => {
+  isolatedInstall("answer-lost", (result, root) => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Farol was placed in Applications/);
+    assert.doesNotMatch(result.stderr, /no app files were changed/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
+  });
+});
+
 test("isolated failed copy leaves nothing in Applications", () => {
   isolatedInstall("copy-failed", (result, root, log) => {
     assert.notEqual(result.status, 0);
@@ -623,7 +644,11 @@ else if (cmd === 'ps') {
 else if (cmd === 'ditto') {
   log('ditto-stage');
   if (process.env.SCENARIO === 'copy-failed') process.exit(1);
-  fs.cpSync(args[0], args[1], {recursive:true, verbatimSymlinks:true});
+  if (require('child_process').spawnSync('/bin/cp', ['-RPp', args[0], args[1]]).status !== 0) process.exit(1);
+  const copied = path.join(args[1], 'Contents/Resources/app/farol-backend');
+  if (process.env.SCENARIO === 'copy-altered') { const bytes = fs.readFileSync(copied); bytes[0] ^= 1; fs.writeFileSync(copied, bytes); }
+  if (process.env.SCENARIO === 'copy-short') fs.rmSync(copied);
+  if (process.env.SCENARIO === 'copy-extra') fs.writeFileSync(copied + '-extra', '');
   if (process.env.SCENARIO === 'slot-taken') fs.mkdirSync(path.join(root, 'Applications/Farol.app'));
 }
 else if (cmd === 'open') {
@@ -737,6 +762,11 @@ try:`,
       copy = copy.replace(
         /library\.renamex_np\((.*), (.*), 0x4\)/,
         "library.renameat2(-100, $1, -100, $2, 1)",
+      );
+    if (scenario === "answer-lost")
+      copy = copy.replace(
+        /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nprintf 'Installed)/,
+        "$1os.kill(os.getpid(), 9)\n$2",
       );
     const copyPath = path.join(root, "isolated-installer.sh");
     writeFileSync(copyPath, copy);

@@ -45,7 +45,7 @@ import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs
 import { assertArchivedMarker } from "./fixtures/startup-marker-evidence.mjs";
 
 // After the lock's substitution on Linux, which a static import would precede.
-const { isPromotionLeaseHeld } =
+const { isPromotionLeaseHeldSync } =
   await import("../../apps/desktop/host/startup/lease.ts");
 
 const {
@@ -717,7 +717,7 @@ async function crashNormalHost() {
       "ORIGINAL_HOST_RUNTIME_CHILD",
     );
     assert.equal(
-      await isPromotionLeaseHeld(userData),
+      isPromotionLeaseHeldSync(userData),
       false,
       "NORMAL_HOST_STARTUP_EXCLUSION_NOT_RELEASED",
     );
@@ -887,7 +887,7 @@ async function runFreshLaunch(application, page, child, launch, before) {
     });
   }
   await preserved(false);
-  assert.equal(await isPromotionLeaseHeld(userData), false);
+  assert.equal(isPromotionLeaseHeldSync(userData), false);
   launch.cleanupConfirmed = true;
   app = null;
   await save();

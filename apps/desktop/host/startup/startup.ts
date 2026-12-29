@@ -26,8 +26,6 @@ export type StartupPorts = Readonly<{
   primaryInstanceLock: () => boolean;
   runtimeStopping: () => boolean;
   startupStage: (stage: StartupStage) => void;
-  /** Rejects when the packaged files are not this build's. */
-  verifyPackage: () => Promise<void>;
 }>;
 
 export function createStartup(ports: StartupPorts) {
@@ -39,7 +37,6 @@ export function createStartup(ports: StartupPorts) {
     primaryInstanceLock,
     runtimeStopping,
     startupStage,
-    verifyPackage,
   } = ports;
   let fresh = false;
   let original: RunWitness | undefined;
@@ -48,9 +45,6 @@ export function createStartup(ports: StartupPorts) {
     startupStage("before-ready");
     await app.whenReady();
     startupStage("ready");
-    // A damaged package must leave the profile as it found it. The start of the
-    // engine checks again, right before it runs.
-    await verifyPackage();
     // Presence is inspected without reading or repairing an old marker.
     // An access error is never treated as absence.
     const clean = await lstat(path.join(stateRoot, "running.json")).then(

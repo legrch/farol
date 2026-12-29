@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"golang.org/x/sys/unix"
@@ -35,10 +36,13 @@ func observeBundle(program, directory, contents string) func(context.Context, st
 	if len(runtimes) == 0 {
 		return changed
 	}
+	walked := []string{directory, filepath.Join(contents, "Frameworks")}
+	holding := []string{root, contents, filepath.Dir(directory)}
 	observed := map[string]unix.Stat_t{}
 	remember := func(path string) error {
 		var stat unix.Stat_t
-		if unix.Lstat(path, &stat) != nil || stat.Mode&unix.S_IFMT == unix.S_IFLNK {
+		// The runtime has links of its own; the rest of the bundle has none.
+		if unix.Lstat(path, &stat) != nil || stat.Mode&unix.S_IFMT == unix.S_IFLNK && !strings.HasPrefix(path, walked[1]+"/") {
 			return errBundle
 		}
 		observed[path] = stat
@@ -46,18 +50,11 @@ func observeBundle(program, directory, contents string) func(context.Context, st
 	}
 	// A rename can replace a bundle under the same name. The change time also
 	// catches an in-place write whose modification time was restored.
-	initialErr := filepath.WalkDir(directory, func(path string, _ os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		return remember(path)
-	})
-	resources := len(observed)
-	if initialErr != nil {
+	if each(walked, remember) != nil {
 		return changed
 	}
-	outside := append([]string{root, contents, filepath.Dir(directory)}, runtimes...)
-	for _, path := range outside {
+	resources := len(observed)
+	for _, path := range holding {
 		if remember(path) != nil {
 			return changed
 		}
@@ -91,23 +88,36 @@ func observeBundle(program, directory, contents string) func(context.Context, st
 		// Directory timestamps can move without a change of resources. Compare
 		// every name as well as its identity, including empty directories.
 		seen := 0
-		err := filepath.WalkDir(directory, func(path string, _ os.DirEntry, err error) error {
-			if err != nil || check(path) != nil {
-				return errBundle
-			}
+		err := each(walked, func(path string) error {
 			seen++
-			return nil
+			return check(path)
 		})
 		if err != nil || seen != resources {
 			return errBundle
 		}
-		for _, path := range outside {
+		for _, path := range holding {
 			if check(path) != nil {
 				return errBundle
 			}
 		}
 		return nil
 	}
+}
+
+// each visits every name of the trees and follows no link.
+func each(trees []string, visit func(string) error) error {
+	for _, tree := range trees {
+		err := filepath.WalkDir(tree, func(path string, _ os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			return visit(path)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bundledRuntimes names every Electron of the bundle. A development build runs

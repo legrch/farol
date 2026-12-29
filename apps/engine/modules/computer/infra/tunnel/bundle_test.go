@@ -53,12 +53,18 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 	if err := check(t.Context(), app, runtime); err != nil {
 		t.Fatal("a marked folder", err)
 	}
-	for name, change := range map[string]func(string) error{
-		"added file":   func(path string) error { return os.WriteFile(path, nil, 0600) },
-		"added folder": func(path string) error { return os.Mkdir(path, 0700) },
+	inside := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "extra")
+	for name, extra := range map[string]struct {
+		path   string
+		change func(string) error
+	}{
+		"added file":              {filepath.Join(app, "extra"), func(path string) error { return os.WriteFile(path, nil, 0600) }},
+		"added folder":            {filepath.Join(app, "extra"), func(path string) error { return os.Mkdir(path, 0700) }},
+		"added file of a runtime": {inside, func(path string) error { return os.WriteFile(path, nil, 0600) }},
+		"added link of a runtime": {inside, func(path string) error { return os.Symlink("MacOS", path) }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(app, "extra")
+			path, change := extra.path, extra.change
 			if err := change(path); err != nil {
 				t.Fatal(err)
 			}
@@ -69,6 +75,27 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	if check(t.Context(), app, runtime) == nil {
+		t.Fatal("accepted a removed link")
+	}
+	library := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "library")
+	if err := os.WriteFile(library, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check = Bundle(backend)
+	if err := os.WriteFile(library, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if check(t.Context(), app, runtime) == nil {
+		t.Fatal("accepted a changed library of the runtime")
+	}
+	check = Bundle(backend)
+	if err := check(t.Context(), app, runtime); err != nil {
+		t.Fatal(err)
 	}
 	original, err := os.Stat(entry)
 	if err != nil {

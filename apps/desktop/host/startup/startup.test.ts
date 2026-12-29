@@ -52,7 +52,6 @@ function ports(
     primaryInstanceLock: () => true,
     runtimeStopping: () => false,
     startupStage: (stage) => log.push(`stage:${stage}`),
-    verifyPackage: async () => {},
     ...overrides,
   };
 }
@@ -109,19 +108,6 @@ describe("startup admission", () => {
     );
     expect(log).not.toContain("stage:run-marker");
     await expect(stat(marker(root))).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("leaves the profile of an unclean predecessor alone when the package is damaged", async () => {
-    const root = await stateRoot();
-    await crashed(root);
-    const before = await readFile(marker(root), "utf8");
-    const refused = new Error("core_resources_unqualified");
-    const host = createStartup(
-      ports(root, { verifyPackage: () => Promise.reject(refused) }),
-    );
-    await expect(host.admit(async () => true)).rejects.toBe(refused);
-    expect(await readdir(root)).toEqual(["running.json"]);
-    expect(await readFile(marker(root), "utf8")).toBe(before);
   });
 
   it("goes on after an unclean predecessor that left no document", async () => {

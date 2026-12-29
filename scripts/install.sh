@@ -421,12 +421,49 @@ printf '%s\n' 'Writing Farol to disk and placing it in Applications; a slow disk
 # anything, so the slot holds the whole app or nothing.
 stage=$(/usr/bin/mktemp -d "${installed%/*}/.farol-install.XXXXXXXX") || fail 'cannot write to Applications'
 /usr/bin/ditto "$app" "$stage/Farol.app" || fail 'could not write the application; no app files were changed'
+# The verified tree and its copy hold the same names, bytes and links.
+/usr/bin/python3 -I - "$app" "$stage/Farol.app" <<'PY' || fail 'the written copy differs from the release; no app files were changed'
+import os, stat, sys
+def entries(root):
+    found = {}
+    pending = ['']
+    while pending:
+        folder = pending.pop()
+        for name in os.listdir(os.path.join(root, folder)):
+            path = os.path.join(folder, name)
+            info = os.lstat(os.path.join(root, path))
+            link = os.readlink(os.path.join(root, path)) if stat.S_ISLNK(info.st_mode) else None
+            # A link has no mode of its own that anything reads.
+            mode = info.st_mode if link is None else stat.S_IFLNK
+            found[path] = (mode, info.st_size if stat.S_ISREG(info.st_mode) else None, link)
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+    return found
+released, written = entries(sys.argv[1]), entries(sys.argv[2])
+if released != written:
+    sys.exit(1)
+for path, (mode, _, _) in released.items():
+    if stat.S_ISREG(mode):
+        with open(os.path.join(sys.argv[1], path), 'rb') as a, open(os.path.join(sys.argv[2], path), 'rb') as b:
+            while True:
+                chunk = a.read(1024 * 1024)
+                if chunk != b.read(1024 * 1024):
+                    sys.exit(1)
+                if not chunk:
+                    break
+PY
 actual=$(plist_value "$stage/Farol.app/Contents/Info.plist" CFBundleShortVersionString) || fail 'cannot read the copied version'
 [ "$actual" = "$version" ] || fail 'copied version mismatch'
 /usr/bin/codesign --verify --strict "$stage/Farol.app/Contents/Resources/app/farol-backend" || fail 'copied backend signature verification failed'
 /usr/bin/codesign --verify --strict --ignore-resources "$stage/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'copied Electron signature verification failed'
+# The rename moves the whole copy or nothing, so where the copy lies now tells
+# what happened, also when the helper ended without an answer.
+not_placed() {
+  [ -d "$stage/Farol.app" ] && fail 'could not place Farol in Applications; no app files were changed'
+  fail 'Farol was placed in Applications, but the installer lost the answer; open it from Applications'
+}
 check_stopped || fail 'Farol started during the installation; no app files were changed'
-/usr/bin/python3 -I - "$stage/Farol.app" "$installed" <<'PY' || fail 'could not place Farol in Applications; no app files were changed'
+/usr/bin/python3 -I - "$stage/Farol.app" "$installed" <<'PY' || not_placed
 import ctypes, os, sys
 library = ctypes.CDLL(None, use_errno=True)
 # RENAME_EXCL: refuse, rather than replace, whatever holds the name by now.

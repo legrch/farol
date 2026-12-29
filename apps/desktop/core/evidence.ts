@@ -24,8 +24,7 @@ type PackagePorts = Readonly<{
   artifactRoot: () => string;
 }>;
 
-/** Refuses packaged files that are not the ones this build was made with. */
-export async function verifyPackage(ports: PackagePorts): Promise<void> {
+async function verifyResources(ports: PackagePorts): Promise<void> {
   if (ports.compiledResources === undefined || ports.compiledResources === null)
     return;
   await verifyCoreResources(
@@ -40,7 +39,7 @@ async function executable(ports: PackagePorts): Promise<string> {
   const expected = desktopCoreExpectation(ports);
   const artifactRoot = ports.artifactRoot();
   const artifact = readDesktopCoreDeclaration(artifactRoot, expected);
-  await verifyPackage(ports);
+  await verifyResources(ports);
   return verifyCoreBinary(artifact, {
     artifactRoot,
     build: expected.build,
