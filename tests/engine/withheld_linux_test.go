@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -31,6 +32,10 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 		map[string]any{"workspaceId": fx.folder, "excludedPaths": excluded}, "workspaceId")
 }
 
+func lostChange(change wire.ComputerAuthorityChange) wire.SettingsDocumentPublish {
+	return wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: "remove", Engine: 1, Sent: 1, Change: &change}}}
+}
+
 // succeeded has the engine after a killed one serve nothing until the owner
 // settles it. left is the change that the desktop names to it.
 func (fx *fixture) succeeded(t *testing.T, left, write wire.ComputerAuthorityChange) {
@@ -38,8 +43,8 @@ func (fx *fixture) succeeded(t *testing.T, left, write wire.ComputerAuthorityCha
 	next := fx.start(t)
 	for _, operation := range []string{"publish", "publish-again"} {
 		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
-			next.call("computer.settings.document.publish", wire.SettingsDocumentPublish{Unanswered: &[]wire.SettingsDocumentChange{*left.Change}}, operation))
-		if answer.Status != "refused" || answer.State.Served != "none" || answer.State.Withheld == nil {
+			next.call("computer.settings.document.publish", lostChange(left), operation))
+		if answer.Settled != nil || answer.Status != "refused" || answer.State.Served != "none" || answer.State.Withheld == nil {
 			t.Fatalf("published after the restart: %s, %+v", answer.Status, answer.State)
 		}
 	}
@@ -158,12 +163,18 @@ func killedAt(t *testing.T, fx *fixture, at step, change func(*fixture) wire.Com
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	saved := string(fx.saved(t))
+	killAtWrite(t, e, faults, at, "computer.authority.change", change(fx), "remove")
+	return saved
+}
+
+func killAtWrite(t *testing.T, e *engine, faults *disk, at step, method string, body any, operation string) {
+	t.Helper()
 	reached := make(chan struct{})
 	faults.arm(&at, failure{name: "SIGKILL", errno: unix.EIO, then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGKILL)
 		close(reached)
 	}})
-	e.start("computer.authority.change", change(fx), "remove")
+	e.start(method, body, operation)
 	select {
 	case <-reached:
 	case <-time.After(answerBound):
@@ -178,7 +189,7 @@ func killedAt(t *testing.T, fx *fixture, at step, change func(*fixture) wire.Com
 		t.Fatal("the killed engine was not reaped")
 	}
 	_ = e.input.Close()
-	return saved
+
 }
 
 // The engine is killed once the approval is withdrawn and before the settings
@@ -214,8 +225,8 @@ func TestAChangeKilledAfterItsSaveIsHeldForNobody(t *testing.T) {
 	}
 	next := fx.start(t)
 	answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish",
-		wire.SettingsDocumentPublish{Unanswered: &[]wire.SettingsDocumentChange{*fx.takeAway().Change}}, "publish"))
-	if answer.Status != "done" || answer.State.Withheld != nil || answer.State.Served == "granted" {
+		lostChange(fx.takeAway()), "publish"))
+	if answer.Settled == nil || len(answer.Settled.Ids) != 1 || answer.Settled.Ids[0] != "remove" || answer.Status != "done" || answer.State.Withheld != nil || answer.State.Served == "granted" {
 		t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
 	}
 	// The owner adds the folder again: nothing stands in the way.
@@ -305,4 +316,38 @@ func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 	}
 	// What the lost edit left is known, so the engine retires.
 	e.stop(t)
+}
+
+// A guide first changes access, then commands, then verifies. The next
+// engine compares even a guide that never arrived, without sending it again.
+func TestGuideKilledAtEachWrite(t *testing.T) {
+	for _, nth := range []int{0, 1, 2, 3} {
+		t.Run(fmt.Sprint(nth), func(t *testing.T) {
+			fx := newFixture(t)
+			disk := newDisk(t, fx)
+			e, req := withdrawing(t, fx, "both")
+			if nth == 0 {
+				e.kill(t)
+			} else {
+				at := saving
+				at.nth = nth
+				killAtWrite(t, e, disk, at, "computer.folder.guide", req, req.OperationId)
+			}
+			saved := fx.saved(t)
+			next := fx.start(t)
+			evidence := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: req.OperationId, Engine: 1, Sent: 1, Guide: &req}}}
+			a := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish", evidence, "next"))
+			if nth < 3 {
+				if a.Status != "refused" || a.State.Withheld == nil || a.State.Served != "none" || a.Settled != nil {
+					t.Fatalf("write %d: %+v", nth, a)
+				}
+			} else if a.Status != "done" || a.State.Withheld != nil || a.Settled == nil {
+				t.Fatalf("after both saves: %+v", a)
+			}
+			if string(fx.saved(t)) != string(saved) {
+				t.Fatal("the guide wrote again")
+			}
+			next.end(t)
+		})
+	}
 }

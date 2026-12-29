@@ -332,14 +332,18 @@ describe("one guided folder change", () => {
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
     });
-    expect(f.authority.unanswered()).toMatchObject([{ kind: "history" }]);
+    expect(f.authority.unanswered().body.operations).toMatchObject([
+      { guide: { operationId, gitHistoryApproved: false } },
+    ]);
     await f.run({
       kind: "computer.guide-folder",
       observe: true,
       operationId,
       workspaceId,
     });
-    expect(f.authority.unanswered()).toEqual([]);
+    expect(f.authority.unanswered().body.operations).toMatchObject([
+      { receipt: { guide: { operationId, state: "done" } } },
+    ]);
     expect(f.log).toEqual(["guide", "refresh", "guide.observe"]);
   });
 

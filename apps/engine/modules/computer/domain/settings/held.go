@@ -106,3 +106,46 @@ func lessened(had, left, folder *document.Object) *document.Object {
 	}
 	return folder.With("excludedPaths", excluded)
 }
+
+// Stays names the one grant that the saved folder would still give. A
+// reduction of anything else leaves the window's general message in place.
+func (r Reduction) Stays(saved *document.Object) (allowed, id, label string) {
+	if r.Before == nil || r.Lowered == nil || saved == nil {
+		return "", "", ""
+	}
+	before, after := r.Before, r.Lowered
+	if fewerCommands(before, after) || before.Text("computer.filePolicy") != after.Text("computer.filePolicy") ||
+		!document.Same(before.At("nativeHosts"), after.At("nativeHosts")) {
+		return "", "", ""
+	}
+	for _, member := range before.List("computer.workspaces") {
+		was, ok := member.(*document.Object)
+		if !ok {
+			return "", "", ""
+		}
+		key := was.Text("workspaceId")
+		left, _ := folderAt(after.List("computer.workspaces"), key)
+		current, _ := folderAt(saved.List("computer.workspaces"), key)
+		if current == nil {
+			continue
+		}
+		if left != nil && !document.Same(was.Get("excludedPaths"), left.Get("excludedPaths")) {
+			return "", "", ""
+		}
+		switch {
+		case left == nil:
+			allowed = "folder"
+		case was.Text("access") == "write" && left.Text("access") == "read" && current.Text("access") == "write":
+			allowed = "writing"
+		case was.Flag("gitHistoryApproved") && !left.Flag("gitHistoryApproved"):
+			return "", "", ""
+		default:
+			continue
+		}
+		if id != "" {
+			return "", "", ""
+		}
+		id, label = key, current.Text("label")
+	}
+	return allowed, id, label
+}

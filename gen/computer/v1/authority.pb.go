@@ -877,7 +877,7 @@ var File_computer_v1_authority_proto protoreflect.FileDescriptor
 
 const file_computer_v1_authority_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcomputer/v1/authority.proto\x12\x11farol.computer.v1\x1a\x18computer/v1/folder.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"\x96\x02\n" +
+	"\x1bcomputer/v1/authority.proto\x12\x11farol.computer.v1\x1a\x18computer/v1/folder.proto\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"\x96\x02\n" +
 	"\x0fAuthorityChange\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12A\n" +
 	"\x06change\x18\x02 \x01(\v2).farol.computer.v1.SettingsDocumentChangeR\x06change\x121\n" +
@@ -1025,7 +1025,7 @@ func file_computer_v1_authority_proto_init() {
 		return
 	}
 	file_computer_v1_folder_proto_init()
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	file_computer_v1_authority_proto_msgTypes[1].OneofWrappers = []any{}
 	file_computer_v1_authority_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_authority_proto_msgTypes[4].OneofWrappers = []any{}

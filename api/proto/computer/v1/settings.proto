@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
+import "computer/v1/authority.proto";
+import "computer/v1/document.proto";
+import "computer/v1/folder.proto";
 import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
@@ -30,15 +33,6 @@ service SettingsService {
   }
 }
 
-// One change: its kind, the clock, the revision it was decided over where that
-// matters, and the raw JSON of its input.
-message SettingsDocumentChange {
-  string kind = 1;
-  string now = 2;
-  optional uint64 revision = 3;
-  string input = 4;
-}
-
 message SettingsDocumentPublish {
   // The engine before this one withheld a change that nobody can name.
   optional bool withheld = 1;
@@ -46,6 +40,33 @@ message SettingsDocumentPublish {
   repeated SettingsDocumentChange unanswered = 2;
   // A check of the chosen Codex that the desktop made: the engine makes it.
   reserved 3;
+  repeated SettingsOperation operations = 4;
+}
+
+// The original request and the observations made before publication. Sent and
+// answered share one clock in the window, across engine lifetimes.
+message SettingsOperation {
+  string operation_id = 1;
+  uint32 engine = 2;
+  uint32 sent = 3;
+  AuthorityChange change = 4;
+  FolderGuideRequest guide = 5;
+  SettingsReceipt receipt = 6;
+}
+
+message SettingsReceipt {
+  uint32 answered = 1;
+  string status = 2;
+  optional string code = 3;
+  optional bool unrun = 4;
+  optional bool withheld = 5;
+  optional string codex_error = 6;
+  FolderGuideAnswer guide = 7;
+}
+
+message SettingsSettlement {
+  repeated string ids = 1;
+  bool overflow = 2;
 }
 
 message SettingsDocumentNext {
@@ -60,28 +81,5 @@ message SettingsAnswer {
   optional string code = 2;
   optional bool source_changed = 3;
   SettingsState state = 4;
-}
-
-// The place of one publication of the authority.
-message AuthorityPublication {
-  string fence = 1;
-  string store_revision = 2;
-  string settings_revision = 3;
-  string generation = 4;
-  string approval_digest = 5;
-  string publish_operation_id = 6;
-}
-
-// The settings document as its owner shows it.
-message SettingsState {
-  string sequence = 1;
-  // The document's own bytes in base64.
-  optional string document = 2;
-  optional string error = 3;
-  optional string held = 4;
-  optional bool withheld = 5;
-  string served = 6;
-  AuthorityPublication publication = 7;
-  // The Codex that the desktop was to check.
-  reserved 8;
+  SettingsSettlement settled = 5;
 }

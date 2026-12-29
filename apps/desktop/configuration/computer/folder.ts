@@ -309,7 +309,11 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     const link = ports.folderLink();
     if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
     if (command.observe) {
-      const reply = await readGuide(link, command.operationId);
+      const reply = await readGuide(
+        link,
+        command.operationId,
+        ports.authority.guide.answered,
+      );
       if (
         reply.status !== "done" ||
         !reply.answer ||

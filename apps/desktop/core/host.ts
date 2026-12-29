@@ -1,3 +1,4 @@
+import type { PublicationEvidence } from "../bridge/computer/settings";
 import { randomUUID } from "node:crypto";
 import type { BuildIdentity } from "../ipc/shell/identity";
 import { encodeShellLaunch } from "../bridge/computer/shell.ts";
@@ -8,7 +9,7 @@ import {
   type NativeCodexReadSelection,
 } from "../bridge/launch.ts";
 import type { BackendLifecycleObservation } from "../bridge/lifecycle.ts";
-import type { Context, SettingsDocumentChange } from "../bridge/wire.ts";
+import type { Context } from "../bridge/wire.ts";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import {
   desktopCoreExpectation,
@@ -64,7 +65,7 @@ export type DesktopCoreSelection = Readonly<{
   // Called in the tick of the spawn: what it throws starts no process.
   beforeSpawn?: () => void;
   /** The owner's changes that the lost core before this one left open. */
-  unanswered?: readonly SettingsDocumentChange[];
+  unanswered?: () => PublicationEvidence;
   onQualificationObservation?: QualificationObserver;
   /** Fires when the start is no longer wanted; see StartAbandoned. */
   abandon?: AbortSignal | undefined;
@@ -144,7 +145,7 @@ export async function startDesktopGoCore(
     throw error;
   }
   try {
-    await host.publishStarted(selection.unanswered);
+    await host.publishStarted(selection.unanswered?.());
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -13,10 +14,15 @@ type PublishCommand struct {
 	// can name, and Unanswered are the owner's changes it gave no answer to.
 	Withheld   bool
 	Unanswered []Asked
+	Operations []request.Operation
 }
 
 // PublishResult is its answer.
-type PublishResult struct{ Outcome }
+type PublishResult struct {
+	Outcome
+	Settled  []string
+	Overflow bool
+}
 
 // Publish withdraws the served approval and publishes the current one: what a
 // new host does before anything may use it. Whatever becomes of that, it has the
@@ -26,7 +32,8 @@ type PublishResult struct{ Outcome }
 // a later one is made without it.
 func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
 	defer s.startProbe(ctx)
-	if left := command.left(); left.Unknown || len(left.Changes) > 0 {
+	left := command.left()
+	if left.Unknown || len(left.Changes) > 0 {
 		if _, err := s.Withhold(ctx, left); err != nil {
 			return nil, err
 		}
@@ -35,23 +42,34 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 	if s.deps.Publication != nil {
 		release, code := s.deps.Publication(ctx)
 		if release == nil {
-			return &PublishResult{s.refused(code)}, nil
+			return &PublishResult{Outcome: s.refused(code)}, nil
 		}
 		defer release()
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
 	if !s.readable() {
-		return &PublishResult{s.refused(codeReadFailed)}, nil
+		return &PublishResult{Outcome: s.refused(codeReadFailed)}, nil
 	}
-	return &PublishResult{s.judged(s.serve(ctx))}, nil
+	result := &PublishResult{Outcome: s.judged(s.serve(ctx))}
+	if result.Status == Done {
+		for _, op := range command.Operations {
+			result.Settled = append(result.Settled, op.ID)
+		}
+		result.Overflow = command.Withheld
+	}
+	return result, nil
 }
 
 // left is what the engine before this one left open. A change that cannot be read
 // counts as one that nobody can name.
 func (c PublishCommand) left() WithholdCommand {
-	left := WithholdCommand{Unknown: c.Withheld}
+	remaining, unknown := request.Outstanding(c.Operations, c.Withheld)
+	left := WithholdCommand{Unknown: unknown}
 	for _, open := range c.Unanswered {
+		remaining = append(remaining, request.Asked(open))
+	}
+	for _, open := range remaining {
 		change, err := open.Decided()
 		if err != nil || !admission.Applied(open.Kind) {
 			left.Unknown = true

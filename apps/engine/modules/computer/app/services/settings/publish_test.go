@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -1437,5 +1438,74 @@ func TestWhatWasLeftOpenIsNamedWhereItCanBe(t *testing.T) {
 	}
 	if left := (PublishCommand{}).left(); left.Unknown || len(left.Changes) != 0 {
 		t.Error("something was left open", left)
+	}
+}
+
+func TestPublicationReportsOnlyWhatRemains(t *testing.T) {
+	read := Asked{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"read"}`)}
+	remove := Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}
+	for name, row := range map[string]struct {
+		asks []Asked
+		want string
+	}{
+		"folder":        {[]Asked{remove}, "folder"},
+		"writing":       {[]Asked{read}, "writing"},
+		"once":          {[]Asked{read, remove, read}, "folder"},
+		"gone":          {[]Asked{{Kind: "remove", Input: []byte(`{"workspaceId":"gone"}`)}}, ""},
+		"unreadable":    {[]Asked{{Kind: "remove", Input: []byte("{")}}, ""},
+		"also commands": {[]Asked{remove, {Kind: "commands", Input: []byte(`{"commands":"none"}`)}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved, err := access("write")(verified(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, _ := open(t, saved)
+			result, err := s.Publish(t.Context(), PublishCommand{Unanswered: row.asks})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row.want == "" {
+				if result.Stays != nil {
+					t.Fatal(result.Stays)
+				}
+			} else if result.Stays == nil || result.Stays.Allowed != row.want || result.Stays.Folder != "A" {
+				t.Fatalf("shown %+v", result.Stays)
+			}
+		})
+	}
+}
+
+func TestFailedPublicationKeepsAllEvidence(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	for _, op := range []request.Operation{
+		{ID: "attempt", Sent: 1, Engine: 1, Change: &request.Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}},
+		{ID: "bad", Sent: 1, Engine: 1, Change: &request.Asked{Kind: "remove", Input: []byte("{")}},
+	} {
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+		if err != nil || got.Status != Refused || !got.Withheld || got.Code != codeAuthority || got.Settled != nil || got.Overflow || w.served {
+			t.Fatalf("published or retired after refusal: %+v %v", got, err)
+		}
+	}
+}
+
+func TestPublicationKeepsAccessOffForAnUnreadableEntryOrOverflow(t *testing.T) {
+	for name, command := range map[string]PublishCommand{
+		"overflow":        {Withheld: true},
+		"neither request": {Operations: []request.Operation{{ID: "unreadable", Engine: 1, Sent: 1}}},
+		"unknown kind":    {Operations: []request.Operation{{ID: "odd", Engine: 1, Sent: 1, Change: &request.Asked{Kind: "other", Input: []byte("{}")}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			got, err := s.Publish(t.Context(), command)
+			if err != nil || got.Status != Refused || !got.Withheld || got.Settled != nil || w.served || got.Stays != nil {
+				t.Fatalf("granted: %+v %v", got, err)
+			}
+			again, err := s.Publish(t.Context(), PublishCommand{})
+			if err != nil || !again.Withheld || w.served {
+				t.Fatal("bare publication gave it back")
+			}
+		})
 	}
 }

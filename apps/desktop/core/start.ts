@@ -1,6 +1,6 @@
+import type { PublicationEvidence } from "../bridge/computer/settings";
 import type { BuildIdentity } from "../ipc/shell/identity";
 import { StartAbandoned } from "../bridge/abandon";
-import type { SettingsDocumentChange } from "../bridge/wire";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,
@@ -48,7 +48,7 @@ export type GoCoreStartPorts = Readonly<{
         spawning: () => void;
         exited: () => void;
         /** The owner's changes that the lost core left open. */
-        unanswered: readonly SettingsDocumentChange[];
+        unanswered: () => PublicationEvidence;
       }>
     | undefined;
   /** Quit's signal: a start under way is given up. */

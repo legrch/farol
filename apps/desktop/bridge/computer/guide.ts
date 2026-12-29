@@ -11,12 +11,24 @@ const observe = {
 const waitMillis = 250;
 
 /** A single observation. A missing reply proves nothing about the operation. */
-export function readGuide(link: Link, operationId: string) {
+export function readGuide(
+  link: Link,
+  operationId: string,
+  late?: (answer: FolderGuideAnswer) => void,
+) {
   return link.ask<FolderGuideAnswer>(
     "computer.folder.guide.observe",
     { operationId },
     observe,
-    { effect: false, timeoutMs: 15_000 },
+    {
+      effect: false,
+      timeoutMs: 15000,
+      ...(late && {
+        late: (answer: FolderGuideAnswer) => {
+          if (answer.operationId === operationId) late(answer);
+        },
+      }),
+    },
   );
 }
 
@@ -30,8 +42,12 @@ const foregroundMillis = 180_000;
 export async function followGuide(
   link: Link,
   request: FolderGuideRequest,
+  observed?: (answer: FolderGuideAnswer) => void,
 ): Promise<Reply> {
   const { operationId } = request;
+  const seen = (answer: FolderGuideAnswer) => {
+    if (answer.operationId === operationId) observed?.(answer);
+  };
   let expired = false;
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<Reply>((resolve) => {
@@ -47,16 +63,24 @@ export async function followGuide(
         "computer.folder.guide",
         request as unknown as Json,
         start,
-        { effect: true, operationId, timeoutMs: 30_000 },
+        {
+          effect: true,
+          operationId,
+          timeoutMs: 30_000,
+          ...(observed && { late: seen }),
+        },
       );
+      if (reply.answer) seen(reply.answer);
       if (!reply.answer && reply.status === "refused") return reply;
       if (
         !expired &&
         !reply.answer &&
         reply.status === "unknown" &&
         !reply.gone
-      )
-        reply = await readGuide(link, operationId);
+      ) {
+        reply = await readGuide(link, operationId, seen);
+        if (reply.answer) seen(reply.answer);
+      }
       while (
         !expired &&
         reply.status === "done" &&
@@ -64,7 +88,11 @@ export async function followGuide(
       ) {
         if (reply.answer.state !== "running") return reply;
         await new Promise<void>((resolve) => setTimeout(resolve, waitMillis));
-        if (!expired) reply = await readGuide(link, operationId);
+        if (!expired) {
+          reply = await readGuide(link, operationId, seen);
+          if (reply.answer?.operationId === operationId)
+            observed?.(reply.answer);
+        }
       }
       return unknown;
     } finally {

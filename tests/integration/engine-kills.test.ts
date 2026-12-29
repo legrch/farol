@@ -596,6 +596,68 @@ async function connectedMac(
   }
 }
 
+it.each(["unread", "unanswered"] as const)(
+  "carries one %s guide through replacement and sends it only once",
+  (how) =>
+    connectedMac(async (_mac, desk) => {
+      const request = folderGuide(
+        desk.settings(),
+        build.buildId,
+        folder(desk),
+        { access: "read", commands: "none", gitHistoryApproved: false },
+      );
+      const method = "computer.folder.guide";
+      desk.link.arm({ method, nth: 1, how });
+      await desk.ask(request);
+      await desk.restarted(1);
+      const writes = desk.link.sent.filter(
+        (one) =>
+          one.method === method && one.operationId === request.operationId,
+      );
+      expect(writes).toHaveLength(1);
+      expect(writes[0]?.engine).toBe(1);
+      const publication = desk.link.sent.find(
+        (one) =>
+          one.engine === 2 &&
+          one.method === "computer.settings.document.publish",
+      );
+      expect(JSON.parse(publication!.body)).toMatchObject({
+        operations: expect.arrayContaining([
+          expect.objectContaining({
+            operationId: request.operationId,
+            guide: JSON.parse(writes[0]!.body),
+          }),
+        ]),
+      });
+      if (how === "unread") {
+        expect(held(desk)).toBe(NOT_SAVED);
+        expect(desk.settings().computer.workspaces[0]?.access).toBe("write");
+        desk.link.kill();
+        await desk.restarted(2);
+        expect(held(desk)).toBe(NOT_SAVED);
+        const again = desk.link.sent.find(
+          (one) =>
+            one.engine === 3 &&
+            one.method === "computer.settings.document.publish",
+        );
+        expect(JSON.parse(again!.body)).toEqual(JSON.parse(publication!.body));
+        expect(
+          desk.link.sent.filter(
+            (one) => one.operationId === request.operationId,
+          ),
+        ).toHaveLength(1);
+        expect(
+          refusal(await desk.ask({ kind: "computer.keep-settings" })),
+        ).toBeUndefined();
+        expect(held(desk)).toBeUndefined();
+      } else if (!held(desk)) {
+        expect(desk.settings().computer.workspaces[0]?.access).toBe("read");
+      }
+      return desk;
+    }),
+  120_000,
+);
+
 // The removal of a folder has no answer. The next engine looks whether it was
 // saved, and only one that was not is held, until the owner uses what the window
 // offers him.
