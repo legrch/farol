@@ -11,9 +11,8 @@ import type { DesktopGoCore } from "../core/host";
 // and the setter clears it, so a change made while a withdrawal waits is seen
 // at the next read. The confirmations and the discard attempts are main's own
 // WeakMaps, lent by reference: each is keyed by the pending task's identity, so
-// a copy would never find the task, and the one discard attempt per task is
-// what makes a repeated request the first attempt's own answer and never a
-// second try.
+// a copy would never find the task. A request that meets a discard under way
+// shares its answer; a later one asks Go again.
 
 export type { ReadonlyDiscard };
 
@@ -108,10 +107,12 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
         const answer = await withdrawGoReadonlyAdmission(pending.operationId);
-        if (answer.status === "done") {
-          if (pendingChatGptReadonlyTask() === pending)
-            setPendingChatGptReadonlyTask(null);
-        } else readonlyDiscardAttempts.delete(pending);
+        readonlyDiscardAttempts.delete(pending);
+        if (
+          answer.status === "done" &&
+          pendingChatGptReadonlyTask() === pending
+        )
+          setPendingChatGptReadonlyTask(null);
         return answer;
       },
     );

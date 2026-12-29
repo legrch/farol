@@ -326,6 +326,7 @@ describe("discardPreparedReadonlyTask", () => {
     );
     expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
     expect(s.state.pending).toBeNull();
+    expect(s.attempts.has(pending)).toBe(false);
   });
 
   it("asks again after a refusal that is known to have changed nothing", async () => {
