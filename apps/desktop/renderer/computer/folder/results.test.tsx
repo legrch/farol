@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { PageProps } from "../../command/actions";
+import type { PageProps } from "../../command/dispatch/actions";
 import { WorkspaceEditResults } from "./results";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

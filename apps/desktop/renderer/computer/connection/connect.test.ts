@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
-import { STOP_INTENT } from "../../command/stop";
+import { STOP_INTENT } from "../../command/feedback/stop";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { connectMac } from "./connect";

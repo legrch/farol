@@ -1,4 +1,4 @@
-import { dependencyFences } from "../../command/fences";
+import { dependencyFences } from "../../command/admission/fences";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 

@@ -1,4 +1,4 @@
-import type { RevisionedConfigurationSnapshot } from "../command/revision";
+import type { RevisionedConfigurationSnapshot } from "../command/dispatch/revision";
 
 export class ConfigurationRequestOrder {
   private latest = 0;

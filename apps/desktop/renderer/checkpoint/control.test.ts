@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { actionNames } from "../command/names";
+import { actionNames } from "../command/controls/names";
 import { stepOf } from "./control";
 
 it.each([

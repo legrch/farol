@@ -8,7 +8,7 @@ import {
   sheets,
   type Sheet,
 } from "../../apps/desktop/renderer/navigation/destinations";
-import { unresolvedActions } from "../../apps/desktop/renderer/command/unresolved";
+import { unresolvedActions } from "../../apps/desktop/renderer/command/controls/unresolved";
 import { setupSections } from "../../apps/desktop/renderer/checkpoint/sections";
 import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import { deferred } from "./fixture";

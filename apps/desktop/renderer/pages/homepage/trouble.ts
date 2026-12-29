@@ -1,5 +1,5 @@
 // The words of the problem card: what is wrong and the way to it.
-import { NONE_FOUND } from "../../command/unavailable";
+import { NONE_FOUND } from "../../command/controls/unavailable";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { stepEntry, type Facts } from "./facts";
 import type { Problem, Step } from "./kinds";

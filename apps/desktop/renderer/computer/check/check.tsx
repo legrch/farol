@@ -4,8 +4,8 @@ import { createPortal } from "react-dom";
 import {
   retainedSetupIntents,
   useSettingsFeedback,
-} from "../../command/feedback";
-import type { PageProps } from "../../command/actions";
+} from "../../command/feedback/feedback";
+import type { PageProps } from "../../command/dispatch/actions";
 import { AppSection } from "./app";
 import { useAppName } from "./draft";
 import {

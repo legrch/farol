@@ -1,6 +1,6 @@
 // What Home says now: which card is shown, decided once, and the parts around
 // it.
-import { noneFound } from "../../command/unavailable";
+import { noneFound } from "../../command/controls/unavailable";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { heldCard, progressCard, statusCard, stepsCard } from "./cards";

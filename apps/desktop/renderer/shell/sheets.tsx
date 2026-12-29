@@ -10,7 +10,7 @@ import { PanelBoundary } from "../kit/boundary";
 import { Overlay } from "../kit/overlay";
 import { Update } from "../release/update/sheet";
 import { FarolWork } from "../task/work/work";
-import { UnresolvedSheet } from "../command/sheet";
+import { UnresolvedSheet } from "../command/controls/sheet";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { ChatDirect } from "../chat/direct/direct";

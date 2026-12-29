@@ -1,5 +1,5 @@
 // When the first typed message may be checked and sent, without drawing.
-import { fencingIntents } from "../../command/fences";
+import { fencingIntents } from "../../command/admission/fences";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
 export const inspectPrefix = "chat-direct:inspect:";

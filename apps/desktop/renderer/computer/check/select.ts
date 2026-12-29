@@ -1,5 +1,5 @@
 // Saves the name of the ChatGPT app.
-import type { Actions } from "../../command/actions";
+import type { Actions } from "../../command/dispatch/actions";
 
 export async function selectApp(
   port: Readonly<{ busy: { current: boolean }; run: Actions["run"] }>,

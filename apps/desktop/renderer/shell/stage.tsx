@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
-import { unresolvedActions } from "../command/unresolved";
+import { unresolvedActions } from "../command/controls/unresolved";
 import { ChatBrowser } from "../navigation/placeholder";
 import { Activity } from "../computer/activity/activity";
 import type { ActivityFilter } from "../computer/activity/model";
-import type { useSetupIntents } from "../command/feedback";
+import type { useSetupIntents } from "../command/feedback/feedback";
 import { PanelBoundary } from "../kit/boundary";
 import { PageNoticeBar } from "./notice";
 import { Home } from "../pages/homepage/home";

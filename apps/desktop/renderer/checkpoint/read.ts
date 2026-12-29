@@ -2,7 +2,7 @@
 import { setupCompletionChecks } from "./completion";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
-import { dependencyFences } from "../command/fences";
+import { dependencyFences } from "../command/admission/fences";
 import { folderCheck, onlyFileMark } from "../computer/folder/mark";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";

@@ -3,7 +3,7 @@ import {
   ReadConversationPromptSchema,
   type ReadConversationView,
 } from "../../../ipc/configuration/conversation";
-import { fencingIntents } from "../../command/fences";
+import { fencingIntents } from "../../command/admission/fences";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { ReadConversationState } from "./state";

@@ -9,7 +9,7 @@ import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
 import { GuidedWorkspaceAccess } from "./access";
 import type { RendererFacade } from "../../contract/facade";
-import type { Actions, PageProps } from "../../command/actions";
+import type { Actions, PageProps } from "../../command/dispatch/actions";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

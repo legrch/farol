@@ -1,4 +1,4 @@
-import type { Kind } from "../../command/kind";
+import type { Kind } from "../../command/admission/kind";
 
 // The commands whose whole effect the saved settings show. A key, a running
 // connector and a test in ChatGPT are not in them, and the access checks have

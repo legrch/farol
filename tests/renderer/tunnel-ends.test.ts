@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
-import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import answers from "../fixtures/connect-failed-client.json";

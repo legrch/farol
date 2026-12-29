@@ -3,7 +3,7 @@ import { initial } from "../../window/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../../ipc/configuration/contract";
 import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
-import { commandAllowed } from "../../command/allowed";
+import { commandAllowed } from "../../command/admission/allowed";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 

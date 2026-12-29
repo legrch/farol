@@ -7,8 +7,8 @@ import {
   type ProductSettings,
 } from "../../../ipc/configuration/contract";
 import { pendingStarts } from "./cancel";
-import { anyStopUnconfirmed } from "../../command/stop";
-import { dependencyFences } from "../../command/fences";
+import { anyStopUnconfirmed } from "../../command/feedback/stop";
+import { dependencyFences } from "../../command/admission/fences";
 import { recoverableKeyFence } from "./recovery";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

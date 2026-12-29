@@ -1,5 +1,5 @@
 // When the embedded page may be shown.
-import type { Kind } from "../../command/kind";
+import type { Kind } from "../../command/admission/kind";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
 

@@ -11,11 +11,11 @@ import { Folders } from "../../computer/folder/folders";
 import {
   retainedSetupIntents,
   type PageFeedback,
-} from "../../command/feedback";
-import { changeRefusal } from "../../command/words";
-import { intention } from "../../command/intents";
+} from "../../command/feedback/feedback";
+import { changeRefusal } from "../../command/feedback/words";
+import { intention } from "../../command/dispatch/intents";
 import { GateNotice } from "../../kit/gate";
-import { type PageProps } from "../../command/actions";
+import { type PageProps } from "../../command/dispatch/actions";
 import { connectionWords } from "../../../ipc/computer/tone";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 

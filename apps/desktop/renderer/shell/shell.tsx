@@ -3,7 +3,7 @@ import { shellGeometry } from "../../ipc/shell/geometry";
 import { useRenderer } from "./services";
 import type { ActivityFilter } from "../computer/activity/model";
 import { useFullCheck } from "../computer/check/full";
-import { useSetupIntents } from "../command/feedback";
+import { useSetupIntents } from "../command/feedback/feedback";
 import { UpdateNotice } from "../release/update/notice";
 import { sidebarWidth } from "./sidebar";
 import {

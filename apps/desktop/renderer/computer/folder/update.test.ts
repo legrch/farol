@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { folderWindow } from "../../../../../tests/fixtures/folders";
 import { fixtureWorkspaceId } from "../../../../../tests/fixtures/guided-onboarding";
-import { STOP_INTENT } from "../../command/stop";
+import { STOP_INTENT } from "../../command/feedback/stop";
 import { updateFolder } from "./update";
 
 const VERIFY = "computer.verify-workspace";

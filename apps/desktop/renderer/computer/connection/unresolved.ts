@@ -1,9 +1,12 @@
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { pendingStarts } from "./cancel";
-import { anyStopUnconfirmed, STOP_UNCONFIRMED } from "../../command/stop";
+import {
+  anyStopUnconfirmed,
+  STOP_UNCONFIRMED,
+} from "../../command/feedback/stop";
 import { engineDown } from "../../../ipc/shell/runtime";
 import { earlierClientSentence } from "./earlier";
-import type { UnresolvedAction } from "../../command/row";
+import type { UnresolvedAction } from "../../command/controls/row";
 
 /**
  * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,

@@ -11,6 +11,7 @@ import {
 import { SelfTestResponseSchema } from "../../apps/desktop/ipc/computer/selftest";
 import {
   ProductTaskCommandResultSchema,
+  ProductTaskReceiptSchema,
   type ProductTask,
 } from "../../apps/desktop/ipc/task/task";
 import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
@@ -87,14 +88,17 @@ describe("a refused task command", () => {
     for (const label of taskPresses)
       for (const code of taskCodes) {
         const h = await taskSheet();
-        vi.mocked(h.f.api.task).mockResolvedValue({
-          ok: false,
+        const reply = {
+          ok: false as const,
           error: code,
           state: { revision: 1, tasks: [chat] },
-        });
+        };
+        vi.mocked(h.f.api.task).mockResolvedValue(reply);
         const said = await newText(() => h.click(label));
         const intention = label === "Cancel work" ? "cancel:x" : "rename:x";
-        const result = taskFailure(code, intention);
+        const receipt = ProductTaskReceiptSchema.parse(reply);
+        if (receipt.ok) throw new Error("expected a task failure");
+        const result = taskFailure(receipt, intention);
         const sentence = taskActionFeedback("x", result).slice(3);
         if (!said) note(holes, `silent | ${label}`, code);
         else if (!said.includes(sentence))

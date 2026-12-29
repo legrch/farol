@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CommandEffect } from "../operations/effect";
 
 const ProductTaskIdentifierSchema = z.string().min(1).max(120);
 const ProductTaskCapabilityLabelSchema = z.string().trim().min(1).max(120);
@@ -105,30 +106,67 @@ export const ProductTaskCommandResultSchema = z.discriminatedUnion("ok", [
     state: ProductTasksStateSchema,
     selectedTaskId: ProductTaskIdentifierSchema.nullable(),
   }),
-  z.strictObject({
-    ok: z.literal(false),
-    error: z.enum([
-      "TASK_COMMAND_INVALID",
-      "TASKS_UNAVAILABLE",
-      "CHATGPT_CONNECTION_NOT_VERIFIED",
-      "TASK_CAPACITY_REACHED",
-      "TASK_ROUTE_UNAVAILABLE",
-      "TASK_NOT_FOUND",
-      "TASK_SURFACE_UNREACHABLE",
-      "TASK_OPERATION_IN_PROGRESS",
-      "TASK_STATE_UNAVAILABLE",
-      "TASK_OUTCOME_UNKNOWN",
-      "TASK_NOT_RUNNING",
-      "TASK_CANCEL_FAILED",
-      "TASK_CANCEL_PAGE_CHANGED",
-    ]),
-    state: ProductTasksStateSchema,
-  }),
+  z
+    .strictObject({
+      ok: z.literal(false),
+      error: z.enum([
+        "TASK_COMMAND_INVALID",
+        "TASKS_UNAVAILABLE",
+        "CHATGPT_CONNECTION_NOT_VERIFIED",
+        "TASK_CAPACITY_REACHED",
+        "TASK_ROUTE_UNAVAILABLE",
+        "TASK_NOT_FOUND",
+        "TASK_SURFACE_UNREACHABLE",
+        "TASK_OPERATION_IN_PROGRESS",
+        "TASK_STATE_UNAVAILABLE",
+        "TASK_OUTCOME_UNKNOWN",
+        "TASK_NOT_RUNNING",
+        "TASK_CANCEL_FAILED",
+        "TASK_CANCEL_PAGE_CHANGED",
+      ]),
+      // Only a Cancel refused before the click needs to disambiguate its code.
+      effect: z.literal("refused").optional(),
+      state: ProductTasksStateSchema,
+    })
+    .refine(
+      (answer) =>
+        answer.effect === undefined || answer.error === "TASK_CANCEL_FAILED",
+    ),
 ]);
+
+type TaskError = Extract<ProductTaskCommandResult, { ok: false }>["error"];
+
+// An older Cancel failure can also mean the click ran. Only the owner of the
+// ticket can prove otherwise. Every new diagnostic needs an explicit decision.
+const failureEffects = {
+  TASK_COMMAND_INVALID: "refused",
+  TASKS_UNAVAILABLE: "refused",
+  CHATGPT_CONNECTION_NOT_VERIFIED: "refused",
+  TASK_CAPACITY_REACHED: "refused",
+  TASK_ROUTE_UNAVAILABLE: "refused",
+  TASK_NOT_FOUND: "refused",
+  TASK_SURFACE_UNREACHABLE: "refused",
+  TASK_OPERATION_IN_PROGRESS: "refused",
+  TASK_STATE_UNAVAILABLE: "refused",
+  TASK_OUTCOME_UNKNOWN: "unknown",
+  TASK_NOT_RUNNING: "refused",
+  TASK_CANCEL_FAILED: "unknown",
+  TASK_CANCEL_PAGE_CHANGED: "refused",
+} as const satisfies Record<
+  TaskError,
+  Extract<CommandEffect, "refused" | "unknown">
+>;
+
+export const ProductTaskReceiptSchema =
+  ProductTaskCommandResultSchema.transform((answer) =>
+    answer.ok
+      ? { ...answer, effect: "applied" as const }
+      : { ...answer, effect: answer.effect ?? failureEffects[answer.error] },
+  );
+export type ProductTaskReceipt = z.infer<typeof ProductTaskReceiptSchema>;
 
 export type ProductTask = z.infer<typeof ProductTaskSchema>;
 export type ProductTaskLifecycle = z.infer<typeof ProductTaskLifecycleSchema>;
-export type ProductTaskAgent = z.infer<typeof ProductTaskAgentSchema>;
 export type ProductTaskContext = z.infer<typeof ProductTaskContextSchema>;
 export type ProductTasksState = z.infer<typeof ProductTasksStateSchema>;
 export type ProductTaskCommand = z.infer<typeof ProductTaskCommandSchema>;

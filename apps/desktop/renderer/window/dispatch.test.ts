@@ -40,6 +40,21 @@ it("latches before anyone is told, and sends an intention once", async () => {
   expect(run).toHaveBeenCalledTimes(2);
 });
 
+it("keeps a lost reply after dispatch unknown without sending again", async () => {
+  const { dispatch } = owner();
+  const run = vi.fn(async () => {
+    throw new Error("reply lost");
+  });
+  const result = await dispatch.send("k", {}, run);
+  expect(result).toEqual({
+    id: "k",
+    state: "unknown",
+    code: "COMMAND_OUTCOME_UNKNOWN",
+  });
+  expect(await dispatch.send("k", {}, run)).toBe(result);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it("holds a setup operation under another label too", async () => {
   const { dispatch } = owner();
   const run = vi.fn(async () => answer("one", "applied"));

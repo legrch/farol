@@ -1,9 +1,9 @@
 // What the step of the setup page holds. It stays mounted on the overview, so
 // that drafts and unresolved receipts live across the steps.
 import { engineDown } from "../../../ipc/shell/runtime";
-import { useActions } from "../../command/owner";
-import { unavailableText } from "../../command/unavailable";
-import type { PageProps } from "../../command/actions";
+import { useActions } from "../../command/dispatch/owner";
+import { unavailableText } from "../../command/controls/unavailable";
+import type { PageProps } from "../../command/dispatch/actions";
 import { Step } from "./step";
 
 type Props = Pick<

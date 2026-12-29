@@ -24,6 +24,7 @@ describe("classifyConfigurationResponse", () => {
 
     expect(outcome).toEqual({
       kind: "unconfirmed",
+      effect: "unknown",
       reason: "malformed-response",
     });
   });
@@ -35,6 +36,7 @@ describe("classifyConfigurationResponse", () => {
 
     expect(outcome).toEqual({
       kind: "unconfirmed",
+      effect: "unknown",
       reason: "transport-rejected",
     });
   });
@@ -81,6 +83,12 @@ it("distinguishes a settings write with failed readback from a refusal without e
     "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
     "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
     "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    "CONNECTION_CHECK_UNCONFIRMED",
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
+    "CHATGPT_CONVERSATION_UNCONFIRMED",
+    "SETTINGS_SAVED_ACCESS_UNPROVEN",
+    "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   ]) {
     const result = classifyConfigurationResponse({
       settled: "fulfilled",
@@ -148,6 +156,7 @@ it("treats a success that downgrades nested unknown as malformed and unconfirmed
   });
   expect(outcome).toEqual({
     kind: "unconfirmed",
+    effect: "unknown",
     reason: "malformed-response",
   });
   expect(configurationEffectOutcome(outcome)).toBe("unknown");

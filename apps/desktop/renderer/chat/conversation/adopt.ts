@@ -5,7 +5,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
 } from "../../../ipc/configuration/contract";
-import { configurationEvidenceRevision } from "../../command/revision";
+import { configurationEvidenceRevision } from "../../command/dispatch/revision";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { unknown } from "../../kit/intent";
 import type { Begin } from "../../kit/steps";

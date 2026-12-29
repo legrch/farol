@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { PageProps } from "../../command/actions";
+import type { PageProps } from "../../command/dispatch/actions";
 import type { FolderPort } from "./change";
 import { chooseFolder } from "./choose";
 import { connectAgain } from "./connect";

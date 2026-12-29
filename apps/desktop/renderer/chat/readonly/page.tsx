@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { fencingIntents } from "../../command/fences";
+import { fencingIntents } from "../../command/admission/fences";
 import { ActiveConversation } from "../conversation/active";
 import { fenced, settings } from "../conversation/model";
 import { unknownResult } from "../conversation/words";

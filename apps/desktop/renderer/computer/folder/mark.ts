@@ -1,7 +1,7 @@
 // The saved mark of an unknown file outcome, which Farol's own check settles.
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
-import { dependencyFences } from "../../command/fences";
+import { dependencyFences } from "../../command/admission/fences";
 
 // The only unknown outcome is the saved file mark, which Farol settles itself,
 // so the window asks the owner nothing about it.

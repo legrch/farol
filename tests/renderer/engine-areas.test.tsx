@@ -2,7 +2,7 @@ import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stopRowCause } from "../../apps/desktop/renderer/computer/connection/unresolved";
-import { actionFeedback } from "../../apps/desktop/renderer/command/words";
+import { actionFeedback } from "../../apps/desktop/renderer/command/feedback/words";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";

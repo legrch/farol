@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Destination } from "../../contract/destination";
 import type { RendererFacade } from "../../contract/facade";
-import type { Actions } from "../../command/actions";
+import type { Actions } from "../../command/dispatch/actions";
 import { readConfirmation } from "./confirm";
 import { confirmationReadMade, noteConfirmationRead } from "./flow";
 
