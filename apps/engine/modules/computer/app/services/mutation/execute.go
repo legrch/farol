@@ -15,27 +15,13 @@ import (
 
 // ExecuteCommand carries what Check judges, so it converts to CheckQuery.
 type ExecuteCommand CheckQuery
-type Receipt struct {
-	Operation, RelativePath string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-	Directory               state.DirectoryIdentity
-}
+
 type ExecuteResult struct {
 	OperationID, WorkspaceID, CallID, TurnID string
 	Generation                               uint64
 	Phase, Publication                       string
 	Receipt                                  *Receipt
 	Failure                                  *Failure
-}
-
-// Failure is a recorded failure. It says nothing of another try: none is ever
-// allowed.
-type Failure struct {
-	Code, Source string
-	Directory    state.DirectoryIdentity
 }
 
 func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResult, error) {
@@ -57,6 +43,22 @@ func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResu
 		return nil, err
 	}
 	return taskResponse(r, out), nil
+}
+
+type Receipt struct {
+	Operation, RelativePath string
+	Bytes                   uint64
+	Replacements            uint32
+	BeforeSHA256            *string
+	AfterSHA256             string
+	Directory               state.DirectoryIdentity
+}
+
+// Failure is a recorded failure. It says nothing of another try: none is ever
+// allowed.
+type Failure struct {
+	Code, Source string
+	Directory    state.DirectoryIdentity
 }
 
 // executeBound is the single admission/native/publication engine. Task and
@@ -223,6 +225,7 @@ func (s *Service) terminalNative(ctx context.Context, op state.Operation, record
 	}
 	return terminal, publication, nil
 }
+
 func preimageMatches(op state.Operation, observed *string) bool {
 	switch v := op.(type) {
 	case state.Scratch:

@@ -13,42 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// find is the saved folder of an ID, nil where there is none.
-func find(state settings.State, workspaceID string) *snapshot.Workspace {
-	at := slices.IndexFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.WorkspaceID == workspaceID })
-	if at < 0 {
-		return nil
-	}
-	return &state.Computer.Workspaces[at]
-}
-
-// inspect reads an approved folder within the bound, under the generation it was
-// asked at and against a measurement of this attempt, never the saved pair. The
-// code is empty where the folder stands. lost says the read may not have reached
-// its end: it may have written a renewal of the approval, so the command that
-// asked is unknown and records and withdraws nothing. skipped says it was not
-// begun, so nothing was read or written.
-func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
-	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost, skipped bool) {
-	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
-	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {
-		return s.deps.Browser.Inspect(ctx, scope)
-	})
-	switch {
-	case errors.Is(err, errNotRead):
-		return seen, rules.CodeReadFailed, false, true
-	case err != nil:
-		var failure *rules.Failure
-		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, false
-	}
-	current, shown := s.state(ctx)
-	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
-		!shown || current.Computer.Generation != generation {
-		return seen, rules.CodeRootChanged, false, false
-	}
-	return *found, "", false, false
-}
-
 // CheckCommand checks access to one approved folder. CheckID correlates the
 // check with its saved witness and may be empty.
 type CheckCommand struct{ WorkspaceID, CheckID string }
@@ -112,4 +76,40 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 		return &CheckResult{Outcome{Status: Done, Code: rules.Reads.Code(code)}}, nil
 	}
 	return &CheckResult{done()}, nil
+}
+
+// find is the saved folder of an ID, nil where there is none.
+func find(state settings.State, workspaceID string) *snapshot.Workspace {
+	at := slices.IndexFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.WorkspaceID == workspaceID })
+	if at < 0 {
+		return nil
+	}
+	return &state.Computer.Workspaces[at]
+}
+
+// inspect reads an approved folder within the bound, under the generation it was
+// asked at and against a measurement of this attempt, never the saved pair. The
+// code is empty where the folder stands. lost says the read may not have reached
+// its end: it may have written a renewal of the approval, so the command that
+// asked is unknown and records and withdraws nothing. skipped says it was not
+// begun, so nothing was read or written.
+func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
+	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost, skipped bool) {
+	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
+	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {
+		return s.deps.Browser.Inspect(ctx, scope)
+	})
+	switch {
+	case errors.Is(err, errNotRead):
+		return seen, rules.CodeReadFailed, false, true
+	case err != nil:
+		var failure *rules.Failure
+		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, false
+	}
+	current, shown := s.state(ctx)
+	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
+		!shown || current.Computer.Generation != generation {
+		return seen, rules.CodeRootChanged, false, false
+	}
+	return *found, "", false, false
 }

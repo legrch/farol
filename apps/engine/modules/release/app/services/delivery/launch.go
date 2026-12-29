@@ -14,34 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
-const (
-	// refusedExitBound is how long the exit of a helper that refused is waited for.
-	refusedExitBound = 3 * time.Second
-	// lateWithdrawal is how long a dispatch without a process is still taken back
-	// after the launch ran out of time. It is less than what the desktop's
-	// connection leaves for its work to stop.
-	lateWithdrawal = 4 * time.Second
-	// predecessorWait is how many seconds the helper waits for the desktop to quit.
-	predecessorWait = 120
-	// presentedAside is the only presentation of the desktop that is started again.
-	presentedAside = "sidecar-only"
-)
-
-// Live is what one launch of the installer helper works with. Process gives a new
-// single attempt for each launch.
-type Live struct {
-	Process   func() client.LiveProcess
-	Protocols capability.LiveProtocols
-	Encode    func(release.HelperRequest) ([]byte, error)
-	Account   client.HelperAccount
-	Lifetime  client.HelperLifetime
-	Clock     client.UpdaterClock
-}
-
-func (l Live) complete() bool {
-	return l.Process != nil && l.Protocols != nil && l.Encode != nil && l.Account != nil && l.Clock != nil
-}
-
 // LaunchCommand hands the exact preparation to the helper. Desktop is the process
 // that the helper waits for. Quit leaves Farol closed after the installation;
 // otherwise the helper starts it again, with Presentation if there is one. Until
@@ -56,23 +28,6 @@ type LaunchCommand struct {
 	Presentation string
 	Until        time.Time
 }
-
-func (c LaunchCommand) sound() bool {
-	return c.Desktop.PID > 1 && c.Desktop.PID <= 2147483647 && check.Fits(c.Desktop.ProcessStart, 1, 128) &&
-		(c.Presentation == "" || c.Presentation == presentedAside && !c.Quit)
-}
-
-// LaunchOutcome is what the desktop may do now.
-type LaunchOutcome string
-
-// Accepted lets the desktop quit: the helper waits for it. Blocked proves that
-// nothing was changed and that the preparation is withdrawn, so that admission may
-// be released once. Unknown, also the zero value's meaning, releases nothing.
-const (
-	Accepted LaunchOutcome = "accepted"
-	Blocked  LaunchOutcome = "blocked"
-	Unknown  LaunchOutcome = "unknown"
-)
 
 // LaunchResult is the end of the one attempt. Record is the digest of the record
 // that offers the update again, for Blocked only. Reason is a diagnostic word.
@@ -115,6 +70,51 @@ func (s *Service) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResult,
 	}
 	return lost, nil
 }
+
+const (
+	// refusedExitBound is how long the exit of a helper that refused is waited for.
+	refusedExitBound = 3 * time.Second
+	// lateWithdrawal is how long a dispatch without a process is still taken back
+	// after the launch ran out of time. It is less than what the desktop's
+	// connection leaves for its work to stop.
+	lateWithdrawal = 4 * time.Second
+	// predecessorWait is how many seconds the helper waits for the desktop to quit.
+	predecessorWait = 120
+	// presentedAside is the only presentation of the desktop that is started again.
+	presentedAside = "sidecar-only"
+)
+
+// Live is what one launch of the installer helper works with. Process gives a new
+// single attempt for each launch.
+type Live struct {
+	Process   func() client.LiveProcess
+	Protocols capability.LiveProtocols
+	Encode    func(release.HelperRequest) ([]byte, error)
+	Account   client.HelperAccount
+	Lifetime  client.HelperLifetime
+	Clock     client.UpdaterClock
+}
+
+func (l Live) complete() bool {
+	return l.Process != nil && l.Protocols != nil && l.Encode != nil && l.Account != nil && l.Clock != nil
+}
+
+func (c LaunchCommand) sound() bool {
+	return c.Desktop.PID > 1 && c.Desktop.PID <= 2147483647 && check.Fits(c.Desktop.ProcessStart, 1, 128) &&
+		(c.Presentation == "" || c.Presentation == presentedAside && !c.Quit)
+}
+
+// LaunchOutcome is what the desktop may do now.
+type LaunchOutcome string
+
+// Accepted lets the desktop quit: the helper waits for it. Blocked proves that
+// nothing was changed and that the preparation is withdrawn, so that admission may
+// be released once. Unknown, also the zero value's meaning, releases nothing.
+const (
+	Accepted LaunchOutcome = "accepted"
+	Blocked  LaunchOutcome = "blocked"
+	Unknown  LaunchOutcome = "unknown"
+)
 
 // launching is one launch behind its durable dispatch.
 type launching struct {

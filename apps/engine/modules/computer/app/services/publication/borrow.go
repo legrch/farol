@@ -9,15 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
+// Borrow returns the view of s.
+func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
+
 // Borrowed presents one Service as the root another owner borrows: a service
 // may not import this one, so the composition root hands it this view. It adds
 // no state and no gate of its own.
 type Borrowed struct{ s *Service }
 
 var _ capability.IntentRoot = Borrowed{}
-
-// Borrow returns the view of s.
-func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 func (b Borrowed) held(q HeldQuery) HeldResult {
 	out, err := b.s.Held(context.Background(), q)

@@ -10,25 +10,6 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// undelivered is the pending edit an operation names, with the refusal where it
-// may not be asked about.
-func (s *Service) undelivered(ctx context.Context, facts Facts, operationID string) (capability.FolderPending, string) {
-	s.mu.lock()
-	busy := s.busy(facts)
-	s.mu.unlock()
-	if busy {
-		return capability.FolderPending{}, rules.CodeInProgress
-	}
-	if _, shown := s.state(ctx); !shown {
-		return capability.FolderPending{}, rules.CodeUnavailable
-	}
-	held, found := s.pending(ctx)
-	if !found || held.OperationID != operationID {
-		return capability.FolderPending{}, rules.CodeNotPending
-	}
-	return held, ""
-}
-
 // ObserveQuery asks what became of the undelivered edit.
 type ObserveQuery struct {
 	Facts       Facts
@@ -61,6 +42,25 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	}
 	outcome, mutation := s.delivered(*offer, true)
 	return &ObserveResult{Outcome: outcome, Mutation: mutation}, nil
+}
+
+// undelivered is the pending edit an operation names, with the refusal where it
+// may not be asked about.
+func (s *Service) undelivered(ctx context.Context, facts Facts, operationID string) (capability.FolderPending, string) {
+	s.mu.lock()
+	busy := s.busy(facts)
+	s.mu.unlock()
+	if busy {
+		return capability.FolderPending{}, rules.CodeInProgress
+	}
+	if _, shown := s.state(ctx); !shown {
+		return capability.FolderPending{}, rules.CodeUnavailable
+	}
+	held, found := s.pending(ctx)
+	if !found || held.OperationID != operationID {
+		return capability.FolderPending{}, rules.CodeNotPending
+	}
+	return held, ""
 }
 
 // historical answers from the desktop's own journal. A record that is only

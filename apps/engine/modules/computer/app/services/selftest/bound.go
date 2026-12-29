@@ -8,6 +8,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+// Bound reports a native workspace present to mutate in.
+func (w BoundWorkspace) Bound() bool { return w.w != nil && w.w.native != nil }
+
 // BoundWorkspace is the workspace of one fixture file mutation inside the
 // run's scratch. It borrows the run's existing handles and keeps the new
 // published handle before the ordinary mutation engine saves its terminal
@@ -37,9 +40,6 @@ func (w BoundWorkspace) Binding() mutation.ScratchCleanupBinding {
 	}
 	return w.w.binding
 }
-
-// Bound reports a native workspace present to mutate in.
-func (w BoundWorkspace) Bound() bool { return w.w != nil && w.w.native != nil }
 
 func (w BoundWorkspace) refusal() error {
 	if w.w == nil || w.w.unavailable == nil {

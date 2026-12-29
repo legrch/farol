@@ -17,7 +17,7 @@ type ContextQuery struct {
 	Generation                        uint64
 	CallID, WorkspaceID, RelativePath string
 }
-type Root struct{ Path, Device, Inode string }
+
 type ContextResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
@@ -39,6 +39,8 @@ type ContextResult struct {
 func (s *Service) Context(ctx context.Context, request ContextQuery) (*ContextResult, error) {
 	return s.directoryContext(ctx, request, contextOptions{})
 }
+
+type Root struct{ Path, Device, Inode string }
 
 // InspectQuery selects one directory to check; it changes no state.
 type InspectQuery ContextQuery

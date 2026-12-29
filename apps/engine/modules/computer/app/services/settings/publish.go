@@ -14,6 +14,46 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+// PublishCommand is what the desktop's call for a publication carries.
+type PublishCommand struct {
+	// Withheld says that the engine before this one withheld a change which nobody
+	// can name, and Unanswered are the owner's changes it gave no answer to.
+	Withheld   bool
+	Unanswered []Asked
+}
+
+// PublishResult is its answer.
+type PublishResult struct{ Outcome }
+
+// Publish withdraws the served approval and publishes the current one: what a
+// new host does before anything may use it. Whatever becomes of that, it has the
+// chosen Codex checked beside the caller where this engine did not yet.
+//
+// What was left open is withheld before anything that can refuse the publication:
+// a later one is made without it.
+func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
+	defer s.startProbe(ctx)
+	if left := command.left(); left.Unknown || len(left.Changes) > 0 {
+		if _, err := s.Withhold(ctx, left); err != nil {
+			return nil, err
+		}
+	}
+	// Only a publication withdraws what a connector that runs is bound to.
+	if s.deps.Publication != nil {
+		release, code := s.deps.Publication(ctx)
+		if release == nil {
+			return &PublishResult{s.refused(code)}, nil
+		}
+		defer release()
+	}
+	s.turn.lock()
+	defer s.turn.unlock()
+	if !s.readable() {
+		return &PublishResult{s.refused(codeReadFailed)}, nil
+	}
+	return &PublishResult{s.judged(s.serve(ctx))}, nil
+}
+
 // writing is one admitted change on its way to the file.
 type writing struct {
 	change settings.Change
@@ -163,14 +203,6 @@ func (s *Service) doubt(err error) {
 	}
 }
 
-// PublishCommand is what the desktop's call for a publication carries.
-type PublishCommand struct {
-	// Withheld says that the engine before this one withheld a change which nobody
-	// can name, and Unanswered are the owner's changes it gave no answer to.
-	Withheld   bool
-	Unanswered []Asked
-}
-
 // left is what the engine before this one left open. A change that cannot be read
 // counts as one that nobody can name.
 func (c PublishCommand) left() WithholdCommand {
@@ -184,38 +216,6 @@ func (c PublishCommand) left() WithholdCommand {
 		left.Changes = append(left.Changes, change)
 	}
 	return left
-}
-
-// PublishResult is its answer.
-type PublishResult struct{ Outcome }
-
-// Publish withdraws the served approval and publishes the current one: what a
-// new host does before anything may use it. Whatever becomes of that, it has the
-// chosen Codex checked beside the caller where this engine did not yet.
-//
-// What was left open is withheld before anything that can refuse the publication:
-// a later one is made without it.
-func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
-	defer s.startProbe(ctx)
-	if left := command.left(); left.Unknown || len(left.Changes) > 0 {
-		if _, err := s.Withhold(ctx, left); err != nil {
-			return nil, err
-		}
-	}
-	// Only a publication withdraws what a connector that runs is bound to.
-	if s.deps.Publication != nil {
-		release, code := s.deps.Publication(ctx)
-		if release == nil {
-			return &PublishResult{s.refused(code)}, nil
-		}
-		defer release()
-	}
-	s.turn.lock()
-	defer s.turn.unlock()
-	if !s.readable() {
-		return &PublishResult{s.refused(codeReadFailed)}, nil
-	}
-	return &PublishResult{s.judged(s.serve(ctx))}, nil
 }
 
 // serve is Publish over a readable document, for a caller that holds the turn.

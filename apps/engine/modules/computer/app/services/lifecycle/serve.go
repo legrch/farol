@@ -9,6 +9,30 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
+type ServeCommand struct {
+	Class Class
+	// Says is a Settling change: told of the Stop, it says its outcome itself.
+	Says bool
+	// Run is the call. What it answers stands only where Serve gives no error.
+	Run func(context.Context, Under)
+}
+
+type ServeResult struct{}
+
+// Serve runs one call of the member by the rules of its class, or refuses it
+// without running it. An error of a call that ran takes the place of what the
+// call answered.
+func (c *Connection) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, error) {
+	if !c.enter(1) {
+		return nil, domain.ErrUnjoined
+	}
+	defer c.enter(-1)
+	if err := c.serve(ctx, cmd); err != nil {
+		return nil, err
+	}
+	return &ServeResult{}, nil
+}
+
 // Class is what a call of a member is to the fence, to a Stop and to an update.
 type Class uint8
 
@@ -35,30 +59,6 @@ type Under struct {
 	Stands func(context.Context) bool
 	// Ending is closed at a Stop. Only a Settling call has one.
 	Ending <-chan struct{}
-}
-
-type ServeCommand struct {
-	Class Class
-	// Says is a Settling change: told of the Stop, it says its outcome itself.
-	Says bool
-	// Run is the call. What it answers stands only where Serve gives no error.
-	Run func(context.Context, Under)
-}
-
-type ServeResult struct{}
-
-// Serve runs one call of the member by the rules of its class, or refuses it
-// without running it. An error of a call that ran takes the place of what the
-// call answered.
-func (c *Connection) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, error) {
-	if !c.enter(1) {
-		return nil, domain.ErrUnjoined
-	}
-	defer c.enter(-1)
-	if err := c.serve(ctx, cmd); err != nil {
-		return nil, err
-	}
-	return &ServeResult{}, nil
 }
 
 func (c *Connection) serve(ctx context.Context, cmd ServeCommand) error {

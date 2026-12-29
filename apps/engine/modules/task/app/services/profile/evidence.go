@@ -7,9 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// handoffEvidence names a client that reads one turn's evidence.
-const handoffEvidence = "handoffEvidence"
-
 // Evidence reads an ended turn over a client of its own: a reply too large for
 // its transport must cost neither a running turn's control nor the other reads.
 // The client is registered like every other, so Close ends a read in flight.
@@ -53,3 +50,6 @@ func (h *Handoff) Evidence(ctx context.Context, in capability.HandoffScope, at t
 	defer func() { free = s.release(lasting, client) == nil }()
 	return client.Evidence(ctx, grant.Selection.Binding(), at)
 }
+
+// handoffEvidence names a client that reads one turn's evidence.
+const handoffEvidence = "handoffEvidence"

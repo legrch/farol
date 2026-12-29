@@ -11,24 +11,6 @@ import (
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
-var (
-	errCaptureInvalid  = errors.New("chat_model_capture_invalid")
-	errApprovalCrossed = errors.New("chat_model_approval_crossed")
-	errModelCrossed    = errors.New("chat_model_selection_crossed")
-)
-
-// Model is the Browser route's detached policy capture, not a catalogue
-// discovery result or SIWC entitlement. The private account grant remains the
-// authority; no model value can reconstruct it.
-type Model struct {
-	owner       *Capability
-	clock       client.AccountClock
-	capture     domainselection.Capture
-	approval    domainaccount.Approval
-	observation approval.AccountObservation
-	original    client.BrowserModel
-}
-
 // Capture correlates the resolved selection with the account model policy under
 // the account gate, so the approval it keeps is the current one. A failure
 // returns a nil interface.
@@ -51,6 +33,24 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 		return nil, errCaptureInvalid
 	}
 	return model, nil
+}
+
+var (
+	errCaptureInvalid  = errors.New("chat_model_capture_invalid")
+	errApprovalCrossed = errors.New("chat_model_approval_crossed")
+	errModelCrossed    = errors.New("chat_model_selection_crossed")
+)
+
+// Model is the Browser route's detached policy capture, not a catalogue
+// discovery result or SIWC entitlement. The private account grant remains the
+// authority; no model value can reconstruct it.
+type Model struct {
+	owner       *Capability
+	clock       client.AccountClock
+	capture     domainselection.Capture
+	approval    domainaccount.Approval
+	observation approval.AccountObservation
+	original    client.BrowserModel
 }
 
 // Approval and Observation are the facts the capture was made against.

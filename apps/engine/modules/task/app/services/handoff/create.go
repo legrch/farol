@@ -12,8 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-const maxMessage = 8192
-
 // CreateCommand carries the caller's own OperationID: a repeat with the same one
 // is the same request.
 type CreateCommand struct {
@@ -48,6 +46,8 @@ func (call Call) Create(ctx context.Context, c CreateCommand) (*CreateResult, er
 	}
 	return out, nil
 }
+
+const maxMessage = 8192
 
 // admission checks one kind of change against the task and the folder as they are
 // now, behind the turnstile, and completes the effect. A refusal stores nothing

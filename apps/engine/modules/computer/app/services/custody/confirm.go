@@ -8,13 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// The proof of a check is looked for at once and then every confirmPause, for at
-// most confirmWait in all.
-const (
-	confirmWait  = 45 * time.Second
-	confirmPause = time.Second
-)
-
 // ConfirmCommand ends a check whose one Send was claimed over Scope.
 type ConfirmCommand struct{ Scope connector.AppScope }
 
@@ -47,6 +40,13 @@ func (s *Service) Confirm(ctx context.Context, command ConfirmCommand) (*Confirm
 	}
 	return &ConfirmResult{Outcome: outcome, Evidence: evidence}, nil
 }
+
+// The proof of a check is looked for at once and then every confirmPause, for at
+// most confirmWait in all.
+const (
+	confirmWait  = 45 * time.Second
+	confirmPause = time.Second
+)
 
 func (s *Service) unconfirmed(ctx context.Context) *ConfirmResult {
 	return &ConfirmResult{Outcome: s.unknown(ctx, codeUnsettled)}

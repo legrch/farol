@@ -11,6 +11,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+// RestoreCommand publishes the approval that a write left unpublished.
+type RestoreCommand struct{}
+
+// RestoreResult is its answer: done where nothing is due. Owed says that an
+// approval is still unpublished after it.
+type RestoreResult struct {
+	Outcome
+	Owed bool
+}
+
+// Restore reads the document again after a write that left the approval
+// unpublished and publishes what that reading shows. Nothing is served or
+// written before the file was read, and where nothing is due nothing is asked.
+func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult, error) {
+	outcome := s.restore(ctx)
+	s.mu.lock()
+	defer s.mu.unlock()
+	return &RestoreResult{Outcome: outcome, Owed: s.owed}, nil
+}
+
 // An approval that a write withdrew and did not publish is owed. The next
 // successful reading of the file publishes it (Restore), unless that would give
 // back a right that a refused write was to take away. Then it is held back: no
@@ -212,26 +232,6 @@ func (s *Service) owes() bool {
 // due is owes for a caller that holds mu.
 func (s *Service) due() bool {
 	return s.owed && !s.heldBack && !s.fenced && !s.quiet && !s.stopped && (s.retry.IsZero() || !s.deps.Now().Before(s.retry))
-}
-
-// RestoreCommand publishes the approval that a write left unpublished.
-type RestoreCommand struct{}
-
-// RestoreResult is its answer: done where nothing is due. Owed says that an
-// approval is still unpublished after it.
-type RestoreResult struct {
-	Outcome
-	Owed bool
-}
-
-// Restore reads the document again after a write that left the approval
-// unpublished and publishes what that reading shows. Nothing is served or
-// written before the file was read, and where nothing is due nothing is asked.
-func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult, error) {
-	outcome := s.restore(ctx)
-	s.mu.lock()
-	defer s.mu.unlock()
-	return &RestoreResult{Outcome: outcome, Owed: s.owed}, nil
 }
 
 // later puts the next try off.

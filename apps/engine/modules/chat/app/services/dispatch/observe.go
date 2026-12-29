@@ -7,10 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-// ErrNoTime refuses a look at a page for which the caller left no time. Nothing was
-// asked, and the turn goes on.
-var ErrNoTime = errors.New("chat_progress_without_time")
-
 // ObserveCommand asks one turn for its progress. DeadlineMillis bounds the look at
 // its page, and is zero where there is no time for one; the steps of a Send have
 // their own bounds.
@@ -67,6 +63,10 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	}
 	return &ObserveResult{}, nil
 }
+
+// ErrNoTime refuses a look at a page for which the caller left no time. Nothing was
+// asked, and the turn goes on.
+var ErrNoTime = errors.New("chat_progress_without_time")
 
 // attempted reports whether the turn was given to its Send, whether that Send is
 // still under way, and the failure that it or its preparation left.

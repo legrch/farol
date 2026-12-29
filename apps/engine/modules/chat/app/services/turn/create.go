@@ -11,12 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-var (
-	errPreviousAccountRefused = errors.New("chat_previous_account_refused")
-	errPreviousHandleRefused  = errors.New("chat_previous_handle_refused")
-	errAdmissionUnknown       = errors.New("chat_admission_unknown")
-)
-
 // CreateCommand is one new turn. Previous names the handle it follows; without one
 // the turn begins a conversation. The caller has validated the operation ID.
 type CreateCommand struct {
@@ -44,6 +38,12 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 	}
 	return s.admit(ctx, cmd, nil)
 }
+
+var (
+	errPreviousAccountRefused = errors.New("chat_previous_account_refused")
+	errPreviousHandleRefused  = errors.New("chat_previous_handle_refused")
+	errAdmissionUnknown       = errors.New("chat_admission_unknown")
+)
 
 // admit runs under the caller's gate and claim. A new conversation mints its task
 // identity here; a follow-up inherits its predecessor's and advances only the

@@ -7,16 +7,6 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Report is the content-free account of one recovery the supervision made. Code
-// is recovered or the refusal that ended it.
-type Report struct {
-	Binding                                 connector.Binding
-	ComputerGeneration, ConnectorGeneration uint64
-	Code, Disposition                       string
-}
-
-const codeRecovered = "recovered_attachment_check_needed"
-
 // ObserveCommand takes one look at the transport, with what follows from it.
 type ObserveCommand struct{}
 
@@ -65,6 +55,16 @@ func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult
 	s.mu.unlock()
 	return result, nil
 }
+
+// Report is the content-free account of one recovery the supervision made. Code
+// is recovered or the refusal that ended it.
+type Report struct {
+	Binding                                 connector.Binding
+	ComputerGeneration, ConnectorGeneration uint64
+	Code, Disposition                       string
+}
+
+const codeRecovered = "recovered_attachment_check_needed"
 
 // standing reports that the observation made under epoch was not expired.
 func (s *Service) standing(epoch connector.Epoch) bool {

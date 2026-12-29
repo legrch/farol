@@ -23,26 +23,6 @@ type StopCommand struct {
 	Since                          *uint64
 }
 
-// source is who the operations log says asked for it.
-func (c StopCommand) source() string {
-	if c.Owner && !c.Renewed && !c.Change && c.Since == nil {
-		return capability.LogOwner
-	}
-	return capability.LogFarol
-}
-
-func (c StopCommand) ended() connector.SessionEnd {
-	switch {
-	case c.Change:
-		return connector.EndedByChange
-	case c.Owner:
-		return connector.EndedByOwner
-	case c.Update:
-		return connector.EndedByUpdate
-	}
-	return connector.EndedByQuit
-}
-
 // StopResult is its answer: done only where the stop is confirmed, refused only
 // while the journal reads that an original stop restricts, and nothing was
 // withdrawn or sent. The owner's Stop is told where no change is under way that
@@ -52,18 +32,6 @@ type StopResult struct {
 	// Left: nothing of this process runs, and the one thing not confirmed is the
 	// end of a client that an earlier run left.
 	Left bool
-}
-
-// stopping is the ordinary Stop under way. result is read once done is closed.
-type stopping struct {
-	done   chan struct{}
-	result StopResult
-	// source is whose the row is and told says that it is open, both under the
-	// owner's mu.
-	source string
-	told   bool
-	// finishes says that it finishes the answer of an earlier one.
-	finishes bool
 }
 
 // Stop withdraws what is under way and halts the connector. One asked while
@@ -132,6 +100,38 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	mine.result = s.stopNow(ctx, command, mine)
 	mine.result.Begun = begun
 	return &mine.result, nil
+}
+
+// source is who the operations log says asked for it.
+func (c StopCommand) source() string {
+	if c.Owner && !c.Renewed && !c.Change && c.Since == nil {
+		return capability.LogOwner
+	}
+	return capability.LogFarol
+}
+
+func (c StopCommand) ended() connector.SessionEnd {
+	switch {
+	case c.Change:
+		return connector.EndedByChange
+	case c.Owner:
+		return connector.EndedByOwner
+	case c.Update:
+		return connector.EndedByUpdate
+	}
+	return connector.EndedByQuit
+}
+
+// stopping is the ordinary Stop under way. result is read once done is closed.
+type stopping struct {
+	done   chan struct{}
+	result StopResult
+	// source is whose the row is and told says that it is open, both under the
+	// owner's mu.
+	source string
+	told   bool
+	// finishes says that it finishes the answer of an earlier one.
+	finishes bool
 }
 
 func (s *Service) stopNow(until context.Context, command StopCommand, mine *stopping) StopResult {

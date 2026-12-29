@@ -19,14 +19,6 @@ type AttachCommand struct {
 	Admit func() bool
 }
 
-// Evidence names the attachment that is recorded.
-type Evidence struct {
-	RuntimeGeneration              string
-	ComputerGeneration             uint64
-	WorkspaceID                    *string
-	ChallengeSHA256, ReceiptSHA256 string
-}
-
 // AttachResult holds Evidence only where its status is done.
 type AttachResult struct {
 	Outcome
@@ -45,6 +37,14 @@ func (s *Service) Attach(ctx context.Context, command AttachCommand) (*AttachRes
 	defer s.turn.unlock()
 	outcome, evidence := s.attach(context.WithoutCancel(ctx), command)
 	return &AttachResult{Outcome: outcome, Evidence: evidence}, nil
+}
+
+// Evidence names the attachment that is recorded.
+type Evidence struct {
+	RuntimeGeneration              string
+	ComputerGeneration             uint64
+	WorkspaceID                    *string
+	ChallengeSHA256, ReceiptSHA256 string
 }
 
 func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *Evidence) {

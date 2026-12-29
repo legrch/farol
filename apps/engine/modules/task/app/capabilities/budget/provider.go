@@ -7,15 +7,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type provider struct {
-	client.Provider
-	budget *Capability
-}
-
 // Provider runs the selected provider's qualification and dispatch inside the
 // execution deadline.
 func (b *Capability) Provider(selected client.Provider) client.Provider {
 	return &provider{selected, b}
+}
+
+type provider struct {
+	client.Provider
+	budget *Capability
 }
 
 func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {

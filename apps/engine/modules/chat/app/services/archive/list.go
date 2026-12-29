@@ -7,16 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 )
 
-// Summary is an immutable observation DTO. It deliberately has no publication,
-// acknowledgement, live binding, provider capability or completed-result flag.
-type Summary struct {
-	Key, BackendGeneration, OperationID, ResultID, ConversationID string
-	RecordedOutcome                                               string
-	Bytes                                                         int
-	Digest                                                        [32]byte
-}
-
 type ListQuery struct{ After string }
+
 type ListResult struct {
 	Observation string
 	Entries     []Summary
@@ -55,6 +47,15 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 		return nil, Refused
 	}
 	return out, nil
+}
+
+// Summary is an immutable observation DTO. It deliberately has no publication,
+// acknowledgement, live binding, provider capability or completed-result flag.
+type Summary struct {
+	Key, BackendGeneration, OperationID, ResultID, ConversationID string
+	RecordedOutcome                                               string
+	Bytes                                                         int
+	Digest                                                        [32]byte
 }
 
 func summarize(v store.ArchiveSummary) Summary {

@@ -10,32 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Stopper is who asks for a Stop.
-type Stopper string
-
-const (
-	// Owner: the owner's own Stop. The connection is not owed back.
-	Owner Stopper = "owner"
-	// Quit: the saved connection stays as it is, for the next launch.
-	Quit Stopper = "quit"
-	// Update: an installed update takes the place of the app. The connection is
-	// owed back, by the next launch or where the update is called off.
-	Update Stopper = "update"
-	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
-	// It is the owner's in all but who the operations log says asked.
-	Renewed Stopper = "renewed"
-	// Change: the window's folder flow, before it checks the folders. It is no
-	// Disconnect: what it ended may be given back.
-	Change Stopper = "change"
-)
-
 // StopCommand stops the connector. The end of its context bounds the waiting for
 // a start under way and for the members, never the halt.
 type StopCommand struct{ By Stopper }
-
-// commandsEnd bounds the wait for the commands that lost their authority with an
-// update's Stop, as the members are waited for.
-const commandsEnd = 5 * time.Second
 
 // StopResult is its answer: done only where the stop is confirmed and what By
 // asks to be saved is saved. Drain names an update's drain to CalledOff.
@@ -160,6 +137,29 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	return result, nil
 }
+
+// Stopper is who asks for a Stop.
+type Stopper string
+
+const (
+	// Owner: the owner's own Stop. The connection is not owed back.
+	Owner Stopper = "owner"
+	// Quit: the saved connection stays as it is, for the next launch.
+	Quit Stopper = "quit"
+	// Update: an installed update takes the place of the app. The connection is
+	// owed back, by the next launch or where the update is called off.
+	Update Stopper = "update"
+	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
+	// It is the owner's in all but who the operations log says asked.
+	Renewed Stopper = "renewed"
+	// Change: the window's folder flow, before it checks the folders. It is no
+	// Disconnect: what it ended may be given back.
+	Change Stopper = "change"
+)
+
+// commandsEnd bounds the wait for the commands that lost their authority with an
+// update's Stop, as the members are waited for.
+const commandsEnd = 5 * time.Second
 
 // live reports a connector of this engine that nobody stopped: one that runs, one
 // whose client died and whose session is still open, and one that a recovery or

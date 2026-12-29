@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// Deadline reports the bound to whatever sizes a wait from it, as a
+// WithTimeout child does; no refresh owner reads it today.
+func (b *bounded) Deadline() (time.Time, bool) { return b.until, true }
+
 // bounded is a context that ends with its parent or after its bound,
 // whichever comes first, as context.WithTimeout does, but measured by the
 // injected Timers. Its error is the parent's, or DeadlineExceeded when the
@@ -18,10 +22,6 @@ type bounded struct {
 }
 
 func (b *bounded) Done() <-chan struct{} { return b.done }
-
-// Deadline reports the bound to whatever sizes a wait from it, as a
-// WithTimeout child does; no refresh owner reads it today.
-func (b *bounded) Deadline() (time.Time, bool) { return b.until, true }
 
 // Err is synchronous with the parent, as a WithTimeout child's is: once the
 // parent has ended, it waits for the watcher to end this context too.

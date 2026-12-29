@@ -32,12 +32,6 @@ type CloseCommand struct {
 	Acknowledge func(recovery string) (digest string, err error)
 }
 
-// shaped reports a command within the limits of the values it names. No parent
-// is an ordinary command.
-func (c CloseCommand) shaped() bool {
-	return c.Binding.Valid() && (c.OriginalStopParent == "" || connector.ValidID(c.OriginalStopParent))
-}
-
 // CloseResult is the recovery disposition the acknowledgement carries.
 type CloseResult struct {
 	Recovery string
@@ -99,6 +93,12 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 	}
 	s.closedParentID, s.closedOperationID, s.closedDigest = parent, cmd.OperationID, digest
 	return &CloseResult{Recovery: disposition}, nil
+}
+
+// shaped reports a command within the limits of the values it names. No parent
+// is an ordinary command.
+func (c CloseCommand) shaped() bool {
+	return c.Binding.Valid() && (c.OriginalStopParent == "" || connector.ValidID(c.OriginalStopParent))
 }
 
 // revocationBound is the time a Settle gives the journal to read, revoke and

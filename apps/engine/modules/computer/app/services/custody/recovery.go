@@ -9,6 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+// RecoveryQuery asks what can still be settled.
+type RecoveryQuery struct{}
+
+// RecoveryResult is nil where nothing can.
+type RecoveryResult struct{ Recovery *Recovery }
+
+// Recovery answers without waiting for a command under way.
+func (s *Service) Recovery(ctx context.Context, _ RecoveryQuery) (*RecoveryResult, error) {
+	return &RecoveryResult{Recovery: s.owned(ctx).recovery()}, nil
+}
+
 // The owner settles the fence it set whenever it KNOWS the outcome. A
 // settlement that itself failed is kept here, in this process only, and retried
 // by the next key change; a restart forgets it. It is bound to the exact fenced
@@ -79,17 +90,6 @@ func (s *Service) owned(ctx context.Context) *retained {
 	}
 	s.retained = nil
 	return nil
-}
-
-// RecoveryQuery asks what can still be settled.
-type RecoveryQuery struct{}
-
-// RecoveryResult is nil where nothing can.
-type RecoveryResult struct{ Recovery *Recovery }
-
-// Recovery answers without waiting for a command under way.
-func (s *Service) Recovery(ctx context.Context, _ RecoveryQuery) (*RecoveryResult, error) {
-	return &RecoveryResult{Recovery: s.owned(ctx).recovery()}, nil
 }
 
 // standing is the fence of a key change in the document as it is, whoever set

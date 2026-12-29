@@ -15,23 +15,6 @@ type CatalogueQuery struct {
 	CallID                     string
 }
 
-// CatalogueRefusal is the allowlisted, path-free reason one workspace could not
-// be inspected. The zero value means the workspace was usable.
-type CatalogueRefusal struct{ Code, Source, Stage, Reason string }
-
-// Refused reports whether the entry carries a refusal instead of a verified root.
-func (r CatalogueRefusal) Refused() bool { return r.Code != "" }
-
-// CatalogueEntry is comparable so the two passes can be checked for equality.
-// A refused entry carries only the workspace ID and its refusal: no root was
-// verified, so none is published.
-// WritableByOthers is meaningful only for a verified entry.
-type CatalogueEntry struct {
-	WorkspaceID, Root string
-	ApprovedRoot      Root
-	WritableByOthers  bool
-	Refusal           CatalogueRefusal
-}
 type CatalogueResult struct {
 	OwnerID, SessionID, TaskID string
 	TaskEpoch                  uint64
@@ -103,6 +86,24 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*Catal
 		return nil, err
 	}
 	return response, nil
+}
+
+// CatalogueRefusal is the allowlisted, path-free reason one workspace could not
+// be inspected. The zero value means the workspace was usable.
+type CatalogueRefusal struct{ Code, Source, Stage, Reason string }
+
+// Refused reports whether the entry carries a refusal instead of a verified root.
+func (r CatalogueRefusal) Refused() bool { return r.Code != "" }
+
+// CatalogueEntry is comparable so the two passes can be checked for equality.
+// A refused entry carries only the workspace ID and its refusal: no root was
+// verified, so none is published.
+// WritableByOthers is meaningful only for a verified entry.
+type CatalogueEntry struct {
+	WorkspaceID, Root string
+	ApprovedRoot      Root
+	WritableByOthers  bool
+	Refusal           CatalogueRefusal
 }
 
 // refusedEntry maps a per-workspace native refusal to its entry. Only refusals

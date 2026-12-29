@@ -7,12 +7,6 @@ import (
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var (
-	errConflict             = errors.New("read_intent_conflict")
-	errAuthorityWithdrawn   = errors.New("read_intent_authority_withdrawn")
-	errPromotionUnconfirmed = errors.New("read_intent_promotion_unconfirmed")
-)
-
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
@@ -101,6 +95,12 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	}
 	return &PromoteResult{Handle: handle}, nil
 }
+
+var (
+	errConflict             = errors.New("read_intent_conflict")
+	errAuthorityWithdrawn   = errors.New("read_intent_authority_withdrawn")
+	errPromotionUnconfirmed = errors.New("read_intent_promotion_unconfirmed")
+)
 
 // live reports that the caller still waits and the preview's authority holds.
 // Active waits for the fence, so the caller is checked after it.

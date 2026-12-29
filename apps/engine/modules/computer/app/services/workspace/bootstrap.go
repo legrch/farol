@@ -17,20 +17,6 @@ type BootstrapQuery struct {
 	CallID, WorkspaceID, RelativeDirectory string
 }
 
-// Instruction is a closed projected result. Missing and unavailable are distinct
-// facts. Core's wire adapter must explicitly map these variants to status labels.
-type Instruction interface{ instruction() }
-type ReadInstruction struct {
-	RelativePath, Text string
-	Bytes              uint64
-}
-type MissingInstruction struct{ RelativePath string }
-type UnavailableInstruction struct{ RelativePath, Code string }
-
-func (ReadInstruction) instruction()        {}
-func (MissingInstruction) instruction()     {}
-func (UnavailableInstruction) instruction() {}
-
 type BootstrapResult struct {
 	OwnerID, SessionID, TaskID               string
 	TaskEpoch                                uint64
@@ -143,6 +129,26 @@ func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*Boots
 	}
 	return response, nil
 }
+
+// Instruction is a closed projected result. Missing and unavailable are distinct
+// facts. Core's wire adapter must explicitly map these variants to status labels.
+type Instruction interface{ instruction() }
+
+type ReadInstruction struct {
+	RelativePath, Text string
+	Bytes              uint64
+}
+
+type MissingInstruction struct{ RelativePath string }
+
+type UnavailableInstruction struct{ RelativePath, Code string }
+
+func (ReadInstruction) instruction() {}
+
+func (MissingInstruction) instruction() {}
+
+func (UnavailableInstruction) instruction() {}
+
 func witnessed(r Root) bool { return r.Path != "" && r.Device != "" && r.Inode != "" }
 
 func (b correlation) validRead(out *ReadResult, workspaceID, path string) bool {

@@ -12,17 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-// Refused is the refusal of an admission that claimed nothing, and so changed
-// nothing. cause stays reachable through errors.Is and errors.As.
-func Refused(cause error) error {
-	return failure.Wrap(failure.Refused, "COMPUTER_ADMISSION_REFUSED", cause)
-}
-
-var (
-	errChatAdmissionUnknown = errors.New("CHAT_ADMISSION_UNKNOWN")
-	errAdmissionUnknown     = errors.New("COMPUTER_ADMISSION_UNKNOWN")
-)
-
 // AdmitCommand asks for one preview of a fresh Task and Turn. Digest is that of
 // the whole request.
 type AdmitCommand struct {
@@ -118,6 +107,17 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	}
 	return &AdmitResult{Receipt: receipt}, nil
 }
+
+// Refused is the refusal of an admission that claimed nothing, and so changed
+// nothing. cause stays reachable through errors.Is and errors.As.
+func Refused(cause error) error {
+	return failure.Wrap(failure.Refused, "COMPUTER_ADMISSION_REFUSED", cause)
+}
+
+var (
+	errChatAdmissionUnknown = errors.New("CHAT_ADMISSION_UNKNOWN")
+	errAdmissionUnknown     = errors.New("COMPUTER_ADMISSION_UNKNOWN")
+)
 
 // proposal is an admission that passed every check made before the claim.
 type proposal struct {

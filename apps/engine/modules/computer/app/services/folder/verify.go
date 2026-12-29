@@ -41,73 +41,6 @@ type VerifyResult struct {
 	Unread bool
 }
 
-// verification is one attempt of a command.
-type verification struct {
-	s       *Service
-	command VerifyCommand
-	// bound and evidence are the folder's as it was before it was measured: a
-	// withdrawal never erases a newer check made meanwhile.
-	bound    *authority.RootIdentity
-	evidence settings.Observation
-	drift    rules.Drift
-	// unmarked: no unknown file effect was marked as the check began.
-	unmarked bool
-	// wrote: the folder was bound, so nothing that follows is a refusal.
-	wrote bool
-}
-
-func (v *verification) answer(outcome Outcome) *VerifyResult {
-	if v.wrote && outcome.Status == Refused {
-		outcome.Status = Done
-	}
-	return &VerifyResult{Outcome: outcome, Drift: v.drift}
-}
-
-func (v *verification) refuse(code string) *VerifyResult { return v.answer(refused(code)) }
-
-// stale answers a refusal of a bound folder and withdraws its evidence first, so
-// that a row cannot keep claiming access that will be refused. That only reduces
-// authority. It never runs while a connector holds the approval, and
-// a withdrawal that fails is answered instead of the refusal.
-func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
-	facts := v.command.Facts
-	if v.bound == nil || v.s.running(facts) {
-		return v.refuse(code)
-	}
-	before := v.s.deps.Records.Current(ctx)
-	kept, cancel := v.s.kept(ctx)
-	defer cancel()
-	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{v.evidence}, facts.Closed)
-	switch {
-	// The saved evidence moved on: the refusal itself stands.
-	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
-		return v.refuse(code)
-	// A save with a code says what of it could not be recorded, which the owner
-	// is told over the folder's own refusal.
-	case recorded.Status != Done || recorded.Code != "":
-		return v.answer(passed(recorded))
-	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
-		return v.refuse(code)
-	}
-	return v.answer(Outcome{Status: Done, Code: code})
-}
-
-// failed answers a folder that could not be measured: nothing is withdrawn or
-// recorded.
-func (v *verification) failed(err error) *VerifyResult {
-	out := v.refuse(rules.CodeVerification)
-	out.Unread = unread(err)
-	return out
-}
-
-// admission judges the command as the desktop facts and the connector now are.
-func (v *verification) admission() string {
-	if v.s.running(v.command.Facts) {
-		return rules.CodeConnector
-	}
-	return ""
-}
-
 // Verify binds the folder by the owner's explicit act, inspects it under the
 // exact published approval and records what it saw, only if the folder is still
 // the one measured.
@@ -214,6 +147,73 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	out := v.answer(passed(recorded))
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
+}
+
+// verification is one attempt of a command.
+type verification struct {
+	s       *Service
+	command VerifyCommand
+	// bound and evidence are the folder's as it was before it was measured: a
+	// withdrawal never erases a newer check made meanwhile.
+	bound    *authority.RootIdentity
+	evidence settings.Observation
+	drift    rules.Drift
+	// unmarked: no unknown file effect was marked as the check began.
+	unmarked bool
+	// wrote: the folder was bound, so nothing that follows is a refusal.
+	wrote bool
+}
+
+func (v *verification) answer(outcome Outcome) *VerifyResult {
+	if v.wrote && outcome.Status == Refused {
+		outcome.Status = Done
+	}
+	return &VerifyResult{Outcome: outcome, Drift: v.drift}
+}
+
+func (v *verification) refuse(code string) *VerifyResult { return v.answer(refused(code)) }
+
+// stale answers a refusal of a bound folder and withdraws its evidence first, so
+// that a row cannot keep claiming access that will be refused. That only reduces
+// authority. It never runs while a connector holds the approval, and
+// a withdrawal that fails is answered instead of the refusal.
+func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
+	facts := v.command.Facts
+	if v.bound == nil || v.s.running(facts) {
+		return v.refuse(code)
+	}
+	before := v.s.deps.Records.Current(ctx)
+	kept, cancel := v.s.kept(ctx)
+	defer cancel()
+	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{v.evidence}, facts.Closed)
+	switch {
+	// The saved evidence moved on: the refusal itself stands.
+	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
+		return v.refuse(code)
+	// A save with a code says what of it could not be recorded, which the owner
+	// is told over the folder's own refusal.
+	case recorded.Status != Done || recorded.Code != "":
+		return v.answer(passed(recorded))
+	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
+		return v.refuse(code)
+	}
+	return v.answer(Outcome{Status: Done, Code: code})
+}
+
+// failed answers a folder that could not be measured: nothing is withdrawn or
+// recorded.
+func (v *verification) failed(err error) *VerifyResult {
+	out := v.refuse(rules.CodeVerification)
+	out.Unread = unread(err)
+	return out
+}
+
+// admission judges the command as the desktop facts and the connector now are.
+func (v *verification) admission() string {
+	if v.s.running(v.command.Facts) {
+		return rules.CodeConnector
+	}
+	return ""
 }
 
 func sameLayout(saved, seen *authority.GitMetadata) bool {

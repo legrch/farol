@@ -10,24 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
-
-// PublicationUnknown is the outcome of a publication whose Store effect may
-// have happened, as composition gives it to the Service.
-func PublicationUnknown() error { return errPublicationUnknown }
-
-// Prepared is one validated publication request: the parsed approval, the
-// opaque Task selection derived for it, the exact decimal fence and expected
-// Store revision as requested, the Settings revision and the standing
-// renewal consent.
-type Prepared struct {
-	Approval                authority.Approval
-	Task                    any
-	Fence, ExpectedRevision string
-	SettingsRevision        string
-	Renewable               bool
-}
-
 // PublishCommand publishes one approval under one operation ID. Prepare
 // validates and parses the request; it runs under the effects gate, after
 // the retirement and context checks and before the fence is read, and its
@@ -112,6 +94,24 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 		return nil, s.publicationUnknown()
 	}
 	return &PublishResult{Publication: identity}, nil
+}
+
+var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
+
+// PublicationUnknown is the outcome of a publication whose Store effect may
+// have happened, as composition gives it to the Service.
+func PublicationUnknown() error { return errPublicationUnknown }
+
+// Prepared is one validated publication request: the parsed approval, the
+// opaque Task selection derived for it, the exact decimal fence and expected
+// Store revision as requested, the Settings revision and the standing
+// renewal consent.
+type Prepared struct {
+	Approval                authority.Approval
+	Task                    any
+	Fence, ExpectedRevision string
+	SettingsRevision        string
+	Renewable               bool
 }
 
 // AmendCommand derives again what one publication carries for another owner,

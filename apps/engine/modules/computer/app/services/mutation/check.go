@@ -8,23 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-type Operation interface{ operation() }
-type Write struct {
-	RelativePath, Content string
-	ExpectedSHA256        *string
-}
-type TextEdit struct{ OldText, NewText string }
-type Edit struct {
-	RelativePath   string
-	Edits          []TextEdit
-	ExpectedSHA256 string
-}
-type Remove struct{ RelativePath, ExpectedSHA256 string }
-
-func (Write) operation()  {}
-func (Edit) operation()   {}
-func (Remove) operation() {}
-
 type CheckQuery struct {
 	OperationID, OwnerID, SessionID, TaskID string
 	TaskEpoch                               uint64
@@ -33,10 +16,7 @@ type CheckQuery struct {
 	CallID, WorkspaceID                     string
 	Operation                               Operation
 }
-type Summary struct {
-	Kind, RelativePath string
-	ExpectedSHA256     *string
-}
+
 type CheckResult struct {
 	OperationID, OwnerID, SessionID, TaskID string
 	TaskEpoch                               uint64
@@ -44,14 +24,6 @@ type CheckResult struct {
 	Generation                              uint64
 	CallID, WorkspaceID, RelativePath       string
 	Operation                               Summary
-}
-
-func cloneHash(v *string) *string {
-	if v == nil {
-		return nil
-	}
-	copy := *v
-	return &copy
 }
 
 // Check returns only a content-free correlation summary. It observes no Task,
@@ -88,4 +60,40 @@ func (s *Service) Check(_ context.Context, r CheckQuery) (*CheckResult, error) {
 		return nil, err
 	}
 	return &CheckResult{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: summary.RelativePath, Operation: summary}, nil
+}
+
+type Operation interface{ operation() }
+
+type Write struct {
+	RelativePath, Content string
+	ExpectedSHA256        *string
+}
+
+type TextEdit struct{ OldText, NewText string }
+
+type Edit struct {
+	RelativePath   string
+	Edits          []TextEdit
+	ExpectedSHA256 string
+}
+
+type Remove struct{ RelativePath, ExpectedSHA256 string }
+
+func (Write) operation() {}
+
+func (Edit) operation() {}
+
+func (Remove) operation() {}
+
+type Summary struct {
+	Kind, RelativePath string
+	ExpectedSHA256     *string
+}
+
+func cloneHash(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	copy := *v
+	return &copy
 }

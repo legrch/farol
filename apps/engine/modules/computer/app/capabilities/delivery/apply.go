@@ -14,22 +14,8 @@ type ApplyCommand struct {
 	WorkspaceID string
 	Operation   Edit
 }
+
 type ApplyResult struct{ Offer Offer }
-
-// Unsettled is an Apply that failed after its pending publication was saved: the
-// edit may have run, so whatever the cause it is never a refusal.
-type Unsettled struct{ cause error }
-
-func (e *Unsettled) Error() string { return e.cause.Error() }
-func (e *Unsettled) Unwrap() error { return e.cause }
-
-// Unread is an Apply that ended while the owner was still reading the store, for
-// the first time or before it saved the pending publication: nothing was saved or
-// sent, and the next call reads again.
-type Unread struct{ cause error }
-
-func (e *Unread) Error() string { return e.cause.Error() }
-func (e *Unread) Unwrap() error { return e.cause }
 
 // Apply saves the pending publication, dispatches its edit once and offers the
 // outcome.
@@ -71,3 +57,20 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	}
 	return &ApplyResult{Offer: offer}, nil
 }
+
+// Unsettled is an Apply that failed after its pending publication was saved: the
+// edit may have run, so whatever the cause it is never a refusal.
+type Unsettled struct{ cause error }
+
+func (e *Unsettled) Error() string { return e.cause.Error() }
+
+func (e *Unsettled) Unwrap() error { return e.cause }
+
+// Unread is an Apply that ended while the owner was still reading the store, for
+// the first time or before it saved the pending publication: nothing was saved or
+// sent, and the next call reads again.
+type Unread struct{ cause error }
+
+func (e *Unread) Error() string { return e.cause.Error() }
+
+func (e *Unread) Unwrap() error { return e.cause }

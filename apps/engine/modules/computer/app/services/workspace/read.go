@@ -9,16 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// Query and result types belong to this service, independently of native and
-// wire DTOs.
-type Range struct {
-	Offset uint64
-	Length uint32
-}
-type Page struct {
-	Offset, Size uint64
-	NextOffset   *uint64
-}
 type ReadQuery struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
@@ -27,6 +17,7 @@ type ReadQuery struct {
 	CallID, WorkspaceID, RelativePath string
 	Range                             *Range
 }
+
 type ReadResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
@@ -41,49 +32,6 @@ type ReadResult struct {
 	// Physical and ApprovedPhysical are the live roots this read opened;
 	// internal, so one operation's phases stay on one directory tree.
 	Physical, ApprovedPhysical Root
-}
-
-// AuthorizeReadDiagnosticQuery names the read whose grant is checked; a ranged
-// read is refused.
-type AuthorizeReadDiagnosticQuery ReadQuery
-
-// AuthorizeReadDiagnosticResult is the digest that binds a diagnostic to the
-// current grant and target.
-type AuthorizeReadDiagnosticResult struct{ Binding string }
-
-// AuthorizeReadDiagnostic checks the current read grant without opening a file.
-// The second snapshot rechecks revocation and descriptor changes before return.
-func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
-	if request.Range != nil {
-		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
-	}
-	caller := caller{identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
-	admitted, err := s.admit(ctx, caller, authority.Read)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.workspace.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
-		return nil, nativeFailure(err)
-	}
-	var binding string
-	var bindingErr error
-	if err := s.disclose(ctx, caller, *admitted, func() { binding, bindingErr = s.readDiagnosticBinding(caller, *admitted) }); err != nil {
-		return nil, err
-	}
-	if bindingErr != nil {
-		return nil, bindingErr
-	}
-	return &AuthorizeReadDiagnosticResult{Binding: binding}, nil
-}
-
-func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
-	binding, err := s.workspace.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
-		store.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
-			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
-	if err != nil || !digest.Valid(binding) {
-		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
-	}
-	return binding, nil
 }
 
 func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, error) {
@@ -135,6 +83,61 @@ func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, err
 		return nil, err
 	}
 	return response, nil
+}
+
+// Query and result types belong to this service, independently of native and
+// wire DTOs.
+type Range struct {
+	Offset uint64
+	Length uint32
+}
+
+type Page struct {
+	Offset, Size uint64
+	NextOffset   *uint64
+}
+
+// AuthorizeReadDiagnosticQuery names the read whose grant is checked; a ranged
+// read is refused.
+type AuthorizeReadDiagnosticQuery ReadQuery
+
+// AuthorizeReadDiagnosticResult is the digest that binds a diagnostic to the
+// current grant and target.
+type AuthorizeReadDiagnosticResult struct{ Binding string }
+
+// AuthorizeReadDiagnostic checks the current read grant without opening a file.
+// The second snapshot rechecks revocation and descriptor changes before return.
+func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
+	if request.Range != nil {
+		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+	}
+	caller := caller{identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
+	admitted, err := s.admit(ctx, caller, authority.Read)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
+		return nil, nativeFailure(err)
+	}
+	var binding string
+	var bindingErr error
+	if err := s.disclose(ctx, caller, *admitted, func() { binding, bindingErr = s.readDiagnosticBinding(caller, *admitted) }); err != nil {
+		return nil, err
+	}
+	if bindingErr != nil {
+		return nil, bindingErr
+	}
+	return &AuthorizeReadDiagnosticResult{Binding: binding}, nil
+}
+
+func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
+	binding, err := s.workspace.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
+		store.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
+			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
+	if err != nil || !digest.Valid(binding) {
+		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
+	}
+	return binding, nil
 }
 
 func nativeReadFailure(err error) error {
