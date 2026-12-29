@@ -1,59 +1,72 @@
 // What every folder operation needs of its window, and the part they share.
 import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
-import { STOPPED_BY_OWNER } from "../connection/cancel";
-import { STOP_INTENT } from "../../command/feedback/stop";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { WorkspaceAccessPort } from "./access";
 import type { ActionDispatch } from "../../command/dispatch/actions";
 import type { FolderFlow } from "./flow";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
 
 export type FolderPort = Readonly<{
   flow: FolderFlow;
+  readonly rendered?: WindowSnapshot;
   snapshot(): WindowSnapshot;
   run(command: ProductConfigurationCommand): Promise<Intent | null>;
   runClassified(command: ProductConfigurationCommand): Promise<ActionDispatch>;
 }>;
 
-export type FolderChange = Readonly<{
-  /** Whether the change still means to have the connection back. */
-  resumes(): boolean;
-  /** Whether the owner disconnected this Mac himself since it began. */
-  disconnected(): boolean;
-  /** What the guided check of a folder's access sends through. */
-  access: WorkspaceAccessPort;
-}>;
+/** Match only the settings involved in a folder change. A different setup
+ * step can advance the document revision while the picker is open. */
+export function sameScope(
+  rendered: WindowSnapshot,
+  current: WindowSnapshot,
+  change?: {
+    /** Approved: the folder was picked again, which only ends a connection. */
+    kind: "addition" | "removal" | "approved";
+    workspaceId: string;
+  },
+): boolean {
+  if (
+    rendered.status !== "current" ||
+    current.status !== "current" ||
+    !rendered.buildId ||
+    rendered.buildId !== current.buildId ||
+    rendered.destination !== current.destination ||
+    rendered.configuration?.status !== "ready" ||
+    current.configuration?.status !== "ready"
+  )
+    return false;
+  const before = rendered.configuration.settings;
+  const after = current.configuration.settings;
+  const runtime = after.connectors.secureMcp.runtime;
+  if (
+    onboardingFacts(before, rendered.buildId).connectionIdentity !==
+      onboardingFacts(after, rendered.buildId).connectionIdentity ||
+    ((!change || runtime) &&
+      runtime?.runtimeGeneration !==
+        before.connectors.secureMcp.runtime?.runtimeGeneration)
+  )
+    return false;
 
-// One folder change: what its flow sends, and whether the owner disconnected
-// this Mac himself. The page then says nothing of a connection left stopped.
-export function beginChange(port: FolderPort): FolderChange {
-  const stop = () => port.snapshot().intents[STOP_INTENT];
-  const before = stop();
-  const his = () => (stop() === before ? undefined : stop()?.state);
-  let refused = false;
-  return {
-    resumes: () => his() !== "applied",
-    disconnected: () => refused || (his() ?? "refused") !== "refused",
-    access: {
-      settings: () => {
-        const configuration = port.snapshot().configuration;
-        return configuration?.status === "ready"
-          ? configuration.settings
-          : null;
-      },
-      buildId: () => port.snapshot().buildId ?? "",
-      issueCheckId: () => crypto.randomUUID(),
-      run: async (command) => {
-        const outcome = await port.runClassified(command);
-        // Only the local guards prove no dispatch. A null result after
-        // entering the facade can hide an effect and must stay unknown.
-        if (outcome.state === "not-sent") return "refused";
-        const intent = outcome.result;
-        refused ||= intent?.code === STOPPED_BY_OWNER;
-        return intent?.state === "applied" || intent?.state === "refused"
-          ? intent.state
-          : "unknown";
-      },
-    },
-  };
+  const expected = { ...before.computer };
+  if (change && change.kind !== "approved") {
+    expected.generation++;
+    const retained = expected.workspaces.filter(
+      (item) => item.workspaceId !== change.workspaceId,
+    );
+    if (change.kind === "removal") {
+      if (retained.length !== expected.workspaces.length - 1) return false;
+      expected.workspaces = retained;
+    } else {
+      const added = after.computer.workspaces.at(-1);
+      if (
+        retained.length !== expected.workspaces.length ||
+        added?.workspaceId !== change.workspaceId ||
+        added.access !== "read" ||
+        added.gitHistoryApproved
+      )
+        return false;
+      expected.workspaces = [...retained, added];
+    }
+  }
+  return JSON.stringify(after.computer) === JSON.stringify(expected);
 }

@@ -1,3 +1,4 @@
+import type { GuideChoices } from "../../computer/folder/withdraw";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { RendererFacade } from "../../contract/facade";
 import type { Intent } from "../../contract/intent";
@@ -27,6 +28,7 @@ export type Actions = {
     kind: ProductConfigurationCommand["kind"],
     workspaceId?: string,
     reduces?: boolean,
+    guide?: GuideChoices,
   ): boolean;
   run(
     command: ProductConfigurationCommand,

@@ -66,30 +66,11 @@ export function createConfigurationComputer(
           ),
         });
       }
-      case "computer.update-access":
-        return authority.change(command, "access", {
-          workspaceId: command.workspaceId,
-          access: command.access,
-        });
-      case "computer.update-git-history":
-        return authority.change(command, "history", {
-          workspaceId: command.workspaceId,
-          approved: command.approved,
-        });
-      case "computer.update-commands":
-        return authority.change(command, "commands", {
-          commands: command.commands,
-        });
-      case "computer.update-file-policy":
-        return authority.change(command, "policy", {
-          filePolicy: command.filePolicy,
-        });
       case "computer.keep-settings":
         return authority.change(command, "keep", {});
       case "computer.choose-workspace":
       case "computer.add-workspace":
-      case "computer.check-folder":
-      case "computer.verify-workspace":
+      case "computer.guide-folder":
       case "computer.list-workspace":
       case "computer.search-workspace":
       case "computer.prepare-workspace-edit":

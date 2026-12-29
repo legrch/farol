@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdentifierSchema } from "./scalar.ts";
 import { ProductConfigurationSnapshotSchema } from "./settings.ts";
 import { ProductConfigurationEvidenceSchema } from "./evidence.ts";
 import {
@@ -215,11 +216,34 @@ export const dismissedDialogs: ReadonlySet<string> = new Set(
   failures.filter(([, effect]) => effect === "skipped").map(([code]) => code),
 );
 
+const FolderGuideResultSchema = z.strictObject({
+  operationId: IdentifierSchema,
+  state: z.enum(["done", "busy", "changed", "unknown", "failed", "refused"]),
+  step: z
+    .enum([
+      "stop",
+      "access",
+      "commands",
+      "policy",
+      "git",
+      "verify",
+      "check",
+      "start",
+    ])
+    .optional(),
+  code: z.string().min(1).max(256).optional(),
+  workspaceId: IdentifierSchema.optional(),
+  reconnected: z.boolean(),
+  leftStopped: z.boolean(),
+});
+export type FolderGuideResult = z.infer<typeof FolderGuideResultSchema>;
+
 export const ProductConfigurationResultSchema = z
   .discriminatedUnion("ok", [
     z.strictObject({
       ok: z.literal(true),
       snapshot: ProductConfigurationSnapshotSchema,
+      guide: FolderGuideResultSchema.optional(),
       evidence: ProductConfigurationEvidenceSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
       // Saved, with something after it that was not confirmed or recorded.
@@ -231,6 +255,7 @@ export const ProductConfigurationResultSchema = z
       ok: z.literal(false),
       error: z.enum(failures.map(([code]) => code)),
       snapshot: ProductConfigurationSnapshotSchema,
+      guide: FolderGuideResultSchema.optional(),
       connectorAttempt: ConnectorAttemptSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
       // When a start refused for the number made lately is admitted again.
@@ -241,6 +266,18 @@ export const ProductConfigurationResultSchema = z
     }),
   ])
   .superRefine((result, context) => {
+    const guide = result.guide;
+    if (
+      guide &&
+      (result.ok !== (guide.state === "done") ||
+        (guide.reconnected && (!result.ok || guide.leftStopped)) ||
+        result.connectorSetup)
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["guide"],
+        message: "Folder guide result is inconsistent.",
+      });
     const receipt = result.connectorSetup;
     if (!receipt) return;
     const inconsistent = result.ok
@@ -277,6 +314,7 @@ export const ProductConfigurationReceiptSchema =
 export function configurationEffect(
   result: z.infer<typeof ProductConfigurationResultSchema>,
 ): CommandEffect {
+  if (result.guide?.state === "unknown") return "unknown";
   if (result.connectorSetup?.state === "unknown") return "unknown";
   if (!result.ok) {
     if (result.connectorAttempt?.outcome === "unknown") return "unknown";

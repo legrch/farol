@@ -65,7 +65,6 @@ it.each([
   "settings:connector.discover-client:",
   "settings:connector.start:",
   "settings:connector.repair:",
-  "settings:computer.check-folder:app",
 ])("drops a refused %s while its setup step passes", async (id) => {
   const intents = { [id]: { id, state: "refused" as const, code: null } };
   const h = await mount({ ...working(), intents });
@@ -74,12 +73,29 @@ it.each([
   );
   expect(h.host.textContent).not.toContain("An action could not finish");
 });
+it("drops a refused check after a newer guide confirms the folders but retains a refused change", async () => {
+  const id = "settings:computer.guide-folder:app";
+  const later = id + ":withdrawal";
+  for (const guideCheckOnly of [true, false]) {
+    const h = await mount({
+      ...working(),
+      intents: {
+        [id]: { id, state: "refused", code: null, guideCheckOnly },
+        [later]: { id: later, state: "applied", code: null },
+      },
+      setupCheckOrder: { [id]: 1, [later]: 2 },
+    });
+    expect(h.host.textContent?.includes("An action could not finish")).toBe(
+      !guideCheckOnly,
+    );
+  }
+});
 // The step still passes when a change the owner asked for did not happen.
 it.each([
   "settings:connector.stop:",
   "settings:computer.remove-workspace:app",
-  "settings:computer.update-access:app",
-  "settings:computer.update-commands:app",
+  "settings:computer.guide-folder:app",
+  "settings:computer.update-exclusions:app",
   "settings:computer.add-workspace:",
   "settings:connector.save-and-connect:",
   "settings:connector.select-chatgpt-app:",

@@ -41,8 +41,8 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	d := s.deps.Settings.GuideDocument(ctx)
 	owed := s.deps.Resume.OwesGuide()
 	plan, state := access.New(req, s.deps.BuildID, d, owed)
-	if pending != nil && state == "" {
-		state = "unknown"
+	if pending != nil && (state == "" || state == "unknown") {
+		state, answer.Step = "unknown", "stop"
 	}
 	// The addition is spent only by a request whose consent holds. Without it the
 	// folder is checked, and nothing is approved beside it.

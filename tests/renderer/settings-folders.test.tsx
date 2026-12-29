@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import { deferred } from "./fixture";
-import { change, mount, readySettings } from "./setup-fixture";
+import { change, mount, readySettings, workspaceId } from "./setup-fixture";
 
 // Pins the Setup "Workspaces" page (the Folders component) through the real
 // renderer and controller with scripted configuration replies. No native
@@ -45,7 +45,31 @@ async function folders(
     vi
       .mocked(h.f.api.configure)
       .mock.calls.map(([command]) => command as ProductConfigurationCommand);
-  return { ...h, row, sent };
+  // Model the engine receipt for scripted settings outcomes. A thrown
+  // transport error still reaches the controller without any receipt.
+  function reply(handler: Parameters<typeof h.reply>[0]) {
+    h.reply(async (command) => {
+      const result = await handler(command);
+      if (
+        command.kind !== "computer.guide-folder" ||
+        !result ||
+        typeof result !== "object" ||
+        "guide" in result ||
+        !("ok" in result)
+      )
+        return result;
+      return {
+        ...result,
+        guide: {
+          operationId: command.operationId,
+          state: result.ok ? "done" : "refused",
+          reconnected: false,
+          leftStopped: false,
+        },
+      };
+    });
+  }
+  return { ...h, row, sent, reply };
 }
 const texts = (parent: Element, selector: string) =>
   [...parent.querySelectorAll(selector)].map((e) => e.textContent);
@@ -255,7 +279,7 @@ describe("Setup Folders page", () => {
     expect(note.getAttribute("role")).toBe("status");
   });
 
-  it("sends the verify command from Re-check", async () => {
+  it("sends one folder guide from Re-check", async () => {
     const h = await folders(quiet());
     const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
       ok: true as const,
@@ -270,12 +294,12 @@ describe("Setup Folders page", () => {
     const first = reply.mock
       .calls[0]![0] as unknown as ProductConfigurationCommand;
     expect(first).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
       workspaceId: scratchId,
     });
   });
 
-  it("sends the verify command from Check access", async () => {
+  it("sends one folder guide from Check access", async () => {
     const value = quiet();
     value.computer.workspaces[1]!.accessCheck = null;
     const h = await folders(value);
@@ -287,7 +311,7 @@ describe("Setup Folders page", () => {
     await h.click("Check access");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
       workspaceId: scratchId,
     });
   });
@@ -307,7 +331,7 @@ describe("Setup Folders page", () => {
     await change(select, "write");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.update-access",
+      kind: "computer.guide-folder",
       workspaceId: scratchId,
       access: "write",
     });
@@ -325,8 +349,9 @@ describe("Setup Folders page", () => {
     )!;
     await act(async () => box.click());
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({
-      kind: "computer.update-file-policy",
+    expect(reply.mock.calls[0]![0]).toMatchObject({
+      kind: "computer.guide-folder",
+      commands: "workspace",
       filePolicy: "approved-roots-v1",
     });
   });
@@ -348,8 +373,8 @@ describe("Setup Folders page", () => {
     expect(box.checked).toBe(true);
     await act(async () => box.click());
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({
-      kind: "computer.update-commands",
+    expect(reply.mock.calls[0]![0]).toMatchObject({
+      kind: "computer.guide-folder",
       commands: "none",
     });
   });
@@ -428,7 +453,7 @@ describe("Setup Folders page", () => {
     },
   );
 
-  it("stops a live connection before re-checking a folder", async () => {
+  it("delegates a live folder check and its connection to one guide", async () => {
     const h = await folders();
     const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
       ok: true as const,
@@ -437,10 +462,14 @@ describe("Setup Folders page", () => {
     h.reply(reply);
     await h.click("Re-check");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({
-      kind: "connector.stop",
-      resume: true,
-    });
+    expect(h.sent()).toEqual([
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        workspaceId,
+        folderIds: [workspaceId],
+        operationId: expect.any(String),
+      }),
+    ]);
   });
 
   it.each(["checking", "waiting"] as const)(
@@ -459,36 +488,50 @@ describe("Setup Folders page", () => {
     },
   );
 
-  it.each(["a lost reply", "a facade that threw"])(
-    "frees every folder control once a second Stop is confirmed after %s",
-    async (loss) => {
-      const h = await folders();
-      h.reply(async (command) => {
-        if (command.kind === "connector.stop" && loss === "a lost reply")
-          throw Error("scripted lost stop");
+  it("keeps an unknown guide Stop until a confirmed owner Disconnect", async () => {
+    const h = await folders();
+    h.reply(async (command) => {
+      if (command.kind !== "computer.guide-folder")
         return { ok: true, snapshot: h.configuration() };
-      });
-      if (loss !== "a lost reply")
-        vi.spyOn(h.c, "configure").mockRejectedValueOnce(
-          Error("scripted lost receipt"),
-        );
-      const controls = () => [
-        h.button("Re-check") ?? h.button("Check access"),
-        h.button("Remove project"),
-        h.button("+ Add workspace"),
-      ];
-      await h.click("Re-check");
-      // Removing the folder takes access away, so the lost Stop holds it not.
-      await vi.waitFor(() =>
-        expect(controls().map((b) => b!.disabled)).toEqual([true, false, true]),
-      );
-      h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
-      await h.navigate("connection");
-      await h.click("Disconnect");
-      await h.navigate("folders");
-      expect(controls().map((b) => b!.disabled)).toEqual([false, false, false]);
-    },
-  );
+      return {
+        ok: false,
+        error: "CONNECTOR_STOP_UNCONFIRMED",
+        snapshot: h.configuration(),
+        guide: {
+          operationId: command.operationId,
+          state: "unknown",
+          step: "stop",
+          leftStopped: false,
+          reconnected: false,
+        },
+      };
+    });
+    await h.click("Re-check");
+    await vi.waitFor(() =>
+      expect(
+        h
+          .row("project")
+          .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+          .disabled,
+      ).toBe(true),
+    );
+    expect(h.button("Remove project")!.disabled).toBe(false);
+    await h.navigate("connection");
+    await h.click("Disconnect");
+    await h.navigate("folders");
+    await vi.waitFor(() =>
+      expect(
+        h
+          .row("project")
+          .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+          .disabled,
+      ).toBe(false),
+    );
+    expect(
+      h.sent().filter(({ kind }) => kind === "computer.guide-folder"),
+    ).toHaveLength(1);
+    expect(h.sent()).toContainEqual({ kind: "connector.stop" });
+  });
 
   it("says that a stop was not confirmed", async () => {
     const value = quiet();
@@ -519,7 +562,7 @@ describe("Setup Folders page", () => {
     await h.click("Check access");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
     });
   });
 
@@ -574,41 +617,45 @@ describe("Setup Folders page", () => {
     );
   });
 
-  it.each([
-    ["read only", "computer.update-access"],
-    ["no commands", "computer.update-commands"],
-  ])(
-    "sends %s over a Stop that was not confirmed before it",
-    async (change_, kind) => {
+  it.each(["read only", "no commands"])(
+    "sends %s once even when Go cannot confirm the Stop",
+    async (reduction) => {
       const value = reducible();
-      value.connectors.secureMcp.runtime = {
-        ...readySettings().connectors.secureMcp.runtime!,
-      };
+      value.connectors.secureMcp.runtime =
+        readySettings().connectors.secureMcp.runtime;
       const h = await folders(value);
       h.reply(async (command) => {
-        if (command.kind === "connector.stop")
-          return {
-            ok: false,
-            error: "CONNECTOR_STOP_UNCONFIRMED",
-            snapshot: h.configuration(),
-          };
-        return { ok: true, snapshot: h.configuration() };
+        if (command.kind !== "computer.guide-folder")
+          throw Error("unexpected command");
+        return {
+          ok: false,
+          error: "CONNECTOR_STOP_UNCONFIRMED",
+          snapshot: h.configuration(),
+          guide: {
+            operationId: command.operationId,
+            state: "unknown",
+            step: "stop",
+            leftStopped: false,
+            reconnected: false,
+          },
+        };
       });
-      const reduce = async () => {
-        if (change_ === "read only") await change(controls(h).readOnly, "read");
-        else await act(async () => controls(h).commands.click());
-      };
-      await reduce();
+      if (reduction === "read only") await change(controls(h).readOnly, "read");
+      else await act(async () => controls(h).commands.click());
       await vi.waitFor(() =>
-        expect(h.sent().map((command) => command.kind)).toEqual([
-          "connector.stop",
-          kind,
-        ]),
+        expect(
+          h.c.getSnapshot().intents["settings:connector.stop:folders"]?.state,
+        ).toBe("unknown"),
       );
-      // What is uncertain now holds what gives access and nothing that takes it.
-      await vi.waitFor(() => expect(disabled(h)).toEqual(takingOnly));
-      await reduce();
-      await vi.waitFor(() => expect(h.sent().at(-1)!.kind).toBe(kind));
+      expect(disabled(h)).toEqual(takingOnly);
+      expect(h.sent()).toEqual([
+        expect.objectContaining({
+          kind: "computer.guide-folder",
+          ...(reduction === "read only"
+            ? { access: "read" }
+            : { commands: "none" }),
+        }),
+      ]);
     },
   );
 
@@ -620,9 +667,9 @@ describe("Setup Folders page", () => {
     expect(disabled(h)).toEqual(takingOnly);
     await change(controls(h).readOnly, "read");
     await vi.waitFor(() =>
-      expect(h.sent()).toEqual([
+      expect(h.sent()).toMatchObject([
         {
-          kind: "computer.update-access",
+          kind: "computer.guide-folder",
           workspaceId: scratchId,
           access: "read",
         },
@@ -728,7 +775,7 @@ describe("Setup Folders page", () => {
           h
             .sent()
             .filter(({ kind }) =>
-              /^computer\.(?:remove-workspace|update-access)$/u.test(kind),
+              /^computer\.(?:remove-workspace|guide-folder)$/u.test(kind),
             ),
         ).toHaveLength(2),
       );
@@ -811,7 +858,7 @@ describe("Setup Folders page", () => {
     await h.click("Check access");
     await vi.waitFor(() =>
       expect(h.f.api.configure).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "computer.verify-workspace" }),
+        expect.objectContaining({ kind: "computer.guide-folder" }),
       ),
     );
     once();
@@ -927,8 +974,10 @@ describe("Setup Folders page", () => {
     const applied = reducible();
     applied.computer.workspaces[0]!.access = "write";
     await h.publish(applied);
-    expect(h.sent().at(-1)).toMatchObject({ kind: "computer.update-access" });
-    expect(headline()).toBe("An action was refused");
+    expect(h.sent().at(-1)).toMatchObject({ kind: "computer.guide-folder" });
+    await vi.waitFor(() =>
+      expect(headline()).not.toBe("An action was refused"),
+    );
   });
 
   it("says once why Go refused a removal", async () => {
@@ -964,8 +1013,8 @@ describe("Setup Folders page", () => {
     await h.click("Check access");
     await vi.waitFor(() =>
       expect(h.sent().map((command) => command.kind)).toEqual([
-        "computer.verify-workspace",
-        "computer.verify-workspace",
+        "computer.guide-folder",
+        "computer.guide-folder",
       ]),
     );
   });
@@ -1025,80 +1074,185 @@ describe("Setup Folders page", () => {
   });
 });
 
-describe("Setup Folders page after a folder check nobody confirmed", () => {
-  // A read cannot show a check that recorded nothing, and Go's read of a
-  // folder ends within its own bound: past it, nothing of the check can land.
-  it.each(["a lost reply", "an unconfirmed record"])(
-    "frees the controls by itself after %s, without asking again",
+describe("Setup Folders page after a guide reply is lost", () => {
+  it.each(["lost", "unknown", "missing", "mismatched"])(
+    "keeps a %s answer unknown across refresh and remount without sending again",
     async (ending) => {
-      vi.useFakeTimers();
-      try {
-        const h = await folders(quiet());
-        h.reply(async (command) => {
-          if (command.kind !== "computer.verify-workspace")
-            return { ok: true, snapshot: h.configuration() };
-          if (ending === "a lost reply") throw Error("scripted lost reply");
-          return {
-            ok: false,
-            error: "SETTINGS_WRITE_FAILED",
-            snapshot: h.configuration(),
-          };
+      const h = await folders(quiet());
+      h.reply(async (command) => {
+        if (command.kind !== "computer.guide-folder")
+          throw Error("unexpected command");
+        if (command.observe || ending === "lost")
+          throw Error("scripted lost reply");
+        if (ending === "missing")
+          return { ok: true, snapshot: h.configuration(), guide: undefined };
+        const unknown = ending === "unknown";
+        return {
+          ok: !unknown,
+          ...(unknown && { error: "SETTINGS_WRITE_FAILED" }),
+          snapshot: h.configuration(),
+          guide: {
+            operationId: unknown
+              ? command.operationId
+              : "77777777-7777-4777-8777-777777777777",
+            state: unknown ? "unknown" : "done",
+            step: "verify",
+            leftStopped: false,
+            reconnected: false,
+          },
+        };
+      });
+      const id = `settings:computer.guide-folder:${scratchId}`;
+      const check = () =>
+        h
+          .row("scratch")
+          .querySelector<HTMLButtonElement>(".workspace-row-result button")!;
+      await act(async () => check().click());
+      await vi.waitFor(() =>
+        expect(h.c.getSnapshot().intents[id]?.state).toBe("unknown"),
+      );
+      await act(async () => {
+        await h.c.refresh();
+      });
+      await h.remount();
+      expect(check().disabled).toBe(true);
+      await act(async () => check().click());
+      expect(h.sent()).toEqual([
+        expect.objectContaining({ kind: "computer.guide-folder" }),
+        {
+          kind: "computer.guide-folder",
+          operationId: expect.any(String),
+          workspaceId: scratchId,
+          observe: true,
+        },
+      ]);
+      expect(h.c.getSnapshot().intents[id]?.state).toBe("unknown");
+    },
+  );
+
+  it.each(["done", "unknown", "stop", "change"] as const)(
+    "reads a lost guide once on refresh and settles %s from saved settings",
+    async (ending) => {
+      const h = await folders(quiet());
+      const id = `settings:computer.guide-folder:${scratchId}`;
+      const check = () =>
+        h
+          .row("scratch")
+          .querySelector<HTMLButtonElement>(".workspace-row-result button")!;
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop")
+          return { ok: true, snapshot: h.configuration() };
+        if (command.kind !== "computer.guide-folder" || !command.observe)
+          throw Error("scripted lost reply");
+        return {
+          ok: ending === "done" || ending === "change",
+          ...(ending !== "done" &&
+            ending !== "change" && {
+              error:
+                ending === "stop"
+                  ? "CONNECTOR_STOP_UNCONFIRMED"
+                  : "SETTINGS_WRITE_FAILED",
+            }),
+          snapshot: h.configuration(),
+          guide: {
+            operationId: command.operationId,
+            state:
+              ending === "done" || ending === "change" ? "done" : "unknown",
+            ...(ending === "stop" && { step: "stop" }),
+            leftStopped: false,
+            reconnected: false,
+          },
+        };
+      });
+      if (ending === "change")
+        await change(
+          h
+            .row("scratch")
+            .querySelector<HTMLSelectElement>(
+              'select[aria-label="Access for scratch"]',
+            )!,
+          "write",
+        );
+      else await act(async () => check().click());
+      await vi.waitFor(() =>
+        expect(h.c.getSnapshot().intents[id]?.state).toBe("unknown"),
+      );
+      expect(h.c.getSnapshot().intents[id]?.guideCheckOnly).toBe(
+        ending !== "change",
+      );
+      const submitted = h.sent()[0]!;
+      if (ending === "change")
+        expect(submitted).toMatchObject({ access: "write" });
+      if (submitted.kind !== "computer.guide-folder")
+        throw Error("missing submission");
+      await act(async () => {
+        await h.c.refresh();
+      });
+      await h.remount();
+      expect(h.sent()).toEqual([
+        submitted,
+        {
+          kind: submitted.kind,
+          operationId: submitted.operationId,
+          workspaceId: scratchId,
+          observe: true,
+        },
+      ]);
+      expect(check().disabled).toBe(ending === "stop");
+      if (ending === "stop") {
+        await h.navigate("connection");
+        await h.click("Disconnect");
+        await h.navigate("folders");
+        await vi.waitFor(() => expect(check().disabled).toBe(false));
+      } else {
+        expect(h.c.getSnapshot().intents[id]).toMatchObject({
+          state: "unknown",
+          savedValueRead: true,
         });
-        const add = () => h.button("+ Add workspace")!;
-        await act(async () =>
-          h.row("scratch").querySelector("button")!.click(),
-        );
-        expect(add().disabled).toBe(true);
-        await act(async () => vi.advanceTimersByTimeAsync(59_000));
-        expect(add().disabled).toBe(true);
-        await act(async () => vi.advanceTimersByTimeAsync(2_000));
-        expect(add().disabled).toBe(false);
-        expect(h.row("scratch").querySelector("button")!.disabled).toBe(false);
-        expect(h.host.textContent).toContain(
-          "The last folder check was not confirmed. Each folder shows what is saved; use Check access where it has not passed.",
-        );
-        expect(h.host.textContent).not.toContain("could not be confirmed");
-        expect(
-          h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
-        ).toHaveLength(1);
-      } finally {
-        vi.useRealTimers();
+        await act(async () => check().click());
+        await vi.waitFor(() => expect(h.sent()).toHaveLength(3));
+        expect(h.sent()[2]).toMatchObject({
+          kind: submitted.kind,
+          operationId: expect.not.stringMatching(submitted.operationId),
+        });
       }
     },
   );
-});
 
-describe("Setup Folders page after a release whose first read failed", () => {
-  // These are reads only: the check itself is never sent again.
-  it("reads again until the controls are free", async () => {
-    vi.useFakeTimers();
-    try {
-      const h = await folders(quiet());
-      h.reply(async (command) => {
-        if (command.kind === "computer.verify-workspace")
-          throw Error("scripted lost reply");
-        return { ok: true, snapshot: h.configuration() };
-      });
-      const add = () => h.button("+ Add workspace")!;
-      await act(async () => h.row("scratch").querySelector("button")!.click());
-      vi.mocked(h.f.api.bootstrap).mockRejectedValueOnce(Error("no engine"));
-      await act(async () => vi.advanceTimersByTimeAsync(61_000));
-      expect(add().disabled).toBe(true);
-      await act(async () => vi.advanceTimersByTimeAsync(6_000));
-      expect(add().disabled).toBe(false);
-      expect(
-        h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
-      ).toHaveLength(1);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("retains an in-flight guide after the workspace page reopens", async () => {
+    const h = await folders(quiet());
+    const pending = deferred<void>();
+    h.reply(async () => {
+      await pending.promise;
+      return { ok: true, snapshot: h.configuration() };
+    });
+    await act(async () =>
+      h
+        .row("scratch")
+        .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+        .click(),
+    );
+    await vi.waitFor(() => expect(h.sent()).toHaveLength(1));
+    await h.remount();
+    expect(
+      h.c.getSnapshot().intents[`settings:computer.guide-folder:${scratchId}`],
+    ).toMatchObject({ state: "pending", inFlight: true });
+    expect(h.button("Checking workspace…")!.disabled).toBe(true);
+    await act(async () => {
+      pending.resolve();
+      await pending.promise;
+    });
+    await vi.waitFor(() =>
+      expect(h.button("+ Add workspace")!.disabled).toBe(false),
+    );
+    expect(h.sent()).toHaveLength(1);
   });
 });
 
 describe("Setup Folders page after a folder is removed from a connected Mac", () => {
   // What ChatGPT is told when its connection stops for a change of access rests
   // on this: nobody presses Connect.
-  it("checks the folders that stay and connects again by itself", async () => {
+  it("sends one guide for the remaining folder and accepts the reconnection", async () => {
     const h = await folders(twoFolders());
     let saved = h.configuration();
     const change = (edit: (settings: typeof saved.settings) => void) => {
@@ -1119,41 +1273,39 @@ describe("Setup Folders page after a folder is removed from a connected Mac", ()
           s.connectors.secureMcp.runtime = null;
           s.connectors.secureMcp.challenge = null;
         });
-      if (
-        command.kind === "computer.verify-workspace" ||
-        command.kind === "computer.check-folder"
-      )
-        return change((s) => {
-          const folder = s.computer.workspaces.find(
-            (w) => w.workspaceId === command.workspaceId,
-          )!;
-          folder.accessCheck = {
-            ...folder.accessCheck!,
-            checkId: command.checkId!,
-            computerGeneration: s.computer.generation,
-          };
-          s.setup.computer.verified = {
-            ...s.setup.computer.verified!,
-            workspaceId: command.workspaceId,
-            configRevision: s.computer.generation,
-          };
-        });
-      if (command.kind === "connector.start")
-        return change((s) => {
-          s.connectors.secureMcp.runtime = {
-            ...runtime,
-            computerGeneration: s.computer.generation,
-            runtimeGeneration: "e".repeat(64),
-          };
-        });
+      if (command.kind === "computer.guide-folder")
+        return {
+          ...change((s) => {
+            const folder = s.computer.workspaces[0]!;
+            folder.accessCheck = {
+              ...folder.accessCheck!,
+              computerGeneration: s.computer.generation,
+            };
+            s.setup.computer.verified = {
+              ...s.setup.computer.verified!,
+              workspaceId: command.workspaceId,
+              configRevision: s.computer.generation,
+            };
+            s.connectors.secureMcp.runtime = {
+              ...runtime,
+              computerGeneration: s.computer.generation,
+              runtimeGeneration: "e".repeat(64),
+            };
+          }),
+          guide: {
+            operationId: command.operationId,
+            state: "done",
+            leftStopped: false,
+            reconnected: true,
+          },
+        };
       return { ok: true, snapshot: saved };
     });
     await h.click("Remove scratch");
     await vi.waitFor(() =>
       expect(h.sent().map((command) => command.kind)).toEqual([
         "computer.remove-workspace",
-        "computer.verify-workspace",
-        "connector.start",
+        "computer.guide-folder",
       ]),
     );
     expect(h.host.textContent).not.toContain("still stopped");
@@ -1161,6 +1313,28 @@ describe("Setup Folders page after a folder is removed from a connected Mac", ()
 });
 
 describe("Setup Folders page after a failed check of a connected Mac", () => {
+  function failedGuide(
+    command: Extract<
+      ProductConfigurationCommand,
+      { kind: "computer.guide-folder" }
+    >,
+    snapshot: ReturnType<Awaited<ReturnType<typeof folders>>["configuration"]>,
+  ) {
+    return {
+      ok: false,
+      error: "WORKSPACE_NOT_FOUND",
+      snapshot,
+      guide: {
+        operationId: command.operationId,
+        state: "failed",
+        step: "verify",
+        code: "WORKSPACE_NOT_FOUND",
+        workspaceId: command.workspaceId,
+        leftStopped: true,
+        reconnected: false,
+      },
+    };
+  }
   it("says the connection is still stopped and offers Connect", async () => {
     const h = await folders(readySettings());
     const stopped = () => {
@@ -1172,16 +1346,19 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     };
     let saved = h.configuration();
     h.reply(async (command) => {
-      if (command.kind === "connector.stop") {
+      if (command.kind === "computer.guide-folder") {
         saved = stopped();
-        return { ok: true, snapshot: saved };
+        return failedGuide(command, saved);
       }
-      return command.kind === "computer.verify-workspace"
-        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
-        : { ok: true, snapshot: saved };
+      return { ok: true, snapshot: saved };
     });
     expect(h.host.textContent).not.toContain("still stopped");
-    await act(async () => h.row("project").querySelector("button")!.click());
+    await act(async () =>
+      h
+        .row("project")
+        .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+        .click(),
+    );
     expect(h.host.textContent).toContain(
       "The connection to this Mac was stopped for the folder check and is still stopped.",
     );
@@ -1208,17 +1385,22 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     h.reply(async (command) => {
       if (command.kind === "connector.start")
         return { ok: false, error: code, snapshot: saved };
-      if (command.kind === "connector.stop") {
+      if (command.kind === "computer.guide-folder") {
         const settings = structuredClone(saved.settings);
         settings.revision += 1;
         settings.connectors.secureMcp.runtime = null;
         settings.connectors.secureMcp.challenge = null;
         saved = { status: "ready" as const, settings };
-        return { ok: true, snapshot: saved };
+        return failedGuide(command, saved);
       }
-      return { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved };
+      return { ok: true, snapshot: saved };
     });
-    await act(async () => h.row("project").querySelector("button")!.click());
+    await act(async () =>
+      h
+        .row("project")
+        .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+        .click(),
+    );
     await h.click("Connect");
     const beside = [...h.host.querySelectorAll("button")].find(
       (button) => button.textContent === "Connect",
@@ -1236,22 +1418,33 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       let saved = h.configuration();
       let checks = 0;
       h.reply(async (command) => {
-        if (command.kind === "connector.stop") {
+        if (command.kind === "computer.guide-folder") {
           const settings = structuredClone(saved.settings);
           settings.revision += 1;
           settings.connectors.secureMcp.runtime = null;
           settings.connectors.secureMcp.challenge = null;
           saved = { status: "ready" as const, settings };
-          return { ok: true, snapshot: saved };
         }
-        if (command.kind !== "computer.verify-workspace")
+        if (command.kind !== "computer.guide-folder")
           return { ok: true, snapshot: saved };
         checks += 1;
         return checks === 1 || second === "fails"
-          ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
-          : { ok: true, snapshot: saved };
+          ? failedGuide(command, saved)
+          : {
+              ok: true,
+              snapshot: saved,
+              guide: {
+                operationId: command.operationId,
+                state: "done",
+                leftStopped: true,
+                reconnected: false,
+              },
+            };
       });
-      const check = () => h.row("project").querySelector("button")!;
+      const check = () =>
+        h
+          .row("project")
+          .querySelector<HTMLButtonElement>(".workspace-row-result button")!;
       await act(async () => check().click());
       expect(h.host.textContent).toContain("still stopped");
       await act(async () => check().click());
@@ -1275,18 +1468,19 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     };
     let saved = connected;
     h.reply(async (command) => {
-      if (
-        command.kind === "connector.stop" ||
-        command.kind === "connector.start"
-      ) {
-        saved = later(command.kind === "connector.start");
-        return { ok: true, snapshot: saved };
+      if (command.kind === "computer.guide-folder") {
+        saved = later(false);
+        return failedGuide(command, saved);
       }
-      return command.kind === "computer.verify-workspace"
-        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
-        : { ok: true, snapshot: saved };
+      if (command.kind === "connector.start") saved = later(true);
+      return { ok: true, snapshot: saved };
     });
-    await act(async () => h.row("project").querySelector("button")!.click());
+    await act(async () =>
+      h
+        .row("project")
+        .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+        .click(),
+    );
     expect(h.host.textContent).toContain("still stopped");
     await h.click("Connect");
     expect(h.host.textContent).not.toContain("still stopped");
@@ -1309,15 +1503,18 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     };
     let saved = connected;
     h.reply(async (command) => {
-      if (command.kind === "connector.stop") {
+      if (command.kind === "computer.guide-folder") {
         saved = later(false);
-        return { ok: true, snapshot: saved };
+        return failedGuide(command, saved);
       }
-      return command.kind === "computer.verify-workspace"
-        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
-        : { ok: true, snapshot: saved };
+      return { ok: true, snapshot: saved };
     });
-    await act(async () => h.row("project").querySelector("button")!.click());
+    await act(async () =>
+      h
+        .row("project")
+        .querySelector<HTMLButtonElement>(".workspace-row-result button")!
+        .click(),
+    );
     expect(h.host.textContent).toContain("still stopped");
     // Connected and later disconnected on Connect this Mac.
     await h.navigate("connection");
@@ -1397,7 +1594,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
   it("fences all but the Stop until the result is delivered, because the owner's Stop always goes to Go", async () => {
     const e = await unconfirmed("checking");
     expect(e.h.c.getSnapshot().workspaceEditDelivery).toBe(operationId);
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
     expect(e.allowed("connector.stop")).toBe(true);
   });
 
@@ -1410,9 +1607,9 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     // Neither the rows nor the step's own summary asks the owner anything.
     expect(e.h.host.textContent).not.toContain("could not be confirmed");
     expect(e.h.button("Continue")!.disabled).toBe(true);
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(true);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(true);
     expect(e.allowed("connector.stop")).toBe(true);
-    expect(e.allowed("computer.check-folder", e.workspaceId)).toBe(false);
+
     const passed = structuredClone(e.delivered);
     passed.revision++;
     passed.setup.computer.outcomeUnknown = false;
@@ -1421,7 +1618,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     expect(e.h.host.textContent).not.toContain(
       "Farol is checking folder access.",
     );
-    expect(e.allowed("computer.check-folder", e.workspaceId)).toBe(true);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(true);
     const again = await e.h.c.configure(apply, "another-apply-intention");
     expect(again.code).toBe("WORKSPACE_EDIT_ALREADY_CONSUMED");
   });
@@ -1442,7 +1639,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     await e.h.click("Check access");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
     });
   });
 
@@ -1451,7 +1648,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     await e.acknowledge(true);
     await e.h.publish(e.delivered);
     expect(e.h.host.textContent).toContain(fenced);
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
     expect(e.allowed("connector.stop")).toBe(true);
   });
 
@@ -1459,7 +1656,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     const e = await unconfirmed("checking");
     await e.h.publish(e.delivered);
     expect(e.h.host.textContent).toContain(fenced);
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
   });
 
   it.each([
@@ -1476,12 +1673,12 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     await act(async () => {
       await e.h.c.observeWorkspaceEdit("66666666-6666-4666-8666-666666666666");
     });
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
   });
 
   it("keeps the fence over an Apply whose reply was lost", async () => {
     const e = await unconfirmed("checking", "lost");
     await e.acknowledge();
-    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
   });
 });

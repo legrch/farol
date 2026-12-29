@@ -10,13 +10,13 @@ const refused = (id: string, code: string): Intent => ({
 });
 
 it("lets the newest refusal speak, and an earlier one end with a later check", () => {
-  const change = refused("settings:computer.update-access:one", "OTHER");
+  const change = refused("settings:computer.remove-workspace:one", "OTHER");
   const add = refused(
     "settings:computer.choose-workspace:",
     "WORKSPACE_LIMIT_REACHED",
   );
   const verified: Intent = {
-    id: "settings:computer.verify-workspace:one",
+    id: "settings:computer.guide-folder:one",
     state: "applied",
     code: null,
   };

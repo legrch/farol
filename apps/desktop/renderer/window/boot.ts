@@ -86,7 +86,7 @@ export type BootPorts = Readonly<{
   order: ConfigurationRequestOrder;
   connection: Pick<ConnectionStatusClock, "beginRead" | "adopt" | "adoptRead">;
   session: Pick<Session, "stale" | "adoptHistoryContext">;
-  readback: Omit<Readback, "refresh" | "reconcileWorkspace">;
+  readback: Omit<Readback, "refresh">;
   signin: Pick<SignIn, "observe" | "scheduleReads">;
   layout: Pick<Layout, "revision" | "startSidebar">;
   browser: Pick<

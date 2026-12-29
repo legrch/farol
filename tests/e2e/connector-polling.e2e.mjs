@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 import { pollingTunnelStore } from "./lib/polling-tunnel-store.mjs";
 import { readNativePreviewEcho } from "./lib/native-preview-echo.mjs";
@@ -1009,10 +1010,12 @@ try {
     kind: "computer.add-workspace",
     access: "read",
   });
-  await configure(first, {
-    kind: "computer.verify-workspace",
-    workspaceId: added.evidence.workspaceId,
-  });
+  const guide = folderGuide(
+    added.snapshot.settings,
+    qualified.identity.buildId,
+    added.evidence.workspaceId,
+  );
+  confirmedGuide(guide, await configure(first, guide));
   await configure(first, {
     kind: "connector.save-and-connect",
     operationId: randomUUID(),

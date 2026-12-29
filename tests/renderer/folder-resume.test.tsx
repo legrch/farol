@@ -90,58 +90,59 @@ async function page(during?: Moment | typeof lost) {
             (w) => w.workspaceId !== command.workspaceId,
           );
         });
-      case "computer.update-access":
-        end("change");
-        return edits((s) => {
-          s.computer.generation += 1;
-          s.computer.workspaces.find(
-            (w) => w.workspaceId === command.workspaceId,
-          )!.access = command.access;
-        });
-      case "computer.verify-workspace":
-      case "computer.check-folder":
-        checks += 1;
-        await waits("check");
-        if (checks === 1 && during === lost) ended = "";
-        return edits((s) => {
-          const folder = s.computer.workspaces.find(
-            (w) => w.workspaceId === command.workspaceId,
-          )!;
-          folder.accessCheck = {
-            ...s.computer.workspaces[0]!.accessCheck!,
-            checkId: command.checkId!,
-            computerGeneration: s.computer.generation,
-          };
-          s.setup.computer.verified = {
-            ...s.setup.computer.verified!,
-            workspaceId: command.workspaceId,
-            configRevision: s.computer.generation,
-          };
-        });
-      case "connector.stop":
-        if ("resume" in command) await waits("stop");
-        return end("resume" in command ? "change" : "owner");
-      case "connector.start": {
-        if ("resume" in command) {
-          if (ended !== "change")
-            return {
-              ok: false,
-              error:
-                ended === "owner"
-                  ? "CONNECTOR_STOPPED_BY_OWNER"
-                  : "CONNECTOR_START_FAILED",
-              snapshot: saved,
-            };
-          ended = "";
-          await waits("start");
-          // His Stop withdrew it.
-          if ((ended as string) === "owner")
-            return {
-              ok: false,
-              error: "CONNECTOR_START_FAILED",
-              snapshot: saved,
-            };
+      case "computer.guide-folder": {
+        if (saved.settings.connectors.secureMcp.runtime) {
+          await waits("stop");
+          end("change");
         }
+        checks++;
+        await waits("check");
+        const stoppedByChange = ended === "change";
+        if (checks === 1 && during === lost) ended = "";
+        if (ended === "change") await waits("start");
+        const reconnected = ended === "change";
+        if (reconnected) {
+          ended = "";
+          connects++;
+        }
+        return {
+          ...edits((s) => {
+            const folder = s.computer.workspaces.find(
+              (w) => w.workspaceId === command.workspaceId,
+            )!;
+            if (command.access) {
+              s.computer.generation++;
+              folder.access = command.access;
+            }
+            for (const w of s.computer.workspaces)
+              w.accessCheck = {
+                ...s.computer.workspaces[0]!.accessCheck!,
+                checkId: crypto.randomUUID(),
+                computerGeneration: s.computer.generation,
+              };
+            s.setup.computer.verified = {
+              ...s.setup.computer.verified!,
+              workspaceId: command.workspaceId,
+              configRevision: s.computer.generation,
+            };
+            if (reconnected)
+              s.connectors.secureMcp.runtime = {
+                ...runtime,
+                computerGeneration: s.computer.generation,
+                runtimeGeneration: String(connects).repeat(64),
+              };
+          }),
+          guide: {
+            operationId: command.operationId,
+            state: "done",
+            reconnected,
+            leftStopped: stoppedByChange && during === lost,
+          },
+        };
+      }
+      case "connector.stop":
+        return end("owner");
+      case "connector.start": {
         ended = "";
         connects += 1;
         return edits((s) => {
@@ -218,7 +219,10 @@ describe("the connection after a folder change", () => {
     await h.press[kind]();
     await h.over();
     expect(h.connects()).toBe(1);
-    expect(h.sent().at(-1)).toEqual({ kind: "connector.start", resume: true });
+    expect(h.sent().at(-1)).toMatchObject({ kind: "computer.guide-folder" });
+    expect(
+      h.sent().filter((c) => c.kind === "computer.guide-folder"),
+    ).toHaveLength(1);
     expect(h.sent().some((c) => c.kind === "connector.stop" && !c.resume)).toBe(
       false,
     );
@@ -235,7 +239,7 @@ describe("the connection after a folder change", () => {
     async (kind, moment) => {
       const h = await page(moment);
       await h.press[kind]();
-      await h.disconnects(moment === "start" ? "Cancel" : "Disconnect");
+      await h.disconnects();
       await h.goes();
       await h.over();
       expect(h.connects()).toBe(0);
@@ -253,7 +257,7 @@ describe("the connection after a folder change", () => {
     await h.navigate("folders");
     await h.press.add();
     await vi.waitFor(() =>
-      expect(h.sent().at(-1)?.kind).toBe("computer.verify-workspace"),
+      expect(h.sent().at(-1)?.kind).toBe("computer.guide-folder"),
     );
     await h.navigate("connection");
     expect(h.button("Disconnect")).toBeUndefined();
@@ -305,7 +309,7 @@ describe("the connection after a folder change", () => {
     const answer = vi.mocked(h.f.api.configure).getMockImplementation()!;
     h.reply(async (command) => {
       const made = await answer(command);
-      return command.kind === "computer.verify-workspace"
+      return command.kind === "computer.guide-folder"
         ? {
             ok: false,
             error: "WORKSPACE_NOT_FOUND",
@@ -325,10 +329,17 @@ describe("the connection after a folder change", () => {
     const h = await page();
     const answer = vi.mocked(h.f.api.configure).getMockImplementation()!;
     h.reply(async (command) =>
-      command.kind === "connector.stop" && command.resume
+      command.kind === "computer.guide-folder"
         ? {
             ok: false,
             error: "CONNECTOR_STOP_UNCONFIRMED",
+            guide: {
+              operationId: command.operationId,
+              state: "unknown",
+              step: "stop",
+              leftStopped: false,
+              reconnected: false,
+            },
             snapshot: h.configuration(),
           }
         : (answer(command) as never),

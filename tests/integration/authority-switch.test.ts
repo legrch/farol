@@ -14,6 +14,7 @@ import {
   vi,
 } from "vitest";
 
+import { changeAuthority } from "../../apps/desktop/bridge/computer/authority";
 import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
 import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
 import { createAuthorityCommands } from "../../apps/desktop/configuration/computer/authority";
@@ -40,6 +41,7 @@ import {
   stopSettingsCore,
 } from "../support/rules";
 import type { SettingsCore } from "../support/settings";
+import { verifyAuthority } from "../engine/authority";
 import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
@@ -177,9 +179,9 @@ async function desktop() {
     );
     const workspaceId = added.answer?.workspaceId;
     if (workspaceId === undefined) throw new Error(added.code);
-    const verified = await change(
-      { kind: "computer.verify-workspace", workspaceId },
-      { verify: { workspaceId } },
+    const verified = await changeAuthority(
+      core!.documents,
+      verifyAuthority(workspaceId),
     );
     expect(verified.code).toBeUndefined();
     return workspaceId;

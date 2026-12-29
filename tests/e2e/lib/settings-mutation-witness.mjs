@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./folder-guide.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -496,12 +497,10 @@ export async function applyMutationJourney(io) {
     assert.equal(reply.ok, true, "MUTATION_SETUP_NOT_CONFIRMED");
     return reply;
   };
-  await command({
-    kind: "computer.update-access",
-    workspaceId,
+  const write = folderGuide(io.settings, buildId, workspaceId, {
     access: "write",
   });
-  await command({ kind: "computer.verify-workspace", workspaceId });
+  confirmedGuide(write, await command(write));
   const before = await readMutationState(io);
   report.observations.push(contentFree(before));
   await save();

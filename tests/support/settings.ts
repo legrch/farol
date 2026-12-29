@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { commanded } from "../engine/authority";
 import type { Client } from "../../apps/desktop/bridge/client";
 import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
 import { spawnCore } from "../../apps/desktop/bridge/spawn";
@@ -14,10 +15,7 @@ import {
   type AuthorityReply,
 } from "../../apps/desktop/bridge/computer/authority";
 import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
-import type {
-  ComputerAuthorityChange,
-  SettingsDocumentState,
-} from "../../apps/desktop/bridge/wire";
+import type { SettingsDocumentState } from "../../apps/desktop/bridge/wire";
 import type {
   MutationResult,
   ProductConfigurationDependencies,
@@ -350,64 +348,6 @@ export class OwnerConfigurationService extends ProductConfigurationService {
   async clearCodexHost(): Promise<MutationResult> {
     return this.ask("clearCodexHost", {});
   }
-}
-
-const commands: Readonly<Record<string, string>> = {
-  rename: "computer.rename",
-  remove: "computer.remove-workspace",
-  exclude: "computer.update-exclusions",
-  access: "computer.update-access",
-  history: "computer.update-git-history",
-  commands: "computer.update-commands",
-  policy: "computer.update-file-policy",
-  keep: "computer.keep-settings",
-  clearCodexRoute: "host.clear-codex-tasks",
-  clearCodexHost: "host.remove-codex",
-};
-
-// One change as a command of the owner. Go measures what a folder is.
-function commanded(
-  kind: string,
-  now: string,
-  input: string,
-  revision: number | undefined,
-): ComputerAuthorityChange {
-  const value = JSON.parse(input) as Record<string, any>;
-  if (kind === "add")
-    return {
-      command: JSON.stringify({
-        kind: "computer.add-workspace",
-        access: value.access,
-      }),
-      add: {
-        picked: {
-          answer: "chosen",
-          root: value.root,
-          label: value.label,
-          identity: value.rootIdentity,
-        },
-        access: value.access,
-      },
-    };
-  if (kind === "verify")
-    return {
-      command: JSON.stringify({
-        kind: "computer.verify-workspace",
-        workspaceId: value.workspaceId,
-      }),
-      verify: { workspaceId: value.workspaceId },
-    };
-  const command = commands[kind];
-  if (!command) throw new Error(`no command of the owner makes ${kind}`);
-  return {
-    command: JSON.stringify({ kind: command, ...value }),
-    change: {
-      kind,
-      now,
-      input,
-      ...(revision === undefined ? {} : { revision: String(revision) }),
-    },
-  };
 }
 
 /**

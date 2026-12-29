@@ -73,7 +73,7 @@ describe("the owner's Stop", () => {
       "connector.repair",
       "connector.save-and-connect",
       "connector.check-health",
-      "computer.verify-workspace",
+      "computer.guide-folder",
       "general.update",
     ] as const)
       expect(commandAllowed(value, kind), kind).toBe(false);

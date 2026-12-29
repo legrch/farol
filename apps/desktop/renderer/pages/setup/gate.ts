@@ -12,7 +12,7 @@ import {
   connectionStep,
   provenByConnection,
 } from "../../computer/connection/step";
-import { foldersStep, provenByFolders } from "../../computer/folder/step";
+import { foldersStep } from "../../computer/folder/step";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
@@ -42,7 +42,6 @@ export function setupStepCheck(
 }
 
 const provenBySetup = {
-  folders: provenByFolders,
   connection: provenByConnection,
   attachment: provenByCheck,
 };
@@ -53,7 +52,12 @@ export function setupProves(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
 ): boolean {
-  return (["folders", "connection", "attachment"] as const).some(
+  if (intent.id.startsWith("settings:computer.guide-folder:"))
+    return (
+      intent.guideCheckOnly === true &&
+      setupStepCheck(snapshot, "folders", false, local).state === "success"
+    );
+  return (["connection", "attachment"] as const).some(
     (step) =>
       provenBySetup[step].some((command) =>
         intent.id.startsWith(`settings:${command}:`),

@@ -90,7 +90,7 @@ export type CallLoss = Readonly<{
 export type OwnerAnswer = Readonly<{
   status: string;
   code?: string;
-  state?: SettingsDocumentState;
+  state?: SettingsDocumentState | string;
 }>;
 
 const changeMillis = 16000;
@@ -294,6 +294,7 @@ export class SettingsDocuments {
     shapes: Readonly<{ body: string; answer: string }>,
     call: Readonly<{
       effect: boolean;
+      operationId?: string;
       timeoutMs: number;
       late?: (answer: A) => void;
     }>,
@@ -301,7 +302,9 @@ export class SettingsDocuments {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
-    const operationId = call.effect ? randomUUID() : undefined;
+    const operationId = call.effect
+      ? (call.operationId ?? randomUUID())
+      : undefined;
     let outcome: Outcome;
     try {
       outcome = await this.client.request(method, body, {
@@ -317,7 +320,8 @@ export class SettingsDocuments {
             return;
           const answer = outcome.data as unknown as A;
           // The caller has its answer already, so the window is told here.
-          if (answer.state && this.adopt(answer.state)) this.announced?.();
+          if (typeof answer.state === "object" && this.adopt(answer.state))
+            this.announced?.();
           call.late?.(answer);
         },
       });
@@ -347,7 +351,7 @@ export class SettingsDocuments {
     if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
     const answer = outcome.data as unknown as A;
-    if (answer.state) this.adopt(answer.state);
+    if (typeof answer.state === "object") this.adopt(answer.state);
     return {
       status: answer.status as SettingsReply["status"],
       code: answer.code,

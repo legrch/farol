@@ -134,7 +134,7 @@ it.each(["start", "repair", "save-and-connect"])(
   },
 );
 it("keeps the sentence of an access change refused beside another", () => {
-  const id = "settings:computer.update-access:";
+  const id = `settings:computer.guide-folder:${workspaceId}`;
   const code = "AUTHORITY_CHANGE_IN_PROGRESS";
   expect(changeRefusal({ id, state: "refused", code })).toBe(
     "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
@@ -384,7 +384,7 @@ function intentId(step: SetupCheckpoint) {
     case "signin":
       return "settings:chatgpt.verify:synthetic";
     case "folders":
-      return `settings:computer.verify-workspace:${workspaceId}`;
+      return `settings:computer.guide-folder:${workspaceId}`;
     case "connection":
       return "settings:connector.check-health:synthetic";
     case "attachment":
@@ -1268,16 +1268,16 @@ it.each(["", "a".repeat(64)])(
 );
 
 describe("workspace identity refusal takes precedence over stale green UI", () => {
-  it.each(["computer.verify-workspace", "computer.check-folder"])(
-    "%s blocks stale success and explains the bounded owner action",
-    async (command) => {
+  it.each(["", ":withdrawal"])(
+    "a guide%s blocks stale success and explains the bounded owner action",
+    async (suffix) => {
       const h = await mount({ step: "folders" });
       const snapshot = syntheticSnapshot(
         h.c.getSnapshot(),
         "folders",
         "success-current",
       );
-      const id = `settings:${command}:${workspaceId}`;
+      const id = `settings:computer.guide-folder:${workspaceId}${suffix}`;
       const result = setupStepCheck(
         {
           ...snapshot,
@@ -1306,8 +1306,8 @@ describe("workspace identity refusal takes precedence over stale green UI", () =
       "folders",
       "success-current",
     );
-    const id = `settings:computer.check-folder:${workspaceId}`;
-    const other = "settings:computer.verify-workspace:other-workspace";
+    const id = `settings:computer.guide-folder:${workspaceId}:withdrawal`;
+    const other = "settings:computer.guide-folder:other-workspace";
     const result = setupStepCheck(
       {
         ...snapshot,
@@ -1331,8 +1331,8 @@ describe("workspace identity refusal takes precedence over stale green UI", () =
       "folders",
       "success-current",
     );
-    const id = `settings:computer.check-folder:${workspaceId}`;
-    const success = `settings:computer.verify-workspace:${workspaceId}`;
+    const id = `settings:computer.guide-folder:${workspaceId}:withdrawal`;
+    const success = `settings:computer.guide-folder:${workspaceId}`;
     const result = setupStepCheck(
       {
         ...snapshot,
@@ -1356,8 +1356,8 @@ describe("workspace identity refusal takes precedence over stale green UI", () =
         "folders",
         "success-current",
       );
-      const id = `settings:computer.check-folder:${workspaceId}`;
-      const unrelatedId = "settings:computer.verify-workspace:unsettled";
+      const id = `settings:computer.guide-folder:${workspaceId}:withdrawal`;
+      const unrelatedId = "settings:computer.guide-folder:unsettled";
       const result = setupStepCheck(
         {
           ...snapshot,
@@ -1392,7 +1392,7 @@ describe("a refused workspace check names its reason", () => {
       "folders",
       "success-current",
     );
-    const id = `settings:computer.verify-workspace:${workspaceId}`;
+    const id = `settings:computer.guide-folder:${workspaceId}`;
     const result = setupStepCheck(
       { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
       "folders",
@@ -1522,7 +1522,7 @@ describe("a saved caveat and what came after it", () => {
     expect(await said(lost, kept)).not.toContain(restart);
     // A narrowing that a Stop of unknown end kept from being made says it too.
     const narrowed: Row = [
-      "settings:computer.update-file-policy:",
+      `settings:computer.guide-folder:${workspaceId}`,
       "unknown",
       "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
     ];
@@ -1531,7 +1531,7 @@ describe("a saved caveat and what came after it", () => {
 
   it("says the newest of two caveats", async () => {
     const before: Row = [
-      `settings:computer.update-access:${workspaceId}`,
+      `settings:computer.guide-folder:${workspaceId}`,
       "applied",
       "SETTINGS_SAVED_ACCESS_HELD",
     ];

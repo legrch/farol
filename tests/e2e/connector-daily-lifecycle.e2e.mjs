@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 // Three fresh hidden PACKAGED lifetimes. No installed profile, provider Send,
 // hardware sleep, updater, clock injection, process scan or unknown retry.
@@ -707,10 +708,12 @@ async function setup(run) {
     kind: "computer.add-workspace",
     access: "read",
   });
-  await configure(run, {
-    kind: "computer.verify-workspace",
-    workspaceId: added.evidence.workspaceId,
-  });
+  const guide = folderGuide(
+    added.snapshot.settings,
+    build.buildId,
+    added.evidence.workspaceId,
+  );
+  confirmedGuide(guide, await configure(run, guide));
   await configure(run, {
     kind: "connector.save-and-connect",
     operationId: randomUUID(),

@@ -126,7 +126,7 @@ describe("the guarded-edit reply fault", () => {
       "computer.observe-workspace-edit",
       "computer.ack-workspace-edit",
       "computer.cancel-workspace-edit",
-      "computer.verify-workspace",
+      "computer.list-workspace",
       "setup.progress",
     ]) {
       expect(decide(kind, appliedReply())).toBe("deliver");

@@ -11,6 +11,7 @@ import {
 import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { ConfigurationRequestOrder } from "./order";
+import { anyStopUnconfirmed, FLOW_STOP_INTENT } from "../command/feedback/stop";
 import type { Intent } from "../contract/intent";
 import type { Answered, Begin } from "../kit/steps";
 import { configurationIntent, createConfigure } from "./configure";
@@ -25,18 +26,35 @@ const kinds = createKinds({
   signin: { capture: () => null },
 } as unknown as KindPorts);
 
-function owner() {
-  const send = vi.fn(async (_key: string, _payload: unknown) => applied);
+const guide = {
+  kind: "computer.guide-folder",
+  workspaceId,
+  operationId: op,
+  buildId,
+  generation: 1,
+  connectorGeneration: 1,
+  folderIds: [workspaceId] as string[],
+  credential: "missing",
+} as const;
+
+function owner(runCommand = false, current = snapshot()) {
+  const configureApi = vi.fn();
+  const send = vi.fn(
+    async (_key: string, _payload: unknown, run: () => Promise<Intent>) =>
+      runCommand ? run() : applied,
+  );
   const configure = createConfigure({
-    api: { configure: vi.fn() },
-    snapshot: () => snapshot(),
-    patch: vi.fn(),
+    api: { configure: configureApi },
+    snapshot: () => current,
+    patch: (change) => {
+      Object.assign(current, change);
+    },
     order: new ConfigurationRequestOrder(),
     dispatch: { send, release: vi.fn(), stopOver: vi.fn() },
     adoptConfiguration: vi.fn(),
     kinds,
   });
-  return { send, configure };
+  return { send, configure, configureApi };
 }
 
 /** The intent of a reply to one command, as the table lets its kind add to it. */
@@ -54,6 +72,88 @@ function intentOf(
 }
 
 describe("what is admitted", () => {
+  it("restores Disconnect when the engine still holds a lost Stop after a late Disconnect reply", async () => {
+    const current = snapshot();
+    const { configure, configureApi } = owner(true, current);
+    const lost = async (operationId: string) => {
+      const reply = answeredResult(
+        {
+          error: "SETTINGS_WRITE_FAILED",
+          guide: {
+            state: "unknown",
+            step: "stop",
+            operationId,
+            workspaceId,
+            leftStopped: false,
+            reconnected: false,
+          },
+        },
+        false,
+      ).result;
+      configureApi.mockResolvedValueOnce(reply);
+      await configure({ ...guide, operationId }, "guide");
+      expect(anyStopUnconfirmed(current)).toBe(true);
+      expect(current.intents[FLOW_STOP_INTENT]?.guide?.step).toBe("stop");
+    };
+    let finish!: () => void;
+    configureApi.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(answeredResult({}).result);
+        }),
+    );
+    const disconnect = configure(
+      { kind: "connector.stop" },
+      "settings:connector.stop:",
+    );
+    await lost(op);
+    finish();
+    await disconnect;
+    expect(anyStopUnconfirmed(current)).toBe(false);
+    await lost(otherOp);
+  });
+  it("checks the saved file mark again before sending a grant", async () => {
+    const current = snapshot();
+    if (current.configuration?.status !== "ready") throw new Error("fixture");
+    current.configuration.settings.setup.computer.outcomeUnknown = true;
+    const { configure, configureApi } = owner(true, current);
+    for (const plan of [
+      { access: "write" },
+      { commands: "workspace" },
+    ] as const)
+      expect(await configure({ ...guide, ...plan }, "grant")).toMatchObject({
+        state: "refused",
+      });
+    expect(configureApi).not.toHaveBeenCalled();
+    await configure(guide, "check");
+    await configure({ ...guide, access: "read" }, "withdraw");
+    expect(configureApi).toHaveBeenCalledTimes(2);
+  });
+  it("sends a withdrawal beside a pending guide under its own key", async () => {
+    const id = "settings:computer.guide-folder:" + workspaceId;
+    const { configure, send } = owner(
+      false,
+      snapshot({ intents: { [id]: { id, state: "pending", code: null } } }),
+    );
+    await configure({ ...guide, access: "read" }, id);
+    expect(send.mock.calls[0]?.[0]).toBe(id + ":" + op);
+  });
+  it("keeps a continuation distinct from a standalone guide check when the reply is lost", async () => {
+    const { configure } = owner(true);
+    expect(await configure(guide, "check")).toMatchObject({
+      guideCheckOnly: true,
+    });
+    for (const continues of ["addition", "removal"] as const) {
+      expect(await configure({ ...guide, continues }, continues)).toMatchObject(
+        {
+          state: "unknown",
+          guideCheckOnly: false,
+          guideOperationId: op,
+        },
+      );
+    }
+  });
+
   it.each([
     ["an unknown kind", { kind: "nope" }],
     ["an extra field", { kind: "chatgpt.verify", extra: 1 }],
@@ -99,7 +199,7 @@ describe("what is admitted", () => {
     { kind: "connector.verify-app" },
     { kind: "connector.check-health" },
     { kind: "chatgpt.cancel-readonly-task", operationId: op },
-    { kind: "computer.verify-workspace", workspaceId },
+    guide,
   ] as const)("dispatches $kind with a parsed copy", async (command) => {
     const { send, configure } = owner();
     await configure(command, "i");
@@ -141,6 +241,29 @@ describe("configurationIntent", () => {
     code: null,
     externalVerification: "not-proven",
   };
+
+  it("keeps the operation receipt on a failed guide", () => {
+    const guideReceipt = {
+      operationId: op,
+      state: "failed",
+      step: "verify",
+      leftStopped: true,
+      reconnected: false,
+      workspaceId,
+    };
+    expect(
+      intentOf(
+        guide,
+        answeredResult(
+          { guide: guideReceipt, error: "WORKSPACE_NOT_FOUND" },
+          false,
+        ),
+      ),
+    ).toMatchObject({
+      state: "refused",
+      guide: guideReceipt,
+    });
+  });
 
   it("settles a plain success as applied with no code", () =>
     expect(intentOf({ kind: "chatgpt.verify" }, answeredResult({}))).toEqual({

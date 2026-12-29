@@ -10,7 +10,6 @@ import type { ProductTaskCommand } from "../../ipc/task/task";
 import type { UpdateAction } from "../release/update/model";
 import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { EngineAction } from "../../ipc/shell/runtime";
-import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import type { HistoryReads } from "../chat/history/reads";
 import type { ArchiveReads } from "../chat/archive/reads";
 import type { Destination } from "./destination";
@@ -61,13 +60,6 @@ export interface RendererFacade {
   refreshSignInStatus?(): void;
   answerPageNotice?(action: "open" | "again" | "dismiss", id: number): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
-  /** Releases a folder check that a later read could not confirm. */
-  lapseFolderCheck?(intention: string): void;
-  reconcileWorkspaceReadback?(
-    receipt: NativeRefreshResult,
-    intention: string,
-    pending: WorkspaceReadbackBinding,
-  ): Intent | null;
   readonly history: HistoryReads;
   readonly archive: ArchiveReads;
   navigate(destination: Partial<Destination>): void;

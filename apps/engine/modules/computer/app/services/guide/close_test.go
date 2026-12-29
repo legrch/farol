@@ -27,6 +27,11 @@ func TestCloseJoinsDispatchedStepAndAdmitsNoMore(t *testing.T) {
 	if f.ask() != "busy" {
 		t.Fatal("not busy")
 	}
+	withdraw := f.req
+	withdraw.OperationID, withdraw.Access, withdraw.Commands, withdraw.FilePolicy = "withdraw", "read", "", ""
+	if reply, _ := f.Guide(context.Background(), GuideCommand{Request: withdraw}); reply.State != "busy" || reply.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal(reply)
+	}
 	got, _ := f.Observe(context.Background(), ObserveQuery{"first"})
 	if got.State != "running" || got.Step != "access" {
 		t.Fatal(got)

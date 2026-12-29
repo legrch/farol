@@ -10,7 +10,7 @@ describe("the problem of a finished setup", () => {
   const lost = (id: string) => ({
     [id]: { id, state: "unknown" as const, code: null },
   });
-  const refusedFolder = `settings:computer.verify-workspace:${workspaceId}`;
+  const refusedFolder = `settings:computer.guide-folder:${workspaceId}`;
   it.each([
     [
       "state",

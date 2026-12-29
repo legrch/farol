@@ -125,26 +125,6 @@ describe("configuration computer", () => {
       "exclude",
       { workspaceId, excludedPaths: ["/tmp/project/b/c"] },
     ],
-    [
-      { kind: "computer.update-access", workspaceId, access: "write" },
-      "access",
-      { workspaceId, access: "write" },
-    ],
-    [
-      { kind: "computer.update-git-history", workspaceId, approved: true },
-      "history",
-      { workspaceId, approved: true },
-    ],
-    [
-      { kind: "computer.update-commands", commands: "none" },
-      "commands",
-      { commands: "none" },
-    ],
-    [
-      { kind: "computer.update-file-policy", filePolicy: "approved-roots-v1" },
-      "policy",
-      { filePolicy: "approved-roots-v1" },
-    ],
   ])(
     "asks one change of the authority for %o",
     async (command, kind, input) => {
@@ -193,8 +173,7 @@ describe("configuration computer", () => {
   it.each([
     "computer.choose-workspace",
     "computer.add-workspace",
-    "computer.check-folder",
-    "computer.verify-workspace",
+    "computer.guide-folder",
     "computer.list-workspace",
     "computer.search-workspace",
     "computer.prepare-workspace-edit",

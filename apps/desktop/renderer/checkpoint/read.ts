@@ -1,4 +1,6 @@
 // How a step is read from the window: its state, and what is behind it.
+import { rootRefusal } from "../computer/folder/root";
+import { observedResult } from "../command/dispatch/intents";
 import { setupCompletionChecks } from "./completion";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
@@ -62,7 +64,9 @@ export function readStep(
 ) {
   const { step, confirming } = rules;
   const settings = savedSettings(snapshot);
-  const all = [...Object.values(snapshot.intents), ...local];
+  const all = [...Object.values(snapshot.intents), ...local].map(
+    observedResult,
+  );
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
   // A saved file mark alone is Farol's own to settle, not a result the owner
   // has to confirm; an unconfirmed stop behind it is.
@@ -163,6 +167,8 @@ export function readStep(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
+      // Root changes stand only for a workspace that is still present.
+      !rootRefusal(intent) &&
       !outlived(intent) &&
       !(
         WITHHELD_SINCE.has(intent.code ?? "") &&

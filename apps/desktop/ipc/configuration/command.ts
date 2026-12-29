@@ -11,7 +11,6 @@ import {
   ProductScopeRelativePathSchema,
   ProductSearchPatternSchema,
   Sha256Schema,
-  WorkspaceAccessCheckIdSchema,
 } from "./scalar.ts";
 import {
   ConnectorRuntimeKeySchema,
@@ -20,8 +19,42 @@ import {
   SeparateAppVerificationScopeSchema,
 } from "./connector.ts";
 import { ProductGeneralSettingsSchema } from "./settings.ts";
-import { WorkspaceRootIdentitySchema } from "./workspace.ts";
 import { SetupStepIdSchema } from "./setup.ts";
+
+// Only a submission carries a scope. An observation can name only the
+// operation and the workspace whose window receipt it is answering.
+export const GuideScopeSchema = z.object({
+  access: z.enum(["read", "write"]).optional(),
+  commands: z.enum(["none", "verification", "workspace"]).optional(),
+  filePolicy: z.literal("approved-roots-v1").optional(),
+  gitHistoryApproved: z.boolean().optional(),
+  continues: z.enum(["addition", "removal"]).optional(),
+  previousRuntime: Sha256Schema.optional(),
+  buildId: Sha256Schema,
+  generation: z.number().int().positive(),
+  folderIds: z.array(IdentifierSchema).min(1),
+  connectorGeneration: z.number().int().positive(),
+  tunnelId: ConnectorTunnelIdSchema.optional(),
+  credential: z.enum(["missing", "stored"]),
+  executableSha256: Sha256Schema.optional(),
+  selectedApp: SecureMcpAppSelectionSchema.shape.name.optional(),
+});
+
+const guideCommand = z
+  .strictObject({
+    kind: z.literal("computer.guide-folder"),
+    operationId: IdentifierSchema,
+    workspaceId: IdentifierSchema,
+    observe: z.literal(true).optional(),
+    ...GuideScopeSchema.partial().shape,
+  })
+  .refine((command) =>
+    command.observe
+      ? Object.keys(GuideScopeSchema.shape).every((key) => !(key in command))
+      : GuideScopeSchema.safeParse(command).success &&
+        (command.previousRuntime === undefined ||
+          command.continues !== undefined),
+  );
 
 export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   ProductGeneralSettingsSchema.extend({ kind: z.literal("general.update") }),
@@ -198,44 +231,8 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
       .max(32)
       .refine((paths) => paths.length === new Set(paths).size),
   }),
-  z.strictObject({
-    kind: z.literal("computer.update-access"),
-    workspaceId: IdentifierSchema,
-    access: z.enum(["read", "write"]),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.update-git-history"),
-    workspaceId: IdentifierSchema,
-    approved: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.update-commands"),
-    commands: z.enum(["none", "verification", "workspace"]),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.update-file-policy"),
-    filePolicy: z.enum(["", "approved-roots-v1"]),
-  }),
-  // What is saved is what the owner wants, after a change that may not be.
+  guideCommand,
   z.strictObject({ kind: z.literal("computer.keep-settings") }),
-  z.strictObject({
-    kind: z.literal("computer.check-folder"),
-    workspaceId: IdentifierSchema,
-    checkId: WorkspaceAccessCheckIdSchema.optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.verify-workspace"),
-    workspaceId: IdentifierSchema,
-    checkId: WorkspaceAccessCheckIdSchema.optional(),
-    // Only narrows: the result is recorded over this exact document or not at
-    // all, so a write recorded while the folder is checked is not settled.
-    expectedRevision: z.number().int().positive().optional(),
-    // Farol's own check, which confirms and never grants: the folder has to be
-    // the one it measured and the Git grant the one already saved.
-    confirms: z
-      .strictObject({ rootIdentity: WorkspaceRootIdentitySchema })
-      .optional(),
-  }),
   z.strictObject({
     kind: z.literal("computer.list-workspace"),
     workspaceId: IdentifierSchema,

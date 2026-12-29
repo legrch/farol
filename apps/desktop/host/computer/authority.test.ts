@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AuthorityLink } from "../../bridge/computer/authority";
+import type { SettingsDocuments } from "../../bridge/computer/settings";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { createDesktopAuthority, type AuthorityEffect } from "./authority";
 
@@ -11,14 +11,17 @@ const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
 function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
-  const state = { told: true };
   const ask = vi.fn(async (method: string) => {
     order.push(method);
     return answer;
   });
   const warn = vi.fn();
+  // Each engine has its own link.
+  const engine = () =>
+    ({ ask, refresh: async () => {} }) as unknown as SettingsDocuments;
+  const state = { told: true, link: engine() };
   const authority = createDesktopAuthority({
-    link: () => ({ ask }) as unknown as AuthorityLink,
+    link: () => state.link,
     facts: {
       changed: async () => {
         order.push("facts");
@@ -27,7 +30,7 @@ function harness(answer: object = { status: "done", answer: { state: {} } }) {
     },
     warn,
   });
-  return { authority, ask, order, state, warn };
+  return { authority, ask, order, state, warn, engine };
 }
 
 describe("the desktop's change of the authority", () => {
@@ -310,6 +313,196 @@ describe("an owner's change that may not be saved", () => {
     lose(LOST);
     await asked;
     expect(h.kinds()).toEqual(["remove"]);
+  });
+});
+
+describe("a guided withdrawal", () => {
+  const request = {
+    operationId: "operation",
+    workspaceId: "folder",
+    generation: "1",
+    connectorGeneration: "1",
+    folderIds: ["folder"],
+    buildId: "a".repeat(64),
+    credential: "missing",
+    access: "read",
+    commands: "none",
+    gitHistoryApproved: false,
+  } as const;
+  const answer = {
+    status: "done",
+    operationId: request.operationId,
+    reconnected: false,
+    leftStopped: false,
+  } as const;
+  const withdrawals = [
+    {
+      kind: "access",
+      now: expect.any(String),
+      input: '{"workspaceId":"folder","access":"read"}',
+    },
+    { kind: "commands", now: expect.any(String), input: '{"commands":"none"}' },
+    {
+      kind: "history",
+      now: expect.any(String),
+      input: '{"workspaceId":"folder","approved":false}',
+    },
+  ];
+
+  it("publishes every withdrawal before the first write and through engine loss", async () => {
+    const h = harness();
+    const before = vi.fn();
+    h.ask.mockImplementationOnce(async (method) => {
+      h.order.push(method);
+      before(h.authority.changing(), h.authority.unanswered());
+      return { status: "unknown", gone: true };
+    });
+    await h.authority.guide.submit(request);
+    expect(before).toHaveBeenCalledExactlyOnceWith(true, withdrawals);
+    expect(h.order).toEqual(["facts", "computer.folder.guide"]);
+    expect(h.authority.changing()).toBe(false);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.authority.guide.answered({
+      ...answer,
+      operationId: "another",
+      state: "done",
+    });
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.authority.guide.answered({ ...answer, state: "done" });
+    expect(h.authority.unanswered()).toEqual([]);
+    expect(h.ask).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes an unavailable reply from proven nonadmission", async () => {
+    for (const unrun of [false, true]) {
+      const h = harness({
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        unrun,
+      });
+      await h.authority.guide.submit(request);
+      expect(h.authority.unanswered()).toEqual(unrun ? [] : withdrawals);
+    }
+  });
+
+  it("keeps the reductions when both the settings and hold marker writes fail", async () => {
+    const h = harness({
+      status: "done",
+      answer: {
+        ...answer,
+        state: "failed",
+        step: "access",
+        code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+      },
+    });
+    await h.authority.guide.submit(request);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.ask.mockResolvedValueOnce({
+      status: "done",
+      answer: { state: { withheld: true } },
+    });
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.ask.mockResolvedValueOnce({ status: "done", answer: { state: {} } });
+    await h.authority.change(
+      { kind: "computer.keep-settings" },
+      { change: { kind: "keep", now: "n", input: "{}" } },
+    );
+    expect(h.authority.unanswered()).toEqual([]);
+  });
+
+  it.each(["busy", "refused", "done"])(
+    "retires a %s answer with no pending step",
+    async (state) => {
+      const h = harness({ status: "done", answer: { ...answer, state } });
+      await h.authority.guide.submit(request);
+      expect(h.authority.unanswered()).toEqual([]);
+    },
+  );
+
+  it("keeps a withdrawal whose poll was lost through another change until it is read", async () => {
+    const h = harness();
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    await h.authority.guide.submit(request);
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.authority.guide.answered({
+      ...answer,
+      status: "unknown",
+      state: "unknown",
+      step: "access",
+    });
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    // The guide has ended, so a later change settles them.
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual([]);
+  });
+
+  it("leaves the withdrawals of an engine that is gone to the next one", async () => {
+    const h = harness();
+    h.ask.mockResolvedValueOnce({ status: "unknown", gone: true });
+    await h.authority.guide.submit(request);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.state.link = h.engine();
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual([]);
+  });
+
+  it.each(["verify", "check"])(
+    "is settled by a guide that failed only at its %s",
+    async (step) => {
+      const h = harness({
+        status: "done",
+        answer: { ...answer, state: "failed", step, code: "WORKSPACE_MISSING" },
+      });
+      await h.authority.guide.submit(request);
+      expect(h.authority.unanswered()).toEqual([]);
+    },
+  );
+
+  it("ends with a later guide that decides the same anew", async () => {
+    const h = harness({
+      status: "done",
+      answer: { ...answer, state: "failed", step: "access" },
+    });
+    await h.authority.guide.submit(request);
+    const { gitHistoryApproved: _, commands: __, ...grant } = request;
+    const next = { ...grant, operationId: "later", access: "write" } as const;
+    h.ask.mockResolvedValueOnce({
+      status: "done",
+      answer: { ...answer, operationId: "later", state: "done" },
+    });
+    await h.authority.guide.submit(next);
+    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
+    h.ask.mockResolvedValueOnce({
+      status: "done",
+      answer: { ...answer, operationId: "other", state: "done" },
+    });
+    await h.authority.guide.submit({
+      ...next,
+      operationId: "other",
+      workspaceId: "another",
+      gitHistoryApproved: true,
+    });
+    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
+  });
+
+  it("sends nothing without current facts and never publishes a grant", async () => {
+    const h = harness({ status: "unknown", gone: true });
+    h.state.told = false;
+    await h.authority.guide.submit(request);
+    expect(h.ask).not.toHaveBeenCalled();
+    expect(h.authority.unanswered()).toEqual([]);
+    h.state.told = true;
+    await h.authority.guide.submit({
+      ...request,
+      access: "write",
+      commands: "workspace",
+      gitHistoryApproved: true,
+    });
+    expect(h.ask).toHaveBeenCalledOnce();
+    expect(h.authority.unanswered()).toEqual([]);
   });
 });
 
