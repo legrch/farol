@@ -23,17 +23,39 @@ it("keeps identity and witness configuration attested, never test exemptions", (
   }
 });
 
-it("pins the controller exceptions to the seven approved test files", () => {
+it("pins the controller exceptions to the eight approved test files", () => {
   expect(EXACT_PACKAGE_WITNESSES).toHaveLength(1);
   expect([...EXACT_PACKAGE_WITNESSES[0].testInputs].sort()).toEqual([
     "tests/e2e/go-computer-mcp.diagnostics.ts",
     "tests/e2e/go-computer-mcp.e2e.entry.ts",
     "tests/e2e/go-git-shell-journey.ts",
     "tests/e2e/lib/configured-mcp.mjs",
+    "tests/engine/authority.ts",
     "tests/fixtures/ordinary-git-environment.mjs",
     "tests/support/connect.ts",
     "tests/support/settings.ts",
   ]);
+});
+
+// A package is built only where the two agree, and no pull request builds one.
+it("names exactly the test files that the witness imports", async () => {
+  for (const { entry, testInputs } of EXACT_PACKAGE_WITNESSES) {
+    const { metafile } = await build({
+      absWorkingDir: path.resolve(import.meta.dirname, "../.."),
+      entryPoints: [entry],
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      target: "node24",
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+    });
+    const imported = Object.keys(metafile.inputs).filter((name) =>
+      name.startsWith("tests/"),
+    );
+    expect(imported.sort()).toEqual([...testInputs].sort());
+  }
 });
 
 it.each([
