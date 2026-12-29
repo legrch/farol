@@ -1,29 +1,21 @@
-import { onboardingFacts } from "../../../ipc/computer/onboarding";
+import { guideFolder, sendGuide } from "./update";
 import { soleIntent } from "../../command/dispatch/intents";
-import { beginChange, type FolderPort } from "./change";
-import { connected, hold, noteStopped, stillOwed } from "./flow";
-import { commandsReady } from "./model";
+import type { FolderPort } from "./change";
+import { connected, hold, stillOwed } from "./flow";
 
 /** Asks the owner for a folder, adds it to read, and checks its access. */
 export async function chooseFolder(port: FolderPort): Promise<void> {
   const { flow } = port;
-  if (flow.busy || flow.access.requiresReadback()) return;
-  const change = beginChange(port);
+  if (flow.busy || flow.unconfirmed) return;
   hold(
     flow,
     true,
     stillOwed(flow, port.snapshot()) || connected(port.snapshot())
-      ? change.resumes
+      ? () => true
       : undefined,
   );
   try {
     const picking = port.snapshot();
-    const initialFacts = onboardingFacts(
-      picking.configuration?.status === "ready"
-        ? picking.configuration.settings
-        : null,
-      picking.buildId ?? "",
-    );
     const picked = await port.run({ kind: "computer.choose-workspace" });
     const before = port.snapshot();
     const evidence = before.evidence;
@@ -38,6 +30,9 @@ export async function chooseFolder(port: FolderPort): Promise<void> {
       before.buildId !== picking.buildId
     )
       return;
+    const previousRuntime =
+      before.configuration.settings.connectors.secureMcp.runtime
+        ?.runtimeGeneration;
     const result = await port.run({
       kind: "computer.add-workspace",
       selectionId: evidence.value.selectionId,
@@ -59,35 +54,13 @@ export async function chooseFolder(port: FolderPort): Promise<void> {
       )
     )
       return;
-    const wasRunning = stillOwed(flow, port.snapshot()) || connected(picking);
-    await flow.access.run(
-      change.access,
-      {
-        workspaceId: selection.workspaceId,
-        includeGitWithCommands: true,
-        ...(initialFacts.available &&
-        picking.configuration?.status === "ready" &&
-        commandsReady(picking.configuration.settings.computer)
-          ? { commands: "workspace" as const }
-          : {}),
-        connectWhenConfigured:
-          initialFacts.runtimeCurrent &&
-          onboardingFacts(current.configuration.settings, current.buildId ?? "")
-            .connectionIdentity === initialFacts.connectionIdentity,
-        ...(initialFacts.runtimeCurrent &&
-        picking.configuration?.status === "ready" &&
-        picking.configuration.settings.connectors.secureMcp.runtime
-          ? {
-              previousRuntimeGeneration:
-                picking.configuration.settings.connectors.secureMcp.runtime
-                  .runtimeGeneration,
-            }
-          : {}),
-      },
-      onboardingFacts(current.configuration.settings, current.buildId ?? ""),
-    );
-    // From before the pick: adding the folder may itself have stopped it.
-    noteStopped(flow, port.snapshot(), wasRunning && !change.disconnected());
+    const command = guideFolder(current, selection.workspaceId);
+    if (command)
+      await sendGuide(port, {
+        ...command,
+        continues: "addition",
+        ...(previousRuntime && { previousRuntime }),
+      });
   } finally {
     hold(flow, false);
   }

@@ -50,6 +50,51 @@ desktop keeps the marker of a waiting preview, which holds an update back, while
 Go may still have the preview. A cancel drops it when Go knows no such preview or
 the core that held it is gone.
 
+## A change of access
+
+The window sends one command, `computer.guide-folder`, and shows its answer. The
+engine follows it in `app/services/guide`; the order of the steps and what a saved
+document proves are rules of `domain/settings/access`.
+
+- The request identifies the folders, generations, build and connection the owner
+  saw. A mismatch ends the run as `changed`. Missing or unsettled settings give
+  `unknown`.
+- After an acknowledged addition or removal the window sends `continues` with
+  `addition` or `removal` and, if present, the runtime generation from before
+  that command. The previous runtime can only disprove a fresh start. Only an
+  admitted addition can use the folder owner's matching ID and generation once
+  to inherit commands from the other folders. A plain check cannot use that pick,
+  and a second pick of an approved folder ends it.
+- The guide stops a live connection once. It then changes access, file policy and
+  commands, withdraws Git history if requested, verifies the folder, approves Git
+  history with its own verification and checks the other folders. It skips steps
+  already satisfied. Each step retains its own admission, journal and record.
+- Each grant and measurement carries the computer generation the plan read.
+  The settings owner checks it inside the write turn. The folder owner checks
+  it before measuring and binds the record to that scope. Setup progress alone
+  can change the settings revision without invalidating the plan. After a
+  refusal the guide reads the settings again to detect a changed scope.
+- A requested reduction to read access or no commands is sent once even if
+  consent changed or a previous step failed or became uncertain. It preserves
+  the original answer, unless its own answer is lost: then the run is `unknown`.
+  Invalid input and closing the service admit no such step.
+- After every folder passes, a guide may return a ready connection it stopped.
+  Only the continuation of a change that itself found a connection can return the
+  one that change stopped.
+  The resume owner spends this permission before starting. A plain check can
+  still report that an earlier change left the connection stopped.
+- A lost answer ends the run as `unknown`. No step is repeated. A new request
+  reads the settings owner's current document. Only a lost Stop holds later
+  requests until the owner confirms a Disconnect registered after that Stop.
+- A run belongs to the engine: closing the window does not end it. It keeps no
+  record of its own, and an engine that ends continues nothing after a start.
+  At the close it takes no further step, the connection withdraws a start under
+  way, and then the step is waited for.
+
+`ObserveGuide` reads the state of one operation and starts nothing. The window asks
+it at each refresh for an operation whose answer it lost, and the log records no row
+for the question.
+
 ## A folder on a volume that hangs
 
 A file system call on a dead network volume never returns and cannot be
@@ -211,16 +256,15 @@ The retirement then reads the outcome once more: an edit whose end the journal d
 not hold durably still leaves it unconfirmed.
 A launch without mutation storage refuses an edit before anything is saved.
 
-| Window command                                         | Owner calls                                                                                                          |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/computer/workspace.ts`), `Pick`.                        |
-| `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                           |
-| `computer.check-folder`                                | `Check`.                                                                                                             |
-| `computer.verify-workspace`                            | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |
-| launch (`connector/launch.ts`)                         | `Withdraw`, by the launch in Go. A connector resumes only when it settled; the desktop logs the drifts it is told.   |
-| `computer.list-workspace`, `computer.search-workspace` | `List`, `Search`.                                                                                                    |
-| `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                              |
-| apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                         |
+| Window command                                         | Owner calls                                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/computer/workspace.ts`), `Pick`.                      |
+| `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                         |
+| `computer.guide-folder`                                | `Guide`, then `ObserveGuide` until it ends. `Verify` and `Check` are steps of it.                                  |
+| launch (`connector/launch.ts`)                         | `Withdraw`, by the launch in Go. A connector resumes only when it settled; the desktop logs the drifts it is told. |
+| `computer.list-workspace`, `computer.search-workspace` | `List`, `Search`.                                                                                                  |
+| `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                            |
+| apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                       |
 
 `Closed` is what the desktop pushed to the owner of its
 [facts](authority.md#the-desktops-facts).

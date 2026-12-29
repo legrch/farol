@@ -65,7 +65,7 @@ export function commandAllowed(
     kind === "connector.save-and-connect" &&
       recoverableKeyFence(snapshot) !== null,
     // The access check settles that mark.
-    kind === "computer.verify-workspace",
+    kind === "computer.guide-folder",
   );
   // The owner's word on the settings that are saved asks about no unconfirmed
   // result, and Go serves nothing until he gives it or makes his change.

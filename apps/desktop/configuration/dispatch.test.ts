@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  ProductConfigurationCommand,
-  ProductConfigurationResult,
+import {
+  ProductConfigurationCommandSchema,
+  type ProductConfigurationCommand,
+  type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import type { OperationsStore } from "../operations/store";
 import {
@@ -157,6 +158,21 @@ describe("configuration dispatch", () => {
       expect(f.store.begin).not.toHaveBeenCalled();
     });
 
+    it("hands the question about a folder operation on, journaling nothing", async () => {
+      const f = build();
+      const question = ProductConfigurationCommandSchema.parse({
+        kind: "computer.guide-folder",
+        operationId: "22222222-2222-4222-8222-222222222222",
+        workspaceId: "33333333-3333-4333-8333-333333333333",
+        observe: true,
+      });
+      await f.dispatch.configureProduct(question);
+      expect(f.configureProductObserved).toHaveBeenCalledExactlyOnceWith(
+        question,
+      );
+      expect(f.store.begin).not.toHaveBeenCalled();
+    });
+
     it("observes a parsed command and runs it on the raw value", async () => {
       const f = build();
       const value = { kind: "model.rollback" };
@@ -172,11 +188,18 @@ describe("configuration dispatch", () => {
     });
 
     it("labels workspaces and widens the target from a ready snapshot, nothing else", async () => {
-      const workspaces = [{ workspaceId: "ws-1", label: "one" }];
+      const workspaceId = "33333333-3333-4333-8333-333333333333";
+      const workspaces = [{ workspaceId, label: "one" }];
       const ready = {
         ok: true,
         snapshot: { status: "ready", settings: { computer: { workspaces } } },
-        evidence: { kind: "computer.check-folder", workspaceId: "ws-1" },
+        evidence: {
+          kind: "computer.workspace-list",
+          workspaceId,
+          relativePath: ".",
+          entries: [],
+          truncated: false,
+        },
       } as unknown as ProductConfigurationResult;
       const f = build();
       f.configureProductObserved.mockResolvedValueOnce(ready);
@@ -192,7 +215,9 @@ describe("configuration dispatch", () => {
       expect(f.store.setWorkspaceLabels).toHaveBeenCalledExactlyOnceWith(
         workspaces,
       );
-      expect(metadataSeen[0]).toMatchObject({ target: { workspace: "ws-1" } });
+      expect(metadataSeen[0]).toMatchObject({
+        target: { workspace: workspaceId, relativePath: "." },
+      });
 
       const g = build();
       await g.dispatch.configureProduct({ kind: "connector.stop" });

@@ -1126,15 +1126,11 @@ try {
         // Arm before the one Save click. Observe its retained DOM receipt,
         // since automatic follow-ups may replace the page feedback. No extra
         // action or Diagnostics navigation is needed to read this projection.
-        const observation = await window.evaluateHandle((field) => {
+        const id = `settings:computer.guide-folder:${before.setup.computer.verified.workspaceId}`;
+        const observation = await window.evaluateHandle((id) => {
           const container = document.querySelector(".settings-page");
           if (!container?.checkVisibility())
             throw new Error("PERMISSION_SAVE_SURFACE_MISSING");
-          const kind =
-            field === "filePolicy"
-              ? "computer.update-file-policy"
-              : "computer.update-commands";
-          const id = `settings:${kind}:`;
           const read = () =>
             [
               ...container.querySelectorAll(
@@ -1156,7 +1152,7 @@ try {
             characterData: true,
           });
           return observed;
-        }, field);
+        }, id);
         try {
           await form.getByRole("button", { name, exact: true }).click();
           await window.waitForFunction(
@@ -1165,7 +1161,7 @@ try {
           );
           assert.equal(
             await observation.evaluate((value) => value.result),
-            `settings:${field === "filePolicy" ? "computer.update-file-policy" : "computer.update-commands"}:: applied`,
+            `${id}: applied`,
             `PERMISSION_SAVE_UNCONFIRMED:${field}`,
           );
         } finally {

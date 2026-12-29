@@ -2,11 +2,12 @@
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { GuidedWorkspaceAccess } from "./access";
 
 export type FolderFlow = {
-  access: GuidedWorkspaceAccess;
   busy: boolean;
+  /** A send was attempted and returned no receipt to this window. */
+  unconfirmed?: boolean;
+  awaiting?: Set<string>;
   // Of a flow under way that means to have the connection back: whether it still
   // does. The settings may name no runtime then, and he may disconnect all the
   // same.
@@ -37,7 +38,6 @@ export function folderSetup(facade: RendererFacade): FolderFlow {
   let revision = 0;
   const listeners = new Set<() => void>();
   const made: FolderFlow = {
-    access: new GuidedWorkspaceAccess(),
     busy: false,
     subscribe(listener) {
       listeners.add(listener);
@@ -54,7 +54,21 @@ export function folderSetup(facade: RendererFacade): FolderFlow {
   // Once the connection is back, a later stop is not the folder check's. The
   // window hears of it whichever page is open.
   facade.subscribe(() => {
-    if (!made.busy && connected(facade.getSnapshot())) made.stopped = false;
+    const current = facade.getSnapshot();
+    if (!made.busy && connected(current)) made.stopped = false;
+    if (!made.awaiting?.size) return;
+    for (const intent of Object.values(current.intents)) {
+      // A lost Stop now belongs to the Disconnect fence alone.
+      if (
+        (!intent.savedValueRead && intent.guide?.step !== "stop") ||
+        !intent.guideOperationId ||
+        !made.awaiting.delete(intent.guideOperationId)
+      )
+        continue;
+      made.unconfirmed = made.awaiting.size > 0;
+      if (intent.guide) noteStopped(made, current, intent.guide.leftStopped);
+      made.changed();
+    }
   });
   folderSetupByWindow.set(facade, made);
   return made;
@@ -86,8 +100,8 @@ export function stillOwed(flow: FolderFlow, snapshot: WindowSnapshot): boolean {
 export function noteStopped(
   flow: FolderFlow,
   snapshot: WindowSnapshot,
-  wasRunning: boolean,
+  leftStopped: boolean,
 ): void {
-  flow.stopped = wasRunning && !connected(snapshot);
+  flow.stopped = leftStopped && !connected(snapshot);
   flow.connectRefused = null;
 }

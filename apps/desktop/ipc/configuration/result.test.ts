@@ -64,3 +64,29 @@ it("rejects a wire field that tries to downgrade an unknown effect", () => {
     }).success,
   ).toBe(false);
 });
+
+it("keeps a lost guide step unknown and rejects malformed answers", () => {
+  const guide = {
+    operationId: "11111111-1111-4111-8111-111111111111",
+    state: "unknown",
+    step: "git",
+    leftStopped: true,
+    reconnected: false,
+  };
+  expect(
+    ProductConfigurationReceiptSchema.parse({ ...failure, guide }).effect,
+  ).toBe("unknown");
+  for (const change of [
+    { step: "other" },
+    { state: "running" },
+    { operationId: "bad" },
+    { leftStopped: 1 },
+    { state: "done" },
+  ])
+    expect(
+      ProductConfigurationResultSchema.safeParse({
+        ...failure,
+        guide: { ...guide, ...change },
+      }).success,
+    ).toBe(false);
+});

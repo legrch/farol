@@ -1,6 +1,7 @@
 // One thing the owner asked for, and what became of it.
 import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 import type { ProductConfigurationEvidence } from "../../ipc/configuration/contract";
+import type { FolderGuideResult } from "../../ipc/configuration/result";
 
 export type Intent = Readonly<{
   id: string;
@@ -12,11 +13,12 @@ export type Intent = Readonly<{
   cancelled?: true;
   /** A later read showed what an unconfirmed settings write left. */
   savedValueRead?: true;
-  /** UI access observation; the original transport outcome is preserved. */
-  workspaceReadback?: Readonly<{
-    requestId: number;
-    originalCode: string | null;
-  }>;
+  /** Retained even when the guide reply never reached this window. */
+  guideOperationId?: string;
+  /** A passing setup step can prove a check, never a requested change. */
+  guideCheckOnly?: boolean;
+  /** The answer to this folder operation, even if a newer read won. */
+  guide?: FolderGuideResult;
   /** What a support export saved, whatever became of the settings since. */
   supportFile?: Readonly<{
     fileName: string;

@@ -42,8 +42,6 @@ export type Commands = Readonly<{
 export type FoldersPage = Readonly<{
   folders: readonly Folder[];
   commands: Commands;
-  /** The last check of a folder was let go without its record. */
-  lapsed: boolean;
   /** What is said of a connection that a folder check left stopped. */
   leftStopped: Readonly<{ said: string; connect: Held }> | null;
   tooMany: string | null;
@@ -93,7 +91,7 @@ function commandsNote(computer: ProductSettings["computer"]): Commands["note"] {
 export function foldersPage(
   snapshot: WindowSnapshot,
   settings: ProductSettings,
-  flow: Pick<FolderFlow, "access" | "busy" | "stopped" | "connectRefused">,
+  flow: Pick<FolderFlow, "unconfirmed" | "busy" | "stopped" | "connectRefused">,
   actions: Pick<Actions, "allowed" | "computerPauseReason">,
 ): FoldersPage {
   const { computer } = settings;
@@ -101,8 +99,7 @@ export function foldersPage(
   const down = engineDown(snapshot.engine);
   // Only the window's own run under way holds what takes access away.
   const running: Held = flow.busy ? "running" : null;
-  const paused: Held =
-    running ?? (flow.access.requiresReadback() ? "unconfirmed" : null);
+  const paused: Held = running ?? (flow.unconfirmed ? "unconfirmed" : null);
   const unless = (permitted: boolean): Held =>
     permitted ? null : "not-allowed";
 
@@ -120,9 +117,8 @@ export function foldersPage(
           // Read only is all a writable folder offers to change to.
           access === "write"
             ? (running ??
-              unless(allowed("computer.update-access", workspaceId, true)))
-            : (paused ??
-              unless(allowed("computer.update-access", workspaceId))),
+              unless(allowed("computer.guide-folder", workspaceId, true)))
+            : (paused ?? unless(allowed("computer.guide-folder", workspaceId))),
       },
       checked,
       unchecked:
@@ -130,8 +126,7 @@ export function foldersPage(
           ? null
           : (computerPauseReason ??
             "Workspace access has not passed its check."),
-      check:
-        paused ?? unless(allowed("computer.verify-workspace", workspaceId)),
+      check: paused ?? unless(allowed("computer.guide-folder", workspaceId)),
       // From this folder's own saved check, so it survives other
       // configuration results and each folder shows its own note.
       writableByOthers:
@@ -152,17 +147,10 @@ export function foldersPage(
     commands: {
       ready,
       held: ready
-        ? (running ??
-          unless(allowed("computer.update-commands", undefined, true)))
-        : (paused ??
-          unless(
-            allowed("computer.update-commands") &&
-              (computer.filePolicy === "approved-roots-v1" ||
-                allowed("computer.update-file-policy")),
-          )),
+        ? (running ?? unless(allowed("computer.guide-folder", undefined, true)))
+        : (paused ?? unless(allowed("computer.guide-folder"))),
       note: commandsNote(computer),
     },
-    lapsed: flow.access.checkLapsed(),
     leftStopped: leftStopped
       ? {
           said: flow.connectRefused

@@ -270,7 +270,7 @@ describe("current Computer setup projection", () => {
     "chatgpt.verify",
     "general.update",
     "connector.repair",
-    "computer.check-folder",
+    "computer.guide-folder",
     "unclassified",
   ])("preserves shared-writer or unclassified unknown: %s", async (kind) => {
     const current = await snapshot();
@@ -287,18 +287,18 @@ describe("current Computer setup projection", () => {
     const value = configured();
     value.setup.computer.outcomeUnknown = true;
     const current = await snapshot(value);
-    expect(
-      commandAllowed(current, "computer.verify-workspace", workspaceId),
-    ).toBe(true);
-    expect(commandAllowed(current, "connector.stop")).toBe(true);
-    expect(commandAllowed(current, "computer.check-folder", workspaceId)).toBe(
-      false,
+    expect(commandAllowed(current, "computer.guide-folder", workspaceId)).toBe(
+      true,
     );
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
+    expect(
+      commandAllowed(current, "computer.list-workspace", workspaceId),
+    ).toBe(false);
     expect(commandAllowed(current, "connector.repair")).toBe(false);
     value.setup.connect.outcomeUnknown = true;
     const uncertain = await snapshot(value);
     expect(
-      commandAllowed(uncertain, "computer.verify-workspace", workspaceId),
+      commandAllowed(uncertain, "computer.guide-folder", workspaceId),
     ).toBe(false);
   });
 
@@ -331,10 +331,10 @@ describe("current Computer setup projection", () => {
     const next = { ...current, intents: { [id]: unknown } };
     expect(commandAllowed(next, "model.rollback")).toBe(false);
     expect(commandAllowed(next, "connector.repair")).toBe(true);
-    expect(commandAllowed(next, "computer.check-folder", workspaceId)).toBe(
+    expect(commandAllowed(next, "computer.guide-folder", workspaceId)).toBe(
       true,
     );
-    expect(commandAllowed(next, "computer.check-folder", "missing")).toBe(
+    expect(commandAllowed(next, "computer.guide-folder", "missing")).toBe(
       false,
     );
     expect(next.intents[id]).toBe(unknown);

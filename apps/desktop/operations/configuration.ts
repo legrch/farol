@@ -13,7 +13,7 @@ export function configurationOperation(
   const source =
     kind.startsWith("host.") || kind.startsWith("model.")
       ? "Codex"
-      : /^(?:connector\.|setup\.|chatgpt\.(?:verify|open-sign-in|observe-sign-in)|computer\.(?:verify-workspace|check-folder))/u.test(
+      : /^(?:connector\.|setup\.|chatgpt\.(?:verify|open-sign-in|observe-sign-in))/u.test(
             kind,
           )
         ? "Setup"

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { folderWindow, pickId } from "../../../../../tests/fixtures/folders";
+import {
+  folderWindow,
+  pickId,
+  secondFolderId,
+} from "../../../../../tests/fixtures/folders";
 import { chooseFolder } from "./choose";
 
 const PICK = "computer.choose-workspace";
@@ -17,18 +21,34 @@ function picking(moved: (w: ReturnType<typeof folderWindow>) => void) {
 }
 
 describe("choosing a folder", () => {
-  it("adds the picked folder, checks it and puts the connection back", async () => {
+  it("guides the picked folder with the saved scope after Add", async () => {
     const w = folderWindow();
     await chooseFolder(w.port);
-    // Adding stopped the connection by itself; the first folder is checked again.
-    expect(w.sent).toEqual([
-      PICK,
-      ADD,
-      "computer.verify-workspace",
-      "computer.check-folder",
-      "connector.start",
-    ]);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      continues: "addition",
+      previousRuntime: "b".repeat(64),
+      workspaceId: secondFolderId,
+      folderIds: w
+        .saved()
+        .computer.workspaces.map((item) => item.workspaceId)
+        .sort(),
+      generation: w.saved().computer.generation,
+    });
+    expect(w.commands.at(-1)).not.toHaveProperty("commands");
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
+  });
+
+  it("uses the connection immediately before Add, even if it stopped during the pick", async () => {
+    const w = folderWindow();
+    w.answers[PICK] = () => {
+      w.apply({ kind: "connector.stop" });
+      w.apply({ kind: PICK });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.commands.at(-1)).toMatchObject({ continues: "addition" });
+    expect(w.commands.at(-1)).not.toHaveProperty("previousRuntime");
   });
 
   it("asks nothing while a change runs or one is not confirmed", async () => {
@@ -36,9 +56,9 @@ describe("choosing a folder", () => {
     w.flow.busy = true;
     await chooseFolder(w.port);
     w.flow.busy = false;
-    w.answers["computer.verify-workspace"] = () => null;
+    w.answers["computer.guide-folder"] = () => null;
     await chooseFolder(w.port);
-    expect(w.flow.access.requiresReadback()).toBe(true);
+    expect(w.flow.unconfirmed).toBe(true);
     const sent = w.sent.length;
     await chooseFolder(w.port);
     expect(w.sent).toHaveLength(sent);
@@ -111,12 +131,13 @@ describe("choosing a folder", () => {
 
   it("notes a connection that the check left stopped", async () => {
     const w = folderWindow();
-    w.answers["computer.verify-workspace"] = () => ({
+    w.answers["computer.guide-folder"] = () => ({
+      leftStopped: true,
       state: "refused",
       code: null,
     });
     await chooseFolder(w.port);
-    expect(w.sent).toEqual([PICK, ADD, "computer.verify-workspace"]);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
     expect(w.flow.stopped).toBe(true);
   });
 });

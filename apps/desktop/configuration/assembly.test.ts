@@ -181,7 +181,10 @@ describe("configuration assembly", () => {
       expect(made.desktopAdmission.configurationRequests).toBe(1);
       return { status: "refused", code: "CONNECTOR_STOP_REQUIRED" };
     });
-    const command = { kind: "computer.update-commands", commands: "none" };
+    const command = {
+      kind: "computer.remove-workspace",
+      workspaceId: fixtureWorkspaceId,
+    };
     expect(await made.host.configureProduct(command)).toEqual({
       ok: false,
       error: "CONNECTOR_STOP_REQUIRED",
@@ -189,9 +192,9 @@ describe("configuration assembly", () => {
     });
     expect(made.change).toHaveBeenCalledExactlyOnceWith(command, {
       change: {
-        kind: "commands",
+        kind: "remove",
         now: expect.any(String),
-        input: '{"commands":"none"}',
+        input: JSON.stringify({ workspaceId: fixtureWorkspaceId }),
       },
     });
     expect(made.desktopAdmission.configurationRequests).toBe(0);
@@ -202,8 +205,8 @@ describe("configuration assembly", () => {
     made.desktopAdmission.beginQuit();
     expect(
       await made.host.configureProduct({
-        kind: "computer.update-commands",
-        commands: "none",
+        kind: "computer.remove-workspace",
+        workspaceId: fixtureWorkspaceId,
       }),
     ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(made.change).not.toHaveBeenCalled();

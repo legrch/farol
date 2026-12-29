@@ -88,12 +88,25 @@ export async function runClassified(
   say("Saving or checking…", pending);
   try {
     const result = await facade.configure(command, id);
-    // Keep every unresolved dependency, even when a newer independent
-    // request owns the page message. Refresh/remount cannot settle it.
-    feedback.intents[id] = result;
+    // A reduction over an earlier guide may have its own operation key.
+    if (result.id !== id && feedback.intents[id] === pending)
+      delete feedback.intents[id];
+    feedback.intents[result.id] = result;
     // A folder change keeps its own lost Stop, which this one settles.
     if (id === STOP_INTENT && result.state === "applied") {
-      folderSetupByWindow.get(facade)?.access.stopConfirmed();
+      const flow = folderSetupByWindow.get(facade);
+      if (flow) {
+        flow.stopped = false;
+        flow.resumes = undefined;
+        flow.changed();
+      }
+      for (const [key, held] of Object.entries(feedback.intents))
+        if (
+          held?.state === "unknown" &&
+          (held.guide?.step === "stop" ||
+            (held.guideOperationId && !facade.getSnapshot().intents[key]))
+        )
+          delete feedback.intents[key];
       if (feedback.intents[FLOW_STOP_INTENT]?.state === "unknown")
         delete feedback.intents[FLOW_STOP_INTENT];
     }

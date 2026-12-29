@@ -4,7 +4,7 @@ import { initial } from "./snapshot";
 import { createStore } from "./store";
 import { createWrites } from "./writes";
 
-const id = "settings:connector.stop:";
+const id = "settings:computer.rename:";
 function owner(settled: boolean) {
   const store = createStore(
     {
@@ -27,15 +27,13 @@ function owner(settled: boolean) {
     store,
     release,
     read,
-    writes: createWrites({ ...store, release, read }),
+    writes: createWrites({ ...store, release, read, observe: vi.fn() }),
   };
 }
 
-it("lapses only a check whose answer was lost", () => {
+it("releases an unconfirmed write after a settled settings read", async () => {
   const { store, release, writes } = owner(true);
-  writes.lapse("settings:unknown:");
-  expect(release).not.toHaveBeenCalled();
-  writes.lapse(id);
+  await writes.refresh();
   expect(release.mock.calls).toEqual([[id]]);
   expect(store.snapshot().intents[id]).toMatchObject({
     state: "unknown",

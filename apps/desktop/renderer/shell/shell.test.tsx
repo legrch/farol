@@ -500,7 +500,7 @@ it("returns an unresolved Setup workspace action to its actual Setup step", asyn
   vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost reply"));
   await act(async () => button(host, "Check access to project").click());
   expect(c.getSnapshot().intents).toHaveProperty(
-    "settings:computer.verify-workspace:22222222-2222-4222-8222-222222222222",
+    "settings:computer.guide-folder:22222222-2222-4222-8222-222222222222",
   );
   await act(async () => c.overlay("unresolved-actions"));
   expect(c.getSnapshot().overlay).toBe("unresolved-actions");

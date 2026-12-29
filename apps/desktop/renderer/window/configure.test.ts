@@ -25,8 +25,22 @@ const kinds = createKinds({
   signin: { capture: () => null },
 } as unknown as KindPorts);
 
-function owner() {
-  const send = vi.fn(async (_key: string, _payload: unknown) => applied);
+const guide = {
+  kind: "computer.guide-folder",
+  workspaceId,
+  operationId: op,
+  buildId,
+  generation: 1,
+  connectorGeneration: 1,
+  folderIds: [workspaceId] as string[],
+  credential: "missing",
+} as const;
+
+function owner(runCommand = false) {
+  const send = vi.fn(
+    async (_key: string, _payload: unknown, run: () => Promise<Intent>) =>
+      runCommand ? run() : applied,
+  );
   const configure = createConfigure({
     api: { configure: vi.fn() },
     snapshot: () => snapshot(),
@@ -54,6 +68,22 @@ function intentOf(
 }
 
 describe("what is admitted", () => {
+  it("keeps a continuation distinct from a standalone guide check when the reply is lost", async () => {
+    const { configure } = owner(true);
+    expect(await configure(guide, "check")).toMatchObject({
+      guideCheckOnly: true,
+    });
+    for (const continues of ["addition", "removal"] as const) {
+      expect(await configure({ ...guide, continues }, continues)).toMatchObject(
+        {
+          state: "unknown",
+          guideCheckOnly: false,
+          guideOperationId: op,
+        },
+      );
+    }
+  });
+
   it.each([
     ["an unknown kind", { kind: "nope" }],
     ["an extra field", { kind: "chatgpt.verify", extra: 1 }],
@@ -99,7 +129,7 @@ describe("what is admitted", () => {
     { kind: "connector.verify-app" },
     { kind: "connector.check-health" },
     { kind: "chatgpt.cancel-readonly-task", operationId: op },
-    { kind: "computer.verify-workspace", workspaceId },
+    guide,
   ] as const)("dispatches $kind with a parsed copy", async (command) => {
     const { send, configure } = owner();
     await configure(command, "i");
@@ -141,6 +171,29 @@ describe("configurationIntent", () => {
     code: null,
     externalVerification: "not-proven",
   };
+
+  it("keeps the operation receipt on a failed guide", () => {
+    const guideReceipt = {
+      operationId: op,
+      state: "failed",
+      step: "verify",
+      leftStopped: true,
+      reconnected: false,
+      workspaceId,
+    };
+    expect(
+      intentOf(
+        guide,
+        answeredResult(
+          { guide: guideReceipt, error: "WORKSPACE_NOT_FOUND" },
+          false,
+        ),
+      ),
+    ).toMatchObject({
+      state: "refused",
+      guide: guideReceipt,
+    });
+  });
 
   it("settles a plain success as applied with no code", () =>
     expect(intentOf({ kind: "chatgpt.verify" }, answeredResult({}))).toEqual({

@@ -27,25 +27,32 @@ describe("removing a folder", () => {
     const held: [boolean, number][] = [];
     w.flow.subscribe(() => held.push([w.flow.busy, w.sent.length]));
     await removeFolder(w.port, secondFolderId);
-    // The removal stopped the connection by itself.
-    expect(w.sent).toEqual([
-      REMOVE,
-      "computer.verify-workspace",
-      "connector.start",
-    ]);
+    expect(w.sent).toEqual([REMOVE, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      continues: "removal",
+      previousRuntime: "b".repeat(64),
+      workspaceId: fixtureWorkspaceId,
+      folderIds: [fixtureWorkspaceId],
+    });
     expect(held).toEqual([
       [true, 0],
-      [false, 1],
-      [true, 1],
       [false, w.sent.length],
     ]);
   });
 
+  it("continues an offline removal without a runtime", async () => {
+    const w = twoFolders();
+    w.apply({ kind: "connector.stop" });
+    await removeFolder(w.port, secondFolderId);
+    expect(w.commands.at(-1)).toMatchObject({ continues: "removal" });
+    expect(w.commands.at(-1)).not.toHaveProperty("previousRuntime");
+  });
+
   it("is sent over an unconfirmed change, and checks nothing then", async () => {
     const w = twoFolders();
-    w.answers["computer.verify-workspace"] = () => null;
+    w.answers["computer.guide-folder"] = () => null;
     await removeFolder(w.port, secondFolderId);
-    expect(w.flow.access.requiresReadback()).toBe(true);
+    expect(w.flow.unconfirmed).toBe(true);
     w.sent.length = 0;
     await removeFolder(w.port, fixtureWorkspaceId);
     expect(w.sent).toEqual([REMOVE]);

@@ -217,6 +217,10 @@
   ],
   "operations-log": [
     {
+      "why": "Accepted: the release skips the row, says how many it skipped and adds no terminal facts while the row is kept (apps/desktop/operations/store.ts, readFiles and recordTerminalObservation; docs/reference/operations-log.md, After going back to an earlier release).",
+      "added": ["computer.guide-folder"]
+    },
+    {
       "why": "No row holds it: it is why the window shows no settings where no file was found and no engine runs, and no engine then writes this log. A row with it would be skipped and counted by the release, like the words below.",
       "added": ["SETTINGS_NOT_FOUND"]
     },

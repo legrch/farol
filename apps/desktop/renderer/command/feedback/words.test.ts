@@ -78,7 +78,7 @@ describe("actionFeedback", () => {
     ],
     [
       intent(
-        "settings:computer.update-commands:",
+        "settings:computer.guide-folder:",
         "refused",
         "AUTHORITY_STOP_UNFINISHED",
       ),

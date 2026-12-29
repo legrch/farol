@@ -59,9 +59,22 @@ describe("settings changes that move the Computer approval", () => {
         computer: { ...f.settings().computer, filePolicy: "full-access" },
       }).success,
     ).toBe(false);
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    const guide = {
+      kind: "computer.guide-folder",
+      operationId: "00000000-0000-4000-8000-000000000002",
+      workspaceId,
+      folderIds: [workspaceId],
+      buildId: "a".repeat(64),
+      generation: 1,
+      connectorGeneration: 1,
+      credential: "missing",
+      filePolicy: "approved-roots-v1",
+    };
+    expect(ProductConfigurationCommandSchema.parse(guide)).toEqual(guide);
     expect(
       ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.update-file-policy",
+        ...guide,
         filePolicy: "full-access",
       }).success,
     ).toBe(false);

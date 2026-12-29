@@ -8,7 +8,6 @@ import type { Appearance } from "../contract/snapshot";
 import type { Destination } from "../contract/destination";
 import type { PreloadApi } from "../contract/preload";
 import type { RendererFacade } from "../contract/facade";
-import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";
 import { withoutForeignRecovery } from "../computer/connection/recovery";
@@ -63,8 +62,6 @@ export function createOwners(ports: OwnerPorts) {
   });
   const { snapshot, patch, disposed } = store;
   const order = new ConfigurationRequestOrder();
-  // What each folder check was asked of, until a read has confirmed it.
-  const checks = new Map<string, WorkspaceReadbackBinding>();
   // Window-local provenance and permanent consumption, never backend authority.
   const edits = createEditRegistry(store);
   const refresh = () => facade.refresh();
@@ -138,11 +135,6 @@ export function createOwners(ports: OwnerPorts) {
         begin: () => connection.beginRead(),
         adopt: (data, read) => connection.adoptRead(data, read),
       },
-      workspaceCommand: (intention) => checks.get(intention),
-      consumeWorkspaceCommand: (intention) => {
-        checks.delete(intention);
-        dispatcher.release(intention);
-      },
     },
   });
   const tasksKnown = readback.tasksInitialized;
@@ -167,6 +159,7 @@ export function createOwners(ports: OwnerPorts) {
   });
   const writes = createWrites({
     ...window,
+    observe: (command) => api.configure(command),
     release: dispatcher.release,
     read: readback.refresh,
   });
@@ -177,7 +170,8 @@ export function createOwners(ports: OwnerPorts) {
     adoptConfiguration: readback.adoptConfiguration,
     kinds: createKinds({
       ...window,
-      ...{ signin, checks, edits },
+      signin,
+      edits,
       presentBrowser: browser.present,
     }),
   });

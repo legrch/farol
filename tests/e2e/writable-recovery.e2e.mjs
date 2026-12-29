@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 /**
  * Explicit hidden macOS Dev lane. Build clean committed bytes first:
@@ -1103,8 +1104,19 @@ async function scenario({
     const added = await configure({ kind: "computer.add-workspace" });
     const workspaceSettings = added.snapshot.settings.computer.workspaces[0];
     row.workspaceId = workspaceSettings.workspaceId;
-    for (const kind of ["computer.verify-workspace", "computer.check-folder"])
-      await configure({ kind, workspaceId: row.workspaceId });
+    const guide = folderGuide(
+      added.snapshot.settings,
+      build.identity.buildId,
+      row.workspaceId,
+    );
+    const checked = confirmedGuide(guide, await configure(guide));
+    const folderCheck = checked.computer.workspaces[0].accessCheck;
+    assert.equal(folderCheck?.buildId, guide.buildId);
+    assert.equal(folderCheck?.computerGeneration, checked.computer.generation);
+    assert.deepEqual(
+      folderCheck?.rootIdentity,
+      checked.computer.workspaces[0].rootIdentity,
+    );
     await configure({ kind: "chatgpt.open-browser" });
     const readiness = await configure({ kind: "chatgpt.verify" });
     assert.equal(readiness.evidence.state, "authenticated");
@@ -1115,15 +1127,14 @@ async function scenario({
       status:
         "NOT_RUN-retired-history-UI; original filesystem custody checked separately",
     };
-    await configure({
-      kind: "computer.update-access",
-      workspaceId: row.workspaceId,
-      access: "write",
-    });
-    await configure({
-      kind: "computer.verify-workspace",
-      workspaceId: row.workspaceId,
-    });
+    const write = folderGuide(
+      readiness.snapshot.settings,
+      build.identity.buildId,
+      row.workspaceId,
+      { access: "write" },
+    );
+    const writable = confirmedGuide(write, await configure(write));
+    assert.equal(writable.computer.workspaces[0].access, "write");
     await edit(
       "Farol disposable read canary",
       "Farol disposable first edited canary",

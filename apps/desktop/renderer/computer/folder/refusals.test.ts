@@ -9,7 +9,10 @@ it("tells a change of the folders, and no command that changes nothing", () => {
   expect(said("settings:computer.remove-workspace:one", code)).toContain(
     "another change in Farol",
   );
-  expect(said("settings:computer.verify-workspace:one", code)).toBeNull();
+  expect(said("settings:computer.list-workspace:one", code)).toBeNull();
+  expect(said("settings:computer.guide-folder:one", code)).toContain(
+    "another change",
+  );
   expect(said("settings:connector.start:", code)).toBeNull();
   expect(said("settings:computer.remove-workspace:one", "OTHER")).toBeNull();
 });
@@ -17,7 +20,7 @@ it("tells a change of the folders, and no command that changes nothing", () => {
 it("tells an unfinished Stop to every command of the authority", () => {
   const code = "AUTHORITY_STOP_UNFINISHED";
   for (const id of [
-    "settings:computer.verify-workspace:one",
+    "settings:computer.guide-folder:one",
     "settings:host.select-codex:",
   ])
     expect(said(id, code)).toContain("an earlier change did not finish");

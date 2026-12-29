@@ -5,6 +5,7 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
 } from "../../ipc/configuration/contract";
+import { FLOW_STOP_INTENT } from "../command/feedback/stop";
 import { configurationEvidenceRevision } from "../command/dispatch/revision";
 import { type ConfigurationRequestOrder } from "./order";
 import {
@@ -47,6 +48,7 @@ export function configurationIntent(
           : null))
       : result.error,
     ...(outcome.effect === "skipped" ? { cancelled: true as const } : {}),
+    ...(result.guide ? { guide: result.guide } : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),
     ...(result.ok && result.evidence ? carries?.(result.evidence) : {}),
     ...(!result.ok && result.connectorAttempt
@@ -100,6 +102,13 @@ export function createConfigure(
     const outcome = classifyConfigurationResponse(transport);
     if (outcome.kind === "unconfirmed") return outcomeUnknown(intention);
     const result = outcome.result;
+    if (command.kind === "computer.guide-folder") {
+      if (
+        (result.ok || result.guide) &&
+        result.guide?.operationId !== command.operationId
+      )
+        return outcomeUnknown(intention);
+    } else if (result.guide) return outcomeUnknown(intention);
     const evidence = result.ok ? result.evidence : undefined;
     const answer = (revision: number | null = null): Answer => ({
       before,
@@ -129,6 +138,15 @@ export function createConfigure(
       if (lost) return lost;
     }
     const intent = configurationIntent(intention, outcome, steps.carries);
+    if (intent.guide?.step === "stop" && intent.state === "unknown") {
+      const current = snapshot();
+      patch(
+        intentPatch(current, FLOW_STOP_INTENT, {
+          ...intent,
+          id: FLOW_STOP_INTENT,
+        }),
+      );
+    }
     return take(steps.settle?.(answer(revision), intent)) ?? intent;
   }
 
@@ -147,20 +165,66 @@ export function createConfigure(
     // holds what gives access does not hold it.
     const earlier = snapshot().intents[intention];
     const overUnknown = takesAway(command) && earlier?.state === "unknown";
-    if (overUnknown) dispatch.release(intention);
+    // A withdrawal may have its own lost reply. Keep both operation IDs
+    // independently observable even when the owner chose the same folder.
+    if (
+      overUnknown &&
+      command.kind === "computer.guide-folder" &&
+      earlier.guideOperationId &&
+      !earlier.savedValueRead
+    ) {
+      intention = `${intention}:${command.operationId}`;
+    } else if (overUnknown) dispatch.release(intention);
     const sent = dispatch.send(
       intention,
       command,
-      () => send(command, intention, steps),
-      { operationId: steps.operationId },
+      async () => {
+        const result = await send(command, intention, steps);
+        if (command.kind !== "computer.guide-folder" || command.observe)
+          return result;
+        return {
+          ...result,
+          guideCheckOnly:
+            command.continues === undefined &&
+            command.access === undefined &&
+            command.commands === undefined &&
+            command.filePolicy === undefined &&
+            command.gitHistoryApproved === undefined,
+          ...(result.state === "unknown" && {
+            guideOperationId: command.operationId,
+          }),
+        };
+      },
+      {
+        operationId:
+          command.kind === "computer.guide-folder"
+            ? command.operationId
+            : steps.operationId,
+      },
     );
     if (steps.overtakes) dispatch.stopOver(steps.overtakes, sent);
+    // A confirmed Disconnect also settles a guide's earlier lost Stop.
+    // Unknown writes and checks keep their own latches.
+    if (command.kind === "connector.stop" && !command.resume)
+      void sent.then((result) => {
+        if (result.state !== "applied") return;
+        const intents = { ...snapshot().intents };
+        let cleared = false;
+        for (const [key, intent] of Object.entries(intents)) {
+          if (intent.state !== "unknown" || intent.guide?.step !== "stop")
+            continue;
+          dispatch.release(key);
+          delete intents[key];
+          cleared = true;
+        }
+        if (cleared) patch({ intents });
+      });
     if (steps.answered)
       void sent.then((result) => {
         const change = steps.answered?.(result, snapshot());
         if (change) patch(change);
       });
-    if (!overUnknown) return sent;
+    if (!overUnknown || command.kind === "computer.guide-folder") return sent;
     // A refusal is shown as it is and says nothing of the answer that was lost.
     return sent.then((result) => {
       if (result.state === "refused")

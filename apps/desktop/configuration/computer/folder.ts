@@ -4,13 +4,14 @@ import {
   type ProductConfigurationResult,
   type WorkspaceRootIdentity,
 } from "../../ipc/configuration/contract";
+import { GuideScopeSchema } from "../../ipc/configuration/command";
+import { followGuide, readGuide } from "../../bridge/computer/guide";
 import type {
   CallLoss,
   OwnerAnswer,
   SettingsDocuments,
 } from "../../bridge/computer/settings";
 import type {
-  ComputerAuthorityChanged,
   FolderListAnswer,
   FolderMutation,
   FolderMutationAnswer,
@@ -22,10 +23,7 @@ import type {
   Json,
 } from "../../bridge/wire";
 import type { DesktopAdmission } from "../../host/admission";
-import type {
-  AuthorityEffect,
-  DesktopAuthority,
-} from "../../host/computer/authority";
+import type { DesktopAuthority } from "../../host/computer/authority";
 import { notSaved } from "../../connector/unrecorded";
 import { authorityFailure, caveatOf } from "./authority";
 import type { ProductConfigurationService } from "../product";
@@ -40,8 +38,7 @@ export type FolderCommand = Extract<
     kind:
       | "computer.choose-workspace"
       | "computer.add-workspace"
-      | "computer.check-folder"
-      | "computer.verify-workspace"
+      | "computer.guide-folder"
       | "computer.list-workspace"
       | "computer.search-workspace"
       | "computer.prepare-workspace-edit"
@@ -62,7 +59,7 @@ export type SelectedWorkspace = Readonly<{
 export type PreviewedEdit = Readonly<{ operationId: string }>;
 
 /** The one channel to Go's owners over the settings document. */
-export type FolderLink = Pick<SettingsDocuments, "ask">;
+export type FolderLink = Pick<SettingsDocuments, "ask" | "refresh">;
 
 export type FolderCommandPorts = Readonly<{
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
@@ -70,7 +67,6 @@ export type FolderCommandPorts = Readonly<{
   folderLink: () => FolderLink | null;
   authority: Pick<DesktopAuthority, "change">;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
-  runtime: () => { identity: string | null } | null;
   selectedWorkspace: () => Promise<SelectedWorkspace | "cancelled" | "invalid">;
   pickedWorkspaceFile: (
     root: string,
@@ -86,7 +82,6 @@ type Evidence = Extract<ProductConfigurationResult, { ok: true }>["evidence"];
 // What a command says where its answer is lost: it may have happened. A pick and
 // a preview save nothing.
 const lost = {
-  saved: "SETTINGS_WRITE_FAILED",
   read: "WORKSPACE_READ_FAILED",
   edit: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
   held: "SETTINGS_UNAVAILABLE",
@@ -261,34 +256,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     return { failure: failed(reply, lostAs), reply };
   }
 
-  // One of the two commands that change the authority. An answer of done with a
-  // code that is no caveat says what of it could not be recorded.
-  async function change(
-    command: Extract<
-      FolderCommand,
-      { kind: "computer.add-workspace" | "computer.verify-workspace" }
-    >,
-    effect: AuthorityEffect,
-  ): Promise<
-    | {
-        answer: ComputerAuthorityChanged;
-        caveat: ReturnType<typeof caveatOf>;
-        failure?: undefined;
-      }
-    | {
-        failure: ProductConfigurationResult;
-        answer?: ComputerAuthorityChanged | undefined;
-      }
-  > {
-    const reply = await ports.authority.change(command, effect);
-    if (done(reply) && reply.answer)
-      return { answer: reply.answer, caveat: caveatOf(reply.code) };
-    return {
-      failure: ports.configurationFailure(authorityFailure(reply)),
-      answer: reply.answer,
-    };
-  }
-
   function forget(operationId: string): void {
     if (ports.getPreviewedEdit()?.operationId === operationId)
       ports.setPreviewedEdit(null);
@@ -318,7 +285,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     if (command.selectionId === undefined) {
       chosen = picked(await ports.selectedWorkspace());
     }
-    const added = await change(command, {
+    const added = await ports.authority.change(command, {
       add: {
         ...(chosen
           ? { picked: chosen }
@@ -326,50 +293,116 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         ...(command.access === undefined ? {} : { access: command.access }),
       },
     });
-    if (added.failure) return added.failure;
+    if (!done(added) || !added.answer)
+      return ports.configurationFailure(authorityFailure(added));
     return ok(
       {
         kind: "computer.workspace-selection",
         workspaceId: added.answer.workspaceId!,
       },
-      added.caveat,
+      caveatOf(added.code),
     );
   }
 
-  async function verify(
-    command: Extract<FolderCommand, { kind: "computer.verify-workspace" }>,
+  async function guide(
+    command: Extract<FolderCommand, { kind: "computer.guide-folder" }>,
   ): Promise<ProductConfigurationResult> {
-    // Farol's own check of a saved mark is Go's to ask, under what it saved.
-    if (command.confirms !== undefined)
-      return ports.configurationFailure("SETTINGS_INPUT_INVALID");
-    const identity = ports.runtime()?.identity;
-    const verified = await change(command, {
-      verify: {
+    const link = ports.folderLink();
+    if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
+    if (command.observe) {
+      const reply = await readGuide(link, command.operationId);
+      if (
+        reply.status !== "done" ||
+        !reply.answer ||
+        reply.answer.operationId !== command.operationId ||
+        reply.answer.state === "running"
+      )
+        return ports.configurationFailure("SETTINGS_UNAVAILABLE");
+      return progressOf(reply);
+    }
+    const { generation, connectorGeneration, folderIds, buildId, credential } =
+      GuideScopeSchema.parse(command);
+    return progressOf(
+      await followGuide(link, {
+        operationId: command.operationId,
         workspaceId: command.workspaceId,
-        ...(command.checkId === undefined ? {} : { checkId: command.checkId }),
-        ...(command.expectedRevision === undefined
+        folderIds,
+        buildId,
+        credential,
+        ...(command.continues === undefined
           ? {}
-          : { expectedRevision: String(command.expectedRevision) }),
-        ...(identity ? { runtime: identity } : {}),
-      },
-    });
-    // Diagnostic only: the folder at the path is the folder.
-    const drift = verified.answer?.drift;
-    if (drift === "device-renumbered" || drift === "different-object")
-      console.warn(
-        `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
+          : { continues: command.continues }),
+        ...(command.previousRuntime === undefined
+          ? {}
+          : { previousRuntime: command.previousRuntime }),
+        ...(command.access === undefined ? {} : { access: command.access }),
+        ...(command.commands === undefined
+          ? {}
+          : { commands: command.commands }),
+        ...(command.filePolicy === undefined
+          ? {}
+          : { filePolicy: command.filePolicy }),
+        ...(command.gitHistoryApproved === undefined
+          ? {}
+          : { gitHistoryApproved: command.gitHistoryApproved }),
+        ...(command.tunnelId === undefined
+          ? {}
+          : { tunnelId: command.tunnelId }),
+        ...(command.executableSha256 === undefined
+          ? {}
+          : { executableSha256: command.executableSha256 }),
+        ...(command.selectedApp === undefined
+          ? {}
+          : { selectedApp: command.selectedApp }),
+        generation: String(generation),
+        connectorGeneration: String(connectorGeneration),
+      }),
+    );
+  }
+
+  function progressOf({
+    status,
+    code,
+    answer,
+  }: Awaited<ReturnType<typeof followGuide>>): ProductConfigurationResult {
+    const reason = code === undefined ? {} : { code };
+    if (!answer)
+      return ports.configurationFailure(
+        authorityFailure({ status, ...reason }),
       );
-    if (verified.failure) return verified.failure;
-    // A caveat is also what a check that failed answers where the folder's
-    // evidence was withdrawn: no inspection is claimed beside it.
-    if (verified.caveat) return ok(undefined, verified.caveat);
-    return ok({
-      kind: "computer.workspace-inspection",
-      workspaceId: command.workspaceId,
-      relativePath: ".",
-      ...(verified.answer.writableByOthers
-        ? { writableByOthers: true as const }
-        : {}),
+    const { state, operationId, step, workspaceId, reconnected, leftStopped } =
+      answer;
+    const progress = {
+      operationId,
+      state,
+      ...(step === undefined ? {} : { step }),
+      ...reason,
+      ...(workspaceId === undefined ? {} : { workspaceId }),
+      reconnected,
+      leftStopped,
+    };
+    if (state === "done")
+      return ProductConfigurationResultSchema.parse({
+        ok: true,
+        snapshot: ports.configuration()!.snapshot(),
+        guide: progress,
+      });
+    const known = ProductConfigurationResultSchema.options[1].shape.error;
+    const error =
+      state === "changed" || state === "busy"
+        ? (known.safeParse(code).data ?? "SETTINGS_UNAVAILABLE")
+        : authorityFailure({
+            status:
+              state === "unknown"
+                ? "unknown"
+                : state === "failed"
+                  ? "done"
+                  : "refused",
+            ...reason,
+          });
+    return ProductConfigurationResultSchema.parse({
+      ...ports.configurationFailure(error),
+      guide: progress,
     });
   }
 
@@ -463,22 +496,8 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         return choose();
       case "computer.add-workspace":
         return add(command);
-      case "computer.check-folder": {
-        const checked = await ask(
-          "check",
-          {
-            workspaceId: command.workspaceId,
-            ...(command.checkId === undefined
-              ? {}
-              : { checkId: command.checkId }),
-          },
-          lost.saved,
-          recordMillis,
-        );
-        return checked.failure ?? ok(undefined, checked.caveat);
-      }
-      case "computer.verify-workspace":
-        return verify(command);
+      case "computer.guide-folder":
+        return guide(command);
       case "computer.list-workspace": {
         const listed = await ask<FolderListAnswer>(
           "list",

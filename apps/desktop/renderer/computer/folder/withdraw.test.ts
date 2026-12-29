@@ -4,12 +4,26 @@ import { takesAway } from "./withdraw";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 
+const guide = {
+  kind: "computer.guide-folder",
+  operationId: "00000000-0000-4000-8000-000000000002",
+  workspaceId,
+  buildId: "a".repeat(64),
+  generation: 1,
+  connectorGeneration: 1,
+  credential: "missing",
+  folderIds: [workspaceId] as string[],
+} as const;
+
 it.each<[ProductConfigurationCommand, boolean]>([
   [{ kind: "computer.remove-workspace", workspaceId }, true],
-  [{ kind: "computer.update-access", workspaceId, access: "read" }, true],
-  [{ kind: "computer.update-access", workspaceId, access: "write" }, false],
-  [{ kind: "computer.update-commands", commands: "none" }, true],
-  [{ kind: "computer.update-commands", commands: "workspace" }, false],
+  [{ ...guide, access: "read" }, true],
+  [{ ...guide, access: "write" }, false],
+  [{ ...guide, commands: "none" }, true],
+  [{ ...guide, commands: "workspace" }, false],
+  [{ ...guide, access: "read", commands: "workspace" }, false],
+  [{ ...guide, commands: "none", access: "write" }, false],
+  [{ ...guide, access: "read", gitHistoryApproved: true }, false],
   [{ kind: "connector.stop" }, false],
 ])("tells what only takes access away: %o", (command, away) => {
   expect(takesAway(command)).toBe(away);

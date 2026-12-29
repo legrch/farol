@@ -20,7 +20,6 @@ import {
   prepareEdit,
   settledOriginalPatch,
   workspaceEditPreviewOwner,
-  workspaceReadbackFor,
 } from "./adopt";
 
 type Evidence<K extends string> = Extract<
@@ -33,32 +32,6 @@ const result = (s: Intent["state"]): Intent => ({
   id: "k",
   state: s,
   code: null,
-});
-
-describe("workspaceReadbackFor", () => {
-  it.each(["computer.verify-workspace", "computer.check-folder"] as const)(
-    "binds %s to a ready snapshot",
-    (kind) => {
-      const command = { kind, workspaceId } as const;
-      const binding = workspaceReadbackFor(command, snapshot());
-      expect(binding).toMatchObject({ command, buildId, generation: 1 });
-    },
-  );
-  it.each([
-    ["no configuration", { configuration: null }],
-    [
-      "a configuration that is not ready",
-      { configuration: { status: "unavailable" } as never },
-    ],
-    ["no build", { buildId: null }],
-  ])("binds nothing for %s", (_label, overrides) =>
-    expect(
-      workspaceReadbackFor(
-        { kind: "computer.verify-workspace", workspaceId },
-        snapshot(overrides),
-      ),
-    ).toBeNull(),
-  );
 });
 
 describe("workspaceEditPreviewOwner", () => {

@@ -15,8 +15,7 @@ describe("the owner's commands over the authority", () => {
     for (const kind of [
       "computer.rename",
       "computer.add-workspace",
-      "computer.verify-workspace",
-      "computer.update-commands",
+      "computer.guide-folder",
       "host.verify-codex",
       "host.remove-codex",
       "host.clear-codex-tasks",

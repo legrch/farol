@@ -8,7 +8,11 @@ import type { ProductConfigurationCommand } from "../../../ipc/configuration/con
 export function takesAway(command: ProductConfigurationCommand): boolean {
   return (
     command.kind === "computer.remove-workspace" ||
-    (command.kind === "computer.update-access" && command.access === "read") ||
-    (command.kind === "computer.update-commands" && command.commands === "none")
+    (command.kind === "computer.guide-folder" &&
+      (command.access === "read" || command.commands === "none") &&
+      command.access !== "write" &&
+      (command.commands === undefined || command.commands === "none") &&
+      !command.filePolicy &&
+      !command.gitHistoryApproved)
   );
 }

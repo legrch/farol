@@ -40,12 +40,10 @@ type WorkspaceCheckIntent = Readonly<{
   code: string | null;
 }>;
 
-const verifyPrefix = "settings:computer.verify-workspace:";
-const folderPrefix = "settings:computer.check-folder:";
-
+const guidePrefix = "settings:computer.guide-folder:";
 /**
  * A refusal for workspace A is never cleared by a check for workspace B.
- * A later successful *verify-workspace* for A may supersede it only when both
+ * A later successful guided check for A may supersede it only when both
  * events have valid, strictly increasing local order. Missing order is not
  * proof of supersession, nor is a successful folder probe a new grant.
  *
@@ -60,13 +58,9 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
     if (intent.state !== "refused" || intent.code !== "WORKSPACE_ROOT_CHANGED")
       return false;
 
-    const prefix = intent.id.startsWith(verifyPrefix)
-      ? verifyPrefix
-      : intent.id.startsWith(folderPrefix)
-        ? folderPrefix
-        : null;
-    if (prefix === null) return false;
-    const workspaceId = intent.id.slice(prefix.length);
+    if (!intent.id.startsWith(guidePrefix)) return false;
+    // A withdrawal over an unresolved guide carries its operation ID last.
+    const workspaceId = intent.id.split(":")[2];
     if (
       !workspaceId ||
       (currentWorkspaceIds !== undefined &&
@@ -80,7 +74,8 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
     return !intents.some((later) => {
       const confirmedAt = order?.[later.id];
       return (
-        later.id === `${verifyPrefix}${workspaceId}` &&
+        later.id.startsWith(guidePrefix) &&
+        later.id.split(":")[2] === workspaceId &&
         later.state === "applied" &&
         validOrder(refusedAt) &&
         validOrder(confirmedAt) &&

@@ -74,7 +74,12 @@ export function useActions(
         admit,
       ),
   };
-  const said = feedback.pages[feedbackPage(snapshot.destination)];
+  const last = feedback.pages[feedbackPage(snapshot.destination)];
+  const said =
+    last?.result?.guideOperationId &&
+    snapshot.intents[last.result.id]?.savedValueRead
+      ? undefined
+      : last;
   return {
     actions,
     // Cached presentation preserves mounted drafts only. Command eligibility

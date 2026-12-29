@@ -8,7 +8,7 @@ const held = (accessHeld?: string, accessStays?: object) =>
   snapshot({ status: "ready", accessHeld, accessStays });
 
 it("says what a saved change left open only in the state that belongs to it", () => {
-  const id = "settings:computer.update-access:one";
+  const id = "settings:computer.guide-folder:one";
   const said = (state: "applied" | "unknown", code: string) =>
     savedCaveat({ id, state, code });
   expect(said("applied", "CONNECTOR_STOP_UNCONFIRMED")).toContain("Saved.");

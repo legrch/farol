@@ -40,7 +40,7 @@ export function writtenRefusal(result: Intent): string | null {
       : null) ??
     connectorRefusal(result.code) ??
     folderLimitRefusal(result.code) ??
-    (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
+    (/^computer\.guide-folder$/u.test(kind)
       ? workspaceRootChangeRemedy(result.code)
       : null) ??
     (/^computer\./u.test(kind)
@@ -61,7 +61,10 @@ export function actionFeedback(result: Intent): string {
         : "")
     );
   // The last word of a folder change that Go gave no connection back.
-  if (result.cancelled && result.code === STOPPED_BY_OWNER)
+  if (
+    result.guide?.code === STOPPED_BY_OWNER ||
+    (result.cancelled && result.code === STOPPED_BY_OWNER)
+  )
     return "Saved. This Mac stays disconnected, as you left it.";
   // Closing the dialog of a support file is no failure.
   if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")

@@ -9,15 +9,6 @@ import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";
 import { changeRefusal } from "../../command/feedback/words";
 
-/**
- * The actions whose goal the passing step proves. A change the owner asked for
- * is not one: the step also passes when the change did not happen.
- */
-export const provenByFolders = [
-  "computer.check-folder",
-  "computer.verify-workspace",
-] as const;
-
 export const foldersStep: StepCheck = (
   snapshot,
   inputsChanged = false,
@@ -27,7 +18,7 @@ export const foldersStep: StepCheck = (
   const seen = readStep(snapshot, inputsChanged, local, {
     step: "folders",
     commands: ["computer.", "connector.stop"],
-    confirming: ["computer.verify-workspace"],
+    confirming: ["computer.guide-folder"],
     fence: "computer",
     checked: Boolean(
       settings?.setup.computer.verified ||

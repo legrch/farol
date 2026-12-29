@@ -9,7 +9,7 @@ it("says of a connection that it was not made, and of a Stop that nothing change
   expect(said("settings:connector.start:", code)).toMatch(/^Not connected:/u);
   expect(said("settings:connector.stop:", code)).toMatch(/^Not changed:/u);
   expect(said("settings:connector.check-health:", code)).toBeNull();
-  expect(said("settings:computer.update-access:one", code)).toBeNull();
+  expect(said("settings:computer.guide-folder:one", code)).toBeNull();
 });
 
 it("says the sentence of every step first, and nothing of a code it does not know", () => {

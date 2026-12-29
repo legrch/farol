@@ -16,7 +16,7 @@ it("tells an unfinished change by the command it refused", () => {
     "enter the key again",
   );
   expect(said("settings:connector.start:")).toContain("connect again");
-  expect(said("settings:computer.update-access:one")).toBeNull();
+  expect(said("settings:computer.guide-folder:one")).toBeNull();
 });
 
 it("tells the connection of the held change, and the change itself to make it again", () => {
@@ -24,7 +24,7 @@ it("tells the connection of the held change, and the change itself to make it ag
   expect(
     everyStepRefusal(refused("settings:connector.start:", code)),
   ).toContain("Farol stopped serving your files");
-  const change = refused("settings:computer.update-access:one", code);
+  const change = refused("settings:computer.guide-folder:one", code);
   expect(everyStepRefusal(change)).toBe(
     "This change was not saved. Make it again.",
   );

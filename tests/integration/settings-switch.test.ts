@@ -490,7 +490,6 @@ describe("a guarded edit and an installed update", () => {
         folderLink: () => host.documents,
         authority: openAuthority(),
         desktopAdmission: admission(),
-        runtime: () => null,
         selectedWorkspace: async () => "cancelled",
         pickedWorkspaceFile: async () => ({ path: note }),
         getPreviewedEdit: () => null,

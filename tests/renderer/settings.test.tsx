@@ -36,26 +36,33 @@ describe("Workspace rows", () => {
     h.reply((command) => {
       value = structuredClone(value);
       value.revision++;
-      if (command.kind === "connector.stop") {
-        value.connectors.secureMcp.runtime = null;
-      } else if (command.kind === "computer.update-access") {
-        value.computer.generation++;
-        value.computer.workspaces[0]!.access = command.access;
-        value.computer.workspaces[0]!.accessCheck = null;
-      } else if (command.kind === "computer.verify-workspace") {
-        value.computer.workspaces[0]!.accessCheck = {
-          ...readySettings().computer.workspaces[0]!.accessCheck!,
-          computerGeneration: value.computer.generation,
-          checkId: command.checkId,
-        };
-      } else if (command.kind === "connector.start") {
-        value.connectors.secureMcp.runtime = {
-          ...readySettings().connectors.secureMcp.runtime!,
-          computerGeneration: value.computer.generation,
-          runtimeGeneration: "e".repeat(64),
-        };
-      }
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      if (
+        command.kind !== "computer.guide-folder" ||
+        command.access !== "write"
+      )
+        throw new Error("expected a single write guide");
+      value.computer.generation++;
+      value.computer.workspaces[0]!.access = command.access;
+      value.computer.workspaces[0]!.accessCheck = {
+        ...readySettings().computer.workspaces[0]!.accessCheck!,
+        computerGeneration: value.computer.generation,
+        checkId: crypto.randomUUID(),
+      };
+      value.connectors.secureMcp.runtime = {
+        ...readySettings().connectors.secureMcp.runtime!,
+        computerGeneration: value.computer.generation,
+        runtimeGeneration: "e".repeat(64),
+      };
+      return {
+        ok: true,
+        snapshot: { status: "ready", settings: value },
+        guide: {
+          operationId: command.operationId,
+          state: "done",
+          reconnected: true,
+          leftStopped: false,
+        },
+      };
     });
     await change(
       h.host.querySelector<HTMLSelectElement>(
@@ -65,12 +72,7 @@ describe("Workspace rows", () => {
     );
     expect(
       vi.mocked(h.f.api.configure).mock.calls.map(([command]) => command.kind),
-    ).toEqual([
-      "connector.stop",
-      "computer.update-access",
-      "computer.verify-workspace",
-      "connector.start",
-    ]);
+    ).toEqual(["computer.guide-folder"]);
     expect(
       h.host.querySelector<HTMLSelectElement>(
         '[aria-label="Access for project"]',
@@ -143,8 +145,15 @@ describe("Workspace rows", () => {
     expect(h.host.querySelectorAll(".workspace-row-note")).toHaveLength(2);
     // A later result about something else replaces the transient evidence and
     // advances the revision; the saved checks are unchanged.
-    h.reply(() => ({
+    h.reply((command) => ({
       ok: true,
+      guide: {
+        operationId:
+          command.kind === "computer.guide-folder" ? command.operationId : "",
+        state: "done",
+        leftStopped: false,
+        reconnected: true,
+      },
       snapshot: {
         status: "ready",
         settings: { ...structuredClone(value), revision: value.revision + 1 },
@@ -161,11 +170,21 @@ describe("Workspace rows", () => {
   it("drops the note only when the next saved check no longer has the flag", async () => {
     const value = withSecond(true, true);
     const h = await mount({ step: "folders", value });
-    h.reply(() => {
+    h.reply((command) => {
       const next = structuredClone(value);
       next.revision++;
       delete next.computer.workspaces[0]!.accessCheck!.writableByOthers;
-      return { ok: true, snapshot: { status: "ready", settings: next } };
+      return {
+        ok: true,
+        guide: {
+          operationId:
+            command.kind === "computer.guide-folder" ? command.operationId : "",
+          state: "done",
+          leftStopped: false,
+          reconnected: true,
+        },
+        snapshot: { status: "ready", settings: next },
+      };
     });
     await h.click("Re-check");
     expect(rowNote(h.host, "project")).toBe(false);
@@ -207,11 +226,20 @@ describe("Workspace rows", () => {
           evidence: { kind: "computer.workspace-selection", workspaceId },
         };
       }
-      if (command.kind === "computer.verify-workspace") {
+      if (command.kind === "computer.guide-folder") {
         value = { ...readySettings(), revision: ++rev };
         value.computer.workspaces[0]!.access = "read";
         value.connectors.secureMcp.runtime = null;
-        return { ok: true, snapshot: { status: "ready", settings: value } };
+        return {
+          ok: true,
+          snapshot: { status: "ready", settings: value },
+          guide: {
+            operationId: command.operationId,
+            state: "done",
+            leftStopped: false,
+            reconnected: false,
+          },
+        };
       }
       return {
         ok: false,
@@ -225,7 +253,7 @@ describe("Workspace rows", () => {
     ).toEqual([
       "computer.choose-workspace",
       "computer.add-workspace",
-      "computer.verify-workspace",
+      "computer.guide-folder",
     ]);
     expect(h.f.api.configure).toHaveBeenCalledWith({
       kind: "computer.add-workspace",
@@ -269,20 +297,29 @@ describe("Workspace rows", () => {
           evidence: { kind: "computer.workspace-selection", workspaceId },
         };
       }
-      if (command.kind === "computer.verify-workspace") {
+      if (command.kind === "computer.guide-folder") {
         value.computer.workspaces[0]!.accessCheck = {
           ...readySettings().computer.workspaces[0]!.accessCheck!,
           computerGeneration: value.computer.generation,
-          checkId: command.checkId,
+          checkId: crypto.randomUUID(),
         };
-      }
-      if (command.kind === "connector.start")
         value.connectors.secureMcp.runtime = {
           ...readySettings().connectors.secureMcp.runtime!,
           computerGeneration: value.computer.generation,
           runtimeGeneration: "e".repeat(64),
         };
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+        return {
+          ok: true,
+          snapshot: { status: "ready", settings: value },
+          guide: {
+            operationId: command.operationId,
+            state: "done",
+            reconnected: true,
+            leftStopped: false,
+          },
+        };
+      }
+      throw new Error("unexpected folder command");
     });
     await h.click("+ Add workspace");
     expect(
@@ -290,8 +327,7 @@ describe("Workspace rows", () => {
     ).toEqual([
       "computer.choose-workspace",
       "computer.add-workspace",
-      "computer.verify-workspace",
-      "connector.start",
+      "computer.guide-folder",
     ]);
   });
   it("enables Git user settings with the Commands choice and verifies the workspace", async () => {
@@ -313,35 +349,42 @@ describe("Workspace rows", () => {
       value = structuredClone(value);
       value.revision++;
       const workspace = value.computer.workspaces[0]!;
-      if (command.kind === "computer.update-git-history") {
-        value.computer.generation++;
-        workspace.gitHistoryApproved = command.approved;
-      } else if (command.kind === "computer.verify-workspace") {
-        workspace.accessCheck = {
-          ...readySettings().computer.workspaces[0]!.accessCheck!,
-          computerGeneration: value.computer.generation,
-          checkId: command.checkId,
-        };
-        value.setup.computer.verified = {
-          ...readySettings().setup.computer.verified!,
-          configRevision: value.computer.generation,
-        };
-      }
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      if (
+        command.kind !== "computer.guide-folder" ||
+        command.commands !== "workspace"
+      )
+        throw new Error("expected workspace commands");
+      value.computer.generation++;
+      workspace.gitHistoryApproved = command.gitHistoryApproved ?? true;
+      workspace.accessCheck = {
+        ...readySettings().computer.workspaces[0]!.accessCheck!,
+        computerGeneration: value.computer.generation,
+        checkId: crypto.randomUUID(),
+      };
+      value.setup.computer.verified = {
+        ...readySettings().setup.computer.verified!,
+        configRevision: value.computer.generation,
+      };
+      return {
+        ok: true,
+        snapshot: { status: "ready", settings: value },
+        guide: {
+          operationId: command.operationId,
+          state: "done",
+          reconnected: false,
+          leftStopped: false,
+        },
+      };
     });
     await act(async () => checkbox.click());
-    expect(
-      vi.mocked(h.f.api.configure).mock.calls.map(([command]) => command.kind),
-    ).toEqual([
-      "computer.verify-workspace",
-      "computer.update-git-history",
-      "computer.verify-workspace",
-    ]);
-    expect(h.f.api.configure).toHaveBeenCalledWith({
-      kind: "computer.update-git-history",
-      workspaceId,
-      approved: true,
-    });
+    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        workspaceId,
+        commands: "workspace",
+        filePolicy: "approved-roots-v1",
+      }),
+    );
     expect(
       h.host.querySelector<HTMLInputElement>(
         '[aria-label="Commands for project"]',
@@ -362,10 +405,13 @@ describe("Workspace rows", () => {
     const lost = deferred<unknown>();
     h.reply(() => lost.promise);
     await act(async () => checkbox.click());
-    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
-      kind: "computer.update-file-policy",
-      filePolicy: "approved-roots-v1",
-    });
+    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        workspaceId,
+        filePolicy: "approved-roots-v1",
+      }),
+    );
     await act(async () =>
       lost.resolve({
         ok: false,
@@ -388,7 +434,7 @@ describe("Workspace rows", () => {
     const h = await mount({ step: "folders", value });
     const lost = deferred<unknown>();
     h.reply((command) =>
-      command.kind === "computer.update-commands"
+      command.kind === "computer.guide-folder"
         ? lost.promise
         : { ok: true, snapshot: h.configuration() },
     );
@@ -396,10 +442,13 @@ describe("Workspace rows", () => {
       '[aria-label="Commands for project"]',
     )!;
     await act(async () => checkbox.click());
-    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
-      kind: "computer.update-commands",
-      commands: "workspace",
-    });
+    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        workspaceId,
+        commands: "workspace",
+      }),
+    );
     expect(h.button("Continue")?.disabled).toBe(true);
     await act(async () =>
       lost.resolve({

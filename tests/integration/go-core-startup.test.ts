@@ -73,7 +73,6 @@ function folderCommands(
       engineRestart: () => false,
       engineDown: () => false,
     }),
-    runtime: () => null,
     selectedWorkspace: async () => "cancelled",
     pickedWorkspaceFile: async () => ({ path: file }),
     getPreviewedEdit: () => null,
@@ -609,7 +608,16 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   const { operationId, offered, journal, entries, saved } = await (async () => {
     try {
       await expect(
-        folder({ kind: "computer.verify-workspace", workspaceId }),
+        folder({
+          kind: "computer.guide-folder",
+          workspaceId,
+          operationId: randomUUID(),
+          buildId: build.buildId,
+          generation: settings().computer.generation,
+          folderIds: [workspaceId],
+          connectorGeneration: settings().connectors.secureMcp.generation,
+          credential: "missing",
+        }),
       ).resolves.toMatchObject({ ok: true });
       const generation = settings().computer.generation;
       const preview = await previewed(folder, workspaceId);

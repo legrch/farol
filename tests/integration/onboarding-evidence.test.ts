@@ -1,7 +1,3 @@
-import {
-  workspaceReadbackBinding,
-  workspaceReadbackConfirms,
-} from "../../apps/desktop/renderer/computer/folder/access";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -47,7 +43,7 @@ async function fixture() {
 }
 
 describe("durable setup evidence, without changing workspace authority", () => {
-  it.each(["computer.verify-workspace", "computer.check-folder"] as const)(
+  it.each(["verification", "folder access"] as const)(
     "persists only the issued %s identity and never attributes an old or another check to it",
     async (kind) => {
       const { service, settings, store } = await fixture();
@@ -66,20 +62,27 @@ describe("durable setup evidence, without changing workspace authority", () => {
       if (!prior.ok || prior.snapshot.status !== "ready")
         throw new Error("fixture prior check failed");
       const before = prior.snapshot.settings;
-      const command = {
-        kind,
-        workspaceId: target.workspaceId,
-        checkId: issuedId,
+      const confirms = (saved: typeof before) => {
+        const folder = saved.computer.workspaces[0]!;
+        return (
+          folder.accessCheck?.checkId === issuedId &&
+          folderAccessChecked(saved, folder, fixtureBuildId) &&
+          (kind === "folder access" ||
+            (saved.setup.computer.verified?.workspaceId ===
+              target.workspaceId &&
+              saved.setup.computer.verified.configRevision ===
+                before.computer.generation &&
+              saved.setup.computer.verified.buildId === fixtureBuildId &&
+              saved.setup.computer.reachable === "reachable" &&
+              !saved.setup.computer.outcomeUnknown))
+        );
       };
-      const pending = workspaceReadbackBinding(before, fixtureBuildId, command);
       // This request never reaches the native check. Reopening unchanged
       // durable settings must not turn the prior success into its receipt.
       const unchanged = await store.loadExisting();
-      expect(
-        workspaceReadbackConfirms(pending, unchanged!, fixtureBuildId),
-      ).toBe(false);
+      expect(confirms(unchanged!)).toBe(false);
       const record = (checkId: string) =>
-        kind === "computer.check-folder"
+        kind === "folder access"
           ? service.recordFolderAccessCheck(
               target.workspaceId,
               before.computer.generation,
@@ -106,17 +109,13 @@ describe("durable setup evidence, without changing workspace authority", () => {
       expect((await record(otherId)).ok).toBe(true);
       const other = await store.loadExisting();
       expect(other!.computer.workspaces[0]!.accessCheck?.checkId).toBe(otherId);
-      expect(workspaceReadbackConfirms(pending, other!, fixtureBuildId)).toBe(
-        false,
-      );
+      expect(confirms(other!)).toBe(false);
       expect((await record(issuedId)).ok).toBe(true);
       const issued = await store.loadExisting();
       expect(issued!.computer.workspaces[0]!.accessCheck?.checkId).toBe(
         issuedId,
       );
-      expect(workspaceReadbackConfirms(pending, issued!, fixtureBuildId)).toBe(
-        true,
-      );
+      expect(confirms(issued!)).toBe(true);
       const restarted = new ProductConfigurationService(store);
       await restarted.initialize();
       expect(restarted.snapshot()).toMatchObject({
@@ -219,7 +218,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
 });
 
 describe("path-bound approval keeps the saved root pair as diagnostic evidence", () => {
-  it.each(["computer.verify-workspace", "computer.check-folder"] as const)(
+  it.each(["verification", "folder access"] as const)(
     "records %s after a renumbering reboot without rewriting the saved pair",
     async (kind) => {
       const { service, settings } = await fixture();
@@ -231,7 +230,7 @@ describe("path-bound approval keeps the saved root pair as diagnostic evidence",
         inode: saved.inode,
       };
       const result =
-        kind === "computer.check-folder"
+        kind === "folder access"
           ? await service.recordFolderAccessCheck(
               target.workspaceId,
               settings.computer.generation,

@@ -1,8 +1,7 @@
-import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import { intention, soleIntent } from "../../command/dispatch/intents";
-import { beginChange, type FolderPort } from "./change";
+import type { FolderPort } from "./change";
 import { connected, hold } from "./flow";
-import { updateFolder } from "./update";
+import { guideFolder, sendGuide } from "./update";
 
 /** Takes a folder's approval away, then checks the folders that remain. */
 export async function removeFolder(
@@ -13,21 +12,14 @@ export async function removeFolder(
   if (flow.busy) return;
   const before = port.snapshot();
   if (before.configuration?.status !== "ready") return;
-  const change = beginChange(port);
-  const initialFacts = onboardingFacts(
-    before.configuration.settings,
-    before.buildId ?? "",
-  );
   const previous = before.configuration.settings.computer;
-  const expected = {
-    ...previous,
-    generation: previous.generation + 1,
-    workspaces: previous.workspaces.filter(
-      (item) => item.workspaceId !== workspaceId,
-    ),
-  };
-  let remaining: string | undefined;
-  hold(flow, true, connected(port.snapshot()) ? change.resumes : undefined);
+  const previousRuntime =
+    before.configuration.settings.connectors.secureMcp.runtime
+      ?.runtimeGeneration;
+  const retained = previous.workspaces.filter(
+    (item) => item.workspaceId !== workspaceId,
+  );
+  hold(flow, true, connected(port.snapshot()) ? () => true : undefined);
   try {
     const result = await port.run({
       kind: "computer.remove-workspace",
@@ -47,38 +39,25 @@ export async function removeFolder(
         intention("computer.remove-workspace", workspaceId),
       ) &&
       current.configuration?.status === "ready" &&
-      JSON.stringify(current.configuration.settings.computer) ===
-        JSON.stringify(expected)
+      current.configuration.settings.computer.commands === previous.commands &&
+      current.configuration.settings.computer.filePolicy ===
+        previous.filePolicy &&
+      JSON.stringify(current.configuration.settings.computer.workspaces) ===
+        JSON.stringify(retained) &&
+      current.configuration.settings.computer.computerId ===
+        previous.computerId &&
+      retained.length + 1 === previous.workspaces.length &&
+      retained[0]
     ) {
-      remaining =
-        current.configuration.settings.computer.workspaces[0]?.workspaceId;
+      const command = guideFolder(current, retained[0].workspaceId);
+      if (command)
+        await sendGuide(port, {
+          ...command,
+          continues: "removal",
+          ...(previousRuntime && { previousRuntime }),
+        });
     }
   } finally {
     hold(flow, false);
-  }
-  // The existing guarded flow checks every retained folder with its saved
-  // access/commands, and keeps original unknown effects fenced.
-  if (remaining !== undefined) {
-    const current = port.snapshot();
-    const facts = onboardingFacts(
-      current.configuration?.status === "ready"
-        ? current.configuration.settings
-        : null,
-      current.buildId ?? "",
-    );
-    await updateFolder(
-      port,
-      remaining,
-      {},
-      {
-        change,
-        connectWhenConfigured:
-          initialFacts.runtimeCurrent &&
-          facts.connectionIdentity === initialFacts.connectionIdentity,
-        previousRuntimeGeneration:
-          before.configuration.settings.connectors.secureMcp.runtime
-            ?.runtimeGeneration,
-      },
-    );
   }
 }

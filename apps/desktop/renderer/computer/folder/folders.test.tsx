@@ -7,7 +7,6 @@ import {
 } from "../../../ipc/configuration/contract";
 import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
-import { GuidedWorkspaceAccess } from "./access";
 import type { RendererFacade } from "../../contract/facade";
 import type { Actions, PageProps } from "../../command/dispatch/actions";
 
@@ -256,38 +255,9 @@ describe("Folders", () => {
     });
     await act(async () => button(row(host, "project"), "Re-check").click());
     expect(runClassified.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
       workspaceId: projectId,
     });
-  });
-  it("reads a lapsed check once its bound has passed, however early the timer", async () => {
-    vi.useFakeTimers();
-    try {
-      const armed = globalThis.setTimeout;
-      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
-        armed(run, ms > 1 ? ms - 1 : ms),
-      );
-      const at = Date.now() + 60_000;
-      vi.spyOn(
-        GuidedWorkspaceAccess.prototype,
-        "checkLapsesAt",
-      ).mockReturnValue(at);
-      const readAt: number[] = [];
-      setup({
-        refresh: async () => {
-          readAt.push(Date.now());
-          return null;
-        },
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(60_000);
-      });
-      expect(readAt).toEqual([at]);
-    } finally {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
   });
   // Nothing else redraws a page: the window's snapshot need not change when
   // the flow ends.
@@ -311,6 +281,6 @@ describe("Folders", () => {
     const { facade } = setup();
     const flow = folderSetupByWindow.get(facade);
     expect(flow?.busy).toBe(false);
-    expect(flow?.access.requiresReadback()).toBe(false);
+    expect(flow?.unconfirmed).toBeFalsy();
   });
 });

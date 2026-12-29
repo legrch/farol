@@ -46,7 +46,7 @@ it("lets nothing unknown hold what takes access away", () => {
   const reduces = (reduced: boolean) =>
     commandAllowed(
       lost,
-      "computer.update-access",
+      "computer.guide-folder",
       fixtureWorkspaceId,
       [],
       reduced,
@@ -58,9 +58,9 @@ it("lets nothing unknown hold what takes access away", () => {
 
 it("knows the folder a command names", () => {
   expect(
-    commandAllowed(current, "computer.check-folder", fixtureWorkspaceId),
+    commandAllowed(current, "computer.guide-folder", fixtureWorkspaceId),
   ).toBe(true);
-  expect(commandAllowed(current, "computer.check-folder", "another")).toBe(
+  expect(commandAllowed(current, "computer.guide-folder", "another")).toBe(
     false,
   );
 });

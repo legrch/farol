@@ -2,16 +2,11 @@ import {
   shouldAdoptConfigurationSnapshot,
   type ConfigurationRequestOrder,
 } from "./order";
-import {
-  workspaceReadbackConfirms,
-  type WorkspaceReadbackBinding,
-} from "../computer/folder/access";
 import type {
   ConnectionStatusBootstrap,
   ConnectionStatusRead,
 } from "../computer/connection/clock";
 import type { ActivityEntry } from "../computer/activity/entry";
-import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult } from "../contract/facade";
 import type { PreloadApi } from "../contract/preload";
 import type { WindowSnapshot } from "../contract/snapshot";
@@ -23,9 +18,7 @@ import { BootstrapProjectionSchema } from "./snapshot";
  * The window's native readback and its ordering. This module decides which
  * bootstrap reply, configuration snapshot or task state may replace what the
  * window shows, and holds what arrives before the first read: the newest
- * buffered task state and the buffered runtime events. It also remembers each
- * adopted readback receipt so a workspace check can be settled only by the
- * exact native witness it started from.
+ * buffered task state and the buffered runtime events.
  *
  * The controller keeps every counter that fences a reply (the configuration
  * request order and the route and stale revisions), the lifecycle
@@ -68,12 +61,6 @@ export type ReadbackPorts = Readonly<{
         read: ConnectionStatusRead,
       ) => void;
     }>;
-    /** The workspace command a check was issued from, if still retained. */
-    workspaceCommand: (
-      intention: string,
-    ) => WorkspaceReadbackBinding | undefined;
-    /** Forget a settled workspace command and its retained dispatch. */
-    consumeWorkspaceCommand: (intention: string) => void;
   }>;
 }>;
 
@@ -107,30 +94,16 @@ export type Readback = Readonly<{
    * settle it asks for the settings behind every change under way.
    */
   refresh: (settle?: boolean) => Promise<NativeRefreshResult>;
-  /** Settle an unknown workspace check from the exact native witness. */
-  reconcileWorkspace: (
-    receipt: NativeRefreshResult,
-    intention: string,
-    pending: WorkspaceReadbackBinding,
-  ) => Intent | null;
 }>;
 
 /** The most runtime events kept before the first read. */
 const bufferedEventLimit = 256;
-
-type Source = Readonly<{
-  order: number;
-  staleRevision: number;
-  configuration: WindowSnapshot["configuration"];
-  intents: WindowSnapshot["intents"];
-}>;
 
 export function createReadback(ports: ReadbackPorts): Readback {
   const { counters, effects } = ports;
   let tasksInitialized = false;
   let bufferedTasks: WindowSnapshot["tasks"] | null = null;
   let events: ActivityEntry[] = [];
-  const sources = new WeakMap<object, Source>();
 
   function adoptConfiguration(
     value: WindowSnapshot["configuration"],
@@ -294,12 +267,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
         evidence: null,
         settled: parsed.data.settled === true,
       });
-      sources.set(receipt, {
-        order,
-        staleRevision,
-        configuration: adoptedConfiguration,
-        intents: ports.snapshot().intents,
-      });
       return receipt;
     } catch {
       if (ports.disposed())
@@ -310,62 +277,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({ readFailed: true });
       return { status: "unqualified", reason: "transport-unknown" };
     }
-  }
-
-  function reconcileWorkspace(
-    receipt: NativeRefreshResult,
-    intention: string,
-    pending: WorkspaceReadbackBinding,
-  ): Intent | null {
-    const source = sources.get(receipt);
-    const command = effects.workspaceCommand(intention);
-    const state = ports.snapshot();
-    const original = state.intents[intention];
-    if (
-      ports.disposed() ||
-      receipt.status !== "adopted" ||
-      !source ||
-      !command ||
-      !counters.order.isLatest(source.order) ||
-      counters.stale() !== source.staleRevision ||
-      state.status !== "current" ||
-      state.runtime !== "ready" ||
-      state.configuration !== source.configuration ||
-      state.evidence !== null ||
-      state.intents !== source.intents ||
-      state.buildId !== receipt.buildId ||
-      original?.state !== "unknown" ||
-      original.code !== "CONFIGURATION_OUTCOME_UNKNOWN" ||
-      command.buildId !== pending.buildId ||
-      command.generation !== pending.generation ||
-      command.scope !== pending.scope ||
-      command.previousCheckId !== pending.previousCheckId ||
-      command.connectionIdentity !== pending.connectionIdentity ||
-      JSON.stringify(command.command) !== JSON.stringify(pending.command) ||
-      Boolean(receipt.configuration.settings.computer.pendingEdit) ||
-      receipt.configuration.settings.setup.computer.outcomeUnknown ||
-      !workspaceReadbackConfirms(
-        command,
-        receipt.configuration.settings,
-        receipt.buildId,
-      )
-    )
-      return null;
-    // Only an unconfirmed response to a read-only check can use its exact
-    // native witness. Typed backend uncertainty retains the original fence.
-    const resolved: Intent = {
-      id: intention,
-      state: "applied",
-      code: "WORKSPACE_READBACK_CONFIRMED",
-      workspaceReadback: {
-        requestId: receipt.requestId,
-        originalCode: original.code,
-      },
-    };
-    sources.delete(receipt);
-    effects.consumeWorkspaceCommand(intention);
-    ports.patch({ intents: { ...state.intents, [intention]: resolved } });
-    return resolved;
   }
 
   return {
@@ -390,6 +301,5 @@ export function createReadback(ports: ReadbackPorts): Readback {
       bufferedTasks = null;
     },
     refresh,
-    reconcileWorkspace,
   };
 }

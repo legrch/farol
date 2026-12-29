@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { followGuide } from "./guide.ts";
 import { SettingsDocuments } from "./settings.ts";
 import type { Client } from "../client.ts";
 import {
@@ -588,6 +589,38 @@ describe("the settings document bridge", () => {
 
 describe("a call of another owner over the document", () => {
   const operationId = "00000000-0000-4000-8000-0000000000aa";
+  it("binds the folder change to its own operation and reads progress without adopting it as settings", async () => {
+    const h = harness();
+    const reply = followGuide(h.documents, {
+      operationId,
+      workspaceId: "work",
+      generation: "7",
+      connectorGeneration: "4",
+      folderIds: ["work"],
+      buildId: "a".repeat(64),
+      credential: "missing",
+    });
+    expect(h.calls[0]!.operationId).toBe(operationId);
+    h.calls[0]!.fail(new BridgeError("unknown", "response_timeout"));
+    await settle();
+    const read = h.calls[1]!;
+    expect(read.method).toBe("computer.folder.guide.observe");
+    expect(read.operationId).toBeUndefined();
+    expect(read.body).toEqual({ operationId });
+    read.answer({
+      data: {
+        status: "done",
+        operationId,
+        state: "done",
+        reconnected: false,
+        leftStopped: false,
+      },
+    });
+    await expect(reply).resolves.toMatchObject({ answer: { state: "done" } });
+    expect(h.served).toEqual([]);
+    expect(h.calls).toHaveLength(2);
+  });
+
   const cancel = (h: ReturnType<typeof harness>) =>
     h.documents.ask(
       "computer.folder.cancel",

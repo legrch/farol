@@ -5,12 +5,12 @@ import {
 } from "./root";
 
 const refused = {
-  id: "settings:computer.check-folder:workspace-a",
+  id: "settings:computer.guide-folder:workspace-a:withdrawal",
   state: "refused",
   code: "WORKSPACE_ROOT_CHANGED",
 };
 const verified = {
-  id: "settings:computer.verify-workspace:workspace-a",
+  id: "settings:computer.guide-folder:workspace-a",
   state: "applied",
   code: null,
 };
@@ -59,7 +59,7 @@ describe("workspace root change presentation (not native authority)", () => {
   it("never clears one workspace with another's newer verification", () => {
     const other = {
       ...verified,
-      id: "settings:computer.verify-workspace:workspace-b",
+      id: "settings:computer.guide-folder:workspace-b",
     };
     expect(
       unresolvedWorkspaceRootChange([refused, other], {
@@ -71,7 +71,12 @@ describe("workspace root change presentation (not native authority)", () => {
 
   it("a successful folder-only probe does not supersede a verified-root refusal", () => {
     const badVerify = { ...refused, id: verified.id };
-    const goodProbe = { ...refused, state: "applied", code: null };
+    const goodProbe = {
+      ...refused,
+      id: "settings:computer.list-workspace:workspace-a",
+      state: "applied",
+      code: null,
+    };
     expect(
       unresolvedWorkspaceRootChange([badVerify, goodProbe], {
         [badVerify.id]: 1,
@@ -104,9 +109,26 @@ describe("workspace root change presentation (not native authority)", () => {
     ).toBeUndefined();
     expect(
       unresolvedWorkspaceRootChange(
-        [{ ...refused, id: "settings:computer.check-folder:" }],
+        [{ ...refused, id: "settings:computer.guide-folder:" }],
         {},
       ),
     ).toBeUndefined();
   });
+});
+
+it("keeps a guide refusal tied to its own workspace", () => {
+  const guide = {
+    ...refused,
+    id: "settings:computer.guide-folder:workspace-a",
+  };
+  const later = {
+    ...verified,
+    id: "settings:computer.guide-folder:workspace-b",
+  };
+  expect(
+    unresolvedWorkspaceRootChange([guide, later], {
+      [guide.id]: 1,
+      [later.id]: 2,
+    }),
+  ).toBe(guide);
 });
