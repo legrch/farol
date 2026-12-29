@@ -41,6 +41,11 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 	}
 	s.state, s.opened = state, true
 	s.whole = state.Revision() > 0 || len(state.Stored().Tasks) > 0
+	// Only older builds wrote Agent inputs. A missing registry cannot prove
+	// any of those tasks gone, even after this run starts saving new tasks.
+	if s.whole && held.Sweep(ctx, state.Stored()) != nil {
+		s.parts.Log.Println("task input cleanup failed")
+	}
 	return &OpenResult{view(state)}, nil
 }
 

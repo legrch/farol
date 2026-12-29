@@ -76,6 +76,8 @@ func (o *ownership) read() (registry.Stored, bool, error) {
 	return clone(o.d.state), o.d.found, nil
 }
 
+func (o *ownership) Sweep(context.Context, registry.Stored) error { return nil }
+
 func (o *ownership) Load(context.Context) (registry.Stored, bool, error) {
 	o.d.mu.Lock()
 	defer o.d.mu.Unlock()

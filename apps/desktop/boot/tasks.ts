@@ -39,7 +39,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     activeDesktopIdentity,
     displayProductName,
     runtimeEnvironment,
-    agentInputs: () => base.environment.statePaths().productAgentInputs,
     window: cells.view.window.get,
     chatGptHomeUrl: cells.chat.homeUrl.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,

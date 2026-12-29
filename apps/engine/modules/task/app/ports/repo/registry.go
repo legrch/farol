@@ -47,6 +47,8 @@ type Owned interface {
 	// nothing when previous is nil. ErrRegistryUnknown: neither is proven, and a
 	// state that can be read but not made durable is that too.
 	Confirm(ctx context.Context, next registry.Stored, previous *registry.Stored) error
+	// Sweep removes earlier Agent inputs outside a confirmed inventory.
+	Sweep(ctx context.Context, state registry.Stored) error
 	// Close gives the ownership up, once a running save has ended. It does nothing
 	// a second time.
 	Close() error

@@ -97,7 +97,7 @@ func (r *Repository) Own(ctx context.Context) (repo.Owned, bool, error) {
 	for attempt := 1; ; attempt++ {
 		busy, err := held.lock()
 		if err == nil && !busy {
-			return &owned{held: held}, false, nil
+			return &owned{held: held, state: filepath.Dir(r.directory)}, false, nil
 		}
 		if err != nil || attempt == attempts {
 			return nil, busy, errors.Join(err, held.close())
@@ -116,6 +116,7 @@ type owned struct {
 	// Close waits for a running one.
 	calls  sync.Mutex
 	held   folder
+	state  string
 	closed bool
 }
 

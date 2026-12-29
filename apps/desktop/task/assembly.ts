@@ -26,8 +26,6 @@ type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
 type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Readonly<{
-  // Where an earlier version kept the inputs of its Agents.
-  agentInputs: () => string;
   // The Go core, which owns the live tasks; null while there is none.
   desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
   env: Readonly<Record<string, string | undefined>>;
@@ -192,7 +190,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   const thread = assembleTaskThread({
     owner: taskOwner,
     liveTaskRoutes,
-    agentInputs: ports.agentInputs,
   });
 
   const { runProductTaskCommand } = assembleTaskDispatch({

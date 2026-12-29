@@ -326,10 +326,13 @@ No version runs a native Agent and nothing can take its result. A stored `agent`
 summary is still read and shown. Where one owes a result, `running` or
 `completed` with a result that was not acknowledged, `task.registry.open` records
 it `outcome_unknown` with the running turns: one revision step, saved before the
-open is answered. Its binding and workspace are kept. The assignment and input
-files that version stored are never read. The input file of a task goes once its
-removal is proven, unless it is a link or has more than one; the assignment files
-stay.
+open is answered. Its binding and workspace are kept. The assignment files stay.
+No current build writes Agent inputs. Once per run, after confirming the registry
+at Open, Go skips every live task's digest and checks the remaining private files under
+`product-agent-inputs` against the earlier writer's envelope and task digest.
+It removes only matching single-link regular files. A missing or unreadable
+registry leaves every input alone. An unsafe candidate stays and the registry
+logs the cleanup failure without exposing the input.
 
 ## Identity and effects
 

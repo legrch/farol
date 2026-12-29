@@ -19,8 +19,6 @@ type DesktopStatePaths = {
   readonly secureMcpLaunch: string;
   readonly secureMcpCredential: string;
   readonly workspaceMutations: string;
-  // Written by an earlier version only; see apps/desktop/task/input.ts.
-  readonly productAgentInputs: string;
 };
 
 /** Pure layout of the profile's state directories; no filesystem access. */
@@ -42,6 +40,5 @@ export function desktopStatePaths(
     secureMcpLaunch: path.join(secureMcpConnector, "computer-authority"),
     secureMcpCredential: path.join(priv, "secure-mcp-connector"),
     workspaceMutations: path.join(state, "workspace-mutations"),
-    productAgentInputs: path.join(state, "product-agent-inputs"),
   });
 }

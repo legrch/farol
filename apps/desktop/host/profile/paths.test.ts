@@ -38,7 +38,6 @@ describe("desktopStatePaths", () => {
       secureMcpLaunch: `${s}/secure-mcp-connector/computer-authority`,
       secureMcpCredential: `${p}/secure-mcp-connector`,
       workspaceMutations: `${s}/workspace-mutations`,
-      productAgentInputs: `${s}/product-agent-inputs`,
     });
   });
 

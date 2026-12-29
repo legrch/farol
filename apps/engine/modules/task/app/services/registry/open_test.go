@@ -1,9 +1,11 @@
 package registry
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -488,5 +490,111 @@ func agent(phase registry.AgentPhase) *registry.AgentSummary {
 	return &registry.AgentSummary{
 		Presence: registry.Reported, Phase: phase, WorkspaceID: "workspace",
 		Delivery: registry.DeliveryNone, Enforcement: registry.EnforcementNone,
+	}
+}
+
+func legacyInput(t *testing.T, root, id string, schema int) string {
+	t.Helper()
+	dir := filepath.Join(root, "product-agent-inputs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(id))))
+	scope := `"focusPath":"/test"`
+	if schema == 2 {
+		scope = `"scope":{"mode":"subtree","root":"/test"},"excludedPaths":[]`
+	}
+	data := fmt.Sprintf(`{"schema":%d,"kind":"product_agent_input","input":{
+		"taskId":%q,"sessionId":"s","assignmentId":"a","authorityId":"b","parentParticipantId":"p",
+		"agentParticipantId":"c","taskEpoch":0,"generation":1,"workspaceId":"w","objective":"test",
+		"computerGeneration":1,"executableSha256":"%064d","schemaSha256":"%064d","buildId":"build",
+		"expiresAt":1,"createdAt":"2026-01-01T00:00:00.000Z",%s}}`, schema, id, 1, 2, scope)
+	if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+func TestOpenSweepsOnlyAfterStoredRemoval(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := composed(t, root)
+	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
+	task := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{})).Task
+	name := legacyInput(t, root, task.ID, 2)
+	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+
+	second, _ := composed(t, root)
+	must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+	if _, err := os.Stat(name); err != nil {
+		t.Fatal("lost a retained task's input", err)
+	}
+	must[*RemoveResult](t)(second.Remove(background, RemoveCommand{ID: task.ID, TurnID: task.TurnID}))
+	// End the run with only the durable removal and the old input on disk.
+	must[*CloseResult](t)(second.Close(background, CloseCommand{}))
+	if _, err := os.Stat(name); err != nil {
+		t.Fatal("unexpected close-time sweep", err)
+	}
+	older := legacyInput(t, root, "earlier", 1)
+	third, parts := composed(t, root)
+	must[*OpenResult](t)(third.Open(background, OpenCommand{}))
+	defer third.Close(background, CloseCommand{})
+	for _, orphan := range []string{name, older} {
+		if _, err := os.Lstat(orphan); !os.IsNotExist(err) || len(parts.Log.(*lines).all) != 0 {
+			t.Fatal("orphan after restart", err, parts.Log)
+		}
+	}
+}
+
+func TestOpenLeavesInputsWithoutAnInventory(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		root := t.TempDir()
+		name := legacyInput(t, root, "unread", 1)
+		service, _ := composed(t, root)
+		if broken {
+			dir := filepath.Join(root, "live-tasks")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "live-tasks.json"), []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := service.Open(background, OpenCommand{})
+		if broken != errors.Is(err, ErrUnready) || !broken && err != nil {
+			t.Fatal(broken, err)
+		}
+		must[*CloseResult](t)(service.Close(background, CloseCommand{}))
+		if _, err := os.Stat(name); err != nil {
+			t.Fatal("lost an unproven input", err)
+		}
+	}
+}
+
+func TestOpenReportsIncompleteInputCleanupOnce(t *testing.T) {
+	root := t.TempDir()
+	first, parts := composed(t, root)
+	held, _, err := parts.Repository.Own(background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := held.Save(background, stored(), time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	name := legacyInput(t, root, "gone", 1)
+	if err := os.Chmod(name, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close(background, CloseCommand{})
+	for range 2 {
+		must[*OpenResult](t)(first.Open(background, OpenCommand{}))
+	}
+	if _, err := os.Stat(name); err != nil || !slices.Equal(parts.Log.(*lines).all, []string{"task input cleanup failed"}) {
+		t.Fatal(err, parts.Log)
 	}
 }
