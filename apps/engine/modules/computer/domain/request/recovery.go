@@ -37,9 +37,16 @@ type decision struct {
 	made, all, open bool
 }
 
+// Barrier bounds unresolved operations the window could no longer carry.
+// Only the loss of their engine proves that all of them have ended.
+type Barrier struct {
+	Engine, Order uint32
+}
+
 // Outstanding compares decisions in send order. A later decision can settle
 // only what was already over when it began. Losing an engine ends its guides.
-func Outstanding(operations []Operation, overflow bool) ([]Asked, bool) {
+func Outstanding(operations []Operation, barrier *Barrier) ([]Asked, bool) {
+	overflow := barrier != nil
 	if len(operations) > 32 {
 		return nil, true
 	}
@@ -59,7 +66,7 @@ func Outstanding(operations []Operation, overflow bool) ([]Asked, bool) {
 			return nil, true
 		}
 		if next.made {
-			if next.all {
+			if next.all && overflow && barrier.endedBefore(op) {
 				overflow = false
 			}
 			for j, earlier := range operations[:i] {
@@ -80,6 +87,10 @@ func Outstanding(operations []Operation, overflow bool) ([]Asked, bool) {
 		}
 	}
 	return left, overflow
+}
+
+func (b Barrier) endedBefore(next Operation) bool {
+	return b.Engine != 0 && b.Order != 0 && b.Engine < next.Engine && b.Order < next.Sent
 }
 
 func (op Operation) endedBefore(next Operation) bool {
@@ -105,7 +116,7 @@ func (d decision) replaces(old choice) bool {
 		switch c.ask.Kind {
 		case "commands":
 			return true
-		case "access", "history", "remove":
+		case "access", "history", "remove", "exclude":
 			return c.folder == old.folder
 		default:
 			return string(c.ask.Input) == string(old.ask.Input)

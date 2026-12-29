@@ -3873,6 +3873,13 @@
         "folder": { "type": "text" }
       }
     },
+    "SettingsBarrier": {
+      "type": "object",
+      "fields": {
+        "engine": { "type": "uint32", "minimum": 1 },
+        "order": { "type": "uint32", "minimum": 1 }
+      }
+    },
     "SettingsDocumentPublish": {
       "type": "object",
       "fields": {
@@ -3881,6 +3888,7 @@
           "description": "The engine before this one withheld a change that nobody can name.",
           "optional": true
         },
+        "barrier": { "type": "SettingsBarrier", "optional": true },
         "operations": {
           "type": "SettingsOperation[]",
           "maxItems": 32,

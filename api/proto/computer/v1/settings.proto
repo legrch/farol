@@ -41,6 +41,13 @@ message SettingsDocumentPublish {
   // A check of the chosen Codex that the desktop made: the engine makes it.
   reserved 3;
   repeated SettingsOperation operations = 4;
+  SettingsBarrier barrier = 5;
+}
+
+// The latest engine and order of unresolved operations lost to compaction.
+message SettingsBarrier {
+  uint32 engine = 1;
+  uint32 order = 2;
 }
 
 // The original request and the observations made before publication. Sent and

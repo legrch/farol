@@ -15,6 +15,7 @@ type PublishCommand struct {
 	Withheld   bool
 	Unanswered []Asked
 	Operations []request.Operation
+	Barrier    *request.Barrier
 }
 
 // PublishResult is its answer.
@@ -56,7 +57,7 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 		for _, op := range command.Operations {
 			result.Settled = append(result.Settled, op.ID)
 		}
-		result.Overflow = command.Withheld
+		result.Overflow = command.Withheld || command.Barrier != nil
 	}
 	return result, nil
 }
@@ -64,7 +65,12 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 // left is what the engine before this one left open. A change that cannot be read
 // counts as one that nobody can name.
 func (c PublishCommand) left() WithholdCommand {
-	remaining, unknown := request.Outstanding(c.Operations, c.Withheld)
+	barrier := c.Barrier
+	if barrier == nil && c.Withheld {
+		// An unreadable log has no provable end.
+		barrier = &request.Barrier{}
+	}
+	remaining, unknown := request.Outstanding(c.Operations, barrier)
 	left := WithholdCommand{Unknown: unknown}
 	for _, open := range c.Unanswered {
 		remaining = append(remaining, request.Asked(open))

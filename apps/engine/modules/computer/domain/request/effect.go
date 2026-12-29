@@ -110,7 +110,9 @@ func agrees(command *document.Object, asked *authority.Change) bool {
 	case "remove", "exclude":
 		return change.Text("workspaceId") != ""
 	case "policy":
-		return change.Text("filePolicy") != "" && authority.FilePolicy(change.Text("filePolicy")).Valid()
+		// The member comparison above requires the same value on both sides.
+		policy, present := change.Get("filePolicy").(string)
+		return present && authority.FilePolicy(policy).Valid()
 	}
 	return true
 }

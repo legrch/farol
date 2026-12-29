@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SettingsDocuments } from "../../bridge/computer/settings";
+import { SettingsDocuments } from "../../bridge/computer/settings";
+import type { Client } from "../../bridge/client";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { createDesktopAuthority } from "./authority";
 
@@ -7,7 +8,7 @@ const rename = {
   kind: "computer.rename",
   name: "a",
 } as ProductConfigurationCommand;
-const effect = { change: { kind: "rename", now: "n", input: "{}" } };
+const effect = { change: { kind: "rename", now: "n", input: '{"name":"a"}' } };
 
 function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
@@ -235,14 +236,12 @@ describe("the record sent to the next engine", () => {
           { kind: "computer.add-workspace", selectionId: "s" },
           { add: { selectionId: "s" } },
         );
-      expect(h.authority.unanswered().body).toMatchObject({
-        withheld: true,
-        operations: [
-          {
-            sent: 65,
-            receipt: { status: "done", answered: 66, withheld: false },
-          },
-        ],
+      const body = h.authority.unanswered().body;
+      expect(body.withheld).toBeUndefined();
+      expect(body.operations).toHaveLength(32);
+      expect(body.operations?.at(-1)).toMatchObject({
+        sent: 65,
+        receipt: { status: "done", answered: 66, withheld: false },
       });
     },
   );
@@ -252,7 +251,7 @@ describe("the record sent to the next engine", () => {
     await h.authority.change(rename, large);
     await h.authority.change(rename, large);
     const body = h.authority.unanswered().body;
-    expect(body.withheld).toBe(true);
+    expect(body.barrier).toEqual({ engine: 1, order: 2 });
     expect(body.operations).toHaveLength(1);
     expect(body.operations?.[0]).toMatchObject({
       sent: 3,
@@ -273,22 +272,37 @@ describe("the record sent to the next engine", () => {
         },
       },
     );
-    expect(h.authority.unanswered().body).toMatchObject({
+    const compacted = h.authority.unanswered();
+    expect(compacted.body).toMatchObject({
       withheld: true,
-      operations: [
-        {
-          change: { change: { kind: "remove" } },
-          sent: 65,
-          receipt: { answered: 66, status: "unknown" },
-        },
-      ],
+      barrier: { engine: 1, order: 2 },
+    });
+    expect(compacted.body.operations).toHaveLength(32);
+    expect(compacted.body.operations?.at(-1)).toMatchObject({
+      change: { change: { kind: "remove" } },
+      sent: 65,
+      receipt: { answered: 66, status: "unknown" },
     });
     await h.authority.change(rename, {
       change: { ...effect.change, input: "x".repeat(524288) },
     });
-    expect(h.authority.unanswered().body).toEqual({ withheld: true });
+    expect(h.authority.unanswered().body.operations).toEqual(
+      compacted.body.operations,
+    );
+    compacted.settle({
+      ids: compacted.body.operations!.map((op) => op.operationId),
+      overflow: true,
+    });
+    expect(h.authority.unanswered().body).toEqual({
+      withheld: true,
+      barrier: { engine: 1, order: 67 },
+    });
   });
 });
+
+const keep = { kind: "computer.keep-settings" } as const;
+const keeping = { change: { kind: "keep", now: "n", input: "{}" } };
+const saved = { status: "done", answer: { state: { withheld: false } } };
 
 describe("a guided withdrawal", () => {
   const request = {
@@ -309,6 +323,190 @@ describe("a guided withdrawal", () => {
     reconnected: false,
     leftStopped: false,
   } as const;
+  it.each(["count", "bytes"])(
+    "keeps a pending withdrawal across %s pressure, a concurrent keep and a late answer",
+    async (limit) => {
+      const h = harness(saved);
+      let finish!: (value: object) => void;
+      h.ask.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const pending = h.authority.guide.submit(request);
+      await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
+      const padding =
+        limit === "count"
+          ? effect
+          : {
+              change: {
+                ...effect.change,
+                input: effect.change.input.padEnd(523600),
+              },
+            };
+      for (let i = 0; i < (limit === "count" ? 31 : 1); i++)
+        await h.authority.change(rename, padding);
+      expect(h.authority.unanswered().body.operations).toHaveLength(
+        limit === "count" ? 32 : 2,
+      );
+      await h.authority.change(keep, keeping);
+      const during = h.authority.unanswered().body;
+      expect(during.operations).toHaveLength(limit === "count" ? 32 : 2);
+      expect(during.operations?.[0]?.guide).toEqual(request);
+      expect(during.operations?.at(-1)?.change?.change?.kind).toBe("keep");
+      expect(during.withheld).toBeUndefined();
+      finish({
+        status: "done",
+        answer: { ...answer, state: "unknown", step: "stop" },
+      });
+      await pending;
+      const evidence = h.authority.unanswered();
+      const ops = evidence.body.operations!;
+      expect(ops[0]!.receipt!.answered).toBeGreaterThan(ops.at(-1)!.sent);
+      h.state.link = h.engine();
+      await h.authority.change(keep, keeping);
+      expect(h.authority.unanswered().body.operations?.at(-1)).toMatchObject({
+        engine: 2,
+        receipt: { status: "done", withheld: false },
+      });
+    },
+  );
+
+  it("bounds discarded pending requests even with a concurrent keep", async () => {
+    const h = harness({ status: "unknown" });
+    let finish!: (value: object) => void;
+    h.ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = h.authority.guide.submit(request);
+    await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
+    for (let i = 0; i < 31; i++) await h.authority.change(rename, effect);
+    h.ask.mockResolvedValue(saved);
+    await h.authority.change(keep, keeping);
+    finish({
+      status: "done",
+      answer: { ...answer, state: "unknown", step: "stop" },
+    });
+    await pending;
+    const first = h.authority.unanswered();
+    expect(first.body.barrier).toEqual({ engine: 1, order: 1 });
+    expect(first.body.operations?.at(-1)).toMatchObject({
+      engine: 1,
+      sent: 64,
+      receipt: { status: "done" },
+    });
+    h.state.link = h.engine();
+    await h.authority.change(keep, keeping);
+    const second = h.authority.unanswered();
+    expect(second.body.barrier).toEqual(first.body.barrier);
+    expect(second.body.operations?.at(-1)).toMatchObject({
+      engine: 2,
+      sent: 66,
+      receipt: { status: "done" },
+    });
+    second.settle({
+      ids: second.body.operations!.map((op) => op.operationId),
+      overflow: true,
+    });
+    expect(h.authority.unanswered().body).toEqual({});
+  });
+
+  it("keeps a step-less admission answer through an absent observation and two replacements", async () => {
+    const admission = {
+      ...answer,
+      state: "unknown",
+      code: "SETTINGS_WRITE_FAILED",
+      workspaceId: request.workspaceId,
+    };
+    const h = harness(saved);
+    h.ask.mockResolvedValueOnce({ status: "done", answer: admission });
+    await h.authority.guide.submit({
+      ...request,
+      access: "write",
+      commands: "workspace",
+      gitHistoryApproved: true,
+    });
+    h.authority.guide.observe(
+      h.state.link,
+      request.operationId,
+    )({ ...answer, state: "unknown" });
+    // Script the two replacement engines at the document publication boundary.
+    const publish = async (result: {
+      status: string;
+      code?: string;
+      settled?: { ids: string[]; overflow: boolean };
+    }) => {
+      const peer = { profileId: "profile", backendGeneration: "replacement" };
+      const send = vi.fn(
+        async (
+          _method: string,
+          _body: unknown,
+          options: { id: string; operationId: string },
+        ) => ({
+          status: "ok",
+          requestId: options.id,
+          operationId: options.operationId,
+          context: peer,
+          data: { state: { sequence: "1", served: "none" }, ...result },
+        }),
+      );
+      const link = new SettingsDocuments(
+        {
+          verifiedContext: peer,
+          request: send as unknown as Client["request"],
+        },
+        () => {},
+      );
+      h.state.link = link;
+      const reply = await link.publish(h.authority.unanswered());
+      expect(reply).toMatchObject({ status: result.status });
+      expect(send).toHaveBeenCalledOnce();
+      return send.mock.calls[0]![1];
+    };
+    const first = await publish({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+    });
+    expect(first).toMatchObject({
+      operations: [
+        { receipt: { status: "done", answered: 2, guide: admission } },
+      ],
+    });
+    h.state.link = h.engine();
+    await h.authority.change(keep, keeping);
+    const ids = h.authority
+      .unanswered()
+      .body.operations!.map((op) => op.operationId);
+    const second = await publish({
+      status: "done",
+      settled: { ids, overflow: false },
+    });
+    expect(second).toMatchObject({
+      operations: [
+        { receipt: { guide: admission } },
+        { engine: 2, receipt: { status: "done", withheld: false } },
+      ],
+    });
+    expect(h.authority.unanswered().body).toEqual({});
+  });
+
+  it("records a lost reply when only an absent observation comes back", async () => {
+    const h = harness({
+      status: "done",
+      answer: { ...answer, state: "unknown" },
+    });
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    await h.authority.guide.submit(request);
+    expect(h.authority.unanswered().body.operations?.[0]?.receipt).toEqual({
+      status: "unknown",
+      answered: 2,
+    });
+  });
+
   it("carries the guide before dispatch and attaches only its own observations", async () => {
     const h = harness();
     h.ask.mockImplementationOnce(async () => {

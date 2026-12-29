@@ -448,19 +448,24 @@ route or Task source that the core only withdrew in memory is still in it.
 When the engine dies, the window sends its replacement a log in `publish`.
 The `operations` list holds up to 32 requests. Each entry names the engine and
 the order of dispatch. A receipt records when the window learned the result.
-A guide keeps its first final answer from the original engine. A refresh can
-still update the screen. The window submits each guide ID only once.
+A guide keeps its first final answer from the original engine, including an
+unknown admission with no step. An observation that found no operation
+leaves that evidence alone. A refresh can still update the screen. The window
+submits each guide ID only once.
 
-When the log fills, the window sets `withheld` for the older entries. It also
-sends the newest request and its receipt if they fit. An unreadable log leaves
-the whole approval on hold. Older windows can still send `unanswered`.
+When the count or byte limit is reached, the window drops answered entries
+that leave nothing on hold first. It keeps unresolved requests individually
+while they fit. For those it must discard, it sends `withheld` and one
+`barrier` with their latest engine and highest observed order. An unreadable
+log leaves the whole approval on hold. Older windows can still send `unanswered`.
 
 Go checks that each command agrees with its effect. It reads the requests in
 send order. A successful choice replaces an earlier one only if the earlier
 operation had ended before the new request. The new choice must cover the same right
-on the same folder. The command level applies to the whole Computer. A successful
-`keep` settles all earlier choices that have ended. It also clears the unnamed
-overflow.
+on the same folder. Each saved exclusion list replaces the whole list for
+that folder. The command level applies to the whole Computer. A successful
+`keep` that lifted the hold settles all earlier choices that have ended. It
+clears a barrier only when sent after its recorded order to a later engine.
 
 Go compares each remaining withdrawal with the saved settings. It writes
 nothing during this comparison. A limit already saved needs no hold. If the

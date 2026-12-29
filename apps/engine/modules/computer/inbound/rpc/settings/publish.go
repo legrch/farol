@@ -14,6 +14,9 @@ import (
 // Publish serves the approval anew.
 func (s *Server) Publish(ctx context.Context, in *computerv1.SettingsDocumentPublish) (*computerv1.SettingsAnswer, error) {
 	command := service.PublishCommand{Withheld: in.GetWithheld()}
+	if b := in.GetBarrier(); b != nil {
+		command.Barrier = &request.Barrier{Engine: b.GetEngine(), Order: b.GetOrder()}
+	}
 	for _, open := range in.GetUnanswered() {
 		command.Unanswered = append(command.Unanswered, asked(open))
 	}
@@ -53,7 +56,7 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 			if g.GetStatus() != op.Receipt.Status {
 				return request.Operation{}
 			}
-			op.Receipt.Guide = &access.Answer{OperationID: g.GetOperationId(), State: g.GetState(), Step: g.GetStep(), Code: g.GetCode()}
+			op.Receipt.Guide = &access.Answer{OperationID: g.GetOperationId(), WorkspaceID: g.GetWorkspaceId(), State: g.GetState(), Step: g.GetStep(), Code: g.GetCode()}
 		}
 	}
 	return op

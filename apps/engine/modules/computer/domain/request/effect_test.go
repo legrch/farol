@@ -7,6 +7,27 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+func TestFilePolicyRequiresTwoExplicitValidStrings(t *testing.T) {
+	for _, tc := range []struct {
+		command, input string
+		want           bool
+	}{
+		{`,"filePolicy":""`, `{"filePolicy":""}`, true},
+		{`,"filePolicy":"approved-roots-v1"`, `{"filePolicy":"approved-roots-v1"}`, true},
+		{"", "{}", false},
+		{"", `{"filePolicy":""}`, false},
+		{`,"filePolicy":""`, "{}", false},
+		{`,"filePolicy":null`, `{"filePolicy":null}`, false},
+		{`,"filePolicy":""`, `{"filePolicy":"approved-roots-v1"}`, false},
+		{`,"filePolicy":"other"`, `{"filePolicy":"other"}`, false},
+	} {
+		e := Effect{Command: `{"kind":"computer.update-file-policy"` + tc.command + "}", Change: &authority.Change{Kind: "policy", Input: []byte(tc.input)}}
+		if _, ok := e.Validate(); ok != tc.want {
+			t.Errorf("%s over %s: admitted %v", e.Command, tc.input, ok)
+		}
+	}
+}
+
 func TestOneApprovalAtATime(t *testing.T) {
 	asked := Effect{Command: `{"kind":"computer.add-workspace","selectionId":"a","access":"write"}`, Add: &authority.Addition{SelectionID: "a", Access: "write"}}
 	if _, ok := asked.Validate(); !ok {

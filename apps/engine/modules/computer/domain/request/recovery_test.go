@@ -13,7 +13,7 @@ import (
 func ordinary(a *Asked, r *Receipt) Operation {
 	kind := map[string]string{
 		"access": "computer.update-access", "remove": "computer.remove-workspace", "rename": "computer.rename",
-		"commands": "computer.update-commands", "keep": "computer.keep-settings",
+		"exclude": "computer.update-exclusions", "commands": "computer.update-commands", "keep": "computer.keep-settings",
 	}[a.Kind]
 	body := fmt.Sprintf(`{"kind":"%s"}`, kind)
 	if string(a.Input) != "{}" {
@@ -46,11 +46,16 @@ func TestOutstanding(t *testing.T) {
 	renamed := ordinary(rename, saved)
 	removed := ordinary(remove, lost)
 	grant := guide(&access.Request{WorkspaceID: "one", Access: "write"}, "done", "")
+	exclude := func(folder, path string, r *Receipt) Operation {
+		return ordinary(&Asked{Kind: "exclude", Input: []byte(fmt.Sprintf(`{"workspaceId":"%s","excludedPaths":["%s"]}`, folder, path))}, r)
+	}
 	const three = "access commands history"
 	for name, tc := range map[string]struct {
 		ops  []Operation
 		want string
 	}{
+		"replacement exclusions":              {[]Operation{exclude("one", "/a", lost), exclude("one", "/b", saved)}, ""},
+		"another folder's exclusions":         {[]Operation{exclude("one", "/a", lost), exclude("two", "/b", saved)}, "exclude"},
 		"all three before dispatch":           {[]Operation{guide(all, "", "")}, three},
 		"each kept on failed save":            {[]Operation{failed, ordinary(rename, held)}, three},
 		"read only":                           {[]Operation{guide(&access.Request{WorkspaceID: "one", Access: "read"}, "", "")}, "access"},
@@ -104,7 +109,7 @@ func TestOutstanding(t *testing.T) {
 					op.Receipt = &r
 				}
 			}
-			left, unknown := Outstanding(tc.ops, false)
+			left, unknown := Outstanding(tc.ops, nil)
 			var kinds []string
 			for _, a := range left {
 				kinds = append(kinds, a.Kind)
@@ -121,12 +126,16 @@ func TestOnlyAnEndedRequestCanBeSettled(t *testing.T) {
 	later := Operation{ID: "next", Engine: 1, Sent: 2, Effect: ordinary(&Asked{Kind: "keep", Input: []byte("{}")}, nil).Effect, Receipt: &Receipt{Status: "done", Answered: 3, Withheld: new(false)}}
 	check := func(want int) {
 		t.Helper()
-		if left, unknown := Outstanding([]Operation{first, later}, false); unknown || len(left) != want {
+		if left, unknown := Outstanding([]Operation{first, later}, nil); unknown || len(left) != want {
 			t.Fatalf("left %v, unreadable %v", left, unknown)
 		}
 	}
 	check(1)
+	first.Effect = ordinary(&Asked{Kind: "exclude", Input: []byte(`{"workspaceId":"one","excludedPaths":["/a"]}`)}, nil).Effect
+	later.Effect = ordinary(&Asked{Kind: "exclude", Input: []byte(`{"workspaceId":"one","excludedPaths":["/b"]}`)}, nil).Effect
+	check(1)
 	first.Effect = Effect{}
+	later.Effect = ordinary(&Asked{Kind: "keep", Input: []byte("{}")}, nil).Effect
 	first.Guide = &access.Request{OperationID: "first", WorkspaceID: "one", Access: "read"}
 	later.Engine = 2
 	check(0)
@@ -145,36 +154,48 @@ func TestOnlyAnEndedRequestCanBeSettled(t *testing.T) {
 func TestAnObservationMustNameTheSameOperation(t *testing.T) {
 	op := Operation{ID: "first", Engine: 1, Sent: 1, Guide: &access.Request{OperationID: "first", WorkspaceID: "folder", Access: "read"},
 		Receipt: &Receipt{Status: "done", Answered: 2, Guide: &access.Answer{OperationID: "other", State: "done"}}}
-	if _, unknown := Outstanding([]Operation{op}, false); !unknown {
+	if _, unknown := Outstanding([]Operation{op}, nil); !unknown {
 		t.Fatal("a crossed observation settled the guide")
 	}
 	op.Receipt.Guide.OperationID = "first"
-	if left, unknown := Outstanding([]Operation{op}, false); unknown || len(left) != 0 {
+	if left, unknown := Outstanding([]Operation{op}, nil); unknown || len(left) != 0 {
 		t.Fatal(left, unknown)
 	}
 }
 
 func TestUnreadableEvidenceAndOverflow(t *testing.T) {
 	op := Operation{ID: "a", Engine: 1, Sent: 1, Effect: ordinary(&Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}, nil).Effect}
+	barrier := &Barrier{Engine: 1, Order: 1}
 	for _, bad := range []Operation{{}, {ID: "b", Engine: 1, Sent: 2}, {ID: "b", Engine: 1, Sent: 2, Effect: Effect{Change: &authority.Change{Kind: "remove", Input: []byte("{")}}}, op} {
-		if _, unknown := Outstanding([]Operation{op, bad}, false); !unknown {
+		if _, unknown := Outstanding([]Operation{op, bad}, nil); !unknown {
 			t.Errorf("ignored %+v", bad)
 		}
 	}
-	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
+	if _, unknown := Outstanding([]Operation{op}, barrier); !unknown {
 		t.Error("overflow granted")
 	}
-	op.Receipt = &Receipt{Answered: 2, Status: "done", Withheld: new(false)}
-	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
+	op.Engine, op.Sent = 2, 3
+	op.Receipt = &Receipt{Answered: 4, Status: "done", Withheld: new(false)}
+	if _, unknown := Outstanding([]Operation{op}, barrier); !unknown {
 		t.Error("an ordinary save cleared overflow")
 	}
 	op.Effect = ordinary(&Asked{Kind: "keep", Input: []byte("{}")}, nil).Effect
 	op.Receipt.Withheld = new(true)
-	if _, unknown := Outstanding([]Operation{op}, true); !unknown {
+	if _, unknown := Outstanding([]Operation{op}, barrier); !unknown {
 		t.Error("a keep that still withheld cleared overflow")
 	}
 	op.Receipt.Withheld = new(false)
-	if _, unknown := Outstanding([]Operation{op}, true); unknown {
+	op.Engine = 1
+	if _, unknown := Outstanding([]Operation{op}, barrier); !unknown {
+		t.Error("same-engine keep cleared a pending withdrawal")
+	}
+	op.Engine = 2
+	barrier.Order = 4
+	if _, unknown := Outstanding([]Operation{op}, barrier); !unknown {
+		t.Error("keep sent before compaction cleared the barrier")
+	}
+	barrier.Order = 2
+	if _, unknown := Outstanding([]Operation{op}, barrier); unknown {
 		t.Error("owner did not settle overflow")
 	}
 }

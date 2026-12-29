@@ -15,6 +15,7 @@ import {
 import {
   maxFrameBytes,
   validate,
+  type SettingsBarrier,
   type SettingsOperation,
   type SettingsReceipt,
   type FolderGuideAnswer,
@@ -53,8 +54,8 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   let clock = 0;
   let engine = 0;
   let previous: object | undefined;
-  // Count overflows so a publication can clear only the one it carried.
-  let overflow = 0;
+  // Each compaction creates a new snapshot, even in the same engine.
+  let barrier: SettingsBarrier | undefined;
   const log = new Map<string, SettingsOperation>();
 
   // A new engine forgets claims. The window remembers them even after settlement.
@@ -63,15 +64,38 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
 
   function carry(item: SettingsOperation): void {
     log.set(item.operationId, item);
-    if (
-      log.size > capacity ||
-      Buffer.byteLength(JSON.stringify([...log.values()])) > budget
-    ) {
-      overflow++;
-      const newest = [...log.values()].at(-1)!;
-      log.clear();
-      if (Buffer.byteLength(JSON.stringify([newest])) <= budget)
-        log.set(newest.operationId, newest);
+    const entries = [...log.values()];
+    let bytes = Buffer.byteLength(JSON.stringify(entries));
+    // A single oversized request cannot be made to fit by evicting others.
+    const oversized =
+      bytes > budget && Buffer.byteLength(JSON.stringify([item])) > budget;
+    while (log.size > capacity || bytes > budget) {
+      // Prefer a conclusive receipt. A lost reply or running guide may
+      // still acquire an answer, so keep its identity as long as it fits.
+      const answered =
+        entries.find(
+          ({ receipt }) =>
+            receipt?.unrun ||
+            (receipt?.status === "refused" && receipt.withheld === false),
+        ) ??
+        entries.find(
+          ({ receipt }) =>
+            receipt?.withheld === false || receipt?.guide?.state === "done",
+        );
+      const dropped = oversized ? item : (answered ?? entries[0]!);
+      if (dropped !== answered) {
+        barrier = {
+          engine: Math.max(barrier?.engine ?? 0, dropped.engine),
+          order: Math.max(
+            barrier?.order ?? 0,
+            dropped.receipt?.answered ?? dropped.sent,
+          ),
+        };
+      }
+      entries.splice(entries.indexOf(dropped), 1);
+      log.delete(dropped.operationId);
+      bytes -=
+        Buffer.byteLength(JSON.stringify(dropped)) + (entries.length ? 1 : 0);
     }
   }
 
@@ -101,7 +125,12 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
         !item?.guide ||
         origins.get(item.guide) !== link ||
         guide.operationId !== operationId ||
-        (guide.state === "unknown" && !guide.step)
+        // An absent observation names only the operation. Admission on an
+        // unsettled document also names the folder and the failure.
+        (guide.state === "unknown" &&
+          !guide.step &&
+          !guide.workspaceId &&
+          !guide.code)
       )
         return;
       const current = log.get(operationId);
@@ -122,10 +151,10 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
 
   function unanswered(): PublicationEvidence {
     const operations = [...log.values()];
-    const generation = overflow;
+    const submittedBarrier = barrier;
     const body = {
       ...(operations.length ? { operations } : {}),
-      ...(overflow ? { withheld: true } : {}),
+      ...(barrier && { withheld: true, barrier }),
     };
     return {
       body: validate("SettingsDocumentPublish", body)
@@ -141,10 +170,10 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
         }
         if (
           cleared &&
-          overflow === generation &&
+          barrier === submittedBarrier &&
           operations.every((item) => !log.has(item.operationId))
         )
-          overflow = 0;
+          barrier = undefined;
       },
     };
   }
@@ -168,7 +197,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       const reply = await followGuide(link, request, answered);
       if (!log.get(operationId)?.receipt)
         record({
-          status: reply.status,
+          status: reply.status === "done" ? "unknown" : reply.status,
           ...(reply.code && { code: reply.code }),
           ...(reply.unrun && { unrun: true }),
         });

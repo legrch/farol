@@ -29,6 +29,7 @@ type SettingsDocumentPublish struct {
 	// The owner's changes that engine gave no answer to, or withheld.
 	Unanswered    []*SettingsDocumentChange `protobuf:"bytes,2,rep,name=unanswered,proto3" json:"unanswered,omitempty"`
 	Operations    []*SettingsOperation      `protobuf:"bytes,4,rep,name=operations,proto3" json:"operations,omitempty"`
+	Barrier       *SettingsBarrier          `protobuf:"bytes,5,opt,name=barrier,proto3" json:"barrier,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -84,6 +85,66 @@ func (x *SettingsDocumentPublish) GetOperations() []*SettingsOperation {
 	return nil
 }
 
+func (x *SettingsDocumentPublish) GetBarrier() *SettingsBarrier {
+	if x != nil {
+		return x.Barrier
+	}
+	return nil
+}
+
+// The latest engine and order of unresolved operations lost to compaction.
+type SettingsBarrier struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Engine        uint32                 `protobuf:"varint,1,opt,name=engine,proto3" json:"engine,omitempty"`
+	Order         uint32                 `protobuf:"varint,2,opt,name=order,proto3" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettingsBarrier) Reset() {
+	*x = SettingsBarrier{}
+	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsBarrier) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsBarrier) ProtoMessage() {}
+
+func (x *SettingsBarrier) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsBarrier.ProtoReflect.Descriptor instead.
+func (*SettingsBarrier) Descriptor() ([]byte, []int) {
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SettingsBarrier) GetEngine() uint32 {
+	if x != nil {
+		return x.Engine
+	}
+	return 0
+}
+
+func (x *SettingsBarrier) GetOrder() uint32 {
+	if x != nil {
+		return x.Order
+	}
+	return 0
+}
+
 // The original request and the observations made before publication. Sent and
 // answered share one clock in the window, across engine lifetimes.
 type SettingsOperation struct {
@@ -100,7 +161,7 @@ type SettingsOperation struct {
 
 func (x *SettingsOperation) Reset() {
 	*x = SettingsOperation{}
-	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	mi := &file_computer_v1_settings_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -112,7 +173,7 @@ func (x *SettingsOperation) String() string {
 func (*SettingsOperation) ProtoMessage() {}
 
 func (x *SettingsOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	mi := &file_computer_v1_settings_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -125,7 +186,7 @@ func (x *SettingsOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsOperation.ProtoReflect.Descriptor instead.
 func (*SettingsOperation) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{1}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SettingsOperation) GetOperationId() string {
@@ -185,7 +246,7 @@ type SettingsReceipt struct {
 
 func (x *SettingsReceipt) Reset() {
 	*x = SettingsReceipt{}
-	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	mi := &file_computer_v1_settings_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -197,7 +258,7 @@ func (x *SettingsReceipt) String() string {
 func (*SettingsReceipt) ProtoMessage() {}
 
 func (x *SettingsReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	mi := &file_computer_v1_settings_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -210,7 +271,7 @@ func (x *SettingsReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsReceipt.ProtoReflect.Descriptor instead.
 func (*SettingsReceipt) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{2}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SettingsReceipt) GetAnswered() uint32 {
@@ -272,7 +333,7 @@ type SettingsSettlement struct {
 
 func (x *SettingsSettlement) Reset() {
 	*x = SettingsSettlement{}
-	mi := &file_computer_v1_settings_proto_msgTypes[3]
+	mi := &file_computer_v1_settings_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -284,7 +345,7 @@ func (x *SettingsSettlement) String() string {
 func (*SettingsSettlement) ProtoMessage() {}
 
 func (x *SettingsSettlement) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[3]
+	mi := &file_computer_v1_settings_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -297,7 +358,7 @@ func (x *SettingsSettlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsSettlement.ProtoReflect.Descriptor instead.
 func (*SettingsSettlement) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SettingsSettlement) GetIds() []string {
@@ -326,7 +387,7 @@ type SettingsDocumentNext struct {
 
 func (x *SettingsDocumentNext) Reset() {
 	*x = SettingsDocumentNext{}
-	mi := &file_computer_v1_settings_proto_msgTypes[4]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -338,7 +399,7 @@ func (x *SettingsDocumentNext) String() string {
 func (*SettingsDocumentNext) ProtoMessage() {}
 
 func (x *SettingsDocumentNext) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[4]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -351,7 +412,7 @@ func (x *SettingsDocumentNext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsDocumentNext.ProtoReflect.Descriptor instead.
 func (*SettingsDocumentNext) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SettingsDocumentNext) GetAfter() uint64 {
@@ -388,7 +449,7 @@ type SettingsAnswer struct {
 
 func (x *SettingsAnswer) Reset() {
 	*x = SettingsAnswer{}
-	mi := &file_computer_v1_settings_proto_msgTypes[5]
+	mi := &file_computer_v1_settings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -400,7 +461,7 @@ func (x *SettingsAnswer) String() string {
 func (*SettingsAnswer) ProtoMessage() {}
 
 func (x *SettingsAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[5]
+	mi := &file_computer_v1_settings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -413,7 +474,7 @@ func (x *SettingsAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsAnswer.ProtoReflect.Descriptor instead.
 func (*SettingsAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SettingsAnswer) GetStatus() string {
@@ -455,7 +516,7 @@ var File_computer_v1_settings_proto protoreflect.FileDescriptor
 
 const file_computer_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x1acomputer/v1/settings.proto\x12\x11farol.computer.v1\x1a\x1bcomputer/v1/authority.proto\x1a\x1acomputer/v1/document.proto\x1a\x18computer/v1/folder.proto\x1a\x14method/v1/name.proto\"\xde\x01\n" +
+	"\x1acomputer/v1/settings.proto\x12\x11farol.computer.v1\x1a\x1bcomputer/v1/authority.proto\x1a\x1acomputer/v1/document.proto\x1a\x18computer/v1/folder.proto\x1a\x14method/v1/name.proto\"\x9c\x02\n" +
 	"\x17SettingsDocumentPublish\x12\x1f\n" +
 	"\bwithheld\x18\x01 \x01(\bH\x00R\bwithheld\x88\x01\x01\x12I\n" +
 	"\n" +
@@ -463,8 +524,12 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"unanswered\x12D\n" +
 	"\n" +
 	"operations\x18\x04 \x03(\v2$.farol.computer.v1.SettingsOperationR\n" +
-	"operationsB\v\n" +
-	"\t_withheldJ\x04\b\x03\x10\x04\"\x99\x02\n" +
+	"operations\x12<\n" +
+	"\abarrier\x18\x05 \x01(\v2\".farol.computer.v1.SettingsBarrierR\abarrierB\v\n" +
+	"\t_withheldJ\x04\b\x03\x10\x04\"?\n" +
+	"\x0fSettingsBarrier\x12\x16\n" +
+	"\x06engine\x18\x01 \x01(\rR\x06engine\x12\x14\n" +
+	"\x05order\x18\x02 \x01(\rR\x05order\"\x99\x02\n" +
 	"\x11SettingsOperation\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x16\n" +
 	"\x06engine\x18\x02 \x01(\rR\x06engine\x12\x12\n" +
@@ -519,40 +584,42 @@ func file_computer_v1_settings_proto_rawDescGZIP() []byte {
 	return file_computer_v1_settings_proto_rawDescData
 }
 
-var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_computer_v1_settings_proto_goTypes = []any{
 	(*SettingsDocumentPublish)(nil), // 0: farol.computer.v1.SettingsDocumentPublish
-	(*SettingsOperation)(nil),       // 1: farol.computer.v1.SettingsOperation
-	(*SettingsReceipt)(nil),         // 2: farol.computer.v1.SettingsReceipt
-	(*SettingsSettlement)(nil),      // 3: farol.computer.v1.SettingsSettlement
-	(*SettingsDocumentNext)(nil),    // 4: farol.computer.v1.SettingsDocumentNext
-	(*SettingsAnswer)(nil),          // 5: farol.computer.v1.SettingsAnswer
-	(*SettingsDocumentChange)(nil),  // 6: farol.computer.v1.SettingsDocumentChange
-	(*AuthorityChange)(nil),         // 7: farol.computer.v1.AuthorityChange
-	(*FolderGuideRequest)(nil),      // 8: farol.computer.v1.FolderGuideRequest
-	(*FolderGuideAnswer)(nil),       // 9: farol.computer.v1.FolderGuideAnswer
-	(*SettingsState)(nil),           // 10: farol.computer.v1.SettingsState
+	(*SettingsBarrier)(nil),         // 1: farol.computer.v1.SettingsBarrier
+	(*SettingsOperation)(nil),       // 2: farol.computer.v1.SettingsOperation
+	(*SettingsReceipt)(nil),         // 3: farol.computer.v1.SettingsReceipt
+	(*SettingsSettlement)(nil),      // 4: farol.computer.v1.SettingsSettlement
+	(*SettingsDocumentNext)(nil),    // 5: farol.computer.v1.SettingsDocumentNext
+	(*SettingsAnswer)(nil),          // 6: farol.computer.v1.SettingsAnswer
+	(*SettingsDocumentChange)(nil),  // 7: farol.computer.v1.SettingsDocumentChange
+	(*AuthorityChange)(nil),         // 8: farol.computer.v1.AuthorityChange
+	(*FolderGuideRequest)(nil),      // 9: farol.computer.v1.FolderGuideRequest
+	(*FolderGuideAnswer)(nil),       // 10: farol.computer.v1.FolderGuideAnswer
+	(*SettingsState)(nil),           // 11: farol.computer.v1.SettingsState
 }
 var file_computer_v1_settings_proto_depIdxs = []int32{
-	6,  // 0: farol.computer.v1.SettingsDocumentPublish.unanswered:type_name -> farol.computer.v1.SettingsDocumentChange
-	1,  // 1: farol.computer.v1.SettingsDocumentPublish.operations:type_name -> farol.computer.v1.SettingsOperation
-	7,  // 2: farol.computer.v1.SettingsOperation.change:type_name -> farol.computer.v1.AuthorityChange
-	8,  // 3: farol.computer.v1.SettingsOperation.guide:type_name -> farol.computer.v1.FolderGuideRequest
-	2,  // 4: farol.computer.v1.SettingsOperation.receipt:type_name -> farol.computer.v1.SettingsReceipt
-	9,  // 5: farol.computer.v1.SettingsReceipt.guide:type_name -> farol.computer.v1.FolderGuideAnswer
-	10, // 6: farol.computer.v1.SettingsAnswer.state:type_name -> farol.computer.v1.SettingsState
-	3,  // 7: farol.computer.v1.SettingsAnswer.settled:type_name -> farol.computer.v1.SettingsSettlement
-	6,  // 8: farol.computer.v1.SettingsService.Change:input_type -> farol.computer.v1.SettingsDocumentChange
-	0,  // 9: farol.computer.v1.SettingsService.Publish:input_type -> farol.computer.v1.SettingsDocumentPublish
-	4,  // 10: farol.computer.v1.SettingsService.Next:input_type -> farol.computer.v1.SettingsDocumentNext
-	5,  // 11: farol.computer.v1.SettingsService.Change:output_type -> farol.computer.v1.SettingsAnswer
-	5,  // 12: farol.computer.v1.SettingsService.Publish:output_type -> farol.computer.v1.SettingsAnswer
-	10, // 13: farol.computer.v1.SettingsService.Next:output_type -> farol.computer.v1.SettingsState
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	7,  // 0: farol.computer.v1.SettingsDocumentPublish.unanswered:type_name -> farol.computer.v1.SettingsDocumentChange
+	2,  // 1: farol.computer.v1.SettingsDocumentPublish.operations:type_name -> farol.computer.v1.SettingsOperation
+	1,  // 2: farol.computer.v1.SettingsDocumentPublish.barrier:type_name -> farol.computer.v1.SettingsBarrier
+	8,  // 3: farol.computer.v1.SettingsOperation.change:type_name -> farol.computer.v1.AuthorityChange
+	9,  // 4: farol.computer.v1.SettingsOperation.guide:type_name -> farol.computer.v1.FolderGuideRequest
+	3,  // 5: farol.computer.v1.SettingsOperation.receipt:type_name -> farol.computer.v1.SettingsReceipt
+	10, // 6: farol.computer.v1.SettingsReceipt.guide:type_name -> farol.computer.v1.FolderGuideAnswer
+	11, // 7: farol.computer.v1.SettingsAnswer.state:type_name -> farol.computer.v1.SettingsState
+	4,  // 8: farol.computer.v1.SettingsAnswer.settled:type_name -> farol.computer.v1.SettingsSettlement
+	7,  // 9: farol.computer.v1.SettingsService.Change:input_type -> farol.computer.v1.SettingsDocumentChange
+	0,  // 10: farol.computer.v1.SettingsService.Publish:input_type -> farol.computer.v1.SettingsDocumentPublish
+	5,  // 11: farol.computer.v1.SettingsService.Next:input_type -> farol.computer.v1.SettingsDocumentNext
+	6,  // 12: farol.computer.v1.SettingsService.Change:output_type -> farol.computer.v1.SettingsAnswer
+	6,  // 13: farol.computer.v1.SettingsService.Publish:output_type -> farol.computer.v1.SettingsAnswer
+	11, // 14: farol.computer.v1.SettingsService.Next:output_type -> farol.computer.v1.SettingsState
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_settings_proto_init() }
@@ -564,16 +631,16 @@ func file_computer_v1_settings_proto_init() {
 	file_computer_v1_document_proto_init()
 	file_computer_v1_folder_proto_init()
 	file_computer_v1_settings_proto_msgTypes[0].OneofWrappers = []any{}
-	file_computer_v1_settings_proto_msgTypes[2].OneofWrappers = []any{}
-	file_computer_v1_settings_proto_msgTypes[4].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_settings_proto_msgTypes[5].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_settings_proto_rawDesc), len(file_computer_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
