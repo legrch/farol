@@ -41,3 +41,36 @@ func TestConversationObservesTheOutcomeAndItsLifetime(t *testing.T) {
 		}
 	}
 }
+
+// A retiring or lost owner says nothing more, and what it said before is void.
+func TestConversationEndsWithItsOwner(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(*Service){
+		"quiesced": func(s *Service) {
+			if _, err := s.Quiesce(ctx, QuiesceCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"lost": func(s *Service) { s.lose() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := open(t, verified(t).With("setup.chatgpt.outcomeUnknown", false))
+			c := Conversations{Settings: s}
+			_, changed, err := c.Observe(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			end(s)
+			select {
+			case <-changed:
+			default:
+				t.Fatal("the earlier observation still counts")
+			}
+			for range 2 {
+				if _, signal, err := c.Observe(ctx); err == nil || signal != nil {
+					t.Fatal("an ended owner answered", signal, err)
+				}
+			}
+		})
+	}
+}
