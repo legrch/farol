@@ -351,8 +351,8 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 		s.mutations().fixture().Gate().Lock()
 		var waits []<-chan struct{}
 		for _, operation := range s.mutations().fixture().Records() {
-			if operation.Process != nil && processsvc.Inspect(operation.Process).CollectionDone != nil {
-				waits = append(waits, processsvc.Inspect(operation.Process).CollectionDone)
+			if operation.Process != nil && operation.Process.CollectionDone() != nil {
+				waits = append(waits, operation.Process.CollectionDone())
 			}
 		}
 		s.mutations().fixture().Gate().Unlock()

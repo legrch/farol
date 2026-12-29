@@ -2,14 +2,18 @@ package task_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -17,31 +21,107 @@ type accountSendClock struct{ now uint64 }
 
 func (c *accountSendClock) NowMillis() uint64 { return c.now }
 
-// Trusted setup simulates an explicit owner approval. Normal main/UI does not
-// yet capture it; all storage, browser and provider effects are injected here.
-func attachAccountForTest(t *testing.T, computer *ComputerIngress, a intent.Receipt, wrongScope bool) (*conversation.Account, *accountSendClock) {
-	t.Helper()
-	ctx := context.Background()
-	captured, err := computer.capturedRead(a)
+// The private approval owner cannot be revoked through Computer. For these
+// cases the test owns a second Chat grant around the real dispatch guard.
+type accountChat struct {
+	peer.IntentChat
+	control *accountControl
+}
+
+type accountOwner struct {
+	peer.IntentOwner
+	control *accountControl
+}
+
+type accountControl struct {
+	peer.IntentAccount
+	scope    conversation.AccountScope
+	owner    *conversation.Account
+	grant    *conversation.AccountGrant
+	selected string
+	clock    accountSendClock
+}
+
+func (c accountChat) Admit(ctx context.Context, b intent.Binding, digest string) (peer.IntentOwner, error) {
+	owner, err := c.IntentChat.Admit(ctx, b, digest)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	b := captured.Binding()
-	scope := conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
-	if wrongScope {
+	c.control.scope = conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return accountOwner{owner, c.control}, nil
+}
+
+func (o accountOwner) Account(_ peer.IntentClock) (peer.IntentAccount, error) {
+	account, err := o.IntentOwner.Account(&o.control.clock)
+	if err != nil {
+		return nil, err
+	}
+	o.control.IntentAccount = account
+	return o.control, nil
+}
+
+type approvedSend struct {
+	peer.CurrentTaskAdmission
+	control *accountControl
+	seen    conversation.AccountSnapshot
+}
+
+func (s approvedSend) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
+	c := s.control
+	return c.grant.WithCurrent(ctx, c.scope, c.selected, s.seen, func() error {
+		return s.CurrentTaskAdmission.WithCurrent(ctx, inspect)
+	})
+}
+
+func (c *accountControl) Guard(ctx context.Context, send peer.IntentSend) (peer.CurrentTaskAdmission, error) {
+	current, err := c.IntentAccount.Guard(ctx, send)
+	if err != nil || c.owner == nil {
+		return current, err
+	}
+	seen, err := send.AccountSnapshot(ctx)
+	if err != nil || seen == nil || c.grant == nil {
+		return nil, errors.New("chat_account_unavailable")
+	}
+	return approvedSend{current, c, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}}, nil
+}
+
+func accountSendFixture(t *testing.T, variant string) (*chatComputerFixture, *ComputerIngress, intent.Receipt, *accountControl) {
+	t.Helper()
+	control := &accountControl{selected: "explicit-account-approval", clock: accountSendClock{now: 1}}
+	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
+		shared := container.IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+			h := chat.Retain(id, binding, live, beforeSend)
+			return h.ID, h.Binding
+		})
+		return intentsvc.Share(computer.intents, accountChat{shared, control})
+	})
+	approveReadAccountFixture(t, computer, a)
+	resolveReadSelectionFixture(t, computer, a)
+	f.physical.account = accountSendSnapshot()
+	switch variant {
+	case "matching", "missing", "changed", "expired", "computer-revoked":
+		return f, computer, a, control
+	}
+	scope := control.scope
+	if variant == "scope" {
 		scope.SessionID = "other-session"
 	}
-	clock := &accountSendClock{now: 1}
-	owner, err := conversation.NewAccount(scope, &gate.Mutex{}, clock)
+	var err error
+	control.owner, err = conversation.NewAccount(scope, &gate.Mutex{}, &control.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, "explicit-account-approval", 0, conversation.AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100})
+	control.grant, err = control.owner.Approve(context.Background(), control.selected, 0, conversation.AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
-	intentpeer.FixtureOf(captured.Account()).Install(owner, grant, "explicit-account-approval")
-	return owner, clock
+	switch variant {
+	case "selected-id":
+		control.selected = "unapproved"
+	case "missing-grant":
+		control.grant = nil
+	}
+	return f, computer, a, control
 }
 
 func accountSendSnapshot() bridge.AccountObservation {
@@ -111,20 +191,9 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 	for _, variant := range []string{"matching", "missing", "changed", "revoked", "replaced", "expired", "scope", "selected-id", "missing-grant"} {
 		t.Run(variant, func(t *testing.T) {
-			f, computer, a := readIntentFixture(t)
+			f, computer, a, control := accountSendFixture(t, variant)
 			ctx := context.Background()
-			owner, clock := attachAccountForTest(t, computer, a, variant == "scope")
-			f.physical.account = accountSendSnapshot()
-			c, err := computer.capturedRead(a)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if variant == "selected-id" {
-				intentpeer.FixtureOf(c.Account()).Select("unapproved")
-			}
-			if variant == "missing-grant" {
-				intentpeer.FixtureOf(c.Account()).Drop()
-			}
+			owner, clock := control.owner, &control.clock
 			h, err := computer.promoteRead(ctx, "promote", readIntentPromotion(a))
 			if err != nil {
 				t.Fatal(err)
@@ -188,10 +257,9 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 	for _, variant := range []string{"matching", "account-revoked", "computer-revoked"} {
 		t.Run(variant, func(t *testing.T) {
-			f, computer, a := readIntentFixture(t)
+			f, computer, a, control := accountSendFixture(t, variant)
 			ctx := context.Background()
-			owner, _ := attachAccountForTest(t, computer, a, false)
-			f.physical.account = accountSendSnapshot()
+			owner := control.owner
 			h, err := computer.promoteRead(ctx, "promote", readIntentPromotion(a))
 			if err != nil {
 				t.Fatal(err)

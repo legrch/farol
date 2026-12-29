@@ -73,7 +73,7 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), selftestsvc.StageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
 		return use(ctx, fd, port.Root{Path: stagePath, Device: strconv.FormatUint(uint64(stageStat.Dev), 10), Inode: strconv.FormatUint(stageStat.Ino, 10)})
 	}))
 	result, err := attempt.Execute(context.Background())

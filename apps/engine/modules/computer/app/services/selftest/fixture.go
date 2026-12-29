@@ -3,7 +3,6 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
@@ -112,14 +111,6 @@ func (f StateFixture) SetPreflight(preflight chan struct{}) { f.s.preflight = pr
 
 // Baseline reports the confirmed staging baseline.
 func (f StateFixture) Baseline() bool { return f.s.baseline }
-
-// StageOwnerFunc is a stage owner over one func.
-type StageOwnerFunc func(context.Context, func(context.Context, int, port.Root) error) error
-
-// Run calls f.
-func (f StageOwnerFunc) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
-	return f(ctx, use)
-}
 
 // SetStageOwner replaces the stage owner a lease lends from.
 func SetStageOwner(l *Stage, owner StageOwner) { l.l.owner = owner }

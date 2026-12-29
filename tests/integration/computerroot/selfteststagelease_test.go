@@ -24,7 +24,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	entered, releaseRun, runDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	selftestsvc.SetStageOwner(lease, selftestsvc.StageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
+	selftestsvc.SetStageOwner(lease, stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
 		close(entered)
 		<-releaseRun
 		return ctx.Err()
@@ -88,7 +88,7 @@ func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selftestsvc.SetStageOwner(lease, selftestsvc.StageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error { return nil }))
+	selftestsvc.SetStageOwner(lease, stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error { return nil }))
 	if err := lease.Run(func(context.Context, int, port.Root) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -106,4 +106,12 @@ func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("gate did not close")
 	}
+}
+
+// stageOwnerFunc is a stage owner over one func.
+type stageOwnerFunc func(context.Context, func(context.Context, int, port.Root) error) error
+
+// Run calls f.
+func (f stageOwnerFunc) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	return f(ctx, use)
 }

@@ -272,7 +272,7 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	// operation ID with its own output and command.
 	s.mutations().fixture().Gate().Lock()
 	first := s.mutations().fixture().Records()["audit-a"].Process
-	result := processsvc.Inspect(first).Result.Clone()
+	result := first.Result().Clone()
 	result.Intent.OperationID = "audit-b"
 	result.Observation.Stdout, result.Observation.Stderr = []byte("beta-out"), []byte("beta-err")
 	result.Observation.StdoutNext, result.Observation.StdoutBytes = 8, 8

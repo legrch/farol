@@ -39,3 +39,36 @@ func TestFixtureReadsAndSetsWithoutTheGates(t *testing.T) {
 		t.Fatal("fixture second activate", err)
 	}
 }
+
+// Revision is the fence revision.
+func (f Fixture) Revision() uint64 { return f.s.activation.Revision }
+
+// Active reports the fence's active bit.
+func (f Fixture) Active() bool { return f.s.activation.Active }
+
+// Exhausted reports whether the fence is exhausted.
+func (f Fixture) Exhausted() bool { return f.s.activation.Exhausted }
+
+// Unknown reports the root's uncertainty.
+func (f Fixture) Unknown() bool { return f.s.unknown }
+
+// Retiring reports the root's retirement.
+func (f Fixture) Retiring() bool { return f.s.retiring }
+
+// Withdraw withdraws the fence, taking the fence gate, as Withdraw does.
+func (f Fixture) Withdraw() (uint64, error) { return f.s.withdraw() }
+
+// Activate activates the fence, as the commit of an admission does.
+func (f Fixture) Activate(fence uint64) error {
+	_, err := f.s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
+	return err
+}
+
+// Inactive reports, as Inactive does, whether fence may start an effect.
+func (f Fixture) Inactive(fence uint64) bool {
+	out, _ := f.s.Inactive(context.Background(), InactiveQuery{Fence: fence})
+	return out.Inactive
+}
+
+// Revoked reports the root's revocation as the claim set reads it.
+func (f Fixture) Revoked() bool { return f.s.revoked() }

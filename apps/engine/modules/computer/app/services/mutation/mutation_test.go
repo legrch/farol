@@ -9,3 +9,15 @@ func TestFixtureBuildsTheAttempt(t *testing.T) {
 		t.Fatal("fixture attempt differs")
 	}
 }
+
+// Fixture supplies ledger records without running the engine.
+type Fixture struct {
+	Workspace, Path string
+	Generation      uint64
+	Service         *ConnectorService
+}
+
+// Attempt is a new attempt in the fixture's state.
+func (f Fixture) Attempt() *Attempt {
+	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, service: f.Service}
+}

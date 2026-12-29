@@ -40,12 +40,17 @@ import (
 // physical browser ports. This is neither native storage nor a live provider.
 func readIntentUnapprovedFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intentdomain.Receipt) {
 	t.Helper()
+	return admitReadIntent(t, shareChat)
+}
+
+func admitReadIntent(t *testing.T, install func(*container.ChatIngress, *ComputerIngress) error) (*chatComputerFixture, *ComputerIngress, intentdomain.Receipt) {
+	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	if err := shareChat(f.ingress, computer); err != nil {
+	if err := install(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", readIntentAdmission{

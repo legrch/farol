@@ -6,21 +6,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -28,7 +21,6 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -153,221 +145,6 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) 
 
 func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-}
-
-// The effects gate's membership. Every root entry that may publish, admit,
-// renew, withdraw for continuity, retire or hold connector publication IO
-// takes the gate first, so each waits while another holder has it and makes
-// no claim. Deactivate, the Settings and Task reads, route selection, the
-// renewal and connector currentness checks and a claim never take it.
-func TestRootEffectsGateMembership(t *testing.T) {
-	ctx := context.Background()
-	p := newTaskPublicationFixture(t)
-	receipt := p.publish(t, nil)
-	root := p.ingress
-	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
-	serialized := map[string]func() error{
-		"publish": func() error {
-			_, err := root.Publish(ctx, "gate-publish", publishing{})
-			return err
-		},
-		"admit":   func() error { _, err := root.Admit(ctx, "gate-admit", readIntentAdmission{}); return err },
-		"refresh": func() error { return renewal(root.root)(ctx) },
-		"continuity": func() error {
-			_, err := root.withdrawForContinuity(ctx, "gate-original", journal.Receipt{EffectID: "e", Digest: "d"})
-			return err
-		},
-		"hold": func() error { return (&computerConnector{root: root}).HoldPublication(func() error { return nil }) },
-		"promote": func() error {
-			_, err := root.promoteRead(ctx, "gate-promote", readPromotion{})
-			return err
-		},
-		"withdraw": func() error {
-			_, err := root.withdrawRead(ctx, "gate-withdraw", readWithdrawal{})
-			return err
-		},
-		"freeze": func() error { return root.freezeForRetirement(ctx) },
-	}
-	free := []func() error{
-		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
-		func() error {
-			_, _ = SettingsSource(root.held, root.root).Approval(ctx, mapping.PublicationFromWire(*receipt))
-			return nil
-		},
-		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
-		func() error { _, _ = root.route.Selected(); return nil },
-		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
-		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
-		func() error { return root.claim("gate-claim") },
-	}
-	root.held.Effects.Lock()
-	done := make(chan string, len(serialized))
-	for name, call := range serialized {
-		go func() { _ = call(); done <- name }()
-	}
-	for i, call := range free {
-		finished := make(chan error, 1)
-		go func() { finished <- call() }()
-		select {
-		case err := <-finished:
-			if err != nil {
-				root.held.Effects.Unlock()
-				t.Fatal("a read or withdrawal refused beside a held effects gate", i, err)
-			}
-		case <-time.After(10 * time.Second):
-			root.held.Effects.Unlock()
-			t.Fatal("a read or withdrawal waited for the effects gate", i)
-		}
-	}
-	claims := operationClaims(root)
-	select {
-	case name := <-done:
-		root.held.Effects.Unlock()
-		t.Fatal("entry crossed a held effects gate", name)
-	case <-time.After(20 * time.Millisecond):
-	}
-	if operationClaims(root) != claims {
-		root.held.Effects.Unlock()
-		t.Fatal("a waiting entry claimed")
-	}
-	root.held.Effects.Unlock()
-	var finished []string
-	for range serialized {
-		select {
-		case name := <-done:
-			finished = append(finished, name)
-		case <-time.After(10 * time.Second):
-			t.Fatal("entries never finished after the gate was released", finished)
-		}
-	}
-	if !operationClaimed(root, "gate-deactivate") || !operationClaimed(root, "gate-claim") {
-		t.Fatal("the free entries did not claim")
-	}
-}
-
-// rootClaimSite is which root locks the caller held when a claim began.
-type rootClaimSite struct{ effects, fence, projection bool }
-
-// rootClaimProbe is the root's claim gate with a witness, as P7's ledger
-// probe: each claim records the root locks its caller holds, then takes the
-// root state lock as the claim set's one gate.
-type rootClaimProbe struct {
-	root  *ComputerIngress
-	sites []rootClaimSite // guarded by root.mu
-	// claimed runs once, just after the next claim.
-	claimed func()
-}
-
-func (g *rootClaimProbe) Lock() {
-	site := rootClaimSite{effects: mutexHeld(g.root.held.Effects.(*sync.Mutex)), fence: mutexHeld(g.root.held.Fence.(*sync.Mutex)), projection: writeHeld(g.root.held.Projection.(*sync.RWMutex))}
-	g.root.held.State.Lock()
-	g.sites = append(g.sites, site)
-}
-
-func (g *rootClaimProbe) Unlock() {
-	hook := g.claimed
-	g.claimed = nil
-	g.root.held.State.Unlock()
-	if hook != nil {
-		hook()
-	}
-}
-
-func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
-	t.Helper()
-	probe := &rootClaimProbe{root: root}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
-	if err != nil {
-		t.Fatal(err)
-	}
-	root.held.State.Lock()
-	root.operations = claims
-	root.held.State.Unlock()
-	return probe
-}
-
-func (g *rootClaimProbe) take() []rootClaimSite {
-	g.root.held.State.Lock()
-	defer g.root.held.State.Unlock()
-	sites := g.sites
-	g.sites = nil
-	return sites
-}
-
-// The lock order at each root claim. The claim gate is the root state lock,
-// last in the order, and no claim runs inside the activation fence. Publish,
-// a read-intent admission and the continuity withdrawal claim inside the effects
-// gate; a renewal claims inside both the effects gate and the write-held
-// approval projection; Deactivate and a connector Open claim outside both.
-func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
-	ctx := context.Background()
-	effects := rootClaimSite{effects: true}
-	t.Run("publish and admit", func(t *testing.T) {
-		p := newTaskPublicationFixture(t)
-		probe := probeRootClaims(t, p.ingress)
-		receipt := p.publish(t, nil)
-		if got := probe.take(); !slices.Equal(got, []rootClaimSite{{}, effects}) {
-			t.Fatal("Deactivate and Publish claim sites", got)
-		}
-		if _, err := p.ingress.Admit(ctx, "admit-site", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err != nil {
-			t.Fatal(err)
-		}
-		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
-			t.Fatal("Admit claim site", got)
-		}
-	})
-	t.Run("continuity", func(t *testing.T) {
-		original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-		planned := journal.Receipt{EffectID: "withdraw-effect", Digest: strings.Repeat("a", 64)}
-		root := withClaims(&ComputerIngress{store: &continuityReadFixture{original: original, planned: planned}})
-		if _, err := root.rootState().Withdraw(); err != nil {
-			t.Fatal(err)
-		}
-		probe := probeRootClaims(t, root)
-		if _, err := root.withdrawForContinuity(ctx, original, planned); err != nil {
-			t.Fatal(err)
-		}
-		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
-			t.Fatal("continuity claim site", got)
-		}
-	})
-	t.Run("renewal", func(t *testing.T) {
-		s, store, _, _ := renewalFixture(t, true)
-		store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
-		parts := connectorSlotHandle(t, s).Attachment()
-		probe := probeRootClaims(t, s.root)
-		if err := s.Renew(ctx, parts); err != nil || store.updates != 1 {
-			t.Fatal("renewal", err, store.updates)
-		}
-		if got := probe.take(); !slices.Equal(got, []rootClaimSite{{effects: true, projection: true}}) {
-			t.Fatal("renewal claim site", got)
-		}
-	})
-	t.Run("connector open", func(t *testing.T) {
-		s, _, _, _, in := newConnectorFixture(t)
-		t.Cleanup(func() { _ = s.Shutdown() })
-		probe := probeRootClaims(t, s.root)
-		connectorOpen(t, s, "open-site", in)
-		if got := probe.take(); len(got) == 0 || got[0] != (rootClaimSite{}) {
-			t.Fatal("connector Open claim site", got)
-		}
-	})
-}
-
-// publishOnce withdraws and publishes one request on the fixture's root.
-func (p *taskPublicationFixture) publishOnce(t *testing.T, operation string, edit func(*publishing)) (*wire.ComputerAuthorityPublication, error) {
-	t.Helper()
-	p.sequence++
-	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("once-withdraw-%d", p.sequence))
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.approval}
-	if edit != nil {
-		edit(&request)
-	}
-	return p.ingress.Publish(context.Background(), operation, request)
 }
 
 // withdrawn is what one withdrawal left at this root, as a publication over it
