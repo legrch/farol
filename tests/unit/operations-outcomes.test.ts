@@ -314,13 +314,10 @@ it("never assigns a terminal class to codes that declare uncertain outcomes", ()
   }
 });
 
-it("keeps self-test uncertainty and redaction metadata distinct", () => {
-  for (const code of [
-    "self_test_original_unconfirmed",
-    "SELF_TEST_START_UNCONFIRMED",
-    "FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
-  ])
-    expect(mappedOperationOutcome(code), code).toBe("unknown");
+it("keeps audit uncertainty and redaction metadata distinct", () => {
+  expect(mappedOperationOutcome("FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED")).toBe(
+    "unknown",
+  );
   expect(declaredOperationOutcomes().has("filtered-truncated")).toBe(false);
   expect(mappedOperationOutcome("filtered-truncated")).toBeUndefined();
 });

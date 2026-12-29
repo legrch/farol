@@ -30,10 +30,9 @@ function functions(path, names) {
     .join("\n");
 }
 
-it("keeps a healthy observation through manual admission but invalidates real loss", async () => {
+it("keeps a healthy observation and invalidates real loss", async () => {
   const context = {
     connectorTaskAdmission: false,
-    connectorTaskAdmissionPurpose: null,
     running: true,
     generation: 1,
     captureOwnerStopped: () => null,
@@ -85,8 +84,6 @@ it("keeps a healthy observation through manual admission but invalidates real lo
     monotonic: () => now - 200000,
   });
   await tracker.sample();
-  context.connectorTaskAdmission = true;
-  context.connectorTaskAdmissionPurpose = "manual-diagnostic";
   expect(host.connectionAdmissionInProgress()).toBe(false);
   expect(tracker.view().state).toBe("recent_transport");
   expect(icon(tone(), true)).toBe("filled");
@@ -95,7 +92,7 @@ it("keeps a healthy observation through manual admission but invalidates real lo
   // nothing is attached until a poll is seen again.
   expect(tracker.view().state).toBe("unobserved");
   expect(icon(tone(), false)).toBe("hollow");
-  context.connectorTaskAdmissionPurpose = null;
+  context.connectorTaskAdmission = true;
   expect(host.captureConnectionStatus()).toBeNull();
   context.connectorTaskAdmission = false;
   context.running = false;
