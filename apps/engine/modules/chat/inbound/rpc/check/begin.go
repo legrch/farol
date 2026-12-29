@@ -16,7 +16,7 @@ var beginning = invocation.Call[wire.ChatCheckBegin, *chatv1.CheckBegun]{
 
 // Begin records the check and gives its message.
 func (s *Server) Begin(ctx context.Context, in *chatv1.CheckBegin) (*chatv1.CheckBegun, error) {
-	answer, err := s.checks.Begin(ctx, service.BeginCommand{ID: in.GetOperationId(), Kind: check.Kind(in.GetTest()), App: in.GetAppName()})
+	answer, err := s.checks.Begin(ctx, service.BeginCommand{ID: in.GetOperationId(), Kind: check.Kind(in.GetTest()), App: in.GetAppName(), Unread: in.GetUnread()})
 	if err != nil {
 		return nil, err
 	}

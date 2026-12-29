@@ -20,6 +20,8 @@ import (
 )
 
 var (
+	// ErrUnread preserves the shared result until the owner clears it.
+	ErrUnread = failure.New(failure.Refused, "CHATGPT_TASK_RESULT_UNREAD")
 	// ErrUnavailable: nothing was done, and no more is known.
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
 	// ErrUnconfirmed: something may be stored, so no Send follows.
@@ -48,6 +50,8 @@ type Service struct {
 	over peer.Connection
 	// intended: the intent of the held check is stored, and its Send permitted.
 	intended bool
+	// The refusal of the current attempt, known here even if the window lost it.
+	intentCause string
 	// doubted: what the ledger holds of a check is not known.
 	doubted bool
 }

@@ -317,6 +317,10 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 // attemptLedger is the journal of one check, named as the check is.
 type attemptLedger struct{ ledger *chatoperation.Service }
 
+func (l attemptLedger) Shared(ctx context.Context) (operation.Record, bool, error) {
+	return sharedOperation{l.ledger}.Read(ctx)
+}
+
 func (l attemptLedger) Prepare(ctx context.Context, id string) error {
 	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{Journal: operation.Journal{Attempt: id}, ID: id, Kind: operation.Readonly})
 	return err

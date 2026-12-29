@@ -52,3 +52,31 @@ it.each([
   });
   expect(h.route.leave).toHaveBeenCalledExactlyOnceWith(active, h.local);
 });
+
+it("gives a manual check the phase and the observation of a throw", async () => {
+  const step = vi.fn();
+  const h = running(
+    {
+      open: async () => {
+        throw new Error("gone");
+      },
+    },
+    {
+      observer: {
+        manualDeepTest: true,
+        manualSubmissionOnly: true,
+        onCheckPhase: step,
+      },
+      appTarget: { name: "Farol" },
+    },
+  );
+  await expect(h.result).rejects.toMatchObject({
+    facts: {
+      phase: "not_attempted",
+      documentChanged: false,
+      notDispatched: false,
+    },
+  });
+  expect(step).toHaveBeenCalledExactlyOnceWith("not_attempted");
+  expect(h.route.leave).toHaveBeenCalledOnce();
+});

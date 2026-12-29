@@ -28,6 +28,7 @@ type CheckBegin struct {
 	Test        string                 `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
 	// The app that the window shows as chosen.
 	AppName       *string `protobuf:"bytes,3,opt,name=app_name,json=appName,proto3,oneof" json:"app_name,omitempty"`
+	Unread        bool    `protobuf:"varint,4,opt,name=unread,proto3" json:"unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -81,6 +82,13 @@ func (x *CheckBegin) GetAppName() string {
 		return *x.AppName
 	}
 	return ""
+}
+
+func (x *CheckBegin) GetUnread() bool {
+	if x != nil {
+		return x.Unread
+	}
+	return false
 }
 
 type CheckBegun struct {
@@ -226,10 +234,12 @@ func (x *CheckIntended) GetGranted() bool {
 type CheckFinish struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	OperationId        string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	State              string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	Code               *string                `protobuf:"bytes,3,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	DeltaCount         uint64                 `protobuf:"varint,4,opt,name=delta_count,json=deltaCount,proto3" json:"delta_count,omitempty"`
 	ObservedCharacters uint64                 `protobuf:"varint,5,opt,name=observed_characters,json=observedCharacters,proto3" json:"observed_characters,omitempty"`
+	Phase              string                 `protobuf:"bytes,6,opt,name=phase,proto3" json:"phase,omitempty"`
+	Event              string                 `protobuf:"bytes,7,opt,name=event,proto3" json:"event,omitempty"`
+	NotDispatched      bool                   `protobuf:"varint,8,opt,name=not_dispatched,json=notDispatched,proto3" json:"not_dispatched,omitempty"`
+	IntentRefused      bool                   `protobuf:"varint,9,opt,name=intent_refused,json=intentRefused,proto3" json:"intent_refused,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -271,20 +281,6 @@ func (x *CheckFinish) GetOperationId() string {
 	return ""
 }
 
-func (x *CheckFinish) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *CheckFinish) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
-	}
-	return ""
-}
-
 func (x *CheckFinish) GetDeltaCount() uint64 {
 	if x != nil {
 		return x.DeltaCount
@@ -299,16 +295,99 @@ func (x *CheckFinish) GetObservedCharacters() uint64 {
 	return 0
 }
 
+func (x *CheckFinish) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *CheckFinish) GetEvent() string {
+	if x != nil {
+		return x.Event
+	}
+	return ""
+}
+
+func (x *CheckFinish) GetNotDispatched() bool {
+	if x != nil {
+		return x.NotDispatched
+	}
+	return false
+}
+
+func (x *CheckFinish) GetIntentRefused() bool {
+	if x != nil {
+		return x.IntentRefused
+	}
+	return false
+}
+
+type CheckFinished struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Record *OperationRecord       `protobuf:"bytes,1,opt,name=record,proto3" json:"record,omitempty"`
+	// The immediate reason shown to the owner, where the journal only knows
+	// that nothing was sent.
+	Cause         *string `protobuf:"bytes,2,opt,name=cause,proto3,oneof" json:"cause,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckFinished) Reset() {
+	*x = CheckFinished{}
+	mi := &file_chat_v1_check_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckFinished) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckFinished) ProtoMessage() {}
+
+func (x *CheckFinished) ProtoReflect() protoreflect.Message {
+	mi := &file_chat_v1_check_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckFinished.ProtoReflect.Descriptor instead.
+func (*CheckFinished) Descriptor() ([]byte, []int) {
+	return file_chat_v1_check_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CheckFinished) GetRecord() *OperationRecord {
+	if x != nil {
+		return x.Record
+	}
+	return nil
+}
+
+func (x *CheckFinished) GetCause() string {
+	if x != nil && x.Cause != nil {
+		return *x.Cause
+	}
+	return ""
+}
+
 var File_chat_v1_check_proto protoreflect.FileDescriptor
 
 const file_chat_v1_check_proto_rawDesc = "" +
 	"\n" +
-	"\x13chat/v1/check.proto\x12\rfarol.chat.v1\x1a\x17chat/v1/operation.proto\x1a\x14method/v1/name.proto\"p\n" +
+	"\x13chat/v1/check.proto\x12\rfarol.chat.v1\x1a\x17chat/v1/operation.proto\x1a\x14method/v1/name.proto\"\x88\x01\n" +
 	"\n" +
 	"CheckBegin\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x12\n" +
 	"\x04test\x18\x02 \x01(\tR\x04test\x12\x1e\n" +
-	"\bapp_name\x18\x03 \x01(\tH\x00R\aappName\x88\x01\x01B\v\n" +
+	"\bapp_name\x18\x03 \x01(\tH\x00R\aappName\x88\x01\x01\x12\x16\n" +
+	"\x06unread\x18\x04 \x01(\bR\x06unreadB\v\n" +
 	"\t_app_name\"?\n" +
 	"\n" +
 	"CheckBegun\x12\x16\n" +
@@ -317,19 +396,25 @@ const file_chat_v1_check_proto_rawDesc = "" +
 	"\vCheckIntent\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\")\n" +
 	"\rCheckIntended\x12\x18\n" +
-	"\agranted\x18\x01 \x01(\bR\agranted\"\xba\x01\n" +
+	"\agranted\x18\x01 \x01(\bR\agranted\"\xa2\x02\n" +
 	"\vCheckFinish\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\tR\x05state\x12\x17\n" +
-	"\x04code\x18\x03 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x1f\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x1f\n" +
 	"\vdelta_count\x18\x04 \x01(\x04R\n" +
 	"deltaCount\x12/\n" +
-	"\x13observed_characters\x18\x05 \x01(\x04R\x12observedCharactersB\a\n" +
-	"\x05_code2\x9b\x02\n" +
+	"\x13observed_characters\x18\x05 \x01(\x04R\x12observedCharacters\x12\x14\n" +
+	"\x05phase\x18\x06 \x01(\tR\x05phase\x12\x14\n" +
+	"\x05event\x18\a \x01(\tR\x05event\x12%\n" +
+	"\x0enot_dispatched\x18\b \x01(\bR\rnotDispatched\x12%\n" +
+	"\x0eintent_refused\x18\t \x01(\bR\rintentRefusedJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\n" +
+	"\x10\vR\x05stateR\x04codeR\x05probe\"l\n" +
+	"\rCheckFinished\x126\n" +
+	"\x06record\x18\x01 \x01(\v2\x1e.farol.chat.v1.OperationRecordR\x06record\x12\x19\n" +
+	"\x05cause\x18\x02 \x01(\tH\x00R\x05cause\x88\x01\x01B\b\n" +
+	"\x06_cause2\x99\x02\n" +
 	"\fCheckService\x12S\n" +
 	"\x05Begin\x12\x19.farol.chat.v1.CheckBegin\x1a\x19.farol.chat.v1.CheckBegun\"\x14\xca\xf3\x18\x10chat.check.begin\x12Y\n" +
-	"\x06Intent\x12\x1a.farol.chat.v1.CheckIntent\x1a\x1c.farol.chat.v1.CheckIntended\"\x15\xca\xf3\x18\x11chat.check.intent\x12[\n" +
-	"\x06Finish\x12\x1a.farol.chat.v1.CheckFinish\x1a\x1e.farol.chat.v1.OperationRecord\"\x15\xca\xf3\x18\x11chat.check.finishB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x06Intent\x12\x1a.farol.chat.v1.CheckIntent\x1a\x1c.farol.chat.v1.CheckIntended\"\x15\xca\xf3\x18\x11chat.check.intent\x12Y\n" +
+	"\x06Finish\x12\x1a.farol.chat.v1.CheckFinish\x1a\x1c.farol.chat.v1.CheckFinished\"\x15\xca\xf3\x18\x11chat.check.finishB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
 
 var (
 	file_chat_v1_check_proto_rawDescOnce sync.Once
@@ -343,27 +428,29 @@ func file_chat_v1_check_proto_rawDescGZIP() []byte {
 	return file_chat_v1_check_proto_rawDescData
 }
 
-var file_chat_v1_check_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_chat_v1_check_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_chat_v1_check_proto_goTypes = []any{
 	(*CheckBegin)(nil),      // 0: farol.chat.v1.CheckBegin
 	(*CheckBegun)(nil),      // 1: farol.chat.v1.CheckBegun
 	(*CheckIntent)(nil),     // 2: farol.chat.v1.CheckIntent
 	(*CheckIntended)(nil),   // 3: farol.chat.v1.CheckIntended
 	(*CheckFinish)(nil),     // 4: farol.chat.v1.CheckFinish
-	(*OperationRecord)(nil), // 5: farol.chat.v1.OperationRecord
+	(*CheckFinished)(nil),   // 5: farol.chat.v1.CheckFinished
+	(*OperationRecord)(nil), // 6: farol.chat.v1.OperationRecord
 }
 var file_chat_v1_check_proto_depIdxs = []int32{
-	0, // 0: farol.chat.v1.CheckService.Begin:input_type -> farol.chat.v1.CheckBegin
-	2, // 1: farol.chat.v1.CheckService.Intent:input_type -> farol.chat.v1.CheckIntent
-	4, // 2: farol.chat.v1.CheckService.Finish:input_type -> farol.chat.v1.CheckFinish
-	1, // 3: farol.chat.v1.CheckService.Begin:output_type -> farol.chat.v1.CheckBegun
-	3, // 4: farol.chat.v1.CheckService.Intent:output_type -> farol.chat.v1.CheckIntended
-	5, // 5: farol.chat.v1.CheckService.Finish:output_type -> farol.chat.v1.OperationRecord
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	6, // 0: farol.chat.v1.CheckFinished.record:type_name -> farol.chat.v1.OperationRecord
+	0, // 1: farol.chat.v1.CheckService.Begin:input_type -> farol.chat.v1.CheckBegin
+	2, // 2: farol.chat.v1.CheckService.Intent:input_type -> farol.chat.v1.CheckIntent
+	4, // 3: farol.chat.v1.CheckService.Finish:input_type -> farol.chat.v1.CheckFinish
+	1, // 4: farol.chat.v1.CheckService.Begin:output_type -> farol.chat.v1.CheckBegun
+	3, // 5: farol.chat.v1.CheckService.Intent:output_type -> farol.chat.v1.CheckIntended
+	5, // 6: farol.chat.v1.CheckService.Finish:output_type -> farol.chat.v1.CheckFinished
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_chat_v1_check_proto_init() }
@@ -373,14 +460,14 @@ func file_chat_v1_check_proto_init() {
 	}
 	file_chat_v1_operation_proto_init()
 	file_chat_v1_check_proto_msgTypes[0].OneofWrappers = []any{}
-	file_chat_v1_check_proto_msgTypes[4].OneofWrappers = []any{}
+	file_chat_v1_check_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chat_v1_check_proto_rawDesc), len(file_chat_v1_check_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

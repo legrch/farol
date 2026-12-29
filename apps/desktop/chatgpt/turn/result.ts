@@ -79,7 +79,7 @@ export function refusedCall(code: ChatGptTaskCode): ChatGptReadonlyTaskResult {
  * a name of its own.
  */
 export class TurnSeen {
-  // Whether the Send may have left. A throw is classified by nothing else.
+  // The runner updates this before handover and after each page acknowledgement.
   phase: SubmissionPhase = "not_attempted";
   deltaCount = 0;
   observedCharacters = 0;
@@ -137,14 +137,17 @@ export class TurnSeen {
     return { state: "outcome_unknown", code, ...this.seen() };
   }
 
-  /** What a throw means: a refusal before the Send, unknown from it on. */
+  interruption(error: unknown) {
+    return {
+      phase: this.phase,
+      documentChanged: isTaskDocumentUnavailable(error),
+      notDispatched: taskScriptRefusalReason(error) !== null,
+    };
+  }
+
   thrown(error: unknown): ChatGptReadonlyTaskResult {
     return {
-      ...taskThrowOutcome({
-        phase: this.phase,
-        documentChanged: isTaskDocumentUnavailable(error),
-        notDispatched: taskScriptRefusalReason(error) !== null,
-      }),
+      ...taskThrowOutcome(this.interruption(error)),
       ...this.seen(),
       ...this.correlation(),
     };

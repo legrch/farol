@@ -29,6 +29,7 @@ var running = peer.Connection{App: "Farol", Runtime: "live", Connector: 1, Compu
 // effects is the ledger and Computer's connection: it keeps the order of the
 // ledger's steps and fails the named one.
 type effects struct {
+	previous operation.Record
 	done     []string
 	fail     map[string]error
 	ungiven  bool
@@ -43,6 +44,10 @@ func (e *effects) Current(context.Context) (peer.Connection, error) { return e.o
 func (e *effects) step(name string) error {
 	e.done = append(e.done, name)
 	return e.fail[name]
+}
+
+func (e *effects) Shared(context.Context) (operation.Record, bool, error) {
+	return e.previous, e.previous.ID != "", e.fail["read"]
 }
 
 func (e *effects) Prepare(context.Context, string) error { return e.step("prepare") }

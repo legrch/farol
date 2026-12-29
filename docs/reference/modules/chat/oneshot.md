@@ -140,6 +140,10 @@ asks Go three times: `chat.check.begin`, `chat.check.intent` and
 | keep the result, by whether the intent was recorded                        | Go `finish` | `result_retained`: shown by the next start              |
 | the owner acknowledges (`chat.operation.acknowledge`)                      | Go          | `delivery_acknowledged`                                 |
 
+`begin` refuses an unread task result reported by the window or still held in
+the shared journal. A retained check has a journal of its own. It blocks a
+repeat of its operation ID and allows a different check.
+
 `begin` asks Computer through its published `inbound/peers/connection`, and is refused
 by the first cause that keeps the connector from carrying
 [a check](../computer/connector.md#why-a-connection-check-may-not-begin)
@@ -152,6 +156,13 @@ refused the same way when the connection is no longer the one the check began ov
 the check then ends as one that sent nothing, and the owner is told the cause, which
 the record does not hold. The settings are only read. The desktop makes no challenge,
 because a running connector answers only the one of its start.
+
+`finish` takes the click phase, observations of the page and counts. Go judges
+these against its intent, writes the result and returns the retained record.
+A click acknowledgement gives `send_requested`. The manual check stops there.
+A throw while awaiting acknowledgement leaves `outcome_unknown` unless the
+script runner confirms that it never dispatched the click. After the page
+acknowledges the click, refusal of a later script cannot clear it.
 
 An intent that may be stored permits no Send and is given no result: the next
 start reads it. After such an answer, or a result that was not kept, neither Go

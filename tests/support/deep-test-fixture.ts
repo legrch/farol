@@ -1,3 +1,4 @@
+import type { SubmissionPhase } from "../../apps/desktop/chatgpt/turn/task";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/chatgpt/deep";
@@ -22,6 +23,7 @@ export type DeepRouteResult = {
   observedCharacters: number;
 };
 export type DeepObserver = {
+  onCheckPhase: (step: SubmissionPhase) => void;
   manualDeepTest: boolean;
   manualSubmissionOnly: boolean;
   beforeSend: () => boolean;
@@ -99,6 +101,7 @@ export async function deepFixture() {
             observedCharacters: 0,
           };
         send(_prompt);
+        observer.onCheckPhase("submitted");
         return sendRequested;
       },
     ),

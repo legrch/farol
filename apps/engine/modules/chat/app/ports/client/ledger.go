@@ -20,6 +20,8 @@ type Ledger interface {
 // Attempts records the one-shot operation of a check, each in a journal of its
 // own. Its failures say by their kind whether something may have been written.
 type Attempts interface {
+	// Shared reads the ordinary task journal, independent of check history.
+	Shared(context.Context) (operation.Record, bool, error)
 	Prepare(ctx context.Context, id string) error
 	// Intent permits the one Send only where it answers granted.
 	Intent(ctx context.Context, id string) (granted bool, err error)

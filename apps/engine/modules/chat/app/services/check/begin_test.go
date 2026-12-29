@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 func TestACheckIsRecordedBeforeItsMessageIsGiven(t *testing.T) {
@@ -92,4 +93,26 @@ func TestAConnectionThatCannotCarryACheckRecordsNothing(t *testing.T) {
 			t.Fatal(want, err)
 		}
 	}
+}
+
+func TestAnUnreadTaskBlocksPreparationUntilItsDelivery(t *testing.T) {
+	s, e := made(t)
+	if _, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep, Unread: true}); err != ErrUnread {
+		t.Fatal(err)
+	}
+	e.previous = operation.Record{ID: other, Phase: operation.Retained}
+	if err := begin(s, one); err != ErrUnread {
+		t.Fatal(err)
+	}
+	e.fail["read"] = unknown
+	if err := begin(s, one); err != ErrUnavailable {
+		t.Fatal(err)
+	}
+	did(t, e)
+	delete(e.fail, "read")
+	e.previous.Phase = operation.Acknowledged
+	if err := begin(s, one); err != nil {
+		t.Fatal(err)
+	}
+	did(t, e, "prepare")
 }

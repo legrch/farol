@@ -67,6 +67,10 @@ it("refuses a changed connector binding before any send", async () => {
 });
 it("retains a known refusal when the connector changes after intent but before click", async () => {
   const f = await fixture();
+  Object.assign(f.ledger.reply, {
+    state: "failed_before_submit",
+    code: "CHATGPT_SUBMIT_UNAVAILABLE",
+  });
   f.route.runReadonlyTask.mockImplementationOnce(
     async (_prompt, _attachments, observer) => {
       await observer.onDispatchIntent();
@@ -150,6 +154,10 @@ it.each([false, true])(
   "retains a known pre-submit refusal after intent=%s without claiming a send",
   async (intent) => {
     const f = await fixture();
+    Object.assign(f.ledger.reply, {
+      state: "failed_before_submit",
+      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+    });
     f.route.runReadonlyTask.mockImplementationOnce(
       async (_prompt, _attachments, observer) => {
         if (intent) await observer.onDispatchIntent();
@@ -178,9 +186,14 @@ it.each([false, true])(
 );
 it("retains an unknown result without re-sending", async () => {
   const f = await fixture();
+  Object.assign(f.ledger.reply, {
+    state: "outcome_unknown",
+    code: "CHATGPT_TASK_ERROR",
+  });
   f.route.runReadonlyTask.mockImplementationOnce(
     async (_prompt, _attachments, observer) => {
       await observer.onDispatchIntent();
+      observer.onCheckPhase("awaiting_acknowledgement");
       return {
         state: "outcome_unknown",
         code: "CHATGPT_TASK_ERROR",
@@ -199,6 +212,7 @@ it("retains an unknown result without re-sending", async () => {
   });
   expect((await f.run(id, "")).ok).toBe(false);
   expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
+  Object.assign(f.ledger.reply, { state: "send_requested", code: null });
   const freshId = randomUUID();
   expect(await f.run(freshId, "")).toMatchObject({
     ok: true,

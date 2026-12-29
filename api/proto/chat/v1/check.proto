@@ -21,7 +21,7 @@ service CheckService {
     option (farol.method.v1.outer_name) = "chat.check.intent";
   }
   // Keeps how the page of the check ended.
-  rpc Finish(CheckFinish) returns (OperationRecord) {
+  rpc Finish(CheckFinish) returns (CheckFinished) {
     option (farol.method.v1.outer_name) = "chat.check.finish";
   }
 }
@@ -31,6 +31,7 @@ message CheckBegin {
   string test = 2;
   // The app that the window shows as chosen.
   optional string app_name = 3;
+  bool unread = 4;
 }
 
 message CheckBegun {
@@ -48,8 +49,19 @@ message CheckIntended {
 
 message CheckFinish {
   string operation_id = 1;
-  string state = 2;
-  optional string code = 3;
+  reserved 2, 3, 10;
+  reserved "state", "code", "probe";
   uint64 delta_count = 4;
   uint64 observed_characters = 5;
+  string phase = 6;
+  string event = 7;
+  bool not_dispatched = 8;
+  bool intent_refused = 9;
+}
+
+message CheckFinished {
+  OperationRecord record = 1;
+  // The immediate reason shown to the owner, where the journal only knows
+  // that nothing was sent.
+  optional string cause = 2;
 }

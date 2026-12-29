@@ -64,7 +64,7 @@ type CheckServiceClient interface {
 	// says granted.
 	Intent(context.Context, *v1.CheckIntent) (*v1.CheckIntended, error)
 	// Keeps how the page of the check ended.
-	Finish(context.Context, *v1.CheckFinish) (*v1.OperationRecord, error)
+	Finish(context.Context, *v1.CheckFinish) (*v1.CheckFinished, error)
 }
 
 // NewCheckServiceClient constructs a client for the farol.chat.v1.CheckService service. Multiple
@@ -81,7 +81,7 @@ type CheckServiceHandler interface {
 	// says granted.
 	Intent(context.Context, *v1.CheckIntent) (*v1.CheckIntended, error)
 	// Keeps how the page of the check ended.
-	Finish(context.Context, *v1.CheckFinish) (*v1.OperationRecord, error)
+	Finish(context.Context, *v1.CheckFinish) (*v1.CheckFinished, error)
 }
 
 // RegisterCheckServiceHandler registers svc as the farol.chat.v1.CheckService implementation on
@@ -106,7 +106,7 @@ func (UnimplementedCheckServiceHandler) Intent(context.Context, *v1.CheckIntent)
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.chat.v1.CheckService.Intent is not implemented")
 }
 
-func (UnimplementedCheckServiceHandler) Finish(context.Context, *v1.CheckFinish) (*v1.OperationRecord, error) {
+func (UnimplementedCheckServiceHandler) Finish(context.Context, *v1.CheckFinish) (*v1.CheckFinished, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.chat.v1.CheckService.Finish is not implemented")
 }
 
@@ -130,8 +130,8 @@ func (c *checkServiceClient) Intent(ctx context.Context, req *v1.CheckIntent) (*
 	return &res, nil
 }
 
-func (c *checkServiceClient) Finish(ctx context.Context, req *v1.CheckFinish) (*v1.OperationRecord, error) {
-	var res v1.OperationRecord
+func (c *checkServiceClient) Finish(ctx context.Context, req *v1.CheckFinish) (*v1.CheckFinished, error) {
+	var res v1.CheckFinished
 	if err := c.client.CallUnary(ctx, checkServiceFinishSpec(), req, &res); err != nil {
 		return nil, err
 	}

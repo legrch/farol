@@ -1,11 +1,14 @@
 package check
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -50,4 +53,26 @@ func TestACauseIsAnsweredBeforeAnythingIsStored(t *testing.T) {
 	if answer.AppName != "Farol" || !strings.Contains(answer.Prompt, "the selected Farol app") {
 		t.Fatal(answer)
 	}
+}
+
+func TestTheWindowReportsTheTaskItStillShows(t *testing.T) {
+	h, _ := started(t, private(t))
+	h.refused("chat.check.begin", strings.ReplaceAll(begins, `"unread":false`, `"unread":true`), "refused", "CHATGPT_TASK_RESULT_UNREAD")
+	h.begun()
+}
+
+// A stale window cannot clear the result in the shared journal.
+func TestBeginReadsTheSharedJournalEvenWhereTheWindowShowsNothing(t *testing.T) {
+	h, _ := started(t, private(t))
+	ctx := context.Background()
+	if _, err := h.ledger.Recover(ctx, ledger.RecoverCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.ledger.Prepare(ctx, ledger.PrepareCommand{ID: other, Kind: operation.Readonly}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.ledger.Retain(ctx, ledger.RetainCommand{ID: other, BeforeDispatch: true, Result: operation.Result{State: operation.FailedBeforeSubmit, Code: "CHATGPT_SUBMIT_UNAVAILABLE"}}); err != nil {
+		t.Fatal(err)
+	}
+	h.refused("chat.check.begin", begins, "refused", "CHATGPT_TASK_RESULT_UNREAD")
 }
