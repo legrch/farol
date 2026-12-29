@@ -16,7 +16,7 @@ var _ capability.ConnectionKeys = Connection{}
 // Configure makes the key change of saving and connecting, whose caller holds
 // the reservation and the slot.
 func (k Connection) Configure(ctx context.Context, change capability.KeyChange) capability.KeyAnswer {
-	command := ConfigureCommand{TunnelID: change.TunnelID, Key: change.Key, Setup: &Setup{}, Held: true}
+	command := ConfigureCommand{TunnelID: change.TunnelID, Key: change.Key, Setup: &Setup{Binding: &change.Binding}, Held: true}
 	if named := change.Recovery; named != nil {
 		command.Setup.Recovery = &Recovery{Generation: named.Generation, Revision: named.Revision, TunnelID: named.TunnelID}
 	}
@@ -25,6 +25,9 @@ func (k Connection) Configure(ctx context.Context, change capability.KeyChange) 
 		return capability.KeyAnswer{Status: connector.RecordUnknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}
 	}
 	answer := capability.KeyAnswer{Status: result.Status, Code: result.Code}
+	if result.Status == Done && result.Document != nil {
+		answer.Revision = result.Document.Count("revision")
+	}
 	if held := result.Recovery; held != nil {
 		answer.Recovery = &connector.KeyRecovery{Generation: held.Generation, Revision: held.Revision, TunnelID: held.TunnelID}
 	}

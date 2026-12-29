@@ -98,7 +98,7 @@ func (f *fake) change(call string, rule func(connector.Settings) (connector.Delt
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (f *fake) BeginCredential(context.Context) connector.Recorded {
+func (f *fake) BeginCredential(context.Context, *connector.KeyBinding) connector.Recorded {
 	return f.change("begin", connector.BeginCredential)
 }
 func (f *fake) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {

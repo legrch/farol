@@ -155,7 +155,7 @@ func TestOneWindowConnectDiscoversSavesStartsAndChecks(t *testing.T) {
 			input.Key = nil
 		}
 		result := ask(input, row.name)
-		if result.Status != "done" || result.Step != "complete" || result.Polling == nil || result.CheckedRuntime == nil {
+		if result.Status != "done" || result.Step != "complete" || result.Polling == nil || result.CheckedRuntime == nil || result.CheckedComputer == nil || *result.CheckedComputer == "0" {
 			t.Fatalf("%s: %s %s %s", row.name, result.Status, result.Step, value(result.Code))
 		}
 		seen := e.connection()
@@ -1452,4 +1452,40 @@ func TestAConnectionOfAFailedClientIsRefused(t *testing.T) {
 			e.end(t)
 		})
 	}
+}
+
+func TestConnectObservesABlockedRepairAndTheFollowingStop(t *testing.T) {
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	held := fx.left(t)
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	next.resumes("launch", false)
+
+	input := next.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId})
+	pending := next.start("computer.connector.connect", input, "repair")
+	seen := next.connection()
+	for value(seen.Step) != "repair" && seen.Outcome == nil {
+		if seen.Sequence == "" {
+			t.Fatal("no sequence")
+		}
+		seen = data[wire.ComputerConnectorObserved](t, "ComputerConnectorObserved", next.ok("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: deadline()}, ""))
+	}
+	if value(seen.Step) != "repair" || seen.Outcome != nil {
+		t.Fatal(seen)
+	}
+	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", next.outcome(pending))
+	if made.Status != "unknown" || made.Step != "repair" {
+		t.Fatal(made.Status, made.Step, value(made.Code))
+	}
+	if after := next.connection(); value(after.Step) != "repair" || value(after.Outcome) != "unknown" {
+		t.Fatal(after)
+	}
+	must(t, held.Close())
+	if next.stops("disconnect") != "done" || value(next.connection().OwnerStops) != "1" {
+		t.Fatal("the Stop was not observed")
+	}
+	next.end(t)
 }

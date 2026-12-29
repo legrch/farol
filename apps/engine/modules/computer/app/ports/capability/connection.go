@@ -142,6 +142,7 @@ type ConnectionResume interface {
 // KeyChange is one change of the tunnel and, with a Key, of the saved key, as
 // part of saving and connecting.
 type KeyChange struct {
+	Binding  connector.KeyBinding
 	TunnelID string
 	Key      *connector.Secret
 	Recovery *connector.KeyRecovery
@@ -149,6 +150,7 @@ type KeyChange struct {
 
 // KeyAnswer is what became of it, with what can still be settled.
 type KeyAnswer struct {
+	Revision uint64
 	Status   connector.RecordStatus
 	Code     string
 	Recovery *connector.KeyRecovery

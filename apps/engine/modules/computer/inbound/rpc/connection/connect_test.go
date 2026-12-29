@@ -125,3 +125,21 @@ func TestNoOutcomeCarriesTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectAndObserveCarryEveryPublishedStep(t *testing.T) {
+	owner := &recorder{}
+	methods := served(t, owner)
+	for _, step := range []service.Step{
+		"discovery", "stop", service.KeyAdmission, service.KeySaved, "connection-admission", "connection",
+		"saved-connection", "repair", "saved-health", "health", service.Connected,
+	} {
+		owner.step = step
+		owner.watched.Step = step
+		owner.watched.Sequence++
+		made := call(t, methods, connectMethod, string(step), `{"tunnelId":"t","revision":"1","computerId":"desktop"}`)
+		seen := call(t, methods, observation, "", `{"after":"0","deadlineMillis":"`+soon()+`"}`)
+		if made.Status != "ok" || seen.Status != "ok" {
+			t.Fatal(step, made.Status, seen.Status)
+		}
+	}
+}

@@ -1,3 +1,4 @@
+import { bindingMatches } from "./capture";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
@@ -36,7 +37,10 @@ export type SaveAndConnectCommand = Extract<
 >;
 
 export type ConnectorCommandPorts = Readonly<{
-  connection: () => Pick<ConnectionBridge, "start" | "stop" | "connect"> | null;
+  connection: () => Pick<
+    ConnectionBridge,
+    "start" | "stop" | "connect" | "session" | "seen"
+  > | null;
   desktopAdmission: Pick<
     DesktopAdmission,
     "occupied" | "reserveAdmitted" | "hurry"
@@ -94,10 +98,43 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   function checked(
+    link: NonNullable<ReturnType<ConnectorCommandPorts["connection"]>>,
+    command: SaveAndConnectCommand,
     read: ComputerConnectorPollingState,
     runtimeGeneration: string,
+    checkedComputer: string | undefined,
   ): ProductConfigurationResult {
     const current = ports.configurationFailure("SETTINGS_UNAVAILABLE").snapshot;
+    const session = ports.connection() === link ? link.session : undefined;
+    const settings = current.status === "ready" ? current.settings : null;
+    const selected = settings?.connectors.secureMcp;
+    const runtime = selected?.runtime;
+    // The bridge only exposes a session of its verified profile and core.
+    if (
+      !session?.open ||
+      !bindingMatches(session.binding, read.binding) ||
+      link.seen?.unresolved ||
+      link.seen?.runtimeGeneration !== runtimeGeneration ||
+      !settings ||
+      settings.computer.computerId !== command.computerId ||
+      !checkedComputer ||
+      !(settings.computer.generation > 0) ||
+      checkedComputer !== String(settings.computer.generation) ||
+      !selected ||
+      selected.tunnelId !== command.tunnelId ||
+      selected.credential !== "stored" ||
+      String(selected.generation) !== read.binding.connectorGeneration ||
+      runtime?.state !== "ready" ||
+      runtime.runtimeGeneration !== runtimeGeneration ||
+      runtime.computerGeneration !== settings.computer.generation ||
+      runtime.connectorGeneration !== selected.generation ||
+      runtime.buildId !== command.buildId ||
+      read.binding.buildId !== command.buildId
+    )
+      return ProductConfigurationResultSchema.parse({
+        ok: true,
+        snapshot: current,
+      });
     return ProductConfigurationResultSchema.parse({
       ok: true,
       snapshot: current,
@@ -107,8 +144,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         observedAtMillis: read.observedAtMillis,
         runtimeGeneration,
         connectorGeneration: read.binding.connectorGeneration,
-        computerGeneration:
-          current.status === "ready" ? current.settings.computer.generation : 0,
+        computerGeneration: settings.computer.generation,
         buildId: read.binding.buildId,
       },
     });
@@ -288,7 +324,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     result: ProductConfigurationResult,
     stoppedAt: ConnectorSetupStage,
     unknown: boolean,
-    lost = false,
+    source?: "lost" | "stop-settles",
   ): ProductConfigurationResult {
     const attempt =
       !result.ok &&
@@ -329,7 +365,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       },
       credentials: {
         credentials: failure ?? "saved",
-        connection: lost ? "unknown" : "not-started",
+        connection: source === "lost" ? "unknown" : "not-started",
       },
       "connection-admission": {
         credentials: "saved",
@@ -351,6 +387,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       credentials,
       connection,
       code: step.code,
+      ...(source === "stop-settles" &&
+      stoppedAt === "stop" &&
+      step.state === "unknown"
+        ? { stopSettles: true }
+        : {}),
       externalVerification: "not-proven",
       ...("connectorAttempt" in step && step.connectorAttempt
         ? { connectorAttempt: step.connectorAttempt }
@@ -442,7 +483,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
                 ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
                 command.runtimeKey ? "credentials" : "saved-connection",
                 true,
-                true,
+                "lost",
               );
         if (answer.status === "done") {
           if (!answer.polling || !answer.checkedRuntime)
@@ -451,11 +492,17 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
               command.runtimeKey ? "credentials" : "saved-connection",
               true,
-              true,
+              "lost",
             );
           return receipted(
             identity,
-            checked(answer.polling, answer.checkedRuntime),
+            checked(
+              link,
+              command,
+              answer.polling,
+              answer.checkedRuntime,
+              answer.checkedComputer,
+            ),
             command.runtimeKey ? "complete" : "saved-complete",
             false,
           );
@@ -473,6 +520,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
           ),
           answer.step,
           reply.status === "unknown",
+          answer.stopSettles ? "stop-settles" : undefined,
         );
       }),
     );

@@ -685,11 +685,12 @@ type ConnectorConnected struct {
 	Attempt  *ConnectorAttempt  `protobuf:"bytes,7,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	Evidence *ConnectorEvidence `protobuf:"bytes,9,opt,name=evidence,proto3" json:"evidence,omitempty"`
 	// A later confirmed owner Stop settles this unknown start.
-	StopSettles    *bool                  `protobuf:"varint,10,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
-	Polling        *ConnectorPollingState `protobuf:"bytes,11,opt,name=polling,proto3" json:"polling,omitempty"`
-	CheckedRuntime *string                `protobuf:"bytes,12,opt,name=checked_runtime,json=checkedRuntime,proto3,oneof" json:"checked_runtime,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	StopSettles     *bool                  `protobuf:"varint,10,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
+	Polling         *ConnectorPollingState `protobuf:"bytes,11,opt,name=polling,proto3" json:"polling,omitempty"`
+	CheckedRuntime  *string                `protobuf:"bytes,12,opt,name=checked_runtime,json=checkedRuntime,proto3,oneof" json:"checked_runtime,omitempty"`
+	CheckedComputer *uint64                `protobuf:"varint,13,opt,name=checked_computer,json=checkedComputer,proto3,oneof" json:"checked_computer,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ConnectorConnected) Reset() {
@@ -797,6 +798,13 @@ func (x *ConnectorConnected) GetCheckedRuntime() string {
 		return *x.CheckedRuntime
 	}
 	return ""
+}
+
+func (x *ConnectorConnected) GetCheckedComputer() uint64 {
+	if x != nil && x.CheckedComputer != nil {
+		return *x.CheckedComputer
+	}
+	return 0
 }
 
 type ConnectorSignal struct {
@@ -1656,7 +1664,7 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"ageSeconds\x88\x01\x01B\t\n" +
 	"\a_cyclesB\t\n" +
 	"\a_errorsB\x0e\n" +
-	"\f_age_seconds\"\xdb\x04\n" +
+	"\f_age_seconds\"\xa0\x05\n" +
 	"\x12ConnectorConnected\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x12\n" +
@@ -1669,11 +1677,13 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\fstop_settles\x18\n" +
 	" \x01(\bH\x02R\vstopSettles\x88\x01\x01\x12B\n" +
 	"\apolling\x18\v \x01(\v2(.farol.computer.v1.ConnectorPollingStateR\apolling\x12,\n" +
-	"\x0fchecked_runtime\x18\f \x01(\tH\x03R\x0echeckedRuntime\x88\x01\x01B\a\n" +
+	"\x0fchecked_runtime\x18\f \x01(\tH\x03R\x0echeckedRuntime\x88\x01\x01\x12.\n" +
+	"\x10checked_computer\x18\r \x01(\x04H\x04R\x0fcheckedComputer\x88\x01\x01B\a\n" +
 	"\x05_codeB\x12\n" +
 	"\x10_retry_at_millisB\x0f\n" +
 	"\r_stop_settlesB\x12\n" +
-	"\x10_checked_runtime\"%\n" +
+	"\x10_checked_runtimeB\x13\n" +
+	"\x11_checked_computer\"%\n" +
 	"\x0fConnectorSignal\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\",\n" +
 	"\x12ConnectorSignalled\x12\x16\n" +

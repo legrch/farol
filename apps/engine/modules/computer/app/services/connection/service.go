@@ -184,7 +184,7 @@ type Outcome struct {
 	Evidence *connectiondomain.Evidence
 	// Gone: the client of a start is proven gone, and that is recorded.
 	Gone bool
-	// StopSettles permits a later confirmed owner Stop to settle this start.
+	// StopSettles permits a later confirmed owner Stop to settle this start or replacement halt.
 	StopSettles bool
 }
 

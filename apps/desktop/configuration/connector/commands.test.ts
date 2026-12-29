@@ -268,6 +268,7 @@ async function harness({ recovered = false } = {}) {
       snapshot: service.snapshot(),
     });
   // Go's connection owner over the same core, told the desktop facts once.
+  const connect = vi.fn();
   let linked: { core: unknown; bridge: ConnectionBridge } | undefined;
   const connection = () => linked?.bridge ?? null;
   const link = async () => {
@@ -279,6 +280,11 @@ async function harness({ recovered = false } = {}) {
         refresh: () => core.documents.refresh(),
       }),
     };
+    const original = linked.bridge.connect.bind(linked.bridge);
+    vi.spyOn(linked.bridge, "connect").mockImplementation((input) => {
+      connect(input);
+      return original(input);
+    });
     await tell();
     // Go admits a start only over its own recovery of the execution fence, once
     // an engine; it needs no registry to conclude it.
@@ -307,23 +313,10 @@ async function harness({ recovered = false } = {}) {
       },
       { operationId: randomUUID() },
     );
-  const connect = vi.fn();
   // Statements scripted for the next save-and-connect; undefined: none came.
   const statements: (CredentialStatement | undefined)[] = [];
   const commands = createConnectorCommands({
-    connection: () => {
-      const bridge = connection();
-      return (
-        bridge && {
-          start: bridge.start.bind(bridge),
-          stop: bridge.stop.bind(bridge),
-          connect: (input) => {
-            connect(input);
-            return bridge.connect(input);
-          },
-        }
-      );
-    },
+    connection,
     desktopAdmission: admission,
     setStartInFlight: () => {},
     operationsStore: () => ({ record() {} }) as never,

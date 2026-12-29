@@ -147,6 +147,7 @@ message ConnectorConnected {
   optional bool stop_settles = 10;
   ConnectorPollingState polling = 11;
   optional string checked_runtime = 12;
+  optional uint64 checked_computer = 13;
 }
 
 message ConnectorSignal {

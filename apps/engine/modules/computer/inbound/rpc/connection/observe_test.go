@@ -1,7 +1,9 @@
 package connection
 
 import (
+	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,4 +57,37 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 			t.Fatal(body, got)
 		}
 	}
+}
+
+func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
+	owner := &recorder{step: "repair", outcome: service.Outcome{Status: service.Refused}}
+	methods := served(t, owner)
+	observe := func(outcome string) {
+		t.Helper()
+		reply := call(t, methods, observation, "", `{"after":"0","deadlineMillis":"`+soon()+`"}`)
+		var seen struct{ Step, Outcome, OwnerStops string }
+		if err := json.Unmarshal(reply.Data, &seen); err != nil || reply.Status != "ok" || seen.Step != "repair" || seen.Outcome != outcome || (seen.OwnerStops == "1") != (owner.watched.OwnerStops == 1) {
+			t.Fatal(err, reply.Status, seen)
+		}
+	}
+	owner.asked = func() {
+		owner.asked = nil
+		owner.watched = service.WatchResult{Step: owner.step, Busy: true, Sequence: 1}
+		observe("")
+	}
+	made := call(t, methods, connectMethod, "repair", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`)
+	if made.Status != "ok" || !strings.Contains(string(made.Data), `"status":"refused"`) {
+		t.Fatal(made.Status, string(made.Data))
+	}
+	owner.watched.Busy = false
+	owner.watched.Outcome = owner.outcome.Status
+	owner.watched.Sequence++
+	observe("refused")
+	owner.outcome = service.Outcome{Status: service.Done}
+	if halted := call(t, methods, stop, "disconnect", `{"kind":"owner"}`); halted.Status != "ok" {
+		t.Fatal(halted.Status)
+	}
+	owner.watched.OwnerStops++
+	owner.watched.Sequence++
+	observe("refused")
 }

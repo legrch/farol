@@ -63,9 +63,9 @@ func currentRuntime(held connector.Settings, process connector.Process, build st
 	return process.Running && held.Connector.TunnelClient != nil && held.Connector.TunnelID != nil && held.Connector.Credential == connector.CredentialStored && connector.AdmitHealth(held, build, process.Runtime) == nil
 }
 
-func (s *Service) discover(ctx context.Context, held connector.Settings, fixture string) Outcome {
+func (s *Service) discover(ctx context.Context, held connector.Settings, fixture string) connector.Recorded {
 	if err := connector.AdmitClient(held, false); err != nil {
-		return Outcome{Status: Refused, Code: err.Error()}
+		return connector.Recorded{Status: Refused, Code: err.Error()}
 	}
 	// The fixture is a path the desktop already selected for an isolated test.
 	// It cannot override the executable pinned by this build.
@@ -74,27 +74,27 @@ func (s *Service) discover(ctx context.Context, held connector.Settings, fixture
 		selection.Path = selection.Expected.Path
 	}
 	if selection.Path == "" || selection.Path == "invalid" {
-		return Outcome{Status: Refused, Code: "TUNNEL_CLIENT_SELECTION_INVALID"}
+		return connector.Recorded{Status: Refused, Code: "TUNNEL_CLIENT_SELECTION_INVALID"}
 	}
 	found, err := s.deps.Discovery.Probe(ctx, selection)
 	if err != nil {
 		var classified *failure.Error
 		if errors.As(err, &classified) {
 			if classified.Kind() == failure.Unknown {
-				return Outcome{Status: Unknown, Code: classified.Code()}
+				return connector.Recorded{Status: Unknown, Code: classified.Code()}
 			}
-			return Outcome{Status: Refused, Code: classified.Code()}
+			return connector.Recorded{Status: Refused, Code: classified.Code()}
 		}
-		return Outcome{Status: Unknown, Code: codeStep}
+		return connector.Recorded{Status: Unknown, Code: codeStep}
 	}
 	if found == nil {
-		return Outcome{Status: Unknown, Code: codeStep}
+		return connector.Recorded{Status: Unknown, Code: codeStep}
 	}
 	if ctx.Err() != nil {
-		return refused(connector.RefusedDisconnected)
+		return connector.Recorded{Status: Refused, Code: string(connector.RefusedDisconnected)}
 	}
 	if err := connector.AdmitClient(held, s.deps.Starts.State().Running); err != nil {
-		return Outcome{Status: Refused, Code: err.Error()}
+		return connector.Recorded{Status: Refused, Code: err.Error()}
 	}
 	chosen := connector.ClientSelection{
 		ExecutablePath:   found.Executable.Path,
@@ -102,8 +102,7 @@ func (s *Service) discover(ctx context.Context, held connector.Settings, fixture
 		Version:          found.Version,
 		Protocol:         "openai-tunnel-client/v1",
 	}
-	answer := s.deps.Clients.SaveClient(ctx, chosen, held.Revision)
-	return Outcome{Status: answer.Status, Code: answer.Code}
+	return s.deps.Clients.SaveClient(ctx, chosen, held.Revision)
 }
 
 func (s *Service) health(ctx context.Context, process connector.Process) (*Polling, string) {

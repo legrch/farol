@@ -209,6 +209,7 @@ describe("the connection client", () => {
                 ...(status === "done"
                   ? {
                       checkedRuntime: "b".repeat(64),
+                      checkedComputer: "7",
                       polling: {
                         binding: report("1").binding,
                         state: "recent",
@@ -251,7 +252,7 @@ describe("the connection client", () => {
         held.answer(seen("3"));
         const result = await work;
         expect(result.ok ? "done" : result.error).toBe(want);
-        if (status === "done" && stopStatus !== "done")
+        if (status === "done" && stopStatus !== "done" && kind === "start")
           expect(result).toHaveProperty("evidence");
         else expect(result).not.toHaveProperty("evidence");
         if (want === "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN")

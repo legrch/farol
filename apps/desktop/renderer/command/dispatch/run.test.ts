@@ -103,6 +103,49 @@ describe("runClassified", () => {
     ] as const)
       expect((await runClassified(w.port, request)).state).toBe("attempted");
   });
+  it("allows a new Connect after a replacement Stop was settled by Disconnect", async () => {
+    const w = window_(async () => applied);
+    const current = w.facade.getSnapshot();
+    const settings = guidedSettingsFixture();
+    settings.connectors.secureMcp.runtime = null;
+    const id = "settings:connector.save-and-connect:op";
+    const earlier: Intent = {
+      id,
+      state: "unknown",
+      code: "CONNECTOR_STOP_UNCONFIRMED",
+      connectorSetup: {
+        kind: "connector.save-and-connect",
+        operationId: "66666666-6666-4666-8666-666666666666",
+        buildId: fixtureBuildId,
+        state: "unknown",
+        stoppedAt: "stop",
+        credentials: "not-started",
+        connection: "not-started",
+        code: "CONNECTOR_STOP_UNCONFIRMED",
+        externalVerification: "not-proven",
+        stopSettles: true,
+      },
+    };
+    Object.assign(current, {
+      configuration: { status: "ready", settings },
+      intents: { [id]: earlier },
+    });
+    w.feedback.intents[id] = earlier;
+    expect(permitted(w.feedback, current, "connector.save-and-connect")).toBe(
+      false,
+    );
+    vi.mocked(w.facade.configure).mockImplementationOnce(async () => {
+      Object.assign(current, { intents: {} });
+      return { ...applied, id: "settings:connector.stop:" };
+    });
+    expect(
+      (await runClassified(w.port, { kind: "connector.stop" })).state,
+    ).toBe("attempted");
+    expect(w.feedback.intents[id]).toBeUndefined();
+    expect(permitted(w.feedback, current, "connector.save-and-connect")).toBe(
+      true,
+    );
+  });
   it("keeps the receipt as pending before the call", async () => {
     const answer = deferred<Intent>();
     const w = window_(() => answer.promise);

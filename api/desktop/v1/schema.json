@@ -7911,7 +7911,8 @@
           "type": "ComputerConnectorPollingState",
           "optional": true
         },
-        "checkedRuntime": { "type": "text", "optional": true }
+        "checkedRuntime": { "type": "text", "optional": true },
+        "checkedComputer": { "type": "decimal", "optional": true }
       }
     },
     "ComputerConnectorObserve": {
@@ -7979,6 +7980,7 @@
             "connection-admission",
             "connection",
             "saved-connection",
+            "repair",
             "saved-health",
             "health",
             "complete"

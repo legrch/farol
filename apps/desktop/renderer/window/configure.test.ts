@@ -129,6 +129,60 @@ describe("what is admitted", () => {
     await configure({ ...guide, access: "read" }, "withdraw");
     expect(configureApi).toHaveBeenCalledTimes(2);
   });
+  it("settles only a replacement halt after confirmed Disconnect", async () => {
+    const current = snapshot();
+    const { configure, configureApi } = owner(true, current);
+    const stopReceipt: ConnectorSetupReceipt = {
+      kind: "connector.save-and-connect",
+      operationId: op,
+      buildId,
+      state: "unknown",
+      stoppedAt: "stop",
+      credentials: "not-started",
+      connection: "not-started",
+      code: "CONNECTOR_STOP_UNCONFIRMED",
+      externalVerification: "not-proven",
+    };
+    const replacement: Intent = {
+      id: "settings:connector.save-and-connect:" + op,
+      state: "unknown",
+      code: "CONNECTOR_STOP_UNCONFIRMED",
+      connectorSetup: { ...stopReceipt, stopSettles: true },
+    };
+    const uncorrelated: Intent = {
+      id: "transport",
+      state: "unknown",
+      code: "CONFIGURATION_OUTCOME_UNKNOWN",
+    };
+    const key: Intent = {
+      id: "write",
+      state: "unknown",
+      code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+    };
+    const missingFlag: Intent = {
+      ...replacement,
+      id: "no-settlement",
+      connectorSetup: { ...stopReceipt, operationId: otherOp },
+    };
+    Object.assign(current, {
+      intents: {
+        [replacement.id]: replacement,
+        transport: uncorrelated,
+        write: key,
+        "no-settlement": missingFlag,
+      },
+    });
+    expect(anyStopUnconfirmed(current)).toBe(true);
+    configureApi.mockResolvedValueOnce(answeredResult({}).result);
+    await configure({ kind: "connector.stop" }, "settings:connector.stop:");
+    expect(anyStopUnconfirmed(current)).toBe(false);
+    expect(current.intents).toEqual({
+      transport: uncorrelated,
+      write: key,
+      "no-settlement": missingFlag,
+    });
+    expect(replacement.state).toBe("unknown");
+  });
   it("sends a withdrawal beside a pending guide under its own key", async () => {
     const id = "settings:computer.guide-folder:" + workspaceId;
     const { configure, send } = owner(

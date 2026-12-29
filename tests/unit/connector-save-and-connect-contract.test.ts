@@ -244,6 +244,12 @@ describe("connector setup result cross-field boundary", () => {
       connectorSetup: { ...completed, connection: "not-started" },
     },
     { ok: true, snapshot, connectorSetup: null },
+    {
+      ok: false,
+      error: unknown.code,
+      snapshot,
+      connectorSetup: { ...unknown, stopSettles: true },
+    },
   ])("rejects inconsistent or unsafe receipt %j", (result) => {
     expect(ProductConfigurationResultSchema.safeParse(result).success).toBe(
       false,

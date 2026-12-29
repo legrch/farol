@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -149,8 +150,8 @@ func TestDiscoveryNeedsThePublishedHelper(t *testing.T) {
 	s.deps.Build = helper{}
 	s.deps.Discovery = helper{world: w}
 	s.deps.Clients = clientWriter(func(_ context.Context, _ connector.ClientSelection, revision uint64) connector.Recorded {
-		w.document = w.document.With("revision", float64(revision+1))
-		return connector.Recorded{Status: Done}
+		w.document = w.document.With("revision", revision+3)
+		return connector.Recorded{Status: Done, Document: w.document}
 	})
 	got := askWindow(s, w, true)
 	if got.Status != Unknown || got.Step != discovery || got.Code != codeStep {
@@ -221,7 +222,7 @@ func (i interrupted) Configure(ctx context.Context, change capability.KeyChange)
 }
 
 func TestARevisionChangeDuringSavingPreventsTheStart(t *testing.T) {
-	w := &world{document: withClient(saved("tunnel")), key: capability.KeyAnswer{Status: Done}}
+	w := &world{document: withClient(saved("tunnel")), key: capability.KeyAnswer{Status: Done, Revision: saved("tunnel").Count("revision") + 2}}
 	w.saves = w.document.With("revision", float64(w.document.Count("revision")+3))
 	s := serve(t, w)
 	result := askWindow(s, w, true)
@@ -282,13 +283,27 @@ func TestStopDuringDiscoveryAndStaleDiscoveryEndBeforeSaving(t *testing.T) {
 }
 
 func TestAReplacementWaitsForItsOwnConfirmedStop(t *testing.T) {
-	for _, halt := range []Status{Done, Refused, Unknown} {
-		w := &world{document: withClient(runs("ready")), stop: capability.ConnectionAnswer{Status: halt}, stopped: Done, key: capability.KeyAnswer{Status: Unknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}}
+	for _, row := range []struct {
+		status  Status
+		code    string
+		settles bool
+	}{
+		{Done, "", false},
+		{Refused, "", false},
+		{Unknown, string(connector.RefusedStopUnconfirmed), true},
+		{Unknown, client.TunnelEarlierClient, true},
+		{Unknown, string(connector.RefusedUnknown), false},
+	} {
+		halt := row.status
+		w := &world{document: withClient(runs("ready")), stop: capability.ConnectionAnswer{Status: halt, Code: row.code}, stopped: Done, key: capability.KeyAnswer{Status: Unknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}}
 		s := serve(t, w)
 		w.recording = func() {
-			w.document = withClient(saved("tunnel")).With("revision", float64(w.document.Count("revision")+1))
+			w.document = withClient(saved("tunnel")).With("revision", w.document.Count("revision")+4)
 		}
 		got := askWindow(s, w, true)
+		if got.StopSettles != row.settles {
+			t.Fatal(got)
+		}
 		if halt != Done && (got.Step != stopping || got.Status != halt) {
 			t.Fatal(got)
 		}
@@ -319,10 +334,45 @@ func TestCurrentRuntimeOnlyChecksItsOwnSession(t *testing.T) {
 				t.Fatal(got, w.noted())
 			}
 		} else {
-			if got.Status != Done || got.Polling == nil || got.Polling.State != "recent" {
+			if got.Status != Done || got.Polling == nil || got.Polling.ComputerGeneration != w.document.Count("computer.generation") || got.Polling.State != "recent" {
 				t.Fatal(got, w.noted())
 			}
 			expect(t, w, "reserve", "supersede", "changing", "health", "poll", "release", "answered")
 		}
+	}
+}
+
+func TestConnectRefusesAnUnfencedRecoveryBeforeStopping(t *testing.T) {
+	w := &world{document: withClient(runs("ready"))}
+	s := serve(t, w)
+	held, _ := s.saved(t.Context())
+	command := windowCommand()
+	command.Revision = held.Revision
+	command.Recovery = &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
+	got, _ := s.Connect(t.Context(), command)
+	if got.Status != Refused || got.Code != "CONNECTOR_RECOVERY_STALE" || got.Step != KeyAdmission {
+		t.Fatal(got)
+	}
+	expect(t, w, "reserve", "supersede", "changing", "release", "answered")
+}
+
+func TestConnectStartsFromTheRevisionCustodyPublished(t *testing.T) {
+	w := &world{
+		document: withClient(saved("tunnel")).With("setup.connect.outcomeUnknown", true),
+		key:      capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done},
+	}
+	s := serve(t, w)
+	held, _ := s.saved(t.Context())
+	command := windowCommand()
+	command.Revision = held.Revision
+	command.Recovery = &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
+	w.saves = withClient(runs("ready")).With("revision", held.Revision+3)
+	w.key.Revision = w.saves.Count("revision")
+	w.state = connector.Process{Running: true, Runtime: "run", Session: connector.Session{Open: true}}
+	fake := helper{world: w}
+	s.deps.Health, s.deps.Counters = fake, fake
+	got, _ := s.Connect(t.Context(), command)
+	if got.Status != Done || got.Polling == nil || !slices.Contains(w.noted(), "repair held") {
+		t.Fatal(got, w.noted())
 	}
 }

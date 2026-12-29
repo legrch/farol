@@ -141,7 +141,11 @@ func (w *world) Configure(_ context.Context, change capability.KeyChange) capabi
 	if w.key.Status == connector.RecordDone {
 		w.set(func() { w.document = w.saves })
 	}
-	return w.key
+	answer := w.key
+	if answer.Revision == 0 && w.saves != nil {
+		answer.Revision = w.saves.Count("revision")
+	}
+	return answer
 }
 
 // Withdraw is the withdrawal of the folders at a launch.

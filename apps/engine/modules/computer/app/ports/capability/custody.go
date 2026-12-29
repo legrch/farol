@@ -16,7 +16,7 @@ type ConnectorRecords interface {
 	Current(context.Context) *document.Object
 	// BeginCredential fences the connector before the key file is replaced. It
 	// is done only where the answer really raised the fence.
-	BeginCredential(context.Context) connector.Recorded
+	BeginCredential(context.Context, *connector.KeyBinding) connector.Recorded
 	// CompleteCredential and ReleaseCredential settle that fence, only over the
 	// durable document they were decided over.
 	CompleteCredential(ctx context.Context, tunnelID string, generation, revision uint64) connector.Recorded

@@ -54,7 +54,10 @@ func (s *Service) Configure(ctx context.Context, command ConfigureCommand) (*Con
 
 // Setup is a change made as part of saving and connecting: it names the
 // recovery it means to settle, or none.
-type Setup struct{ Recovery *Recovery }
+type Setup struct {
+	Binding  *connector.KeyBinding
+	Recovery *Recovery
+}
 
 // runtimeUnknown is a connector process of unknown outcome.
 func runtimeUnknown(record connector.Settings) bool {
@@ -63,6 +66,10 @@ func runtimeUnknown(record connector.Settings) bool {
 }
 
 func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outcome {
+	var binding *connector.KeyBinding
+	if command.Setup != nil {
+		binding = command.Setup.Binding
+	}
 	held, left := s.owned(ctx), (*retained)(nil)
 	// Only a key that names the fence may take over one nobody retained.
 	if setup := command.Setup; held == nil && command.Key != nil && setup != nil && setup.Recovery != nil {
@@ -84,6 +91,9 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		if err != nil {
 			return s.refused(ctx, codeUnavailable)
 		}
+		if binding != nil && (record.Revision != binding.Revision || current.Text("computer.computerId") != binding.ComputerID) {
+			return s.refused(ctx, "CONNECTOR_SETUP_BINDING_CHANGED")
+		}
 		if runtimeUnknown(record) || record.Connect.OutcomeUnknown && held == nil && left == nil {
 			return s.refused(ctx, codeRuntime)
 		}
@@ -104,14 +114,21 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		return s.complete(ctx, *held, command)
 	}
 	if held != nil {
-		if released := s.release(ctx, held.generation, held.revision); released.Status != Done {
+		released := s.release(ctx, held.generation, held.revision)
+		if released.Status != Done {
 			return s.unrecorded(ctx, released)
+		}
+		if binding != nil {
+			if released.Document == nil {
+				return s.unknown(ctx, codeCredential)
+			}
+			binding = &connector.KeyBinding{ComputerID: binding.ComputerID, Revision: released.Document.Count("revision")}
 		}
 	}
 	if command.Key == nil {
 		return s.retunnel(ctx, command.TunnelID)
 	}
-	return s.replace(ctx, command.TunnelID, *command.Key)
+	return s.replace(ctx, command.TunnelID, *command.Key, binding)
 }
 
 // release takes the fence back. It is retained until the document proves it is
@@ -183,9 +200,9 @@ func (s *Service) retunnel(ctx context.Context, tunnelID string) Outcome {
 // fence before the file can be replaced: a failure that the file's own bytes do
 // not settle is an uncertain effect, not a known refusal or permission to submit
 // the key again.
-func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Secret) Outcome {
+func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Secret, binding *connector.KeyBinding) Outcome {
 	before := s.deps.Records.Current(ctx)
-	begun := s.deps.Records.BeginCredential(ctx)
+	begun := s.deps.Records.BeginCredential(ctx, binding)
 	if begun.Status != Done {
 		// A failed readback may still have published the fence. When the document
 		// is exactly the begin step's output, the key file never ran.
@@ -240,7 +257,7 @@ func raisedFence(before, after *document.Object) (uint64, uint64, bool) {
 // its own stays only where it already reads as unknown.
 func (s *Service) unrecorded(ctx context.Context, recorded connector.Recorded) Outcome {
 	if recorded.Status == Done {
-		return s.done(ctx)
+		return Outcome{Status: Done, Document: recorded.Document}
 	}
 	switch recorded.Code {
 	case codeWrite, codeRuntime, codeCredential:

@@ -37,6 +37,7 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), StopSettles: stopSettles(result.Outcome)}
 	if read := result.Polling; read != nil {
 		out.CheckedRuntime = optional(read.Runtime)
+		out.CheckedComputer = &read.ComputerGeneration
 		out.Polling = &computerv1.ConnectorPollingState{Binding: binding(read.Binding), State: read.State, ObservedAtMillis: read.ObservedAtMillis}
 	}
 	if held := result.Recovery; held != nil {

@@ -82,6 +82,7 @@ export type ConnectorSetupReceipt = Readonly<{
   buildId: string;
   state: "completed" | "refused" | "unknown";
   stoppedAt: ConnectorSetupStage;
+  stopSettles?: true;
   credentials: "not-started" | "saved" | "refused" | "unknown";
   connection: "not-started" | "connected" | "refused" | "unknown";
   code: ConnectorSetupCode | null;
@@ -209,6 +210,7 @@ export function readConnectorSetupReceipt(
         "buildId",
         "state",
         "stoppedAt",
+        "stopSettles",
         "credentials",
         "connection",
         "code",
@@ -278,6 +280,13 @@ export function readConnectorSetupReceipt(
         : pair === "not-started:unknown");
     if (!lost && pair !== expected) return null;
     if (
+      Object.hasOwn(item, "stopSettles") &&
+      (item.stopSettles !== true ||
+        item.stoppedAt !== "stop" ||
+        normalized.state !== "unknown")
+    )
+      return null;
+    if (
       "connectorAttempt" in normalized &&
       item.stoppedAt !== "connection" &&
       item.stoppedAt !== "saved-connection" &&
@@ -290,6 +299,7 @@ export function readConnectorSetupReceipt(
       buildId: item.buildId,
       state: normalized.state,
       stoppedAt: item.stoppedAt as ConnectorSetupStage,
+      ...(item.stopSettles === true ? { stopSettles: true as const } : {}),
       credentials: item.credentials as ConnectorSetupReceipt["credentials"],
       connection: item.connection as ConnectorSetupReceipt["connection"],
       code: normalized.code,
