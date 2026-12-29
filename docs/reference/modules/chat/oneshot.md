@@ -140,9 +140,10 @@ asks Go three times: `chat.check.begin`, `chat.check.intent` and
 | keep the result, by whether the intent was recorded                        | Go `finish` | `result_retained`: shown by the next start              |
 | the owner acknowledges (`chat.operation.acknowledge`)                      | Go          | `delivery_acknowledged`                                 |
 
-`begin` refuses an unread task result reported by the window or still held in
-the shared journal. A retained check has a journal of its own. It blocks a
-repeat of its operation ID and allows a different check.
+A Full check is refused when the window reports an unread task result. A
+shared result kept from an earlier process does not block it. A retained check
+has a journal of its own. It blocks a repeat of its operation ID and allows a
+different check.
 
 `begin` asks Computer through its published `inbound/peers/connection`, and is refused
 by the first cause that keeps the connector from carrying

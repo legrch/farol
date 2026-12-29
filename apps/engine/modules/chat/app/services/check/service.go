@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	// ErrUnread preserves the shared result until the owner clears it.
+	// ErrUnread protects the task result still shown in the window.
 	ErrUnread = failure.New(failure.Refused, "CHATGPT_TASK_RESULT_UNREAD")
 	// ErrUnavailable: nothing was done, and no more is known.
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")

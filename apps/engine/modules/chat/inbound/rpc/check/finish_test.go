@@ -1,8 +1,12 @@
 package check
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -69,5 +73,43 @@ func TestNoPageStateOrFreeCodeIsTaken(t *testing.T) {
 	h.ok("chat.check.finish", strings.Replace(unsent, "CHATGPT_SUBMIT_UNAVAILABLE", "session", 1), "ChatCheckFinished", &got)
 	if got.Cause == nil || *got.Cause != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" || got.Record.Result == nil || *got.Record.Result.Code != "CHATGPT_SUBMIT_UNAVAILABLE" {
 		t.Fatal(got)
+	}
+}
+
+func TestCancellationBeforeSubmitAllowsAnotherCheck(t *testing.T) {
+	h, _ := started(t, private(t))
+	h.begun()
+	held := h.finished(strings.Replace(unsent, "CHATGPT_SUBMIT_UNAVAILABLE", "CHATGPT_TASK_CANCELLED", 1))
+	if held.Result == nil || held.Result.State != "failed_before_submit" || held.Result.Code == nil || *held.Result.Code != "CHATGPT_TASK_CANCELLED" {
+		t.Fatal(held)
+	}
+	var next wire.ChatCheckBegun
+	h.ok("chat.check.begin", strings.Replace(begins, one, other, 1), "ChatCheckBegun", &next)
+}
+
+func TestOutputOnAnUnsentCheckLeavesItsIntentForRecovery(t *testing.T) {
+	for _, body := range []string{
+		strings.Replace(unsent, "CHATGPT_SUBMIT_UNAVAILABLE", "throw", 1),
+		strings.NewReplacer(
+			"not_attempted", "awaiting_acknowledgement",
+			"CHATGPT_SUBMIT_UNAVAILABLE", "throw",
+			`"notDispatched":false`, `"notDispatched":true`,
+		).Replace(unsent),
+	} {
+		directory := private(t)
+		h, _ := started(t, directory)
+		h.begun()
+		if !h.granted() {
+			t.Fatal("intent refused")
+		}
+		body = strings.Replace(body, `"observedCharacters":"0"`, `"observedCharacters":"1"`, 1)
+		h.refused("chat.check.finish", body, "refused", "CHATGPT_TASK_JOURNAL_TRANSITION")
+		got, err := h.ledger.Read(context.Background(), ledger.ReadQuery{Journal: operation.Journal{Attempt: one}})
+		if err != nil || !got.Found || got.Record.Phase != operation.Intended || got.Record.HasResult {
+			t.Fatal(got, err)
+		}
+		if _, waiting := started(t, directory); len(waiting) != 1 || waiting[0].Result.State != operation.OutcomeUnknown {
+			t.Fatal(waiting)
+		}
 	}
 }

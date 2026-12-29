@@ -117,6 +117,19 @@ export class OperationLedgerBridge {
           held.result.observedCharacters !== page.observedCharacters
         )
           return null;
+        const { state } = held.result;
+        const unsent =
+          state === "failed_before_submit" || state === "not_authenticated";
+        const clickMayHaveLeft =
+          page.phase === "submitted" ||
+          (page.phase === "awaiting_acknowledgement" && !page.notDispatched);
+        if (
+          state === "completed" ||
+          (unsent && clickMayHaveLeft) ||
+          (cause !== undefined && !unsent) ||
+          (page.event === "click") !== (state === "send_requested")
+        )
+          return null;
         return { record: held, ...(cause === undefined ? {} : { cause }) };
       },
     );

@@ -114,6 +114,7 @@ describe("runManualDeepTest", () => {
       await (observer as DeepObserver).onDispatchIntent();
       entered();
       await gate;
+      observer.onCheckPhase("submitted");
       return sendRequested;
     });
     const pending = f.run();
@@ -450,11 +451,14 @@ describe("runManualDeepTest", () => {
       async (_name, arrange) => {
         const f = await deepFixture();
         const id = randomUUID();
-        Object.assign(f.ledger.reply, {
-          state: "failed_before_submit",
-          code: "CHATGPT_SUBMIT_UNAVAILABLE",
-          cause: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-        });
+        f.ledger.script(
+          { phase: "not_attempted", event: "session" },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+            cause: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+          },
+        );
         arrange(f);
         expect(await f.run(id)).toMatchObject({
           ok: true,
@@ -491,6 +495,7 @@ describe("runManualDeepTest", () => {
           seen.push(phase(f, id));
           await (observer as DeepObserver).onDispatchIntent();
           seen.push(phase(f, id));
+          observer.onCheckPhase("submitted");
           return sendRequested;
         },
       );
@@ -528,10 +533,13 @@ describe("runManualDeepTest", () => {
     it("keeps a known pre-submit refusal without claiming an intent", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      Object.assign(f.ledger.reply, {
-        state: "failed_before_submit",
-        code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-      });
+      f.ledger.script(
+        { phase: "not_attempted", event: "CHATGPT_COMPOSER_DRAFT_PRESENT" },
+        {
+          state: "failed_before_submit",
+          code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(async () => ({
         state: "failed_before_submit",
         code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
@@ -567,17 +575,23 @@ describe("runManualDeepTest", () => {
       async (_name, change) => {
         const f = await deepFixture();
         const id = randomUUID();
-        Object.assign(f.ledger.reply, {
-          state: "failed_before_submit",
-          code: "CHATGPT_SUBMIT_UNAVAILABLE",
-        });
+        f.ledger.script(
+          { phase: "not_attempted", event: "CHATGPT_SUBMIT_UNAVAILABLE" },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          },
+        );
         let last: boolean | undefined;
         f.route.runReadonlyTask.mockImplementationOnce(
           async (prompt, _a, observer) => {
             await observer.onDispatchIntent();
             change(f);
             last = observer.beforeSend();
-            if (last) f.send(prompt);
+            if (last) {
+              f.send(prompt);
+              observer.onCheckPhase("submitted");
+            }
             return last ? sendRequested : unsent;
           },
         );
@@ -613,11 +627,18 @@ describe("runManualDeepTest", () => {
           code,
         }));
         f.ledger.bridge.intent = intent;
-        Object.assign(f.ledger.reply, {
-          state: "failed_before_submit",
-          code: "CHATGPT_SUBMIT_UNAVAILABLE",
-          cause: told,
-        });
+        f.ledger.script(
+          {
+            phase: "not_attempted",
+            event: "CHATGPT_SUBMIT_UNAVAILABLE",
+            intentRefused: true,
+          },
+          {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+            cause: told,
+          },
+        );
         f.route.runReadonlyTask.mockImplementationOnce(
           async (prompt, _a, observer) => {
             try {
@@ -626,6 +647,7 @@ describe("runManualDeepTest", () => {
               return unsent;
             }
             f.send(prompt);
+            observer.onCheckPhase("submitted");
             return sendRequested;
           },
         );
@@ -656,10 +678,13 @@ describe("runManualDeepTest", () => {
     it("retains a refusal after intent when the session changes before the click", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      Object.assign(f.ledger.reply, {
-        state: "failed_before_submit",
-        code: "CHATGPT_SUBMIT_UNAVAILABLE",
-      });
+      f.ledger.script(
+        { phase: "not_attempted", event: "CHATGPT_SUBMIT_UNAVAILABLE" },
+        {
+          state: "failed_before_submit",
+          code: "CHATGPT_SUBMIT_UNAVAILABLE",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
           await (observer as DeepObserver).onDispatchIntent();
@@ -691,6 +716,7 @@ describe("runManualDeepTest", () => {
         async (_p, _a, observer) => {
           f.state.shellOverlay = "task-menu";
           await (observer as DeepObserver).onDispatchIntent();
+          observer.onCheckPhase("submitted");
           return sendRequested;
         },
       );
@@ -714,10 +740,19 @@ describe("runManualDeepTest", () => {
         const f = await deepFixture();
         const id = randomUUID();
         const finish = vi.spyOn(f.ledger.bridge, "finish");
-        Object.assign(f.ledger.reply, {
-          state: "outcome_unknown",
-          code: "CHATGPT_TASK_ERROR",
-        });
+        f.ledger.script(
+          { phase: step, event: "document" },
+          {
+            state:
+              step === "not_attempted"
+                ? "failed_before_submit"
+                : "outcome_unknown",
+            code:
+              step === "not_attempted"
+                ? "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
+                : "CHATGPT_TASK_PAGE_LOST",
+          },
+        );
         f.route.runReadonlyTask.mockImplementationOnce(
           async (_prompt, _a, observer) => {
             await observer.onDispatchIntent();
@@ -728,7 +763,7 @@ describe("runManualDeepTest", () => {
             });
           },
         );
-        await f.run(id);
+        expect(await f.run(id)).toMatchObject({ ok: true });
         expect(finish).toHaveBeenCalledExactlyOnceWith(id, {
           phase: step,
           event: "document",
@@ -744,10 +779,13 @@ describe("runManualDeepTest", () => {
     it("retains an unknown outcome and never re-sends the same operation", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      Object.assign(f.ledger.reply, {
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_ERROR",
-      });
+      f.ledger.script(
+        { phase: "awaiting_acknowledgement", event: "CHATGPT_TASK_ERROR" },
+        {
+          state: "outcome_unknown",
+          code: "CHATGPT_TASK_ERROR",
+        },
+      );
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
           await (observer as DeepObserver).onDispatchIntent();
@@ -926,10 +964,13 @@ describe("deep test against a ledger that does not answer done", () => {
   it("touches no route when the target changed while the attempt was stored", async () => {
     const f = await deepFixture();
     const id = randomUUID();
-    Object.assign(f.ledger.reply, {
-      state: "failed_before_submit",
-      code: "CHATGPT_SUBMIT_UNAVAILABLE",
-    });
+    f.ledger.script(
+      { phase: "not_attempted", event: "session" },
+      {
+        state: "failed_before_submit",
+        code: "CHATGPT_SUBMIT_UNAVAILABLE",
+      },
+    );
     const begin = f.ledger.bridge.begin;
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -980,6 +1021,7 @@ describe("deep test against a ledger that does not answer done", () => {
       await f.operationLedger.permit(id);
       await (observer as DeepObserver).onDispatchIntent();
       f.send("never");
+      observer.onCheckPhase("submitted");
       return sendRequested;
     });
     expect(await f.run(id)).toEqual(unconfirmed);

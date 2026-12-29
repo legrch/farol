@@ -243,14 +243,77 @@ describe("the operation ledger bridge", () => {
   });
 
   // Each command ends in one phase; a done answer in another proves nothing.
-  const completed = {
-    state: "completed",
+  const requested = {
+    state: "send_requested",
     deltaCount: "0",
     observedCharacters: "0",
     attachmentCount: "0",
     totalBytes: "0",
   };
-  const retained = { phase: "result_retained", result: completed };
+  const retained = { phase: "result_retained", result: requested };
+
+  it("rejects inconsistent manual check replies without replacing the result", async () => {
+    const waiting = {
+      ...sent,
+      phase: "awaiting_acknowledgement",
+      event: "throw",
+    } as const;
+    const refusal = {
+      ...requested,
+      state: "failed_before_submit",
+      code: "CHATGPT_SUBMIT_UNAVAILABLE",
+    };
+    const unknown = {
+      ...requested,
+      state: "outcome_unknown",
+      code: "CHATGPT_TASK_ERROR",
+    };
+    const cause = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED";
+    const reply = (
+      result: typeof requested & { code?: string },
+      reason?: string,
+    ) =>
+      core(
+        ok({
+          record: held({ ...retained, result }),
+          ...(reason && { cause: reason }),
+        }),
+      ).bridge;
+    for (const [page, result, reason] of [
+      [waiting, { ...requested, state: "completed" }],
+      [sent, unknown],
+      [sent, requested, cause],
+      [waiting, requested],
+      [{ ...waiting, phase: "submitted" }, refusal],
+      [waiting, refusal],
+      [
+        waiting,
+        {
+          ...refusal,
+          state: "not_authenticated",
+          code: "CHATGPT_SIGN_IN_REQUIRED",
+        },
+      ],
+      [waiting, unknown, cause],
+      [{ ...waiting, phase: "submitted", notDispatched: true }, refusal],
+    ] as const) {
+      expect(await reply(result, reason).finish(id, page)).toEqual({
+        status: "unknown",
+        code: failed,
+      });
+    }
+    expect(
+      await reply(refusal).finish(id, { ...waiting, notDispatched: true }),
+    ).toMatchObject({ status: "done" });
+    expect(
+      await reply(refusal, cause).finish(id, {
+        ...waiting,
+        phase: "not_attempted",
+        event: "session",
+      }),
+    ).toMatchObject({ status: "done", value: { cause } });
+  });
+
   const ends = {
     finish: [
       each.finish,
@@ -262,7 +325,7 @@ describe("the operation ledger bridge", () => {
         {
           record: held({
             ...retained,
-            result: { ...completed, deltaCount: "1" },
+            result: { ...requested, deltaCount: "1" },
           }),
         },
         { record: held({ ...retained, operationId: other }) },

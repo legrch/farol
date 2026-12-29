@@ -619,6 +619,10 @@
     {
       "why": "No row holds it: the About panel throws it inside the desktop, and the menu that opens the panel answers with DESKTOP_ABOUT_PRESENTATION_FAILED, which the release reads.",
       "added": ["DESKTOP_ABOUT_DATE_INVALID", "DESKTOP_ABOUT_ICON_INVALID"]
+    },
+    {
+      "why": "The engine judges how a Full check ended: the window tells the click phase, whether the permission to send was granted, and an interrupted page script.",
+      "added": ["DEEP_TEST_INTERRUPTED", "awaiting_acknowledgement", "granted"]
     }
   ],
   "chat-conversation": [

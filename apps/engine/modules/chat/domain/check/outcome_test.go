@@ -13,6 +13,9 @@ func TestTheClickAndTheIntentAreSeparateFacts(t *testing.T) {
 		state                   operation.State
 		code                    string
 	}{
+		{"not_attempted", "CHATGPT_TASK_CANCELLED", false, false, operation.FailedBeforeSubmit, "CHATGPT_TASK_CANCELLED"},
+		{"not_attempted", "CHATGPT_TASK_CANCELLED", true, false, operation.FailedBeforeSubmit, "CHATGPT_TASK_CANCELLED"},
+		{"awaiting_acknowledgement", "CHATGPT_TASK_CANCELLED", true, false, operation.OutcomeUnknown, "CHATGPT_TASK_CANCELLED"},
 		{"not_attempted", "throw", false, false, operation.FailedBeforeSubmit, "CHATGPT_SUBMIT_UNAVAILABLE"},
 		{"not_attempted", "document", false, false, operation.FailedBeforeSubmit, "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"},
 		{"not_attempted", "throw", true, false, operation.FailedBeforeSubmit, "CHATGPT_SUBMIT_UNAVAILABLE"},
@@ -67,7 +70,6 @@ func TestWhatThePageShowed(t *testing.T) {
 		}
 	}
 	for _, code := range []string{"CHATGPT_TASK_PAGE_LOST",
-		"CHATGPT_TASK_CANCELLED",
 		"CHATGPT_TASK_ERROR",
 		"CHATGPT_USAGE_LIMITED",
 		"CHATGPT_TASK_OUTPUT_CHANGED",
@@ -106,6 +108,8 @@ func TestContradictionsAndUnsafeCountsGiveNoResult(t *testing.T) {
 		{Phase: "submitted", Event: "CHATGPT_TASK_ERROR", Characters: 1, Deltas: -1},
 		{Phase: "submitted", Event: "throw", IntentRefusal: "NO"},
 		{Phase: "not_attempted", Event: "session"},
+		{Phase: "not_attempted", Event: "throw", Characters: 1},
+		{Phase: "awaiting_acknowledgement", Event: "document", NotDispatched: true, Deltas: 1},
 	} {
 		if got, cause, err := Judge(page, true); err == nil || got != (operation.Result{}) || cause != "" {
 			t.Fatal(page, got, cause, err)

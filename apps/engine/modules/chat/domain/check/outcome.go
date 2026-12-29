@@ -42,6 +42,9 @@ func (p Page) validate(intended bool) error {
 	if p.NotDispatched && p.Event != "throw" && p.Event != "document" {
 		return operation.ErrValue
 	}
+	if !p.mayHaveSent() && (p.Deltas != 0 || p.Characters != 0) {
+		return operation.ErrTransition
+	}
 	switch p.Event {
 	case "click":
 		if p.Phase != "submitted" || p.Deltas != 0 || p.Characters != 0 {
@@ -51,7 +54,7 @@ func (p Page) validate(intended bool) error {
 		if intended {
 			return operation.ErrTransition
 		}
-	case "throw", "document", "CHATGPT_SIGN_IN_REQUIRED":
+	case "throw", "document", "CHATGPT_SIGN_IN_REQUIRED", "CHATGPT_TASK_CANCELLED":
 	default:
 		if lostAfterClick(p.Event) {
 			if !p.mayHaveSent() {

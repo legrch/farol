@@ -55,24 +55,50 @@ func TestACauseIsAnsweredBeforeAnythingIsStored(t *testing.T) {
 	}
 }
 
-func TestTheWindowReportsTheTaskItStillShows(t *testing.T) {
-	h, _ := started(t, private(t))
-	h.refused("chat.check.begin", strings.ReplaceAll(begins, `"unread":false`, `"unread":true`), "refused", "CHATGPT_TASK_RESULT_UNREAD")
-	h.begun()
-}
-
-// A stale window cannot clear the result in the shared journal.
-func TestBeginReadsTheSharedJournalEvenWhereTheWindowShowsNothing(t *testing.T) {
-	h, _ := started(t, private(t))
-	ctx := context.Background()
-	if _, err := h.ledger.Recover(ctx, ledger.RecoverCommand{}); err != nil {
-		t.Fatal(err)
+func TestBeginAfterAFreshStartUsesOnlyTheWindowUnreadFlag(t *testing.T) {
+	for _, result := range []operation.Result{
+		{State: operation.Completed},
+		{State: operation.OutcomeUnknown, Code: "CHATGPT_TASK_TIMEOUT"},
+		{State: operation.FailedBeforeSubmit, Code: "CHATGPT_SUBMIT_UNAVAILABLE"},
+	} {
+		t.Run(string(result.State), func(t *testing.T) {
+			directory := private(t)
+			h, _ := started(t, directory)
+			ctx := context.Background()
+			if _, err := h.ledger.Recover(ctx, ledger.RecoverCommand{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.ledger.Prepare(ctx, ledger.PrepareCommand{ID: other, Kind: operation.Readonly}); err != nil {
+				t.Fatal(err)
+			}
+			before := result.State == operation.FailedBeforeSubmit
+			if !before {
+				if _, err := h.ledger.Intent(ctx, ledger.IntentCommand{ID: other}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := h.ledger.Retain(ctx, ledger.RetainCommand{ID: other, BeforeDispatch: before, Result: result}); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := h.ledger.Read(ctx, ledger.ReadQuery{})
+			if err != nil || !saved.Found || saved.Record.Result != result {
+				t.Fatal(saved, err)
+			}
+			again, _ := started(t, directory)
+			fresh, err := again.ledger.Recover(ctx, ledger.RecoverCommand{Fresh: true})
+			if err != nil || fresh.Outstanding {
+				t.Fatal(fresh, err)
+			}
+			again.refused("chat.check.begin", strings.ReplaceAll(begins, `"unread":false`, `"unread":true`), "refused", "CHATGPT_TASK_RESULT_UNREAD")
+			attempt, err := again.ledger.Read(ctx, ledger.ReadQuery{Journal: operation.Journal{Attempt: one}})
+			if err != nil || attempt.Found {
+				t.Fatal(attempt, err)
+			}
+			again.begun()
+			shared, err := again.ledger.Read(ctx, ledger.ReadQuery{})
+			if err != nil || !shared.Found || shared.Record != saved.Record {
+				t.Fatal(shared, err)
+			}
+		})
 	}
-	if _, err := h.ledger.Prepare(ctx, ledger.PrepareCommand{ID: other, Kind: operation.Readonly}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.ledger.Retain(ctx, ledger.RetainCommand{ID: other, BeforeDispatch: true, Result: operation.Result{State: operation.FailedBeforeSubmit, Code: "CHATGPT_SUBMIT_UNAVAILABLE"}}); err != nil {
-		t.Fatal(err)
-	}
-	h.refused("chat.check.begin", begins, "refused", "CHATGPT_TASK_RESULT_UNREAD")
 }

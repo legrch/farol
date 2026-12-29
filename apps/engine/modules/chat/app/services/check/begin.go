@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // BeginCommand starts a check. App is the app that the owner is shown as chosen,
@@ -41,13 +40,6 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	}
 	if cmd.App != "" && over.App != cmd.App {
 		return nil, ErrChanged
-	}
-	previous, found, err := s.parts.Ledger.Shared(ctx)
-	if err != nil {
-		return nil, ErrUnavailable
-	}
-	if found && previous.Phase == operation.Retained {
-		return nil, ErrUnread
 	}
 	if err := s.parts.Ledger.Prepare(ctx, cmd.ID); err != nil {
 		return nil, s.failed(err)

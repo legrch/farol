@@ -44,14 +44,6 @@ func (silent) Println(...any) {}
 // attempts is the ledger as composition gives it to the owner.
 type attempts struct{ ledger *ledger.Service }
 
-func (a attempts) Shared(ctx context.Context) (operation.Record, bool, error) {
-	read, err := a.ledger.Read(ctx, ledger.ReadQuery{})
-	if err != nil {
-		return operation.Record{}, false, err
-	}
-	return read.Record, read.Found, nil
-}
-
 func (a attempts) Prepare(ctx context.Context, id string) error {
 	_, err := a.ledger.Prepare(ctx, ledger.PrepareCommand{Journal: operation.Journal{Attempt: id}, ID: id, Kind: operation.Readonly})
 	return err

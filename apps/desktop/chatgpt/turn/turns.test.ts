@@ -23,7 +23,7 @@ const liveRoute = (over: object = {}, options: object = {}) =>
     ...over,
   }) as unknown as LiveRoute;
 
-function turnsOf(open: () => Promise<unknown>) {
+function turnsOf(open: () => Promise<unknown>, ports: object = {}) {
   const vacate = vi.fn();
   const turns = new RouteTurns({
     live: liveRoute(),
@@ -33,6 +33,7 @@ function turnsOf(open: () => Promise<unknown>) {
     taskInFlight: () => false,
     occupy: () => {},
     open,
+    ...ports,
   } as unknown as RouteTurnsPorts);
   const run = () =>
     turns.run({
@@ -65,6 +66,53 @@ it("reports a Cancel of an unsent turn, whatever the turn failed of", async () =
     code: "CHATGPT_TASK_CANCELLED",
   });
   await cancelled;
+});
+
+it("reports a manual cancellation while the preparation probe is pending", async () => {
+  const page = {
+    isDestroyed: () => false,
+    webContents: { getURL: () => HOME },
+  };
+  let answer!: (result: unknown) => void;
+  const probe = new Promise<unknown>((resolve) => (answer = resolve));
+  const runScript = vi.fn(() => probe);
+  const h = turnsOf(async () => ({ status: "opened" }), {
+    live: liveRoute({ surface: () => page }),
+    observe: async () => ({ state: "authenticated" }),
+    runScript,
+  });
+  const onCheckPhase = vi.fn();
+  const onDispatchIntent = vi.fn();
+  const run = () =>
+    h.turns.run({
+      prompt: "check",
+      attachments: [],
+      observer: {
+        manualDeepTest: true,
+        manualSubmissionOnly: true,
+        onCheckPhase,
+        onDispatchIntent,
+      },
+      profile: "ordinary",
+      appTarget: { name: "Farol" },
+    });
+  const pending = run();
+  await vi.waitFor(() => expect(runScript).toHaveBeenCalledOnce());
+  const cancelled = h.turns.cancel(1);
+  answer({ running: true });
+  await expect(pending).resolves.toMatchObject({
+    state: "failed_before_submit",
+    code: "CHATGPT_TASK_CANCELLED",
+    deltaCount: 0,
+    observedCharacters: 0,
+  });
+  expect(onCheckPhase).toHaveBeenCalledExactlyOnceWith("not_attempted");
+  expect(onDispatchIntent).not.toHaveBeenCalled();
+  await cancelled;
+  await expect(run()).resolves.toMatchObject({
+    code: "CHATGPT_TASK_IN_PROGRESS",
+  });
+  expect(h.turns.epoch()).toBe(2);
 });
 
 it("holds the Send of the current epoch alone, until the release", () => {
