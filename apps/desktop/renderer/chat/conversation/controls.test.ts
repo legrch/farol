@@ -28,8 +28,14 @@ it("blocks a second acknowledgement even before the failure renders", async () =
   };
   const screen = await mountChatHook(() => useTurnControls(props));
   await act(async () => {
-    screen.current.acknowledge();
-    screen.current.acknowledge();
+    const { acknowledge } = screen.current;
+    acknowledge();
+    // The first is under way.
+    acknowledge();
+    expect(onAcknowledge).toHaveBeenCalledOnce();
+    await new Promise((settled) => setTimeout(settled));
+    // The first has failed, and this handler is older than the word of it.
+    acknowledge();
   });
   expect(onAcknowledge).toHaveBeenCalledOnce();
   expect(screen.current.offerDisabled).toBe(true);
