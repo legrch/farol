@@ -165,8 +165,8 @@ func TestTheHoldsOfChecksAreEnded(t *testing.T) {
 	}
 }
 
-// While a Stop is under way no check begins that lasts or that may send. A
-// check that already sent still records what it came to.
+// While a Stop is under way no check begins that lasts. A record is still
+// taken.
 func TestAStopLetsNoCheckBegin(t *testing.T) {
 	var slot Slot
 	first, second := slot.Stop(), slot.Stop()
@@ -175,8 +175,7 @@ func TestAStopLetsNoCheckBegin(t *testing.T) {
 	}
 	refused := func() bool {
 		_, held := slot.Hold(func() {})
-		_, sends := slot.Send()
-		return !held && !sends
+		return !held
 	}
 	if !refused() {
 		t.Fatal("a check began")
@@ -192,11 +191,11 @@ func TestAStopLetsNoCheckBegin(t *testing.T) {
 		t.Fatal("one Stop ended the other")
 	}
 	second()
-	send, ok := slot.Send()
+	held, ok := slot.Hold(func() {})
 	if !ok || !slot.Busy() {
 		t.Fatal("not free after the Stops")
 	}
-	send()
+	held()
 	if slot.Busy() {
 		t.Fatal("still held")
 	}

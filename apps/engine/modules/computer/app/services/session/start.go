@@ -170,10 +170,10 @@ func (s *Starts) request(ctx context.Context, in capability.OpenRequest) (OpenCo
 		}
 		return none, unsent(err.Error())
 	}
-	root, challenge := s.LifecycleRoot, in.ChallengeSHA256
+	root := s.LifecycleRoot
 	out := OpenCommand{OperationID: in.OperationID, Publication: current, RuntimeID: in.RuntimeID,
 		ConnectorGeneration: strconv.FormatUint(in.ConnectorGeneration, 10), LaunchDigest: in.IntentDigest,
-		Challenge: &challenge, LifecycleRoot: &root, RecoveryFrom: in.RecoveryFrom}
+		LifecycleRoot: &root, RecoveryFrom: in.RecoveryFrom}
 	// The session takes its request's shape as given.
 	if !out.shaped() {
 		return none, unsent(codeInvalidOpen)

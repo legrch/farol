@@ -44,7 +44,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -118,7 +117,6 @@ type Dependencies struct {
 	Tunnel      capability.StartTunnel
 	Samples     capability.StartSamples
 	Keys        capability.StartKeys
-	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
 	// MCP is the server the tunnel client is configured to run. Each start names
 	// its own launch contract.
@@ -137,7 +135,7 @@ type Dependencies struct {
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
-	// NewID names a runtime, its challenge and an open.
+	// NewID names a runtime and an open.
 	NewID func() string
 	// Wait is a timer, injected because this layer reads no clock of its own.
 	Wait func(context.Context, time.Duration) error

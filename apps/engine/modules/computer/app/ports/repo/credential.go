@@ -34,13 +34,3 @@ var (
 	// ClaimAbsent: the claim failed before any file was created.
 	ClaimAbsent = errors.New("connector claim not created")
 )
-
-// VerificationClaims are the single-use claims of app verifications. The
-// presence of a claim consumes its challenge.
-type VerificationClaims interface {
-	// Claimed reports whether the challenge is consumed.
-	Claimed(challengeSHA256 string) (bool, error)
-	// Claim creates the claim of the challenge, exclusively and durably. A
-	// failure other than the two above may have left a partial claim.
-	Claim(challengeSHA256 string, record []byte) error
-}

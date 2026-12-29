@@ -5,7 +5,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
@@ -71,16 +70,6 @@ func (s Session[A]) ObservePolling(ctx context.Context, attachment A, query clie
 		return nil, err
 	}
 	return &client.ConnectorPolling{State: string(observed.State), ObservedAtMillis: observed.ObservedAtMillis, Cycles: observed.Cycles, Errors: observed.Errors, AgeSeconds: observed.AgeSeconds}, nil
-}
-
-// VerificationOwner is the slot's owner as the verification uses it, nil
-// without one.
-func (s Session[A]) VerificationOwner(attachment A) capability.VerificationOwner {
-	owner := s.owner(attachment)
-	if owner == nil {
-		return nil
-	}
-	return Borrow(owner)
 }
 
 // Lent is the owner of one slot as another module's operations on it ask for

@@ -12,9 +12,9 @@ import (
 )
 
 // tunnel configures, checks and starts the client, and records the runtime and
-// its challenge. A step that a withdrawal refused says nothing about the
+// its launch. A step that a withdrawal refused says nothing about the
 // runtime.
-func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened, challenge string) Outcome {
+func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened) Outcome {
 	s, deps := a.s, a.s.deps
 	computer, generation := held.Computer.Generation, held.Connector.Generation
 	runtime := connector.Attempt{
@@ -80,5 +80,5 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 		Check: question(a.alive), Wait: question(a.permitted), Recheck: recheck, Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
-	return a.observeClient(runtime, started, err, challenge)
+	return a.observeClient(runtime, started, err)
 }

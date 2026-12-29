@@ -24,42 +24,6 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
-          "name": "computer_connection_status",
-          "arguments": { "checkId": "00000000-0000-4000-8000-000000000001" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify_catalogue",
-          "arguments": { "challenge": "synthetic-challenge" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 5,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify",
-          "arguments": {
-            "challenge": "synthetic-challenge",
-            "workspaceId": "workspace"
-          }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
         "id": 6,
         "method": "tools/call",
         "params": { "name": "computer_workspace_catalogue", "arguments": {} }
@@ -551,94 +515,6 @@
         "id": "<WIRE_5>",
         "result": {
           "requestId": "<WIRE_5>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_6>",
-        "method": "computer.connector.verification",
-        "params": {
-          "body": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "checkId": "00000000-0000-4000-8000-000000000001"
-          },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_6>",
-        "result": {
-          "requestId": "<WIRE_6>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_7>",
-        "method": "computer.connector.catalogueverify",
-        "params": {
-          "body": { "challenge": "synthetic-challenge", "callId": "<UUID_1>" },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_7>",
-        "result": {
-          "requestId": "<WIRE_7>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_8>",
-        "method": "computer.connector.verify",
-        "params": {
-          "body": {
-            "challenge": "synthetic-challenge",
-            "workspaceId": "workspace",
-            "callId": "<UUID_2>"
-          },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_8>",
-        "result": {
-          "requestId": "<WIRE_8>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "unavailable",
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
@@ -1608,62 +1484,6 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "farol_connector_verify_catalogue",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_20>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify_catalogue",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": {
-          "value": {
-            "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-            "status": "unavailable"
-          }
-        },
-        "lifecycle": { "id": "<UUID_20>", "phase": "observed" }
-      }
-    },
-    {
-      "workspaceId": "workspace",
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_21>", "phase": "started" }
-      }
-    },
-    {
-      "workspaceId": "workspace",
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": {
-          "value": {
-            "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-            "status": "unavailable"
-          }
-        },
-        "lifecycle": { "id": "<UUID_21>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
         "kind": "computer_workspace_catalogue",
         "target": {},
         "at": "<TIME>",
@@ -2467,69 +2287,6 @@
       },
       "jsonrpc": "2.0",
       "id": 2
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"requestId\":\"<UUID_55>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"No result came back. The owner's connection check may have been counted; calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
-          }
-        ],
-        "structuredContent": {
-          "requestId": "<UUID_55>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-          "retry": "never",
-          "message": "No result came back. The owner's connection check may have been counted; calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 3
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
-          }
-        ],
-        "structuredContent": {
-          "requestId": "<UUID_1>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-          "retry": "never",
-          "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 4
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"requestId\":\"<UUID_2>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
-          }
-        ],
-        "structuredContent": {
-          "requestId": "<UUID_2>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-          "retry": "never",
-          "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 5
     },
     {
       "result": {

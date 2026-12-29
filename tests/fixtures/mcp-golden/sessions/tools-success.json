@@ -24,42 +24,6 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
-          "name": "computer_connection_status",
-          "arguments": { "checkId": "00000000-0000-4000-8000-000000000001" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify_catalogue",
-          "arguments": { "challenge": "synthetic-challenge" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 5,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify",
-          "arguments": {
-            "challenge": "synthetic-challenge",
-            "workspaceId": "workspace"
-          }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
         "id": 6,
         "method": "tools/call",
         "params": { "name": "computer_workspace_catalogue", "arguments": {} }
@@ -561,165 +525,6 @@
               "runtimeId": "runtime",
               "connectorGeneration": "1"
             }
-          }
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_6>",
-        "method": "computer.connector.verification",
-        "params": {
-          "body": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "checkId": "00000000-0000-4000-8000-000000000001"
-          },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_6>",
-        "result": {
-          "requestId": "<WIRE_6>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "ok",
-          "data": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "checkId": "00000000-0000-4000-8000-000000000001"
-          }
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_7>",
-        "method": "computer.connector.catalogueverify",
-        "params": {
-          "body": { "challenge": "synthetic-challenge", "callId": "<UUID_1>" },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_7>",
-        "result": {
-          "requestId": "<WIRE_7>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "ok",
-          "data": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "catalogueReceipt": {
-              "binding": {
-                "buildId": "build",
-                "profileId": "profile",
-                "backendGeneration": "backend",
-                "runtimeId": "runtime",
-                "connectorGeneration": "1"
-              },
-              "execution": {
-                "ownerId": "owner",
-                "sessionId": "session",
-                "taskId": "task",
-                "taskEpoch": "1",
-                "participantId": "participant",
-                "turnId": "turn",
-                "generation": "1"
-              },
-              "challengeSha256": "fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806",
-              "callIdSha256": "<RUN:0:64>",
-              "workspaceCount": 0
-            },
-            "receiptSha256": "f442bfda10b5654fc573934b88bfa9b86d00027d59bdabc7cbd375b2361945af"
-          }
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_8>",
-        "method": "computer.connector.verify",
-        "params": {
-          "body": {
-            "challenge": "synthetic-challenge",
-            "workspaceId": "workspace",
-            "callId": "<UUID_2>"
-          },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_8>",
-        "result": {
-          "requestId": "<WIRE_8>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "ok",
-          "data": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "receipt": {
-              "binding": {
-                "buildId": "build",
-                "profileId": "profile",
-                "backendGeneration": "backend",
-                "runtimeId": "runtime",
-                "connectorGeneration": "1"
-              },
-              "execution": {
-                "ownerId": "owner",
-                "sessionId": "session",
-                "taskId": "task",
-                "taskEpoch": "1",
-                "participantId": "participant",
-                "turnId": "turn",
-                "generation": "1"
-              },
-              "challengeSha256": "fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806",
-              "workspaceId": "workspace",
-              "callIdSha256": "<RUN:0:64>",
-              "entryCount": 0,
-              "truncated": false
-            },
-            "receiptSha256": "88b4096c93ced222995d4b2d262f9d4e779fcc1f2e1815159c9c7720a1a655c2"
           }
         }
       }
@@ -2247,52 +2052,6 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "farol_connector_verify_catalogue",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_20>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify_catalogue",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": { "value": { "data": {}, "status": "ok" } },
-        "lifecycle": { "id": "<UUID_20>", "phase": "observed" }
-      }
-    },
-    {
-      "workspaceId": "workspace",
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_21>", "phase": "started" }
-      }
-    },
-    {
-      "workspaceId": "workspace",
-      "event": {
-        "source": "ChatGPT",
-        "kind": "farol_connector_verify",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": { "value": { "data": {}, "status": "ok" } },
-        "lifecycle": { "id": "<UUID_21>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
         "kind": "computer_workspace_catalogue",
         "target": {},
         "at": "<TIME>",
@@ -2990,7 +2749,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_54>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"attachment\":\"not_checked\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_54>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
           }
         ],
         "structuredContent": {
@@ -2999,7 +2758,6 @@
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "data": {
             "connection": "responding",
-            "attachment": "not_checked",
             "verification": {
               "binding": {
                 "buildId": "build",
@@ -3021,142 +2779,6 @@
       },
       "jsonrpc": "2.0",
       "id": 2
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_55>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"attachment\":\"not_checked\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"},\"checkId\":\"00000000-0000-4000-8000-000000000001\"},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_55>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "data": {
-            "connection": "responding",
-            "attachment": "not_checked",
-            "verification": {
-              "binding": {
-                "buildId": "build",
-                "profileId": "profile",
-                "backendGeneration": "backend",
-                "runtimeId": "runtime",
-                "connectorGeneration": "1"
-              },
-              "checkId": "00000000-0000-4000-8000-000000000001"
-            },
-            "capabilities": {
-              "fileReads": "registered_not_tested",
-              "fileMutations": "registered_not_tested",
-              "shell": "registered_not_tested",
-              "tasks": "not_registered"
-            },
-            "newFileOrCommandTests": false
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 3
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"},\"catalogueReceipt\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"},\"execution\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"1\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"1\"},\"challengeSha256\":\"fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806\",\"callIdSha256\":\"<RUN:0:64>\",\"workspaceCount\":0},\"receiptSha256\":\"f442bfda10b5654fc573934b88bfa9b86d00027d59bdabc7cbd375b2361945af\"}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_1>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "data": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "catalogueReceipt": {
-              "binding": {
-                "buildId": "build",
-                "profileId": "profile",
-                "backendGeneration": "backend",
-                "runtimeId": "runtime",
-                "connectorGeneration": "1"
-              },
-              "execution": {
-                "ownerId": "owner",
-                "sessionId": "session",
-                "taskId": "task",
-                "taskEpoch": "1",
-                "participantId": "participant",
-                "turnId": "turn",
-                "generation": "1"
-              },
-              "challengeSha256": "fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806",
-              "callIdSha256": "<RUN:0:64>",
-              "workspaceCount": 0
-            },
-            "receiptSha256": "f442bfda10b5654fc573934b88bfa9b86d00027d59bdabc7cbd375b2361945af"
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 4
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_2>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"},\"receipt\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"},\"execution\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"1\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"1\"},\"challengeSha256\":\"fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806\",\"workspaceId\":\"workspace\",\"callIdSha256\":\"<RUN:0:64>\",\"entryCount\":0,\"truncated\":false},\"receiptSha256\":\"88b4096c93ced222995d4b2d262f9d4e779fcc1f2e1815159c9c7720a1a655c2\"}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_2>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "data": {
-            "binding": {
-              "buildId": "build",
-              "profileId": "profile",
-              "backendGeneration": "backend",
-              "runtimeId": "runtime",
-              "connectorGeneration": "1"
-            },
-            "receipt": {
-              "binding": {
-                "buildId": "build",
-                "profileId": "profile",
-                "backendGeneration": "backend",
-                "runtimeId": "runtime",
-                "connectorGeneration": "1"
-              },
-              "execution": {
-                "ownerId": "owner",
-                "sessionId": "session",
-                "taskId": "task",
-                "taskEpoch": "1",
-                "participantId": "participant",
-                "turnId": "turn",
-                "generation": "1"
-              },
-              "challengeSha256": "fa83daaa4c137361cd935d77e82a7c629cb7117d87ead48e63d540441bbde806",
-              "workspaceId": "workspace",
-              "callIdSha256": "<RUN:0:64>",
-              "entryCount": 0,
-              "truncated": false
-            },
-            "receiptSha256": "88b4096c93ced222995d4b2d262f9d4e779fcc1f2e1815159c9c7720a1a655c2"
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 5
     },
     {
       "result": {

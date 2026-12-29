@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
@@ -40,8 +39,6 @@ import (
 // racing is what serves the connector, as both owners reach it. It says so where
 // a change is made while something serves, and the other way round.
 type racing struct {
-	repo.VerificationReceipt
-
 	mu                         sync.Mutex
 	serving, running, changing bool
 	binding                    *connectorwire.Binding
@@ -197,10 +194,10 @@ func composed(t *testing.T) *around {
 	tunnel := racingTunnel{world}
 	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
 		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
-		Receipts: world, Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
+		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
-		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Receipts: world, Desktop: world,
+		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})
 	return a
 }

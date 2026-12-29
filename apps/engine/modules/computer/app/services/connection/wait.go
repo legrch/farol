@@ -142,7 +142,7 @@ func (s *Service) recordOwed(ctx context.Context, owed *debt) (connector.StopRec
 	case recorded.Status != Done:
 		return connector.StopUnsaved, false
 	}
-	return connector.StopSaved, s.deps.Receipts.Clear(ctx) == nil
+	return connector.StopSaved, true
 }
 
 // asked counts one question the client outlasted.

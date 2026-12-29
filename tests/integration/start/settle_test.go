@@ -72,35 +72,13 @@ func TestAFreshStartSettlesASavedUnknownStart(t *testing.T) {
 			}
 			fresh := normal.next(row{Setup: setup{FreshStart: true}})
 			held := fresh.saved()
-			if held.Connect.OutcomeUnknown || held.Connector.Runtime != nil || held.Connector.Challenge != nil ||
+			if held.Connect.OutcomeUnknown || held.Connector.Runtime != nil ||
 				connector.Resumable(connector.Restorable{Settings: held}) {
 				t.Fatalf("%+v %+v", held.Connector, held.Connect)
 			}
 			fresh.settled()
 		})
 	}
-}
-
-func TestAFreshStartKeepsTheFlagOfAPendingAppCheck(t *testing.T) {
-	texts, _ := fixture(t)
-	ready := open(t, row{}, texts["stopped"])
-	if got := answered(ready.run("start")); got != "ok" {
-		t.Fatal(got)
-	}
-	marked, err := ready.owner.Change(context.Background(), owner.ChangeCommand{Rule: settings.Recorded(
-		func(s connector.Settings) (connector.Delta, error) { return connector.RecordPending(s, started) })})
-	must(t, err)
-	if marked.Status != owner.Done {
-		t.Fatal(marked.Code)
-	}
-	lost := ready.next(row{Ports: map[string]string{"configure": "unknown"}})
-	lost.unknownStart()
-	fresh := lost.next(row{Setup: setup{FreshStart: true}})
-	held := fresh.saved()
-	if held.Connector.Runtime != nil || !held.Connector.AppPending() || !held.Connect.OutcomeUnknown || held.Uncertain() {
-		t.Fatalf("%+v %+v", held.Connector, held.Connect)
-	}
-	fresh.settled()
 }
 
 func TestAFreshStartThatCannotWriteLeavesTheUnknownToTheNext(t *testing.T) {
@@ -168,7 +146,7 @@ func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	around := connection.New(connection.Dependencies{
 		Records: owner.Starts{Settings: d.owner}, Starts: service.Connection{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
-		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
+		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})
 	defer func() {
 		_, err := around.Close(context.Background(), connection.CloseCommand{})

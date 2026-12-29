@@ -337,8 +337,7 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 			}
 			if got.Status != Done || got.ConnectorStopped != row.stopped || got.SettingsStopped ||
 				(w.saved.Text("connectors.secureMcp.runtime.state") == "outcome_unknown") != row.kept ||
-				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") ||
-				slices.Contains(w.asked, "clear") != row.stopped {
+				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") {
 				t.Error(name, text, got.Status, got.Code, got.ConnectorStopped, runtime, w.asked)
 			}
 		}
@@ -379,7 +378,7 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 		order []string
 	}{
 		"a reduction over a connector": {removal, func(w *world) { w.running = true },
-			[]string{"unconfirmed", "status", "announce", "halt", "apply", "clear"}},
+			[]string{"unconfirmed", "status", "announce", "halt", "apply"}},
 		"a reduction":            {removal, func(*world) {}, []string{"unconfirmed", "status", "announce", "begin", "confirm", "apply"}},
 		"a drain":                {folders, func(w *world) { w.running = true }, slices.Insert(slices.Clone(order), 1, "announce")},
 		"a drain that ends":      {folders, func(w *world) { w.running, w.failures["halt"] = true, true }, append(slices.Insert(slices.Clone(order[:8]), 1, "announce"), "current", "unknown")},

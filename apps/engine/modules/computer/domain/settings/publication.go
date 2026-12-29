@@ -64,8 +64,7 @@ func Publication(before *document.Object, change Change, write Write) (*document
 		step(stale(candidate)) &&
 		step(agent(candidate), nil) &&
 		step(source(candidate), nil) &&
-		(write.Fresh || step(Floored(candidate, write.Floor), nil)) &&
-		step(retained(before, candidate))
+		(write.Fresh || step(Floored(candidate, write.Floor), nil))
 	if !ok {
 		return nil, InputInvalid
 	}
@@ -100,22 +99,15 @@ func erases(before, candidate *document.Object, proven bool) bool {
 	if before.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" && (changed || cleared) {
 		return true
 	}
-	held := before.Flag("connectors.secureMcp.appVerificationPending") &&
-		candidate.Flag("connectors.secureMcp.appVerificationPending")
-	return unknown && (changed && !held || cleared && !proven)
+	return unknown && (changed || cleared && !proven)
 }
 
 // settles reports that candidate is a stop of the unknown runtime before held:
-// its live records are gone, and the unknown flag is left to a pending app check
-// alone, which the write neither raises nor settles.
+// its live record is gone, and the unknown flag with it.
 func settles(before, candidate *document.Object) bool {
-	const pending = "connectors.secureMcp.appVerificationPending"
 	return Unsettled(before) &&
 		candidate.Get("connectors.secureMcp.runtime") == nil &&
-		candidate.Get("connectors.secureMcp.challenge") == nil &&
-		candidate.Get("connectors.secureMcp.attachment") == nil &&
-		candidate.Flag(pending) == before.Flag(pending) &&
-		candidate.Flag("setup.connect.outcomeUnknown") == before.Flag(pending)
+		!candidate.Flag("setup.connect.outcomeUnknown")
 }
 
 // Unsettled reports a saved runtime of unknown outcome.
@@ -123,11 +115,9 @@ func Unsettled(d *document.Object) bool {
 	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown"
 }
 
-// Uncertain reports a connector write or process of unknown outcome. A pending
-// app check alone is not one.
+// Uncertain reports a connector write or process of unknown outcome.
 func Uncertain(d *document.Object) bool {
-	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" ||
-		d.Flag("setup.connect.outcomeUnknown") && !d.Flag("connectors.secureMcp.appVerificationPending")
+	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" || d.Flag("setup.connect.outcomeUnknown")
 }
 
 // Unfinished reports a Setup step or a folder edit of unknown outcome that says

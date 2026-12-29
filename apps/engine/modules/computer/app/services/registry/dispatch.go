@@ -3,7 +3,6 @@ package registry
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -28,8 +27,6 @@ func (a *attempt) ask(ctx context.Context) *document.Object {
 	switch a.tool.Family {
 	case catalogue.Connection:
 		return a.connection(ctx)
-	case catalogue.Verification:
-		return a.verification(ctx)
 	case catalogue.Workspace:
 		return a.files(ctx)
 	case catalogue.Diagnostic:
@@ -96,8 +93,6 @@ func joined(parts ...*document.Object) *document.Object {
 	}
 	return document.New(pairs...)
 }
-
-var check = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 const (
 	// How long a look into the log may be asked for, and how often.

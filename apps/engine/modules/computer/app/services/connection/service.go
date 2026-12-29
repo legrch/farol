@@ -41,8 +41,7 @@ const (
 
 // The codes of the answers that no connector rule spells.
 const (
-	codeStep    = "CONNECTOR_SETUP_STEP_UNCONFIRMED"
-	codeReceipt = "CONNECTOR_ATTACHMENT_INVALID"
+	codeStep = "CONNECTOR_SETUP_STEP_UNCONFIRMED"
 	// codeUnavailable: the settings cannot be read, so nothing is judged.
 	codeUnavailable = "SETTINGS_UNAVAILABLE"
 )
@@ -65,9 +64,6 @@ type Records interface {
 	// client the asker knows to have ended.
 	Settled(context.Context) connector.Recorded
 }
-
-// receipts is the launch root's verification receipt as a Stop removes it.
-type receipts interface{ Clear(context.Context) error }
 
 // slot is the connector's slot, where no check begins that could send until the
 // release of a Stop.
@@ -99,10 +95,9 @@ type Dependencies struct {
 	Taken, Busy func() bool
 	// Earlier reports that a client this process does not own holds the client's
 	// lock.
-	Earlier  func() bool
-	Receipts receipts
-	Desktop  desktop
-	Timers   client.Timers
+	Earlier func() bool
+	Desktop desktop
+	Timers  client.Timers
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time

@@ -23,8 +23,8 @@ func run(t *testing.T, s *Service, command StartCommand) Outcome {
 func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
-	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready", "challenge"}
+	want := []string{"original-stop", "verify", "key", "open", "prepare", "resources",
+		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -65,8 +65,8 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 	// The announcement of a Stop changes nothing.
 	unasked = append(unasked, "closing")
 	launch := [][2]string{
-		{"receipt-clear", "key"}, {"open", "receipt-clear"}, {"prepare", "open"}, {"configure", "resources"},
-		{"profile-write", "writing"}, {"doctor", "diagnosing"}, {"start", "preparing"}, {"challenge", "runtime:ready"},
+		{"open", "key"}, {"prepare", "open"}, {"configure", "resources"},
+		{"profile-write", "writing"}, {"doctor", "diagnosing"}, {"start", "preparing"},
 	}
 	for name, c := range map[string]struct {
 		document string
@@ -75,7 +75,7 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 		effects  [][2]string
 	}{
 		"a start":  {"stopped", StartCommand{}, nil, append([][2]string{{"client", "probe"}}, launch...)},
-		"a repair": {"ready", StartCommand{Intent: connector.RepairByOwner}, nil, append([][2]string{{"begin-stop", "revision"}, {"stopped", "confirm-stop"}, {"client", "probe"}, {"app", "challenge"}}, launch...)},
+		"a repair": {"ready", StartCommand{Intent: connector.RepairByOwner}, nil, append([][2]string{{"begin-stop", "revision"}, {"stopped", "confirm-stop"}, {"client", "probe"}, {"app", "runtime:ready"}}, launch...)},
 		"a resume of an unfit client": {"stopped", StartCommand{Intent: connector.ResumeAtLaunch}, map[string]string{"verify": "fail"},
 			[][2]string{{"stopped", "revision"}, {"client", "probe"}, {"stopped", "verify"}}},
 		"a start without its key": {"stopped", StartCommand{}, map[string]string{"key": "missing"},

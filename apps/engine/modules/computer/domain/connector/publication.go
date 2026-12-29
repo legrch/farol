@@ -1,7 +1,6 @@
 package connector
 
 import (
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strconv"
@@ -109,18 +108,6 @@ func ParseGeneration(text string) (uint64, bool) {
 func PublicationFence(p wire.Publication) uint64 {
 	fence, _ := strconv.ParseUint(p.Fence, 10, 64)
 	return fence
-}
-
-// ParseChallenge reads the verification challenge digest an Open names: the
-// hex text of exactly 32 bytes.
-func ParseChallenge(text string) ([32]byte, bool) {
-	var challenge [32]byte
-	value, err := hex.DecodeString(text)
-	if err != nil || len(value) != len(challenge) {
-		return challenge, false
-	}
-	copy(challenge[:], value)
-	return challenge, true
 }
 
 // LaunchPolicy derives the policy one connector participant is admitted

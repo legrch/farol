@@ -35,16 +35,6 @@ func TestOwnerStoppedHealthNeedsAnOwner(t *testing.T) {
 	}
 }
 
-func TestVerificationOwnerNeedsAnOwner(t *testing.T) {
-	s := ownerSession()
-	if s.VerificationOwner(nil) != nil || s.VerificationOwner(&slotOwner{}) != nil {
-		t.Fatal("a slot without an owner verified")
-	}
-	if s.VerificationOwner(&slotOwner{&Service{}}) == nil {
-		t.Fatal("a slot's owner is absent")
-	}
-}
-
 // Without a live owner the gate runs nothing and nothing is published.
 func TestALentOwnerNeedsAnOwner(t *testing.T) {
 	ran, refused := false, errors.New("unavailable")

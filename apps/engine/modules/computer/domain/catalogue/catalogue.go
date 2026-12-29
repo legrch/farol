@@ -21,7 +21,6 @@ const (
 	Start  Kind = "start"
 	Cancel Kind = "cancel"
 	Task   Kind = "task"
-	Check  Kind = "check"
 )
 
 // Effect says that a call of this kind may change something outside Farol's own
@@ -34,14 +33,13 @@ func (k Kind) Effect() bool {
 type Family string
 
 const (
-	Connection   Family = "connection"
-	Verification Family = "verification"
-	Workspace    Family = "workspace"
-	Diagnostic   Family = "diagnostic"
-	Mutation     Family = "mutation"
-	Process      Family = "process"
-	Codex        Family = "codex"
-	Tasks        Family = "tasks"
+	Connection Family = "connection"
+	Workspace  Family = "workspace"
+	Diagnostic Family = "diagnostic"
+	Mutation   Family = "mutation"
+	Process    Family = "process"
+	Codex      Family = "codex"
+	Tasks      Family = "tasks"
 )
 
 // Tool is one row.
@@ -108,26 +106,10 @@ func withScope(tool Tool, offer Offer) Tool {
 var table = []Tool{
 	{
 		Name: "computer_connection_status", Title: "Check the current Farol connection",
-		Description: "Use for a general Farol test or connection check. No challenge is needed. Observes current Go authorization and its retained attachment proof, without another verification List, workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
+		Description: "Use for a general Farol test or connection check. Observes current Go authorization, without a workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
 		Method:      "computer.connector.verification", Family: Connection, Kind: Read,
 		Answers: "ComputerConnectorVerificationState",
-		Input:   object(optional("checkId", uuid)),
-	},
-	{
-		Name: "farol_connector_verify_catalogue", Title: "Verify Farol without workspace access",
-		Description: "Setup verification only when no workspace is configured. Use the exact current owner-visible challenge. Go checks an explicitly empty catalogue without file or command access. A completed attempt returns its original receipt. Never invent a challenge, use as a fallback, or resend after refusal or UNKNOWN. For a general connection test use computer_connection_status.",
-		Method:      "computer.connector.catalogueverify", Family: Verification, Kind: Check,
-		Asks: "ComputerConnectorCatalogueVerify", Answers: "ComputerConnectorVerificationState",
-		Always: true,
-		Input:  object(field("challenge", challenge)),
-	},
-	{
-		Name: "farol_connector_verify", Title: "Verify the current Go Computer connector",
-		Description: "Setup verification only: use the current owner-visible request with its exact challenge and workspace ID. Never invent a challenge or reuse one from a different connection. For a general test, use computer_connection_status if listed, otherwise catalogue; do not guess verification inputs. A matching completed verification returns its original receipt without another List. After refusal or UNKNOWN, do not resend. This grants no authority and proves no write, Shell or provider task.",
-		Method:      "computer.connector.verify", Family: Verification, Kind: Check,
-		Asks: "ComputerConnectorVerify", Answers: "ComputerConnectorVerificationState",
-		Always: true,
-		Input:  object(field("challenge", challenge), field("workspaceId", workspace)),
+		Input:   object(),
 	},
 	{
 		Name: "computer_workspace_write", Title: "Write an approved workspace file",

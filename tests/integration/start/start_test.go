@@ -93,7 +93,7 @@ var alike = map[string]string{"is quit during configure": "is cancelled during c
 func (tunnel) Closing(bool) {}
 
 // sends are the calls after which a command may no longer answer refused.
-var sends = []string{"begin-stop", "close-session", "receipt-clear", "open", "prepare", "configure", "doctor", "start"}
+var sends = []string{"begin-stop", "close-session", "open", "prepare", "configure", "doctor", "start"}
 
 type death struct{}
 
@@ -106,8 +106,6 @@ func must(t *testing.T, err error) {
 
 // desktop is one process over one folder, scripted by one row.
 type desktop struct {
-	// The receipt calls this case never makes.
-	repo.VerificationReceipt
 	recovering bool
 	t          *testing.T
 	root       string
@@ -236,9 +234,6 @@ func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time)
 func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) connector.Recorded {
 	return r.record("runtime", string(seen.State), func() connector.Recorded { return r.Starts.Runtime(ctx, seen, at) })
 }
-func (r records) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) connector.Recorded {
-	return r.record("challenge", "", func() connector.Recorded { return r.Starts.Challenge(ctx, request, at) })
-}
 func (r records) CredentialMissing(ctx context.Context) connector.Recorded {
 	return r.record("credential", "", func() connector.Recorded { return r.Starts.CredentialMissing(ctx) })
 }
@@ -330,7 +325,7 @@ type session struct{ d *desktop }
 
 func (s session) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
 	d := s.d
-	detail := request.IntentDigest[:16] + "/" + request.ChallengeSHA256[:16]
+	detail := request.IntentDigest[:16]
 	if request.RecoveryFrom != nil {
 		detail += "/from"
 	}
@@ -462,7 +457,7 @@ func (c tunnel) State() tunneldomain.State {
 	return tunneldomain.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
-// The key file, the receipt and the desktop's own facts.
+// The key file and the desktop's own facts.
 
 func (d *desktop) Reference(context.Context) (string, bool, error) {
 	switch d.note("key", "") {
@@ -473,8 +468,6 @@ func (d *desktop) Reference(context.Context) (string, bool, error) {
 	}
 	return "", false, errors.New("SYNTHETIC_KEY_FAILURE")
 }
-
-func (d *desktop) Clear(context.Context) error { return d.port("receipt-clear") }
 
 func (d *desktop) Closed() bool      { return d.closed }
 func (d *desktop) Quitting() bool    { return false }
@@ -517,7 +510,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.service = service.New(service.Dependencies{
 		Records:     records{owner.Starts{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
-		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
+		Keys: d, Desktop: d, Log: unlogged{},
 		Shipped: func() *tunneldomain.Executable {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},

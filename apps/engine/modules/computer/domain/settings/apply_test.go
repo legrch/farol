@@ -55,13 +55,11 @@ func rich(t *testing.T) *document.Object {
   "executablePath":"/opt/tunnel","executableSha256":"#D","version":"1.4.0","protocol":"openai-tunnel-client/v1","verifiedAt":"#T"},
  "credential":"stored","chatgptApp":{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":3},
  "runtime":{"state":"ready","connectorGeneration":3,"runtimeGeneration":"#R","computerGeneration":4,"buildId":"#C","observedAt":"#T"},
- "challenge":{"value":"00000000-0000-4000-8000-000000000008","challengeSha256":"#D","runtimeGeneration":"#R","computerGeneration":4,"buildId":"#C","preparedAt":"#T"},
- "attachment":{"tunnelId":"tunnel_fixture","workspaceId":"#W","connectorGeneration":3,"runtimeGeneration":"#R","computerGeneration":4,"buildId":"#C","challengeSha256":"#D","receiptSha256":"#E","verifiedAt":"#T"},
- "lastVerifiedAttachment":{"tunnelId":"tunnel_fixture","workspaceId":"#W","connectorGeneration":3,"runtimeGeneration":"#R","computerGeneration":4,"buildId":"#C","challengeSha256":"#D","receiptSha256":"#E","verifiedAt":"#T"}}},
+ "confirmed":{"tunnelId":"tunnel_fixture","connectorGeneration":3,"confirmedAt":"#T"}}},
 "setup":{"journey":{"currentStep":"verify","dismissed":false},
  "chatgpt":{"visited":true,"skipped":false,"configured":false,"reachable":"unknown","verified":null,"needsAction":"Sign in.","unavailable":null,"outcomeUnknown":false},
  "computer":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":{"profile":"readonly-computer/1","configRevision":4,"workspaceId":"#W","runtimeGeneration":"#R","buildId":"#C","protocol":"mcp/2025-06-18","verifiedAt":"#T"},"needsAction":null,"unavailable":null,"outcomeUnknown":false},
- "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":{"profile":"secure-mcp","configRevision":3,"workspaceId":"#W","runtimeGeneration":"#R","buildId":"#C","protocol":"mcp/2025-06-18","verifiedAt":"#T"},"needsAction":null,"unavailable":null,"outcomeUnknown":false},
+ "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","needsAction":null,"unavailable":null,"outcomeUnknown":false},
  "hosts":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false},
  "verify":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`)
 	d, err := document.Read([]byte(text))

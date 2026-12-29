@@ -27,7 +27,6 @@ func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
 	for _, unknown := range []*domain.Failure{
 		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
 		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
-		domain.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner"),
 	} {
 		for name, err := range map[string]error{
 			"direct":        unknown,

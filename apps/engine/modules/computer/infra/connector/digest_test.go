@@ -61,34 +61,6 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	}
 }
 
-// A receipt's record is the generated wire's, byte for byte.
-func TestAReceiptIsDigestedAsTheWireSpellsIt(t *testing.T) {
-	binding := connectorwire.Binding{BuildID: escaped, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615"}
-	execution := connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "2", ParticipantID: "participant", TurnID: "turn", Generation: "3"}
-	wireExecution := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "2", ParticipantId: "participant", TurnId: "turn", Generation: "3"}
-	receipt := connectorwire.VerificationReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", WorkspaceID: "work", CallIDSHA256: "call", EntryCount: 4294967295, Truncated: true}
-	catalogue := connectorwire.CatalogueReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", CallIDSHA256: "call", WorkspaceCount: 4294967295}
-	for _, test := range []struct {
-		record, wire any
-		digest       func() (string, error)
-	}{
-		{receiptOf(receipt), wire.ComputerConnectorVerificationReceipt{Binding: BindingToWire(binding), Execution: wireExecution, ChallengeSha256: "challenge",
-			WorkspaceId: "work", CallIdSha256: "call", EntryCount: 4294967295, Truncated: true}, func() (string, error) { return Digest{}.ReceiptDigest(receipt) }},
-		{receiptOf(connectorwire.VerificationReceipt{}), wire.ComputerConnectorVerificationReceipt{}, func() (string, error) { return Digest{}.ReceiptDigest(connectorwire.VerificationReceipt{}) }},
-		{catalogueReceiptOf(catalogue), wire.ComputerConnectorCatalogueVerificationReceipt{Binding: BindingToWire(binding), Execution: wireExecution, ChallengeSha256: "challenge",
-			CallIdSha256: "call", WorkspaceCount: 4294967295}, func() (string, error) { return Digest{}.CatalogueReceiptDigest(catalogue) }},
-		{catalogueReceiptOf(connectorwire.CatalogueReceipt{}), wire.ComputerConnectorCatalogueVerificationReceipt{}, func() (string, error) { return Digest{}.CatalogueReceiptDigest(connectorwire.CatalogueReceipt{}) }},
-	} {
-		want := text(t, test.wire)
-		if got := text(t, test.record); got != want {
-			t.Fatalf("record %s\nwire %s", got, want)
-		}
-		if got, err := test.digest(); err != nil || got != sumOf(want) {
-			t.Fatal(got, err)
-		}
-	}
-}
-
 // The expected digests are taken from the encoding the receipt used before
 // the codec existed. Absent and empty collections differ, and HTML characters,
 // line separators, invalid UTF-8, the zone and the nanoseconds all reach the

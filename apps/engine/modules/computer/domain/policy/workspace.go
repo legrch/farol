@@ -162,7 +162,7 @@ func drift(f facts, drifted []observed) (settings.Delta, error) {
 		observations[i] = settings.Observation{WorkspaceID: o.WorkspaceID, Root: o.Root, RootIdentity: o.RootIdentity.value(),
 			AccessCheck: o.Evidence.AccessCheck.value(), Verified: verification(o.Evidence.Verified)}
 	}
-	held := settings.Connector{ConnectUnknown: f.Connect.OutcomeUnknown, AppPending: f.Connector.AppPending()}
+	held := settings.Connector{ConnectUnknown: f.Connect.OutcomeUnknown}
 	if runtime := f.Connector.Runtime; runtime != nil {
 		held.Runtime = settings.Runtime(runtime.State)
 	}

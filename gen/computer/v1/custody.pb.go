@@ -189,791 +189,6 @@ func (x *CustodyConfigure) GetSetup() *CustodySetup {
 	return nil
 }
 
-type CustodyScope struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	TunnelId            string                 `protobuf:"bytes,1,opt,name=tunnel_id,json=tunnelId,proto3" json:"tunnel_id,omitempty"`
-	ConnectorGeneration uint64                 `protobuf:"varint,2,opt,name=connector_generation,json=connectorGeneration,proto3" json:"connector_generation,omitempty"`
-	ComputerGeneration  uint64                 `protobuf:"varint,3,opt,name=computer_generation,json=computerGeneration,proto3" json:"computer_generation,omitempty"`
-	RuntimeGeneration   string                 `protobuf:"bytes,4,opt,name=runtime_generation,json=runtimeGeneration,proto3" json:"runtime_generation,omitempty"`
-	ChallengeSha256     string                 `protobuf:"bytes,5,opt,name=challenge_sha256,json=challengeSha256,proto3" json:"challenge_sha256,omitempty"`
-	BuildId             string                 `protobuf:"bytes,6,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	WorkspaceId         *string                `protobuf:"bytes,7,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
-	AppName             *string                `protobuf:"bytes,8,opt,name=app_name,json=appName,proto3,oneof" json:"app_name,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *CustodyScope) Reset() {
-	*x = CustodyScope{}
-	mi := &file_computer_v1_custody_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyScope) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyScope) ProtoMessage() {}
-
-func (x *CustodyScope) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyScope.ProtoReflect.Descriptor instead.
-func (*CustodyScope) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *CustodyScope) GetTunnelId() string {
-	if x != nil {
-		return x.TunnelId
-	}
-	return ""
-}
-
-func (x *CustodyScope) GetConnectorGeneration() uint64 {
-	if x != nil {
-		return x.ConnectorGeneration
-	}
-	return 0
-}
-
-func (x *CustodyScope) GetComputerGeneration() uint64 {
-	if x != nil {
-		return x.ComputerGeneration
-	}
-	return 0
-}
-
-func (x *CustodyScope) GetRuntimeGeneration() string {
-	if x != nil {
-		return x.RuntimeGeneration
-	}
-	return ""
-}
-
-func (x *CustodyScope) GetChallengeSha256() string {
-	if x != nil {
-		return x.ChallengeSha256
-	}
-	return ""
-}
-
-func (x *CustodyScope) GetBuildId() string {
-	if x != nil {
-		return x.BuildId
-	}
-	return ""
-}
-
-func (x *CustodyScope) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
-	}
-	return ""
-}
-
-func (x *CustodyScope) GetAppName() string {
-	if x != nil && x.AppName != nil {
-		return *x.AppName
-	}
-	return ""
-}
-
-type CustodySeparateScope struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	TunnelId            string                 `protobuf:"bytes,1,opt,name=tunnel_id,json=tunnelId,proto3" json:"tunnel_id,omitempty"`
-	AppName             string                 `protobuf:"bytes,2,opt,name=app_name,json=appName,proto3" json:"app_name,omitempty"`
-	ConnectorGeneration uint64                 `protobuf:"varint,3,opt,name=connector_generation,json=connectorGeneration,proto3" json:"connector_generation,omitempty"`
-	ComputerGeneration  uint64                 `protobuf:"varint,4,opt,name=computer_generation,json=computerGeneration,proto3" json:"computer_generation,omitempty"`
-	RuntimeGeneration   string                 `protobuf:"bytes,5,opt,name=runtime_generation,json=runtimeGeneration,proto3" json:"runtime_generation,omitempty"`
-	ChallengeSha256     string                 `protobuf:"bytes,6,opt,name=challenge_sha256,json=challengeSha256,proto3" json:"challenge_sha256,omitempty"`
-	BuildId             string                 `protobuf:"bytes,7,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	WorkspaceId         *string                `protobuf:"bytes,8,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *CustodySeparateScope) Reset() {
-	*x = CustodySeparateScope{}
-	mi := &file_computer_v1_custody_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodySeparateScope) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodySeparateScope) ProtoMessage() {}
-
-func (x *CustodySeparateScope) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodySeparateScope.ProtoReflect.Descriptor instead.
-func (*CustodySeparateScope) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *CustodySeparateScope) GetTunnelId() string {
-	if x != nil {
-		return x.TunnelId
-	}
-	return ""
-}
-
-func (x *CustodySeparateScope) GetAppName() string {
-	if x != nil {
-		return x.AppName
-	}
-	return ""
-}
-
-func (x *CustodySeparateScope) GetConnectorGeneration() uint64 {
-	if x != nil {
-		return x.ConnectorGeneration
-	}
-	return 0
-}
-
-func (x *CustodySeparateScope) GetComputerGeneration() uint64 {
-	if x != nil {
-		return x.ComputerGeneration
-	}
-	return 0
-}
-
-func (x *CustodySeparateScope) GetRuntimeGeneration() string {
-	if x != nil {
-		return x.RuntimeGeneration
-	}
-	return ""
-}
-
-func (x *CustodySeparateScope) GetChallengeSha256() string {
-	if x != nil {
-		return x.ChallengeSha256
-	}
-	return ""
-}
-
-func (x *CustodySeparateScope) GetBuildId() string {
-	if x != nil {
-		return x.BuildId
-	}
-	return ""
-}
-
-func (x *CustodySeparateScope) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
-	}
-	return ""
-}
-
-type CustodyBinding struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	BuildId             string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	ProfileId           string                 `protobuf:"bytes,2,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	BackendGeneration   string                 `protobuf:"bytes,3,opt,name=backend_generation,json=backendGeneration,proto3" json:"backend_generation,omitempty"`
-	RuntimeId           string                 `protobuf:"bytes,4,opt,name=runtime_id,json=runtimeId,proto3" json:"runtime_id,omitempty"`
-	ConnectorGeneration string                 `protobuf:"bytes,5,opt,name=connector_generation,json=connectorGeneration,proto3" json:"connector_generation,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *CustodyBinding) Reset() {
-	*x = CustodyBinding{}
-	mi := &file_computer_v1_custody_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyBinding) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyBinding) ProtoMessage() {}
-
-func (x *CustodyBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyBinding.ProtoReflect.Descriptor instead.
-func (*CustodyBinding) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *CustodyBinding) GetBuildId() string {
-	if x != nil {
-		return x.BuildId
-	}
-	return ""
-}
-
-func (x *CustodyBinding) GetProfileId() string {
-	if x != nil {
-		return x.ProfileId
-	}
-	return ""
-}
-
-func (x *CustodyBinding) GetBackendGeneration() string {
-	if x != nil {
-		return x.BackendGeneration
-	}
-	return ""
-}
-
-func (x *CustodyBinding) GetRuntimeId() string {
-	if x != nil {
-		return x.RuntimeId
-	}
-	return ""
-}
-
-func (x *CustodyBinding) GetConnectorGeneration() string {
-	if x != nil {
-		return x.ConnectorGeneration
-	}
-	return ""
-}
-
-type CustodySeparate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Expected      *CustodySeparateScope  `protobuf:"bytes,1,opt,name=expected,proto3" json:"expected,omitempty"`
-	Binding       *CustodyBinding        `protobuf:"bytes,2,opt,name=binding,proto3" json:"binding,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodySeparate) Reset() {
-	*x = CustodySeparate{}
-	mi := &file_computer_v1_custody_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodySeparate) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodySeparate) ProtoMessage() {}
-
-func (x *CustodySeparate) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodySeparate.ProtoReflect.Descriptor instead.
-func (*CustodySeparate) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *CustodySeparate) GetExpected() *CustodySeparateScope {
-	if x != nil {
-		return x.Expected
-	}
-	return nil
-}
-
-func (x *CustodySeparate) GetBinding() *CustodyBinding {
-	if x != nil {
-		return x.Binding
-	}
-	return nil
-}
-
-type CustodyBegin struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Separate      *CustodySeparateScope  `protobuf:"bytes,2,opt,name=separate,proto3" json:"separate,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyBegin) Reset() {
-	*x = CustodyBegin{}
-	mi := &file_computer_v1_custody_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyBegin) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyBegin) ProtoMessage() {}
-
-func (x *CustodyBegin) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyBegin.ProtoReflect.Descriptor instead.
-func (*CustodyBegin) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *CustodyBegin) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *CustodyBegin) GetSeparate() *CustodySeparateScope {
-	if x != nil {
-		return x.Separate
-	}
-	return nil
-}
-
-type CustodyBegun struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Prompt        string                 `protobuf:"bytes,2,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyBegun) Reset() {
-	*x = CustodyBegun{}
-	mi := &file_computer_v1_custody_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyBegun) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyBegun) ProtoMessage() {}
-
-func (x *CustodyBegun) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyBegun.ProtoReflect.Descriptor instead.
-func (*CustodyBegun) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *CustodyBegun) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *CustodyBegun) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-type CustodyClaim struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Separate      *CustodySeparate       `protobuf:"bytes,2,opt,name=separate,proto3" json:"separate,omitempty"`
-	Attempt       *string                `protobuf:"bytes,3,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyClaim) Reset() {
-	*x = CustodyClaim{}
-	mi := &file_computer_v1_custody_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyClaim) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyClaim) ProtoMessage() {}
-
-func (x *CustodyClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyClaim.ProtoReflect.Descriptor instead.
-func (*CustodyClaim) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *CustodyClaim) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *CustodyClaim) GetSeparate() *CustodySeparate {
-	if x != nil {
-		return x.Separate
-	}
-	return nil
-}
-
-func (x *CustodyClaim) GetAttempt() string {
-	if x != nil && x.Attempt != nil {
-		return *x.Attempt
-	}
-	return ""
-}
-
-// The page reports only a state and a vocabulary code, never its text.
-type CheckPage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
-	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	Acknowledged  bool                   `protobuf:"varint,3,opt,name=acknowledged,proto3" json:"acknowledged,omitempty"`
-	Stage         *string                `protobuf:"bytes,4,opt,name=stage,proto3,oneof" json:"stage,omitempty"`
-	SignedOut     *bool                  `protobuf:"varint,5,opt,name=signed_out,json=signedOut,proto3,oneof" json:"signed_out,omitempty"`
-	Dispatched    *bool                  `protobuf:"varint,6,opt,name=dispatched,proto3,oneof" json:"dispatched,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CheckPage) Reset() {
-	*x = CheckPage{}
-	mi := &file_computer_v1_custody_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CheckPage) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CheckPage) ProtoMessage() {}
-
-func (x *CheckPage) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CheckPage.ProtoReflect.Descriptor instead.
-func (*CheckPage) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *CheckPage) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *CheckPage) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
-	}
-	return ""
-}
-
-func (x *CheckPage) GetAcknowledged() bool {
-	if x != nil {
-		return x.Acknowledged
-	}
-	return false
-}
-
-func (x *CheckPage) GetStage() string {
-	if x != nil && x.Stage != nil {
-		return *x.Stage
-	}
-	return ""
-}
-
-func (x *CheckPage) GetSignedOut() bool {
-	if x != nil && x.SignedOut != nil {
-		return *x.SignedOut
-	}
-	return false
-}
-
-func (x *CheckPage) GetDispatched() bool {
-	if x != nil && x.Dispatched != nil {
-		return *x.Dispatched
-	}
-	return false
-}
-
-type CustodyClear struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Page          *CheckPage             `protobuf:"bytes,3,opt,name=page,proto3" json:"page,omitempty"`
-	Claim         string                 `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
-	Attempt       *string                `protobuf:"bytes,5,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyClear) Reset() {
-	*x = CustodyClear{}
-	mi := &file_computer_v1_custody_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyClear) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyClear) ProtoMessage() {}
-
-func (x *CustodyClear) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyClear.ProtoReflect.Descriptor instead.
-func (*CustodyClear) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *CustodyClear) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *CustodyClear) GetPage() *CheckPage {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
-func (x *CustodyClear) GetClaim() string {
-	if x != nil {
-		return x.Claim
-	}
-	return ""
-}
-
-func (x *CustodyClear) GetAttempt() string {
-	if x != nil && x.Attempt != nil {
-		return *x.Attempt
-	}
-	return ""
-}
-
-type CustodyWanted struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyWanted) Reset() {
-	*x = CustodyWanted{}
-	mi := &file_computer_v1_custody_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyWanted) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyWanted) ProtoMessage() {}
-
-func (x *CustodyWanted) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyWanted.ProtoReflect.Descriptor instead.
-func (*CustodyWanted) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *CustodyWanted) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
-	}
-	return ""
-}
-
-type CustodyAttach struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Wanted        *CustodyWanted         `protobuf:"bytes,1,opt,name=wanted,proto3" json:"wanted,omitempty"`
-	Scope         *CustodyScope          `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyAttach) Reset() {
-	*x = CustodyAttach{}
-	mi := &file_computer_v1_custody_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyAttach) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyAttach) ProtoMessage() {}
-
-func (x *CustodyAttach) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyAttach.ProtoReflect.Descriptor instead.
-func (*CustodyAttach) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *CustodyAttach) GetWanted() *CustodyWanted {
-	if x != nil {
-		return x.Wanted
-	}
-	return nil
-}
-
-func (x *CustodyAttach) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-type CustodyConfirm struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *CustodyScope          `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyConfirm) Reset() {
-	*x = CustodyConfirm{}
-	mi := &file_computer_v1_custody_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyConfirm) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyConfirm) ProtoMessage() {}
-
-func (x *CustodyConfirm) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyConfirm.ProtoReflect.Descriptor instead.
-func (*CustodyConfirm) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *CustodyConfirm) GetScope() *CustodyScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
 type CustodySettle struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -982,7 +197,7 @@ type CustodySettle struct {
 
 func (x *CustodySettle) Reset() {
 	*x = CustodySettle{}
-	mi := &file_computer_v1_custody_proto_msgTypes[15]
+	mi := &file_computer_v1_custody_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -994,7 +209,7 @@ func (x *CustodySettle) String() string {
 func (*CustodySettle) ProtoMessage() {}
 
 func (x *CustodySettle) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[15]
+	mi := &file_computer_v1_custody_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1007,103 +222,23 @@ func (x *CustodySettle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodySettle.ProtoReflect.Descriptor instead.
 func (*CustodySettle) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{15}
-}
-
-type CustodyEvidence struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	RuntimeGeneration  string                 `protobuf:"bytes,1,opt,name=runtime_generation,json=runtimeGeneration,proto3" json:"runtime_generation,omitempty"`
-	ComputerGeneration uint64                 `protobuf:"varint,2,opt,name=computer_generation,json=computerGeneration,proto3" json:"computer_generation,omitempty"`
-	WorkspaceId        *string                `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
-	ChallengeSha256    string                 `protobuf:"bytes,4,opt,name=challenge_sha256,json=challengeSha256,proto3" json:"challenge_sha256,omitempty"`
-	ReceiptSha256      string                 `protobuf:"bytes,5,opt,name=receipt_sha256,json=receiptSha256,proto3" json:"receipt_sha256,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
-}
-
-func (x *CustodyEvidence) Reset() {
-	*x = CustodyEvidence{}
-	mi := &file_computer_v1_custody_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyEvidence) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyEvidence) ProtoMessage() {}
-
-func (x *CustodyEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyEvidence.ProtoReflect.Descriptor instead.
-func (*CustodyEvidence) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *CustodyEvidence) GetRuntimeGeneration() string {
-	if x != nil {
-		return x.RuntimeGeneration
-	}
-	return ""
-}
-
-func (x *CustodyEvidence) GetComputerGeneration() uint64 {
-	if x != nil {
-		return x.ComputerGeneration
-	}
-	return 0
-}
-
-func (x *CustodyEvidence) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
-	}
-	return ""
-}
-
-func (x *CustodyEvidence) GetChallengeSha256() string {
-	if x != nil {
-		return x.ChallengeSha256
-	}
-	return ""
-}
-
-func (x *CustodyEvidence) GetReceiptSha256() string {
-	if x != nil {
-		return x.ReceiptSha256
-	}
-	return ""
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{3}
 }
 
 type CustodyAnswer struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Status   string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code     *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	State    *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	Recovery *CustodyRecovery       `protobuf:"bytes,4,opt,name=recovery,proto3" json:"recovery,omitempty"`
-	Stored   *bool                  `protobuf:"varint,5,opt,name=stored,proto3,oneof" json:"stored,omitempty"`
-	Begun    *CustodyBegun          `protobuf:"bytes,6,opt,name=begun,proto3" json:"begun,omitempty"`
-	Evidence *CustodyEvidence       `protobuf:"bytes,7,opt,name=evidence,proto3" json:"evidence,omitempty"`
-	// Present on Clear. True only after a matching pending mark was withdrawn.
-	Withdrawn     *bool `protobuf:"varint,8,opt,name=withdrawn,proto3,oneof" json:"withdrawn,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	State         *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	Recovery      *CustodyRecovery       `protobuf:"bytes,4,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Stored        *bool                  `protobuf:"varint,5,opt,name=stored,proto3,oneof" json:"stored,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CustodyAnswer) Reset() {
 	*x = CustodyAnswer{}
-	mi := &file_computer_v1_custody_proto_msgTypes[17]
+	mi := &file_computer_v1_custody_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1115,7 +250,7 @@ func (x *CustodyAnswer) String() string {
 func (*CustodyAnswer) ProtoMessage() {}
 
 func (x *CustodyAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[17]
+	mi := &file_computer_v1_custody_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1128,7 +263,7 @@ func (x *CustodyAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyAnswer.ProtoReflect.Descriptor instead.
 func (*CustodyAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{17}
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CustodyAnswer) GetStatus() string {
@@ -1166,27 +301,6 @@ func (x *CustodyAnswer) GetStored() bool {
 	return false
 }
 
-func (x *CustodyAnswer) GetBegun() *CustodyBegun {
-	if x != nil {
-		return x.Begun
-	}
-	return nil
-}
-
-func (x *CustodyAnswer) GetEvidence() *CustodyEvidence {
-	if x != nil {
-		return x.Evidence
-	}
-	return nil
-}
-
-func (x *CustodyAnswer) GetWithdrawn() bool {
-	if x != nil && x.Withdrawn != nil {
-		return *x.Withdrawn
-	}
-	return false
-}
-
 var File_computer_v1_custody_proto protoreflect.FileDescriptor
 
 const file_computer_v1_custody_proto_rawDesc = "" +
@@ -1206,108 +320,18 @@ const file_computer_v1_custody_proto_rawDesc = "" +
 	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x12\x1a\n" +
 	"\x03key\x18\x02 \x01(\tB\x03\x80\x01\x01H\x00R\x03key\x88\x01\x01\x125\n" +
 	"\x05setup\x18\x03 \x01(\v2\x1f.farol.computer.v1.CustodySetupR\x05setupB\x06\n" +
-	"\x04_key\"\xea\x02\n" +
-	"\fCustodyScope\x12\x1b\n" +
-	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x121\n" +
-	"\x14connector_generation\x18\x02 \x01(\x04R\x13connectorGeneration\x12/\n" +
-	"\x13computer_generation\x18\x03 \x01(\x04R\x12computerGeneration\x12-\n" +
-	"\x12runtime_generation\x18\x04 \x01(\tR\x11runtimeGeneration\x12)\n" +
-	"\x10challenge_sha256\x18\x05 \x01(\tR\x0fchallengeSha256\x12\x19\n" +
-	"\bbuild_id\x18\x06 \x01(\tR\abuildId\x12&\n" +
-	"\fworkspace_id\x18\a \x01(\tH\x00R\vworkspaceId\x88\x01\x01\x12\x1e\n" +
-	"\bapp_name\x18\b \x01(\tH\x01R\aappName\x88\x01\x01B\x0f\n" +
-	"\r_workspace_idB\v\n" +
-	"\t_app_name\"\xe0\x02\n" +
-	"\x14CustodySeparateScope\x12\x1b\n" +
-	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x12\x19\n" +
-	"\bapp_name\x18\x02 \x01(\tR\aappName\x121\n" +
-	"\x14connector_generation\x18\x03 \x01(\x04R\x13connectorGeneration\x12/\n" +
-	"\x13computer_generation\x18\x04 \x01(\x04R\x12computerGeneration\x12-\n" +
-	"\x12runtime_generation\x18\x05 \x01(\tR\x11runtimeGeneration\x12)\n" +
-	"\x10challenge_sha256\x18\x06 \x01(\tR\x0fchallengeSha256\x12\x19\n" +
-	"\bbuild_id\x18\a \x01(\tR\abuildId\x12&\n" +
-	"\fworkspace_id\x18\b \x01(\tH\x00R\vworkspaceId\x88\x01\x01B\x0f\n" +
-	"\r_workspace_id\"\xcb\x01\n" +
-	"\x0eCustodyBinding\x12\x19\n" +
-	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12\x1d\n" +
-	"\n" +
-	"profile_id\x18\x02 \x01(\tR\tprofileId\x12-\n" +
-	"\x12backend_generation\x18\x03 \x01(\tR\x11backendGeneration\x12\x1d\n" +
-	"\n" +
-	"runtime_id\x18\x04 \x01(\tR\truntimeId\x121\n" +
-	"\x14connector_generation\x18\x05 \x01(\tR\x13connectorGeneration\"\x93\x01\n" +
-	"\x0fCustodySeparate\x12C\n" +
-	"\bexpected\x18\x01 \x01(\v2'.farol.computer.v1.CustodySeparateScopeR\bexpected\x12;\n" +
-	"\abinding\x18\x02 \x01(\v2!.farol.computer.v1.CustodyBindingR\abinding\"\x8a\x01\n" +
-	"\fCustodyBegin\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12C\n" +
-	"\bseparate\x18\x02 \x01(\v2'.farol.computer.v1.CustodySeparateScopeR\bseparate\"]\n" +
-	"\fCustodyBegun\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12\x16\n" +
-	"\x06prompt\x18\x02 \x01(\tR\x06prompt\"\xb0\x01\n" +
-	"\fCustodyClaim\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x12>\n" +
-	"\bseparate\x18\x02 \x01(\v2\".farol.computer.v1.CustodySeparateR\bseparate\x12\x1d\n" +
-	"\aattempt\x18\x03 \x01(\tH\x00R\aattempt\x88\x01\x01B\n" +
-	"\n" +
-	"\b_attempt\"\xf3\x01\n" +
-	"\tCheckPage\x12\x14\n" +
-	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
-	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\"\n" +
-	"\facknowledged\x18\x03 \x01(\bR\facknowledged\x12\x19\n" +
-	"\x05stage\x18\x04 \x01(\tH\x01R\x05stage\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"signed_out\x18\x05 \x01(\bH\x02R\tsignedOut\x88\x01\x01\x12#\n" +
-	"\n" +
-	"dispatched\x18\x06 \x01(\bH\x03R\n" +
-	"dispatched\x88\x01\x01B\a\n" +
-	"\x05_codeB\b\n" +
-	"\x06_stageB\r\n" +
-	"\v_signed_outB\r\n" +
-	"\v_dispatched\"\xbe\x01\n" +
-	"\fCustodyClear\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\x120\n" +
-	"\x04page\x18\x03 \x01(\v2\x1c.farol.computer.v1.CheckPageR\x04page\x12\x14\n" +
-	"\x05claim\x18\x04 \x01(\tR\x05claim\x12\x1d\n" +
-	"\aattempt\x18\x05 \x01(\tH\x00R\aattempt\x88\x01\x01B\n" +
-	"\n" +
-	"\b_attemptJ\x04\b\x02\x10\x03\"H\n" +
-	"\rCustodyWanted\x12&\n" +
-	"\fworkspace_id\x18\x01 \x01(\tH\x00R\vworkspaceId\x88\x01\x01B\x0f\n" +
-	"\r_workspace_id\"\x80\x01\n" +
-	"\rCustodyAttach\x128\n" +
-	"\x06wanted\x18\x01 \x01(\v2 .farol.computer.v1.CustodyWantedR\x06wanted\x125\n" +
-	"\x05scope\x18\x02 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\"G\n" +
-	"\x0eCustodyConfirm\x125\n" +
-	"\x05scope\x18\x01 \x01(\v2\x1f.farol.computer.v1.CustodyScopeR\x05scope\"\x0f\n" +
-	"\rCustodySettle\"\xfc\x01\n" +
-	"\x0fCustodyEvidence\x12-\n" +
-	"\x12runtime_generation\x18\x01 \x01(\tR\x11runtimeGeneration\x12/\n" +
-	"\x13computer_generation\x18\x02 \x01(\x04R\x12computerGeneration\x12&\n" +
-	"\fworkspace_id\x18\x03 \x01(\tH\x00R\vworkspaceId\x88\x01\x01\x12)\n" +
-	"\x10challenge_sha256\x18\x04 \x01(\tR\x0fchallengeSha256\x12%\n" +
-	"\x0ereceipt_sha256\x18\x05 \x01(\tR\rreceiptSha256B\x0f\n" +
-	"\r_workspace_id\"\x91\x03\n" +
+	"\x04_key\"\x0f\n" +
+	"\rCustodySettle\"\xef\x01\n" +
 	"\rCustodyAnswer\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
 	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12>\n" +
 	"\brecovery\x18\x04 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\x12\x1b\n" +
-	"\x06stored\x18\x05 \x01(\bH\x01R\x06stored\x88\x01\x01\x125\n" +
-	"\x05begun\x18\x06 \x01(\v2\x1f.farol.computer.v1.CustodyBegunR\x05begun\x12>\n" +
-	"\bevidence\x18\a \x01(\v2\".farol.computer.v1.CustodyEvidenceR\bevidence\x12!\n" +
-	"\twithdrawn\x18\b \x01(\bH\x02R\twithdrawn\x88\x01\x01B\a\n" +
+	"\x06stored\x18\x05 \x01(\bH\x01R\x06stored\x88\x01\x01B\a\n" +
 	"\x05_codeB\t\n" +
-	"\a_storedB\f\n" +
-	"\n" +
-	"_withdrawn2\x80\x06\n" +
+	"\a_storedJ\x04\b\x06\x10\t2\xef\x01\n" +
 	"\x0eCustodyService\x12r\n" +
-	"\tConfigure\x12#.farol.computer.v1.CustodyConfigure\x1a .farol.computer.v1.CustodyAnswer\"\x1e\xca\xf3\x18\x1acomputer.custody.configure\x12f\n" +
-	"\x05Begin\x12\x1f.farol.computer.v1.CustodyBegin\x1a .farol.computer.v1.CustodyAnswer\"\x1a\xca\xf3\x18\x16computer.custody.begin\x12f\n" +
-	"\x05Claim\x12\x1f.farol.computer.v1.CustodyClaim\x1a .farol.computer.v1.CustodyAnswer\"\x1a\xca\xf3\x18\x16computer.custody.claim\x12f\n" +
-	"\x05Clear\x12\x1f.farol.computer.v1.CustodyClear\x1a .farol.computer.v1.CustodyAnswer\"\x1a\xca\xf3\x18\x16computer.custody.clear\x12i\n" +
-	"\x06Attach\x12 .farol.computer.v1.CustodyAttach\x1a .farol.computer.v1.CustodyAnswer\"\x1b\xca\xf3\x18\x17computer.custody.attach\x12l\n" +
-	"\aConfirm\x12!.farol.computer.v1.CustodyConfirm\x1a .farol.computer.v1.CustodyAnswer\"\x1c\xca\xf3\x18\x18computer.custody.confirm\x12i\n" +
+	"\tConfigure\x12#.farol.computer.v1.CustodyConfigure\x1a .farol.computer.v1.CustodyAnswer\"\x1e\xca\xf3\x18\x1acomputer.custody.configure\x12i\n" +
 	"\x06Settle\x12 .farol.computer.v1.CustodySettle\x1a .farol.computer.v1.CustodyAnswer\"\x1b\xca\xf3\x18\x17computer.custody.settleB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
 var (
@@ -1322,66 +346,29 @@ func file_computer_v1_custody_proto_rawDescGZIP() []byte {
 	return file_computer_v1_custody_proto_rawDescData
 }
 
-var file_computer_v1_custody_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_computer_v1_custody_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_computer_v1_custody_proto_goTypes = []any{
-	(*CustodyRecovery)(nil),      // 0: farol.computer.v1.CustodyRecovery
-	(*CustodySetup)(nil),         // 1: farol.computer.v1.CustodySetup
-	(*CustodyConfigure)(nil),     // 2: farol.computer.v1.CustodyConfigure
-	(*CustodyScope)(nil),         // 3: farol.computer.v1.CustodyScope
-	(*CustodySeparateScope)(nil), // 4: farol.computer.v1.CustodySeparateScope
-	(*CustodyBinding)(nil),       // 5: farol.computer.v1.CustodyBinding
-	(*CustodySeparate)(nil),      // 6: farol.computer.v1.CustodySeparate
-	(*CustodyBegin)(nil),         // 7: farol.computer.v1.CustodyBegin
-	(*CustodyBegun)(nil),         // 8: farol.computer.v1.CustodyBegun
-	(*CustodyClaim)(nil),         // 9: farol.computer.v1.CustodyClaim
-	(*CheckPage)(nil),            // 10: farol.computer.v1.CheckPage
-	(*CustodyClear)(nil),         // 11: farol.computer.v1.CustodyClear
-	(*CustodyWanted)(nil),        // 12: farol.computer.v1.CustodyWanted
-	(*CustodyAttach)(nil),        // 13: farol.computer.v1.CustodyAttach
-	(*CustodyConfirm)(nil),       // 14: farol.computer.v1.CustodyConfirm
-	(*CustodySettle)(nil),        // 15: farol.computer.v1.CustodySettle
-	(*CustodyEvidence)(nil),      // 16: farol.computer.v1.CustodyEvidence
-	(*CustodyAnswer)(nil),        // 17: farol.computer.v1.CustodyAnswer
-	(*SettingsState)(nil),        // 18: farol.computer.v1.SettingsState
+	(*CustodyRecovery)(nil),  // 0: farol.computer.v1.CustodyRecovery
+	(*CustodySetup)(nil),     // 1: farol.computer.v1.CustodySetup
+	(*CustodyConfigure)(nil), // 2: farol.computer.v1.CustodyConfigure
+	(*CustodySettle)(nil),    // 3: farol.computer.v1.CustodySettle
+	(*CustodyAnswer)(nil),    // 4: farol.computer.v1.CustodyAnswer
+	(*SettingsState)(nil),    // 5: farol.computer.v1.SettingsState
 }
 var file_computer_v1_custody_proto_depIdxs = []int32{
-	0,  // 0: farol.computer.v1.CustodySetup.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	1,  // 1: farol.computer.v1.CustodyConfigure.setup:type_name -> farol.computer.v1.CustodySetup
-	4,  // 2: farol.computer.v1.CustodySeparate.expected:type_name -> farol.computer.v1.CustodySeparateScope
-	5,  // 3: farol.computer.v1.CustodySeparate.binding:type_name -> farol.computer.v1.CustodyBinding
-	3,  // 4: farol.computer.v1.CustodyBegin.scope:type_name -> farol.computer.v1.CustodyScope
-	4,  // 5: farol.computer.v1.CustodyBegin.separate:type_name -> farol.computer.v1.CustodySeparateScope
-	3,  // 6: farol.computer.v1.CustodyBegun.scope:type_name -> farol.computer.v1.CustodyScope
-	3,  // 7: farol.computer.v1.CustodyClaim.scope:type_name -> farol.computer.v1.CustodyScope
-	6,  // 8: farol.computer.v1.CustodyClaim.separate:type_name -> farol.computer.v1.CustodySeparate
-	3,  // 9: farol.computer.v1.CustodyClear.scope:type_name -> farol.computer.v1.CustodyScope
-	10, // 10: farol.computer.v1.CustodyClear.page:type_name -> farol.computer.v1.CheckPage
-	12, // 11: farol.computer.v1.CustodyAttach.wanted:type_name -> farol.computer.v1.CustodyWanted
-	3,  // 12: farol.computer.v1.CustodyAttach.scope:type_name -> farol.computer.v1.CustodyScope
-	3,  // 13: farol.computer.v1.CustodyConfirm.scope:type_name -> farol.computer.v1.CustodyScope
-	18, // 14: farol.computer.v1.CustodyAnswer.state:type_name -> farol.computer.v1.SettingsState
-	0,  // 15: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	8,  // 16: farol.computer.v1.CustodyAnswer.begun:type_name -> farol.computer.v1.CustodyBegun
-	16, // 17: farol.computer.v1.CustodyAnswer.evidence:type_name -> farol.computer.v1.CustodyEvidence
-	2,  // 18: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
-	7,  // 19: farol.computer.v1.CustodyService.Begin:input_type -> farol.computer.v1.CustodyBegin
-	9,  // 20: farol.computer.v1.CustodyService.Claim:input_type -> farol.computer.v1.CustodyClaim
-	11, // 21: farol.computer.v1.CustodyService.Clear:input_type -> farol.computer.v1.CustodyClear
-	13, // 22: farol.computer.v1.CustodyService.Attach:input_type -> farol.computer.v1.CustodyAttach
-	14, // 23: farol.computer.v1.CustodyService.Confirm:input_type -> farol.computer.v1.CustodyConfirm
-	15, // 24: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
-	17, // 25: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 26: farol.computer.v1.CustodyService.Begin:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 27: farol.computer.v1.CustodyService.Claim:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 28: farol.computer.v1.CustodyService.Clear:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 29: farol.computer.v1.CustodyService.Attach:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 30: farol.computer.v1.CustodyService.Confirm:output_type -> farol.computer.v1.CustodyAnswer
-	17, // 31: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
-	25, // [25:32] is the sub-list for method output_type
-	18, // [18:25] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	0, // 0: farol.computer.v1.CustodySetup.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	1, // 1: farol.computer.v1.CustodyConfigure.setup:type_name -> farol.computer.v1.CustodySetup
+	5, // 2: farol.computer.v1.CustodyAnswer.state:type_name -> farol.computer.v1.SettingsState
+	0, // 3: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	2, // 4: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
+	3, // 5: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
+	4, // 6: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
+	4, // 7: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_custody_proto_init() }
@@ -1392,21 +379,14 @@ func file_computer_v1_custody_proto_init() {
 	file_computer_v1_document_proto_init()
 	file_computer_v1_custody_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[2].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[4].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[9].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[10].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[11].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[12].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[16].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_custody_proto_rawDesc), len(file_computer_v1_custody_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -37,27 +37,17 @@ func observed(t *testing.T, before Settings, state RuntimeState) Settings {
 		ComputerGeneration: before.Computer.Generation, BuildID: "build"}, recordNow))
 }
 
-// pendingCheck is a ready runtime whose app check was recorded and not settled.
-func pendingCheck(t *testing.T) Settings {
-	t.Helper()
-	ready := observed(t, fresh(), RuntimeReady)
-	challenged := wrote(t, ready)(PrepareChallenge(ready, ChallengeRequest{Challenge: "challenge", RuntimeGeneration: "run",
-		ComputerGeneration: 7, BuildID: "build"}, recordNow))
-	return wrote(t, challenged)(RecordPending(challenged, "run"))
-}
-
 func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 	unknown := observed(t, fresh(), RuntimeUnknown)
-	unknown.Connector.LastVerifiedAttachment = &Attachment{TunnelID: "tunnel-1"}
+	unknown.Connector.Confirmation = &Confirmation{TunnelID: "tunnel-1", ConnectorGeneration: unknown.Connector.Generation}
 	if !unknown.Uncertain() || !unknown.Connect.OutcomeUnknown {
 		t.Fatal("not unknown", unknown.Connect)
 	}
 	after := wrote(t, unknown)(Settle(unknown))
 	connector, connect := after.Connector, after.Connect
-	if after.Revision != unknown.Revision+1 || connector.Runtime != nil || connector.Challenge != nil || connector.Attachment != nil ||
-		connector.LastVerifiedAttachment == nil || connector.Generation != unknown.Connector.Generation ||
-		connect.OutcomeUnknown || after.Uncertain() || connect.Reachable != ReachabilityUnknown || connect.Verified != nil ||
-		connect.Unavailable != nil || connect.NeedsAction == nil || *connect.NeedsAction != "Start the connector and check readiness." {
+	if after.Revision != unknown.Revision+1 || connector.Runtime != nil || !connector.Confirmed() ||
+		connector.Generation != unknown.Connector.Generation ||
+		connect.OutcomeUnknown || after.Uncertain() || connect.Reachable != ReachabilityUnknown || connect.Unavailable != nil || connect.NeedsAction == nil || *connect.NeedsAction != "Start the connector and check readiness." {
 		t.Fatalf("%+v %+v", connector, connect)
 	}
 	if err := AdmitStart(after, StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "clear"}}); err != nil {
@@ -77,24 +67,12 @@ func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 	}
 }
 
-func TestSettlingKeepsTheFlagOfAPendingAppCheck(t *testing.T) {
-	pending := pendingCheck(t)
-	// A start is admitted over a pending check, and may end unknown.
-	both := observed(t, pending, RuntimeUnknown)
-	after := wrote(t, both)(Settle(both))
-	if after.Connector.Runtime != nil || !after.Connector.AppPending() || !after.Connect.OutcomeUnknown || after.Uncertain() {
-		t.Fatalf("%+v %+v", after.Connector, after.Connect)
-	}
-}
-
-// Whatever holds the flag without an unknown runtime is not the end of a
-// process to settle.
 func TestSettlingChangesNothingWithoutAnUnknownRuntime(t *testing.T) {
 	ready := observed(t, fresh(), RuntimeReady)
 	fenced := wrote(t, ready)(BeginCredential(ready))
 	for name, before := range map[string]Settings{
 		"nothing saved": fresh(), "ready": ready, "unreachable": observed(t, fresh(), RuntimeUnreachable),
-		"a pending app check": pendingCheck(t), "a key change": fenced,
+		"a key change": fenced,
 	} {
 		delta, err := Settle(before)
 		if err != nil || !reflect.DeepEqual(delta, Delta{}) {
@@ -118,17 +96,16 @@ func TestNoKeyChangeStandsBesideAnUnknownRuntime(t *testing.T) {
 	}
 }
 
-// Over every unknown process the live records go, the flag is left to a pending
-// app check alone and nothing else of the connector moves.
+// Over every unknown process the runtime goes with its flag and nothing else of
+// the connector moves.
 func TestSettleOverEveryUnknownProcess(t *testing.T) {
 	for _, state := range unknownProcesses() {
 		after := wrote(t, state)(Settle(state))
 		kept := after.Connector
-		kept.Runtime, kept.Challenge = state.Connector.Runtime, state.Connector.Challenge
-		if after.Connector.Runtime != nil || after.Connector.Challenge != nil || after.Connector.Attachment != nil ||
-			after.Connect.OutcomeUnknown != state.Connector.AppPending() || after.Uncertain() ||
+		kept.Runtime = state.Connector.Runtime
+		if after.Connector.Runtime != nil || after.Connect.OutcomeUnknown || after.Uncertain() ||
 			after.Revision != state.Revision+1 || !reflect.DeepEqual(kept, state.Connector) {
-			t.Errorf("flag %t, check %t: %+v %+v", state.Connect.OutcomeUnknown, state.Connector.AppPending(), after.Connector, after.Connect)
+			t.Errorf("flag %t: %+v %+v", state.Connect.OutcomeUnknown, after.Connector, after.Connect)
 		}
 	}
 }

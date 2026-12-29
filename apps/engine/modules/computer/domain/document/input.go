@@ -120,11 +120,6 @@ var inputs = map[string]check{
 	"recordCredential": strict(nil, field{"credential", oneOf("missing", "stored")}),
 	"observeRuntime": strict(nil, field{"state", oneOf("ready", "unreachable", "outcome_unknown")},
 		field{"runtimeGeneration", digest}, field{"computerGeneration", positive()}, field{"buildId", digest}),
-	"prepareChallenge": strict(nil, field{"challenge", identifier}, field{"runtimeGeneration", digest},
-		field{"computerGeneration", positive()}, field{"buildId", digest}),
-	"attach": strict(nil, field{"workspaceId", nullable(identifier)}, field{"runtimeGeneration", digest},
-		field{"computerGeneration", positive()}, field{"buildId", digest},
-		field{"challengeSha256", digest}, field{"receiptSha256", digest}),
 
 	"general":   strict(nil, generalFields...),
 	"visitStep": strict(nil, field{"step", stepID}),

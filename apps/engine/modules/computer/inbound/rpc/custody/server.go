@@ -1,5 +1,4 @@
-// Package custody is the typed inbound adapter of the connector key and the app
-// verification: the computer.custody.* methods over their one owner, one for
+// Package custody is the typed inbound adapter of the connector key: the computer.custody.* methods over their one owner, one for
 // each of its commands. Every answer carries the settings as they then stand,
 // and none carries the key or names its file.
 //
@@ -41,18 +40,19 @@ func (s *Server) Register(server *connect.Server) {
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's
 // operation ID before the effect. Each may wait for the key owner's turn or the
-// settings writer's, and confirm for the proof of a check, so all run beside the
-// other calls.
+// settings writer's, so all run beside the other calls.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"computer.custody.configure": call[wire.ComputerCustodyConfigure]("ComputerCustodyConfigure").Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.begin":     call[wire.ComputerCustodyBegin]("ComputerCustodyBegin").Read(refusal).Beside(),
-		"computer.custody.claim":     call[wire.ComputerCustodyClaim]("ComputerCustodyClaim").Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.clear":     call[wire.ComputerCustodyClear]("ComputerCustodyClear").Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.attach":    call[wire.ComputerCustodyAttach]("ComputerCustodyAttach").Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.confirm":   call[wire.ComputerCustodyConfirm]("ComputerCustodyConfirm").Once(claim, codeRepeated, refusal).Beside(),
 		"computer.custody.settle":    call[wire.Empty]("Empty").Once(claim, codeRepeated, refusal).Beside(),
 	})
+}
+
+// call is one method of the wire: every one answers ComputerCustodyAnswer.
+func call[Body any](request string) invocation.Call[Body, *computerv1.CustodyAnswer] {
+	return invocation.Call[Body, *computerv1.CustodyAnswer]{
+		Request: request, Response: "ComputerCustodyAnswer", Ended: ended[Body],
+	}
 }
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}

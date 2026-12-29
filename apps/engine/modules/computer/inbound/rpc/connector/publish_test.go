@@ -9,7 +9,7 @@ import (
 
 func TestPublishedNamesTheSocketMethodsAndTheWholeProcessSlice(t *testing.T) {
 	published := Published()
-	if len(published) != 15 {
+	if len(published) != 13 {
 		t.Fatal("the published set changed", len(published))
 	}
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}

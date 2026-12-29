@@ -99,8 +99,8 @@ type StartFault struct {
 	Withdrawn bool `json:"withdrawn,omitempty"`
 }
 
-// StartOutcome says what to record and answer. The zero value continues to the
-// challenge.
+// StartOutcome says what to record and answer. The zero value ends at the ready
+// runtime.
 type StartOutcome struct {
 	// Runtime is the observation to save, empty when nothing is recorded.
 	Runtime RuntimeState `json:"runtime,omitempty"`
@@ -220,7 +220,6 @@ type Intent struct {
 	RuntimeID           string `json:"runtimeId"`
 	ComputerGeneration  uint64 `json:"computerGeneration"`
 	ConnectorGeneration uint64 `json:"connectorGeneration"`
-	ChallengeSHA256     string `json:"challengeSha256"`
 }
 
 // Digest is the digest of the intent's compact JSON.
@@ -233,8 +232,8 @@ func (i Intent) Digest() (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Drained reports a runtime Farol drained itself and still owes: it holds no
-// live proof, so a start that is not a repair leaves it saved.
+// Drained reports a runtime Farol drained itself and still owes, so a start that
+// is not a repair leaves it saved.
 func Drained(settings Settings) bool {
 	runtime := settings.Connector.Runtime
 	return runtime != nil && runtime.State == RuntimeUnreachable && drained(settings)

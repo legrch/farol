@@ -40,11 +40,10 @@ type world struct {
 
 	start, stop capability.ConnectionAnswer
 	// left says of stop that only the client of an earlier run is not confirmed.
-	left     bool
-	key      capability.KeyAnswer
-	stopped  connector.RecordStatus
-	unsaved  string
-	receipts error
+	left    bool
+	key     capability.KeyAnswer
+	stopped connector.RecordStatus
+	unsaved string
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
 	// waited is the Begun of a start of Farol's own that met that client, until
@@ -125,8 +124,6 @@ func (w *world) Stop() func() {
 	w.set(func() { w.withheld++ })
 	return func() { w.set(func() { w.withheld-- }) }
 }
-
-func (w *world) Clear(context.Context) error { w.note("receipt"); return w.receipts }
 
 func (w *world) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	w.note("reserve")
@@ -348,7 +345,7 @@ func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) 
 			defer w.mu.Unlock()
 			return w.earlier
 		},
-		Receipts: w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) }})
+		Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) }})
 	t.Cleanup(func() {
 		if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {
 			t.Error(err)

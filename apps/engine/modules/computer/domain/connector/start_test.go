@@ -99,11 +99,7 @@ func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 	}) any {
 		return map[string]any{"generation": LostOpenGeneration(input.RequestID, input.OperationID)}
 	})
-	answers(t, "intent", func(t *testing.T, input struct {
-		Intent
-		// The value behind ChallengeSHA256, which TypeScript needs to run.
-		Challenge string `json:"challenge"`
-	}) any {
+	answers(t, "intent", func(t *testing.T, input Intent) any {
 		digest, err := input.Digest()
 		if err != nil {
 			t.Fatal(err)

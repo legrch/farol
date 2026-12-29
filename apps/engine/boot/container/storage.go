@@ -26,7 +26,6 @@ import (
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -44,7 +43,6 @@ import (
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	receiptrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
@@ -72,9 +70,6 @@ func computerAuthority(directory string) string {
 type launchOwners struct {
 	fence    *fencesvc.Service
 	lifetime *lifecyclesvc.Service
-	// receipts is the one store of the root's verification receipt: whatever is
-	// composed over that file takes this one, and with it its lock.
-	receipts computerrepo.VerificationReceipt
 }
 
 func newExecutionFence(directory string) (*fencesvc.Service, error) {
@@ -98,11 +93,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	receipts, err := receiptrepo.Open(computerAuthority(directory))
-	if err != nil {
-		return launchOwners{}, err
-	}
-	return launchOwners{fence, lifetime, receipts}, nil
+	return launchOwners{fence, lifetime}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {

@@ -10,18 +10,6 @@ func (s *Service) answer(ctx context.Context, status Status, code string) Outcom
 	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
 }
 
-// checking claims the slot for one command of a check, one that spends its
-// challenge where sends says so.
-func (s *Service) checking(sends bool) (func(), bool) {
-	switch {
-	case s.deps.Slot == nil:
-		return func() {}, true
-	case sends:
-		return s.deps.Slot.Send()
-	}
-	return s.deps.Slot.Check()
-}
-
 func (s *Service) done(ctx context.Context) Outcome { return s.answer(ctx, Done, "") }
 
 func (s *Service) refused(ctx context.Context, code string) Outcome {

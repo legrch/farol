@@ -21,7 +21,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -42,7 +41,6 @@ import (
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
-	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -146,25 +144,19 @@ func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
 	})()
 }
 
-// startCustody composes the one owner of the connector key and the app
-// verification. The key's folder is private beside the state directory and the
-// claims are in the folder of the connector's launch, as the desktop laid both
-// out; no request names either. Nothing is read or written here.
+// startCustody composes the one owner of the connector key. The key's folder is
+// private beside the state directory, as the desktop laid it out; no request
+// names it. Nothing is read or written here.
 func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error {
 	keys, err := custodyrepo.Open(filepath.Join(filepath.Dir(directory), "farol-private", "secure-mcp-connector"))
 	if err != nil {
 		return err
 	}
-	claims, err := custodyrepo.OpenClaims(filepath.Join(directory, "secure-mcp-connector", "computer-authority"))
-	if err != nil {
-		return err
-	}
 	r.custody = custodysvc.New(custodysvc.Dependencies{
-		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
+		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
 		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
-		Proofs: sessionsvc.Proofs{Sessions: r.connector.Service, WithTimeout: context.WithTimeout}, BuildID: r.buildID, Now: time.Now, Timers: systemclock.System{}, Slot: r.slot,
-		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
+	})
 	return nil
 }
 

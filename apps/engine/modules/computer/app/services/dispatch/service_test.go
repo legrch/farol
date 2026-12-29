@@ -107,7 +107,7 @@ func (e *entry) Load(file string) (client.MemberLaunch, error) {
 	if e.fails == "load" {
 		return client.MemberLaunch{}, errStep
 	}
-	return client.MemberLaunch{SHA256: "digest of " + file, ChallengeSHA256: "challenge",
+	return client.MemberLaunch{SHA256: "digest of " + file,
 		Opened: connector.Opened{Execution: wire.Execution{TaskID: "task"}}}, nil
 }
 
@@ -153,7 +153,7 @@ func fire(t *testing.T, timers *fake.Timers, length time.Duration, nth int) {
 
 func TestStartJoinsAndOpensTheTools(t *testing.T) {
 	session, e, _ := started(t)
-	if e.joined != "digest of file" || e.session.Launch.ChallengeSHA256 != "challenge" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != client.Member(tracked{e.member, session}) || e.session.Gate == nil {
+	if e.joined != "digest of file" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != client.Member(tracked{e.member, session}) || e.session.Gate == nil {
 		t.Fatal(e.joined, e.session)
 	}
 	if got := string(session.Tools()); got != "the tools" {

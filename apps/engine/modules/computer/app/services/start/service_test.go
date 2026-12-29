@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -56,8 +55,6 @@ func recorded(t *testing.T, name string) *document.Object {
 // world is every owner around a start, in memory. answers says how a call of
 // that name behaves and hooks what happens during it.
 type world struct {
-	// The receipt calls this case never makes.
-	repo.VerificationReceipt
 	mu       sync.Mutex
 	document *document.Object
 	withheld bool
@@ -106,7 +103,7 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
-		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
+		Samples: w, Keys: w, Desktop: w, Log: w,
 		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
 		Root:    func() (string, bool) { return "root", true },
 		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
@@ -216,11 +213,6 @@ func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ 
 	w.generation = seen.RuntimeGeneration
 	return w.change("runtime:"+string(seen.State), func(s connector.Settings) (connector.Delta, error) {
 		return connector.ObserveRuntime(s, seen, stamp)
-	})
-}
-func (w *world) Challenge(_ context.Context, request connector.ChallengeRequest, _ time.Time) connector.Recorded {
-	return w.change("challenge", func(s connector.Settings) (connector.Delta, error) {
-		return connector.PrepareChallenge(s, request, stamp)
 	})
 }
 func (w *world) CredentialMissing(context.Context) connector.Recorded {
@@ -572,10 +564,9 @@ func (w *world) Reference(context.Context) (string, bool, error) {
 	}
 	return "", false, errors.New("synthetic")
 }
-func (w *world) Clear(context.Context) error { return w.port("receipt-clear") }
-func (w *world) Closed() bool                { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
-func (w *world) Configuring() bool           { return w.configuring }
-func (w *world) Fresh() bool                 { return w.fresh }
+func (w *world) Closed() bool      { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
+func (w *world) Configuring() bool { return w.configuring }
+func (w *world) Fresh() bool       { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }

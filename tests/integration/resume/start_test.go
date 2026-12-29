@@ -64,8 +64,6 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
-	// The receipt calls this case never makes.
-	repo.VerificationReceipt
 	reservation authorityapp.Reservation
 	slot        *admission.Slot
 
@@ -131,7 +129,6 @@ func (o *outside) Begin(context.Context, capability.ConnectorOperation) func(con
 func (o *outside) Sampled(context.Context, capability.ConnectorSample)      {}
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
-func (o *outside) Clear(context.Context) error                              { return nil }
 func (o *outside) Closed() bool                                             { return false }
 func (o *outside) Configuring() bool                                        { return false }
 func (o *outside) Fresh() bool                                              { return false }
@@ -219,7 +216,7 @@ func startsOver(records app.Starts, holder *authorityapp.Service, slot *admissio
 	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
-		Keys: around, Receipts: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
+		Keys: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})

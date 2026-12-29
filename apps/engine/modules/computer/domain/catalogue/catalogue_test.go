@@ -79,7 +79,7 @@ func TestEveryRowIsWhole(t *testing.T) {
 	if len(names) != len(table) {
 		t.Errorf("%d of %d rows", len(names), len(table))
 	}
-	for kind, effect := range map[Kind]bool{Read: false, Check: false, Change: true, Start: true, Cancel: true, Task: true} {
+	for kind, effect := range map[Kind]bool{Read: false, Change: true, Start: true, Cancel: true, Task: true} {
 		if kind.Effect() != effect {
 			t.Error(kind)
 		}

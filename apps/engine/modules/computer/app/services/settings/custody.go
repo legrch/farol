@@ -2,7 +2,6 @@ package settings
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -10,8 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Credentials is the connector record as the key's owner uses it for the key and
-// the app verification: each change of the record is one change of the
+// Credentials is the connector record as the key's owner uses it: each change of the record is one change of the
 // document's writer under the connector rule that decides it.
 type Credentials struct{ Settings *Service }
 
@@ -76,30 +74,4 @@ func (r Credentials) SaveTunnel(ctx context.Context, tunnelID string) connector.
 	return r.change(ctx, rule(func(s connector.Settings) (connector.Delta, error) {
 		return connector.SelectTunnel(s, tunnelID)
 	}))
-}
-
-// MarkPending records the app check before it is sent.
-func (r Credentials) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) connector.Recorded {
-	return r.change(ctx, ChangeCommand{Rule: settings.MarkPending(scope, separate)})
-}
-
-// ClearPending withdraws the mark of an attempt that stopped before sending.
-func (r Credentials) ClearPending(ctx context.Context, expected connector.PendingExpectation) connector.Recorded {
-	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.ClearPending(s, expected) })
-	command.Proven = true
-	return r.change(ctx, command)
-}
-
-// Attach records the answered challenge, which proves what became of the check.
-func (r Credentials) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) connector.Recorded {
-	now := stamp(at)
-	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, now) })
-	// The settings may have moved since the proof was read: the writer asks in
-	// its own turn.
-	command.Require = func(d *document.Object) bool {
-		held, err := settings.Held(d)
-		return err == nil && held.Computer.Selected(proof.WorkspaceID) && (scope == nil || scope.Current(held))
-	}
-	command.Proven = true
-	return r.change(ctx, command)
 }

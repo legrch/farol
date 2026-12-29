@@ -74,7 +74,6 @@ func registry(methods map[string]envelope.Method) []string {
 type sessionDouble struct {
 	health  func(context.Context, session.HealthQuery) (*session.HealthResult, error)
 	polling func(context.Context, session.PollingQuery) (*session.PollingResult, error)
-	verify  func(context.Context, session.VerifyCommand) (*session.VerifyResult, error)
 	observe func(context.Context, session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error)
 }
 
@@ -83,9 +82,6 @@ func (s sessionDouble) Health(ctx context.Context, q session.HealthQuery) (*sess
 }
 func (s sessionDouble) Polling(ctx context.Context, q session.PollingQuery) (*session.PollingResult, error) {
 	return s.polling(ctx, q)
-}
-func (s sessionDouble) Verify(ctx context.Context, c session.VerifyCommand) (*session.VerifyResult, error) {
-	return s.verify(ctx, c)
 }
 func (s sessionDouble) ObserveVerification(ctx context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
 	return s.observe(ctx, q)
@@ -97,7 +93,7 @@ func served(t *testing.T, owner Session, slot session.SlotHandle) map[string]env
 	server := connect.NewServer()
 	New(owner, slot).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ConnectorServiceHealthProcedure, computerv1connect.ConnectorServicePollingProcedure,
-		computerv1connect.ConnectorServiceVerifyProcedure, computerv1connect.ConnectorServiceVerifyCatalogueProcedure, computerv1connect.ConnectorServiceObserveVerificationProcedure)
+		computerv1connect.ConnectorServiceObserveVerificationProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +103,9 @@ func served(t *testing.T, owner Session, slot session.SlotHandle) map[string]env
 // The methods keep their exact names, and none runs beside the other calls.
 func TestSessionRegistryParity(t *testing.T) {
 	want := []string{
-		"computer.connector.catalogueverify concurrent=false",
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
-		"computer.connector.verify concurrent=false",
 	}
 	methods := served(t, sessionDouble{}, nil)
 	if got := registry(methods); !slices.Equal(got, want) {
@@ -131,11 +125,9 @@ func TestACallThatEndedDoesNotReachTheSession(t *testing.T) {
 	leave()
 	methods := served(t, sessionDouble{}, slotHandle{})
 	for name, body := range map[string][]byte{
-		"computer.connector.health":          sessionJSON(t, "ComputerConnectorHealthRequest", healthWireQuery(200_000, sessionBinding)),
-		"computer.connector.polling":         sessionJSON(t, "ComputerConnectorPollingRequest", wire.ComputerConnectorPollingRequest{Binding: sessionBinding}),
-		"computer.connector.verify":          sessionJSON(t, "ComputerConnectorVerify", wire.ComputerConnectorVerify{Challenge: "challenge", WorkspaceId: "work", CallId: "call"}),
-		"computer.connector.catalogueverify": sessionJSON(t, "ComputerConnectorCatalogueVerify", wire.ComputerConnectorCatalogueVerify{Challenge: "challenge", CallId: "call"}),
-		"computer.connector.verification":    sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding}),
+		"computer.connector.health":       sessionJSON(t, "ComputerConnectorHealthRequest", healthWireQuery(200_000, sessionBinding)),
+		"computer.connector.polling":      sessionJSON(t, "ComputerConnectorPollingRequest", wire.ComputerConnectorPollingRequest{Binding: sessionBinding}),
+		"computer.connector.verification": sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding}),
 	} {
 		out, err := methods[name].Handle(ctx, envelope.Request{Body: body})
 		if name == "computer.connector.health" || name == "computer.connector.polling" {

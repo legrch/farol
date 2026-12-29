@@ -53,11 +53,6 @@ func (s Session[A]) RefreshApproval(ctx context.Context) error {
 	return s.refresh(ctx, nil, RefreshCommand{Attached: true})
 }
 
-// RefreshSlotApproval renews through the slot's own renewal.
-func (s Session[A]) RefreshSlotApproval(ctx context.Context, attachment A) error {
-	return s.refresh(ctx, s.Slot(attachment).Renewal, RefreshCommand{})
-}
-
 // AttachRenewal makes the started slot's renewal the root's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)

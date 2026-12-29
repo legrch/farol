@@ -1,8 +1,6 @@
 package start
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -11,23 +9,18 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// open opens the session under a new runtime and challenge and prepares the
-// lifecycle for its launch contract.
+// open opens the session under a new runtime and prepares the lifecycle for its
+// launch contract.
 func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) Outcome {
 	deps := a.s.deps
-	runtimeID, challenge := deps.NewID(), deps.NewID()
-	sum := sha256.Sum256([]byte(challenge))
-	challengeSum := hex.EncodeToString(sum[:])
+	runtimeID := deps.NewID()
 	a.effected = true
-	if err := deps.Receipts.Clear(a.kept); err != nil {
-		return a.end(connector.RefusedStart)
-	}
 	if !a.permitted() {
 		return a.withdrawn()
 	}
 	digest, err := connector.Intent{
 		BuildID: deps.BuildID, RuntimeID: runtimeID, ComputerGeneration: held.Computer.Generation,
-		ConnectorGeneration: held.Connector.Generation, ChallengeSHA256: challengeSum,
+		ConnectorGeneration: held.Connector.Generation,
 	}.Digest()
 	if err != nil {
 		return a.end(connector.RefusedStart)
@@ -35,7 +28,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 	request := capability.OpenRequest{
 		RequestID: deps.NewID(), OperationID: deps.NewID(), RuntimeID: runtimeID,
 		ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
-		IntentDigest: digest, ChallengeSHA256: challengeSum, RecoveryFrom: a.from,
+		IntentDigest: digest, RecoveryFrom: a.from,
 	}
 	opened, err := deps.Session.Open(a.kept, request)
 	// A session without its launch contract may be published.
@@ -55,7 +48,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 		}
 		return a.end(connector.ClassifyStart(connector.StartFault{Stage: connector.StageOpen, Code: code(err)}).Refusal)
 	}
-	return a.tunnel(held, selected, reference, opened, challenge)
+	return a.tunnel(held, selected, reference, opened)
 }
 
 // unopened classifies the end of an open. An unknown one keeps its identities as

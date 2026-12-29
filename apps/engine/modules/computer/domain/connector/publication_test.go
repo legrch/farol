@@ -4,7 +4,6 @@ import (
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -60,19 +59,6 @@ func TestPublicationFenceReadsDecimalOrZero(t *testing.T) {
 	for text, want := range map[string]uint64{"7": 7, "0": 0, "": 0, "x": 0, "18446744073709551616": 18446744073709551615} {
 		if got := PublicationFence(wire.Publication{Fence: text}); got != want {
 			t.Fatal(text, got)
-		}
-	}
-}
-
-func TestParseChallengeNeedsExactlyThirtyTwoHexBytes(t *testing.T) {
-	text := strings.Repeat("0a", 32)
-	got, ok := ParseChallenge(text)
-	if !ok || got[0] != 0x0a || got[31] != 0x0a {
-		t.Fatal("valid challenge", got, ok)
-	}
-	for _, text := range []string{"", strings.Repeat("0a", 31), strings.Repeat("0a", 33), strings.Repeat("zz", 32), strings.Repeat("a", 63)} {
-		if value, ok := ParseChallenge(text); ok || value != ([32]byte{}) {
-			t.Fatal("accepted", text)
 		}
 	}
 }

@@ -33,78 +33,6 @@ type renewalStoreFixture struct {
 	afterUpdate   func()
 }
 
-// A controlled pre-publication observation, not a native revocation receipt.
-type renewalApprovalObservationFixture struct {
-	*renewalStoreFixture
-	failure error
-}
-
-func (s *renewalApprovalObservationFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
-	if s.failure != nil {
-		return s.failure
-	}
-	return inspect(accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: false}, nil)
-}
-
-func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t *testing.T) {
-	for _, mode := range []string{"missing", "unreadable", "already-unknown"} {
-		t.Run(mode, func(t *testing.T) {
-			s, store, _, _ := renewalFixture(t, true)
-			store.clock.now = store.approval.ExpiresAt.Add(time.Millisecond)
-			observed := &renewalApprovalObservationFixture{renewalStoreFixture: store}
-			if mode == "unreadable" {
-				observed.failure = errors.New("owner approval observation unavailable")
-			}
-			if mode == "already-unknown" {
-				s.root.rootState().SetUnknown(true)
-			}
-			s.root.store = observed
-			publication := s.root.known()
-			approval := publication.Approval.Clone()
-			receipt, current, refreshes, revision, unknown := publication.Publication, publication.Current, publication.RefreshCount, store.revision, s.root.rootState().Unknown()
-			used := s.root.claims().Len()
-			native := s.root.native.(*settingsNativeFixture)
-			calls := native.calls
-			out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-missing-approval-check"})
-			if mode == "missing" || mode == "already-unknown" {
-				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0 {
-					t.Fatalf("known missing approval became unknown or authorized: %+v %v", out, err)
-				}
-			} else if err == nil || out != nil {
-				t.Fatal("unreadable owner became a known result", out, err)
-			}
-			if store.updates != 0 || native.calls != calls || s.root.known() != publication || !reflect.DeepEqual(publication.Approval, approval) ||
-				publication.Publication != receipt || publication.Current != current || publication.RefreshCount != refreshes || store.revision != revision ||
-				s.root.rootState().Unknown() != unknown || s.root.claims().Len() != used {
-				t.Fatal("pre-write refusal changed authority, claimed an operation or dispatched native IO")
-			}
-		})
-	}
-}
-
-// The renewal of a verification was stored and could not be read back: its
-// classified cause does not make the call a known refusal.
-func TestComputerRenewalUnconfirmedByItsReadbackIsNoRefusal(t *testing.T) {
-	s, store, _, _ := renewalFixture(t, true)
-	store.clock.now = store.approval.ExpiresAt.Add(time.Millisecond)
-	observed := &renewedThenUnread{renewalStoreFixture: store}
-	s.root.store = observed
-	out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-unread-renewal"})
-	if out != nil || err == nil || store.updates != 1 || !s.root.rootState().Unknown() {
-		t.Fatalf("an unconfirmed renewal was told as a refusal: %+v %v", out, err)
-	}
-}
-
-// renewedThenUnread refuses the approval's reads once a renewal was stored.
-type renewedThenUnread struct{ *renewalStoreFixture }
-
-func (s *renewedThenUnread) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
-	if s.updates > 0 {
-		return workspacect.StoreUnavailable()
-	}
-	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
-}
-
 func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
 	return s.updateApproval(ctx, revision, a, func(publish func() error) error { return publish() })
 }
@@ -138,6 +66,19 @@ func (s *renewalStoreFixture) updateApproval(ctx context.Context, revision uint6
 		s.afterUpdate()
 	}
 	return s.commitFailure
+}
+
+// A controlled pre-publication observation, not a native revocation receipt.
+type renewalApprovalObservationFixture struct {
+	*renewalStoreFixture
+	failure error
+}
+
+func (s *renewalApprovalObservationFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	if s.failure != nil {
+		return s.failure
+	}
+	return inspect(accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: false}, nil)
 }
 
 func renewalFixture(t *testing.T, renewable bool) (*computerConnector, *renewalStoreFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
@@ -766,9 +707,6 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			}
 			store.clock.now = store.approval.ExpiresAt
 			ctx := context.Background()
-			if err := s.RefreshSlotApproval(ctx, parts); !renewalRefused(err) || store.updates != 0 {
-				t.Fatal("slot refresh left its own scope", err, store.updates)
-			}
 			if lease, err := parts.Route.Admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
 				t.Fatal("admission refreshed another scope", err, store.updates)
 			}

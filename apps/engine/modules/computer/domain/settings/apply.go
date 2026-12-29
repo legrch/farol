@@ -16,7 +16,7 @@ type Change func(before *document.Object) (*document.Object, error)
 var errNothing = errors.New("settings: nothing was stated")
 
 // absent are the members the file leaves out instead of writing null.
-var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true, "appVerificationPending": true}
+var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true}
 
 // saved reads what the Computer rules see of a document.
 func saved(d *document.Object) (snapshot.Computer, snapshot.Readiness, error) {
@@ -112,7 +112,7 @@ func Withdrawal(observations []Observation) Change {
 		if err != nil {
 			return nil, err
 		}
-		saved := Connector{ConnectUnknown: held.Connect.OutcomeUnknown, AppPending: held.Connector.AppPending()}
+		saved := Connector{ConnectUnknown: held.Connect.OutcomeUnknown}
 		if runtime := held.Connector.Runtime; runtime != nil {
 			saved.Runtime = Runtime(runtime.State)
 		}

@@ -156,10 +156,9 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	challenge := id("disposable-renewal-challenge")
-	digest := sha256.Sum256([]byte(challenge))
-	challengeHash := hex.EncodeToString(digest[:])
-	opened, err := s.Open(ctx, id("original-connector-open"), wire.ComputerConnectorOpen{Publication: *publication, RuntimeId: id("same-runtime"), ConnectorGeneration: "4", LaunchDigest: challengeHash, ChallengeSha256: &challengeHash})
+	digest := sha256.Sum256([]byte(id("disposable-renewal-launch")))
+	launchHash := hex.EncodeToString(digest[:])
+	opened, err := s.Open(ctx, id("original-connector-open"), wire.ComputerConnectorOpen{Publication: *publication, RuntimeId: id("same-runtime"), ConnectorGeneration: "4", LaunchDigest: launchHash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,14 +235,11 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	}
 	p := &nativeMutationPeer{stream: stream, opened: *opened, next: 1}
 	e := opened.Execution
-	verify := wire.ComputerConnectorVerify{Challenge: challenge, CallId: id("original-verify"), WorkspaceId: workspaceID}
-	proof := p.call(t, "computer.connector.verify", "", verify)
-	if proof.Status != "ok" {
-		t.Fatal("initial verify", proof.Status, proof.Code)
-	}
-	var proofBefore wire.ComputerConnectorVerificationState
-	if json.Unmarshal(proof.Data, &proofBefore) != nil || proofBefore.Receipt == nil {
-		t.Fatal("no original proof")
+	observation := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
+	before := p.call(t, "computer.connector.verification", "", observation)
+	var observedBefore wire.ComputerConnectorVerificationState
+	if before.Status != "ok" || json.Unmarshal(before.Data, &observedBefore) != nil {
+		t.Fatal("initial observation", before.Status, before.Code)
 	}
 	writeOperation := id("original-write-operation")
 	write := wire.ComputerConnectorWrite{Execution: e, CallId: id("original-write"), WorkspaceId: workspaceID, RelativePath: "sentinel.txt", Content: "before renewal\n"}
@@ -318,10 +314,10 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			}
 		}
 	}
-	proofAfter := p.call(t, "computer.connector.verify", "", wire.ComputerConnectorVerify{Challenge: challenge, CallId: id("observe-original-proof"), WorkspaceId: workspaceID})
+	after := p.call(t, "computer.connector.verification", "", observation)
 	var observed wire.ComputerConnectorVerificationState
-	if proofAfter.Status != "ok" || json.Unmarshal(proofAfter.Data, &observed) != nil || !reflect.DeepEqual(observed, proofBefore) {
-		t.Fatal("verification replayed or lost original proof")
+	if after.Status != "ok" || json.Unmarshal(after.Data, &observed) != nil || !reflect.DeepEqual(observed, observedBefore) {
+		t.Fatal("the observation changed", after.Status, after.Code)
 	}
 	if root.known().RefreshCount != 3 {
 		t.Fatal("unexpected renewal count")
@@ -337,7 +333,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err := store.RevokeApproval(ctx, status.Revision); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.call(t, "computer.connector.verify", "", verify); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {
+	if got := p.call(t, "computer.connector.verification", "", observation); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {
 		t.Fatal("revoked consent did not produce known refusal; retain", got.Status, got.Code)
 	}
 }
@@ -373,8 +369,8 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 		}
 		return listener, err
 	}
-	challenge, lifecycle := string(bytes.Repeat([]byte("c"), 64)), "/private/tmp/lifecycle"
-	in.ChallengeSha256, in.LifecycleRoot = &challenge, &lifecycle
+	lifecycle := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &lifecycle
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	opened, err := s.Open(ctx, "wrapped-listener-open", in)

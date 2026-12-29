@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"errors"
+	"time"
 
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -209,6 +210,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		r.ingress, err = computers.ingress()
 		if err != nil {
 			return err
+		}
+		computers.confirmations = settingssvc.Confirmations{
+			Settings: func() *settingssvc.Service { return r.settings },
+			Hold:     func(ctx context.Context) (func(), bool) { return r.reserving.HoldChange(ctx) },
+			Now:      time.Now,
 		}
 		r.connector, err = computers.connector()
 		if err != nil {

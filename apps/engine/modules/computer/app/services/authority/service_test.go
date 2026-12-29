@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -59,8 +58,6 @@ func ready(t *testing.T) *document.Object {
 // world is every port: what each answers, the failure a test gives it and the
 // order they were asked in.
 type world struct {
-	// The receipt calls this case never makes.
-	repo.VerificationReceipt
 	saved *document.Object
 	asked []string
 	// failures name the calls that fail; on runs inside the named call.
@@ -158,10 +155,6 @@ func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capabil
 }
 
 func (w *world) Running() bool { return w.running }
-
-func (w *world) Clear(context.Context) error {
-	return w.reached("clear")
-}
 
 func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
 
@@ -303,16 +296,12 @@ func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool
 	return authority.RootIdentity{}, false, w.fails
 }
 
-func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
-	return journal.Removal{ParentOperationID: parentID, EffectID: effectID}, w.reached("remove")
-}
-
 func open(t *testing.T) (*Service, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
 	return New(Dependencies{
-		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Receipts: w, Desktop: w,
+		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Desktop: w,
 		Changes: w, Folders: w, Codex: &program{w: w}, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },

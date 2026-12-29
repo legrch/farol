@@ -67,7 +67,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		return nil, workspacect.StoreUnavailable()
 	}
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
-		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
+		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		command.RecoveryFrom = &from
@@ -336,10 +336,7 @@ func (e *connectorEndpointFixture) keep(t *testing.T, s *computerConnector, in w
 // one the published launch carried.
 func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
 	t.Helper()
-	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-	if in.ChallengeSha256 == nil {
-		in.ChallengeSha256 = &challenge
-	}
+	root := "/private/tmp/lifecycle"
 	in.LifecycleRoot = &root
 	e.publishErr = errors.New("publication acknowledgement lost")
 	defer func() { e.publishErr = nil }()
@@ -482,8 +479,8 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-	in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+	root := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &root
 	var readers *connectorUnadmittedReaders
 	endpoint.afterPublish = func(published []byte) {
 		readers = startConnectorUnadmittedReaders(published, func(published []byte) {
@@ -508,8 +505,8 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 	for _, lost := range []bool{false, true} {
 		s, _, _, endpoint, input := newConnectorFixture(t)
-		challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-		input.ChallengeSha256, input.LifecycleRoot = &challenge, &root
+		root := "/private/tmp/lifecycle"
+		input.LifecycleRoot = &root
 		if lost {
 			endpoint.publishErr = errors.New("publication acknowledgement lost")
 		}
@@ -537,9 +534,8 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 			Schema        string                       `json:"schema"`
 			Opened        wire.ComputerConnectorOpened `json:"opened"`
 			LifecycleRoot string                       `json:"lifecycleRoot"`
-			Challenge     string                       `json:"challengeSha256"`
 		}
-		if json.Unmarshal(endpoint.published, &contract) != nil || contract.Schema != "farol-go-connector/1" || contract.LifecycleRoot != root || contract.Challenge != challenge || contract.Opened.Endpoint != out.Endpoint || contract.Opened.Execution != out.Execution || contract.Opened.LaunchFile != nil {
+		if json.Unmarshal(endpoint.published, &contract) != nil || contract.Schema != "farol-go-connector/1" || contract.LifecycleRoot != root || contract.Opened.Endpoint != out.Endpoint || contract.Opened.Execution != out.Execution || contract.Opened.LaunchFile != nil {
 			t.Fatal("crossed private launch envelope")
 		}
 	}
@@ -926,9 +922,6 @@ func connectorGateRequireOK(t *testing.T, name string, r connectorGateResult) {
 
 func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testing.T) {
 	s, j, native, endpoint, in := newConnectorFixture(t)
-	challenge := sha256.Sum256([]byte("visible-challenge"))
-	in.ChallengeSha256 = new(string)
-	*in.ChallengeSha256 = hex.EncodeToString(challenge[:])
 	opened := connectorOpen(t, s, "open", in)
 	methods := s.Methods()
 	methods["open"], methods["close"] = connectorOpening(s), connectorClosing(s)
@@ -942,7 +935,6 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	reopen := operation{"second open", "open", "open-again", in}
 	parent := connectorStopParent
 	closing := operation{"close", "close", "close", wire.ComputerConnectorClose{Binding: binding, OriginalStopParent: &parent}}
-	owner := connectorSlotHandle(t, s).Attachment().Owner
 	var release func()
 	hold := func() {
 		t.Helper()
@@ -980,8 +972,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	// TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal pins
 	// that such a waiter never takes the admission.
 	state := func() string {
-		verified, _ := connectorsvc.Borrow(owner).CurrentVerification(context.Background())
-		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls, verified != nil)
+		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls)
 	}
 	handler := func(method envelope.Method, operation string, body any) func(context.Context) connectorGateResult {
 		return func(ctx context.Context) connectorGateResult {
@@ -999,7 +990,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 		succeeded          = "outcome ok "
 	)
 	connectorGateExercise(t, s, "host verification observation", state, handler(methods["computer.connector.verification"], "", wire.ComputerConnectorVerificationQuery{Binding: binding}), refusedUnavailable, succeeded)
-	connectorGateExercise(t, s, "verification", state, handler(endpoint.methods["computer.connector.verify"], "", wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "gate-call"}), refusedUnavailable, succeeded)
+	connectorGateExercise(t, s, "socket verification observation", state, handler(endpoint.methods["computer.connector.verification"], "", wire.ComputerConnectorVerificationQuery{Binding: binding}), refusedUnavailable, succeeded)
 	stop := func(ctx context.Context) connectorGateResult {
 		_, err := s.CurrentStopBinding(ctx)
 		return connectorGateErr(err)
@@ -1079,24 +1070,6 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 	if class := connectorGateClass(connectorGateResultOf(t, name, done)); class != wantOK {
 		t.Fatalf("%s after release: %s, want %s", name, class, wantOK)
 	}
-}
-
-func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T) {
-	s, _, native, endpoint, _ := emptyVerificationOpen(t)
-	owner := connectorSlotHandle(t, s).Attachment().Owner
-	state := func() string {
-		verified, _ := connectorsvc.Borrow(owner).CurrentVerification(context.Background())
-		return fmt.Sprint(native.calls, verified != nil)
-	}
-	body, err := json.Marshal(wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "gate-catalogue"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := func(ctx context.Context) connectorGateResult {
-		out, err := endpoint.methods["computer.connector.catalogueverify"].Handle(ctx, envelope.Request{RequestID: "gate", Body: body})
-		return connectorGateResult{out: out, err: err}
-	}
-	connectorGateExercise(t, s, "catalogue verification", state, call, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
 }
 
 // Shutdown cancels the lifetime first, so the slot is no longer current before
@@ -1540,9 +1513,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	connectorOpen(t, s, "open", in)
 	t.Cleanup(func() { _ = s.Shutdown() })
 	socket := []string{
-		"computer.connector.catalogueverify concurrent=false",
 		"computer.connector.verification concurrent=false",
-		"computer.connector.verify concurrent=false",
 		"computer.process.cancel concurrent=true",
 		"computer.process.read concurrent=true",
 		"computer.process.start concurrent=true",
@@ -1581,8 +1552,6 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 	query := mustJSON(wire.ComputerConnectorVerificationQuery{Binding: binding})
 	health := mustJSON(healthWireQuery(now, binding))
 	polling := mustJSON(wire.ComputerConnectorPollingRequest{Binding: binding, Samples: pollingSamples(pollingText(1), pollingText(0), pollingText(now-1000))})
-	verify := mustJSON(wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "pin-call"})
-	catalogue := mustJSON(wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "pin-call"})
 	reopen := connectorEndpointOf(t, s).request
 	reopen.RuntimeId, reopen.ConnectorGeneration = "pin-runtime", "9007199254740994"
 	open := mustJSON(reopen)
@@ -1600,8 +1569,6 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 		{"polling", host["computer.connector.polling"], false, polling},
 		{"host verification", host["computer.connector.verification"], false, query},
 		{"socket verification", socket["computer.connector.verification"], false, query},
-		{"verify", socket["computer.connector.verify"], false, verify},
-		{"catalogue verify", socket["computer.connector.catalogueverify"], false, catalogue},
 	}
 	invalid := &envelope.Outcome{Status: "refused", Code: "invalid_ingress_request"}
 	for _, m := range methods {
@@ -1635,7 +1602,6 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 	ok(methods[3], "", "ComputerConnectorPollingState")
 	ok(methods[4], "", "ComputerConnectorVerificationState")
 	ok(methods[5], "", "ComputerConnectorVerificationState")
-	ok(methods[6], "", "ComputerConnectorVerificationState")
 	var closed wire.ComputerConnectorClosed
 	if json.Unmarshal(ok(methods[1], "pin-close", "ComputerConnectorClosed"), &closed) != nil || closed.Binding != binding || !closed.Closed || closed.Recovery == nil {
 		t.Fatal("close result", closed)
@@ -1845,8 +1811,8 @@ func connectorOpenWaitsInRefresh() bool {
 // lock is free once Open returns.
 func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
-	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-	in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+	root := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &root
 	p := probeConnectorOpen(s, j)
 	var approvals, publications atomic.Int32
 	var witnessed []string

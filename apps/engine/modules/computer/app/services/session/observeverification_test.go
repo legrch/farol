@@ -5,27 +5,128 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/pkg/fake"
 )
+
+// held reports whether the admission is taken by an operation.
+func held(a *fake.Admission) bool {
+	enters, leaves := a.Counts()
+	return enters > leaves
+}
+
+// verifierDouble records each lease admission and disclosure.
+type verifierDouble struct {
+	calls       *calls
+	admission   *fake.Admission
+	admitErr    error
+	discloseErr error
+}
+
+func (v *verifierDouble) AdmitVerification(_ context.Context, a parts) (capability.VerificationLease, error) {
+	v.calls.add("admit %s held=%v", a.name, held(v.admission))
+	if v.admitErr != nil {
+		return nil, v.admitErr
+	}
+	return leaseDouble{name: a.name, verifier: v}, nil
+}
+
+// Confirm records what is told and whether the admission was still taken.
+func (v *verifierDouble) Confirm(_ context.Context, generation string) {
+	v.calls.add("confirm %s held=%v", generation, held(v.admission))
+}
+
+// leaseDouble is a lease the verifier admitted for the attachment name.
+type leaseDouble struct {
+	name     string
+	verifier *verifierDouble
+}
+
+func (l leaseDouble) Binding() authority.Binding { return authority.Binding{} }
+
+// WithSnapshot is read once for each final disclosure.
+func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+	l.verifier.calls.add("disclose %s %s held=%v", l.name, participant, held(l.verifier.admission))
+	if l.verifier.discloseErr != nil {
+		return l.verifier.discloseErr
+	}
+	return inspect(port.AccessSnapshot{})
+}
+
+// checkExecution is what the checked slot runs for.
+var checkExecution = wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+
+type checkHarness struct {
+	*harness
+	verifier *verifierDouble
+}
+
+// newCheckHarness opens one slot that answers an observation.
+func newCheckHarness(t *testing.T) *checkHarness {
+	t.Helper()
+	h := newHarness(t)
+	c := &checkHarness{harness: h, verifier: &verifierDouble{calls: h.calls, admission: h.admission}}
+	h.service.verifier, h.service.confirmations = c.verifier, c.verifier
+	c.slot()
+	h.calls.take()
+	return c
+}
+
+func (c *checkHarness) slot() *Slot[parts] {
+	if c.service.current == nil {
+		slot := c.started("first", func(ctx context.Context) { <-ctx.Done() })
+		slot.opened.Execution = checkExecution
+		return slot
+	}
+	return c.service.current
+}
+
+// waits requires call to wait for the held admission and returns its error
+// after release.
+func (c *checkHarness) waits(call func() error) error {
+	c.t.Helper()
+	c.admission.Hold()
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	bound, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	if err := c.admission.AwaitWaiting(bound, 1); err != nil {
+		c.t.Fatal("the call did not wait for the admission", err)
+	}
+	c.admission.Release()
+	return <-done
+}
 
 // observe observes the current slot.
 func (c *checkHarness) observe(handle SlotHandle) (*ObserveVerificationResult, error) {
 	return c.service.ObserveVerification(context.Background(), ObserveVerificationQuery{Slot: handle, Binding: c.binding})
 }
 
-func TestObserveVerificationDisclosesUnderOneCatalogueLease(t *testing.T) {
-	c := newCheckHarness(t, true)
-	c.slot().opened.Execution.TurnID = "turn-1"
+// The socket's own observation is recorded, once the admission is left.
+func TestAnObservationOnTheSocketIsConfirmedAfterTheAdmission(t *testing.T) {
+	c := newCheckHarness(t)
 	var out *ObserveVerificationResult
 	err := c.waits(func() error {
 		var err error
 		out, err = c.observe(c.slot())
 		return err
 	})
-	if err != nil || out.State.Binding != c.binding || out.State.Receipt == nil && out.State.CatalogueReceipt == nil || disclosedTurn(out.State) != "turn-1" {
+	if err != nil || out.State.Binding != c.binding {
 		t.Fatal(out, err)
 	}
-	requireCalls(t, c.calls.take(), "admit first catalogue=true held=true", "proof held=true", "disclose first participant held=true")
+	requireCalls(t, c.calls.take(), "admit first held=true", "disclose first participant held=true", "confirm 7 held=false")
+}
+
+// The host's own observation says nothing of ChatGPT.
+func TestTheHostsObservationConfirmsNothing(t *testing.T) {
+	c := newCheckHarness(t)
+	if out, err := c.observe(nil); err != nil || out.State.Binding != c.binding {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, c.calls.take(), "admit first held=true", "disclose first participant held=true")
 }
 
 func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t *testing.T) {
@@ -49,7 +150,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		{"no verifier", func(c *checkHarness) SlotHandle { c.service.verifier = nil; return c.slot() }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			c := newCheckHarness(t, true)
+			c := newCheckHarness(t)
 			handle := row.prepare(c)
 			if out, err := c.observe(handle); !errors.Is(err, errUnavailable) || out != nil {
 				t.Fatal(out, err)
@@ -62,12 +163,12 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		prepare func(c *checkHarness)
 		calls   []string
 	}{
-		{"lease refused", func(c *checkHarness) { c.verifier.admitErr = errors.New("lease") }, []string{"admit first catalogue=true held=true"}},
+		{"lease refused", func(c *checkHarness) { c.verifier.admitErr = errors.New("lease") }, []string{"admit first held=true"}},
 		{"disclosure failed", func(c *checkHarness) { c.verifier.discloseErr = errors.New("disclosure") },
-			[]string{"admit first catalogue=true held=true", "proof held=true", "disclose first participant held=true"}},
+			[]string{"admit first held=true", "disclose first participant held=true"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			c := newCheckHarness(t, true)
+			c := newCheckHarness(t)
 			row.prepare(c)
 			if out, err := c.observe(c.slot()); err == nil || errors.Is(err, errUnavailable) || out != nil {
 				t.Fatal(out, err)
@@ -81,7 +182,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 // refused even though the new slot has the same binding; the new slot's own
 // handle is answered.
 func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
-	c := newCheckHarness(t, true)
+	c := newCheckHarness(t)
 	old := c.slot()
 	if _, err := c.close("close", nil); err != nil {
 		t.Fatal(err)
@@ -95,12 +196,4 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	if out, err := c.observe(current); err != nil || out.State.Binding != c.binding {
 		t.Fatal("the new slot's own socket", out, err)
 	}
-}
-
-// disclosedTurn is the turn whose receipt is disclosed.
-func disclosedTurn(state wire.VerificationState) string {
-	if state.CatalogueReceipt != nil {
-		return state.CatalogueReceipt.Execution.TurnID
-	}
-	return state.Receipt.Execution.TurnID
 }

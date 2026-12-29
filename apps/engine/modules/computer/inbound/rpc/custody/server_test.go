@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
@@ -16,7 +14,6 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -28,7 +25,6 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	fakes "github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
@@ -58,24 +54,6 @@ func (k *keyFile) Store(value connector.Secret) error {
 func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
-type claimFiles map[string][]byte
-
-func (c claimFiles) Claimed(challenge string) (bool, error) {
-	_, held := c[challenge]
-	return held, nil
-}
-func (c claimFiles) Claim(challenge string, record []byte) error {
-	if _, held := c[challenge]; held {
-		return repo.ClaimConsumed
-	}
-	c[challenge] = record
-	return nil
-}
-
-type noProof struct{}
-
-func (noProof) Proof(context.Context) (*capability.VerificationProof, error) { return nil, nil }
-
 // starts holds nothing of a start or a stop.
 type starts struct{}
 
@@ -88,7 +66,6 @@ type routed struct {
 	server  *Server
 	methods map[string]envelope.Method
 	keys    *keyFile
-	claimed claimFiles
 	owned   *reservation
 	tunnel  *tunnel.State
 	// reads counts the answers: each reads the settings state once.
@@ -116,20 +93,18 @@ func (r *reservation) ReserveKeyChange(context.Context) (func(), connector.Recor
 func route(t *testing.T) routed {
 	t.Helper()
 	out, _ := records(t)
-	return over(t, out, noProof{})
+	return over(t, out)
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records app.Credentials, proofs capability.VerificationProofs) routed {
+func over(t *testing.T, records app.Credentials) routed {
 	t.Helper()
-	keys, claimed, ids, owned, reads, lost := &keyFile{}, claimFiles{}, fence.New(), &reservation{}, new(int), new(error)
+	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
 	custody := service.New(service.Dependencies{
-		Authority: owned, Records: records, Keys: keys, Claims: claimed,
+		Authority: owned, Records: records, Keys: keys,
 		Process: start.Process{Tunnel: func() tunnel.State { return *told }, Starts: starts{},
 			Left: func(context.Context) error { return nil }},
-		Proofs: proofs, BuildID: strings.Repeat("a", 64),
-		Now: time.Now, Timers: &fakes.Timers{}, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
 	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
@@ -138,14 +113,12 @@ func over(t *testing.T, records app.Credentials, proofs capability.VerificationP
 	})
 	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
-		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,
-		computerv1connect.CustodyServiceClearProcedure, computerv1connect.CustodyServiceAttachProcedure,
-		computerv1connect.CustodyServiceConfirmProcedure, computerv1connect.CustodyServiceSettleProcedure)
+		computerv1connect.CustodyServiceSettleProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
 	methods := Methods(opened, ids.Claim)
-	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: told, reads: reads, lost: lost}
+	return routed{t: t, server: typed, methods: methods, keys: keys, owned: owned, tunnel: told, reads: reads, lost: lost}
 }
 
 func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {
@@ -239,89 +212,6 @@ func records(t *testing.T) (app.Credentials, *memory) {
 	return out, file
 }
 
-// challenged is the recorded document whose runtime waits for one challenge,
-// with a second configured folder.
-func challenged(t *testing.T) *document.Object {
-	t.Helper()
-	raw, err := os.ReadFile("../../../../../../../tests/fixtures/connector-credential-cases.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var table struct{ Cases []struct{ Name, Text string } }
-	if err := json.Unmarshal(raw, &table); err != nil {
-		t.Fatal(err)
-	}
-	at := slices.IndexFunc(table.Cases, func(c struct{ Name, Text string }) bool { return c.Name == "document:challenge" })
-	value, err := document.Decode([]byte(table.Cases[at].Text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	object, _ := value.(*document.Object)
-	folders := object.List("computer.workspaces")
-	first, _ := folders[0].(*document.Object)
-	second := first.With("workspaceId", "00000000-0000-4000-8000-000000000009").With("root", "/tmp/farol-other-fixture")
-	return object.With("computer.workspaces", append(folders, second))
-}
-
-const (
-	waitingTunnel = "tunnel_ui_fixture"
-	waitingFolder = "00000000-0000-4000-8000-000000000001"
-	waitingApp    = "Fixture app"
-)
-
-var (
-	waitingBuild     = strings.Repeat("a", 64)
-	waitingRuntime   = strings.Repeat("b", 64)
-	waitingChallenge = strings.Repeat("c", 64)
-	waitingReceipt   = strings.Repeat("d", 64)
-)
-
-// waiting is a saved document whose ready runtime waits for one challenge, with
-// a connector generation and a Computer generation that no member can stand in
-// for, served by the real settings owner.
-func waiting(t *testing.T, pending bool) (app.Credentials, *memory) {
-	t.Helper()
-	held := challenged(t)
-	for path, generation := range map[string]uint64{
-		"connectors.secureMcp.generation":                     3,
-		"connectors.secureMcp.runtime.connectorGeneration":    3,
-		"connectors.secureMcp.chatgptApp.connectorGeneration": 3,
-		"computer.generation":                                 2,
-		"connectors.secureMcp.runtime.computerGeneration":     2,
-		"connectors.secureMcp.challenge.computerGeneration":   2,
-		"setup.computer.verified.configRevision":              2,
-	} {
-		held = held.With(path, generation)
-	}
-	if pending {
-		held = held.With("connectors.secureMcp.appVerificationPending", true).With("setup.connect.outcomeUnknown", true)
-	}
-	file := &memory{saved: held}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	return app.Credentials{Settings: owner}, file
-}
-
-func waitingScope() wire.ComputerCustodyScope {
-	folder, label := waitingFolder, waitingApp
-	return wire.ComputerCustodyScope{TunnelId: waitingTunnel, ConnectorGeneration: "3", ComputerGeneration: "2",
-		RuntimeGeneration: waitingRuntime, ChallengeSha256: waitingChallenge, BuildId: waitingBuild,
-		WorkspaceId: &folder, AppName: &label}
-}
-
-func marked(file *memory) bool {
-	return file.saved.Flag("connectors.secureMcp.appVerificationPending") && file.saved.Flag("setup.connect.outcomeUnknown")
-}
-
-type oneProof capability.VerificationProof
-
-func (p oneProof) Proof(context.Context) (*capability.VerificationProof, error) {
-	held := capability.VerificationProof(p)
-	return &held, nil
-}
-
 func TestAnInvalidBodyIsRefusedWithoutItsText(t *testing.T) {
 	r := route(t)
 	for operation, body := range map[string][]byte{
@@ -348,25 +238,19 @@ func TestAnInvalidBodyIsRefusedWithoutItsText(t *testing.T) {
 	}
 }
 
-var effects = []string{"computer.custody.configure", "computer.custody.claim", "computer.custody.clear",
-	"computer.custody.attach", "computer.custody.confirm", "computer.custody.settle"}
+var effects = []string{"computer.custody.configure", "computer.custody.settle"}
 
 // bodies is one admitted body of every method.
 func bodies() map[string]any {
 	key := marker
 	return map[string]any{
 		"computer.custody.configure": change(&key),
-		"computer.custody.begin":     wire.ComputerCustodyBegin{},
-		"computer.custody.claim":     wire.ComputerCustodyClaim{Scope: waitingScope()},
-		"computer.custody.clear":     wire.ComputerCustodyClear{Scope: waitingScope(), Page: wire.ComputerCheckPage{State: "failed_before_submit"}, Claim: "none"},
-		"computer.custody.attach":    wire.ComputerCustodyAttach{},
-		"computer.custody.confirm":   wire.ComputerCustodyConfirm{Scope: waitingScope()},
 		"computer.custody.settle":    struct{}{},
 	}
 }
 
 func untouched(r routed) bool {
-	return *r.reads == 0 && r.owned.asked == 0 && len(r.keys.saved) == 0 && len(r.claimed) == 0
+	return *r.reads == 0 && r.owned.asked == 0 && len(r.keys.saved) == 0
 }
 
 func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
@@ -412,10 +296,10 @@ func TestARepeatedOperationIsUnknownAndAsksNoOwner(t *testing.T) {
 	for _, name := range effects {
 		r := route(t)
 		r.call(name, "operation", bodies()[name])
-		reads, asked, saved, claimed := *r.reads, r.owned.asked, len(r.keys.saved), len(r.claimed)
+		reads, asked, saved := *r.reads, r.owned.asked, len(r.keys.saved)
 		outcome, _ := r.call(name, "operation", bodies()[name])
 		if outcome.Status != "unknown" || outcome.Code != codeRepeated || outcome.Data != nil || reads != 1 ||
-			*r.reads != reads || r.owned.asked != asked || len(r.keys.saved) != saved || len(r.claimed) != claimed {
+			*r.reads != reads || r.owned.asked != asked || len(r.keys.saved) != saved {
 			t.Fatal(name, outcome.Status, outcome.Code)
 		}
 	}

@@ -27,28 +27,6 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify_catalogue",
-          "arguments": { "golden": 1 }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify",
-          "arguments": { "golden": 1 }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
         "id": 5,
         "method": "tools/call",
         "params": {
@@ -274,28 +252,6 @@
         "id": 26,
         "method": "tools/call",
         "params": { "name": "coding_task_stop", "arguments": { "golden": 1 } }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 27,
-        "method": "tools/call",
-        "params": {
-          "name": "computer_connection_status",
-          "arguments": { "checkId": "x" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 28,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify_catalogue",
-          "arguments": { "challenge": "with space" }
-        }
       }
     },
     {
@@ -811,32 +767,6 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify_catalogue: challenge: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 3
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify: challenge: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 4
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
             "text": "Input validation error: Invalid arguments for tool computer_workspace_catalogue: Unrecognized key: \"golden\""
           }
         ],
@@ -1117,32 +1047,6 @@
       },
       "jsonrpc": "2.0",
       "id": 26
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_connection_status: checkId: Invalid UUID"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 27
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify_catalogue: challenge: Invalid string: must match pattern /^[!-~]{1,160}$/u"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 28
     },
     {
       "result": {

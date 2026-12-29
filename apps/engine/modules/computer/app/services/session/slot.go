@@ -35,8 +35,6 @@ type Slot[A any] struct {
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
-	challengeDigest string // original constructor challenge, not caller input
-
 	// Known only after a successful Open; a clean ordinary Close retains it.
 	participant *Participant
 }
@@ -44,13 +42,12 @@ type Slot[A any] struct {
 // slotSpec is what an Open knows when it installs its slot, before the first
 // possible publication. Only Open and the test Fixture install a slot.
 type slotSpec[A any] struct {
-	Guard           capability.ConnectorRevocation
-	Host            connector.Host
-	Publication     wire.Publication
-	Owner           capability.ConnectorOwner
-	ChallengeDigest string
-	Attachment      A
-	ParticipantID   string
+	Guard         capability.ConnectorRevocation
+	Host          connector.Host
+	Publication   wire.Publication
+	Owner         capability.ConnectorOwner
+	Attachment    A
+	ParticipantID string
 }
 
 // Participant is the known live durable participant of one slot. A clean
@@ -100,7 +97,7 @@ func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
 // Its startup stays uncertain until its Open completes.
 func (s *Service[A]) install(spec slotSpec[A]) *Slot[A] {
 	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
-		challengeDigest: spec.ChallengeDigest, attachment: spec.Attachment, participantID: spec.ParticipantID, startupUncertain: true}
+		attachment: spec.Attachment, participantID: spec.ParticipantID, startupUncertain: true}
 	s.current = slot
 	return slot
 }
@@ -137,6 +134,3 @@ func (s *Slot[A]) Closing() bool { return s.closing }
 
 // StartupUncertain reports that the slot's Open has not completed.
 func (s *Slot[A]) StartupUncertain() bool { return s.startupUncertain }
-
-// ChallengeDigest is the original constructor challenge of the slot's Open.
-func (s *Slot[A]) ChallengeDigest() string { return s.challengeDigest }

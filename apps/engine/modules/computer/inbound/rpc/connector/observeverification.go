@@ -13,8 +13,8 @@ var observing = invocation.Call[wire.ComputerConnectorVerificationQuery, *comput
 	Request: "ComputerConnectorVerificationQuery", Response: "ComputerConnectorVerificationState", Ended: ended[wire.ComputerConnectorVerificationQuery],
 }
 
-// ObserveVerification answers what is verified. The trusted desktop observes
-// whatever slot is current; a socket stays bound to the very slot that published
+// ObserveVerification answers that the connection stands. The trusted desktop
+// observes whatever slot is current; a socket stays bound to the very slot that published
 // it.
 func (s *Server) ObserveVerification(ctx context.Context, in *computerv1.ConnectorVerificationQuery) (*computerv1.ConnectorVerificationState, error) {
 	observed, err := s.session.ObserveVerification(ctx, service.ObserveVerificationQuery{Slot: s.slot, Binding: binding(in.GetBinding())})

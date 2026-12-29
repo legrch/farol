@@ -108,7 +108,7 @@ func (a *authorityArea) compose() {
 		Continuity: r.ingress.continuity, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
-		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
 		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
@@ -116,7 +116,7 @@ func (a *authorityArea) compose() {
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		Keys: custodysvc.Keys{Custody: r.custody}, Desktop: a.facts,
 		MCP: connectorMCP(),
 		Log: auditsvc.NewConnectors(r.log, &sync.Mutex{}, profile.NewID, time.Now),
 		Root: func() (string, bool) {

@@ -14,7 +14,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -30,7 +29,7 @@ const (
 
 var (
 	rootName   = regexp.MustCompile(`^farol-mcp-[A-Za-z0-9-]+$`)
-	launchKeys = []string{"schema", "opened", "lifecycleRoot", "challengeSha256"}
+	launchKeys = []string{"schema", "opened", "lifecycleRoot"}
 )
 
 // Load reads the launch file the engine published beside its socket. The file
@@ -85,7 +84,7 @@ func load(file string, user uint32) (client.MemberLaunch, bool) {
 	return launch, true
 }
 
-// parse admits the closed shape of a launch file: exactly these four fields,
+// parse admits the closed shape of a launch file: exactly these three fields,
 // no key twice, and an endpoint of a root the engine makes.
 func parse(data []byte) (client.MemberLaunch, bool) {
 	none := client.MemberLaunch{}
@@ -101,11 +100,10 @@ func parse(data []byte) (client.MemberLaunch, bool) {
 			return none, false
 		}
 	}
-	var schema, lifecycle, challenge string
+	var schema, lifecycle string
 	var opened wire.ComputerConnectorOpened
 	if json.Unmarshal(fields["schema"], &schema) != nil || schema != launchSchema ||
 		json.Unmarshal(fields["lifecycleRoot"], &lifecycle) != nil || !canonical(lifecycle) ||
-		json.Unmarshal(fields["challengeSha256"], &challenge) != nil || !digest.Valid(challenge) ||
 		wire.Validate("ComputerConnectorOpened", fields["opened"]) != nil || json.Unmarshal(fields["opened"], &opened) != nil {
 		return none, false
 	}
@@ -114,7 +112,7 @@ func parse(data []byte) (client.MemberLaunch, bool) {
 		!rootName.MatchString(filepath.Base(filepath.Dir(socket))) {
 		return none, false
 	}
-	return client.MemberLaunch{Opened: openedFromWire(opened), LifecycleRoot: lifecycle, ChallengeSHA256: challenge}, true
+	return client.MemberLaunch{Opened: openedFromWire(opened), LifecycleRoot: lifecycle}, true
 }
 
 // canonical reports an absolute path already in its clean form.

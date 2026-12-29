@@ -37,8 +37,9 @@ func TestAKeyIsSavedOnceUnderItsOperation(t *testing.T) {
 }
 
 func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
-	records, file := waiting(t, false)
-	r := over(t, records, noProof{})
+	const waitingTunnel = "tunnel_ui_fixture"
+	records, file := records(t)
+	r := over(t, records)
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }
 	key := marker

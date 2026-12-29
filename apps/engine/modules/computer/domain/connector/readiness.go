@@ -5,20 +5,13 @@ func (c Connector) Configured() bool {
 	return c.TunnelClient != nil && c.TunnelID != nil && c.Credential == CredentialStored
 }
 
-// AppPending reports an app check that was recorded before dispatch and not
-// settled.
-func (c Connector) AppPending() bool {
-	return c.AppVerificationPending != nil && *c.AppVerificationPending
-}
-
 func (c Connector) runtimeUnknown() bool {
 	return c.Runtime != nil && c.Runtime.State == RuntimeUnknown
 }
 
-// Uncertain reports a connector write or process of unknown outcome. A pending
-// app check alone is not one: it says nothing about the key or the process.
+// Uncertain reports a connector write or process of unknown outcome.
 func (s Settings) Uncertain() bool {
-	return s.Connector.runtimeUnknown() || s.Connect.OutcomeUnknown && !s.Connector.AppPending()
+	return s.Connector.runtimeUnknown() || s.Connect.OutcomeUnknown
 }
 
 // Running reports a complete connector whose saved runtime is ready under this
@@ -29,24 +22,11 @@ func (s Settings) Running(buildID string) bool {
 		runtime.ComputerGeneration == s.Computer.Generation && runtime.ConnectorGeneration == s.Connector.Generation
 }
 
-// Answered reports that the chosen app answered over that runtime for the
-// selected folder, and that no other challenge was prepared since.
+// Answered reports that Setup may finish: that connector runs, an app is chosen,
+// no outcome is unknown and ChatGPT called Farol.
 func (s Settings) Answered(buildID string) bool {
-	connector := s.Connector
-	runtime, attachment, challenge, verified := connector.Runtime, connector.Attachment, connector.Challenge, s.Connect.Verified
-	_, chosen := connector.SelectedApp()
-	return s.Running(buildID) && chosen && !s.Connect.OutcomeUnknown &&
-		attachment != nil && attachment.BuildID == buildID && attachment.TunnelID == *connector.TunnelID &&
-		attachment.ConnectorGeneration == connector.Generation &&
-		attachment.ComputerGeneration == s.Computer.Generation &&
-		attachment.RuntimeGeneration == runtime.RuntimeGeneration &&
-		s.Computer.Selected(attachment.WorkspaceID) &&
-		verified != nil && verified.BuildID == buildID && verified.ConfigRevision == connector.Generation &&
-		verified.RuntimeGeneration == runtime.RuntimeGeneration && same(verified.WorkspaceID, attachment.WorkspaceID) &&
-		(challenge == nil || challenge.BuildID == buildID &&
-			challenge.ComputerGeneration == s.Computer.Generation &&
-			challenge.RuntimeGeneration == runtime.RuntimeGeneration &&
-			challenge.ChallengeSHA256 == attachment.ChallengeSHA256)
+	_, chosen := s.Connector.SelectedApp()
+	return s.Running(buildID) && chosen && !s.Connect.OutcomeUnknown && s.Connector.Confirmed()
 }
 
 // pendingReadiness is the Connect step a connector change leaves behind. The
@@ -67,17 +47,14 @@ func pendingReadiness(previous Readiness, connector Connector, needsAction strin
 	}
 	previous.Configured = connector.Configured()
 	previous.Reachable = ReachabilityUnknown
-	previous.Verified = nil
 	previous.NeedsAction = &needsAction
 	previous.Unavailable = nil
-	previous.OutcomeUnknown = previous.OutcomeUnknown || connector.AppPending()
 	return previous
 }
 
-// withdrawn drops the live records of a connector. The last verified proof is
-// history and stays.
+// withdrawn drops the live records of a connector.
 func withdrawn(connector Connector) Connector {
-	connector.Runtime, connector.Challenge, connector.Attachment = nil, nil, nil
+	connector.Runtime = nil
 	return connector
 }
 
@@ -94,21 +71,21 @@ func ObserveRuntime(settings Settings, observed RuntimeObservation, now string) 
 	next.Connector.Runtime = &Runtime{
 		RuntimeObservation: observed, ConnectorGeneration: connector.Generation, ObservedAt: now,
 	}
-	next.Connector.Challenge, next.Connector.Attachment = nil, nil
 
 	reachable, action := Unreachable, "Run connector repair, then check readiness again."
 	switch observed.State {
 	case RuntimeReady:
-		reachable, action = Reachable, "Verify the ChatGPT attachment with a one-time challenge."
+		reachable, action = Reachable, "Test the app in ChatGPT."
 	case RuntimeUnknown:
 		reachable, action = ReachabilityUnknown, "Inspect the connector before deliberately starting it again."
 	}
 	next.Connect.Visited, next.Connect.Skipped, next.Connect.Configured = true, false, true
 	next.Connect.Reachable = reachable
-	next.Connect.Verified = nil
 	next.Connect.NeedsAction = &action
+	if observed.State == RuntimeReady && connector.Confirmed() {
+		next.Connect.NeedsAction = nil
+	}
 	next.Connect.Unavailable = nil
-	next.Connect.OutcomeUnknown = observed.State == RuntimeUnknown ||
-		settings.Connect.OutcomeUnknown || connector.AppPending()
+	next.Connect.OutcomeUnknown = observed.State == RuntimeUnknown || settings.Connect.OutcomeUnknown
 	return Apply(settings, next, false)
 }

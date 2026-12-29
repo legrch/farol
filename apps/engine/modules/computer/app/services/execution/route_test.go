@@ -83,12 +83,10 @@ func TestSessionAdmitsAVerificationOnTheRouteOfTheSlot(t *testing.T) {
 	joined := 0
 	session := Session[*Route]{Route: func(r *Route) *Route { return r }}
 	route := &Route{BeforeAdmission: func(context.Context) error { joined++; return refusal }}
-	for _, catalogue := range []bool{false, true} {
-		if lease, err := session.AdmitVerification(context.Background(), route, catalogue); lease != nil || err != refusal {
-			t.Fatal("refused verification", lease, err)
-		}
+	if lease, err := session.AdmitVerification(context.Background(), route); lease != nil || err != refusal {
+		t.Fatal("refused verification", lease, err)
 	}
-	if joined != 2 {
+	if joined != 1 {
 		t.Fatal("joins", joined)
 	}
 }

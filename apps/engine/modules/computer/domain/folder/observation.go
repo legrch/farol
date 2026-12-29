@@ -47,13 +47,6 @@ type Unshown struct {
 	StoppedEarly      bool
 }
 
-// VerificationInspected is what the inspection answered for exactly that
-// request.
-type VerificationInspected struct {
-	WorkspaceID string
-	CallID      string
-}
-
 // Written is what a completed edit wrote.
 type Written struct {
 	RelativePath, Operation string

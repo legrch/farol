@@ -7,8 +7,7 @@ import (
 )
 
 // Slot is the connector's one task slot. A start, a drain and a change of the
-// authority or the key claim it alone. A check or a verification claims it as a
-// check: checks do not refuse each other, for one runs inside another, and the
+// authority or the key claim it alone. A check claims it as a check: checks do not refuse each other, for one runs inside another, and the
 // desktop's own admissions keep two of the owner's apart. While either kind
 // holds it the other is refused, and neither waits. The zero value is free.
 //
@@ -59,20 +58,8 @@ func (s *Slot) Check() (release func(), ok bool) {
 	return s.once(func() { s.steps-- }), true
 }
 
-// Send takes the slot as Check does, for a call that may lead to a Send. A Stop
-// under way refuses it.
-func (s *Slot) Send() (release func(), ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.alone || s.stops > 0 {
-		return nil, false
-	}
-	s.steps++
-	return s.once(func() { s.steps-- }), true
-}
-
-// Hold takes the slot as Send does, for a check that lasts between its calls.
-// ended is called where EndChecks ended the hold, after which its release does
+// Hold takes the slot as Check does, for a check that lasts between its calls.
+// A Stop under way refuses it. ended is called where EndChecks ended the hold, after which its release does
 // nothing.
 func (s *Slot) Hold(ended func()) (release func(), ok bool) {
 	s.mu.Lock()
@@ -88,7 +75,7 @@ func (s *Slot) Hold(ended func()) (release func(), ok bool) {
 	return s.once(func() { delete(s.holds, hold) }), true
 }
 
-// Stop lets no check begin that could send, until its release, once. It holds
+// Stop lets no hold that lasts between calls begin, until its release, once. It holds
 // nothing: what has the slot goes on, and EndChecks ends the checks.
 func (s *Slot) Stop() (release func()) {
 	s.mu.Lock()

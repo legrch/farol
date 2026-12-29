@@ -48,7 +48,7 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 		command  StartCommand
 		steps    []string
 	}{
-		{"stopped", StartCommand{}, []string{"unconfirmed", "probe", "verify", "key", "receipt-clear", "open", "prepare"}},
+		{"stopped", StartCommand{}, []string{"unconfirmed", "probe", "verify", "key", "open", "prepare"}},
 		{"ready", StartCommand{Intent: connector.RepairByOwner}, []string{"wait-stop", "close-session", "confirm-stop", "stopped", "probe", "open"}},
 	} {
 		for _, step := range c.steps {

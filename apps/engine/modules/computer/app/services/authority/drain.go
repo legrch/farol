@@ -211,7 +211,7 @@ func (d *drain) stop(ctx context.Context) step {
 }
 
 // record writes the stopped settings between their intent and acknowledgement,
-// then removes the verification receipt and completes the original stop.
+// then records the cleanup and completes the original stop.
 func (d *drain) record(ctx context.Context) step {
 	deps := d.s.deps
 	recorded, receipt := deps.Records.Stop(ctx, capability.StoppedPublication{
@@ -242,10 +242,7 @@ func (d *drain) record(ctx context.Context) step {
 		return unconfirmed
 	}
 	id, effect := d.request.OperationID, d.request.CleanupEffectID
-	removal, err := deps.Receipts.Remove(ctx, id, effect)
-	if err != nil || removal.ParentOperationID != id || removal.EffectID != effect {
-		return unconfirmed
-	}
+	removal := journal.Removal{ParentOperationID: id, EffectID: effect}
 	cleanup := &journal.StopCleanupReceipt{EffectID: effect, BackendGeneration: d.binding.BackendGeneration,
 		RuntimeID: d.binding.RuntimeID, Digest: removal.Digest()}
 	if d.advance(ctx, journal.StopCleanupAcknowledged, nil, nil, nil, cleanup) != confirmed {

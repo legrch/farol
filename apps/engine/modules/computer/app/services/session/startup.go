@@ -71,10 +71,6 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 	host := connector.Host{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
 		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
-	challenge := ""
-	if cmd.Challenge != nil {
-		challenge = *cmd.Challenge
-	}
 	ids := make([]string, 5)
 	for i := range ids {
 		if ids[i], err = s.ids.NewID(); err != nil {
@@ -93,14 +89,6 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		guard.Close()
 		return nil, err
 	}
-	if cmd.Challenge != nil {
-		value, valid := connector.ParseChallenge(*cmd.Challenge)
-		if !valid {
-			guard.Close()
-			return nil, s.unavailable()
-		}
-		launch.VerificationChallenge = value
-	}
 	owner, err := s.parts.Owner(attachment, launch)
 	if err != nil {
 		guard.Close()
@@ -116,7 +104,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		s.closed = nil
 	}
 	// Retain the slot before the first possible publication.
-	slot := s.install(slotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, ChallengeDigest: challenge, Attachment: attachment,
+	slot := s.install(slotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, Attachment: attachment,
 		ParticipantID: launch.Participant.ParticipantID})
 	*published = true
 	if resume {
@@ -174,7 +162,7 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 		if err = s.checkRecovery(ctx, origin); err != nil {
 			return connector.Opened{}, err
 		}
-		data, err := s.codec.EncodeLaunch(slot.opened, *cmd.LifecycleRoot, *cmd.Challenge)
+		data, err := s.codec.EncodeLaunch(slot.opened, *cmd.LifecycleRoot)
 		if err != nil {
 			return connector.Opened{}, errors.Join(s.unavailable(), err)
 		}

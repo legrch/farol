@@ -89,19 +89,13 @@ func Authority(authority *authoritysvc.Service, state func(context.Context) (*co
 	}
 }
 
-// Custody is the connector key and the app verification, where this launch has
-// their owner. Every answer carries what state reads; claim spends an effect's
+// Custody is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
 // operation ID.
 func Custody(custody *custodyapp.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(custody, state).Register(server) },
 		Procedures: []string{
 			computerv1connect.CustodyServiceConfigureProcedure,
-			computerv1connect.CustodyServiceBeginProcedure,
-			computerv1connect.CustodyServiceClaimProcedure,
-			computerv1connect.CustodyServiceClearProcedure,
-			computerv1connect.CustodyServiceAttachProcedure,
-			computerv1connect.CustodyServiceConfirmProcedure,
 			computerv1connect.CustodyServiceSettleProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
@@ -289,8 +283,6 @@ func SlotConnector[A any](session *sessionapp.Service[A], slot sessionapp.SlotHa
 	return invocation.Open(invocation.Group{
 		Register: func(server *connect.Server) { connectorrpc.New(session, slot).Register(server) },
 		Procedures: []string{
-			computerv1connect.ConnectorServiceVerifyProcedure,
-			computerv1connect.ConnectorServiceVerifyCatalogueProcedure,
 			computerv1connect.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {

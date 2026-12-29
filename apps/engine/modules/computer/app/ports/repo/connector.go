@@ -18,9 +18,6 @@ type ConnectorLaunch struct {
 	Participant     authority.ParticipantAdmission
 	TurnCorrelation string
 	Approval        authority.Approval
-	// VerificationChallenge is the expected challenge digest computed by root.
-	// Zero disables verification for existing source fixtures. It is never wire input.
-	VerificationChallenge [32]byte
 }
 
 // ConnectorPublication contains known readback of a NEW original participant

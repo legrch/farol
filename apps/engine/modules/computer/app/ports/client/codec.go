@@ -12,7 +12,7 @@ import (
 type ConnectorCodec interface {
 	ValidLifecycleRoot(string) bool
 	ValidEndpoint(connector.Endpoint) bool
-	EncodeLaunch(opened connector.Opened, lifecycleRoot, challenge string) ([]byte, error)
+	EncodeLaunch(opened connector.Opened, lifecycleRoot string) ([]byte, error)
 	ValidOpened(connector.Opened) bool
 }
 
