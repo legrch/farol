@@ -1,4 +1,5 @@
 // Whether a command may be sent as the window stands.
+import { checkOnly, type GuideChoices } from "../../computer/folder/withdraw";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
 import type { Kind } from "./kind";
@@ -17,6 +18,8 @@ export function commandAllowed(
   workspaceId?: string,
   local: readonly Intent[] = [],
   reduces = kind === "computer.remove-workspace",
+  // Asking for a folder alone describes its plain check. Changes supply their choices.
+  guide: GuideChoices = {},
 ) {
   if (kind === "chatgpt.present-browser")
     return browserMayShow(snapshot, local);
@@ -33,7 +36,8 @@ export function commandAllowed(
   if (
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
       (item) =>
-        item?.state === "pending" ||
+        (item?.state === "pending" &&
+          !(reduces && kind === "computer.guide-folder")) ||
         (!reduces &&
           item?.state === "unknown" &&
           id !== STOP_INTENT &&
@@ -45,6 +49,7 @@ export function commandAllowed(
   // The owner's Stop always goes to Go, which takes it over whatever is
   // uncertain or under way; a second press waits for the first.
   if (kind === "connector.stop") return true;
+  if (reduces && kind === "computer.guide-folder") return true;
   if (
     workspaceId &&
     !snapshot.configuration.settings.computer.workspaces.some(
@@ -65,7 +70,7 @@ export function commandAllowed(
     kind === "connector.save-and-connect" &&
       recoverableKeyFence(snapshot) !== null,
     // The access check settles that mark.
-    kind === "computer.guide-folder",
+    kind === "computer.guide-folder" && !!workspaceId && checkOnly(guide),
   );
   // The owner's word on the settings that are saved asks about no unconfirmed
   // result, and Go serves nothing until he gives it or makes his change.

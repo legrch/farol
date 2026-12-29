@@ -126,12 +126,12 @@ describe("what holds a control", () => {
   it("is nothing on a page at rest", () => {
     expect(held({})).toEqual(free);
   });
-  it("is a change under way, for every control", () => {
+  it("keeps withdrawals available during a change", () => {
     const running = {
       access: "running",
       commands: "running",
       check: "running",
-      remove: "running",
+      remove: null,
       add: "running",
     };
     expect(held({ flow: { busy: true } })).toEqual(running);
@@ -140,7 +140,7 @@ describe("what holds a control", () => {
         flow: { busy: true, held: true },
         change: writableReady,
       }),
-    ).toEqual(running);
+    ).toEqual({ ...running, access: null, commands: null });
   });
   it("is an unconfirmed change, but not where access is taken away", () => {
     const flow = { held: true };

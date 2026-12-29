@@ -19,6 +19,8 @@ it.each<[ProductConfigurationCommand, boolean]>([
   [{ kind: "computer.remove-workspace", workspaceId }, true],
   [{ ...guide, access: "read" }, true],
   [{ ...guide, access: "write" }, false],
+  [{ ...guide, gitHistoryApproved: false }, true],
+  [{ ...guide, access: "read", continues: "addition" }, false],
   [{ ...guide, commands: "none" }, true],
   [{ ...guide, commands: "workspace" }, false],
   [{ ...guide, access: "read", commands: "workspace" }, false],

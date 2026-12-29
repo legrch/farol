@@ -54,6 +54,25 @@ it("is held by a folder that changed under its check", () => {
   expect(result.action?.label).toBe("Review workspace approval");
 });
 
+it("ends a root refusal when the failing folder leaves the saved list", () => {
+  const id = `settings:computer.guide-folder:${workspaceId}`;
+  const result = foldersStep(snapshot(), false, [
+    {
+      ...refused(id, "WORKSPACE_ROOT_CHANGED"),
+      guide: {
+        operationId: "guide-a",
+        workspaceId: "removed-b",
+        state: "failed",
+        step: "verify",
+        reconnected: false,
+        leftStopped: false,
+      },
+    },
+  ]);
+  expect(result.allowed).toBe(true);
+  expect(result.actionError).toBeNull();
+});
+
 it("tells a refused change under the step that stays done", () => {
   const result = foldersStep(snapshot(), false, [
     refused(

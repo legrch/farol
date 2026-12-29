@@ -5,7 +5,7 @@ import {
   type WorkspaceRootIdentity,
 } from "../../ipc/configuration/contract";
 import { GuideScopeSchema } from "../../ipc/configuration/command";
-import { followGuide, readGuide } from "../../bridge/computer/guide";
+import { type followGuide, readGuide } from "../../bridge/computer/guide";
 import type {
   CallLoss,
   OwnerAnswer,
@@ -65,7 +65,7 @@ export type FolderCommandPorts = Readonly<{
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   configurationFailure: (error: Refused) => ProductConfigurationResult;
   folderLink: () => FolderLink | null;
-  authority: Pick<DesktopAuthority, "change">;
+  authority: Pick<DesktopAuthority, "change" | "guide">;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
   selectedWorkspace: () => Promise<SelectedWorkspace | "cancelled" | "invalid">;
   pickedWorkspaceFile: (
@@ -318,12 +318,13 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         reply.answer.state === "running"
       )
         return ports.configurationFailure("SETTINGS_UNAVAILABLE");
+      ports.authority.guide.answered(reply.answer);
       return progressOf(reply);
     }
     const { generation, connectorGeneration, folderIds, buildId, credential } =
       GuideScopeSchema.parse(command);
     return progressOf(
-      await followGuide(link, {
+      await ports.authority.guide.submit({
         operationId: command.operationId,
         workspaceId: command.workspaceId,
         folderIds,
@@ -395,7 +396,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
             status:
               state === "unknown"
                 ? "unknown"
-                : state === "failed"
+                : state === "failed" && (step === "verify" || step === "check")
                   ? "done"
                   : "refused",
             ...reason,

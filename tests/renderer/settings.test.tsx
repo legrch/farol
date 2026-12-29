@@ -216,8 +216,8 @@ describe("Workspace rows", () => {
         };
       if (command.kind === "computer.add-workspace") {
         value = { ...readySettings(), revision: ++rev };
-        value.connectors.secureMcp.runtime = null;
-        value.computer.workspaces[0]!.access = "read";
+        value.connectors = settings().connectors;
+        value.computer.generation++;
         value.computer.workspaces[0]!.accessCheck = null;
         value.setup.computer.verified = null;
         return {
@@ -228,8 +228,10 @@ describe("Workspace rows", () => {
       }
       if (command.kind === "computer.guide-folder") {
         value = { ...readySettings(), revision: ++rev };
-        value.computer.workspaces[0]!.access = "read";
-        value.connectors.secureMcp.runtime = null;
+        value.computer.generation++;
+        value.computer.workspaces[0]!.accessCheck!.computerGeneration++;
+        value.setup.computer.verified!.configRevision++;
+        value.connectors = settings().connectors;
         return {
           ok: true,
           snapshot: { status: "ready", settings: value },
@@ -288,21 +290,29 @@ describe("Workspace rows", () => {
       value.revision++;
       if (command.kind === "computer.add-workspace") {
         value.computer.generation++;
-        value.computer.workspaces[0]!.access = "read";
-        value.computer.workspaces[0]!.accessCheck = null;
+        value.computer.workspaces.push({
+          ...value.computer.workspaces[0]!,
+          accessCheck: null,
+          workspaceId: selectionId,
+          root: "/approved/second",
+        });
         value.connectors.secureMcp.runtime = null;
         return {
           ok: true,
           snapshot: { status: "ready", settings: value },
-          evidence: { kind: "computer.workspace-selection", workspaceId },
+          evidence: {
+            kind: "computer.workspace-selection",
+            workspaceId: selectionId,
+          },
         };
       }
       if (command.kind === "computer.guide-folder") {
-        value.computer.workspaces[0]!.accessCheck = {
-          ...readySettings().computer.workspaces[0]!.accessCheck!,
-          computerGeneration: value.computer.generation,
-          checkId: crypto.randomUUID(),
-        };
+        for (const workspace of value.computer.workspaces)
+          workspace.accessCheck = {
+            ...readySettings().computer.workspaces[0]!.accessCheck!,
+            computerGeneration: value.computer.generation,
+            checkId: crypto.randomUUID(),
+          };
         value.connectors.secureMcp.runtime = {
           ...readySettings().connectors.secureMcp.runtime!,
           computerGeneration: value.computer.generation,

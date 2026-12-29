@@ -9,6 +9,7 @@ import type { NativeRefreshResult } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import type { Dispatch } from "./dispatch";
+import { configurationIntent } from "./configure";
 import { intentPatch } from "./latch";
 import type { Readback } from "./readback";
 
@@ -29,8 +30,9 @@ export function createWrites(ports: WritePorts): Writes {
   // The saved settings were read, so an unconfirmed write of what they show
   // holds nothing more. Nothing is sent again, and its own outcome stays as
   // recorded.
-  function answer(write: Intent | undefined, guide?: Intent["guide"]): void {
+  function answer(write: Intent | undefined, observation?: Intent): void {
     if (!write || ports.snapshot().intents[write.id] !== write) return;
+    const guide = observation?.guide;
     if (guide?.state === "unknown" && guide.step === "stop") {
       const held = { ...write, guide };
       ports.patch({
@@ -42,11 +44,16 @@ export function createWrites(ports: WritePorts): Writes {
       });
       return;
     }
+    const observedGuide = observation && {
+      state: observation.state,
+      code: observation.code,
+      ...(observation.cancelled && { cancelled: true as const }),
+    };
     ports.release(write.id);
     ports.patch(
       intentPatch(ports.snapshot(), write.id, {
         ...write,
-        ...(guide && { guide }),
+        ...(guide && observedGuide && { guide, observedGuide }),
         savedValueRead: true,
       }),
     );
@@ -77,7 +84,8 @@ export function createWrites(ports: WritePorts): Writes {
       });
       if (outcome.kind === "unconfirmed") return;
       const guide = outcome.result.guide;
-      if (guide?.operationId === operationId) return { write, guide };
+      if (guide?.operationId === operationId)
+        return { write, observedGuide: configurationIntent(write.id, outcome) };
     } catch {
       // The next refresh can read the operation again.
     }
@@ -106,7 +114,8 @@ export function createWrites(ports: WritePorts): Writes {
         ports.snapshot().configuration?.status === "ready"
       ) {
         for (const write of writes) answer(write);
-        for (const entry of guides) if (entry) answer(entry.write, entry.guide);
+        for (const entry of guides)
+          if (entry) answer(entry.write, entry.observedGuide);
       }
       return receipt;
     },

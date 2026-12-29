@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { folderWindow } from "../../../../../tests/fixtures/folders";
 import { fixtureWorkspaceId } from "../../../../../tests/fixtures/guided-onboarding";
+import { disconnectFolders, flowResumes, folderSetup } from "./flow";
+import { removeFolder } from "./remove";
 import { guideFolder, updateFolder } from "./update";
 
 const GUIDE = "computer.guide-folder";
@@ -115,11 +117,147 @@ describe("updating a folder", () => {
     expect(w.flow.stopped).toBeFalsy();
   });
 
-  it("holds the window until the single command returns", async () => {
+  it("keeps all three withdrawals open while the original guide owns the window", async () => {
     const w = folderWindow();
-    const first = updateFolder(w.port, fixtureWorkspaceId);
+    let finish!: () => void;
+    const waiting = new Promise<void>((done) => {
+      finish = done;
+    });
+    const first = updateFolder(
+      {
+        ...w.port,
+        runClassified: async (command) => {
+          const reply = await w.port.runClassified(command);
+          await waiting;
+          return reply;
+        },
+      },
+      fixtureWorkspaceId,
+    );
+    await updateFolder(w.port, fixtureWorkspaceId, { access: "write" });
     await updateFolder(w.port, fixtureWorkspaceId, { access: "read" });
+    await updateFolder(w.port, fixtureWorkspaceId, { commands: "none" });
+    await removeFolder(w.port, fixtureWorkspaceId);
+    expect(w.flow.busy).toBe(true);
+    expect(flowResumes(w.facade)).toBe(true);
+    expect(w.sent).toEqual([GUIDE, GUIDE, GUIDE, "computer.remove-workspace"]);
+    finish();
     await first;
-    expect(w.sent).toEqual([GUIDE]);
+    expect(w.flow.busy).toBe(false);
+  });
+
+  it.each(["before", "after"] as const)(
+    "remembers a lost guide across remount and honors Disconnect %s its read",
+    async (when) => {
+      const w = folderWindow();
+      w.answers[GUIDE] = () => {
+        w.apply({ kind: "connector.stop" });
+        return null;
+      };
+      await updateFolder(w.port, fixtureWorkspaceId);
+      const command = w.commands[0];
+      if (command?.kind !== GUIDE) throw Error("Missing guide");
+      const id = "settings:computer.guide-folder:" + fixtureWorkspaceId;
+      const lost = {
+        id,
+        state: "unknown",
+        code: null,
+        guideOperationId: command.operationId,
+      };
+      w.move({ intents: { [id]: lost }, destination: { area: "chat" } });
+      const remounted = folderSetup(w.facade);
+      expect(remounted.unconfirmed).toBe(true);
+      expect(flowResumes(w.facade)).toBe(true);
+      if (when === "before") disconnectFolders(remounted);
+      const observed = {
+        ...lost,
+        savedValueRead: true,
+        guide: {
+          operationId: command.operationId,
+          state: "failed",
+          step: "verify",
+          leftStopped: true,
+          reconnected: false,
+        },
+      };
+      w.move({ intents: { [id]: observed } });
+      expect(remounted.unconfirmed).toBe(false);
+      expect(remounted.stopped).toBe(when === "after");
+      expect(flowResumes(w.facade)).toBe(false);
+      disconnectFolders(remounted);
+      w.move({ intents: { [id]: observed } });
+      expect(remounted.stopped).toBe(false);
+      expect(w.sent).toEqual([GUIDE]);
+    },
+  );
+
+  it("preserves the original answer when Go was busy with it", async () => {
+    const w = folderWindow();
+    w.answers[GUIDE] = () => {
+      w.apply({ kind: "connector.stop" });
+      return { state: "refused", code: null, leftStopped: true };
+    };
+    const first = updateFolder(w.port, fixtureWorkspaceId);
+    await updateFolder(
+      {
+        ...w.port,
+        runClassified: async (command) => {
+          const reply = await w.port.runClassified(command);
+          if (reply.state !== "attempted" || !reply.result?.guide)
+            throw Error("Missing guide");
+          return {
+            ...reply,
+            result: {
+              ...reply.result,
+              guide: {
+                ...reply.result.guide,
+                state: "busy",
+                leftStopped: false,
+              },
+            },
+          };
+        },
+      },
+      fixtureWorkspaceId,
+      { access: "read" },
+    );
+    await first;
+    expect(w.flow.stopped).toBe(true);
+  });
+
+  it("settles both lost operations while only the latest can name the stop", async () => {
+    const w = folderWindow();
+    w.answers[GUIDE] = () => null;
+    await updateFolder(w.port, fixtureWorkspaceId);
+    await updateFolder(w.port, fixtureWorkspaceId, { access: "read" });
+    w.apply({ kind: "connector.stop" });
+    const observe = (index: number, leftStopped: boolean) => {
+      const command = w.commands[index];
+      if (command?.kind !== GUIDE) throw Error("Missing guide");
+      const operationId = command.operationId;
+      w.move({
+        intents: {
+          [operationId]: {
+            id: operationId,
+            state: "unknown",
+            code: null,
+            guideOperationId: operationId,
+            savedValueRead: true,
+            guide: {
+              operationId,
+              state: "failed",
+              step: "verify",
+              leftStopped,
+              reconnected: false,
+            },
+          },
+        },
+      });
+    };
+    observe(1, true);
+    expect(w.flow.unconfirmed).toBe(true);
+    observe(0, false);
+    expect(w.flow.unconfirmed).toBe(false);
+    expect(w.flow.stopped).toBe(true);
   });
 });

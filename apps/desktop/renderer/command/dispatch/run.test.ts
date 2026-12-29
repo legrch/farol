@@ -3,7 +3,14 @@ import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { deferred } from "../../../../../tests/renderer/fixture";
-import type { Receipts } from "../admission/permitted";
+import {
+  fixtureBuildId,
+  fixtureWorkspaceId,
+  guidedSettingsFixture,
+} from "../../../../../tests/fixtures/guided-onboarding";
+import { guideFolder } from "../../computer/folder/update";
+import { foldersPage } from "../../computer/folder/model";
+import { permitted, type Receipts } from "../admission/permitted";
 import { runClassified } from "./run";
 
 const command = { kind: "support.export" } as const;
@@ -42,6 +49,60 @@ function window_(configure: () => Promise<Intent>) {
 const applied: Intent = { id, state: "applied", code: null };
 
 describe("runClassified", () => {
+  it("allows only checks and withdrawals after delivery and a failed automatic file check", async () => {
+    const w = window_(async () => applied);
+    const current = w.facade.getSnapshot();
+    const settings = guidedSettingsFixture();
+    settings.setup.computer.outcomeUnknown = true;
+    const edit = "settings:computer.apply-workspace-edit:op";
+    Object.assign(current, {
+      buildId: fixtureBuildId,
+      configuration: { status: "ready", settings, folderCheck: "failed" },
+      deliveredEdits: ["op"],
+      intents: {
+        [edit]: {
+          id: edit,
+          state: "unknown",
+          code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+        },
+      },
+    });
+    const page = foldersPage(
+      current,
+      settings,
+      { busy: false },
+      {
+        computerPauseReason: null,
+        allowed: (...args) => permitted(w.feedback, current, ...args),
+      },
+    );
+    expect(page.folders[0]).toMatchObject({
+      check: null,
+      access: { held: "not-allowed" },
+      remove: null,
+    });
+    expect(page.commands.held).toBe("not-allowed");
+    const check = guideFolder(current, fixtureWorkspaceId)!;
+    for (const plan of [
+      { access: "write" },
+      { commands: "workspace" },
+      { filePolicy: "approved-roots-v1" },
+      { gitHistoryApproved: true },
+      { continues: "addition" },
+    ] as const)
+      expect(await runClassified(w.port, { ...check, ...plan })).toEqual({
+        state: "not-sent",
+      });
+    expect(w.facade.configure).not.toHaveBeenCalled();
+    for (const request of [
+      check,
+      { ...check, access: "read" },
+      { ...check, commands: "none" },
+      { kind: "computer.remove-workspace", workspaceId: fixtureWorkspaceId },
+      { kind: "connector.stop" },
+    ] as const)
+      expect((await runClassified(w.port, request)).state).toBe("attempted");
+  });
   it("keeps the receipt as pending before the call", async () => {
     const answer = deferred<Intent>();
     const w = window_(() => answer.promise);

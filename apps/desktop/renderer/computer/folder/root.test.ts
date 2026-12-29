@@ -85,6 +85,27 @@ describe("workspace root change presentation (not native authority)", () => {
     ).toBe(badVerify);
   });
 
+  it("uses the guide's failing folder even when another folder started it", () => {
+    const failed = { ...refused, guide: { workspaceId: "workspace-b" } };
+    const order = { [failed.id]: 1, [verified.id]: 2 };
+    expect(
+      unresolvedWorkspaceRootChange([failed, verified], order, [
+        "workspace-a",
+        "workspace-b",
+      ]),
+    ).toBe(failed);
+    expect(
+      unresolvedWorkspaceRootChange([failed], order, ["workspace-b"]),
+    ).toBe(failed);
+    expect(
+      unresolvedWorkspaceRootChange([failed], order, ["workspace-a"]),
+    ).toBeUndefined();
+    const later = { ...verified, guide: { workspaceId: "workspace-b" } };
+    expect(
+      unresolvedWorkspaceRootChange([failed, later], order),
+    ).toBeUndefined();
+  });
+
   it("does not display a refusal for a removed workspace", () => {
     expect(
       unresolvedWorkspaceRootChange([refused], {}, ["workspace-b"]),

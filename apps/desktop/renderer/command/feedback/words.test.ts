@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STOP_UNCONFIRMED } from "./stop";
 import { actionFeedback } from "./words";
 import { connectRefusal } from "../../computer/connection/refusals";
 import type { Intent } from "../../contract/intent";
@@ -43,6 +44,52 @@ describe("a connection that was not made", () => {
 });
 
 describe("actionFeedback", () => {
+  const guide = {
+    ...intent(
+      "settings:computer.guide-folder:a",
+      "unknown",
+      "SETTINGS_WRITE_FAILED",
+    ),
+    guideOperationId: "op1",
+  };
+  it("offers observation for a lost reply and Disconnect for a lost Stop", () => {
+    expect(actionFeedback(guide)).toContain("Refresh status");
+    expect(
+      actionFeedback({
+        ...guide,
+        guide: {
+          operationId: "op1",
+          state: "unknown",
+          step: "stop",
+          reconnected: false,
+          leftStopped: false,
+        },
+      }),
+    ).toBe(STOP_UNCONFIRMED);
+  });
+  it.each([
+    ["SETTINGS_CHANGE_NOT_SAVED", "This change was not saved. Make it again."],
+    [
+      "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+      "The folder is saved, its check is not. Check it again.",
+    ],
+  ] as const)("uses the classified refusal for %s", (code, message) => {
+    expect(
+      actionFeedback({
+        ...guide,
+        state: "refused",
+        code,
+        guide: {
+          operationId: "op1",
+          state: "failed",
+          step: code === "SETTINGS_CHANGE_NOT_SAVED" ? "access" : "verify",
+          reconnected: false,
+          leftStopped: false,
+        },
+      }),
+    ).toBe(message);
+  });
+
   it.each([
     [intent("a", "pending"), "Saving or checking…"],
     [intent("a", "unknown"), /could not confirm/],

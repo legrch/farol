@@ -38,9 +38,34 @@ type WorkspaceCheckIntent = Readonly<{
   id: string;
   state: string;
   code: string | null;
+  guide?: Readonly<{ workspaceId?: string | undefined }> | undefined;
 }>;
 
 const guidePrefix = "settings:computer.guide-folder:";
+
+// The guide can stop while verifying a different folder in the same scope.
+function checkedWorkspace(intent: WorkspaceCheckIntent) {
+  return intent.guide?.workspaceId ?? intent.id.split(":")[2];
+}
+
+export function rootRefusal(intent: WorkspaceCheckIntent) {
+  return (
+    intent.id.startsWith(guidePrefix) &&
+    intent.state === "refused" &&
+    intent.code === "WORKSPACE_ROOT_CHANGED"
+  );
+}
+
+/** Keep the latest displaced refusal and verification for each subject. */
+export function guideHistoryKey(intent: WorkspaceCheckIntent): string | null {
+  if (!intent.id.startsWith(guidePrefix)) return null;
+  if (!rootRefusal(intent) && intent.state !== "applied") return null;
+  const workspaceId = checkedWorkspace(intent);
+  return workspaceId
+    ? `${guidePrefix}${workspaceId}:prior:${intent.state}`
+    : null;
+}
+
 /**
  * A refusal for workspace A is never cleared by a check for workspace B.
  * A later successful guided check for A may supersede it only when both
@@ -55,12 +80,8 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
   currentWorkspaceIds?: readonly string[],
 ): T | undefined {
   return intents.find((intent) => {
-    if (intent.state !== "refused" || intent.code !== "WORKSPACE_ROOT_CHANGED")
-      return false;
-
-    if (!intent.id.startsWith(guidePrefix)) return false;
-    // A withdrawal over an unresolved guide carries its operation ID last.
-    const workspaceId = intent.id.split(":")[2];
+    if (!rootRefusal(intent)) return false;
+    const workspaceId = checkedWorkspace(intent);
     if (
       !workspaceId ||
       (currentWorkspaceIds !== undefined &&
@@ -75,7 +96,7 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
       const confirmedAt = order?.[later.id];
       return (
         later.id.startsWith(guidePrefix) &&
-        later.id.split(":")[2] === workspaceId &&
+        checkedWorkspace(later) === workspaceId &&
         later.state === "applied" &&
         validOrder(refusedAt) &&
         validOrder(confirmedAt) &&

@@ -75,7 +75,11 @@ function fixture(
       configurationFailure: failure as never,
       authority: { change },
     }),
-    desktopAuthority: { change, changing: () => false },
+    desktopAuthority: {
+      change,
+      changing: () => false,
+      guide: { submit: vi.fn(), answered: vi.fn() },
+    },
     desktopGoCore: () => null,
     desktopAdmission,
     operationsStore: () =>
@@ -143,6 +147,76 @@ function previewing() {
 }
 
 describe("configuration assembly", () => {
+  it.each(["done", "unknown"])(
+    "observes a %s guide without changing a pending stop or resuming",
+    async (state) => {
+      const operationId = "22222222-2222-4222-8222-222222222222";
+      const command = {
+        kind: "computer.guide-folder",
+        workspaceId: fixtureWorkspaceId,
+        operationId,
+        observe: true,
+      };
+      const resume = vi.fn(async () => ({}));
+      const operationsStore = vi.fn();
+      const ask = vi.fn(async () => {
+        expect(made.desktopAdmission.configurationRequests).toBe(1);
+        expect(made.host.connectorStops.answered()).toBe(state === "unknown");
+        return {
+          status: "done",
+          answer: {
+            status: "done",
+            operationId,
+            state,
+            reconnected: false,
+            leftStopped: false,
+          },
+        };
+      });
+      const made = fixture({
+        ports: {
+          desktopGoCore: () => ({
+            documents: { ask },
+            connection: { resume },
+            backendAvailable: false,
+          }),
+          operationsStore,
+          configuration: () => ({
+            snapshot: () => ({
+              status: "ready",
+              settings: guidedSettingsFixture(),
+            }),
+          }),
+          configurationFailure: (error: string) => ({
+            ok: false,
+            error,
+            snapshot: { status: "error", error: "SETTINGS_CORRUPT" },
+          }),
+        },
+      });
+      if (state === "done")
+        await made.host.connectorStops.around(command, async () => ({
+          ok: false,
+          error: "SETTINGS_WRITE_FAILED",
+          snapshot: { status: "error", error: "SETTINGS_CORRUPT" },
+        }));
+      const result = await made.host.configureProduct(command);
+      expect(result.ok).toBe(state === "done");
+      expect(result.guide).toMatchObject({ operationId, state });
+      expect(made.host.connectorStops.answered()).toBe(state === "unknown");
+      expect(made.desktopAdmission.configurationRequests).toBe(0);
+      expect(ask).toHaveBeenCalledOnce();
+      expect(resume).not.toHaveBeenCalled();
+      expect(operationsStore).not.toHaveBeenCalled();
+
+      await expect(
+        made.host.configureProduct({ ...command, access: "read" }),
+      ).resolves.toMatchObject({ error: "SETTINGS_INPUT_INVALID" });
+      expect(resume).toHaveBeenCalledExactlyOnceWith({ kind: "answered" });
+      expect(ask).toHaveBeenCalledOnce();
+    },
+  );
+
   it("builds nothing until a command arrives, then each part once", async () => {
     vi.mocked(createConfigurationDispatch).mockClear();
     vi.mocked(createConfigurationRequest).mockClear();

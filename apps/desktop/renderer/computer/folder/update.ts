@@ -2,7 +2,7 @@ import type { ProductConfigurationCommand } from "../../../ipc/configuration/con
 import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { FolderPort } from "./change";
-import { connected, hold, noteStopped, stillOwed } from "./flow";
+import { connected, hold, settleGuide, observeGuides, stillOwed } from "./flow";
 import { takesAway } from "./withdraw";
 
 /** What the owner changes of a folder; nothing where it is only checked. */
@@ -60,17 +60,23 @@ export async function sendGuide(
 ): Promise<void> {
   const { flow } = port;
   if (flow.unconfirmed && !takesAway(command)) return;
+  const { operationId } = command;
+  const order = (flow.submitted ?? 0) + 1;
+  flow.submitted = order;
   const dispatch = await port.runClassified(command);
   if (dispatch.state === "not-sent") return;
   const answer = dispatch.result?.guide;
-  if (!answer || answer.operationId !== command.operationId) {
+  if (!answer || answer.operationId !== operationId) {
     if (!dispatch.result || dispatch.result.state === "unknown") {
       flow.unconfirmed = true;
-      (flow.awaiting ??= new Set()).add(command.operationId);
+      (flow.awaiting ??= new Map()).set(operationId, order);
+      observeGuides(flow, port.snapshot());
+      if (!flow.busy) flow.changed();
     }
     return;
   }
-  noteStopped(flow, port.snapshot(), answer.leftStopped);
+  settleGuide(flow, port.snapshot(), order, answer);
+  if (!flow.busy) flow.changed();
 }
 
 /** Changes a folder's access as planned and checks it. */
@@ -80,10 +86,13 @@ export async function updateFolder(
   plan: FolderPlan = {},
 ): Promise<void> {
   const { flow } = port;
-  if (flow.busy) return;
-  const snapshot = port.snapshot();
+  const snapshot = port.rendered ?? port.snapshot();
   const command = guideFolder(snapshot, workspaceId, plan);
   if (!command) return;
+  if (flow.busy || flow.unconfirmed) {
+    if (takesAway(command)) await sendGuide(port, command);
+    return;
+  }
   hold(
     flow,
     true,

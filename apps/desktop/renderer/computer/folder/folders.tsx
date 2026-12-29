@@ -14,6 +14,7 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
   useSyncExternalStore(flow.subscribe, flow.revision);
   const port: FolderPort = {
     flow,
+    rendered: snapshot,
     snapshot: () => facade.getSnapshot(),
     run: (command) => actions.run(command),
     runClassified: (command) => actions.runClassified(command),

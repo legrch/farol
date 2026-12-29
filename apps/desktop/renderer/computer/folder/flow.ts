@@ -5,9 +5,13 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 
 export type FolderFlow = {
   busy: boolean;
+  picking?: boolean;
   /** A send was attempted and returned no receipt to this window. */
   unconfirmed?: boolean;
-  awaiting?: Set<string>;
+  awaiting?: Map<string, number>;
+  // Only an admitted guide can supersede an earlier connection receipt.
+  submitted?: number;
+  settled?: number;
   // Of a flow under way that means to have the connection back: whether it still
   // does. The settings may name no runtime then, and he may disconnect all the
   // same.
@@ -56,28 +60,71 @@ export function folderSetup(facade: RendererFacade): FolderFlow {
   facade.subscribe(() => {
     const current = facade.getSnapshot();
     if (!made.busy && connected(current)) made.stopped = false;
-    if (!made.awaiting?.size) return;
-    for (const intent of Object.values(current.intents)) {
-      // A lost Stop now belongs to the Disconnect fence alone.
-      if (
-        (!intent.savedValueRead && intent.guide?.step !== "stop") ||
-        !intent.guideOperationId ||
-        !made.awaiting.delete(intent.guideOperationId)
-      )
-        continue;
-      made.unconfirmed = made.awaiting.size > 0;
-      if (intent.guide) noteStopped(made, current, intent.guide.leftStopped);
-      made.changed();
-    }
+    observeGuides(made, current);
   });
   folderSetupByWindow.set(facade, made);
   return made;
 }
 
+/** A refresh can settle a lost reply on any page, even before the dispatcher
+ * returns to the caller. Consume each matching receipt just once. */
+export function observeGuides(flow: FolderFlow, current: WindowSnapshot): void {
+  if (!flow.awaiting?.size) return;
+  for (const intent of Object.values(current.intents)) {
+    const id = intent.guideOperationId;
+    const guide = intent.guide;
+    if (
+      !id ||
+      guide?.operationId !== id ||
+      (!intent.savedValueRead && guide.step !== "stop")
+    )
+      continue;
+    const order = flow.awaiting.get(id);
+    if (order === undefined) continue;
+    flow.awaiting.delete(id);
+    flow.unconfirmed = flow.awaiting.size > 0;
+    settleGuide(flow, current, order, guide);
+    if (!flow.busy && !mayResume(flow)) flow.resumes = undefined;
+    flow.changed();
+  }
+}
+
+/** Disconnect ends the promise to resume even if the answer is still in flight. */
+export function disconnectFolders(flow: FolderFlow): void {
+  flow.settled = flow.submitted ?? 0;
+  flow.resumes = undefined;
+  flow.stopped = false;
+  flow.connectRefused = null;
+  flow.changed();
+}
+
+function mayResume(flow: FolderFlow): boolean {
+  return Array.from(flow.awaiting?.values() ?? []).some(
+    (order) => order > (flow.settled ?? 0),
+  );
+}
+
+export function settleGuide(
+  flow: FolderFlow,
+  snapshot: WindowSnapshot,
+  order: number,
+  guide: NonNullable<Intent["guide"]>,
+): void {
+  if (
+    order <= (flow.settled ?? 0) ||
+    guide.state === "busy" ||
+    guide.state === "refused" ||
+    (guide.state === "changed" && !guide.leftStopped)
+  )
+    return;
+  flow.settled = order;
+  noteStopped(flow, snapshot, guide.leftStopped);
+}
+
 /** Whether a folder flow of this window owes the connection it stopped. */
 export function flowResumes(facade: RendererFacade): boolean {
   const flow = folderSetupByWindow.get(facade);
-  return flow?.busy === true && flow.resumes?.() === true;
+  return flow?.resumes?.() === true;
 }
 
 /** Marks a change as under way or ended, and tells the pages. */
@@ -87,7 +134,7 @@ export function hold(
   resumes?: () => boolean,
 ): void {
   flow.busy = busy;
-  flow.resumes = resumes;
+  if (busy || !mayResume(flow)) flow.resumes = resumes;
   flow.changed();
 }
 

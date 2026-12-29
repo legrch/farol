@@ -4,12 +4,66 @@ import { describe, expect, it, vi } from "vitest";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
-import { readySettings } from "../../../../../tests/renderer/setup-fixture";
+import {
+  readySettings,
+  stepWindow,
+  workspaceId,
+} from "../../../../../tests/renderer/setup-fixture";
+import { feedbackPage, useSettingsFeedback } from "../feedback/feedback";
+import type { Intent } from "../../contract/intent";
 import { useActions } from "./owner";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 describe("useActions", () => {
+  it("replaces the lost guide notice only for the observed operation", () => {
+    const facade = {} as RendererFacade;
+    const id = `settings:computer.guide-folder:${workspaceId}`;
+    const lost: Intent = {
+      id,
+      state: "unknown",
+      guideOperationId: "op",
+      code: null,
+    };
+    const destination = {
+      area: "setup",
+      page: "general",
+      taskId: "",
+      setupStep: "folders",
+    } as const;
+    const observed = stepWindow({
+      destination,
+      intents: {
+        [id]: {
+          ...lost,
+          savedValueRead: true,
+          observedGuide: {
+            state: "refused",
+            code: "WORKSPACE_ROOT_CHANGED",
+          },
+        },
+      },
+    });
+    let owner!: ReturnType<typeof useActions>;
+    function Page({ operationId }: { operationId: string }) {
+      const feedback = useSettingsFeedback(facade);
+      feedback.pages[feedbackPage(destination)] = {
+        request: {},
+        origin: destination,
+        text: "Refresh status",
+        result: { ...lost, guideOperationId: operationId },
+      };
+      owner = useActions(observed, facade, "folders");
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Page, { operationId: "op" })));
+    expect(owner.said?.result?.state).toBe("refused");
+    expect(owner.saidText).toContain("folder or its saved settings changed");
+    act(() => root.render(createElement(Page, { operationId: "later" })));
+    expect(owner.saidText).toBe("Refresh status");
+    act(() => root.unmount());
+  });
   it("keeps the last read settings for the page and admits by the snapshot", () => {
     const value = settings();
     const read = {

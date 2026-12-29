@@ -23,6 +23,7 @@ export function permitted(
     kind,
     workspaceId,
     reduces = kind === "computer.remove-workspace",
+    guide,
   ]: Parameters<Actions["allowed"]>
 ): boolean {
   return (
@@ -36,6 +37,7 @@ export function permitted(
       workspaceId,
       retained(feedback, current),
       reduces,
+      guide,
     )
   );
 }

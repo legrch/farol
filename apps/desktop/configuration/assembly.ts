@@ -12,9 +12,10 @@ import {
   rollbackFarolModelProviderSelection,
 } from "../model/block";
 import { channels } from "../ipc/channels";
-import type {
-  ProductConfigurationCommand,
-  ProductConfigurationResult,
+import {
+  ProductConfigurationCommandSchema,
+  type ProductConfigurationCommand,
+  type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import { createConfigurationConnector } from "./connector/commands";
 import { createConfigurationDispatch } from "./dispatch";
@@ -52,6 +53,14 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
+    // Reading a receipt must not register a stop or wake the connector.
+    const parsed = ProductConfigurationCommandSchema.safeParse(value);
+    if (
+      parsed.success &&
+      parsed.data.kind === "computer.guide-folder" &&
+      parsed.data.observe
+    )
+      return configurationDispatch().configureProduct(parsed.data);
     return around(() =>
       connectorStops.around(value, () =>
         configurationDispatch().configureProduct(value),

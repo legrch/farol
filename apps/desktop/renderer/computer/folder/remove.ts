@@ -1,5 +1,5 @@
 import { intention, soleIntent } from "../../command/dispatch/intents";
-import type { FolderPort } from "./change";
+import { type FolderPort, sameScope } from "./change";
 import { connected, hold } from "./flow";
 import { guideFolder, sendGuide } from "./update";
 
@@ -9,8 +9,7 @@ export async function removeFolder(
   workspaceId: string,
 ): Promise<void> {
   const { flow } = port;
-  if (flow.busy) return;
-  const before = port.snapshot();
+  const before = port.rendered ?? port.snapshot();
   if (before.configuration?.status !== "ready") return;
   const previous = before.configuration.settings.computer;
   const previousRuntime =
@@ -19,7 +18,9 @@ export async function removeFolder(
   const retained = previous.workspaces.filter(
     (item) => item.workspaceId !== workspaceId,
   );
-  hold(flow, true, connected(port.snapshot()) ? () => true : undefined);
+  const follows =
+    !flow.busy && !flow.unconfirmed && sameScope(before, port.snapshot());
+  if (follows) hold(flow, true, connected(before) ? () => true : undefined);
   try {
     const result = await port.run({
       kind: "computer.remove-workspace",
@@ -30,23 +31,14 @@ export async function removeFolder(
     // or any other scope change cannot schedule additional configuration work.
     if (
       result?.state === "applied" &&
-      current.destination === before.destination &&
-      current.buildId === before.buildId &&
+      follows &&
       soleIntent(
         before,
         current,
         "computer.remove-workspace",
         intention("computer.remove-workspace", workspaceId),
       ) &&
-      current.configuration?.status === "ready" &&
-      current.configuration.settings.computer.commands === previous.commands &&
-      current.configuration.settings.computer.filePolicy ===
-        previous.filePolicy &&
-      JSON.stringify(current.configuration.settings.computer.workspaces) ===
-        JSON.stringify(retained) &&
-      current.configuration.settings.computer.computerId ===
-        previous.computerId &&
-      retained.length + 1 === previous.workspaces.length &&
+      sameScope(before, current, { kind: "removal", workspaceId }) &&
       retained[0]
     ) {
       const command = guideFolder(current, retained[0].workspaceId);
@@ -58,6 +50,6 @@ export async function removeFolder(
         });
     }
   } finally {
-    hold(flow, false);
+    if (follows) hold(flow, false);
   }
 }

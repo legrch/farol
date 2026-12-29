@@ -11,6 +11,8 @@ import { computerPauseReason } from "../admission/pause";
 import { permitted } from "../admission/permitted";
 import { refresh } from "./refresh";
 import { runClassified } from "./run";
+import { settledEdit } from "./intents";
+import { actionFeedback } from "../feedback/words";
 import { saidText } from "../feedback/said";
 
 /** Presentation only: mounting, observation and background updates never save. */
@@ -38,8 +40,8 @@ export function useActions(
     };
   }, []);
   // Of the rendered snapshot; a run and a refresh ask of the latest one.
-  const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
-    permitted(feedback, snapshot, kind, workspaceId, reduces);
+  const allowed: Actions["allowed"] = (...args) =>
+    permitted(feedback, snapshot, ...args);
   const actions: Actions = {
     refresh() {
       const owner = refreshOwner.current;
@@ -50,8 +52,8 @@ export function useActions(
         setupStep,
         superseded: () => !owner.mounted || owner.generation !== generation,
         // What the read brought in decides, not what was drawn before it.
-        allowed: (kind, workspaceId, reduces) =>
-          permitted(feedback, facade.getSnapshot(), kind, workspaceId, reduces),
+        allowed: (...args) =>
+          permitted(feedback, facade.getSnapshot(), ...args),
         run: (command, admit) => actions.run(command, admit),
       });
     },
@@ -75,10 +77,12 @@ export function useActions(
       ),
   };
   const last = feedback.pages[feedbackPage(snapshot.destination)];
+  const observed = last?.result?.guideOperationId
+    ? settledEdit(last.result, snapshot)
+    : null;
   const said =
-    last?.result?.guideOperationId &&
-    snapshot.intents[last.result.id]?.savedValueRead
-      ? undefined
+    last && observed
+      ? { ...last, result: observed, text: actionFeedback(observed) }
       : last;
   return {
     actions,

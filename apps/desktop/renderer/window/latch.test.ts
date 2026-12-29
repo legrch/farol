@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { foldersStep } from "../computer/folder/step";
+import {
+  stepWindow,
+  workspaceId,
+} from "../../../../tests/renderer/setup-fixture";
 import { initial } from "./snapshot";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
@@ -66,6 +71,38 @@ describe("pending latch", () => {
       a: 1,
       "settings:x:": 2,
     });
+  });
+  it("keeps a refusal for B across a new check of A under the same key", () => {
+    const key = "settings:computer.guide-folder:a";
+    const failed: Intent = {
+      id: key,
+      state: "refused",
+      code: "WORKSPACE_ROOT_CHANGED",
+      guide: {
+        operationId: "original",
+        workspaceId,
+        state: "failed",
+        reconnected: false,
+        leftStopped: false,
+      },
+    };
+    const base = stepWindow({
+      intents: { [key]: failed },
+      setupCheckOrder: { [key]: 1 },
+    });
+    const retry = { ...base, ...pendingPatch(base, key, 2) };
+    const checkedA = {
+      ...retry,
+      ...intentPatch(retry, key, { id: key, state: "applied", code: null }),
+    };
+    expect(foldersStep(checkedA).state).toBe("refused");
+    const b = `settings:computer.guide-folder:${workspaceId}`;
+    const check = { ...checkedA, ...pendingPatch(checkedA, b, 3) };
+    const checkedB = {
+      ...check,
+      ...intentPatch(check, b, { id: b, state: "applied", code: null }),
+    };
+    expect(foldersStep(checkedB).allowed).toBe(true);
   });
   it("publishes one result without touching other intentions", () => {
     const base = state({ intents: { other: result("pending") } });

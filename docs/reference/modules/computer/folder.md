@@ -57,7 +57,9 @@ engine follows it in `app/services/guide`; the order of the steps and what a sav
 document proves are rules of `domain/settings/access`.
 
 - The request identifies the folders, generations, build and connection the owner
-  saw. A mismatch ends the run as `changed`. Missing or unsettled settings give
+  saw when the controls were drawn. A picker or removal may continue only
+  across the acknowledged folder change with the same connection and rights.
+  A mismatch ends the run as `changed`. Missing or unsettled settings give
   `unknown`.
 - After an acknowledged addition or removal the window sends `continues` with
   `addition` or `removal` and, if present, the runtime generation from before
@@ -74,6 +76,14 @@ document proves are rules of `domain/settings/access`.
   it before measuring and binds the record to that scope. Setup progress alone
   can change the settings revision without invalidating the plan. After a
   refusal the guide reads the settings again to detect a changed scope.
+- After an unknown file edit has been delivered, only a plain check can
+  settle its saved mark. The window blocks grants and continuations. The
+  owner can still withdraw access or disconnect.
+- Before submitting a withdrawal, the desktop records the corresponding
+  settings change for publication to a replacement engine. A lost answer
+  cannot restore the wider saved permission. A second guide during a run
+  receives a busy refusal, including a withdrawal. The window reports that
+  refusal and never queues the request.
 - A requested reduction to read access or no commands is sent once even if
   consent changed or a previous step failed or became uncertain. It preserves
   the original answer, unless its own answer is lost: then the run is `unknown`.
@@ -93,7 +103,12 @@ document proves are rules of `domain/settings/access`.
 
 `ObserveGuide` reads the state of one operation and starts nothing. The window asks
 it at each refresh for an operation whose answer it lost, and the log records no row
-for the question.
+for the question. After three minutes the desktop stops waiting in the
+foreground. It retains the operation ID for Refresh status. A settled settings
+read and a matching observation restore the result, including the failing
+folder and whether the connection stayed stopped. The original lost reply
+remains in history. If the engine still holds a lost Stop it names that step
+again so the window can offer Disconnect.
 
 ## A folder on a volume that hangs
 

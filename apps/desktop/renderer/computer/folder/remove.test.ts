@@ -58,14 +58,26 @@ describe("removing a folder", () => {
     expect(w.sent).toEqual([REMOVE]);
   });
 
-  it("sends nothing while a change runs or without settings", async () => {
+  it("withdraws during a change and leaves its busy state alone", async () => {
     const w = twoFolders();
     w.flow.busy = true;
     await removeFolder(w.port, secondFolderId);
+    expect(w.sent).toEqual([REMOVE]);
+    expect(w.flow.busy).toBe(true);
     w.flow.busy = false;
     w.move({ configuration: { status: "unavailable" } });
     await removeFolder(w.port, secondFolderId);
-    expect(w.sent).toEqual([]);
+    expect(w.sent).toEqual([REMOVE]);
+  });
+
+  it("withdraws from a stale row without guiding the changed scope", async () => {
+    const w = twoFolders();
+    const rendered = w.port.snapshot();
+    w.save((next) => {
+      next.computer.commands = "workspace";
+    });
+    await removeFolder({ ...w.port, rendered }, secondFolderId);
+    expect(w.sent).toEqual([REMOVE]);
   });
 
   it("has nothing to check once the last folder is gone", async () => {
@@ -77,6 +89,20 @@ describe("removing a folder", () => {
   it.each<[string, (w: ReturnType<typeof twoFolders>) => void]>([
     ["he left the page", (w) => w.move({ destination: { area: "chat" } })],
     ["the build changed", (w) => w.move({ buildId: "b".repeat(64) })],
+    [
+      "the connection changed",
+      (w) =>
+        w.save((next) => {
+          next.connectors.secureMcp.generation++;
+        }),
+    ],
+    [
+      "the generation advanced twice",
+      (w) =>
+        w.save((next) => {
+          next.computer.generation++;
+        }),
+    ],
     [
       "another action ran",
       (w) => w.move({ intents: { "settings:general.update:": {} } }),

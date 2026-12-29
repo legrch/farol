@@ -5,6 +5,7 @@ import {
 } from "../../ipc/configuration/contract";
 import { guidedSettingsFixture } from "../../../../tests/fixtures/guided-onboarding";
 import { validate, type Json } from "../../bridge/wire";
+import { createDesktopAuthority } from "../../host/computer/authority";
 import { createFolderCommands, type FolderCommand } from "./folder";
 
 // The desktop's side of the folder commands over a scripted link to Go and no
@@ -101,6 +102,11 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
   };
   const pickedWorkspaceFile = vi.fn(async () => state.file);
   const selectedWorkspace = vi.fn(async () => state.selected);
+  const authority = createDesktopAuthority({
+    link: () => (state.served ? (link as never) : null),
+    facts: { changed: async () => true },
+    warn: () => undefined,
+  });
   const commands = createFolderCommands({
     configuration: () => ({ snapshot: () => snapshot }),
     // As the product's: a code outside the closed set of results throws.
@@ -109,6 +115,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     folderLink: () => (state.served ? (link as never) : null),
     // A change of the authority is one call of its own; see host/computer/authority.
     authority: {
+      guide: authority.guide,
       change: async (command, effect) => {
         if (!state.served)
           return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
@@ -139,6 +146,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
   });
   return {
     state,
+    authority,
     asked,
     log,
     link,
@@ -291,6 +299,50 @@ describe("one guided folder change", () => {
     leftStopped: false,
   };
 
+  it.each([
+    ["access", "SETTINGS_CHANGE_NOT_SAVED"],
+    ["commands", "SETTINGS_CHANGE_NOT_SAVED"],
+    ["policy", "SETTINGS_CHANGE_NOT_SAVED"],
+    ["git", "SETTINGS_CHANGE_NOT_SAVED"],
+    ["verify", "SETTINGS_NOT_SAVED_FOLDER_SAVED"],
+    ["check", "SETTINGS_NOT_SAVED_FOLDER_SAVED"],
+  ])("reports exactly what was saved at %s", async (step, error) => {
+    const code = "SETTINGS_WRITE_FAILED";
+    const f = fixture({
+      guide: {
+        status: "done",
+        code,
+        answer: { ...answer, status: "done", state: "failed", step, code },
+      },
+    });
+    const result = await f.run(command);
+    expect(ProductConfigurationResultSchema.parse(result)).toMatchObject({
+      ok: false,
+      error,
+      guide: { operationId, state: "failed", step, code },
+    });
+  });
+
+  it("keeps the operation receipt open on loss until a matching read confirms the save", async () => {
+    const f = fixture({
+      guide: { status: "unknown", gone: true },
+      "guide.observe": done({ ...answer, state: "done" }),
+    });
+    await expect(f.run(command)).resolves.toMatchObject({
+      ok: false,
+      error: "SETTINGS_WRITE_FAILED",
+    });
+    expect(f.authority.unanswered()).toMatchObject([{ kind: "history" }]);
+    await f.run({
+      kind: "computer.guide-folder",
+      observe: true,
+      operationId,
+      workspaceId,
+    });
+    expect(f.authority.unanswered()).toEqual([]);
+    expect(f.log).toEqual(["guide", "refresh", "guide.observe"]);
+  });
+
   it.each(["running", "unknown", "done"])(
     "only reads a %s guide on refresh",
     async (state) => {
@@ -358,11 +410,9 @@ describe("one guided folder change", () => {
       guide: done({ ...answer, state: "running" }),
       "guide.observe": { status: "unknown" },
     });
-    await expect(f.run(command)).resolves.toMatchObject({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      guide: { operationId, state: "unknown" },
-    });
+    const lost = await f.run(command);
+    expect(lost).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
+    expect(lost).not.toHaveProperty("guide");
     expect(f.log).toEqual(["guide", "guide.observe", "refresh"]);
   });
 
@@ -395,10 +445,9 @@ describe("one guided folder change", () => {
       { status: "unknown" as const, gone: true as const },
     ]) {
       const f = fixture({ guide });
-      await expect(f.run(command)).resolves.toMatchObject({
-        ok: false,
-        guide: { operationId, state: "unknown" },
-      });
+      const lost = await f.run(command);
+      expect(lost).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
+      expect(lost).not.toHaveProperty("guide");
       expect(f.log).toEqual(["guide", "refresh"]);
     }
   });

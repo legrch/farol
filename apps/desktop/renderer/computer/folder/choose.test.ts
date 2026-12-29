@@ -39,7 +39,29 @@ describe("choosing a folder", () => {
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
   });
 
-  it("uses the connection immediately before Add, even if it stopped during the pick", async () => {
+  it("checks a picked folder that was already approved", async () => {
+    const w = folderWindow();
+    const { workspaceId } = w.saved().computer.workspaces[0]!;
+    const { computer } = w.saved();
+    // The engine saves nothing over it, and names the folder it holds.
+    w.answers[ADD] = () => {
+      w.move({
+        evidence: {
+          revision: w.saved().revision,
+          value: { kind: "computer.workspace-selection", workspaceId },
+        },
+      });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      workspaceId,
+      generation: computer.generation,
+    });
+  });
+
+  it("stops at the picker when the displayed connection went away", async () => {
     const w = folderWindow();
     w.answers[PICK] = () => {
       w.apply({ kind: "connector.stop" });
@@ -47,8 +69,67 @@ describe("choosing a folder", () => {
       return { state: "applied", code: null };
     };
     await chooseFolder(w.port);
-    expect(w.commands.at(-1)).toMatchObject({ continues: "addition" });
-    expect(w.commands.at(-1)).not.toHaveProperty("previousRuntime");
+    expect(w.sent).toEqual([PICK]);
+  });
+
+  it("allows unrelated setup progress during the pick", async () => {
+    const w = folderWindow();
+    w.answers[PICK] = () => {
+      w.save((next) => {
+        next.setup.hosts.visited = true;
+      });
+      w.apply({ kind: PICK });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+  });
+
+  it.each(["policy", "tunnel", "grants", "generation", "extra folder"])(
+    "does not inherit commands or resume over another change to %s during Add",
+    async (change) => {
+      const w = folderWindow();
+      w.answers[ADD] = () => {
+        w.apply({ kind: ADD, selectionId: pickId, access: "read" });
+        w.save((next) => {
+          if (change === "policy")
+            next.computer.filePolicy = "approved-roots-v1";
+          if (change === "tunnel")
+            next.connectors.secureMcp.tunnelId = "different";
+          if (change === "grants")
+            next.computer.workspaces[0]!.gitHistoryApproved = true;
+          if (change === "generation") next.computer.generation++;
+          if (change === "extra folder")
+            next.computer.workspaces.push({
+              ...next.computer.workspaces[0]!,
+              workspaceId: pickId,
+              root: "/tmp/extra",
+            });
+        });
+        w.move({
+          evidence: {
+            revision: w.saved().revision,
+            value: {
+              kind: "computer.workspace-selection",
+              workspaceId: secondFolderId,
+            },
+          },
+        });
+        return { state: "applied", code: null };
+      };
+      await chooseFolder(w.port);
+      expect(w.sent).toEqual([PICK, ADD]);
+    },
+  );
+
+  it("declines the picker from a stale row", async () => {
+    const w = folderWindow();
+    const rendered = w.port.snapshot();
+    w.save((next) => {
+      next.computer.commands = "workspace";
+    });
+    await chooseFolder({ ...w.port, rendered });
+    expect(w.sent).toEqual([]);
   });
 
   it("asks nothing while a change runs or one is not confirmed", async () => {
@@ -67,7 +148,20 @@ describe("choosing a folder", () => {
   it.each<[string, (w: ReturnType<typeof folderWindow>) => void]>([
     ["he left the page", (w) => w.move({ destination: { area: "chat" } })],
     ["the build changed", (w) => w.move({ buildId: "b".repeat(64) })],
-    ["the settings moved on", (w) => w.save(() => {})],
+    [
+      "the command policy changed",
+      (w) =>
+        w.save((next) => {
+          next.computer.commands = "workspace";
+        }),
+    ],
+    [
+      "the tunnel changed",
+      (w) =>
+        w.save((next) => {
+          next.connectors.secureMcp.generation++;
+        }),
+    ],
     ["the pick was replaced", (w) => w.move({ evidence: null })],
     [
       "another action ran",

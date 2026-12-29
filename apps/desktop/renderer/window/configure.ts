@@ -12,7 +12,7 @@ import {
   classifyConfigurationResponse,
   type ConfigurationTransport,
 } from "../command/outcome";
-import { takesAway } from "../computer/folder/withdraw";
+import { checkOnly, takesAway } from "../computer/folder/withdraw";
 import type { Intent } from "../contract/intent";
 import type { PreloadApi } from "../contract/preload";
 import type { RendererFacade } from "../contract/facade";
@@ -90,6 +90,15 @@ export function createConfigure(
     const refusal = take(steps.prepare?.(snapshot()));
     if (refusal) return refusal;
     const before = snapshot();
+    if (
+      command.kind === "computer.guide-folder" &&
+      !command.observe &&
+      before.configuration?.status === "ready" &&
+      before.configuration.settings.setup.computer.outcomeUnknown &&
+      !checkOnly(command) &&
+      !takesAway(command)
+    )
+      return refused(intention, "AUTHORITY_CHANGE_IN_PROGRESS");
     const order = ports.order.begin();
     // The reply is adopted in the step that receives it. Another await here
     // would let a read that begins meanwhile count as asked before it.
@@ -168,10 +177,9 @@ export function createConfigure(
     // A withdrawal may have its own lost reply. Keep both operation IDs
     // independently observable even when the owner chose the same folder.
     if (
-      overUnknown &&
       command.kind === "computer.guide-folder" &&
-      earlier.guideOperationId &&
-      !earlier.savedValueRead
+      ((overUnknown && earlier.guideOperationId && !earlier.savedValueRead) ||
+        (earlier?.state === "pending" && takesAway(command)))
     ) {
       intention = `${intention}:${command.operationId}`;
     } else if (overUnknown) dispatch.release(intention);
@@ -184,12 +192,7 @@ export function createConfigure(
           return result;
         return {
           ...result,
-          guideCheckOnly:
-            command.continues === undefined &&
-            command.access === undefined &&
-            command.commands === undefined &&
-            command.filePolicy === undefined &&
-            command.gitHistoryApproved === undefined,
+          guideCheckOnly: checkOnly(command),
           ...(result.state === "unknown" && {
             guideOperationId: command.operationId,
           }),
