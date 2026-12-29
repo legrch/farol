@@ -18,13 +18,6 @@ type ApproveCommand struct {
 // ApproveResult reports the known confirmation.
 type ApproveResult struct{}
 
-// approval is one confirmation and what came of it.
-type approval struct {
-	principal string
-	seen      domainapproval.AccountObservation
-	err       error
-}
-
 // Approve records the confirmation once. The same one is answered as the first
 // was, also where that is unknown; another one is refused.
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
@@ -48,4 +41,11 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		return nil, held.approval.err
 	}
 	return &ApproveResult{}, nil
+}
+
+// approval is one confirmation and what came of it.
+type approval struct {
+	principal string
+	seen      domainapproval.AccountObservation
+	err       error
 }

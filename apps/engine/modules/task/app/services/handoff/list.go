@@ -7,8 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-const maxRows = 50
-
 // ListQuery asks for up to Limit rows after Cursor. Zero is the maximum.
 type ListQuery struct {
 	Limit  int
@@ -19,21 +17,6 @@ type ListQuery struct {
 type ListResult struct {
 	Rows []Row
 	Next string
-}
-
-// Row is a task as the journal has it. DispatchID is empty until its first turn
-// is known; Pending is the action whose outcome is not known.
-type Row struct {
-	TaskID, DispatchID string
-	Lifecycle          task.Lifecycle
-	Pending            task.Action
-	CancelRequested    bool
-	Revision           uint64
-}
-
-func row(found repo.ProfileTask) Row {
-	t := found.Snapshot.Task
-	return Row{TaskID: t.ID, DispatchID: t.DispatchID, Lifecycle: t.Lifecycle, Pending: found.Pending, CancelRequested: t.CancelRequested, Revision: found.Snapshot.Revision}
 }
 
 // List reads the journal and asks no provider.
@@ -70,4 +53,21 @@ func (call Call) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+const maxRows = 50
+
+// Row is a task as the journal has it. DispatchID is empty until its first turn
+// is known; Pending is the action whose outcome is not known.
+type Row struct {
+	TaskID, DispatchID string
+	Lifecycle          task.Lifecycle
+	Pending            task.Action
+	CancelRequested    bool
+	Revision           uint64
+}
+
+func row(found repo.ProfileTask) Row {
+	t := found.Snapshot.Task
+	return Row{TaskID: t.ID, DispatchID: t.DispatchID, Lifecycle: t.Lifecycle, Pending: found.Pending, CancelRequested: t.CancelRequested, Revision: found.Snapshot.Revision}
 }

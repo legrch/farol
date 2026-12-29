@@ -6,6 +6,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+// ControlCommand selects Continue, Resume, Message or Cancel for a Task
+// through its legacy, unguarded target.
+type ControlCommand struct {
+	OperationID, TaskID, Message string
+	Action                       task.Action
+}
+
+// ControlResult is the receipt of one admitted Control operation.
+type ControlResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
+// Control distinguishes active Message/Cancel from terminal Continue/Resume.
+func (s *Service) Control(ctx context.Context, req ControlCommand) (*ControlResult, error) {
+	out, err := s.control(ctx, mutationCommand(req), "")
+	if err != nil {
+		return nil, err
+	}
+	return (*ControlResult)(out), nil
+}
+
 // ContinueExactCommand opts into dispatch-scoped completed-parent control.
 // ControlCommand remains unchanged for existing positional and legacy callers.
 type ContinueExactCommand struct {
@@ -107,30 +129,10 @@ func (s *Service) CancelExact(ctx context.Context, req CancelExactCommand) (*Can
 	return (*CancelExactResult)(out), nil
 }
 
-// ControlCommand selects Continue, Resume, Message or Cancel for a Task
-// through its legacy, unguarded target.
-type ControlCommand struct {
-	OperationID, TaskID, Message string
-	Action                       task.Action
-}
-
-// ControlResult is the receipt of one admitted Control operation.
-type ControlResult struct {
-	OperationID, TaskID string
-	Receipt             task.Receipt
-}
-
-// Control distinguishes active Message/Cancel from terminal Continue/Resume.
-func (s *Service) Control(ctx context.Context, req ControlCommand) (*ControlResult, error) {
-	out, err := s.control(ctx, mutationCommand(req), "")
-	if err != nil {
-		return nil, err
-	}
-	return (*ControlResult)(out), nil
-}
 func (s *Service) control(ctx context.Context, req mutationCommand, expectedDispatchID string) (*mutationResult, error) {
 	return s.controlTarget(ctx, req, expectedDispatchID, nil, "")
 }
+
 func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expectedDispatchID string, expectedReference *task.Reference, replaces string) (*mutationResult, error) {
 	if !validRequest(req) || (req.Action != task.Continue && req.Action != task.Resume && req.Action != task.Message && req.Action != task.Cancel) {
 		return nil, task.ErrInvalid

@@ -11,13 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-const (
-	// unreadable is the code of a file that was not read for no named reason.
-	unreadable = "WORKSPACE_READ_FAILED"
-	// unheld is that of a task that was not held for none.
-	unheld = "CHATGPT_TASK_JOURNAL_FAILED"
-)
-
 // PrepareCommand previews one picked file. OperationID is the admission's own
 // and ID that of the task. Shown is the preview the desktop still shows, and
 // Facts are those the preparation was begun with.
@@ -70,6 +63,13 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	held = next
 	return result, nil
 }
+
+const (
+	// unreadable is the code of a file that was not read for no named reason.
+	unreadable = "WORKSPACE_READ_FAILED"
+	// unheld is that of a task that was not held for none.
+	unheld = "CHATGPT_TASK_JOURNAL_FAILED"
+)
 
 // fill reads the file, writes the prompt and has the task held.
 func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *preview) (*PrepareResult, error) {

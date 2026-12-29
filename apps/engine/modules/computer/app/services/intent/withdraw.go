@@ -7,11 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var (
-	errAlreadyPromoted       = errors.New("read_intent_already_promoted")
-	errWithdrawalUnconfirmed = errors.New("read_intent_withdrawal_unconfirmed")
-)
-
 // WithdrawCommand discards a preview that was never promoted.
 type WithdrawCommand struct {
 	OperationID string
@@ -49,3 +44,8 @@ func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) (*WithdrawR
 	c.withdrawn = true
 	return &WithdrawResult{}, nil
 }
+
+var (
+	errAlreadyPromoted       = errors.New("read_intent_already_promoted")
+	errWithdrawalUnconfirmed = errors.New("read_intent_withdrawal_unconfirmed")
+)

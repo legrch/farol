@@ -11,6 +11,72 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
+// SnapshotQuery asks for the first page, or for the page at Cursor. Known is
+// the revision the reader already holds.
+type SnapshotQuery struct {
+	Writer, Known, Cursor string
+}
+
+// SnapshotResult is one page: stored entries oldest first, what nobody could
+// record and, where more follow, the cursor of the next page. Where Since is
+// set, Entries are not the log but what the reader of that revision lacks of
+// it, in its order: `[from,count]` for a run of the entries it holds that
+// stand, and every other entry itself.
+type SnapshotResult struct {
+	Revision   string
+	Names      string
+	Unchanged  bool
+	Since      string
+	Entries    [][]byte
+	Next       string
+	Counters   []byte
+	Corrupt    int64
+	Incomplete bool
+}
+
+// Snapshot is one page of the retained log. It never prunes.
+func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotResult, error) {
+	if err := s.open(); err != nil {
+		return nil, err
+	}
+	if err := ready(ctx); err != nil {
+		return nil, err
+	}
+	s.Gate.Lock()
+	defer s.Gate.Unlock()
+	if query.Cursor != "" {
+		of, rest, _ := strings.Cut(query.Cursor, ":")
+		at, since, _ := strings.Cut(rest, ":")
+		offset, err := strconv.Atoi(at)
+		for _, read := range s.held {
+			of, size := read.revision == of, len(read.entries)
+			if since != "" {
+				of, size = of && read.since == since, len(read.delta)
+			}
+			if of && err == nil && offset > 0 && offset < size {
+				return page(read, since, offset), nil
+			}
+		}
+		return nil, ErrExpired
+	}
+	last := s.newest()
+	read := s.take(query.Writer)
+	// What is answered now is the newest, also where an earlier read is it.
+	s.hold(read)
+	if query.Known == read.revision {
+		return &SnapshotResult{Revision: read.revision, Names: read.names, Unchanged: true}, nil
+	}
+	// An older revision, or one of another backend, is answered in full.
+	if query.Known != "" && query.Known == last.revision {
+		if delta := lacking(last, read); delta != nil {
+			read.since, read.delta = last.revision, delta
+			s.hold(read)
+			return page(read, last.revision, 0), nil
+		}
+	}
+	return page(read, "", 0), nil
+}
+
 // heldLimit is how many snapshots stay pageable: one per reader that may be in
 // the middle of one.
 const heldLimit = 4
@@ -40,29 +106,6 @@ type held struct {
 	// was last answered so.
 	since string
 	delta [][]byte
-}
-
-// SnapshotQuery asks for the first page, or for the page at Cursor. Known is
-// the revision the reader already holds.
-type SnapshotQuery struct {
-	Writer, Known, Cursor string
-}
-
-// SnapshotResult is one page: stored entries oldest first, what nobody could
-// record and, where more follow, the cursor of the next page. Where Since is
-// set, Entries are not the log but what the reader of that revision lacks of
-// it, in its order: `[from,count]` for a run of the entries it holds that
-// stand, and every other entry itself.
-type SnapshotResult struct {
-	Revision   string
-	Names      string
-	Unchanged  bool
-	Since      string
-	Entries    [][]byte
-	Next       string
-	Counters   []byte
-	Corrupt    int64
-	Incomplete bool
 }
 
 // written is each row as it is sent: the very bytes last holds where the row
@@ -248,49 +291,6 @@ func page(read held, since string, offset int) *SnapshotResult {
 		result.Next = read.revision + ":" + strconv.Itoa(end) + ":" + since
 	}
 	return result
-}
-
-// Snapshot is one page of the retained log. It never prunes.
-func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotResult, error) {
-	if err := s.open(); err != nil {
-		return nil, err
-	}
-	if err := ready(ctx); err != nil {
-		return nil, err
-	}
-	s.Gate.Lock()
-	defer s.Gate.Unlock()
-	if query.Cursor != "" {
-		of, rest, _ := strings.Cut(query.Cursor, ":")
-		at, since, _ := strings.Cut(rest, ":")
-		offset, err := strconv.Atoi(at)
-		for _, read := range s.held {
-			of, size := read.revision == of, len(read.entries)
-			if since != "" {
-				of, size = of && read.since == since, len(read.delta)
-			}
-			if of && err == nil && offset > 0 && offset < size {
-				return page(read, since, offset), nil
-			}
-		}
-		return nil, ErrExpired
-	}
-	last := s.newest()
-	read := s.take(query.Writer)
-	// What is answered now is the newest, also where an earlier read is it.
-	s.hold(read)
-	if query.Known == read.revision {
-		return &SnapshotResult{Revision: read.revision, Names: read.names, Unchanged: true}, nil
-	}
-	// An older revision, or one of another backend, is answered in full.
-	if query.Known != "" && query.Known == last.revision {
-		if delta := lacking(last, read); delta != nil {
-			read.since, read.delta = last.revision, delta
-			s.hold(read)
-			return page(read, last.revision, 0), nil
-		}
-	}
-	return page(read, "", 0), nil
 }
 
 // RetainedQuery asks for the whole log under Labels, without the stored counts

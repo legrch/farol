@@ -11,6 +11,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+// ObserverQuery selects the later READ lifetime one observer reads the
+// original operation under.
+type ObserverQuery struct {
+	Current   ObservationAuthority
+	Workspace ObservationWorkspace
+}
+
+// ObserverResult is the bound observer.
+type ObserverResult struct{ Observer *Observer }
+
+// Observer binds that lifetime to this service's original operation, as
+// NewObserver does.
+func (s *Service) Observer(_ context.Context, q ObserverQuery) (*ObserverResult, error) {
+	observer, err := NewObserver(s, q.Current, q.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	return &ObserverResult{Observer: observer}, nil
+}
+
 // ReadLease is one admitted READ lease on a live slot with its immutable
 // read scope. Its WithSnapshot already enters the current connector's host
 // guard through the lease's existing owner; a second nested host guard would
@@ -284,26 +304,6 @@ func (g *guard) check(ctx context.Context) error {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
 	return nil
-}
-
-// ObserverQuery selects the later READ lifetime one observer reads the
-// original operation under.
-type ObserverQuery struct {
-	Current   ObservationAuthority
-	Workspace ObservationWorkspace
-}
-
-// ObserverResult is the bound observer.
-type ObserverResult struct{ Observer *Observer }
-
-// Observer binds that lifetime to this service's original operation, as
-// NewObserver does.
-func (s *Service) Observer(_ context.Context, q ObserverQuery) (*ObserverResult, error) {
-	observer, err := NewObserver(s, q.Current, q.Workspace)
-	if err != nil {
-		return nil, err
-	}
-	return &ObserverResult{Observer: observer}, nil
 }
 
 // ConnectorObserverQuery selects the later connector READ lifetime.

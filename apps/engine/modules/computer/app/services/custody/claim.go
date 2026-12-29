@@ -10,13 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Separate is the second check the owner consented to, with the connector
-// binding the consent was asked over.
-type Separate struct {
-	Scope   connector.SeparateScope
-	Binding connector.Binding
-}
-
 // ClaimCommand claims the one Send of a challenge.
 type ClaimCommand struct {
 	Scope    connector.AppScope
@@ -41,6 +34,13 @@ func (s *Service) Claim(ctx context.Context, command ClaimCommand) (*ClaimResult
 	s.turn.lock()
 	defer s.turn.unlock()
 	return &ClaimResult{s.claim(context.WithoutCancel(ctx), command)}, nil
+}
+
+// Separate is the second check the owner consented to, with the connector
+// binding the consent was asked over.
+type Separate struct {
+	Scope   connector.SeparateScope
+	Binding connector.Binding
 }
 
 func (s *Service) claim(ctx context.Context, command ClaimCommand) Outcome {

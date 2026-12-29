@@ -11,6 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+// Live is c for a holder of live turns. An absent c refuses every call.
+func (c *Conversation) Live() Live { return Live{c} }
+
 // Conversations is this owner as the service of live turns asks for it. It
 // names in the port's words the failures that lose nothing.
 type Conversations struct{ owner *Service }
@@ -72,9 +75,6 @@ func (c *Conversations) PrepareNext(ctx context.Context, deadline uint64) (*turn
 type Live struct{ *Conversation }
 
 var _ capability.LiveConversation = Live{}
-
-// Live is c for a holder of live turns. An absent c refuses every call.
-func (c *Conversation) Live() Live { return Live{c} }
 
 func (l Live) Send(ctx context.Context, deadline uint64) error {
 	return known(busy(l.Conversation.Send(ctx, deadline)), Unavailable, client.ErrNotHandedOut)

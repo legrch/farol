@@ -9,11 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// rereadKey marks the write of one browser event. The browser serves that event
-// again until it is taken, so a write that finds the journal held has nothing to
-// fence.
-type rereadKey struct{}
-
 // Observe takes ONE bounded page with ONE semantic event. There is no background
 // poller, clock, loop or replacement executor. Existing events/result are read
 // separately; a lost observation never dispatches another Send. Publication of
@@ -184,6 +179,12 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	h.output, h.frames, h.sourceSequence = state, frames, event.Sequence
 	return nil
 }
+
+// rereadKey marks the write of one browser event. The browser serves that event
+// again until it is taken, so a write that finds the journal held has nothing to
+// fence.
+type rereadKey struct{}
+
 func (s *Service) observationFailure(h *Handle) error {
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()

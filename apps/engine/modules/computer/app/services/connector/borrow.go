@@ -10,6 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
 
+// Borrow returns the view of s. A nil s refuses as the Service does.
+func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
+
 // Borrowed presents one Service as the participant owner its slot's Open, Close
 // and verification borrow, and as the current execution admission of its route:
 // neither port shares the Service's operation shape, and the session service may
@@ -21,9 +24,6 @@ var (
 	_ capability.VerificationOwner    = Borrowed{}
 	_ peer.CurrentTaskAdmission       = Borrowed{}
 )
-
-// Borrow returns the view of s. A nil s refuses as the Service does.
-func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // WithCurrent is Service.WithCurrent.
 func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {

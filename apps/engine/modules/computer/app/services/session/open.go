@@ -12,17 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Open attempts are bounded per recent window so a launch storm cannot drain
-// the finite pools behind them. Those pools remain: each Open and each Close
-// claims one ingress operation ID that stays claimed for the backend lifetime
-// (no count bound, never evicted; a durable record is deferred). Reconnects of
-// one connector generation reuse one durable participant; a new generation or
-// backend lifetime admits one more, bounded by the access Store.
-const (
-	OpenBurst  = 32
-	OpenWindow = 10 * time.Minute
-)
-
 // OpenCommand opens the backend lifetime's connector slot. The caller has
 // already validated the request's wire shape; the caller supplies exact
 // acknowledged Settings provenance, never workspaces, capabilities or
@@ -40,39 +29,10 @@ type OpenCommand struct {
 	RecoveryFrom        *connector.Binding
 }
 
-// shaped reports a command within the limits of the values it names. A
-// lifecycle root has none: the codec judges it.
-func (c OpenCommand) shaped() bool {
-	return c.Publication.Valid() && connector.ValidID(c.RuntimeID) && connector.ValidDecimal(c.ConnectorGeneration) &&
-		connector.ValidDigest(c.LaunchDigest) && (c.Challenge == nil || connector.ValidDigest(*c.Challenge)) &&
-		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
-}
-
 // OpenResult is what the opened slot reports.
 type OpenResult struct {
 	Opened connector.Opened
 }
-
-// Unpublished is the failure of an Open which published nothing: every one
-// before the first possible participant publication, and no other. It says
-// nothing of an earlier Open, whose slot may be what refused this one.
-type Unpublished struct{ cause error }
-
-func (e *Unpublished) Error() string { return e.cause.Error() }
-func (e *Unpublished) Unwrap() error { return e.cause }
-
-// Limited refuses an Open for the number made within OpenWindow: only time
-// helps, and Until is when the next one is admitted.
-type Limited struct {
-	Until time.Time
-	cause error
-}
-
-func (e *Limited) Error() string { return e.cause.Error() }
-func (e *Limited) Unwrap() error { return e.cause }
-
-// Code is the code of the refusal, which its cause does not have.
-func (e *Limited) Code() string { return capability.CodeStartLimit }
 
 // Open opens the one connector slot of this backend lifetime.
 //
@@ -97,6 +57,48 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 	}
 	return opened, err
 }
+
+// Open attempts are bounded per recent window so a launch storm cannot drain
+// the finite pools behind them. Those pools remain: each Open and each Close
+// claims one ingress operation ID that stays claimed for the backend lifetime
+// (no count bound, never evicted; a durable record is deferred). Reconnects of
+// one connector generation reuse one durable participant; a new generation or
+// backend lifetime admits one more, bounded by the access Store.
+const (
+	OpenBurst  = 32
+	OpenWindow = 10 * time.Minute
+)
+
+// shaped reports a command within the limits of the values it names. A
+// lifecycle root has none: the codec judges it.
+func (c OpenCommand) shaped() bool {
+	return c.Publication.Valid() && connector.ValidID(c.RuntimeID) && connector.ValidDecimal(c.ConnectorGeneration) &&
+		connector.ValidDigest(c.LaunchDigest) && (c.Challenge == nil || connector.ValidDigest(*c.Challenge)) &&
+		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
+}
+
+// Unpublished is the failure of an Open which published nothing: every one
+// before the first possible participant publication, and no other. It says
+// nothing of an earlier Open, whose slot may be what refused this one.
+type Unpublished struct{ cause error }
+
+func (e *Unpublished) Error() string { return e.cause.Error() }
+
+func (e *Unpublished) Unwrap() error { return e.cause }
+
+// Limited refuses an Open for the number made within OpenWindow: only time
+// helps, and Until is when the next one is admitted.
+type Limited struct {
+	Until time.Time
+	cause error
+}
+
+func (e *Limited) Error() string { return e.cause.Error() }
+
+func (e *Limited) Unwrap() error { return e.cause }
+
+// Code is the code of the refusal, which its cause does not have.
+func (e *Limited) Code() string { return capability.CodeStartLimit }
 
 func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool) (*OpenResult, error) {
 	if err := s.enter(ctx); err != nil {

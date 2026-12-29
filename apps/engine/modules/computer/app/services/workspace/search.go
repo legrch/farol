@@ -18,12 +18,7 @@ type SearchQuery struct {
 	Generation                                 uint64
 	CallID, WorkspaceID, RelativePath, Pattern string
 }
-type SearchMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
+
 type SearchResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
@@ -85,6 +80,13 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 		return nil, err
 	}
 	return response, nil
+}
+
+type SearchMatch struct {
+	Path      string
+	Line      uint64
+	Text      string
+	Truncated bool
 }
 
 func validSearchResult(result *store.SearchResponse, request SearchQuery, d store.Descriptor) bool {

@@ -6,7 +6,7 @@ import type { ChatHistoryResult } from "../bridge/wire";
 const result = JSON.parse(
   readFileSync(
     new URL(
-      "../../../api/desktop/v1/fixtures/chat-history.json",
+      "../../../tests/fixtures/desktop/chat-history.json",
       import.meta.url,
     ),
     "utf8",

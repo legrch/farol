@@ -23,25 +23,6 @@ type ProbeResult struct {
 	Job     uint64
 }
 
-// End is what one longer call came to.
-type End string
-
-// The ends of a longer call.
-const (
-	EndOK      End = "ok"
-	EndRefused End = "refused"
-	EndFailed  End = "failed"
-	EndUnknown End = "unknown"
-)
-
-// Done is the end of one job. Probed is set only of one that ended well.
-type Done struct {
-	Job    uint64
-	End    End
-	Code   string
-	Probed tunnel.Probed
-}
-
 // Probe asks a file for its version, for the choice of a new client. The choice is
 // judged before the file is run and again after it. A refused one binds the
 // backend to no host.
@@ -69,6 +50,25 @@ func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult
 		done.Probed = *probed
 		return done
 	}), nil
+}
+
+// End is what one longer call came to.
+type End string
+
+// The ends of a longer call.
+const (
+	EndOK      End = "ok"
+	EndRefused End = "refused"
+	EndFailed  End = "failed"
+	EndUnknown End = "unknown"
+)
+
+// Done is the end of one job. Probed is set only of one that ended well.
+type Done struct {
+	Job    uint64
+	End    End
+	Code   string
+	Probed tunnel.Probed
 }
 
 // job runs one longer call. Its result goes through the queue under the number

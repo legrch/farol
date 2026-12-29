@@ -7,6 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
+// Borrow lends the owner's shell history and its admission.
+func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
+
 // Borrowed is this owner as the lifetime borrows it: its fresh start the shell
 // history, and the members of the lifetime the admission of each call.
 type Borrowed struct{ s *Service }
@@ -15,9 +18,6 @@ var (
 	_ capability.ShellHistory   = Borrowed{}
 	_ capability.ExecutionFence = Borrowed{}
 )
-
-// Borrow lends the owner's shell history and its admission.
-func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // Preserve is Service.Archive.
 func (b Borrowed) Preserve(ctx context.Context) (bool, error) {

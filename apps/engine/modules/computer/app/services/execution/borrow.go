@@ -10,14 +10,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
+// Borrow returns the view of s.
+func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
+
 // Borrowed presents one Service as the issuer another owner borrows: a service
 // may not import this one, so the composition root hands it this view.
 type Borrowed struct{ s *Service }
 
 var _ capability.IntentIssuer = Borrowed{}
-
-// Borrow returns the view of s.
-func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // Issue is New behind the issuer port, over the ceiling's two parts.
 func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {

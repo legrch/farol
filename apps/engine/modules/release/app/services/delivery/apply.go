@@ -14,15 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
-// LocalUpdate runs inside one borrowed, already closed profile. It neither
-// chooses a route nor acquires a second lifetime or installation lease.
-type LocalUpdate struct {
-	Offline  Offline
-	Encode   func(release.HelperRequest) ([]byte, error)
-	Parser   capability.HelperRequestParser
-	Transfer capability.ClosedTransfer
-}
-
 type ApplyCommand struct {
 	RecoveryID string
 	Session    *updater.ClosedCommand
@@ -49,6 +40,15 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	}
 	defer session.AbandonLocal()
 	return u.applyInspected(ctx, cmd)
+}
+
+// LocalUpdate runs inside one borrowed, already closed profile. It neither
+// chooses a route nor acquires a second lifetime or installation lease.
+type LocalUpdate struct {
+	Offline  Offline
+	Encode   func(release.HelperRequest) ([]byte, error)
+	Parser   capability.HelperRequestParser
+	Transfer capability.ClosedTransfer
 }
 
 func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {

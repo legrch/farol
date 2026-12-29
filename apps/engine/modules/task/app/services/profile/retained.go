@@ -38,23 +38,6 @@ type RetainedResult struct {
 	Read *RetainedRead
 }
 
-type RetainedTask struct {
-	Owner   repo.ProfileOwner
-	Client  clientport.ProfileClient
-	Binding task.Binding
-	Parent  task.Parent
-	Turns   map[task.CurrentBinding]RetainedTurn
-}
-
-type RetainedTurn struct {
-	Route      repo.SelectedJournal
-	Parent     peer.ProfileParent
-	Control    any
-	ChatHandle string
-}
-
-type RetainedRead struct{ Selected, Reader any }
-
 // Retained is observation only: it admits nothing and answers after Close and
 // after the caller's cancellation too.
 func (s *Service) Retained(_ context.Context, q RetainedQuery) (*RetainedResult, error) {
@@ -87,6 +70,23 @@ func (s *Service) Retained(_ context.Context, q RetainedQuery) (*RetainedResult,
 	}
 	return out, nil
 }
+
+type RetainedTask struct {
+	Owner   repo.ProfileOwner
+	Client  clientport.ProfileClient
+	Binding task.Binding
+	Parent  task.Parent
+	Turns   map[task.CurrentBinding]RetainedTurn
+}
+
+type RetainedTurn struct {
+	Route      repo.SelectedJournal
+	Parent     peer.ProfileParent
+	Control    any
+	ChatHandle string
+}
+
+type RetainedRead struct{ Selected, Reader any }
 
 // copyTask adds one Task's association to the copy, with all its turns when
 // asked. The caller holds the gate.

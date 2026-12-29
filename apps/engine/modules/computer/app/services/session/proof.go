@@ -8,6 +8,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
+// Proof observes the slot under its own binding. A slot that changed between
+// the two reads refuses the observation.
+func (p Proofs) Proof(ctx context.Context) (*capability.VerificationProof, error) {
+	ctx, done := p.WithTimeout(ctx, proofWait)
+	defer done()
+	current, err := p.Sessions.CurrentStopBinding(ctx, CurrentStopBindingQuery{})
+	if err != nil {
+		return nil, err
+	}
+	observed, err := p.Sessions.ObserveVerification(ctx, ObserveVerificationQuery{Binding: current.Binding})
+	if err != nil {
+		return nil, err
+	}
+	return proven(observed.State), nil
+}
+
 // proofWait bounds one read of the current slot's proof.
 const proofWait = 10 * time.Second
 
@@ -26,22 +42,6 @@ type Proofs struct {
 }
 
 var _ capability.VerificationProofs = Proofs{}
-
-// Proof observes the slot under its own binding. A slot that changed between
-// the two reads refuses the observation.
-func (p Proofs) Proof(ctx context.Context) (*capability.VerificationProof, error) {
-	ctx, done := p.WithTimeout(ctx, proofWait)
-	defer done()
-	current, err := p.Sessions.CurrentStopBinding(ctx, CurrentStopBindingQuery{})
-	if err != nil {
-		return nil, err
-	}
-	observed, err := p.Sessions.ObserveVerification(ctx, ObserveVerificationQuery{Binding: current.Binding})
-	if err != nil {
-		return nil, err
-	}
-	return proven(observed.State), nil
-}
 
 // proven is the one proof a state holds, nil where it holds none or two. A
 // catalogue proof is over no folder.

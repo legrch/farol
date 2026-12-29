@@ -10,19 +10,6 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Observation is one ordinary READ lease protecting a retained receipt
-// lookup. It is unrelated to the original write lease and cannot dispatch
-// another mutation. The trusted root selects the live connector and stable
-// profile before any request lookup.
-type Observation struct {
-	profile, owner, computer string
-	lease                    Execution
-	clock                    port.Clock
-	valid                    func(string) bool
-}
-
-var _ capability.CurrentMutationObservation = (*Observation)(nil)
-
 // ObservationQuery admits one READ lease on the slot.
 type ObservationQuery struct{}
 
@@ -43,6 +30,19 @@ func (on Slotted) Observation(ctx context.Context, _ ObservationQuery) (*Observa
 	return &ObservationResult{Observation: &Observation{profile: c.d.ProfileID, owner: c.d.OwnerID,
 		computer: c.d.ComputerID, lease: lease, clock: c.d.Clock, valid: c.d.Valid}}, nil
 }
+
+// Observation is one ordinary READ lease protecting a retained receipt
+// lookup. It is unrelated to the original write lease and cannot dispatch
+// another mutation. The trusted root selects the live connector and stable
+// profile before any request lookup.
+type Observation struct {
+	profile, owner, computer string
+	lease                    Execution
+	clock                    port.Clock
+	valid                    func(string) bool
+}
+
+var _ capability.CurrentMutationObservation = (*Observation)(nil)
 
 func (c *Connector) unavailable() error {
 	if c == nil || c.d.Unavailable == nil {

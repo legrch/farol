@@ -33,18 +33,6 @@ type StatusResult struct {
 	EvidenceState   EvidenceState
 }
 
-// EvidenceState is what became of an asked read of evidence.
-type EvidenceState string
-
-const (
-	EvidenceRead EvidenceState = "read"
-	// The turn ended, and what it reported could not be read now: another read
-	// runs, the call had too little time left, or Codex could not be read.
-	EvidenceUnreadable EvidenceState = "unreadable"
-	// Nothing was read, for no end of the turn is seen.
-	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
-)
-
 // Status observes a running turn, or says that it did not.
 func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
 	s := call.s
@@ -81,6 +69,18 @@ func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, erro
 	}
 	return out, nil
 }
+
+// EvidenceState is what became of an asked read of evidence.
+type EvidenceState string
+
+const (
+	EvidenceRead EvidenceState = "read"
+	// The turn ended, and what it reported could not be read now: another read
+	// runs, the call had too little time left, or Codex could not be read.
+	EvidenceUnreadable EvidenceState = "unreadable"
+	// Nothing was read, for no end of the turn is seen.
+	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
+)
 
 // now is what the granted actions come to for a task as it stands: only a stop
 // while an outcome is unknown, no message after a restart or an unknown outcome,

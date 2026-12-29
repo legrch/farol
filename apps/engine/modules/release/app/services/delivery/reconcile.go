@@ -8,21 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
-// CleanupCommand names the update root of the profile. Only the one owner of the
-// profile may give it.
-type CleanupCommand struct{ Root string }
-
-// CleanupResult is what was found and what is left.
-type CleanupResult struct{ Report lease.Report }
-
-// Cleanup removes what ended processes left unpacked. It is the first thing after
-// a start.
-func (s *Service) Cleanup(ctx context.Context, command CleanupCommand) (*CleanupResult, error) {
-	report := s.Packages.CleanUp(ctx, command.Root)
-	s.cleanup = &report
-	return &CleanupResult{Report: report}, nil
-}
-
 // ReconcileCommand names the update root of the profile.
 type ReconcileCommand struct{ Root string }
 
@@ -44,6 +29,21 @@ func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*Rec
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return s.reconcile(ctx, command, intent, digest, "")
+}
+
+// CleanupCommand names the update root of the profile. Only the one owner of the
+// profile may give it.
+type CleanupCommand struct{ Root string }
+
+// CleanupResult is what was found and what is left.
+type CleanupResult struct{ Report lease.Report }
+
+// Cleanup removes what ended processes left unpacked. It is the first thing after
+// a start.
+func (s *Service) Cleanup(ctx context.Context, command CleanupCommand) (*CleanupResult, error) {
+	report := s.Packages.CleanUp(ctx, command.Root)
+	s.cleanup = &report
+	return &CleanupResult{Report: report}, nil
 }
 
 // reconcile ends it. ready is the digest of the offer beside it, empty for none:

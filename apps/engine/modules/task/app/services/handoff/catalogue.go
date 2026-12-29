@@ -13,17 +13,6 @@ type CatalogueQuery struct{}
 // CatalogueResult names the granted project, or none.
 type CatalogueResult struct{ Project *Project }
 
-// Project is what the owner granted. Revision is empty when it cannot be read;
-// Capabilities are none without Control.
-type Project struct {
-	ProjectID, WorkspaceID, Folder, Revision string
-	Provider                                 task.Provider
-	Model, Sandbox, ApprovalPolicy           string
-	ExpiresAt                                time.Time
-	See, Control                             bool
-	Capabilities                             task.Capabilities
-}
-
 func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
@@ -48,6 +37,17 @@ func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRes
 	return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
 		Provider: b.Provider, Model: b.Model, Sandbox: grant.Sandbox, ApprovalPolicy: grant.ApprovalPolicy, ExpiresAt: grant.ExpiresAt,
 		See: grant.See, Control: grant.Control, Capabilities: controls(grant)}}, nil
+}
+
+// Project is what the owner granted. Revision is empty when it cannot be read;
+// Capabilities are none without Control.
+type Project struct {
+	ProjectID, WorkspaceID, Folder, Revision string
+	Provider                                 task.Provider
+	Model, Sandbox, ApprovalPolicy           string
+	ExpiresAt                                time.Time
+	See, Control                             bool
+	Capabilities                             task.Capabilities
 }
 
 // controls are the granted actions: none without the right to control.

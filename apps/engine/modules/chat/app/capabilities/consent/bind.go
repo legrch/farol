@@ -11,24 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-var (
-	errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
-	errAccountUnavailable   = errors.New("chat_account_unavailable")
-	errSelectionCrossed     = errors.New("chat_account_selection_crossed")
-	errConversationCrossed  = errors.New("chat_account_conversation_crossed")
-)
-
-// Conversation uses the existing private explicit approval and Chat Send
-// capability. It grants no Computer access and constructs no read intent. The
-// trusted creator must capture it before authorized admission; declaring an
-// account ID or observing a session cannot create the grant.
-type Conversation struct {
-	account  client.ApprovedAccount
-	original turn.TurnBinding
-	selected string
-	model    *Model
-}
-
 // Bind copies the selected ID and original binding; later caller mutations
 // cannot substitute another account or conversation. The private grant remains
 // live and its owning service can revoke or replace it before either turn's
@@ -53,6 +35,24 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 		return nil, errAuthorizationInvalid
 	}
 	return &Conversation{account: *account, original: original, selected: cmd.Selected, model: model}, nil
+}
+
+var (
+	errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
+	errAccountUnavailable   = errors.New("chat_account_unavailable")
+	errSelectionCrossed     = errors.New("chat_account_selection_crossed")
+	errConversationCrossed  = errors.New("chat_account_conversation_crossed")
+)
+
+// Conversation uses the existing private explicit approval and Chat Send
+// capability. It grants no Computer access and constructs no read intent. The
+// trusted creator must capture it before authorized admission; declaring an
+// account ID or observing a session cannot create the grant.
+type Conversation struct {
+	account  client.ApprovedAccount
+	original turn.TurnBinding
+	selected string
+	model    *Model
 }
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical

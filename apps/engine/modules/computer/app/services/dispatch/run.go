@@ -8,6 +8,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
+// Run does the call and gives the result of tools/call as JSON, or one of the
+// errors of the tools' port. A panic of the tools outside Run of their work is
+// a problem in the result, which does not say what became of an effect.
+func (c *Call) Run() (result []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			c.Undelivered()
+			result, err = []byte(problem), nil
+		}
+		if !c.overdue {
+			c.session.release(c)
+		}
+	}()
+	return c.session.tools.Call(c.ctx, c.name, c.arguments)
+}
+
 const (
 	statusUnavailable = "unavailable"
 	statusUnsupported = "unsupported"
@@ -106,22 +122,6 @@ func (c *Call) Undelivered() {
 
 // Cancelled reports whether nobody waits for the answer.
 func (c *Call) Cancelled() bool { return c.ctx.Err() != nil }
-
-// Run does the call and gives the result of tools/call as JSON, or one of the
-// errors of the tools' port. A panic of the tools outside Run of their work is
-// a problem in the result, which does not say what became of an effect.
-func (c *Call) Run() (result []byte, err error) {
-	defer func() {
-		if recover() != nil {
-			c.Undelivered()
-			result, err = []byte(problem), nil
-		}
-		if !c.overdue {
-			c.session.release(c)
-		}
-	}()
-	return c.session.tools.Call(c.ctx, c.name, c.arguments)
-}
 
 // Pass is the gate of the tools: it runs the work of the call that the context
 // belongs to and classifies its outcome.

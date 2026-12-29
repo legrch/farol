@@ -7,9 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// nextWait bounds one wait for the next item, so that the call ends by itself.
-const nextWait = 2 * time.Second
-
 // ObserveQuery asks for the state and for what else is set: the next item of the
 // queue, a health read or the poll counters of the running tunnel.
 type ObserveQuery struct{ Next, Health, Polling bool }
@@ -41,3 +38,6 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	answer.State = s.snapshot()
 	return &answer, nil
 }
+
+// nextWait bounds one wait for the next item, so that the call ends by itself.
+const nextWait = 2 * time.Second

@@ -7,9 +7,14 @@ import (
 )
 
 type DeliverCommand struct{ OperationID, TaskID string }
+
 type DeliverResult struct {
 	OperationID, TaskID string
 	Receipt             task.Receipt
+}
+
+func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
+	return s.deliver(ctx, req, "", nil)
 }
 
 type DeliverExactCommand struct {
@@ -36,9 +41,6 @@ func (s *Service) DeliverExact(ctx context.Context, req DeliverExactCommand) (*D
 	return (*DeliverExactResult)(out), nil
 }
 
-func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
-	return s.deliver(ctx, req, "", nil)
-}
 func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispatchID string, expectedReference *task.Reference) (*DeliverResult, error) {
 	if !task.ID(req.OperationID) || !task.ID(req.TaskID) {
 		return nil, task.ErrInvalid

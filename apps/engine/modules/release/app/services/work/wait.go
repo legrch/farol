@@ -9,25 +9,6 @@ import (
 // WaitQuery names the work that Begin started.
 type WaitQuery struct{ Work string }
 
-// State is where a work is.
-type State string
-
-// The states.
-const (
-	Running State = "running"
-	Done    State = "done"
-	Failed  State = "failed"
-)
-
-// Stage is what a running download does; other work has none.
-type Stage string
-
-// The stages.
-const (
-	Transferring Stage = "transferring"
-	Verifying    Stage = "verifying"
-)
-
 // WaitResult is where the work is. Result is that of the task's own operation, only
 // when it is done, and Failure is there only when it failed.
 type WaitResult struct {
@@ -75,6 +56,25 @@ func (s *Service) Wait(ctx context.Context, query WaitQuery) (*WaitResult, error
 		}
 	}
 }
+
+// State is where a work is.
+type State string
+
+// The states.
+const (
+	Running State = "running"
+	Done    State = "done"
+	Failed  State = "failed"
+)
+
+// Stage is what a running download does; other work has none.
+type Stage string
+
+// The stages.
+const (
+	Transferring Stage = "transferring"
+	Verifying    Stage = "verifying"
+)
 
 func (s *Service) tell(w *work) *WaitResult {
 	s.Gate.Lock()

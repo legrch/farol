@@ -31,25 +31,6 @@ type StartResult struct {
 	Capture domainselection.Capture
 }
 
-// Refusal is a start that is known to have admitted nothing. Every other error of
-// Start leaves that unknown.
-type Refusal struct {
-	Code string
-	Err  error
-}
-
-func (r *Refusal) Error() string { return r.Code }
-func (r *Refusal) Unwrap() error { return r.Err }
-
-var (
-	// ErrUnconfirmed reports a cancellation observed around admission. It is never
-	// a refusal.
-	ErrUnconfirmed = errors.New("chat_start_unconfirmed")
-	// ErrUnanswered reports a port that returned neither a value nor an error. It
-	// comes only as a Refusal, before admission.
-	ErrUnanswered = errors.New("chat_start_port_unanswered")
-)
-
 // Start resolves the captured model configuration, mints the private approval,
 // captures the model under it and then admits the ordinary conversation. There is
 // no Computer admission, browser IO or separate grant registry. The order is
@@ -86,6 +67,26 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	}
 	return &StartResult{Handle: admitted.Handle, Binding: admitted.Binding, Capture: *capture}, nil
 }
+
+// Refusal is a start that is known to have admitted nothing. Every other error of
+// Start leaves that unknown.
+type Refusal struct {
+	Code string
+	Err  error
+}
+
+func (r *Refusal) Error() string { return r.Code }
+
+func (r *Refusal) Unwrap() error { return r.Err }
+
+var (
+	// ErrUnconfirmed reports a cancellation observed around admission. It is never
+	// a refusal.
+	ErrUnconfirmed = errors.New("chat_start_unconfirmed")
+	// ErrUnanswered reports a port that returned neither a value nor an error. It
+	// comes only as a Refusal, before admission.
+	ErrUnanswered = errors.New("chat_start_port_unanswered")
+)
 
 // approve mints the approval of the observed account and captures the model under
 // it. A failure to open the owner or to mint an ID, and one of the approval that

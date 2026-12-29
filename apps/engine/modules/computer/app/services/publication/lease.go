@@ -10,20 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Lease is the fixed Settings lease over one current publication. One Settings
-// call captures the publication and the Store revision at its first authority
-// check. Chat participant admission can precede this call, but cannot change
-// that revision while the native result is being prepared. No Task or Turn is
-// created for a Settings action, and no request path becomes an approval.
-type Lease struct {
-	root     *Service
-	known    Known
-	revision uint64
-	observed bool
-}
-
-var _ capability.CurrentOwnerApproval = (*Lease)(nil)
-
 // LeaseQuery names the receipt one Settings call reads under.
 type LeaseQuery struct{ Publication connector.Publication }
 
@@ -47,6 +33,20 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 	}
 	return &LeaseResult{Lease: &Lease{root: s, known: Known{Publication: p.Publication, Approval: p.Approval}}}, nil
 }
+
+// Lease is the fixed Settings lease over one current publication. One Settings
+// call captures the publication and the Store revision at its first authority
+// check. Chat participant admission can precede this call, but cannot change
+// that revision while the native result is being prepared. No Task or Turn is
+// created for a Settings action, and no request path becomes an approval.
+type Lease struct {
+	root     *Service
+	known    Known
+	revision uint64
+	observed bool
+}
+
+var _ capability.CurrentOwnerApproval = (*Lease)(nil)
 
 // PublishedQuery names the Computer generation a publication is asked for.
 type PublishedQuery struct{ Generation uint64 }

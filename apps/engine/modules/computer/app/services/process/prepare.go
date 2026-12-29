@@ -10,71 +10,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-const MaximumInput = 1024 * 1024
-const MaximumArguments = 256
-const MaximumArgumentBytes = 64 * 1024
-
 type PrepareCommand struct {
 	OperationID string
 	Invocation  Invocation
 }
+
 type PrepareResult struct {
 	OperationID, RuntimeID, SessionID, ModelID, AdmissionID, Digest string
-}
-
-// NewForInvocation captures the selected runtime scope and SAME admitted lease.
-// It starts no process and supplies no native qualification. New remains the
-// compatibility constructor for an already prepared root-owned command.
-func NewForInvocation(operationID string, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
-	if !identifier(operationID) || lease == nil || preparer == nil || reservations == nil || gate == nil || clock == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	binding, scope := lease.Binding(), preparer.Scope()
-	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || binding.TaskEpoch > 9007199254740991 || !validScope(scope) {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	now, deadline := clock.Now(), lease.Deadline()
-	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 || !now.Before(deadline) || deadline.After(now.Add(authority.ProcessExecutionLifetime)) {
-		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	}
-	seal := Seal{WorkspaceID: scope.WorkspaceID, Root: scope.Root, Cwd: scope.Cwd, RootIdentity: scope.RootIdentity, Write: scope.Write}
-	return &Service{lease: lease, preparer: preparer, scope: scope, reservations: reservations, gate: gate, clock: clock, intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
-}
-func validScope(s Scope) bool {
-	decimal := func(v string) bool {
-		if len(v) < 1 || len(v) > 20 {
-			return false
-		}
-		for _, c := range v {
-			if c < '0' || c > '9' {
-				return false
-			}
-		}
-		return true
-	}
-	return identifier(s.RuntimeID) && identifier(s.WorkspaceID) && authority.CanonicalPath(s.Root) && authority.CanonicalPath(s.Cwd) && authority.Within(s.Root, s.Cwd) && decimal(s.RootIdentity.Device) && decimal(s.RootIdentity.Inode)
-}
-func validInvocation(v Invocation) bool {
-	if !identifier(v.RuntimeID) || !identifier(v.SessionID) || !identifier(v.ModelID) || !identifier(v.AdmissionID) || len(v.Arguments) > MaximumArguments || len(v.Input) > MaximumInput {
-		return false
-	}
-	size := 0
-	for _, arg := range v.Arguments {
-		if !utf8.ValidString(arg) || strings.ContainsRune(arg, 0) {
-			return false
-		}
-		size += len(arg)
-		if size > MaximumArgumentBytes {
-			return false
-		}
-	}
-	return true
-}
-func sameInvocation(a, b Invocation) bool {
-	return a.RuntimeID == b.RuntimeID && a.SessionID == b.SessionID && a.ModelID == b.ModelID && a.AdmissionID == b.AdmissionID && slices.Equal(a.Arguments, b.Arguments) && slices.Equal(a.Input, b.Input)
-}
-func scopeMatchesSeal(scope Scope, seal Seal) bool {
-	return validSeal(seal) && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
 }
 
 func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*PrepareResult, error) {
@@ -145,6 +87,72 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 	// Denied disclosure does not discard/rebuild the selected launch.
 	return s.preparation(ctx)
 }
+
+const MaximumInput = 1024 * 1024
+
+const MaximumArguments = 256
+
+const MaximumArgumentBytes = 64 * 1024
+
+// NewForInvocation captures the selected runtime scope and SAME admitted lease.
+// It starts no process and supplies no native qualification. New remains the
+// compatibility constructor for an already prepared root-owned command.
+func NewForInvocation(operationID string, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+	if !identifier(operationID) || lease == nil || preparer == nil || reservations == nil || gate == nil || clock == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	binding, scope := lease.Binding(), preparer.Scope()
+	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || binding.TaskEpoch > 9007199254740991 || !validScope(scope) {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	now, deadline := clock.Now(), lease.Deadline()
+	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 || !now.Before(deadline) || deadline.After(now.Add(authority.ProcessExecutionLifetime)) {
+		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+	}
+	seal := Seal{WorkspaceID: scope.WorkspaceID, Root: scope.Root, Cwd: scope.Cwd, RootIdentity: scope.RootIdentity, Write: scope.Write}
+	return &Service{lease: lease, preparer: preparer, scope: scope, reservations: reservations, gate: gate, clock: clock, intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+}
+
+func validScope(s Scope) bool {
+	decimal := func(v string) bool {
+		if len(v) < 1 || len(v) > 20 {
+			return false
+		}
+		for _, c := range v {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return identifier(s.RuntimeID) && identifier(s.WorkspaceID) && authority.CanonicalPath(s.Root) && authority.CanonicalPath(s.Cwd) && authority.Within(s.Root, s.Cwd) && decimal(s.RootIdentity.Device) && decimal(s.RootIdentity.Inode)
+}
+
+func validInvocation(v Invocation) bool {
+	if !identifier(v.RuntimeID) || !identifier(v.SessionID) || !identifier(v.ModelID) || !identifier(v.AdmissionID) || len(v.Arguments) > MaximumArguments || len(v.Input) > MaximumInput {
+		return false
+	}
+	size := 0
+	for _, arg := range v.Arguments {
+		if !utf8.ValidString(arg) || strings.ContainsRune(arg, 0) {
+			return false
+		}
+		size += len(arg)
+		if size > MaximumArgumentBytes {
+			return false
+		}
+	}
+	return true
+}
+
+func sameInvocation(a, b Invocation) bool {
+	return a.RuntimeID == b.RuntimeID && a.SessionID == b.SessionID && a.ModelID == b.ModelID && a.AdmissionID == b.AdmissionID && slices.Equal(a.Arguments, b.Arguments) && slices.Equal(a.Input, b.Input)
+}
+
+func scopeMatchesSeal(scope Scope, seal Seal) bool {
+	return validSeal(seal) && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
+}
+
 func (s *Service) preparation(ctx context.Context) (*PrepareResult, error) {
 	var out *PrepareResult
 	err := s.withCurrent(ctx, func() error {

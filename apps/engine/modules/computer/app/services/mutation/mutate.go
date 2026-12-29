@@ -14,124 +14,6 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// The connector mutation operations: Mutate and Observe of the workspace
-// write, edit and remove a live connector runs. Connector is their root
-// type, and the operations run on a Slotted of it. The per-attempt engine is
-// ConnectorService, which every attempt owns one of once it was constructed. Connector holds no state of its own:
-// every attempt lives on the shared operation ledger, reached through
-// repo.Ledger, and composition may build a Connector per call.
-
-// ConnectorDependencies are the ports of the connector mutation operations.
-// A missing Ledger, Clock, Gate or Valid makes every operation refuse.
-type ConnectorDependencies struct {
-	// Ledger is the root's operation ledger for mutation attempts. Its
-	// admission claims the operation ID in the root's one claim set.
-	Ledger repo.Ledger[*Attempt]
-	// OwnerID, ComputerID and ProfileID are the root's identity.
-	OwnerID, ComputerID, ProfileID string
-	Repository                     repo.MutationRepository
-	Native                         store.MutableWorkspace
-	Digester                       client.MutationDigester
-	Clock                          port.Clock
-	// Gate returns a new, unshared Gate for one engine.
-	Gate func() Gate
-	// Valid accepts an operation, call or workspace identifier.
-	Valid func(string) bool
-	// Unavailable is the refusal of a read without a live slot.
-	Unavailable func() error
-}
-
-// Connector is the connector mutation operations over one root's ledger.
-type Connector struct{ d ConnectorDependencies }
-
-// NewConnector returns the operations over d.
-func NewConnector(d ConnectorDependencies) *Connector { return &Connector{d: d} }
-
-// Attempt is one original connector mutation: its target and, once
-// constructed, its engine. The ledger Gate guards it.
-type Attempt struct {
-	workspace, path string
-	generation      uint64
-	service         *ConnectorService
-	// repeat says that the journal held the operation under another binding
-	// before this attempt, so the attempt retained nothing of it.
-	repeat bool
-}
-
-// Earlier reports that the journal held the operation before this attempt.
-func (a *Attempt) Earlier() bool { return a != nil && a.repeat }
-
-// Workspace and Path are the attempt's target; Generation is the Computer
-// generation it was admitted under.
-func (a *Attempt) Workspace() string  { return a.workspace }
-func (a *Attempt) Path() string       { return a.path }
-func (a *Attempt) Generation() uint64 { return a.generation }
-
-// Unran reports an attempt that ended without ever having an engine, so the
-// journal holds nothing of it.
-func (a *Attempt) Unran() bool { return a != nil && a.service == nil }
-
-// Service is the attempt's engine, nil for none or a nil attempt.
-func (a *Attempt) Service() *ConnectorService {
-	if a == nil {
-		return nil
-	}
-	return a.service
-}
-
-// Run is the self-test run a mutation belongs to; temporary until P10.
-// It never weakens ordinary connector admission.
-type Run struct {
-	// Workspace and OperationID are the run's workspace and scratch
-	// operation.
-	Workspace, OperationID string
-	// Owns reports, with the ledger Gate held, whether the run owns
-	// admission now.
-	Owns func() bool
-	// Owner is the run the ledger record keeps.
-	Owner *ledger.RunToken
-	// Native is the run's scratch-bound workspace, Bound whether it and the
-	// request are the run's own scratch check, and Generation the Computer
-	// generation its scratch was created under.
-	Native     store.MutableWorkspace
-	Bound      bool
-	Generation uint64
-}
-
-// Unsettled is an error after the engine was entered: it may have admitted or
-// completed an effect before the error, so only its retained result can
-// settle the attempt; a typed policy error alone cannot.
-type Unsettled struct{ Cause error }
-
-func (e *Unsettled) Error() string { return "connector_mutation_unsettled" }
-func (e *Unsettled) Unwrap() error { return e.Cause }
-
-// Boundary marks an error the mutation contract maps at its boundary, as it
-// maps the engine's own errors. Every other error passes it unchanged.
-type Boundary struct{ Err error }
-
-func (e *Boundary) Error() string {
-	if e.Err == nil {
-		return "connector_mutation_boundary"
-	}
-	return e.Err.Error()
-}
-func (e *Boundary) Unwrap() error { return e.Err }
-
-func bounded(code, source string) error { return &Boundary{Err: authority.Fail(code, source)} }
-func invalidRequest() error             { return bounded("COMPUTER_INVALID_REQUEST", "contract") }
-func outcomeUnknown() error             { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store") }
-
-// Slotted is the operations on one live slot. It is made for one request and
-// never stored: the slot is what composition serves, never what a caller names.
-type Slotted struct {
-	c    *Connector
-	slot capability.Slot
-}
-
-// For binds the slot the operations of one request run on.
-func For(c *Connector, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
-
 // MutateCommand runs one connector mutation. Requests cannot inject a slot,
 // lease, owner, journal or native workspace.
 type MutateCommand struct {
@@ -142,14 +24,6 @@ type MutateCommand struct {
 
 // MutateResult is the attempt's retained result.
 type MutateResult struct{ Response *ConnectorResult }
-
-// Answer is the mutation's result; present is false for an absent result.
-func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
-	if r == nil {
-		return nil, false
-	}
-	return r.Response, true
-}
 
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
@@ -252,6 +126,138 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, &Unsettled{Cause: err}
 	}
 	return &MutateResult{Response: out}, nil
+}
+
+// The connector mutation operations: Mutate and Observe of the workspace
+// write, edit and remove a live connector runs. Connector is their root
+// type, and the operations run on a Slotted of it. The per-attempt engine is
+// ConnectorService, which every attempt owns one of once it was constructed. Connector holds no state of its own:
+// every attempt lives on the shared operation ledger, reached through
+// repo.Ledger, and composition may build a Connector per call.
+
+// ConnectorDependencies are the ports of the connector mutation operations.
+// A missing Ledger, Clock, Gate or Valid makes every operation refuse.
+type ConnectorDependencies struct {
+	// Ledger is the root's operation ledger for mutation attempts. Its
+	// admission claims the operation ID in the root's one claim set.
+	Ledger repo.Ledger[*Attempt]
+	// OwnerID, ComputerID and ProfileID are the root's identity.
+	OwnerID, ComputerID, ProfileID string
+	Repository                     repo.MutationRepository
+	Native                         store.MutableWorkspace
+	Digester                       client.MutationDigester
+	Clock                          port.Clock
+	// Gate returns a new, unshared Gate for one engine.
+	Gate func() Gate
+	// Valid accepts an operation, call or workspace identifier.
+	Valid func(string) bool
+	// Unavailable is the refusal of a read without a live slot.
+	Unavailable func() error
+}
+
+// Connector is the connector mutation operations over one root's ledger.
+type Connector struct{ d ConnectorDependencies }
+
+// NewConnector returns the operations over d.
+func NewConnector(d ConnectorDependencies) *Connector { return &Connector{d: d} }
+
+// Attempt is one original connector mutation: its target and, once
+// constructed, its engine. The ledger Gate guards it.
+type Attempt struct {
+	workspace, path string
+	generation      uint64
+	service         *ConnectorService
+	// repeat says that the journal held the operation under another binding
+	// before this attempt, so the attempt retained nothing of it.
+	repeat bool
+}
+
+// Earlier reports that the journal held the operation before this attempt.
+func (a *Attempt) Earlier() bool { return a != nil && a.repeat }
+
+// Workspace and Path are the attempt's target; Generation is the Computer
+// generation it was admitted under.
+func (a *Attempt) Workspace() string { return a.workspace }
+
+func (a *Attempt) Path() string { return a.path }
+
+func (a *Attempt) Generation() uint64 { return a.generation }
+
+// Unran reports an attempt that ended without ever having an engine, so the
+// journal holds nothing of it.
+func (a *Attempt) Unran() bool { return a != nil && a.service == nil }
+
+// Service is the attempt's engine, nil for none or a nil attempt.
+func (a *Attempt) Service() *ConnectorService {
+	if a == nil {
+		return nil
+	}
+	return a.service
+}
+
+// Run is the self-test run a mutation belongs to; temporary until P10.
+// It never weakens ordinary connector admission.
+type Run struct {
+	// Workspace and OperationID are the run's workspace and scratch
+	// operation.
+	Workspace, OperationID string
+	// Owns reports, with the ledger Gate held, whether the run owns
+	// admission now.
+	Owns func() bool
+	// Owner is the run the ledger record keeps.
+	Owner *ledger.RunToken
+	// Native is the run's scratch-bound workspace, Bound whether it and the
+	// request are the run's own scratch check, and Generation the Computer
+	// generation its scratch was created under.
+	Native     store.MutableWorkspace
+	Bound      bool
+	Generation uint64
+}
+
+// Unsettled is an error after the engine was entered: it may have admitted or
+// completed an effect before the error, so only its retained result can
+// settle the attempt; a typed policy error alone cannot.
+type Unsettled struct{ Cause error }
+
+func (e *Unsettled) Error() string { return "connector_mutation_unsettled" }
+
+func (e *Unsettled) Unwrap() error { return e.Cause }
+
+// Boundary marks an error the mutation contract maps at its boundary, as it
+// maps the engine's own errors. Every other error passes it unchanged.
+type Boundary struct{ Err error }
+
+func (e *Boundary) Error() string {
+	if e.Err == nil {
+		return "connector_mutation_boundary"
+	}
+	return e.Err.Error()
+}
+
+func (e *Boundary) Unwrap() error { return e.Err }
+
+func bounded(code, source string) error { return &Boundary{Err: authority.Fail(code, source)} }
+
+func invalidRequest() error { return bounded("COMPUTER_INVALID_REQUEST", "contract") }
+
+func outcomeUnknown() error { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store") }
+
+// Slotted is the operations on one live slot. It is made for one request and
+// never stored: the slot is what composition serves, never what a caller names.
+type Slotted struct {
+	c    *Connector
+	slot capability.Slot
+}
+
+// For binds the slot the operations of one request run on.
+func For(c *Connector, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
+
+// Answer is the mutation's result; present is false for an absent result.
+func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
+	if r == nil {
+		return nil, false
+	}
+	return r.Response, true
 }
 
 func (c *Connector) ready() bool {

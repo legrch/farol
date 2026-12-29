@@ -11,10 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Setup is a change made as part of saving and connecting: it names the
-// recovery it means to settle, or none.
-type Setup struct{ Recovery *Recovery }
-
 // ConfigureCommand changes the tunnel and, with a Key, the control plane key.
 type ConfigureCommand struct {
 	TunnelID string
@@ -55,6 +51,10 @@ func (s *Service) Configure(ctx context.Context, command ConfigureCommand) (*Con
 	defer s.turn.unlock()
 	return answered(s.configure(ctx, command))
 }
+
+// Setup is a change made as part of saving and connecting: it names the
+// recovery it means to settle, or none.
+type Setup struct{ Recovery *Recovery }
 
 // runtimeUnknown is a connector process of unknown outcome.
 func runtimeUnknown(record connector.Settings) bool {

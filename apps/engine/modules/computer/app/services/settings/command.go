@@ -9,6 +9,34 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+// Command reads one change. buildID is the running build, over which a first
+// Finish is judged and which no request names. The error is an input that is not
+// the closed shape: there is nothing to ask for.
+func (asked Asked) Command(buildID string) (ChangeCommand, error) {
+	option, isRule := ruled[asked.Kind]
+	edit := edits[asked.Kind]
+	if !isRule && edit == nil {
+		return ChangeCommand{}, errInput
+	}
+	input, err := asked.input()
+	if err != nil {
+		return ChangeCommand{}, errInput
+	}
+	var command ChangeCommand
+	if isRule {
+		if command.Rule, err = policy.Change(asked.Kind, asked.Now, input); err != nil {
+			return ChangeCommand{}, errInput
+		}
+		if option != nil {
+			option(&command)
+		}
+	} else if command, err = edit(input, asked, buildID); err != nil {
+		return ChangeCommand{}, errInput
+	}
+	command.Revision = asked.Revision
+	return command, nil
+}
+
 // One change of the document as somebody asks for it: a kind of a closed set, the
 // values that were measured, the clock and, where the change was decided over one
 // revision, that revision. The input is read here, with the limits and the refusal
@@ -46,7 +74,8 @@ var ruled = map[string]func(*ChangeCommand){
 	"clearPending": func(c *ChangeCommand) { c.Proven = true },
 }
 
-func unchanged(c *ChangeCommand)  { c.SkipUnchanged = true }
+func unchanged(c *ChangeCommand) { c.SkipUnchanged = true }
+
 func settlement(c *ChangeCommand) { c.Settle = true }
 
 // shown refuses the input where the settings cannot be shown.
@@ -102,34 +131,6 @@ func (asked Asked) input() (*document.Object, error) {
 		return nil, errInput
 	}
 	return input, nil
-}
-
-// Command reads one change. buildID is the running build, over which a first
-// Finish is judged and which no request names. The error is an input that is not
-// the closed shape: there is nothing to ask for.
-func (asked Asked) Command(buildID string) (ChangeCommand, error) {
-	option, isRule := ruled[asked.Kind]
-	edit := edits[asked.Kind]
-	if !isRule && edit == nil {
-		return ChangeCommand{}, errInput
-	}
-	input, err := asked.input()
-	if err != nil {
-		return ChangeCommand{}, errInput
-	}
-	var command ChangeCommand
-	if isRule {
-		if command.Rule, err = policy.Change(asked.Kind, asked.Now, input); err != nil {
-			return ChangeCommand{}, errInput
-		}
-		if option != nil {
-			option(&command)
-		}
-	} else if command, err = edit(input, asked, buildID); err != nil {
-		return ChangeCommand{}, errInput
-	}
-	command.Revision = asked.Revision
-	return command, nil
 }
 
 // Decided is what a change makes of a document, without the revision it was

@@ -9,9 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// noFence is a write with nothing of the caller's to ask.
-var noFence repo.DocumentFence
-
 // StopCommand publishes the stopped document of the original durable stop.
 type StopCommand struct {
 	Selection settings.Selection
@@ -79,6 +76,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	return &StopResult{Outcome: s.done(), Receipt: settings.Receipt(plan)}, nil
 }
+
+// noFence is a write with nothing of the caller's to ask.
+var noFence repo.DocumentFence
 
 // SettleCommand publishes the stop of a connector whose saved runtime is of
 // unknown outcome. Whoever asks states that the tunnel client of that start has

@@ -9,10 +9,7 @@ import {
 const fixture = () =>
   JSON.parse(
     readFileSync(
-      new URL(
-        "../../api/desktop/v1/fixtures/chat-history.json",
-        import.meta.url,
-      ),
+      new URL("../fixtures/desktop/chat-history.json", import.meta.url),
       "utf8",
     ),
   );

@@ -13,21 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
 )
 
-// codeFailed is the code of a report that did not reach its file, codeUnknown
-// that of one which may have.
-const (
-	codeFailed  = "SUPPORT_EXPORT_FAILED"
-	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
-)
-
-// answerLimit is how long a publication is waited for. The desktop's request
-// ends after 30 seconds and takes the whole connection with it.
-const answerLimit = 20 * time.Second
-
-// stalledLimit bounds the publications under way, so that those a folder never
-// answers cannot pile up.
-const stalledLimit = 4
-
 // PublishCommand is the file the owner chose, what only the desktop knows of
 // itself and its part of the operations log: the name it records under, the
 // counts of what it could not record and the operations it has under way.
@@ -100,6 +85,21 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 		return nil, failure.New(failure.Unknown, codeUnknown)
 	}
 }
+
+// codeFailed is the code of a report that did not reach its file, codeUnknown
+// that of one which may have.
+const (
+	codeFailed  = "SUPPORT_EXPORT_FAILED"
+	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
+)
+
+// answerLimit is how long a publication is waited for. The desktop's request
+// ends after 30 seconds and takes the whole connection with it.
+const answerLimit = 20 * time.Second
+
+// stalledLimit bounds the publications under way, so that those a folder never
+// answers cannot pile up.
+const stalledLimit = 4
 
 // publish reads the owners, builds the report and hands it to the writer.
 func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func() bool) (*PublishResult, error) {

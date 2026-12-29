@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// leaving is how long the start of a core waits for a member of a run that
-// ended.
-const leaving = time.Second
-
 // BeginCommand is the core's own start and what it knows of the run before it.
 // Drained: the host saw it end, and Start refuses where no recorded retirement
 // proves that.
@@ -45,3 +41,7 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	}
 	return &BeginResult{}, nil
 }
+
+// leaving is how long the start of a core waits for a member of a run that
+// ended.
+const leaving = time.Second

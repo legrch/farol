@@ -8,14 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// historyPredecessor retains only immutable provenance and its original read
-// lease. It holds no payload, result store, admission or execution capability.
-type historyPredecessor struct {
-	origin HistoryOrigin
-	lease  capability.HistoryReadLease
-	view   capability.HistoryPredecessorView
-}
-
 // Predecessor mints a read witness for the exact latest completed retained
 // owner/CID pair. Selection and durable verification share one original lease;
 // public Latest/Read calls would independently admit and cannot build this proof.
@@ -61,6 +53,14 @@ func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) 
 		return nil, err
 	}
 	return p, nil
+}
+
+// historyPredecessor retains only immutable provenance and its original read
+// lease. It holds no payload, result store, admission or execution capability.
+type historyPredecessor struct {
+	origin HistoryOrigin
+	lease  capability.HistoryReadLease
+	view   capability.HistoryPredecessorView
 }
 
 func (p *historyPredecessor) WithCurrent(ctx context.Context, inspect func(capability.HistoryPredecessorView) error) error {
