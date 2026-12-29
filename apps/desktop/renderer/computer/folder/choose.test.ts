@@ -39,6 +39,36 @@ describe("choosing a folder", () => {
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
   });
 
+  it("reads a pending settings update once and accepts only the Add revision", async () => {
+    for (const newer of [false, true]) {
+      const w = folderWindow();
+      const before = w.port.snapshot();
+      let saved = before.configuration;
+      w.answers[ADD] = () => {
+        w.apply({ kind: ADD, selectionId: pickId, access: "read" });
+        saved = w.port.snapshot().configuration;
+        w.move({ configuration: before.configuration });
+        return { state: "applied", code: null };
+      };
+      let reads = 0;
+      await chooseFolder({
+        ...w.port,
+        refresh: async () => {
+          reads++;
+          w.move({ configuration: saved, evidence: null });
+          if (newer)
+            w.save((next) => {
+              next.setup.hosts.visited = true;
+            });
+        },
+      });
+      expect(reads).toBe(1);
+      expect(w.sent).toEqual(
+        newer ? [PICK, ADD] : [PICK, ADD, "computer.guide-folder"],
+      );
+    }
+  });
+
   it("checks a picked folder that was already approved", async () => {
     const w = folderWindow();
     const { workspaceId } = w.saved().computer.workspaces[0]!;
