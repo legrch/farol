@@ -278,6 +278,335 @@
       "detail": "Copy of a kernel rule: use digest.Valid of apps/engine/kernel/domain",
       "reason": "The process package is pinned by content, so its bytes cannot change with this rule.",
       "removal": "Call digest.Valid when the process package is next re-pinned."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/approval/policy.go",
+      "detail": "One file for each method: Approve, Revoke, Revision",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when approval/policy.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "CaptureCommand belongs with Service.Capture in capture.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "CaptureResult belongs with Service.Capture in capture.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "ConsumeCommand belongs with Service.Consume in consume.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "ConsumeResult belongs with Service.Consume in consume.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when handoff/policy.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
+      "detail": "One file for each method: PrepareNext, Send, PreparedOwner",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/browser.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
+      "detail": "One file for each method: CreateConversation, FollowConversation",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/conversation.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "One file for each method: PromoteConversation, StageConversation, WithdrawReadIntent",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/intent.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/retirement.go",
+      "detail": "One file for each method: FreezeAdmissions, Retire",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/retirement.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "AdmitCommand belongs with Service.Admit in admit.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "AdmitResult belongs with Service.Admit in admit.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "ApplyCommand belongs with Service.Apply in apply.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "ApplyResult belongs with Service.Apply in apply.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "CancelCommand belongs with Service.Cancel in cancel.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "CancelResult belongs with Service.Cancel in cancel.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "FinishCommand belongs with Service.Finish in finish.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "FinishResult belongs with Service.Finish in finish.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/operation/recover.go",
+      "detail": "One file for each method: Recover, RecoverDeep",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when operation/recover.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/turn/acknowledge.go",
+      "detail": "One file for each method: Acknowledge, AcknowledgeFrame",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when turn/acknowledge.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
+      "detail": "One file for each method: Retain, Get, Count",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when turn/registry.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/turn/result.go",
+      "detail": "One file for each method: Read, Events, State",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when turn/result.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/chat/app/services/turn/send.go",
+      "detail": "One file for each method: Send, Observe",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when turn/send.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/computer/app/services/connector/service.go",
+      "detail": "One file for each method: Publish, Resume, WithCurrent, Reconnect, ExecutionCeiling, WithdrawOriginalStop, Release, Withdraw",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when connector/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/computer/app/services/connector/verification.go",
+      "detail": "One file for each method: CheckVerificationChallenge, BeginVerification, BeginCatalogueVerification, RecordVerification, CurrentVerification",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when connector/verification.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/computer/app/services/start/observe.go",
+      "detail": "One file for each method: Observe, Inherit, Launched, Signal",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when start/observe.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/computer/app/services/start/start.go",
+      "detail": "One file for each method: Start, Waited",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when start/start.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/computer/app/services/start/stop.go",
+      "detail": "One file for each method: Stop, Halt, StopIdle",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when start/stop.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/delivery/reconcile.go",
+      "detail": "One file for each method: Reconcile, Cleanup",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when delivery/reconcile.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/delivery/retain.go",
+      "detail": "One file for each method: Retain, Discard",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when delivery/retain.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/delivery/settled.go",
+      "detail": "One file for each method: Settle, Prepare, Unprepare, DispatchIntent, RecordSpawn, WithdrawRefusal",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when delivery/settled.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/delivery/verify.go",
+      "detail": "One file for each method: Verify, Reclaim",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when delivery/verify.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/download/service.go",
+      "detail": "One file for each method: Download, Reclaim",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when download/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/protocol/service.go",
+      "detail": "One file for each method: Request, BuildHandoff, ValidateContinuation, ConfirmClosed, ConfirmLive",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when protocol/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/recovery/service.go",
+      "detail": "One file for each method: Request, Inspect, Reconcile",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when recovery/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/update/apply.go",
+      "detail": "One file for each method: Restart, ConfirmRestart",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when update/apply.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/update/check.go",
+      "detail": "One file for each method: Check, Initialize, ManualCheck, ScheduledCheck",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when update/check.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/update/consent.go",
+      "detail": "One file for each method: SetAutomatic, SetOnQuit, Acknowledge",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when update/consent.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/update/delivery.go",
+      "detail": "One file for each method: Next, Answer, Progress",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when update/delivery.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/update/offer.go",
+      "detail": "One file for each method: Download, Skip, Later, PrepareLocal",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when update/offer.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/updater/service.go",
+      "detail": "One file for each method: Closed, Live",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when updater/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/verify/service.go",
+      "detail": "One file for each method: Verify, Cleanup",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when verify/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/release/app/services/wait/service.go",
+      "detail": "One file for each method: ConfirmIdentity, WaitExit, AwaitAbsence",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when wait/service.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/task/app/services/profile/read.go",
+      "detail": "One file for each method: Claim, Unattempted",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when profile/read.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/task/app/services/registry/cancel.go",
+      "detail": "One file for each method: Cancel, Cancelled",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when registry/cancel.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/task/app/services/registry/recovery.go",
+      "detail": "One file for each method: RecoverContexts, DeleteContext, SealContexts",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when registry/recovery.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/task/app/services/selection/close.go",
+      "detail": "One file for each method: Close, Shut",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when selection/close.go has one operation per file with its own input and result."
+    },
+    {
+      "code": "GO_ROLE_FILE",
+      "file": "apps/engine/modules/task/app/services/source/result.go",
+      "detail": "ResolveResult belongs with Service.Resolve in service.go",
+      "reason": "This file predates the service operation placement check.",
+      "removal": "Remove when source/result.go has one operation per file with its own input and result."
     }
   ],
   "baseline": [
@@ -638,11 +967,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
-      "detail": "ObserveTerminalResult publishes repo.HandoffPreparation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
       "detail": "CreateConversationAuthorizedCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
     },
@@ -765,11 +1089,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/execution/admitcatalogue.go",
       "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/fence/acquire.go",
-      "detail": "AcquireResult publishes repo.FenceLock: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

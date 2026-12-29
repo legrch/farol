@@ -121,7 +121,13 @@ func commandTable() (command.Table, error) {
 		deferred(inspectioncommand.NewTerminal, inspection),
 		deferred(installcommand.New, container.ReleaseInstall),
 		deferred(evidencecommand.New, container.SupportReport),
-		deferred(servercommand.New, container.ComputerServer),
+		command.Command{Name: servercommand.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			service, err := container.ComputerServer()
+			if err != nil {
+				return 1
+			}
+			return servercommand.New(service).Run(args, in, out, diagnostics)
+		}},
 		deferred(hostcommand.New, func() *run.Service { return container.ComputerHost(BuildID) }),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.

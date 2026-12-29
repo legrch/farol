@@ -264,11 +264,8 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 		t.Fatal(err)
 	}
 	zero := 0
-	step, err := observed(h, ctx, domainhandoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: domainhandoff.NormalExit, StopMode: domainhandoff.GracefulStop, ExitCode: &zero})
+	_, err = observed(h, ctx, domainhandoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: domainhandoff.NormalExit, StopMode: domainhandoff.GracefulStop, ExitCode: &zero})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := step.Finalize(ctx); err != nil {
 		t.Fatal(err)
 	}
 	bound.BackendGeneration, bound.HostLifetimeID, bound.ChildLaunchID = "backend", "host", "child"
@@ -726,15 +723,15 @@ func acked(s *handoff.Service, ctx context.Context, ack domainhandoff.ACK) ([32]
 	return out.Digest, nil
 }
 
-func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Terminal) (repo.HandoffPreparation, error) {
-	out, err := s.ObserveTerminal(ctx, handoff.ObserveTerminalCommand{Terminal: terminal})
+func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Terminal) (*handoff.ObserveTerminalResult, error) {
+	out, err := handoff.For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, handoff.ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Preparation, nil
+	return out, nil
 }
 
 func consumeOnce(s *handoff.Service, ctx context.Context, publication domainhandoff.Publication, consumption domainhandoff.Consumption) (*handoff.ConsumeResult, error) {

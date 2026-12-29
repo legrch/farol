@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -40,7 +39,7 @@ func ended[Body any](*Body) error { return context.Canceled }
 // mutationOutcome is the outcome of a failed write. An attempt that did not
 // settle is unknown whatever its cause says.
 func mutationOutcome(err error) (*envelope.Outcome, error) {
-	var unsettled *service.Unsettled
+	var unsettled *mutationct.UnsettledError
 	if errors.As(err, &unsettled) {
 		return &envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, nil
 	}

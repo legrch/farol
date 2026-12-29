@@ -9,9 +9,12 @@ import (
 // OpenCommand names the launch file the engine published.
 type OpenCommand struct{ File string }
 
+// OpenResult holds the joined session.
+type OpenResult struct{ Session *Session }
+
 // Open loads the launch file, opens the one connection, joins and opens the
 // tools. It answers a session that has joined. A failure leaves nothing behind.
-func Open(ctx context.Context, s *Service, command OpenCommand) (*Session, error) {
+func (s *Service) Open(ctx context.Context, command OpenCommand) (*OpenResult, error) {
 	launch, err := s.dependencies.Entry.Load(command.File)
 	if err != nil {
 		return nil, err
@@ -32,7 +35,7 @@ func Open(ctx context.Context, s *Service, command OpenCommand) (*Session, error
 		_ = member.Close()
 		return nil, err
 	}
-	session.tools, session.settle, err = s.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: session})
+	session.tools, session.settle, err = s.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: gate{}})
 	if err != nil {
 		// Nothing was asked of the engine that could be unresolved.
 		_, _ = session.leave(false)
@@ -46,5 +49,5 @@ func Open(ctx context.Context, s *Service, command OpenCommand) (*Session, error
 	case <-asked:
 	case <-session.watched:
 	}
-	return session, nil
+	return &OpenResult{Session: session}, nil
 }

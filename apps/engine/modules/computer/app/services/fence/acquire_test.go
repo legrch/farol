@@ -17,11 +17,11 @@ func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
 	if _, err := s.Raise(ctx, RaiseCommand{Operation: domain.Operation{ID: "summary", Task: "task"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Acquire(ctx, AcquireCommand{}); !errors.Is(err, domain.ErrActive) || errors.Is(err, domain.ErrRelease) || failure.Of(err) != failure.Refused {
+	if _, err := Borrow(s).Admit(ctx, nil); !errors.Is(err, domain.ErrActive) || errors.Is(err, domain.ErrRelease) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
 	repo.admission = errDisk
-	if _, err := s.Acquire(ctx, AcquireCommand{}); !errors.Is(err, domain.ErrRelease) || !errors.Is(err, domain.ErrActive) || !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
+	if _, err := Borrow(s).Admit(ctx, nil); !errors.Is(err, domain.ErrRelease) || !errors.Is(err, domain.ErrActive) || !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }

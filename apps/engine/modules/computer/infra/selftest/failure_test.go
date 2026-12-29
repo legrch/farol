@@ -43,6 +43,19 @@ func TestFailureKeepsEveryContractFact(t *testing.T) {
 	if f.Mutation == nil || f.Mutation.Code != "M" || f.Workspace == nil || f.Workspace.Code != "W" {
 		t.Fatal("both", f)
 	}
+	// An attempt keeps the facts of both contracts, and no refusal beside it hides it.
+	f = classified(t, &mutationsvc.Unsettled{Cause: errors.Join(&mutationct.Failure{Code: "M"}, &workspacect.Failure{Code: "W"})})
+	if !f.Unsettled || f.Mutation == nil || f.Mutation.Code != "M" || f.Workspace == nil || f.Workspace.Code != "W" {
+		t.Fatal("unsettled with both", f)
+	}
+	denied := &mutationsvc.Boundary{Err: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")}
+	for _, marker := range []error{&mutationct.UnsettledError{}, &mutationsvc.Unsettled{}} {
+		for _, joined := range []error{errors.Join(marker, denied), errors.Join(denied, marker)} {
+			if f := classified(t, joined); !f.Unsettled {
+				t.Fatal("a refusal hides the attempt", f)
+			}
+		}
+	}
 	var none *mutationct.Failure
 	if f := classified(t, fmt.Errorf("typed nil: %w", none)); f.Mutation != nil {
 		t.Fatal("typed nil mutation failure", f)

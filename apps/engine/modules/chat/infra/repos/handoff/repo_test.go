@@ -917,15 +917,15 @@ func acked(s *policy.Service, ctx context.Context, ack handoff.ACK) ([32]byte, e
 	return out.Digest, nil
 }
 
-func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (repoport.HandoffPreparation, error) {
-	out, err := s.ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
+func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (*policy.ObserveTerminalResult, error) {
+	out, err := policy.For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Preparation, nil
+	return out, nil
 }
 
 func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*policy.ConsumeResult, error) {

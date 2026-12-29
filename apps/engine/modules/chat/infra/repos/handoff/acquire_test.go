@@ -667,11 +667,8 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, doma
 			t.Fatal(err)
 		}
 		zero := 0
-		step, err := observed(service, ctx, handoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
+		_, err = observed(service, ctx, handoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
 		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := step.Finalize(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if err := recorder.Close(); err != nil {

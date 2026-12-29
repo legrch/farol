@@ -216,22 +216,19 @@ func (h *harness) Open(repo.HandoffStore) (capability.HandoffRecorder, error) {
 	}
 	return recorder{h}, nil
 }
-func (r recorder) ObserveTerminal(_ context.Context, t handoff.Terminal) (repo.HandoffPreparation, error) {
+func (r recorder) ObserveTerminal(ctx context.Context, t handoff.Terminal, confirm func(context.Context) error) error {
 	r.h.terminals = append(r.h.terminals, t)
 	if err := r.h.record("observe"); err != nil {
-		return nil, err
+		return err
 	}
-	return preparation{r.h}, nil
+	if err := confirm(ctx); err != nil || ctx.Err() != nil {
+		return errors.Join(handoff.Unknown, err, ctx.Err(), r.h.record("fence"))
+	}
+	if err := r.h.record("finalize"); err != nil {
+		return errors.Join(handoff.Unknown, err)
+	}
+	return nil
 }
-
-// preparation is the provisional step the fake recorder returns. Abandoning it
-// fences the store, so it records "fence".
-type preparation struct{ h *harness }
-
-func (p preparation) Finalize(context.Context) (*handoff.Head, error) {
-	return nil, p.h.record("finalize")
-}
-func (p preparation) Abandon(context.Context) error { return p.h.record("fence") }
 
 // Computer peer: each inspection holds its claim across visit.
 func (h *harness) InspectAccess(_ context.Context, _ string, _ recovery.ComputerAccessBinding, _ [32]byte, visit func(recovery.ComputerAccessInspection) error) error {

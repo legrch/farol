@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -35,7 +34,7 @@ func TestMutationOutcomeTable(t *testing.T) {
 }
 
 func TestConnectorMutationOutcomeKeepsUnsettledUnknown(t *testing.T) {
-	out, err := mutationOutcome(&service.Unsettled{Cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED"}})
+	out, err := mutationOutcome(&mutationct.UnsettledError{Cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED"}})
 	if err != nil || out.Status != "unknown" || out.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		t.Fatal("unsettled attempt became a refusal", out, err)
 	}

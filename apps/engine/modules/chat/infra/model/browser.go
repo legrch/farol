@@ -3,7 +3,6 @@
 package model
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -99,17 +98,16 @@ func browserSnapshot(capture selection.Capture, source BrowserSource, nowMillis 
 		s.Provider != "farol" || s.Alias != "chatgpt" || s.ToolsEnabled ||
 		a.Revision == 0 || a.ApprovalID == "" || a.Scope.ProfileID == "" ||
 		a.Scope.BackendGeneration == "" || a.Scope.OwnerID == "" || a.Scope.SessionID == "" ||
-		a.PrincipalKey != s.AccountID || o.PrincipalKey != a.PrincipalKey ||
-		o.State != "observed" || o.Source != "provider-session-v1" || !digest.Valid(o.PrincipalKey) {
+		a.PrincipalKey != s.AccountID || o.PrincipalKey != a.PrincipalKey {
 		return selection.Snapshot{}, Invalid
 	}
-	// Use the same conservative observation bounds as the original account owner.
-	// This does not approve an observation or discover the signed-in account.
-	const maxSafeMillis = uint64(1<<53 - 1)
-	if o.ObservedAtMillis == 0 || o.ObservedAtMillis > maxSafeMillis || o.ExpiresAtMillis > maxSafeMillis ||
-		o.ExpiresAtMillis <= o.ObservedAtMillis || nowMillis == 0 || nowMillis > maxSafeMillis ||
-		nowMillis < o.ObservedAtMillis || nowMillis >= o.ExpiresAtMillis ||
-		nowMillis-o.ObservedAtMillis > approval.MaxObservationAgeMs {
+	if err := o.Validate(approval.Stale); err != nil {
+		if err == approval.Stale {
+			return selection.Snapshot{}, approval.Stale
+		}
+		return selection.Snapshot{}, Invalid
+	}
+	if !o.FreshAt(nowMillis) {
 		return selection.Snapshot{}, approval.Stale
 	}
 	// Software evidence comes from the exact compiled translation and existing

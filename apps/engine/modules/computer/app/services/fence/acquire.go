@@ -8,35 +8,6 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-type AcquireCommand struct {
-	// GiveWay, where set, says that the call only reads. It is called with the
-	// reason when someone takes the fence alone, and the call has to end then.
-	GiveWay func(why error)
-}
-
-// AcquireResult holds the fence open for one Computer effect: no phase can be
-// raised until the lock is released.
-type AcquireResult struct{ Lock repo.FenceLock }
-
-// Acquire refuses with the code the tool answers: a phase is active, or the
-// fence cannot be read.
-func (s *Service) Acquire(ctx context.Context, command AcquireCommand) (*AcquireResult, error) {
-	if command.GiveWay == nil {
-		return s.acquire(ctx)
-	}
-	joined, err := s.join(ctx, command.GiveWay)
-	if err != nil {
-		return nil, err
-	}
-	admitted, err := s.acquire(ctx)
-	if err != nil {
-		s.leave(joined)
-		return nil, err
-	}
-	admitted.Lock = read{admitted.Lock, func() { s.leave(joined) }}
-	return admitted, nil
-}
-
 func (s *Service) owns(name string) bool {
 	s.turn <- struct{}{}
 	defer func() { <-s.turn }()
@@ -55,7 +26,7 @@ func (s *Service) admit() error {
 	})
 }
 
-func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
+func (s *Service) acquire(ctx context.Context) (repo.FenceLock, error) {
 	lock, busy, err := s.files.Admission(ctx, false)
 	switch {
 	case err != nil:
@@ -70,7 +41,7 @@ func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
 		}
 		return nil, err
 	}
-	return &AcquireResult{Lock: lock}, nil
+	return lock, nil
 }
 
 // holder is the refusal of an admission while another holds the fence alone.

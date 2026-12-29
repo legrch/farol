@@ -2,9 +2,11 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
@@ -38,22 +40,31 @@ func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
 	}
 }
 
-// ObserveTerminal publishes nothing by itself: the head stays Acknowledged
-// until the caller finalizes. A lost or cancelled preparation is unknown and
-// fences; a finalized step is consumable.
+// The head stays Acknowledged until the host confirms the exact reply.
 func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	ctx := context.Background()
 	s, m, p, d := acknowledged(t)
 	event := terminal(p, d)
-	step, err := observed(s, ctx, event)
-	if err != nil || step == nil || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
-		t.Fatal("the terminal was completed by its observation", err)
+	calls := 0
+	result, err := For(s, func(context.Context) error {
+		calls++
+		if m.calls != 3 || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
+			t.Fatal("terminal completed before confirmation")
+		}
+		if !m.guard.TryLock() {
+			t.Fatal("host called under the store guard")
+		}
+		m.guard.Unlock()
+		// The step keeps its own evidence even if the caller changes the input.
+		*event.ExitCode = 7
+		return nil
+	}).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: event})
+	if err != nil || result == nil || calls != 1 || m.abandoned != 0 || m.fenced {
+		t.Fatal("confirmation did not complete exactly once", err, calls)
 	}
-	// The step keeps its own evidence: the caller's changes no more.
-	*event.ExitCode = 7
-	head, err := step.Finalize(ctx)
-	if err != nil || head.Record.Stage != handoff.Terminated || *head.Record.Terminal.ExitCode != 0 || head.Digest != m.head.Digest || m.finalized != 1 {
-		t.Fatal("the finalized terminal was not published", err)
+	head := result.Head
+	if head.Record.Stage != handoff.Terminated || *head.Record.Terminal.ExitCode != 0 || head.Digest != m.head.Digest || m.finalized != 1 {
+		t.Fatal("the finalized terminal was not published", head, m.finalized)
 	}
 	if _, err := consumeOnce(s, ctx, p, consumption()); err != nil {
 		t.Fatal(err)
@@ -65,31 +76,100 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
 			s, m, p, d := acknowledged(t)
 			m.fault = fault
-			step, err := observed(s, ctx, terminal(p, d))
+			step, err := For(s, func(context.Context) error {
+				t.Fatal("lost preparation requested confirmation")
+				return nil
+			}).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal(p, d)})
 			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != handoff.Acknowledged {
 				t.Fatal("a lost preparation was not unknown and fenced", err)
+			}
+			if m.finalized != 0 || (fault != "prepare-nil" && m.abandoned != 1) {
+				t.Fatal("lost preparation left open", m.finalized, m.abandoned)
 			}
 		})
 	}
 }
 
-// Abandoning fences the store and leaves the owner unknown; nothing completes
-// the step afterwards.
+// cancellingGuard ends the call as soon as the store's work is prepared.
+type cancellingGuard struct {
+	domainowner.Gate
+	cancel context.CancelFunc
+}
+
+func (g *cancellingGuard) Unlock() {
+	g.Gate.Unlock()
+	g.cancel()
+}
+
 func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
-	ctx := context.Background()
+	lost := errors.New("lost reply")
+	for _, end := range []string{"error", "early", "cancel", "panic", "missing"} {
+		t.Run(end, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s, m, p, d := acknowledged(t)
+			calls := 0
+			confirm := func(context.Context) error {
+				calls++
+				switch end {
+				case "cancel":
+					cancel()
+					return nil
+				case "panic":
+					panic(lost)
+				}
+				return lost
+			}
+			var want error = lost
+			if end == "cancel" || end == "early" {
+				want = context.Canceled
+			}
+			if end == "early" {
+				s.guard = &cancellingGuard{Gate: s.guard, cancel: cancel}
+			}
+			if end == "missing" {
+				confirm = nil
+				want = Invalid
+			}
+			func() {
+				if end == "panic" {
+					defer func() {
+						if recovered := recover(); recovered != lost {
+							t.Fatalf("confirmation panic changed: %v", recovered)
+						}
+					}()
+				}
+				result, err := For(s, confirm).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal(p, d)})
+				if result != nil || !errors.Is(err, Unknown) || !errors.Is(err, want) {
+					t.Fatal("lost confirmation", result, err)
+				}
+			}()
+			asked := 1
+			if end == "missing" || end == "early" {
+				asked = 0
+			}
+			if calls != asked {
+				t.Fatal("confirmation count", calls)
+			}
+			if !m.fenced || m.abandoned != 1 || m.finalized != 0 || m.head.Record.Stage != handoff.Acknowledged {
+				t.Fatal("abandoned terminal changed the head or stayed open", m.fenced, m.abandoned, m.finalized)
+			}
+			if head, err := observed(s, context.Background(), terminal(p, d)); head != nil || err != Unknown || m.finalized != 0 {
+				t.Fatal("an abandoned terminal was completed", err)
+			}
+			if _, err := consumeOnce(s, context.Background(), p, consumption()); err != Unknown {
+				t.Fatal("an abandoned terminal did not leave the owner unknown", err)
+			}
+		})
+	}
+}
+
+func TestLostTerminalCompletionIsNeverRetriedOrAbandoned(t *testing.T) {
 	s, m, p, d := acknowledged(t)
-	step, err := observed(s, ctx, terminal(p, d))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := step.Abandon(ctx); err != nil || !m.fenced {
-		t.Fatal("abandonment did not reach the store", err)
-	}
-	if head, err := step.Finalize(ctx); head != nil || err != Unknown || m.finalized != 0 {
-		t.Fatal("an abandoned terminal was completed", err)
-	}
-	if _, err := consumeOnce(s, ctx, p, consumption()); err != Unknown {
-		t.Fatal("an abandoned terminal did not leave the owner unknown", err)
+	m.fault = "error"
+	out, err := observed(s, context.Background(), terminal(p, d))
+	if out != nil || err != Unknown || !m.fenced || m.finalized != 1 || m.abandoned != 0 || m.head.Record.Stage != handoff.Terminated {
+		t.Fatal("lost completion", out, err, m.finalized, m.abandoned)
 	}
 }
 
@@ -102,7 +182,7 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 			defer cancel()
 			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
 			s, m, p, d := acknowledged(t)
-			step, err := observed(s, ctx, terminal(p, d))
+			step, err := s.prepare(ctx, terminal(p, d))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -111,7 +191,7 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 			} else {
 				m.fault = "cancel"
 			}
-			if head, err := step.Finalize(ctx); head != nil || err != Unknown || !m.fenced {
+			if head, err := step.finalize(ctx); head != nil || err != Unknown || !m.fenced {
 				t.Fatal("a cancelled completion was not unknown and fenced", err, m.fenced)
 			}
 		})
