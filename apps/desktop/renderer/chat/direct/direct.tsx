@@ -1,13 +1,12 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useComposer } from "../composer";
 import { ReadConversationPromptSchema } from "../../../ipc/configuration/conversation";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { Outcome } from "../conversation/model";
+import { usePending } from "../pending";
 import { inspect } from "./inspect";
 import {
   currentPreview,
   draftKey,
-  fenced,
   inspectAttempt,
   startIntention,
 } from "./model";
@@ -24,58 +23,23 @@ export function ChatDirect({
 }>) {
   const drafts = facade.conversationDraft;
   const key = draftKey(snapshot);
-  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.read(key));
-  const field = useRef<HTMLTextAreaElement>(null);
-  const busy = useRef(false);
-  const composition = useRef(false);
-  const [composing, setComposing] = useState(false);
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
+  const { draft, field, composing, isComposing } = useComposer(
+    drafts,
+    key,
+    "first",
+  );
+  const { message, paused, perform } = usePending(snapshot, "direct");
   const observed = currentPreview(snapshot);
   const checked = inspectAttempt(snapshot);
   const sendAttempt = observed
     ? snapshot.intents[startIntention(observed.value.operationId)]
     : undefined;
-  const paused = pending || fenced(snapshot);
-  useLayoutEffect(() => {
-    const input = field.current;
-    const saved = drafts.read(key);
-    input?.setSelectionRange(saved.selectionStart, saved.selectionEnd);
-    return () => {
-      if (input)
-        drafts.selection(key, input.selectionStart, input.selectionEnd);
-    };
-  }, [drafts, key]);
-
-  /** Holds the other actions only for what was really sent. */
-  async function perform(
-    ask: (sending: () => void) => Promise<Outcome>,
-    words: (outcome: Exclude<Outcome, { kind: "skipped" }>) => string | null,
-  ) {
-    if (busy.current) return;
-    let sent = false;
-    try {
-      const outcome = await ask(() => {
-        sent = true;
-        busy.current = true;
-        setPending(true);
-      });
-      if (outcome.kind === "skipped") return;
-      const sentence = words(outcome);
-      if (sentence !== null) setMessage(sentence);
-    } finally {
-      if (sent) {
-        busy.current = false;
-        setPending(false);
-      }
-    }
-  }
   const check = () =>
     perform((sending) => inspect(facade, sending), inspectSentence);
   async function send() {
-    if (composition.current) return;
+    if (isComposing()) return;
     await perform(
-      (sending) => start(facade, key, () => composition.current, sending),
+      (sending) => start(facade, key, isComposing, sending),
       startSentence,
     );
   }
@@ -106,26 +70,7 @@ export function ChatDirect({
       </div>
       <label className="field">
         First message
-        <textarea
-          ref={field}
-          value={draft.text}
-          onChange={(event) => {
-            const i = event.currentTarget;
-            drafts.capture(key, i.value, i.selectionStart, i.selectionEnd);
-          }}
-          onSelect={(event) => {
-            const i = event.currentTarget;
-            drafts.selection(key, i.selectionStart, i.selectionEnd);
-          }}
-          onCompositionStart={() => {
-            composition.current = true;
-            setComposing(true);
-          }}
-          onCompositionEnd={() => {
-            composition.current = false;
-            setComposing(false);
-          }}
-        />
+        <textarea {...field} />
       </label>
       <p className="description">
         Use a nonblank message of at most 8192 UTF-8 bytes.

@@ -1,4 +1,5 @@
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
 import { boundPreview, sendableAgain, sendIntention } from "./model";
 
@@ -20,17 +21,14 @@ export async function send(
   const earlier = before.intents[intention];
   if (earlier && !sendableAgain(earlier)) return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
+  return submit(() =>
+    facade.configure(
       {
         kind: "chatgpt.submit-readonly-task",
         operationId: owner.value.operationId,
         attemptId: crypto.randomUUID(),
       },
       intention,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    ),
+  );
 }

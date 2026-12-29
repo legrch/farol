@@ -1,25 +1,17 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { fencingIntents } from "../../command/admission/fences";
+import { usePending } from "../pending";
 import { ActiveConversation } from "../conversation/active";
-import { fenced, settings } from "../conversation/model";
+import { settings } from "../conversation/model";
 import { unknownResult } from "../conversation/words";
 import { AccountControls } from "./account";
 import { approve } from "./approve";
 import { discard } from "./discard";
 import { inspect } from "./inspect";
-import {
-  accountIntention,
-  boundPreview,
-  discardIntention,
-  previewEvidence,
-  sendIntention,
-  unresolvedPrepare,
-  verifiedWorkspace,
-} from "./model";
-import { prepare, type Prepared } from "./prepare";
-import { SelectedFile, type Preview } from "./preview";
+import { previewControls, verifiedWorkspace } from "./model";
+import { prepare } from "./prepare";
+import { SelectedFile } from "./preview";
 import { send } from "./send";
 import {
   approveSentence,
@@ -38,64 +30,20 @@ export type ChatReadonlyProps = Readonly<{
 /** Safe metadata only. Every command belongs to an explicit user intention. */
 export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
   const [workspaceId, setWorkspaceId] = useState("");
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
-  const busy = useRef(false);
-  const current = boundPreview(snapshot);
-  const preview = current?.value;
-  // The controller retains correlated receipts across component remounts. It
-  // cannot recover an operation from a different window or backend lifetime.
-  const visibleEvidence = snapshot.readPreview ?? previewEvidence(snapshot);
-  const visiblePreview: Preview | null =
-    visibleEvidence?.value.kind === "chatgpt.readonly-task-preview"
-      ? visibleEvidence.value
-      : null;
-  const submission = visiblePreview
-    ? snapshot.intents[sendIntention(visiblePreview.operationId)]
-    : undefined;
-  const retained = unresolvedPrepare(snapshot) || visiblePreview !== null;
-  const outcomeUnknown =
-    uncertain ||
-    fencingIntents(snapshot).some((intent) => intent.state === "unknown");
-  const paused = pending || uncertain || fenced(snapshot);
-  const discardAttempted = Boolean(
-    current && snapshot.intents[discardIntention(current)],
-  );
+  const actions = usePending(snapshot, "readonly");
+  const { pending, paused, outcomeUnknown, message, perform } = actions;
+  const {
+    preview,
+    visiblePreview,
+    revision,
+    submission,
+    retained,
+    discardAttempted,
+    inspectAttempted,
+    approveAttempted,
+  } = previewControls(snapshot);
   const blocked = retained && !pending && (!preview || discardAttempted);
-  const accountAttempted = (action: "inspect" | "approve") =>
-    Boolean(current && snapshot.intents[accountIntention(action, current)]);
 
-  /** Holds the other actions only for what was really sent. */
-  async function perform<Result extends Prepared>(
-    doing: string,
-    ask: (sending: () => void) => Promise<Result>,
-    words: (outcome: Exclude<Result, { kind: "skipped" }>) => string | null,
-  ) {
-    if (busy.current || uncertain) return;
-    let sent = false;
-    try {
-      const outcome = await ask(() => {
-        sent = true;
-        busy.current = true;
-        setPending(true);
-        setMessage(doing);
-      });
-      if (outcome.kind === "skipped") return;
-      if (
-        outcome.kind === "lost" ||
-        (outcome.kind === "answered" && outcome.result.state === "unknown")
-      )
-        setUncertain(true);
-      const sentence = words(outcome as Exclude<Result, { kind: "skipped" }>);
-      if (sentence !== null) setMessage(sentence);
-    } finally {
-      if (sent) {
-        busy.current = false;
-        setPending(false);
-      }
-    }
-  }
   const conversation = snapshot.readConversation;
   if (conversation && conversation.turns.length)
     return (
@@ -103,15 +51,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
         conversation={conversation}
         snapshot={snapshot}
         facade={facade}
-        held={{
-          busy,
-          pending,
-          uncertain,
-          message,
-          setPending,
-          setUncertain,
-          setMessage,
-        }}
+        actions={actions}
       />
     );
   if (snapshot.directChatPreview) return null;
@@ -157,9 +97,9 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
           }
           onClick={() =>
             void perform(
-              "Choose a text file in the system picker…",
               (sending) => prepare(facade, workspaceId, sending),
               prepareSentence,
+              "Choose a text file in the system picker…",
             )
           }
         >
@@ -167,33 +107,30 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
         </button>
       </div>
       {visiblePreview && (
-        <SelectedFile
-          preview={visiblePreview}
-          revision={visibleEvidence?.revision}
-        >
+        <SelectedFile preview={visiblePreview} revision={revision}>
           <AccountControls
             preview={preview ?? null}
             submission={submission}
             paused={paused}
-            inspectAttempted={accountAttempted("inspect")}
-            approveAttempted={accountAttempted("approve")}
+            inspectAttempted={inspectAttempted}
+            approveAttempted={approveAttempted}
             onOpen={() => facade.navigate({ area: "chatgpt" })}
             onInspect={() =>
               void perform(
-                "Reading the current ChatGPT account…",
                 (sending) => inspect(facade, sending),
                 inspectSentence,
+                "Reading the current ChatGPT account…",
               )
             }
             onApprove={() =>
               void perform(
-                "Confirming this account…",
                 (sending) => approve(facade, sending),
                 approveSentence,
+                "Confirming this account…",
               )
             }
             onSend={() =>
-              void perform("", (sending) => send(facade, sending), sendSentence)
+              void perform((sending) => send(facade, sending), sendSentence, "")
             }
           />
         </SelectedFile>
@@ -214,9 +151,9 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
             disabled={paused || !preview || discardAttempted}
             onClick={() =>
               void perform(
-                "Discarding the exact preview…",
                 (sending) => discard(facade, sending),
                 discardSentence,
+                "Discarding the exact preview…",
               )
             }
           >

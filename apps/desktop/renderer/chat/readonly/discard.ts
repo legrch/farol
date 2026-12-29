@@ -1,4 +1,5 @@
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
 import { boundPreview, discardIntention } from "./model";
 
@@ -13,16 +14,13 @@ export async function discard(
   const intention = discardIntention(exact);
   if (current.intents[intention]) return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
+  return submit(() =>
+    facade.configure(
       {
         kind: "chatgpt.cancel-readonly-task",
         operationId: exact.value.operationId,
       },
       intention,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    ),
+  );
 }

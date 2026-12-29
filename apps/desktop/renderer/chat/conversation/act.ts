@@ -1,6 +1,7 @@
 // One command about the current turn, sent once.
 import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import { fenced, sameWindow, type Outcome } from "./model";
 
 export type Turn = Readonly<{
@@ -31,13 +32,7 @@ export async function act(
   });
   if (!asked) return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
-      asked,
-      `chat-readonly:${action}:${view.handleId}`,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+  return submit(() =>
+    facade.configure(asked, `chat-readonly:${action}:${view.handleId}`),
+  );
 }

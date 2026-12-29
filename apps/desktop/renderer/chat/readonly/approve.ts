@@ -1,4 +1,5 @@
 import type { RendererFacade } from "../../contract/facade";
+import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
 import { accountIntention, boundPreview } from "./model";
 
@@ -15,17 +16,14 @@ export async function approve(
   const intention = accountIntention("approve", exact);
   if (state.intents[intention]) return { kind: "skipped" };
   sending();
-  try {
-    const result = await facade.configure(
+  return submit(() =>
+    facade.configure(
       {
         kind: "chatgpt.approve-readonly-account",
         operationId: exact.value.operationId,
         confirmationId: account.confirmationId,
       },
       intention,
-    );
-    return { kind: "answered", result };
-  } catch {
-    return { kind: "lost" };
-  }
+    ),
+  );
 }
