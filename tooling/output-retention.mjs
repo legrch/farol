@@ -156,7 +156,7 @@ function referenced(directory, observation) {
   );
 }
 
-export async function readOwner(directory) {
+async function readOwner(directory) {
   try {
     const handle = await fs.open(
       path.join(directory, OWNER_FILE),
@@ -180,7 +180,7 @@ export async function readOwner(directory) {
 
 // Owned scratch is finished once its recorded owner process, its process
 // group and every reference to its path are gone.
-export function ownerFinished(owner, directory, observation) {
+function ownerFinished(owner, directory, observation) {
   if (
     observation.processes.some(
       ({ pid, start }) => pid === owner.pid && start === owner.start,

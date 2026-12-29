@@ -1,61 +1,31 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { writeOwner } from "../../tooling/owned-scratch.mjs";
-import {
-  observeProcesses,
-  ownerFinished,
-  readOwner,
-} from "../../tooling/output-retention.mjs";
 
-// Keep the extra component short for Darwin's 103-byte socket paths. A
-// dedicated namespace avoids inspecting any product or native fixture root.
-export async function reap(parent, observe = observeProcesses) {
-  let observation;
-  for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !/^fvt-[a-zA-Z0-9]{6}$/u.test(entry.name))
-      continue;
-    const directory = path.join(parent, entry.name);
-    const info = fs.lstatSync(directory, { throwIfNoEntry: false });
-    if (
-      !info?.isDirectory() ||
-      info.uid !== process.getuid() ||
-      info.mode & 0o077
-    )
-      continue;
-    const owner = await readOwner(directory);
-    if (!owner || owner === "invalid" || owner.pid <= 0 || !owner.start)
-      continue;
-    if (observation === undefined) observation = observe();
-    if (observation && !ownerFinished(owner, directory, observation))
-      fs.rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-export async function scratch(parent) {
-  await reap(parent);
+// Keep the extra component short for Darwin's 103-byte socket paths. A run that
+// is killed leaves its folder: nothing here removes a folder it did not make.
+export function scratch(parent) {
   const root = fs.mkdtempSync(path.join(parent, "fvt-"));
-  // Vitest can exit directly on SIGINT/SIGTERM, bypassing global teardown.
-  const remove = () => fs.rmSync(root, { recursive: true, force: true });
-  process.once("exit", remove);
-  await writeOwner(root);
+  const { dev, ino } = fs.lstatSync(root);
   return {
     root,
     finish() {
+      const now = fs.lstatSync(root, { throwIfNoEntry: false });
+      if (now?.dev !== dev || now.ino !== ino)
+        throw new Error(`Test scratch was replaced: ${root}`);
       const left = fs
         .readdirSync(root)
         .filter((name) => name.startsWith("farol-"));
-      remove();
-      process.off("exit", remove);
+      fs.rmSync(root, { recursive: true, force: true });
       if (left.length)
         throw new Error(`Test scratch left in ${root}: ${left.join(", ")}`);
     },
   };
 }
 
-export default async function setup(project) {
+export default function setup(project) {
   const parent = fs.realpathSync(os.tmpdir());
-  const run = await scratch(parent);
+  const run = scratch(parent);
   const previous = project.config.env;
   // The profile admission tests require a direct child of the physical
   // system temp directory. They own those specific fixtures in afterEach.
@@ -64,6 +34,7 @@ export default async function setup(project) {
     TMPDIR: run.root,
     FAROL_TEST_NATIVE_TEMP: parent,
   };
+  // Vitest calls this after its workers have ended.
   return () => {
     project.config.env = previous;
     try {
