@@ -129,7 +129,9 @@ func revokeGrant(ctx context.Context, opened peer.IntentAccount) (uint64, error)
 	return opened.(*account).owner.Revoke(ctx, 1)
 }
 
-func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
+// Only the approval in force, for its own scope and under its own ID, lets a
+// Send through.
+func TestAccountGuardsOnlyTheApprovalInForce(t *testing.T) {
 	ctx := context.Background()
 	a := opened(t, binding).(*account)
 	scope := accountScope(chatForm)
@@ -153,9 +155,21 @@ func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
 	if err := disclose(); err != nil || inspected != 1 {
 		t.Fatal(err)
 	}
+	a.scope.SessionID = "other-session"
+	if err := disclose(); err == nil || inspected != 1 {
+		t.Fatal("another session reached the Send", err)
+	}
+	a.scope = scope
 	a.approvalID = "unapproved"
 	if err := disclose(); err == nil || inspected != 1 {
 		t.Fatal("unapproved ID reached the Send", err)
+	}
+	a.approvalID = "installed"
+	if _, err := owner.Approve(ctx, "replacement", 1, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}); err != nil {
+		t.Fatal(err)
+	}
+	if err := disclose(); err == nil || inspected != 1 {
+		t.Fatal("a replaced approval reached the Send", err)
 	}
 	a.grant = nil
 	if err := disclose(); err == nil || err.Error() != "chat_account_unavailable" {
