@@ -34,7 +34,7 @@ describe("the E2E lane selector", () => {
     expect(isSegmentSelected(selection, "ordinary-startup")).toBe(false);
   });
 
-  it("selects a segment by a case id it owns, exact or longer", () => {
+  it("selects a segment by a case id it owns, exact or by prefix", () => {
     expect(createSelection(["--only=connector-start"])?.segments).toEqual([
       "fence-reconciled",
     ]);
@@ -63,6 +63,15 @@ describe("the E2E lane selector", () => {
     expect(() => createSelection(["--only="])).toThrow(/E2E_EMPTY_SELECTION/u);
   });
 
+  it("rejects invented suffixes and repeated selection options", () => {
+    expect(() => createSelection(["--only=connector-start-typo"])).toThrow(
+      /E2E_UNKNOWN_SELECTION/u,
+    );
+    expect(() =>
+      createSelection(["--only=connector-start", "--only=typo"]),
+    ).toThrow(/E2E_REPEATED_SELECTION/u);
+  });
+
   it("refuses a gate that names an undeclared segment", () => {
     expect(() => isSegmentSelected(null, "not-a-segment")).toThrow(
       /E2E_UNDECLARED_SEGMENT:not-a-segment/u,
@@ -73,6 +82,8 @@ describe("the E2E lane selector", () => {
     expect(new Set(declared).size).toBe(declared.length);
     for (const segment of SELECTABLE_SEGMENTS) {
       expect(segment.cases.length).toBeGreaterThan(0);
+      for (const id of segment.cases)
+        expect(e2eSource).toContain(`cases.push("${id}")`);
     }
   });
 
@@ -130,7 +141,9 @@ describe("the runner's selection gates", () => {
   });
 
   it("never reports a selected run as PASS", () => {
-    expect(e2eSource).toMatch(/status: selectionActive\s*\?\s*"SELECTED"\s*:/u);
+    expect(e2eSource).toMatch(
+      /selectionActive\s*\?\s*"SELECTED"\s*:\s*"PASS"/u,
+    );
   });
 
   it("does not let a selected run claim the lane's required cases", () => {

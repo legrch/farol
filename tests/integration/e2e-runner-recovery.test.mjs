@@ -88,9 +88,7 @@ describe("closing an application that is already gone", () => {
     expect(e2eSource).toMatch(
       /missingRequiredCases\.length > 0 \|\| blockingObservations\.length > 0\s*\?\s*"FAIL"/u,
     );
-    expect(e2eSource).toMatch(
-      /if \(blockingObservations\.length > 0\) \{[\s\S]{0,200}process\.exitCode = 1;/u,
-    );
+    expect(e2eSource).toContain("await finishPreview(evidenceAttempt, report)");
     const closedBeforeInspection = e2eSource.slice(
       e2eSource.indexOf('kind: "closed-before-inspection"'),
     );

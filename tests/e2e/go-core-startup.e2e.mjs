@@ -70,7 +70,6 @@ import {
   legacyPreviewWitness,
   retainedApprovedSettings,
   readWitnessSelfTest,
-  consumedReadHandoffWitness,
 } from "./fixtures/go-read-discard-witness.mjs";
 import {
   settingsExcludedCanaries,
@@ -90,6 +89,7 @@ import {
 
 import { browserFailureCollector } from "./lib/browser-failure-witness.mjs";
 import { readOwnedChildProcesses } from "./runtime-process.mjs";
+import { journalSaysNothing } from "./fixtures/fresh-startup-witness.ts";
 import {
   parseNativeExecutableWitness,
   nativeExecutableWitness,
@@ -123,7 +123,7 @@ const contract = Object.freeze({
   settingsIdleDelay:
     "Explicit packaged --reopen --settings-idle-delay: on each of two hidden hosts, block the actual Electron main event loop for 16 seconds, verify unchanged Go lifecycle bytes and ready Settings, then require ordinary confirmed Quit. Synthetic provider only; no native picker, lost write, Force Quit, tunnel, installed-profile or descendant-cleanup qualification",
   readDiscard:
-    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, original handoff consumed by one same-profile/package successor; requires production handoff support for acknowledged never-reserved NOT_DISPATCHED history",
+    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, retired read journal preserved by one independent fresh generation on the same profile/package",
   editSnapshot:
     "Explicit packaged --reopen --read-discard --edit-snapshot: existing disposable UTF-8 canary, normal configuration write grant/Verify, preload Prepare, independently read raw bytes/count/SHA-256, retained root/profile/current generation and unchanged Chat/participants, exact Cancel, restore read grant/Verify, then the original read-discard journey",
   editSnapshotLimits: snapshotLimits,
@@ -146,7 +146,7 @@ const contract = Object.freeze({
   ],
 });
 
-function selection(args) {
+export function selection(args) {
   const result = {
     mode: "--check",
     reopen: false,
@@ -590,7 +590,7 @@ async function physicalDirectory(directory) {
   };
 }
 
-function journalWitness(journal, profileId, physical, previous, retired) {
+export function journalWitness(journal, profileId, physical, retired = false) {
   assert.equal(journal.version, 3, "JOURNAL_VERSION_UNKNOWN");
   assert.equal(journal.scope?.ProfileID, profileId, "JOURNAL_PROFILE_CHANGED");
   const generation = journal.scope?.BackendGeneration;
@@ -612,15 +612,9 @@ function journalWitness(journal, profileId, physical, previous, retired) {
   assert.deepEqual(journal.writes, [], "UNEXPECTED_CHAT_JOURNAL_WRITES");
   assert.deepEqual(
     journal.incarnations,
-    previous ? [...previous.incarnations, generation] : [generation],
+    [generation],
     "BACKEND_HISTORY_CHANGED",
   );
-  if (previous)
-    assert.notEqual(
-      generation,
-      previous.scope.BackendGeneration,
-      "BACKEND_GENERATION_REUSED",
-    );
   if (retired) {
     assert.deepEqual(
       journal.retirement?.Scope,
@@ -639,73 +633,7 @@ function journalWitness(journal, profileId, physical, previous, retired) {
     assert.equal(journal.retirement, null, "READY_JOURNAL_ALREADY_RETIRED");
 }
 
-function handoffWitness(record, scope, buildId, previous) {
-  assert.equal(record.Version, 1, "HANDOFF_VERSION_UNKNOWN");
-  assert.equal(record.Origin, "LIVE_OWNER_CALLBACK", "HANDOFF_ORIGIN_UNKNOWN");
-  assert.equal(
-    record.Stage,
-    previous ? "SUCCESSOR_CONSUMED" : "CHILD_TERMINATED",
-    "HANDOFF_STAGE_UNCONFIRMED",
-  );
-  const binding = record.Publication?.Binding;
-  assert.equal(binding?.ProfileID, scope.ProfileID, "HANDOFF_PROFILE_CHANGED");
-  assert.equal(binding?.BuildID, buildId, "HANDOFF_BUILD_CHANGED");
-  assert.deepEqual(
-    record.ACK?.Publication,
-    record.Publication,
-    "HANDOFF_ACK_UNKNOWN",
-  );
-  assert.deepEqual(
-    record.Terminal?.Publication,
-    record.Publication,
-    "HANDOFF_TERMINAL_UNKNOWN",
-  );
-  assert.equal(record.Terminal?.Kind, "NORMAL_EXIT");
-  assert.equal(record.Terminal?.StopMode, "GRACEFUL_STOP");
-  assert.equal(record.Terminal?.ExitCode, 0);
-  assert.equal(record.Terminal?.Signal, "");
-  if (previous) {
-    assert.deepEqual(
-      record.Publication,
-      previous.Publication,
-      "HANDOFF_PREDECESSOR_CHANGED",
-    );
-    assert.equal(
-      record.Consumption?.PreviousHostDrainConfirmed,
-      true,
-      "HANDOFF_HOST_DRAIN_UNKNOWN",
-    );
-    assert.deepEqual(
-      record.Consumption?.Next,
-      scope,
-      "HANDOFF_SUCCESSOR_CHANGED",
-    );
-    const next = record.Consumption?.NextBinding;
-    assert.equal(next?.BackendGeneration, scope.BackendGeneration);
-    for (const key of ["ProfileID", "BuildID", "ParentRoot", "ChatRoot"])
-      assert.deepEqual(
-        next?.[key],
-        binding[key],
-        "HANDOFF_SUCCESSOR_BINDING_CHANGED",
-      );
-    for (const key of ["HostLifetimeID", "ChildLaunchID"]) {
-      assert.ok(
-        typeof next?.[key] === "string" && next[key].length > 0,
-        "HANDOFF_LIFETIME_UNKNOWN",
-      );
-      assert.notEqual(next[key], binding[key], "HANDOFF_LIFETIME_REUSED");
-    }
-  } else {
-    assert.equal(
-      binding.BackendGeneration,
-      scope.BackendGeneration,
-      "HANDOFF_BACKEND_CHANGED",
-    );
-    assert.equal(record.Consumption, null, "TERMINAL_HANDOFF_ALREADY_CONSUMED");
-  }
-}
-
-function permitCleanReopen(launch, fresh = false) {
+function permitCleanReopen(launch) {
   assert.equal(
     launch.status,
     "confirmed-clean-quit",
@@ -713,14 +641,12 @@ function permitCleanReopen(launch, fresh = false) {
   );
   cleanLaunchClosure(launch.cleanup);
   assert.ok(
-    launch.quitReceipt &&
-      launch.retiredJournal &&
-      (fresh || launch.terminalHandoff),
+    launch.quitReceipt && launch.retiredJournal,
     "FIRST_TERMINAL_EVIDENCE_MISSING",
   );
 }
-function permitReopen(launch, fresh = false) {
-  permitCleanReopen(launch, fresh);
+function permitReopen(launch) {
+  permitCleanReopen(launch);
   zeroSends(launch.terminalLedger);
 }
 
@@ -732,6 +658,69 @@ function freshChatRootPath(parent, context) {
     "FRESH_GENERATION_UNKNOWN",
   );
   return path.join(parent, `fresh-${hash(context.backendGeneration)}`, "chat");
+}
+
+export async function freshJournal(core, context, previous) {
+  const directory = freshChatRootPath(path.join(core, "chat"), context);
+  if (previous) {
+    assert.notEqual(
+      context.backendGeneration,
+      previous.scope.BackendGeneration,
+      "BACKEND_GENERATION_REUSED",
+    );
+    assert.equal(
+      context.profileId,
+      previous.scope.ProfileID,
+      "REOPEN_GO_PROFILE_CHANGED",
+    );
+  }
+  const chatRoot = await physicalDirectory(directory);
+  const file = path.join(directory, "chat-lifecycle.json");
+  const journal = await document(file, 1024 * 1024);
+  assert.deepEqual(
+    journal.value.scope,
+    {
+      ProfileID: context.profileId,
+      BackendGeneration: context.backendGeneration,
+    },
+    "FRESH_CONTEXT_MISMATCH",
+  );
+  return { chatRoot, file, journal };
+}
+
+export async function checkRetiredSession(first, allowEmptySweep = false) {
+  const directory = first.physical.chatRoot;
+  // Go's fresh-session sweep may remove an entire unused session.
+  const session = path.dirname(directory.path);
+  if (
+    allowEmptySweep &&
+    journalSaysNothing(
+      path.basename(session),
+      Buffer.from(JSON.stringify(first.retiredJournal.value)),
+    )
+  ) {
+    const removed = await fs.lstat(session).then(
+      () => false,
+      (error) => {
+        if (error.code !== "ENOENT") throw error;
+        return true;
+      },
+    );
+    if (removed) return;
+  }
+  assert.deepEqual(
+    await physicalDirectory(directory.path),
+    directory,
+    "REOPEN_PHYSICAL_ROOT_CHANGED",
+  );
+  assert.deepEqual(
+    await document(
+      path.join(directory.path, "chat-lifecycle.json"),
+      1024 * 1024,
+    ),
+    first.retiredJournal,
+    "REOPEN_RETIRED_JOURNAL_CHANGED",
+  );
 }
 
 function quitWitness(quit, marker, previous) {
@@ -803,11 +792,6 @@ function unconfigured(bootstrap) {
 
 async function native(selected, inputs, report, save) {
   assert.equal(process.platform, "darwin", "DARWIN_NATIVE_LANE_REQUIRED");
-  // The basic packaged restart uses the current independent fresh-session
-  // contract. Legacy handoff witnesses retain their original strict behavior.
-  const freshReopen =
-    selected.reopen && !selected.readDiscard && !selected.settingsIdleDelay;
-  const freshContext = freshReopen || selected.windowCloseReopen;
   // Explicit dependency location uses installed bytes; never install or link.
   assert.equal(
     await fs.realpath(selected.dependencyRoot),
@@ -982,25 +966,17 @@ async function native(selected, inputs, report, save) {
   };
   const captureJournal = async (label, previous, retired = false) => {
     const coreRoot = await physicalDirectory(path.join(stateRoot, "go-core"));
-    const chatParent = path.join(coreRoot.path, "chat");
-    const chatRoot = await physicalDirectory(
-      freshContext
-        ? freshChatRootPath(chatParent, launch.historyContext)
-        : chatParent,
+    const { chatRoot, journal } = await freshJournal(
+      coreRoot.path,
+      launch.historyContext,
+      previous,
     );
-    if (report.launches[0].physical) {
+    if (report.launches[0].physical)
       assert.deepEqual(
         coreRoot,
         report.launches[0].physical.coreRoot,
         "REOPEN_PHYSICAL_ROOT_CHANGED",
       );
-      if (!freshReopen)
-        assert.deepEqual(
-          chatRoot,
-          report.launches[0].physical.chatRoot,
-          "REOPEN_PHYSICAL_ROOT_CHANGED",
-        );
-    }
     if (launch.physical)
       assert.deepEqual(
         { coreRoot, chatRoot },
@@ -1019,10 +995,6 @@ async function native(selected, inputs, report, save) {
         "REOPEN_GO_PROFILE_CHANGED",
       );
     launch.goProfile = profile;
-    const journal = await document(
-      path.join(chatRoot.path, "chat-lifecycle.json"),
-      1024 * 1024,
-    );
     report.journals.push({ launch: launch.ordinal, label, journal });
     await save();
     // These are independently read observations, never an origin authority or
@@ -1037,28 +1009,7 @@ async function native(selected, inputs, report, save) {
       );
       if (!report.readDiscard.binding) report.readDiscard.binding = binding;
     } else
-      journalWitness(
-        journal.value,
-        profile.value.profileId,
-        chatRoot,
-        freshReopen ? undefined : previous,
-        retired,
-      );
-    if (freshReopen && previous)
-      assert.notEqual(
-        journal.value.scope.BackendGeneration,
-        previous.scope.BackendGeneration,
-        "BACKEND_GENERATION_REUSED",
-      );
-    if (freshContext)
-      assert.deepEqual(
-        journal.value.scope,
-        {
-          ProfileID: launch.historyContext.profileId,
-          BackendGeneration: launch.historyContext.backendGeneration,
-        },
-        "FRESH_CONTEXT_MISMATCH",
-      );
+      journalWitness(journal.value, profile.value.profileId, chatRoot, retired);
     if (retired) {
       assert.ok(launch.readyJournal, "READY_JOURNAL_NOT_OBSERVED");
       assert.deepEqual(
@@ -1070,90 +1021,6 @@ async function native(selected, inputs, report, save) {
     } else if (!launch.readPreview) launch.readyJournal = journal;
     await save();
     return journal;
-  };
-  const captureHandoff = async (previous) => {
-    const directory = launch.physical.chatRoot.path;
-    const names = await fs.readdir(directory);
-    assert.equal(
-      names.includes("chat-handoff.unknown"),
-      false,
-      "HANDOFF_UNKNOWN_FENCE",
-    );
-    const attempts = names
-      .filter((name) => /^chat-handoff-\d{4}\.attempt$/u.test(name))
-      .sort();
-    assert.ok(
-      attempts.length > 0 && attempts.length <= 1024,
-      "HANDOFF_HISTORY_UNKNOWN",
-    );
-    const commits = names
-      .filter((name) => /^chat-handoff-\d{4}\.commit$/u.test(name))
-      .sort();
-    assert.deepEqual(
-      commits,
-      attempts.map((name) => name.replace(".attempt", ".commit")),
-      "HANDOFF_COMMIT_UNKNOWN",
-    );
-    attempts.forEach((name, index) =>
-      assert.equal(
-        name,
-        `chat-handoff-${String(index + 1).padStart(4, "0")}.attempt`,
-        "HANDOFF_HISTORY_GAP",
-      ),
-    );
-    const name = attempts.at(-1);
-    const evidence = await document(
-      path.join(directory, name),
-      1024 * 1024 + 32 * 1024,
-    );
-    evidence.file = name;
-    report.handoffs.push({ launch: launch.ordinal, evidence });
-    await save();
-    const digest = (
-      await regular(
-        path.join(directory, name.replace(".attempt", ".commit")),
-        64,
-      )
-    ).toString("utf8");
-    assert.equal(digest, evidence.sha256, "HANDOFF_COMMIT_DIGEST_MISMATCH");
-    // Persisted records are observations, never a live-owner retirement proof.
-    handoffWitness(
-      evidence.value,
-      launch.readyJournal.value.scope,
-      selected.buildId,
-      previous?.value,
-    );
-    if (previous && selected.readDiscard)
-      consumedReadHandoffWitness(evidence.value, previous.value);
-    const binding = previous
-      ? evidence.value.Consumption.NextBinding
-      : evidence.value.Publication.Binding;
-    for (const [key, physical] of [
-      ["ParentRoot", launch.physical.coreRoot],
-      ["ChatRoot", launch.physical.chatRoot],
-    ])
-      for (const field of ["Device", "Inode", "OwnerUID"])
-        assert.equal(
-          String(binding[key]?.[field]),
-          physical[field],
-          "HANDOFF_PHYSICAL_ROOT_CHANGED",
-        );
-    if (previous) launch.successorHandoff = evidence;
-    else {
-      assert.deepEqual(
-        evidence.value.Receipt?.Write,
-        launch.retiredJournal.value.retirement,
-        "HANDOFF_RETIREMENT_CHANGED",
-      );
-      if (launch.successorHandoff)
-        assert.deepEqual(
-          binding,
-          launch.successorHandoff.value.Consumption.NextBinding,
-          "SECOND_TERMINAL_BINDING_CHANGED",
-        );
-      launch.terminalHandoff = evidence;
-    }
-    await save();
   };
   const close = async () => {
     assert.equal(
@@ -1196,7 +1063,6 @@ async function native(selected, inputs, report, save) {
             : undefined,
           true,
         );
-        if (!freshContext) await captureHandoff();
       }
       cleanLaunchClosure(launch.cleanup);
 
@@ -1303,7 +1169,8 @@ async function native(selected, inputs, report, save) {
       exited.catch(() => undefined);
       const window = await application.firstWindow({ timeout: 15000 });
       const bootstrap = await ready(window, active);
-      if (freshContext) launch.historyContext = bootstrap.chatHistoryContext;
+      if (selected.reopen || selected.windowCloseReopen)
+        launch.historyContext = bootstrap.chatHistoryContext;
       const settings =
         hasWorkspace && ordinal === 2
           ? bootstrap.configuration.settings
@@ -1408,8 +1275,11 @@ async function native(selected, inputs, report, save) {
       launch.status = "ready";
       await hidden();
       if (selected.settingsIdleDelay) {
-        const file = path.join(stateRoot, "go-core/chat/chat-lifecycle.json");
-        const before = await document(file, 1024 * 1024);
+        const { file, journal: before } = await freshJournal(
+          path.join(stateRoot, "go-core"),
+          launch.historyContext,
+          report.launches[0].readyJournal?.value,
+        );
         launch.settingsIdleDelay = { status: "started", before };
         await save();
         const delay = await bounded(
@@ -1660,9 +1530,7 @@ async function native(selected, inputs, report, save) {
           computerRoot: await physicalDirectory(
             path.join(stateRoot, "go-core/computer"),
           ),
-          chatRoot: await physicalDirectory(
-            path.join(stateRoot, "go-core/chat"),
-          ),
+          chatRoot: await physicalDirectory(launch.physical.chatRoot.path),
           workspaceRoot: await physicalDirectory(workspaceRoot),
         };
         assert.deepEqual(physical.coreRoot, launch.physical.coreRoot);
@@ -2012,7 +1880,7 @@ async function native(selected, inputs, report, save) {
     if (selected.reopen) {
       // Only this straight-line success path can launch the one successor.
       // No relaunch is reachable from catch/finally or an unknown receipt.
-      permitReopen(report.launches[0], freshReopen);
+      permitReopen(report.launches[0]);
       active();
       const reattested = await attest(selected);
       assert.deepEqual(reattested, inputs, "ARTIFACT_CHANGED_BEFORE_REOPEN");
@@ -2035,11 +1903,6 @@ async function native(selected, inputs, report, save) {
         "REOPEN_PHYSICAL_ROOT_CHANGED",
       );
       assert.deepEqual(
-        await physicalDirectory(first.physical.chatRoot.path),
-        first.physical.chatRoot,
-        "REOPEN_PHYSICAL_ROOT_CHANGED",
-      );
-      assert.deepEqual(
         await document(
           path.join(first.physical.coreRoot.path, "profile.json"),
           4096,
@@ -2047,14 +1910,7 @@ async function native(selected, inputs, report, save) {
         first.goProfile,
         "REOPEN_GO_PROFILE_CHANGED",
       );
-      assert.deepEqual(
-        await document(
-          path.join(first.physical.chatRoot.path, "chat-lifecycle.json"),
-          1024 * 1024,
-        ),
-        first.retiredJournal,
-        "REOPEN_RETIRED_JOURNAL_CHANGED",
-      );
+      await checkRetiredSession(first);
       const reopened = await start(2);
       // Capture the new owner before optional UI assertions. Failure of an
       // unrelated navigation check must not erase its cleanup correlation.
@@ -2062,9 +1918,7 @@ async function native(selected, inputs, report, save) {
         "reopen-ready",
         report.launches[0].readyJournal.value,
       );
-      if (!freshReopen)
-        await captureHandoff(report.launches[0].terminalHandoff);
-
+      await checkRetiredSession(first, true);
       if (selected.readDiscard) {
         retainedApprovedSettings(reopened.settings, savedSettings.value);
         approvedSettingsWitness(
@@ -2154,6 +2008,7 @@ async function native(selected, inputs, report, save) {
       await reopened.hidden();
       active();
       await close();
+      await checkRetiredSession(first, true);
       await capture(
         selected.readDiscard
           ? "reopen-confirmed-quit-retained-approval"
@@ -2665,7 +2520,7 @@ function selfTest() {
   const successor = {
     ...journal,
     scope: { ...journal.scope, BackendGeneration: "second" },
-    incarnations: ["first", "second"],
+    incarnations: ["second"],
   };
   const retired = (value) => ({
     ...value,
@@ -2679,23 +2534,11 @@ function selfTest() {
   });
   pass(() => journalWitness(journal, profile.profileId, physical));
   pass(() =>
-    journalWitness(
-      retired(journal),
-      profile.profileId,
-      physical,
-      undefined,
-      true,
-    ),
+    journalWitness(retired(journal), profile.profileId, physical, true),
   );
-  pass(() => journalWitness(successor, profile.profileId, physical, journal));
+  pass(() => journalWitness(successor, profile.profileId, physical));
   pass(() =>
-    journalWitness(
-      retired(successor),
-      profile.profileId,
-      physical,
-      journal,
-      true,
-    ),
+    journalWitness(retired(successor), profile.profileId, physical, true),
   );
   for (const mutation of [
     { version: 1 },
@@ -2707,30 +2550,12 @@ function selfTest() {
     { root: { ...journal.root, Device: Number.MAX_SAFE_INTEGER + 1 } },
     { writes: [{}] },
     { incarnations: [] },
+    { incarnations: ["prior", "first"] },
     { retirement: retired(journal).retirement },
   ])
     reject(() =>
       journalWitness({ ...journal, ...mutation }, profile.profileId, physical),
     );
-  reject(() =>
-    journalWitness(
-      { ...successor, scope: journal.scope, incarnations: ["first", "first"] },
-      profile.profileId,
-      physical,
-      journal,
-    ),
-  );
-  reject(() =>
-    journalWitness(
-      { ...successor, incarnations: ["second"] },
-      profile.profileId,
-      physical,
-      journal,
-    ),
-  );
-  reject(() =>
-    journalWitness(successor, profile.profileId, physical, journal, true),
-  );
   for (const mutation of [
     { Scope: successor.scope },
     { Root: { ...journal.root, Inode: 3 } },
@@ -2746,7 +2571,6 @@ function selfTest() {
         },
         profile.profileId,
         physical,
-        undefined,
         true,
       ),
     );
@@ -2774,117 +2598,16 @@ function selfTest() {
   ])
     reject(() => quitWitness({ ...quit, ...mutation }, marker));
   reject(() => quitWitness(quit, marker, quit));
-  const publication = {
-    Binding: {
-      ...journal.scope,
-      BuildID: "b".repeat(64),
-      ParentRoot: journal.root,
-      ChatRoot: journal.root,
-      HostLifetimeID: "first-host",
-      ChildLaunchID: "first-child",
-    },
-  };
-  const handoff = {
-    Version: 1,
-    Origin: "LIVE_OWNER_CALLBACK",
-    Stage: "CHILD_TERMINATED",
-    Publication: publication,
-    ACK: { Publication: publication },
-    Terminal: {
-      Publication: publication,
-      Kind: "NORMAL_EXIT",
-      StopMode: "GRACEFUL_STOP",
-      ExitCode: 0,
-      Signal: "",
-    },
-    Consumption: null,
-  };
-  const consumed = {
-    ...handoff,
-    Stage: "SUCCESSOR_CONSUMED",
-    Consumption: {
-      PreviousHostDrainConfirmed: true,
-      Next: successor.scope,
-      NextBinding: {
-        ...publication.Binding,
-        BackendGeneration: "second",
-        HostLifetimeID: "second-host",
-        ChildLaunchID: "second-child",
-      },
-    },
-  };
-  pass(() =>
-    handoffWitness(handoff, journal.scope, publication.Binding.BuildID),
-  );
-  pass(() =>
-    handoffWitness(
-      consumed,
-      successor.scope,
-      publication.Binding.BuildID,
-      handoff,
-    ),
-  );
-  for (const mutation of [
-    { Version: 2 },
-    { Origin: "JOURNAL_REPLAY" },
-    { Stage: "HOST_ACKNOWLEDGED" },
-    { Stage: "child_terminated" },
-    { ACK: null },
-    { Consumption: {} },
-    { Terminal: { ...handoff.Terminal, StopMode: "FORCED_STOP" } },
-    { Terminal: { ...handoff.Terminal, ExitCode: 1 } },
-    { Terminal: { ...handoff.Terminal, Signal: "SIGKILL" } },
-  ])
-    reject(() =>
-      handoffWitness(
-        { ...handoff, ...mutation },
-        journal.scope,
-        publication.Binding.BuildID,
-      ),
-    );
-  reject(() => handoffWitness(handoff, journal.scope, "wrong-build"));
-  for (const mutation of [
-    { PreviousHostDrainConfirmed: false },
-    { Next: journal.scope },
-    {
-      NextBinding: {
-        ...consumed.Consumption.NextBinding,
-        HostLifetimeID: "first-host",
-      },
-    },
-    {
-      NextBinding: {
-        ...consumed.Consumption.NextBinding,
-        ChildLaunchID: "first-child",
-      },
-    },
-    {
-      NextBinding: {
-        ...consumed.Consumption.NextBinding,
-        BuildID: "wrong-build",
-      },
-    },
-  ])
-    reject(() =>
-      handoffWitness(
-        { ...consumed, Consumption: { ...consumed.Consumption, ...mutation } },
-        successor.scope,
-        publication.Binding.BuildID,
-        handoff,
-      ),
-    );
   const launch = {
     status: "confirmed-clean-quit",
     cleanup,
     quitReceipt: { value: quit },
     retiredJournal: { value: retired(journal) },
-    terminalHandoff: { value: { Stage: "CHILD_TERMINATED" } },
     terminalLedger: ledger,
   };
   pass(() => permitReopen(launch));
-  pass(() => permitReopen({ ...launch, terminalHandoff: undefined }, true));
-  reject(() => permitReopen({ ...launch, retiredJournal: undefined }, true));
-  reject(() => permitReopen({ ...launch, status: "failed-or-unknown" }, true));
+  reject(() => permitReopen({ ...launch, retiredJournal: undefined }));
+  reject(() => permitReopen({ ...launch, status: "failed-or-unknown" }));
   pass(() =>
     assert.equal(
       freshChatRootPath("/chat", { backendGeneration: "generation" }),
@@ -2908,7 +2631,7 @@ function selfTest() {
         cleanup: { ...cleanup, [key]: key === "signal" ? "SIGKILL" : null },
       }),
     );
-  for (const key of ["quitReceipt", "retiredJournal", "terminalHandoff"])
+  for (const key of ["quitReceipt", "retiredJournal"])
     reject(() => permitReopen({ ...launch, [key]: undefined }));
   reject(() =>
     permitReopen({
@@ -2986,7 +2709,6 @@ async function main(args) {
     cleanup: null,
     launches: [],
     journals: [],
-    handoffs: [],
   };
   const output = path.join(root, "_output/evidence");
   await fs.mkdir(output, { recursive: true });
@@ -3066,8 +2788,10 @@ async function main(args) {
     );
   }
 }
-const args = process.argv.slice(2);
-if (args.length === 1 && args[0] === "--contract")
-  process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
-else if (args.length === 1 && args[0] === "--self-test") selfTest();
-else await main(args);
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--contract")
+    process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
+  else if (args.length === 1 && args[0] === "--self-test") selfTest();
+  else await main(args);
+}

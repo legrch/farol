@@ -41,6 +41,13 @@ import {
   isSegmentSelected,
 } from "../../tooling/e2e-selection.mjs";
 
+import {
+  finishPreview,
+  ownStartup,
+  readyLegacyFixture,
+  stopLegacyFixture,
+} from "./lib/preview-lifecycle.mjs";
+
 const root = process.cwd();
 // Profile admission and cleanup must use the same physical temporary root.
 const temporaryRoot = await fs.realpath(os.tmpdir());
@@ -717,62 +724,67 @@ async function launch(mode = "ordinary", options = {}) {
     // release a late application is to close the one this boundary produced.
     { dispose: (late) => late.close() },
   );
-  const window = await phases.step(
-    `${label}.firstWindow`,
-    LAUNCH_PHASE_BUDGET_MS,
-    () => application.firstWindow({ timeout: 15_000 }),
-  );
-  await phases.step(`${label}.shellReady`, LAUNCH_PHASE_BUDGET_MS, () =>
-    waitForShellReady(window),
-  );
-
-  if (mode === "demo") {
-    await phases.step(`${label}.demoViews`, LAUNCH_PHASE_BUDGET_MS, () =>
-      waitForDemoViews({ application, window }),
-    );
-  }
-  const presentation = await phases.step(
-    `${label}.presentation`,
-    LAUNCH_PHASE_BUDGET_MS,
-    () => waitForWindowPresentation(application, windowMode),
-  );
-  // A hidden renderer and its runtime can be ready before createWindow's
-  // remaining startup work installs the Quit drain. A normal owner window
-  // is revealed at the end of that work; hidden presentation alone is not
-  // the same startup boundary. Require this exact disposable generation's
-  // final startup token before returning an application that callers may Quit.
-  await phases.step(
-    `${label}.startupComplete`,
-    LAUNCH_PHASE_BUDGET_MS,
-    async () => {
-      const deadline = Date.now() + LAUNCH_PHASE_BUDGET_MS - 1_000;
-      let lastStage = "absent";
-      while (Date.now() < deadline) {
-        lastStage = await fs
-          .readFile(path.join(isolatedHome, ".farol-startup-stage"), "utf8")
-          .then((value) => value.trim())
-          .catch((error) =>
-            error?.code === "ENOENT" ? "absent" : "unreadable",
-          );
-        if (lastStage === "startup-complete") return;
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      throw new Error(`E2E_PRIMARY_STARTUP_INCOMPLETE:${lastStage}`);
+  return ownStartup(
+    {
+      application,
+      isolatedHome,
+      isolatedAppData,
+      userData,
+      windowMode,
+      launchArgs,
+      launchEnvironment,
     },
+    captureOwnedProcessGroup,
+    async (instance) => {
+      const window = await phases.step(
+        `${label}.firstWindow`,
+        LAUNCH_PHASE_BUDGET_MS,
+        () => application.firstWindow({ timeout: 15_000 }),
+      );
+      await phases.step(`${label}.shellReady`, LAUNCH_PHASE_BUDGET_MS, () =>
+        waitForShellReady(window),
+      );
+
+      if (mode === "demo") {
+        await phases.step(`${label}.demoViews`, LAUNCH_PHASE_BUDGET_MS, () =>
+          waitForDemoViews({ application, window }),
+        );
+      }
+      const presentation = await phases.step(
+        `${label}.presentation`,
+        LAUNCH_PHASE_BUDGET_MS,
+        () => waitForWindowPresentation(application, windowMode),
+      );
+      // A hidden renderer and its runtime can be ready before createWindow's
+      // remaining startup work installs the Quit drain. A normal owner window
+      // is revealed at the end of that work; hidden presentation alone is not
+      // the same startup boundary. Require this exact disposable generation's
+      // final startup token before returning an application that callers may Quit.
+      await phases.step(
+        `${label}.startupComplete`,
+        LAUNCH_PHASE_BUDGET_MS,
+        async () => {
+          const deadline = Date.now() + LAUNCH_PHASE_BUDGET_MS - 1_000;
+          let lastStage = "absent";
+          while (Date.now() < deadline) {
+            lastStage = await fs
+              .readFile(path.join(isolatedHome, ".farol-startup-stage"), "utf8")
+              .then((value) => value.trim())
+              .catch((error) =>
+                error?.code === "ENOENT" ? "absent" : "unreadable",
+              );
+            if (lastStage === "startup-complete") return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(`E2E_PRIMARY_STARTUP_INCOMPLETE:${lastStage}`);
+        },
+      );
+      await assertNoRuntimeChild(application);
+      return { ...instance, window, presentation };
+    },
+    stopOwnedTestGroup,
+    evidenceAttempt,
   );
-  await assertNoRuntimeChild(application);
-  return {
-    application,
-    ownedProcessGroup: captureOwnedProcessGroup(application.process().pid),
-    window,
-    isolatedHome,
-    isolatedAppData,
-    userData,
-    windowMode,
-    presentation,
-    launchArgs,
-    launchEnvironment,
-  };
 }
 
 async function proveSecondLaunchDuringStartup() {
@@ -1092,24 +1104,7 @@ async function startLegacyAppFixture() {
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     },
   );
-  const ready = await Promise.race([
-    once(child, "message").then(([message]) => message),
-    once(child, "exit").then(([code, signal]) => {
-      throw new Error(`LEGACY_FIXTURE_EXITED:${code}:${signal}`);
-    }),
-    new Promise((_, reject) =>
-      setTimeout(
-        () => reject(new Error("LEGACY_FIXTURE_START_TIMEOUT")),
-        10_000,
-      ),
-    ),
-  ]);
-  assert.deepEqual(
-    { kind: ready.kind, pid: ready.pid },
-    { kind: "legacy-fixture.ready", pid: child.pid },
-  );
-  assert.ok(Number.isSafeInteger(ready.port) && ready.port > 0);
-  return { child, isolatedHome, port: ready.port };
+  return readyLegacyFixture(child, isolatedHome, temporaryRoot);
 }
 
 async function probeLegacyAppFixture(fixture) {
@@ -1118,20 +1113,6 @@ async function probeLegacyAppFixture(fixture) {
   );
   assert.equal(response.status, 200);
   assert.equal(await response.text(), "legacy-fixture-read-ok\n");
-}
-
-async function closeLegacyAppFixture(fixture) {
-  fixture.child.send("shutdown");
-  const [code, signal] = await once(fixture.child, "exit");
-  assert.equal(signal, null);
-  assert.equal(code, 0);
-  const real = path.resolve(fixture.isolatedHome);
-  assert.ok(
-    real.startsWith(
-      `${temporaryRoot}${path.sep}farol-legacy-lifecycle-fixture-`,
-    ),
-  );
-  await fs.rm(real, { recursive: true, force: true });
 }
 
 // Playwright reports a vanished Electron target by message alone, while this
@@ -1814,11 +1795,11 @@ legacyStartOrderSegment: try {
     // Quitting Farol leaves the other app serving.
     await probeLegacyAppFixture(legacySecond);
   } finally {
-    if (legacySecond) await closeLegacyAppFixture(legacySecond);
+    if (legacySecond) await stopLegacyFixture(legacySecond);
   }
   cases.push("isolated-start-order-farol-then-legacy");
 } finally {
-  await closeLegacyAppFixture(legacyFirst);
+  await stopLegacyFixture(legacyFirst);
 }
 
 // The "held:false desktop witness": at startup the engine's recovery (which
@@ -1996,13 +1977,14 @@ const productAgentQualification =
   laneContract(evidenceLane).productAgentQualification;
 const report = {
   schema: 1,
-  status: selectionActive
-    ? "SELECTED"
-    : missingRequiredCases.length > 0 || blockingObservations.length > 0
+  status:
+    missingRequiredCases.length > 0 || blockingObservations.length > 0
       ? "FAIL"
       : blockedCases.length > 0
         ? "BLOCKED"
-        : "PASS",
+        : selectionActive
+          ? "SELECTED"
+          : "PASS",
   selection,
   productAgentQualification,
   harnessObservations,
@@ -2018,28 +2000,16 @@ const report = {
   blockedCases,
   skippedCases,
 };
-await fs.writeFile(
-  path.join(evidenceRoot, "report.json"),
-  `${JSON.stringify(report, null, 2)}\n`,
-);
-await evidenceAttempt.finish(report.status, {
-  cases,
-  productAgentQualification,
-  blockedCases,
-  skippedCases,
-});
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+await finishPreview(evidenceAttempt, report);
 if (missingRequiredCases.length > 0) {
   process.stderr.write(
     `E2E_REQUIRED_CASE_MISSING:${JSON.stringify(missingRequiredCases)}\n`,
   );
-  process.exitCode = 1;
 }
 if (blockedCases.length > 0) {
   process.stderr.write(
     `E2E_REQUIRED_CASES_BLOCKED:${JSON.stringify(blockedCases)}\n`,
   );
-  process.exitCode = 1;
 }
 // The informational kinds are still said out loud, on their own line, so a
 // reader of the log sees them without the exit code claiming a failure.
@@ -2055,5 +2025,4 @@ if (blockingObservations.length > 0) {
   process.stderr.write(
     `E2E_CLOSED_BEFORE_INSPECTION:${JSON.stringify(blockingObservations)}\n`,
   );
-  process.exitCode = 1;
 }

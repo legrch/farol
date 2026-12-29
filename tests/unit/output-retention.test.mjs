@@ -123,6 +123,27 @@ describe("_output retention", () => {
       expect(await exists(directory)).toBe(true);
   });
 
+  it.each(["lifecycle-soak-packaged", "two-generation-state", "predecessors"])(
+    "keeps interrupted attempts under retired %s",
+    async (name) => {
+      const directory = await entry(`evidence/${name}/attempts/interrupted`, {
+        ageDays: 90,
+      });
+      const receipt = path.join(directory, "started.json");
+      await fs.writeFile(receipt, JSON.stringify({ status: "RUNNING" }));
+      const old = new Date(NOW - 90 * DAY);
+      for (const item of [
+        receipt,
+        directory,
+        path.dirname(directory),
+        path.dirname(path.dirname(directory)),
+      ])
+        await fs.utimes(item, old, old);
+      await prune(observe());
+      expect(await exists(receipt)).toBe(true);
+    },
+  );
+
   it("expires only finished undeclared evidence older than seven days", async () => {
     const expired = await entry("evidence/old-run", { ageDays: 8 });
     const older = await entry("evidence/older-week", {
@@ -284,7 +305,13 @@ describe("_output retention", () => {
     const names = protectedEvidence(path.resolve("."));
     expect(names).toEqual(
       // `_output/evidence/evidence` is a real report root (codex inventory).
-      expect.arrayContaining(["e2e", "e2e-dev", "hunt", "evidence"]),
+      expect.arrayContaining([
+        "e2e",
+        "e2e-dev",
+        "hunt",
+        "evidence",
+        "predecessors",
+      ]),
     );
     expect(protectedEvidence(root)).toBeNull();
     const trailing = protectedEvidence(root, () => ({

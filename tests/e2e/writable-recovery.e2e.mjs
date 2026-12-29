@@ -82,27 +82,69 @@ const contract = {
     "Ambiguous or refused startup fails this scenario; no automatic recovery or retry",
   ],
 };
-const args = process.argv.slice(2);
-if (args.length === 0 || (args.length === 1 && args[0] === "--contract")) {
-  process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
-} else {
-  assert.equal(args.shift(), "--run-native", "EXPLICIT_NATIVE_MODE_REQUIRED");
-  const pins = {};
-  while (args.length) {
-    const key = args.shift(),
-      value = args.shift();
-    assert.ok(
-      ["--source-sha", "--build-id", "--scenario"].includes(key) &&
-        value &&
-        !Object.hasOwn(pins, key),
-      "INVALID_ARGUMENT",
-    );
-    pins[key] = value;
+const lifecycle = ["normal", "crash"];
+
+export function lifecycleStatus(requested, rows) {
+  if (
+    !requested.length ||
+    requested.length !== rows.length ||
+    !rows.every(
+      ({ name, status }, index) =>
+        lifecycle.includes(name) &&
+        requested[index] === name &&
+        status === "PASS",
+    )
+  )
+    return "FAILED_OR_BLOCKED";
+  if (requested.length === 1) return "SELECTED";
+  return new Set(requested).size === lifecycle.length &&
+    requested.length === lifecycle.length
+    ? "PASS_FILE_LIFECYCLE"
+    : "FAILED_OR_BLOCKED";
+}
+
+function noProviderSends(ledger) {
+  assert.equal(ledger.attemptedSends, 0, "WRITABLE_ATTEMPTED_SEND");
+  assert.equal(ledger.acceptedSends, 0, "WRITABLE_ACCEPTED_SEND");
+  assert.deepEqual(ledger.ledger, []);
+  assert.deepEqual(ledger.turns, []);
+}
+
+export async function finishProvider(site, row) {
+  try {
+    await bounded(stopChatGptFixture(site), "FIXTURE_CLOSE_UNKNOWN", 5000);
+    row.terminalLedger = site.driver.snapshot();
+    noProviderSends(row.terminalLedger);
+  } catch (error) {
+    row.status = "FAILED_OR_UNKNOWN";
+    row.terminalLedger ??= site.driver.snapshot();
+    throw error;
   }
-  assert.match(pins["--source-sha"] ?? "", /^[a-f0-9]{40}$/u);
-  assert.match(pins["--build-id"] ?? "", /^[a-f0-9]{64}$/u);
-  assert.ok([undefined, "normal", "crash"].includes(pins["--scenario"]));
-  await main(pins);
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 0 || (args.length === 1 && args[0] === "--contract")) {
+    process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
+  } else {
+    assert.equal(args.shift(), "--run-native", "EXPLICIT_NATIVE_MODE_REQUIRED");
+    const pins = {};
+    while (args.length) {
+      const key = args.shift(),
+        value = args.shift();
+      assert.ok(
+        ["--source-sha", "--build-id", "--scenario"].includes(key) &&
+          value &&
+          !Object.hasOwn(pins, key),
+        "INVALID_ARGUMENT",
+      );
+      pins[key] = value;
+    }
+    assert.match(pins["--source-sha"] ?? "", /^[a-f0-9]{40}$/u);
+    assert.match(pins["--build-id"] ?? "", /^[a-f0-9]{64}$/u);
+    assert.ok([undefined, "normal", "crash"].includes(pins["--scenario"]));
+    await main(pins);
+  }
 }
 
 async function bounded(promise, code, ms = 20000) {
@@ -323,6 +365,7 @@ async function main(pins) {
     evidence,
     startedAt: new Date().toISOString(),
     status: "running",
+    requestedScenarios: pins["--scenario"] ? [pins["--scenario"]] : lifecycle,
     scenarios: [],
   };
   const save = () =>
@@ -340,9 +383,7 @@ async function main(pins) {
   };
   await save();
   try {
-    for (const name of pins["--scenario"]
-      ? [pins["--scenario"]]
-      : ["normal", "crash"]) {
+    for (const name of report.requestedScenarios) {
       active();
       const row = {
         name,
@@ -380,9 +421,11 @@ async function main(pins) {
     }
     assert.deepEqual(sourceIdentity(root), source, "SOURCE_CHANGED_DURING_RUN");
     await qualifyGoBuild(buildRoot, source);
-    report.status = report.scenarios.every((row) => row.status === "PASS")
-      ? "PASS_FILE_LIFECYCLE"
-      : "FAILED_OR_BLOCKED";
+    active();
+    report.status = lifecycleStatus(
+      report.requestedScenarios,
+      report.scenarios,
+    );
   } catch (error) {
     report.status = "FAILED_OR_UNKNOWN";
     report.error = String(error?.stack ?? error);
@@ -394,7 +437,11 @@ async function main(pins) {
     process.stdout.write(
       `${report.status}: ${evidence}\nretained: ${retainedRoot}\n`,
     );
-    process.exitCode = report.status === "PASS_FILE_LIFECYCLE" ? 0 : 1;
+    process.exitCode = ["PASS_FILE_LIFECYCLE", "SELECTED"].includes(
+      report.status,
+    )
+      ? 0
+      : 1;
   }
 }
 
@@ -860,7 +907,7 @@ async function scenario({
     row.beforeTransition = await custody(stateRoot, workspace);
     row.ledger = site.driver.snapshot();
     await save();
-    assert.equal(row.ledger.acceptedSends, 0);
+    noProviderSends(row.ledger);
     if (name === "normal") {
       await quit();
       row.afterQuit = await custody(stateRoot, workspace);
@@ -883,7 +930,6 @@ async function scenario({
       );
       row.writable = "PASS-two-normal-generations";
       await quit();
-      row.status = "PASS";
     } else {
       const marker = await regular(path.join(stateRoot, "running.json"));
       assert.deepEqual(
@@ -1021,7 +1067,6 @@ async function scenario({
             value,
             `ORIGINAL_CHAT_CHANGED:${key}`,
           );
-      row.status = "PASS";
     }
   } finally {
     // One ordinary cleanup attempt only if neither Quit nor fault was issued.
@@ -1029,8 +1074,8 @@ async function scenario({
     if (app && launch && !launch.closeRequested && !launch.terminal) {
       launch.closeRequested = true;
       launch.status = "failure-cleanup-quit-issued";
-      await save();
       try {
+        await save();
         await bounded(
           app.evaluate(({ app }) => void setImmediate(() => app.quit())),
           "CLEANUP_QUIT_CALL_UNKNOWN",
@@ -1044,11 +1089,12 @@ async function scenario({
         launch.cleanupError = String(error);
       }
     }
-    if (site) {
-      row.terminalLedger = site.driver.snapshot();
-      await bounded(stopChatGptFixture(site), "FIXTURE_CLOSE_UNKNOWN", 5000);
+    try {
+      if (site) await finishProvider(site, row);
+    } finally {
+      await logWrites;
+      await save();
     }
-    await logWrites;
-    await save();
   }
+  row.status = "PASS";
 }

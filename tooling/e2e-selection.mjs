@@ -8,20 +8,30 @@
 // Selection is a convenience for reproduction, never a way to shorten a
 // qualifying run.  A selected run is reported as SELECTED: it is never PASS,
 // so `evidence-eligibility` — which rejects every non-PASS outcome — can never
-// bind it, and it can never stand in for a lane's required cases.  That status
-// is what keeps a partial run honest, which is why the declared cases below
-// are prefixes rather than an exhaustive index: adding a case to the runner
-// does not require touching this table.
+// bind it, and it can never stand in for a lane's required cases.
 import assert from "node:assert/strict";
 
 export const SELECTABLE_SEGMENTS = Object.freeze([
-  Object.freeze({ name: "ordinary-startup", cases: ["ordinary-launch"] }),
+  Object.freeze({
+    name: "ordinary-startup",
+    cases: ["ordinary-launch-has-no-synthetic-tasks"],
+  }),
   Object.freeze({
     name: "legacy-start-order",
-    cases: ["isolated-start", "quit-terminates"],
+    cases: [
+      "isolated-start-order-legacy-then-next",
+      "isolated-start-order-farol-then-legacy",
+      "quit-terminates-exact-owned-processes",
+    ],
   }),
-  Object.freeze({ name: "fence-unheld", cases: ["connector-refuses"] }),
-  Object.freeze({ name: "fence-reconciled", cases: ["connector-start"] }),
+  Object.freeze({
+    name: "fence-unheld",
+    cases: ["connector-refuses-unheld-summary-fence"],
+  }),
+  Object.freeze({
+    name: "fence-reconciled",
+    cases: ["connector-start-admitted-when-fence-reconciled"],
+  }),
 ]);
 
 export const SELECTION_OPTION_PREFIX = "--only=";
@@ -36,9 +46,7 @@ export function resolveSelection(requested, segments = SELECTABLE_SEGMENTS) {
     const hits = segments.filter(
       (segment) =>
         segment.name === selector ||
-        segment.cases.some(
-          (owned) => owned.startsWith(selector) || selector.startsWith(owned),
-        ),
+        segment.cases.some((owned) => owned.startsWith(selector)),
     );
     if (hits.length === 0) unmatched.push(selector);
     for (const hit of hits) selected.add(hit.name);
@@ -55,7 +63,11 @@ export function resolveSelection(requested, segments = SELECTABLE_SEGMENTS) {
 }
 
 export function createSelection(argv, segments = SELECTABLE_SEGMENTS) {
-  const raw = argv.find((value) => value.startsWith(SELECTION_OPTION_PREFIX));
+  const options = argv.filter((value) =>
+    value.startsWith(SELECTION_OPTION_PREFIX),
+  );
+  assert.ok(options.length <= 1, "E2E_REPEATED_SELECTION");
+  const [raw] = options;
   if (raw === undefined) return null;
   return resolveSelection(
     raw
