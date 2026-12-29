@@ -570,7 +570,7 @@ through it, and what the session says
 [published nothing](#an-open-that-failed) is refused. The composer gives it the
 publication of a Computer generation, the launch folder, its two locks and the
 digester of a close's receipt. The same package answers the original stop's
-owner as `Stops` and the connection check's owner as `Checks`. Each
+owner as `Stops`. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -873,7 +873,7 @@ The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
 `running` is also true, never once the core is gone, and only of this core and
 build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view,
-`check-health`'s polling evidence, the connection check, the app verification and
+`check-health`'s polling evidence, the app verification and
 the self test use it, and refuse without it. The owner-stopped view is drawn from
 a closed session whose `ended` is `owner`, over Go's stopped health answer for
 that binding, which Go gives only while the session's recovery is settled.
@@ -945,8 +945,7 @@ verification of a folder does not, because it claims the slot itself. `Busy` say
 that anybody holds the slot and `Claimed` that one claim holds it alone: a caller
 that must hold it proves that with `Claimed`. A check or a verification
 claims it as a check (`Check`): checks do not refuse each other, because one runs
-inside another (the connection check records the attachment before it
-ends), and the desktop's admissions keep two of the owner's apart. Each kind
+inside another, and the desktop's admissions keep two of the owner's apart. Each kind
 refuses the other at once; neither waits.
 
 A start never runs a check inside itself. It asks the tunnel client's doctor and
@@ -955,8 +954,6 @@ before it checks a folder, so that check claims the slot as any other.
 
 | Claimed by                        | Held                          | Refused with                |
 | --------------------------------- | ----------------------------- | --------------------------- |
-| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`  |
-| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`  |
 | `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`  |
 | `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING` |
 | `custody.Confirm`, of the proof   | For the record, not the wait  | Unknown, as each refusal    |
@@ -969,112 +966,33 @@ answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
 `AUTHORITY_CHANGE_IN_PROGRESS`.
 
 From the beginning of a Stop until its record is written no check begins that
-could send (`Slot.Stop`): the connection check's claim and hold, the hold of kind
-`check` and `custody.Claim` are refused, so no challenge is spent for a connector
+could send (`Slot.Stop`): the hold of kind `check` and `custody.Claim` are
+refused, so no challenge is spent for a connector
 that is being stopped. What a check already sent is still recorded. A start and a
 repair of the owner are refused meanwhile too, as saving and connecting is, with
 `CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
 
-Before a connection check is armed, its hold ends with its refusal and with any
-preparation or arming that fails or loses its caller. A repeated step of a check
-that already got further leaves the hold, because its Send may be under way. The
-desktop can give a check up without a further call, so a check asked nothing for
-five minutes loses its hold. From the arming on the hold is
-[the settlement's](#how-a-connection-check-ends) and ends with it, or with a Send
-that the slot could not record. A record of a Send is never refused for the slot.
+No Go owner covers the whole of an app check: the Send is the desktop's, and Go
+sees no end of it. The wait for the receipt of an app check is `custody.Confirm`,
+which itself holds nothing. `computer.authority.hold` of kind `check` covers it.
+It claims as a check, so the checks which it covers go on under it.
 
-No Go owner covers the whole of an app check or of a deep test: the Send is the
-desktop's, and Go sees no end of it. The wait for the receipt of an app check is
-`custody.Confirm`, which itself holds nothing. `computer.authority.hold` of kind
-`check` covers both. It claims as a check, so the checks which it covers go on
-under it.
+That hold never locks the owner out. `EndChecks` takes the slot back from it:
 
-A check that lasts between its calls, the connection check and that hold, never
-locks the owner out. `EndChecks` takes the slot back from each:
-
-- the owner's Stop and a Quit's, unless an unfinished
-  original stop refuses it;
+- the owner's Stop and a Quit's, unless an unfinished original stop refuses it;
 - the removal of a folder, and a change of a folder's access to `read`, unless
   another holder of the authority refuses it.
 
-The ended connection check is settled at once as a superseded one is: `refused
-before send` where it was never armed, `unknown` after that. No later step of it is
-taken, the record of its Send answers unknown, its settlement publishes nothing,
-and it is never sent again. A command of a check under way ends by itself. Every other change, the
-key's included, a start and a repair are refused while a check holds the slot. A
-resume refused for the slot, or for a change of the authority that holds it, sent nothing and is asked again after each command and every 30 seconds,
-until it is made or an owner's Stop, a write of the settings or a Quit ends it.
+A command of a check under way ends by itself. Every other change, the key's
+included, a start and a repair are refused while a check holds the slot. A resume
+refused for the slot, or for a change of the authority that holds it, sent nothing
+and is asked again after each command and every 30 seconds, until it is made or an
+owner's Stop, a write of the settings or a Quit ends it.
 
-One `Slot` is composed in `serve` for all of them: the start owner, the
-connection check, custody and the folder owner.
+One `Slot` is composed in `serve` for all of them: the start owner, custody and
+the folder owner.
 
-### How a connection check ends
-
-`app/services/check` owns the Ping from claim through shutdown. Boot gives it
-the shared slot, timers and readiness sources together, before binding the RPC
-and Chat routes. A launch without settings uses `check.Disabled()` and refuses
-checks. The socket publication stays in `app/services/connector`.
-
-`domain/connector/check` defines the scope, prompt and status acknowledgement.
-`domain/connector/journal.go` keeps the attempt transitions.
-`domain/connector/wire` defines the publication and verification values.
-
-The engine ends an armed check by itself, whether anybody asks or not. The arming
-starts one settlement for the attempt, which every 500 ms asks the native owner
-for the receipt, for 90 s from the arming; no call extends that window.
-
-- A receipt publishes `verified` with its digest, retires the armed check and
-  records the attachment.
-- Where the window closes, one last look decides: a receipt that is there wins,
-  else the attempt is `unknown`.
-- Each publication is tried once; one that fails ends the settlement.
-- A look that the native owner does not answer is cancelled when the window closes
-  or the check ends; the last look has 5 s.
-- A Stop, a removal of a folder, a newer claim or an unrecorded Send ends the
-  settlement without a publication, as closing the owner does (`Close`). A
-  settlement that already published `verified` still records the attachment.
-
-While settling, `computer.check.observe` answers `observe` for the live check.
-Go judges the receipt and attachment together. Recorded and unverified folders
-yield verified checks, the latter without an attachment. A changed scope yields
-`CONNECTION_CHECK_OUTCOME_UNKNOWN`, an unsaved record `SETTINGS_WRITE_FAILED`.
-Both outcomes are unknown. Replay reads the historical receipt or refusal and
-does not judge the current attachment. An arming that fails after its intent was
-recorded settles the attempt at once, because no Send was authorized. An owner
-that holds no slot arms nothing.
-
-## Why a connection check may not begin
-
-`computer.check.claim` judges a new operation ID before it stores an attempt. A
-refusal carries its cause as the code of the outcome and leaves no attempt and no
-hold, so the same ID may be claimed later. A known ID is
-answered from the journal and is not judged again. The approval of the running
-connector is renewed first, as for every other admission, and only while the
-saved access still stands; a failed renewal refuses the check. The first cause
-that holds is named (`domain/connector/begin.go`):
-
-| Cause                                                                                                     | Code                                    |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| The settings or the claims cannot be read, or the connector cannot say what it holds                      | `CONNECTION_CHECK_HOST_NOT_READY`       |
-| A setup step, an app check or the end of the connector's process is unconfirmed                           | `CONNECTION_CHECK_SETUP_UNRESOLVED`     |
-| No tunnel is saved                                                                                        | `CONNECTION_CHECK_CONNECTOR_NOT_SET_UP` |
-| The saved runtime is not of this build and these settings, or no client is running: one that ended is not | `CONNECTION_CHECK_RUNTIME_NOT_RUNNING`  |
-| No app is chosen                                                                                          | `CONNECTOR_APP_TARGET_REQUIRED`         |
-| The retained proof is over another folder than the check                                                  | `CONNECTION_CHECK_OWNER_CHANGED`        |
-| There is no proof, and the challenge of the running start is used or not the saved one                    | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
-
-A Full check in ChatGPT asks the same through `inbound/peers/connection`, and Chat
-stores no attempt when it is refused
-([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). The
-first five causes are judged once for both. The last two, and claims that cannot be
-read, refuse a Ping alone: the message of a Full check carries no challenge and needs
-no proof, so it may be sent after a Ping that nobody answered. A Full check also
-waits for a Setup step of the Computer or of ChatGPT and for a folder edit of
-unknown outcome. Its answer names the app, the runtime and the generations.
-
-The folder of a check is the verified one, else the one verified last while it is
-still approved, else the first approved one. The preparation takes it from the
-settings and not from the request, and its answer names it.
+## The challenge of a start
 
 The connector answers the challenge of its own start and no other, so a challenge
 is never made for a check. It is used once its claim is written, which is before a
