@@ -1,3 +1,5 @@
+import { observedResult } from "../command/dispatch/intents";
+import { guideHistoryKey } from "../computer/folder/root";
 import { fencesNothing } from "../command/admission/export";
 import { isStop, unconfirmedStop } from "../command/feedback/stop";
 import { EARLIER_CLIENT_ENDING } from "../computer/connection/earlier";
@@ -23,7 +25,20 @@ export function intentPatch(
   key: string,
   result: Intent,
 ): Partial<WindowSnapshot> {
-  return { intents: { ...state.intents, [key]: result } };
+  const intents = { ...state.intents, [key]: result };
+  const earlier = state.intents[key];
+  if (!earlier) return { intents };
+  // A new guide for A may verify a different folder. Keep the old result
+  // with its original order until the affected folder's own check answers it.
+  const history = guideHistoryKey(observedResult(earlier));
+  const order = state.setupCheckOrder?.[key];
+  if (!history || !order || (state.setupCheckOrder?.[history] ?? 0) >= order)
+    return { intents };
+  intents[history] = { ...earlier, id: history };
+  return {
+    intents,
+    setupCheckOrder: { ...state.setupCheckOrder, [history]: order },
+  };
 }
 
 /**
@@ -35,14 +50,19 @@ export function pendingPatch(
   key: string,
   sequence: number | null,
 ): Partial<WindowSnapshot> {
+  const patch = intentPatch(state, key, {
+    id: key,
+    state: "pending",
+    code: null,
+    inFlight: true,
+  });
+  if (sequence === null) return patch;
   return {
-    intents: {
-      ...state.intents,
-      [key]: { id: key, state: "pending", code: null, inFlight: true },
+    ...patch,
+    setupCheckOrder: {
+      ...(patch.setupCheckOrder ?? state.setupCheckOrder),
+      [key]: sequence,
     },
-    ...(sequence !== null
-      ? { setupCheckOrder: { ...state.setupCheckOrder, [key]: sequence } }
-      : {}),
   };
 }
 

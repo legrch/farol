@@ -26,7 +26,7 @@ it.each(["stale", "unavailable"] as const)(
 );
 it("names a refused workspace check as a workspace problem, not a connection problem", async () => {
   const value = working();
-  const id = `settings:computer.verify-workspace:${
+  const id = `settings:computer.guide-folder:${
     (value.configuration as { settings: ReturnType<typeof readySettings> })
       .settings.computer.workspaces[0]!.workspaceId
   }`;

@@ -32,7 +32,7 @@ type Scene = Readonly<{
 
 const binding = { documentGeneration: 7, sequence: 19 };
 const verify = "settings:chatgpt.verify:";
-const folder = `settings:computer.verify-workspace:${workspaceId}`;
+const folder = `settings:computer.guide-folder:${workspaceId}`;
 const connect = "settings:connector.save-and-connect:";
 const health = "settings:connector.check-health:";
 const test = "settings:connector.verify-app:";

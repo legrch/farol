@@ -40,7 +40,7 @@ export function writtenRefusal(result: Intent): string | null {
       : null) ??
     connectorRefusal(result.code) ??
     folderLimitRefusal(result.code) ??
-    (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
+    (/^computer\.guide-folder$/u.test(kind)
       ? workspaceRootChangeRemedy(result.code)
       : null) ??
     (/^computer\./u.test(kind)
@@ -61,7 +61,10 @@ export function actionFeedback(result: Intent): string {
         : "")
     );
   // The last word of a folder change that Go gave no connection back.
-  if (result.cancelled && result.code === STOPPED_BY_OWNER)
+  if (
+    result.guide?.code === STOPPED_BY_OWNER ||
+    (result.cancelled && result.code === STOPPED_BY_OWNER)
+  )
     return "Saved. This Mac stays disconnected, as you left it.";
   // Closing the dialog of a support file is no failure.
   if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
@@ -78,7 +81,13 @@ export function actionFeedback(result: Intent): string {
   // Of a support file nothing else needs checking before the next try.
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
-  if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
+  if (
+    unconfirmedStop(result) ||
+    (result.guide?.step === "stop" && result.state === "unknown")
+  )
+    return STOP_UNCONFIRMED;
+  if (result.guideOperationId && !result.guide && result.state === "unknown")
+    return "Farol could not confirm the workspace change. Refresh status to check its result. Do not repeat the action.";
   const always = savedCaveat(result) ?? everyStepRefusal(result);
   if (always) return always;
   const unsaved = NOT_SAVED[result.code ?? ""];

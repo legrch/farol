@@ -46,7 +46,7 @@ it("is done when every folder passed its check", () => {
 it("is held by a folder that changed under its check", () => {
   const result = foldersStep(snapshot(), false, [
     refused(
-      `settings:computer.verify-workspace:${workspaceId}`,
+      `settings:computer.guide-folder:${workspaceId}`,
       "WORKSPACE_ROOT_CHANGED",
     ),
   ]);
@@ -54,13 +54,41 @@ it("is held by a folder that changed under its check", () => {
   expect(result.action?.label).toBe("Review workspace approval");
 });
 
+it("ends a root refusal when the failing folder leaves the saved list", () => {
+  const id = `settings:computer.guide-folder:${workspaceId}`;
+  const result = foldersStep(snapshot(), false, [
+    {
+      ...refused(id, "WORKSPACE_ROOT_CHANGED"),
+      guide: {
+        operationId: "guide-a",
+        workspaceId: "removed-b",
+        state: "failed",
+        step: "verify",
+        reconnected: false,
+        leftStopped: false,
+      },
+    },
+  ]);
+  expect(result.allowed).toBe(true);
+  expect(result.actionError).toBeNull();
+});
+
 it("tells a refused change under the step that stays done", () => {
   const result = foldersStep(snapshot(), false, [
     refused(
-      `settings:computer.update-access:${workspaceId}`,
+      `settings:computer.remove-workspace:${workspaceId}`,
       "AUTHORITY_CHANGE_IN_PROGRESS",
     ),
   ]);
   expect(result.allowed).toBe(true);
   expect(result.actionError?.cause).toContain("another change in Farol");
+});
+
+it("never treats a passing saved check as proof of the requested guide changes", () => {
+  const id = `settings:computer.guide-folder:${workspaceId}`;
+  expect(
+    foldersStep(snapshot(), false, [
+      { id, state: "unknown", code: null, guideCheckOnly: false },
+    ]).state,
+  ).toBe("unknown");
 });

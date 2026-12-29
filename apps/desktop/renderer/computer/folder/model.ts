@@ -42,8 +42,6 @@ export type Commands = Readonly<{
 export type FoldersPage = Readonly<{
   folders: readonly Folder[];
   commands: Commands;
-  /** The last check of a folder was let go without its record. */
-  lapsed: boolean;
   /** What is said of a connection that a folder check left stopped. */
   leftStopped: Readonly<{ said: string; connect: Held }> | null;
   tooMany: string | null;
@@ -93,16 +91,19 @@ function commandsNote(computer: ProductSettings["computer"]): Commands["note"] {
 export function foldersPage(
   snapshot: WindowSnapshot,
   settings: ProductSettings,
-  flow: Pick<FolderFlow, "access" | "busy" | "stopped" | "connectRefused">,
+  flow: Pick<
+    FolderFlow,
+    "unconfirmed" | "picking" | "busy" | "stopped" | "connectRefused"
+  >,
   actions: Pick<Actions, "allowed" | "computerPauseReason">,
 ): FoldersPage {
   const { computer } = settings;
   const { allowed, computerPauseReason } = actions;
   const down = engineDown(snapshot.engine);
-  // Only the window's own run under way holds what takes access away.
+  // A withdrawal still goes to the engine during a check.
   const running: Held = flow.busy ? "running" : null;
-  const paused: Held =
-    running ?? (flow.access.requiresReadback() ? "unconfirmed" : null);
+  const picker: Held = flow.picking ? "running" : null;
+  const paused: Held = running ?? (flow.unconfirmed ? "unconfirmed" : null);
   const unless = (permitted: boolean): Held =>
     permitted ? null : "not-allowed";
 
@@ -119,10 +120,14 @@ export function foldersPage(
         held:
           // Read only is all a writable folder offers to change to.
           access === "write"
-            ? (running ??
-              unless(allowed("computer.update-access", workspaceId, true)))
+            ? (picker ??
+              unless(allowed("computer.guide-folder", workspaceId, true)))
             : (paused ??
-              unless(allowed("computer.update-access", workspaceId))),
+              unless(
+                allowed("computer.guide-folder", workspaceId, false, {
+                  access: "write",
+                }),
+              )),
       },
       checked,
       unchecked:
@@ -131,13 +136,14 @@ export function foldersPage(
           : (computerPauseReason ??
             "Workspace access has not passed its check."),
       check:
-        paused ?? unless(allowed("computer.verify-workspace", workspaceId)),
+        paused ??
+        unless(allowed("computer.guide-folder", workspaceId, false, {})),
       // From this folder's own saved check, so it survives other
       // configuration results and each folder shows its own note.
       writableByOthers:
         checked && workspace.accessCheck?.writableByOthers === true,
       remove:
-        running ?? unless(allowed("computer.remove-workspace", workspaceId)),
+        picker ?? unless(allowed("computer.remove-workspace", workspaceId)),
     };
   };
 
@@ -152,17 +158,16 @@ export function foldersPage(
     commands: {
       ready,
       held: ready
-        ? (running ??
-          unless(allowed("computer.update-commands", undefined, true)))
+        ? (picker ?? unless(allowed("computer.guide-folder", undefined, true)))
         : (paused ??
           unless(
-            allowed("computer.update-commands") &&
-              (computer.filePolicy === "approved-roots-v1" ||
-                allowed("computer.update-file-policy")),
+            allowed("computer.guide-folder", undefined, false, {
+              commands: "workspace",
+              filePolicy: "approved-roots-v1",
+            }),
           )),
       note: commandsNote(computer),
     },
-    lapsed: flow.access.checkLapsed(),
     leftStopped: leftStopped
       ? {
           said: flow.connectRefused

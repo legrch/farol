@@ -27,38 +27,57 @@ describe("removing a folder", () => {
     const held: [boolean, number][] = [];
     w.flow.subscribe(() => held.push([w.flow.busy, w.sent.length]));
     await removeFolder(w.port, secondFolderId);
-    // The removal stopped the connection by itself.
-    expect(w.sent).toEqual([
-      REMOVE,
-      "computer.verify-workspace",
-      "connector.start",
-    ]);
+    expect(w.sent).toEqual([REMOVE, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      continues: "removal",
+      previousRuntime: "b".repeat(64),
+      workspaceId: fixtureWorkspaceId,
+      folderIds: [fixtureWorkspaceId],
+    });
     expect(held).toEqual([
       [true, 0],
-      [false, 1],
-      [true, 1],
       [false, w.sent.length],
     ]);
   });
 
+  it("continues an offline removal without a runtime", async () => {
+    const w = twoFolders();
+    w.apply({ kind: "connector.stop" });
+    await removeFolder(w.port, secondFolderId);
+    expect(w.commands.at(-1)).toMatchObject({ continues: "removal" });
+    expect(w.commands.at(-1)).not.toHaveProperty("previousRuntime");
+  });
+
   it("is sent over an unconfirmed change, and checks nothing then", async () => {
     const w = twoFolders();
-    w.answers["computer.verify-workspace"] = () => null;
+    w.answers["computer.guide-folder"] = () => null;
     await removeFolder(w.port, secondFolderId);
-    expect(w.flow.access.requiresReadback()).toBe(true);
+    expect(w.flow.unconfirmed).toBe(true);
     w.sent.length = 0;
     await removeFolder(w.port, fixtureWorkspaceId);
     expect(w.sent).toEqual([REMOVE]);
   });
 
-  it("sends nothing while a change runs or without settings", async () => {
+  it("withdraws during a change and leaves its busy state alone", async () => {
     const w = twoFolders();
     w.flow.busy = true;
     await removeFolder(w.port, secondFolderId);
+    expect(w.sent).toEqual([REMOVE]);
+    expect(w.flow.busy).toBe(true);
     w.flow.busy = false;
     w.move({ configuration: { status: "unavailable" } });
     await removeFolder(w.port, secondFolderId);
-    expect(w.sent).toEqual([]);
+    expect(w.sent).toEqual([REMOVE]);
+  });
+
+  it("withdraws from a stale row without guiding the changed scope", async () => {
+    const w = twoFolders();
+    const rendered = w.port.snapshot();
+    w.save((next) => {
+      next.computer.commands = "workspace";
+    });
+    await removeFolder({ ...w.port, rendered }, secondFolderId);
+    expect(w.sent).toEqual([REMOVE]);
   });
 
   it("has nothing to check once the last folder is gone", async () => {
@@ -70,6 +89,20 @@ describe("removing a folder", () => {
   it.each<[string, (w: ReturnType<typeof twoFolders>) => void]>([
     ["he left the page", (w) => w.move({ destination: { area: "chat" } })],
     ["the build changed", (w) => w.move({ buildId: "b".repeat(64) })],
+    [
+      "the connection changed",
+      (w) =>
+        w.save((next) => {
+          next.connectors.secureMcp.generation++;
+        }),
+    ],
+    [
+      "the generation advanced twice",
+      (w) =>
+        w.save((next) => {
+          next.computer.generation++;
+        }),
+    ],
     [
       "another action ran",
       (w) => w.move({ intents: { "settings:general.update:": {} } }),

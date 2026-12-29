@@ -6,16 +6,15 @@ import { connectAgain } from "./connect";
 import { folderSetup } from "./flow";
 import { foldersPage } from "./model";
 import { removeFolder } from "./remove";
-import { useReread } from "./reread";
 import { FolderRow } from "./row";
 import { updateFolder } from "./update";
 
 export function Folders({ settings, facade, snapshot, actions }: PageProps) {
   const flow = folderSetup(facade);
   useSyncExternalStore(flow.subscribe, flow.revision);
-  useReread(flow, actions.refresh);
   const port: FolderPort = {
     flow,
+    rendered: snapshot,
     snapshot: () => facade.getSnapshot(),
     run: (command) => actions.run(command),
     runClassified: (command) => actions.runClassified(command),
@@ -25,12 +24,6 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
   const none = page.folders.length === 0;
   return (
     <>
-      {page.lapsed && (
-        <p className="description" role="status">
-          The last folder check was not confirmed. Each folder shows what is
-          saved; use Check access where it has not passed.
-        </p>
-      )}
       {page.leftStopped && (
         <div className="setup-result" role="alert">
           <p>{page.leftStopped.said}</p>

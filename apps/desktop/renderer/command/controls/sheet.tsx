@@ -122,8 +122,9 @@ export function UnresolvedActionsContent({
             Refresh status
           </button>
           <p className="description">
-            Refreshing cannot prove that an unknown action did not run. Only
-            existing workspace edits support operation readback.
+            Refresh checks the status of existing workspace edits and folder
+            access changes. Refreshing cannot prove that an unknown action did
+            not run.
           </p>
         </>
       )}

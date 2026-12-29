@@ -287,7 +287,7 @@ const rows: readonly Row[] = [
     settings: uncheck,
     snapshot: () => ({
       intents: intents(
-        `settings:computer.verify-workspace:${workspaceId}`,
+        `settings:computer.guide-folder:${workspaceId}`,
         "refused",
       ),
     }),

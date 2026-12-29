@@ -1,3 +1,4 @@
+import { guideFolder } from "../../apps/desktop/renderer/computer/folder/update";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
@@ -698,12 +699,8 @@ describe("the refused Disconnect that only a restart ends", () => {
         lose(h);
         await act(async () => {
           await h.c.configure(
-            {
-              kind: "computer.update-access",
-              workspaceId,
-              access: "write",
-            },
-            `settings:computer.update-access:${workspaceId}`,
+            guideFolder(h.c.getSnapshot(), workspaceId, { access: "write" })!,
+            `settings:computer.guide-folder:${workspaceId}`,
           );
         });
         expect(h.gate().getAttribute("data-result-state")).toBe("unknown");

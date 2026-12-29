@@ -1,6 +1,5 @@
 import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
-import { workspaceReadbackBinding } from "../computer/folder/access";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { canSetInstallOnQuitPreference } from "../release/update/eligible";
 import { WindowController } from "./controller";
@@ -4312,45 +4311,7 @@ describe("bounded Setup sign-in observation", () => {
   );
 });
 
-describe("request-owned native workspace readback", () => {
-  // Parsed adapter fixtures only; no native host or filesystem qualification.
-  const workspaceId = "22222222-2222-4222-8222-222222222222";
-  const buildId = "3".repeat(64);
-  const issuedCheckId = "44444444-4444-4444-8444-444444444444";
-  const priorCheckId = "55555555-5555-4555-8555-555555555555";
-  function workspace(checked = false, checkId = issuedCheckId) {
-    const value = settings();
-    value.computer.workspaces = [
-      {
-        workspaceId,
-        root: "/approved/project",
-        label: "Project",
-        access: "write",
-        excludedPaths: [],
-        rootIdentity: { device: "1", inode: "2" },
-      },
-    ];
-    if (checked) {
-      value.computer.workspaces[0]!.accessCheck = {
-        checkId,
-        rootIdentity: { device: "1", inode: "2" },
-        buildId,
-        computerGeneration: value.computer.generation,
-        verifiedAt: "2026-10-02T20:00:00.000Z",
-      };
-      value.setup.computer.reachable = "reachable";
-      value.setup.computer.verified = {
-        profile: "farol",
-        configRevision: value.computer.generation,
-        workspaceId,
-        runtimeGeneration: "a".repeat(64),
-        buildId,
-        protocol: "secure-mcp",
-        verifiedAt: "2026-10-02T20:00:00.000Z",
-      };
-    }
-    return value;
-  }
+describe("native settings readback", () => {
   it.each([
     "superseded",
     "disposed",
@@ -4370,153 +4331,6 @@ describe("request-owned native workspace readback", () => {
     expect(await read).toEqual({ status: "unqualified", reason });
     c.dispose();
   });
-  it.each([
-    "matching",
-    "unchanged-prior",
-    "other-result",
-    "reused-id",
-    "unidentified",
-    "previous-runtime",
-    "wrong-target",
-    "wrong-build",
-    "wrong-generation",
-    "wrong-scope",
-    "wrong-connection",
-    "backend-unknown",
-    "forged",
-    "late",
-    "disposed",
-  ] as const)(
-    "resolves only an exact check from %s evidence, preserving an unrelated unknown",
-    async (condition) => {
-      const f = fixture();
-      const initial = ["unchanged-prior", "other-result", "reused-id"].includes(
-        condition,
-      )
-        ? workspace(true, priorCheckId)
-        : workspace();
-      vi.mocked(f.api.bootstrap).mockResolvedValue({
-        ...bootstrap(),
-        configuration: { status: "ready", settings: initial },
-      });
-      const c = new WindowController(f.api);
-      await c.start();
-      const command = {
-        kind: "computer.verify-workspace",
-        workspaceId,
-        ...(condition === "unidentified"
-          ? {}
-          : {
-              checkId: condition === "reused-id" ? priorCheckId : issuedCheckId,
-            }),
-      } as const;
-      const id = `settings:${command.kind}:${workspaceId}`;
-      let pending = workspaceReadbackBinding(initial, buildId, command);
-      if (condition === "previous-runtime")
-        pending = { ...pending, previousRuntimeGeneration: "a".repeat(64) };
-      vi.mocked(f.api.configure).mockRejectedValue(new Error("reply lost"));
-      const original = await c.configure(command, id);
-      const unrelated = await c.configure(
-        { kind: "model.rollback" },
-        "settings:model.rollback:",
-      );
-      const checked = workspace(
-        true,
-        condition === "unchanged-prior" || condition === "reused-id"
-          ? priorCheckId
-          : condition === "other-result"
-            ? "66666666-6666-4666-8666-666666666666"
-            : issuedCheckId,
-      );
-      if (condition === "wrong-generation") checked.computer.generation++;
-      if (condition === "wrong-scope")
-        checked.computer.workspaces[0]!.rootIdentity = {
-          device: "1",
-          inode: "999",
-        };
-      if (condition === "wrong-connection")
-        checked.connectors.secureMcp.generation++;
-      if (condition === "backend-unknown")
-        checked.setup.computer.outcomeUnknown = true;
-      vi.mocked(f.api.bootstrap).mockResolvedValue({
-        ...bootstrap(),
-        configuration: { status: "ready", settings: checked },
-      });
-      const receipt = await c.refreshReadback();
-      expect(receipt.status).toBe("adopted");
-      if (condition === "late") await c.refresh();
-      if (condition === "disposed") c.dispose();
-      const result = c.reconcileWorkspaceReadback(
-        condition === "forged" ? { ...receipt } : receipt,
-        id,
-        condition === "wrong-target"
-          ? {
-              ...pending,
-              command: {
-                ...command,
-                workspaceId: "33333333-3333-4333-8333-333333333333",
-              },
-            }
-          : condition === "wrong-build"
-            ? { ...pending, buildId: "f".repeat(64) }
-            : pending,
-      );
-      expect(result !== null).toBe(
-        condition === "matching" || condition === "previous-runtime",
-      );
-      expect(c.getSnapshot().intents[unrelated.id]).toBe(unrelated);
-      expect(original.state).toBe("unknown");
-      if (condition === "matching" || condition === "previous-runtime") {
-        expect(result).toMatchObject({
-          state: "applied",
-          code: "WORKSPACE_READBACK_CONFIRMED",
-          workspaceReadback: { originalCode: original.code },
-        });
-        expect(c.reconcileWorkspaceReadback(receipt, id, pending)).toBeNull();
-      } else expect(c.getSnapshot().intents[id]).toBe(original);
-      expect(f.api.configure).toHaveBeenCalledTimes(2);
-      c.dispose();
-    },
-  );
-  it.each(["computer.verify-workspace", "computer.check-folder"] as const)(
-    "retains typed backend write uncertainty for %s despite an exact visible check",
-    async (kind) => {
-      const f = fixture();
-      const initial = workspace();
-      vi.mocked(f.api.bootstrap).mockResolvedValue({
-        ...bootstrap(),
-        configuration: { status: "ready", settings: initial },
-      });
-      const c = new WindowController(f.api);
-      await c.start();
-      const command = { kind, workspaceId, checkId: issuedCheckId };
-      const id = `settings:${kind}:${workspaceId}`;
-      const pending = workspaceReadbackBinding(initial, buildId, command);
-      const checked = workspace(true, issuedCheckId);
-      expect(checked.setup.computer.outcomeUnknown).toBe(false);
-      vi.mocked(f.api.configure).mockResolvedValueOnce({
-        ok: false,
-        error: "SETTINGS_WRITE_FAILED",
-        snapshot: { status: "ready", settings: checked },
-      });
-      const original = await c.configure(command, id);
-      expect(original).toMatchObject({
-        state: "unknown",
-        code: "SETTINGS_WRITE_FAILED",
-      });
-      vi.mocked(f.api.bootstrap).mockResolvedValue({
-        ...bootstrap(),
-        configuration: { status: "ready", settings: checked },
-      });
-      const receipt = await c.refreshReadback();
-      expect(receipt.status).toBe("adopted");
-      expect(c.reconcileWorkspaceReadback(receipt, id, pending)).toBeNull();
-      expect(c.getSnapshot().intents[id]).toBe(original);
-      expect(await c.configure(command, id)).toBe(original);
-      expect(f.api.configure).toHaveBeenCalledTimes(1);
-      c.dispose();
-    },
-  );
 });
 
 it("samples a newly loaded ChatGPT page while Sign in is open without publishing saved readiness", async () => {

@@ -36,3 +36,55 @@ describe("configuration command schema", () => {
       );
   });
 });
+
+it("binds a guide to the visible scope without the settings revision", () => {
+  const request = {
+    kind: "computer.guide-folder",
+    operationId: id,
+    workspaceId: id,
+    folderIds: [id],
+    buildId: "a".repeat(64),
+    generation: 1,
+    connectorGeneration: 1,
+    credential: "missing",
+    gitHistoryApproved: false,
+  };
+  expect(ProductConfigurationCommandSchema.parse(request)).toEqual(request);
+  const previousRuntime = "b".repeat(64);
+  for (const continues of ["addition", "removal"]) {
+    const continuation = { ...request, continues, previousRuntime };
+    expect(ProductConfigurationCommandSchema.parse(continuation)).toEqual(
+      continuation,
+    );
+  }
+  const read = {
+    kind: request.kind,
+    operationId: id,
+    workspaceId: id,
+    observe: true,
+  };
+  expect(ProductConfigurationCommandSchema.parse(read)).toEqual(read);
+  expect(
+    ProductConfigurationCommandSchema.safeParse({ ...read, access: "write" })
+      .success,
+  ).toBe(false);
+  expect(
+    ProductConfigurationCommandSchema.safeParse({ ...request, observe: true })
+      .success,
+  ).toBe(false);
+  for (const change of [
+    { continues: "" },
+    { continues: "other" },
+    { previousRuntime },
+    { continues: "removal", previousRuntime: "" },
+    { folderIds: [] },
+    { generation: 0 },
+    { revision: 2 },
+    { operationId: "bad" },
+    { observe: false },
+  ])
+    expect(
+      ProductConfigurationCommandSchema.safeParse({ ...request, ...change })
+        .success,
+    ).toBe(false);
+});

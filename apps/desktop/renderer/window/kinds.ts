@@ -2,7 +2,6 @@
 // takes in it. A kind that is not here has none: it is sent and answered.
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { Intent } from "../contract/intent";
-import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { converse } from "../chat/conversation/adopt";
 import { inspectAccount } from "../chat/direct/adopt";
 import { accountStep, cancelTask, prepareTask } from "../chat/readonly/adopt";
@@ -22,7 +21,6 @@ import { saveAndConnect, stop } from "../computer/connection/adopt";
 import {
   acknowledgeEdit,
   applyEdit,
-  checkFolder,
   observeEdit,
   prepareEdit,
 } from "../computer/folder/adopt";
@@ -39,7 +37,6 @@ export type KindPorts = Omit<SurfacePorts, "signin"> &
       Pick<SignIn, "capture" | "startVerification" | "settleVerification">;
     presentBrowser: () => Promise<Intent>;
     edits: EditRegistry;
-    checks: Map<string, WorkspaceReadbackBinding>;
   }>;
 
 /** What a support export saved. */
@@ -58,7 +55,6 @@ const exportSupport: Begin<Command<"support.export">> = () => ({
 
 export function createKinds(ports: KindPorts): Kinds {
   const surface = openSurface(ports);
-  const check = checkFolder(ports.checks);
   return {
     "chatgpt.observe-sign-in": observeSignIn,
     "chatgpt.present-browser": () => ({ instead: ports.presentBrowser }),
@@ -72,8 +68,6 @@ export function createKinds(ports: KindPorts): Kinds {
     "connector.test-connection": testConnection,
     "chatgpt.run-deep-test": runDeepTest,
     "chatgpt.recover-task-result": recoverTask,
-    "computer.verify-workspace": check,
-    "computer.check-folder": check,
     "computer.prepare-workspace-edit": prepareEdit(ports.edits),
     "computer.apply-workspace-edit": applyEdit(ports.edits),
     "computer.observe-workspace-edit": observeEdit(ports.edits),

@@ -109,7 +109,7 @@ const GENERAL =
 // opening's are about that act alone.
 const donors = kinds.filter(
   (kind) =>
-    !/^(?:chatgpt\.|connector\.(?:verify|test)|computer\.(?:verify-workspace|check-folder))/u.test(
+    !/^(?:chatgpt\.|connector\.(?:verify|test)|computer\.guide-folder)/u.test(
       kind,
     ),
 );

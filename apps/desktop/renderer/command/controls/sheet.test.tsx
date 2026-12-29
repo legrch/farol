@@ -144,6 +144,9 @@ describe("Unresolved actions sheet", () => {
     expect(s.host.textContent).toContain(
       "Refreshing cannot prove that an unknown action did not run.",
     );
+    expect(s.host.textContent).toContain(
+      "workspace edits and folder access changes",
+    );
     expect(s.button("Save support file…")).toBeTruthy();
     expect(s.host.textContent).not.toContain("Workspace edit result");
     await act(async () => s.button("Refresh status")!.click());

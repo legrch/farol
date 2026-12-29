@@ -10,7 +10,6 @@ import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult, RendererFacade } from "../contract/facade";
 import type { PreloadApi } from "../contract/preload";
 import type { UpdateAction } from "../release/update/model";
-import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";
@@ -87,16 +86,6 @@ export class WindowController implements RendererFacade {
   }
   refreshReadback(): Promise<NativeRefreshResult> {
     return this.owners.writes.refresh();
-  }
-  lapseFolderCheck(intention: string): void {
-    this.owners.writes.lapse(intention);
-  }
-  reconcileWorkspaceReadback(
-    receipt: NativeRefreshResult,
-    intention: string,
-    pending: WorkspaceReadbackBinding,
-  ): Intent | null {
-    return this.owners.readback.reconcileWorkspace(receipt, intention, pending);
   }
   selfTest(command: unknown): Promise<unknown> {
     return askSelfTest(this.owners.window, command);

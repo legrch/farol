@@ -1,13 +1,16 @@
 import {
   changeAuthority,
   holdAuthority,
-  type AuthorityLink,
   type AuthorityReply,
   type Held,
   type HoldKind,
   type NotHeld,
 } from "../../bridge/computer/authority";
+import { followGuide } from "../../bridge/computer/guide";
+import type { SettingsDocuments } from "../../bridge/computer/settings";
 import type {
+  FolderGuideAnswer,
+  FolderGuideRequest,
   ComputerAuthorityAdd,
   ComputerAuthorityCodex,
   ComputerAuthorityVerify,
@@ -28,7 +31,7 @@ export type AuthorityEffect =
   | Readonly<{ codex: ComputerAuthorityCodex }>;
 
 type DesktopAuthorityPorts = Readonly<{
-  link: () => AuthorityLink | null;
+  link: () => Pick<SettingsDocuments, "ask" | "refresh"> | null;
   facts: Pick<DesktopFactsOwner, "changed">;
   warn: (event: string, detail: string) => void;
 }>;
@@ -65,6 +68,60 @@ const mayBeOpen = (reply: AuthorityReply): boolean =>
 const same = (a: SettingsDocumentChange, b: SettingsDocumentChange): boolean =>
   a.kind === b.kind && a.input === b.input;
 
+// These are recovery comparisons only. The desktop never resubmits a guide.
+function reductions(request: FolderGuideRequest): SettingsDocumentChange[] {
+  const { workspaceId, access, commands, gitHistoryApproved } = request;
+  const now = new Date().toISOString();
+  const changes: SettingsDocumentChange[] = [];
+  if (access === "read")
+    changes.push({
+      kind: "access",
+      now,
+      input: JSON.stringify({ workspaceId, access }),
+    });
+  if (commands === "none")
+    changes.push({
+      kind: "commands",
+      now,
+      input: JSON.stringify({ commands }),
+    });
+  if (gitHistoryApproved === false)
+    changes.push({
+      kind: "history",
+      now,
+      input: JSON.stringify({ workspaceId, approved: false }),
+    });
+  return changes;
+}
+
+/** Whether a guide that is done decided anew what an earlier change took away. */
+function decides(
+  { workspaceId, access, commands, gitHistoryApproved }: FolderGuideRequest,
+  { kind, input }: SettingsDocumentChange,
+): boolean {
+  if (kind === "commands") return commands !== undefined;
+  const asked = kind === "access" ? access : gitHistoryApproved;
+  return (
+    (kind === "access" || kind === "history") &&
+    asked !== undefined &&
+    (JSON.parse(input) as { workspaceId?: string }).workspaceId === workspaceId
+  );
+}
+
+/** The steps a guide reaches only once its withdrawals are saved. */
+const AFTER_WITHDRAWALS: ReadonlySet<string> = new Set([
+  "verify",
+  "check",
+  "start",
+]);
+
+type Guide = Readonly<{
+  request: FolderGuideRequest;
+  link: object;
+  /** What was open before it. */
+  earlier: readonly SettingsDocumentChange[];
+}>;
+
 export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   // The changes of this window that Go has not answered yet.
   let asked = 0;
@@ -72,7 +129,69 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   // those that the engine which refused them withholds. The ones asked before
   // his next change that is made end with it, unless Go says that access is
   // still withheld: it does not say of which, so then only the same change ends.
-  const open = new Set<SettingsDocumentChange>();
+  const open = new Map<SettingsDocumentChange, string | null>();
+  // The guides whose answer is still owed, by the engine that runs each. Their
+  // withdrawals may be ahead of them, so no other change settles those: only the
+  // answer does, however late it is read, or the end of that engine.
+  const guides = new Map<string, Guide>();
+  const held = (change: SettingsDocumentChange): boolean => {
+    const guide = guides.get(open.get(change) ?? "");
+    return guide !== undefined && guide.link === ports.link();
+  };
+
+  function answered({ operationId, state, step }: FolderGuideAnswer): void {
+    const guide = guides.get(operationId);
+    if (!guide) return;
+    // A changed scope or a failure can still have attempted a withdrawal, whose
+    // hold may not be saved either.
+    if (
+      state === "done" ||
+      state === "busy" ||
+      (state === "refused" && !step) ||
+      AFTER_WITHDRAWALS.has(step ?? "")
+    )
+      for (const [change, id] of open)
+        if (id === operationId) open.delete(change);
+    if (state === "done")
+      for (const earlier of guide.earlier)
+        if (decides(guide.request, earlier)) open.delete(earlier);
+    if (state !== "running") guides.delete(operationId);
+  }
+
+  async function submit(
+    request: FolderGuideRequest,
+  ): ReturnType<typeof followGuide> {
+    asked += 1;
+    try {
+      if (!(await ports.facts.changed()))
+        return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+      const link = ports.link();
+      if (!link) return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+      const { operationId } = request;
+      if (
+        guides.has(operationId) ||
+        [...open.values()].some((id) => id === operationId)
+      )
+        return { status: "refused", code: "AUTHORITY_CHANGE_IN_PROGRESS" };
+      const earlier = [...open.keys()].filter((change) => !held(change));
+      guides.set(operationId, { request, link, earlier });
+      // The next engine is told of them even while this one still runs them.
+      for (const change of reductions(request)) open.set(change, operationId);
+      const reply = await followGuide(link, request);
+      if (reply.answer) answered(reply.answer);
+      else if (
+        reply.unrun ||
+        (reply.status === "refused" && reply.code === "SETTINGS_INPUT_INVALID")
+      ) {
+        guides.delete(operationId);
+        for (const [change, id] of open)
+          if (id === operationId) open.delete(change);
+      }
+      return reply;
+    } finally {
+      asked -= 1;
+    }
+  }
 
   function refused(
     requested: string,
@@ -105,7 +224,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       // Go judges by what it was told, so nothing is asked over older facts.
       if (!(await ports.facts.changed()))
         return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
-      const before = [...open];
+      const before = [...open.keys()].filter((item) => !held(item));
       const reply = await changeAuthority(ports.link(), {
         command: JSON.stringify(command),
         ...effect,
@@ -117,7 +236,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
         const withheld = reply.answer?.state.withheld === true;
         for (const earlier of before)
           if (!withheld || (made && same(earlier, made))) open.delete(earlier);
-      } else if (made && mayBeOpen(reply)) open.add(made);
+      } else if (made && mayBeOpen(reply)) open.set(made, null);
       return reply;
     } finally {
       asked -= 1;
@@ -136,13 +255,14 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   return Object.freeze({
     change,
     hold,
+    guide: Object.freeze({ submit, answered }),
     /** Whether a change this window asked for is still unanswered. */
     changing: () => asked > 0,
     /**
      * The owner's changes that the next engine compares with what is saved: one
      * that is not there may still be missing.
      */
-    unanswered: (): readonly SettingsDocumentChange[] => [...open],
+    unanswered: (): readonly SettingsDocumentChange[] => [...open.keys()],
   });
 }
 

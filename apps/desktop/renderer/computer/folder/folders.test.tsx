@@ -7,7 +7,6 @@ import {
 } from "../../../ipc/configuration/contract";
 import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
-import { GuidedWorkspaceAccess } from "./access";
 import type { RendererFacade } from "../../contract/facade";
 import type { Actions, PageProps } from "../../command/dispatch/actions";
 
@@ -145,7 +144,7 @@ function setup({
     hosts.push({ unmount: () => root.unmount(), host });
     return host;
   };
-  return { host: mount(), mount, facade, run, runClassified };
+  return { host: mount(), mount, facade, run, runClassified, snapshot };
 }
 const button = (host: ParentNode, text: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -256,39 +255,26 @@ describe("Folders", () => {
     });
     await act(async () => button(row(host, "project"), "Re-check").click());
     expect(runClassified.mock.calls[0]![0]).toMatchObject({
-      kind: "computer.verify-workspace",
+      kind: "computer.guide-folder",
       workspaceId: projectId,
     });
   });
-  it("reads a lapsed check once its bound has passed, however early the timer", async () => {
-    vi.useFakeTimers();
-    try {
-      const armed = globalThis.setTimeout;
-      vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
-        armed(run, ms > 1 ? ms - 1 : ms),
-      );
-      const at = Date.now() + 60_000;
-      vi.spyOn(
-        GuidedWorkspaceAccess.prototype,
-        "checkLapsesAt",
-      ).mockReturnValue(at);
-      const readAt: number[] = [];
-      setup({
-        refresh: async () => {
-          readAt.push(Date.now());
-          return null;
-        },
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(60_000);
-      });
-      expect(readAt).toEqual([at]);
-    } finally {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
+  it("sends the folders and generation shown when Commands was rendered", async () => {
+    const { host, snapshot, facade, runClassified } = setup();
+    const live = structuredClone(snapshot);
+    live.configuration.settings.computer.generation++;
+    live.configuration.settings.computer.workspaces.pop();
+    Object.assign(facade, { getSnapshot: () => live });
+    await act(async () =>
+      host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(),
+    );
+    expect(runClassified.mock.calls[0]![0]).toMatchObject({
+      generation: 1,
+      folderIds: [projectId, scratchId],
+      commands: "workspace",
+    });
   });
+
   // Nothing else redraws a page: the window's snapshot need not change when
   // the flow ends.
   it("frees a page mounted again while a folder flow ran", async () => {
@@ -302,7 +288,8 @@ describe("Folders", () => {
     act(() => first.unmount());
     first.host.remove();
     const again = mount();
-    expect(button(again, "Remove scratch").disabled).toBe(true);
+    expect(button(again, "Remove scratch").disabled).toBe(false);
+    expect(button(again, "Re-check").disabled).toBe(true);
     await act(async () => end(null));
     expect(button(again, "Remove scratch").disabled).toBe(false);
     expect(button(again, "+ Add workspace").disabled).toBe(false);
@@ -311,6 +298,6 @@ describe("Folders", () => {
     const { facade } = setup();
     const flow = folderSetupByWindow.get(facade);
     expect(flow?.busy).toBe(false);
-    expect(flow?.access.requiresReadback()).toBe(false);
+    expect(flow?.unconfirmed).toBeFalsy();
   });
 });

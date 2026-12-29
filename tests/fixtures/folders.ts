@@ -12,7 +12,8 @@ import { fixtureBuildId, guidedSettingsFixture } from "./guided-onboarding";
 export const secondFolderId = "00000000-0000-4000-8000-000000000003";
 export const pickId = "00000000-0000-4000-8000-000000000004";
 
-type Reply = Pick<Intent, "state" | "code"> | null;
+type Reply =
+  (Pick<Intent, "state" | "code"> & { leftStopped?: boolean }) | null;
 
 // A window with synthetic settings that Go would answer as here. No native
 // filesystem, connection or grant.
@@ -97,44 +98,12 @@ export function folderWindow(settings = guidedSettingsFixture()) {
             (item) => item.workspaceId !== command.workspaceId,
           );
         });
-      case "computer.update-access":
-        return save((next) => {
-          next.computer.generation += 1;
-          for (const item of next.computer.workspaces)
-            if (item.workspaceId === command.workspaceId)
-              item.access = command.access;
-        });
-      case "computer.update-commands":
-        return save((next) => {
-          next.computer.generation += 1;
-          next.computer.commands = command.commands;
-        });
-      case "computer.verify-workspace":
-      case "computer.check-folder":
-        return save((next) => {
-          const target = next.computer.workspaces.find(
-            (item) => item.workspaceId === command.workspaceId,
-          )!;
-          target.accessCheck = {
-            ...(command.checkId === undefined
-              ? {}
-              : { checkId: command.checkId }),
-            rootIdentity: target.rootIdentity!,
-            buildId: fixtureBuildId,
-            computerGeneration: next.computer.generation,
-            verifiedAt: "2026-01-01T00:00:00.000Z",
-          };
-          if (command.kind === "computer.verify-workspace")
-            next.setup.computer.verified = {
-              ...next.setup.computer.verified!,
-              workspaceId: command.workspaceId,
-              configRevision: next.computer.generation,
-              buildId: fixtureBuildId,
-            };
-        });
+      case "computer.guide-folder":
+        return apply({ kind: "connector.start" });
     }
   }
 
+  const commands: ProductConfigurationCommand[] = [];
   const sent: ProductConfigurationCommand["kind"][] = [];
   // What answers a command instead of Go; it may move the window first.
   const answers: Partial<
@@ -142,10 +111,22 @@ export function folderWindow(settings = guidedSettingsFixture()) {
   > = {};
   const send = (command: ProductConfigurationCommand): Intent | null => {
     sent.push(command.kind);
+    commands.push(command);
     const answer = answers[command.kind];
     if (!answer) apply(command);
     const reply = answer ? answer() : { state: "applied" as const, code: null };
-    return reply && { id: `settings:${command.kind}:`, ...reply };
+    if (!reply) return null;
+    const intent = { id: `settings:${command.kind}:`, ...reply };
+    if (command.kind !== "computer.guide-folder") return intent;
+    return {
+      ...intent,
+      guide: {
+        operationId: command.operationId,
+        state: reply.state === "applied" ? "done" : "failed",
+        reconnected: reply.state === "applied",
+        leftStopped: "leftStopped" in reply && reply.leftStopped === true,
+      },
+    };
   };
   const flow = folderSetup(facade);
   const port: FolderPort = {
@@ -157,5 +138,16 @@ export function folderWindow(settings = guidedSettingsFixture()) {
       result: send(command),
     }),
   };
-  return { port, flow, facade, sent, answers, apply, move, save, saved };
+  return {
+    port,
+    flow,
+    facade,
+    commands,
+    sent,
+    answers,
+    apply,
+    move,
+    save,
+    saved,
+  };
 }

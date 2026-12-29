@@ -25,6 +25,7 @@ import {
   type Machine,
 } from "../support/desk";
 import type { Point } from "../support/engine-link";
+import { confirmedGuide, folderGuide } from "../e2e/lib/folder-guide";
 
 vi.mock(
   "electron",
@@ -322,12 +323,8 @@ async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   const desk = await launch(mac);
   try {
     passed(await desk.ask({ kind: "computer.add-workspace", access: "write" }));
-    passed(
-      await desk.ask({
-        kind: "computer.verify-workspace",
-        workspaceId: folder(desk),
-      }),
-    );
+    const guide = folderGuide(desk.settings(), build.buildId, folder(desk));
+    confirmedGuide(guide, await desk.ask(guide));
     passed(await desk.ask({ kind: "connector.discover-client" }));
     passed(await connects(mac, desk));
     await flow.prepare?.(mac, desk);
@@ -985,25 +982,23 @@ it.for(Object.entries(calls))(
           connected: true,
           prepare: async (own, one) => {
             if (name !== "command") return;
-            passed(
-              await one.ask({
-                kind: "computer.update-commands",
+            const guide = folderGuide(
+              one.settings(),
+              build.buildId,
+              folder(one),
+              {
                 commands: "workspace",
-              }),
-            );
-            passed(
-              await one.ask({
-                kind: "computer.update-file-policy",
                 filePolicy: "approved-roots-v1",
-              }),
+                gitHistoryApproved: false,
+              },
             );
-            passed(
-              await one.ask({
-                kind: "computer.verify-workspace",
-                workspaceId: folder(one),
-              }),
-            );
-            passed(await connects(own, one));
+            const reply = await one.ask(guide);
+            const settings = confirmedGuide(guide, reply);
+            expect(settings.computer.commands).toBe("workspace");
+            expect(settings.computer.filePolicy).toBe("approved-roots-v1");
+            expect(reply.guide?.reconnected).toBe(true);
+            await shown(own, one);
+            expect(one.core().connection.seen?.running).toBe(true);
           },
         });
         try {

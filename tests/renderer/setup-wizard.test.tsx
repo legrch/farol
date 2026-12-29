@@ -1164,7 +1164,7 @@ describe("automatic checks after removing a Setup folder", () => {
             },
           };
           if (outcome === "crossed") value.computer.commands = "workspace";
-        } else if (command.kind === "computer.verify-workspace") {
+        } else if (command.kind === "computer.guide-folder") {
           expect(command.workspaceId).toBe(retained.workspaceId);
           value = {
             ...value,
@@ -1178,7 +1178,7 @@ describe("automatic checks after removing a Setup folder", () => {
                   computerGeneration: value.computer.generation,
                   rootIdentity: w.rootIdentity!,
                   verifiedAt: "2026-10-24T00:00:00.000Z",
-                  checkId: command.checkId!,
+                  checkId: crypto.randomUUID(),
                 },
               })),
             },
@@ -1196,6 +1196,16 @@ describe("automatic checks after removing a Setup folder", () => {
               },
             },
           };
+          return {
+            ok: true,
+            snapshot: { status: "ready", settings: value },
+            guide: {
+              operationId: command.operationId,
+              state: "done",
+              leftStopped: false,
+              reconnected: false,
+            },
+          };
         } else throw Error("unexpected follow-up " + command.kind);
         return { ok: true, snapshot: { status: "ready", settings: value } };
       });
@@ -1206,7 +1216,7 @@ describe("automatic checks after removing a Setup folder", () => {
       await vi.waitFor(() =>
         expect(calls).toEqual(
           outcome === "applied"
-            ? ["computer.remove-workspace", "computer.verify-workspace"]
+            ? ["computer.remove-workspace", "computer.guide-folder"]
             : ["computer.remove-workspace"],
         ),
       );

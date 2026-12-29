@@ -1,13 +1,8 @@
-// What the commands of a folder prepare and adopt: the check a later read may
-// confirm, and the one Apply, observation and delivery of a guarded edit.
+// What the commands of a folder prepare and adopt: the one Apply, observation and delivery of a guarded edit.
 import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import { workspaceEditToAcknowledge } from "./delivery";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import {
-  workspaceReadbackBinding,
-  type WorkspaceReadbackBinding,
-} from "./access";
 import type { Change } from "../../kit/change";
 import { refused, unknown } from "../../kit/intent";
 import type { Answer, Begin, Command } from "../../kit/steps";
@@ -17,29 +12,9 @@ import {
   type EditRegistry,
 } from "./edits";
 
-type CheckCommand = Command<
-  "computer.verify-workspace" | "computer.check-folder"
->;
 type EditCommand = Command<
   "computer.apply-workspace-edit" | "computer.observe-workspace-edit"
 >;
-
-/**
- * The readback binding a workspace verification or folder check must record
- * before it is sent, or null when the snapshot cannot supply one.
- */
-export function workspaceReadbackFor(
-  command: CheckCommand,
-  before: WindowSnapshot,
-): WorkspaceReadbackBinding | null {
-  if (before.configuration?.status === "ready" && before.buildId)
-    return workspaceReadbackBinding(
-      before.configuration.settings,
-      before.buildId,
-      command,
-    );
-  return null;
-}
 
 /**
  * The owner a prepared workspace edit preview may be retained under, with the
@@ -107,17 +82,6 @@ export function settledOriginalPatch(
     },
   };
 }
-
-/** Remembers what each check was asked of, for the read that may confirm it. */
-export const checkFolder =
-  (checks: Map<string, WorkspaceReadbackBinding>): Begin<CheckCommand> =>
-  (command, intention) => ({
-    prepare(now) {
-      const binding = workspaceReadbackFor(command, now);
-      if (binding) checks.set(intention, binding);
-      return null;
-    },
-  });
 
 function delivered(
   command: EditCommand,

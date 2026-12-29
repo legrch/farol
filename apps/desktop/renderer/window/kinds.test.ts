@@ -9,7 +9,6 @@ import { createKinds, type KindPorts } from "./kinds";
 
 function owner() {
   const navigate = vi.fn();
-  const checks = new Map();
   const state = snapshot();
   const kinds = createKinds({
     snapshot: () => state,
@@ -17,7 +16,6 @@ function owner() {
     navigate,
     navigationRevision: () => 0,
     presentBrowser: vi.fn(),
-    checks,
     signin: {
       capture: vi.fn(),
       startAttempt: vi.fn(),
@@ -29,7 +27,7 @@ function owner() {
       kinds[kind as ProductConfigurationCommand["kind"]] as
         Begin<ProductConfigurationCommand> | undefined
     )?.({ kind, workspaceId } as ProductConfigurationCommand, "i", state) ?? {};
-  return { navigate, checks, steps, state };
+  return { navigate, steps, state };
 }
 
 describe("the table of kinds", () => {
@@ -63,11 +61,9 @@ describe("the table of kinds", () => {
   });
 
   it("asks no proof, build or binding of a kind that has none", () => {
-    const { checks, steps, state } = owner();
+    const { steps } = owner();
     const verify = steps("chatgpt.verify");
     expect(verify.confirm).toBeUndefined();
     expect(steps("chatgpt.open-browser").settle).toBeUndefined();
-    steps("computer.check-folder").prepare?.(state);
-    expect(checks.size).toBe(1);
   });
 });

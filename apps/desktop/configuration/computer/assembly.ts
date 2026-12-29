@@ -28,7 +28,6 @@ export function assembleComputer(
       folderLink: () => desktopGoCore()?.documents ?? null,
       authority: ports.desktopAuthority,
       desktopAdmission,
-      runtime: ports.runtime,
       selectedWorkspace: ports.selectedWorkspace,
       pickedWorkspaceFile: ports.pickedWorkspaceFile,
       getPreviewedEdit: ports.getPreviewedEdit,

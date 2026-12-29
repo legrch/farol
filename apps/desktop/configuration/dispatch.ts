@@ -107,9 +107,12 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
   ): Promise<ProductConfigurationResult> {
     const parsed = ProductConfigurationCommandSchema.safeParse(value);
     if (!parsed.success) return configureProductObserved(value);
-    // This bounded page query has no effect to reconcile. Inconclusive status
+    // These bounded queries have no effect to reconcile. Inconclusive status
     // remains a diagnostic, never a durable unresolved operation.
-    if (parsed.data.kind === "chatgpt.observe-sign-in")
+    if (
+      parsed.data.kind === "chatgpt.observe-sign-in" ||
+      (parsed.data.kind === "computer.guide-folder" && parsed.data.observe)
+    )
       return configureProductObserved(parsed.data);
     const metadata = configurationOperation(parsed.data);
     return observeOperation(operationsStore(), metadata, () => {

@@ -89,6 +89,12 @@ export function openAuthority(
     change: async () => {
       throw new Error("no change of the authority was expected");
     },
+    guide: {
+      submit: async () => {
+        throw new Error("no folder guide was expected");
+      },
+      answered: () => undefined,
+    },
     hold: async (kind) => {
       const own =
         kind === "check"

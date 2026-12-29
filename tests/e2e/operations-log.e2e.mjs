@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
 // Real built application + disposable disk/native workspace. Only the OS picker
 // is replaced by the existing explicit E2E workspace selection seam. No signed-in
@@ -171,15 +172,16 @@ try {
   );
   assert.equal(added.ok, true);
   const workspaceId = added.evidence.workspaceId;
-  const verified = await page.evaluate(
-    (workspaceId) =>
-      window.farol.configure({
-        kind: "computer.verify-workspace",
-        workspaceId,
-      }),
+  const guide = folderGuide(
+    added.snapshot.settings,
+    build.identity.buildId,
     workspaceId,
   );
-  assert.equal(verified.ok, true, "actual workspace verification");
+  const verified = await page.evaluate(
+    (command) => window.farol.configure(command),
+    guide,
+  );
+  confirmedGuide(guide, verified);
   const checked = await page.evaluate(() =>
     window.farol.configure({ kind: "connector.check-health" }),
   );
@@ -193,7 +195,7 @@ try {
     const complete = [
       ["hub.start", "done"],
       ["computer.add-workspace", "done"],
-      ["computer.verify-workspace", "done"],
+      ["computer.guide-folder", "done"],
       ["connector.check-health", "refused"],
     ].every(([kind, outcome]) =>
       log.entries.some(
@@ -223,7 +225,7 @@ try {
   );
   assert.ok(
     log.entries.some(
-      (e) => e.kind === "computer.verify-workspace" && e.outcome === "done",
+      (e) => e.kind === "computer.guide-folder" && e.outcome === "done",
     ),
   );
   assert.ok(

@@ -146,7 +146,7 @@ func TestDisconnectBeforeLostStopCannotReleaseIt(t *testing.T) {
 		t.Fatal(a)
 	}
 	f.req.OperationID = "earlier"
-	if f.ask() != "unknown" || len(f.calls) != 1 {
+	if f.ask() != "unknown" || f.wait(t).Step != "stop" || len(f.calls) != 1 {
 		t.Fatal(f.calls)
 	}
 	f.stops++

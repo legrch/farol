@@ -1,8 +1,9 @@
 import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
-import { onboardingFacts } from "../../../ipc/computer/onboarding";
-import { beginChange, type FolderChange, type FolderPort } from "./change";
-import { connected, hold, noteStopped, stillOwed } from "./flow";
-import { commandsReady } from "./model";
+import { selectedConnectorApp } from "../../../ipc/configuration/selected";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { FolderPort } from "./change";
+import { connected, hold, settleGuide, observeGuides, stillOwed } from "./flow";
+import { takesAway } from "./withdraw";
 
 /** What the owner changes of a folder; nothing where it is only checked. */
 export type FolderPlan = Readonly<{
@@ -12,72 +13,93 @@ export type FolderPlan = Readonly<{
   gitHistoryApproved?: boolean;
 }>;
 
-/** The change that a check goes on from, and the connection it began with. */
-export type Continued = Readonly<{
-  change: FolderChange;
-  connectWhenConfigured: boolean;
-  previousRuntimeGeneration: string | undefined;
-}>;
+type Guide = Extract<
+  ProductConfigurationCommand,
+  { kind: "computer.guide-folder" }
+>;
+
+/** The scope the owner saw, including every folder affected by Commands. */
+export function guideFolder(
+  snapshot: WindowSnapshot,
+  workspaceId: string,
+  plan: FolderPlan = {},
+): Guide | null {
+  if (
+    snapshot.status !== "current" ||
+    snapshot.configuration?.status !== "ready" ||
+    !snapshot.buildId
+  )
+    return null;
+  const { computer, connectors } = snapshot.configuration.settings;
+  if (!computer.workspaces.some((item) => item.workspaceId === workspaceId))
+    return null;
+  const connector = connectors.secureMcp;
+  const selectedApp = selectedConnectorApp(connector);
+  return {
+    kind: "computer.guide-folder",
+    operationId: crypto.randomUUID(),
+    workspaceId,
+    ...plan,
+    buildId: snapshot.buildId,
+    generation: computer.generation,
+    folderIds: computer.workspaces.map((item) => item.workspaceId).sort(),
+    connectorGeneration: connector.generation,
+    credential: connector.credential,
+    ...(connector.tunnelId && { tunnelId: connector.tunnelId }),
+    ...(connector.tunnelClient && {
+      executableSha256: connector.tunnelClient.executableSha256,
+    }),
+    ...(selectedApp && { selectedApp }),
+  };
+}
+
+/** One operation, including when a picker or removal already holds this page. */
+export async function sendGuide(
+  port: FolderPort,
+  command: Guide,
+): Promise<void> {
+  const { flow } = port;
+  if (flow.unconfirmed && !takesAway(command)) return;
+  const { operationId } = command;
+  const order = (flow.submitted ?? 0) + 1;
+  flow.submitted = order;
+  const dispatch = await port.runClassified(command);
+  if (dispatch.state === "not-sent") return;
+  const answer = dispatch.result?.guide;
+  if (!answer || answer.operationId !== operationId) {
+    if (!dispatch.result || dispatch.result.state === "unknown") {
+      flow.unconfirmed = true;
+      (flow.awaiting ??= new Map()).set(operationId, order);
+      observeGuides(flow, port.snapshot());
+      if (!flow.busy) flow.changed();
+    }
+    return;
+  }
+  settleGuide(flow, port.snapshot(), order, answer);
+  if (!flow.busy) flow.changed();
+}
 
 /** Changes a folder's access as planned and checks it. */
 export async function updateFolder(
   port: FolderPort,
   workspaceId: string,
   plan: FolderPlan = {},
-  continued?: Continued,
 ): Promise<void> {
   const { flow } = port;
-  const change = continued?.change ?? beginChange(port);
-  const connectWhenConfigured = continued?.connectWhenConfigured ?? false;
-  const previousRuntimeGeneration = continued?.previousRuntimeGeneration;
-  // The flow holds over what is uncertain and over a Stop it could not
-  // confirm. Taking access away is sent all the same: Go judges it.
-  const reduction: ProductConfigurationCommand | null =
-    plan.access === "read"
-      ? { kind: "computer.update-access", workspaceId, access: "read" }
-      : plan.commands === "none"
-        ? { kind: "computer.update-commands", commands: "none" }
-        : null;
-  if (flow.busy || (!reduction && flow.access.requiresReadback())) return;
-  let asked = false;
-  const wasRunning =
-    stillOwed(flow, port.snapshot()) ||
-    connectWhenConfigured ||
-    connected(port.snapshot());
-  hold(flow, true, wasRunning ? change.resumes : undefined);
-  const current = port.snapshot();
+  const snapshot = port.rendered ?? port.snapshot();
+  const command = guideFolder(snapshot, workspaceId, plan);
+  if (!command) return;
+  if (flow.busy || flow.unconfirmed) {
+    if (takesAway(command)) await sendGuide(port, command);
+    return;
+  }
+  hold(
+    flow,
+    true,
+    stillOwed(flow, snapshot) || connected(snapshot) ? () => true : undefined,
+  );
   try {
-    const computer =
-      current.configuration?.status === "ready"
-        ? current.configuration.settings.computer
-        : null;
-    await flow.access.run(
-      {
-        ...change.access,
-        run: (command) => {
-          asked ||= command.kind === reduction?.kind;
-          return change.access.run(command);
-        },
-      },
-      {
-        workspaceId,
-        includeGitWithCommands: true,
-        ...(plan.commands === undefined && computer && commandsReady(computer)
-          ? { commands: "workspace" as const }
-          : {}),
-        ...plan,
-        connectWhenConfigured,
-        ...(previousRuntimeGeneration ? { previousRuntimeGeneration } : {}),
-      },
-      onboardingFacts(
-        current.configuration?.status === "ready"
-          ? current.configuration.settings
-          : null,
-        current.buildId ?? "",
-      ),
-    );
-    if (reduction && !asked) await port.run(reduction);
-    noteStopped(flow, port.snapshot(), wasRunning && !change.disconnected());
+    await sendGuide(port, command);
   } finally {
     hold(flow, false);
   }

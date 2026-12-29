@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { folderWindow, pickId } from "../../../../../tests/fixtures/folders";
+import {
+  folderWindow,
+  pickId,
+  secondFolderId,
+} from "../../../../../tests/fixtures/folders";
 import { chooseFolder } from "./choose";
 
 const PICK = "computer.choose-workspace";
@@ -17,18 +21,117 @@ function picking(moved: (w: ReturnType<typeof folderWindow>) => void) {
 }
 
 describe("choosing a folder", () => {
-  it("adds the picked folder, checks it and puts the connection back", async () => {
+  it("guides the picked folder with the saved scope after Add", async () => {
     const w = folderWindow();
     await chooseFolder(w.port);
-    // Adding stopped the connection by itself; the first folder is checked again.
-    expect(w.sent).toEqual([
-      PICK,
-      ADD,
-      "computer.verify-workspace",
-      "computer.check-folder",
-      "connector.start",
-    ]);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      continues: "addition",
+      previousRuntime: "b".repeat(64),
+      workspaceId: secondFolderId,
+      folderIds: w
+        .saved()
+        .computer.workspaces.map((item) => item.workspaceId)
+        .sort(),
+      generation: w.saved().computer.generation,
+    });
+    expect(w.commands.at(-1)).not.toHaveProperty("commands");
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
+  });
+
+  it("checks a picked folder that was already approved", async () => {
+    const w = folderWindow();
+    const { workspaceId } = w.saved().computer.workspaces[0]!;
+    const { computer } = w.saved();
+    // The engine ends the connection, saves nothing over it and names the folder.
+    w.answers[ADD] = () => {
+      w.apply({ kind: "connector.stop" });
+      w.move({
+        evidence: {
+          revision: w.saved().revision,
+          value: { kind: "computer.workspace-selection", workspaceId },
+        },
+      });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+    expect(w.commands.at(-1)).toMatchObject({
+      workspaceId,
+      generation: computer.generation,
+      previousRuntime: "b".repeat(64),
+    });
+  });
+
+  it("stops at the picker when the displayed connection went away", async () => {
+    const w = folderWindow();
+    w.answers[PICK] = () => {
+      w.apply({ kind: "connector.stop" });
+      w.apply({ kind: PICK });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.sent).toEqual([PICK]);
+  });
+
+  it("allows unrelated setup progress during the pick", async () => {
+    const w = folderWindow();
+    w.answers[PICK] = () => {
+      w.save((next) => {
+        next.setup.hosts.visited = true;
+      });
+      w.apply({ kind: PICK });
+      return { state: "applied", code: null };
+    };
+    await chooseFolder(w.port);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
+  });
+
+  it.each(["policy", "tunnel", "grants", "generation", "extra folder"])(
+    "does not inherit commands or resume over another change to %s during Add",
+    async (change) => {
+      const w = folderWindow();
+      w.answers[ADD] = () => {
+        w.apply({ kind: ADD, selectionId: pickId, access: "read" });
+        w.save((next) => {
+          if (change === "policy")
+            next.computer.filePolicy = "approved-roots-v1";
+          if (change === "tunnel")
+            next.connectors.secureMcp.tunnelId = "different";
+          if (change === "grants")
+            next.computer.workspaces[0]!.gitHistoryApproved = true;
+          if (change === "generation") next.computer.generation++;
+          if (change === "extra folder")
+            next.computer.workspaces.push({
+              ...next.computer.workspaces[0]!,
+              workspaceId: pickId,
+              root: "/tmp/extra",
+            });
+        });
+        w.move({
+          evidence: {
+            revision: w.saved().revision,
+            value: {
+              kind: "computer.workspace-selection",
+              workspaceId: secondFolderId,
+            },
+          },
+        });
+        return { state: "applied", code: null };
+      };
+      await chooseFolder(w.port);
+      expect(w.sent).toEqual([PICK, ADD]);
+    },
+  );
+
+  it("declines the picker from a stale row", async () => {
+    const w = folderWindow();
+    const rendered = w.port.snapshot();
+    w.save((next) => {
+      next.computer.commands = "workspace";
+    });
+    await chooseFolder({ ...w.port, rendered });
+    expect(w.sent).toEqual([]);
   });
 
   it("asks nothing while a change runs or one is not confirmed", async () => {
@@ -36,9 +139,9 @@ describe("choosing a folder", () => {
     w.flow.busy = true;
     await chooseFolder(w.port);
     w.flow.busy = false;
-    w.answers["computer.verify-workspace"] = () => null;
+    w.answers["computer.guide-folder"] = () => null;
     await chooseFolder(w.port);
-    expect(w.flow.access.requiresReadback()).toBe(true);
+    expect(w.flow.unconfirmed).toBe(true);
     const sent = w.sent.length;
     await chooseFolder(w.port);
     expect(w.sent).toHaveLength(sent);
@@ -47,7 +150,20 @@ describe("choosing a folder", () => {
   it.each<[string, (w: ReturnType<typeof folderWindow>) => void]>([
     ["he left the page", (w) => w.move({ destination: { area: "chat" } })],
     ["the build changed", (w) => w.move({ buildId: "b".repeat(64) })],
-    ["the settings moved on", (w) => w.save(() => {})],
+    [
+      "the command policy changed",
+      (w) =>
+        w.save((next) => {
+          next.computer.commands = "workspace";
+        }),
+    ],
+    [
+      "the tunnel changed",
+      (w) =>
+        w.save((next) => {
+          next.connectors.secureMcp.generation++;
+        }),
+    ],
     ["the pick was replaced", (w) => w.move({ evidence: null })],
     [
       "another action ran",
@@ -111,12 +227,13 @@ describe("choosing a folder", () => {
 
   it("notes a connection that the check left stopped", async () => {
     const w = folderWindow();
-    w.answers["computer.verify-workspace"] = () => ({
+    w.answers["computer.guide-folder"] = () => ({
+      leftStopped: true,
       state: "refused",
       code: null,
     });
     await chooseFolder(w.port);
-    expect(w.sent).toEqual([PICK, ADD, "computer.verify-workspace"]);
+    expect(w.sent).toEqual([PICK, ADD, "computer.guide-folder"]);
     expect(w.flow.stopped).toBe(true);
   });
 });

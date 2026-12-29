@@ -2,7 +2,7 @@ import type { ConfigurationAssemblyPorts } from "./composition";
 export type { ConfigurationAssemblyPorts } from "./composition";
 import { assembleComputer } from "./computer/assembly";
 import { assembleChatgpt } from "./chatgpt/assembly";
-import { changesComputerAuthority } from "./computer/authority";
+import { changesComputerAuthority, readsGuide } from "./computer/authority";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
@@ -52,6 +52,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
+    // Reading a receipt must not register a stop or wake the connector.
+    if (readsGuide(value))
+      return configurationDispatch().configureProduct(value);
     return around(() =>
       connectorStops.around(value, () =>
         configurationDispatch().configureProduct(value),

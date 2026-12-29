@@ -14,7 +14,6 @@ type Input = {
     busy?: boolean;
     held?: boolean;
     stopped?: boolean;
-    lapsed?: boolean;
   };
   refused?: string;
   /** The commands that are not allowed; those that take away as `kind:reduces`. */
@@ -41,10 +40,7 @@ function page({
     } as unknown as WindowSnapshot,
     settings,
     {
-      access: {
-        requiresReadback: () => flow.held === true,
-        checkLapsed: () => flow.lapsed === true,
-      },
+      unconfirmed: flow.held === true,
       busy: flow.busy === true,
       stopped: flow.stopped === true,
       connectRefused: refused
@@ -130,12 +126,12 @@ describe("what holds a control", () => {
   it("is nothing on a page at rest", () => {
     expect(held({})).toEqual(free);
   });
-  it("is a change under way, for every control", () => {
+  it("keeps withdrawals available during a change", () => {
     const running = {
       access: "running",
       commands: "running",
       check: "running",
-      remove: "running",
+      remove: null,
       add: "running",
     };
     expect(held({ flow: { busy: true } })).toEqual(running);
@@ -144,7 +140,7 @@ describe("what holds a control", () => {
         flow: { busy: true, held: true },
         change: writableReady,
       }),
-    ).toEqual(running);
+    ).toEqual({ ...running, access: null, commands: null });
   });
   it("is an unconfirmed change, but not where access is taken away", () => {
     const flow = { held: true };
@@ -166,17 +162,13 @@ describe("what holds a control", () => {
         { ...free, ...over },
       );
     const no = "not-allowed";
-    only("computer.update-access", { access: no });
-    only("computer.update-access", {}, writable);
-    only("computer.update-access:reduces", { access: no }, writable);
-    only("computer.update-commands", { commands: no });
-    only("computer.update-commands", {}, allReady);
-    only("computer.update-commands:reduces", { commands: no }, allReady);
-    only("computer.update-file-policy", { commands: no }, earlierPolicy);
-    only("computer.update-file-policy", {}, (settings) => {
-      settings.computer.filePolicy = "approved-roots-v1";
-    });
-    only("computer.verify-workspace", { check: no });
+    only("computer.guide-folder", { access: no, commands: no, check: no });
+    only("computer.guide-folder", { check: no }, writableReady);
+    only(
+      "computer.guide-folder:reduces",
+      { access: no, commands: no },
+      writableReady,
+    );
     only("computer.remove-workspace", { remove: no });
     only("computer.choose-workspace", { add: no });
   });
@@ -274,10 +266,9 @@ describe("the page's notes", () => {
     expect(left({ flow: { stopped: true, held: true } })).toBeNull();
     expect(left({ snapshot: { engine: "stopped" } })).toBeNull();
   });
-  it("says that a check lapsed and that there are too many folders", () => {
-    expect(page()).toMatchObject({ lapsed: false, tooMany: null });
+  it("says that there are too many folders", () => {
+    expect(page().tooMany).toBeNull();
     const full = page({
-      flow: { lapsed: true },
       change: ({ computer }) => {
         computer.workspaces = Array.from({ length: 33 }, (_, index) => ({
           ...computer.workspaces[0]!,
@@ -285,7 +276,6 @@ describe("the page's notes", () => {
         }));
       },
     });
-    expect(full.lapsed).toBe(true);
     expect(full.tooMany).toContain("Remove one first.");
   });
 });

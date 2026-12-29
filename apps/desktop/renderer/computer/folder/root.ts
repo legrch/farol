@@ -38,14 +38,39 @@ type WorkspaceCheckIntent = Readonly<{
   id: string;
   state: string;
   code: string | null;
+  guide?: Readonly<{ workspaceId?: string | undefined }> | undefined;
 }>;
 
-const verifyPrefix = "settings:computer.verify-workspace:";
-const folderPrefix = "settings:computer.check-folder:";
+const guidePrefix = "settings:computer.guide-folder:";
+
+// A guide can stop at another folder of the scope: that one it refuses. One that
+// is done has checked the folder it was asked for, whichever came last.
+const askedFor = (intent: WorkspaceCheckIntent) => intent.id.split(":")[2];
+const lastChecked = (intent: WorkspaceCheckIntent) =>
+  intent.guide?.workspaceId ?? askedFor(intent);
+
+export function rootRefusal(intent: WorkspaceCheckIntent) {
+  return (
+    intent.id.startsWith(guidePrefix) &&
+    intent.state === "refused" &&
+    intent.code === "WORKSPACE_ROOT_CHANGED"
+  );
+}
+
+/** Keep the latest displaced refusal and verification for each subject. */
+export function guideHistoryKey(intent: WorkspaceCheckIntent): string | null {
+  if (!intent.id.startsWith(guidePrefix)) return null;
+  const refused = rootRefusal(intent);
+  if (!refused && intent.state !== "applied") return null;
+  const workspaceId = refused ? lastChecked(intent) : askedFor(intent);
+  return workspaceId
+    ? `${guidePrefix}${workspaceId}:prior:${intent.state}`
+    : null;
+}
 
 /**
  * A refusal for workspace A is never cleared by a check for workspace B.
- * A later successful *verify-workspace* for A may supersede it only when both
+ * A later successful guided check for A may supersede it only when both
  * events have valid, strictly increasing local order. Missing order is not
  * proof of supersession, nor is a successful folder probe a new grant.
  *
@@ -57,16 +82,8 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
   currentWorkspaceIds?: readonly string[],
 ): T | undefined {
   return intents.find((intent) => {
-    if (intent.state !== "refused" || intent.code !== "WORKSPACE_ROOT_CHANGED")
-      return false;
-
-    const prefix = intent.id.startsWith(verifyPrefix)
-      ? verifyPrefix
-      : intent.id.startsWith(folderPrefix)
-        ? folderPrefix
-        : null;
-    if (prefix === null) return false;
-    const workspaceId = intent.id.slice(prefix.length);
+    if (!rootRefusal(intent)) return false;
+    const workspaceId = lastChecked(intent);
     if (
       !workspaceId ||
       (currentWorkspaceIds !== undefined &&
@@ -80,7 +97,8 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
     return !intents.some((later) => {
       const confirmedAt = order?.[later.id];
       return (
-        later.id === `${verifyPrefix}${workspaceId}` &&
+        later.id.startsWith(guidePrefix) &&
+        [askedFor(later), lastChecked(later)].includes(workspaceId) &&
         later.state === "applied" &&
         validOrder(refusedAt) &&
         validOrder(confirmedAt) &&

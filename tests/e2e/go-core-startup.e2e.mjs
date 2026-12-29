@@ -1,3 +1,4 @@
+import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { productBundleName } from "../../tooling/harness-identity.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 /**
@@ -181,7 +182,7 @@ const contract = Object.freeze({
   settingsIdleDelay:
     "Explicit packaged --reopen --settings-idle-delay: on each of two hidden hosts, block the actual Electron main event loop for 16 seconds, verify unchanged Go lifecycle bytes and ready Settings, then require ordinary confirmed Quit. Synthetic provider only; no native picker, lost write, Force Quit, tunnel, installed-profile or descendant-cleanup qualification",
   readDiscard:
-    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> Verify -> check-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, original handoff consumed by one same-profile/package successor; requires production handoff support for acknowledged never-reserved NOT_DISPATCHED history",
+    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, original handoff consumed by one same-profile/package successor; requires production handoff support for acknowledged never-reserved NOT_DISPATCHED history",
   readAccount:
     "E2E_JOURNEY_RETIRED:account-refresh-diagnostics-observer: The packaged read-account journey depended on the removed Settings Diagnostics same-revision refresh observer",
   readAccountLimits,
@@ -2459,6 +2460,7 @@ async function native(selected, inputs, report, save) {
           },
         });
         settingsCurrent = await applyMutationJourney({
+          settings: settingsCurrent,
           window,
           workspaceId,
           configure,
@@ -2487,8 +2489,7 @@ async function native(selected, inputs, report, save) {
         break workspaceJourney;
       }
       for (const command of [
-        { kind: "computer.verify-workspace", workspaceId },
-        { kind: "computer.check-folder", workspaceId },
+        folderGuide(settingsCurrent, selected.buildId, workspaceId),
         { kind: "computer.list-workspace", workspaceId, relativePath: "." },
       ]) {
         const before = await observeSettings(
@@ -2507,7 +2508,8 @@ async function native(selected, inputs, report, save) {
         );
         commandReport.after = after.label;
         assert.equal(reply.ok, true, "SETTINGS_COMMAND_FAILED");
-        if (command.kind === "computer.check-folder") {
+        if (command.kind === "computer.guide-folder") {
+          confirmedGuide(command, reply);
           const checked = settingsCurrent.computer.workspaces[0].accessCheck;
           assert.equal(checked?.buildId, selected.buildId);
           assert.equal(
@@ -2566,14 +2568,14 @@ async function native(selected, inputs, report, save) {
             observed: await observeEdit(`after-${command.kind}`, access),
           };
         };
-        await editCommand(
-          { kind: "computer.update-access", workspaceId, access: "write" },
-          "write",
+        const writeGuide = folderGuide(
+          settingsCurrent,
+          selected.buildId,
+          workspaceId,
+          { access: "write" },
         );
-        const verified = await editCommand(
-          { kind: "computer.verify-workspace", workspaceId },
-          "write",
-        );
+        const verified = await editCommand(writeGuide, "write");
+        confirmedGuide(writeGuide, verified.reply);
         assert.equal(
           settingsCurrent.setup.computer.verified?.buildId,
           selected.buildId,
@@ -2621,14 +2623,14 @@ async function native(selected, inputs, report, save) {
           originalBytes,
           await regular(canaryPath, 256 * 1024),
         );
-        await editCommand(
-          { kind: "computer.update-access", workspaceId, access: "read" },
-          "read",
+        const readGuide = folderGuide(
+          settingsCurrent,
+          selected.buildId,
+          workspaceId,
+          { access: "read" },
         );
-        const restored = await editCommand(
-          { kind: "computer.verify-workspace", workspaceId },
-          "read",
-        );
+        const restored = await editCommand(readGuide, "read");
+        confirmedGuide(readGuide, restored.reply);
         settingsAuthorityWitness(restored.observed);
         assert.equal(
           settingsCurrent.setup.computer.verified?.workspaceId,

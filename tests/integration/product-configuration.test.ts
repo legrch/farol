@@ -38,8 +38,6 @@ import {
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import { launchFolders } from "../support/connection";
-import { GuidedWorkspaceAccess } from "../../apps/desktop/renderer/computer/folder/access";
-import { onboardingFacts } from "../../apps/desktop/ipc/computer/onboarding";
 const roots: string[] = [];
 
 /** A Codex as Go saves the one it checked; tests/integration/settings holds that. */
@@ -1213,35 +1211,22 @@ describe("Computer evidence approval generations", () => {
         return snapshot.settings;
       };
       const generation = settings().computer.generation;
-      const run = vi.fn(
-        async (
-          command: import("../../apps/desktop/ipc/configuration/contract").ProductConfigurationCommand,
-        ) => {
-          if (command.kind !== "computer.verify-workspace" || !command.checkId)
-            throw new Error("unexpected command");
-          const result = await service.recordComputerVerification(
-            workspaceId,
-            verification,
-            {
-              rootIdentity,
-              checkId: command.checkId,
-              ...(revokedGit ? { gitMetadata: null } : {}),
-            },
-          );
-          return result.ok ? ("applied" as const) : ("refused" as const);
-        },
-      );
-      const result = await new GuidedWorkspaceAccess().run(
+      const run = vi.spyOn(service, "recordComputerVerification");
+      const checkId = "00000000-0000-4000-8000-000000000099";
+      const result = await service.recordComputerVerification(
+        workspaceId,
+        verification,
         {
-          settings,
-          buildId: () => verification.buildId,
-          issueCheckId: () => "00000000-0000-4000-8000-000000000099",
-          run,
+          rootIdentity,
+          checkId,
+          ...(revokedGit ? { gitMetadata: null } : {}),
         },
-        { workspaceId },
-        onboardingFacts(settings(), verification.buildId),
       );
-      expect(result).toEqual({ ok: true, reconnected: false });
+      expect(result.ok).toBe(true);
+      expect(settings().computer.workspaces[0]!.accessCheck?.checkId).toBe(
+        checkId,
+      );
+      expect(settings().connectors.secureMcp.runtime).toBeNull();
       expect(settings().computer.generation).toBe(generation + 1);
       expect(run).toHaveBeenCalledOnce();
       expect(approval(service.snapshot()).capabilities).toContain(
@@ -3905,7 +3890,14 @@ describe("Farol product configuration", () => {
 
     expect(
       ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.update-commands",
+        kind: "computer.guide-folder",
+        workspaceId,
+        folderIds: [workspaceId],
+        operationId: "00000000-0000-4000-8000-000000000002",
+        generation: 1,
+        connectorGeneration: 1,
+        credential: "missing",
+        buildId: "a".repeat(64),
         commands: "verification",
       }).success,
     ).toBe(true);

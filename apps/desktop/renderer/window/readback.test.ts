@@ -1,12 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConfigurationRequestOrder } from "./order";
-import {
-  workspaceReadbackBinding,
-  type WorkspaceReadbackBinding,
-} from "../computer/folder/access";
 import type { ActivityEntry } from "../computer/activity/entry";
-import type { Intent } from "../contract/intent";
-import type { NativeRefreshResult } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import {
   bootstrap,
@@ -19,48 +13,6 @@ import { initial } from "./snapshot";
 
 // Parsed adapter fixtures with a fake bridge; no native host or live provider.
 const buildId = "3".repeat(64);
-const workspaceId = "22222222-2222-4222-8222-222222222222";
-const checkId = "44444444-4444-4444-8444-444444444444";
-const id = `settings:computer.verify-workspace:${workspaceId}`;
-const command = {
-  kind: "computer.verify-workspace",
-  workspaceId,
-  checkId,
-} as const;
-
-function workspace(checked: boolean) {
-  const value = settings();
-  value.computer.workspaces = [
-    {
-      workspaceId,
-      root: "/approved/project",
-      label: "Project",
-      access: "write",
-      excludedPaths: [],
-      rootIdentity: { device: "1", inode: "2" },
-    },
-  ];
-  if (checked) {
-    value.computer.workspaces[0]!.accessCheck = {
-      checkId,
-      rootIdentity: { device: "1", inode: "2" },
-      buildId,
-      computerGeneration: value.computer.generation,
-      verifiedAt: "2026-10-02T20:00:00.000Z",
-    };
-    value.setup.computer.reachable = "reachable";
-    value.setup.computer.verified = {
-      profile: "farol",
-      configRevision: value.computer.generation,
-      workspaceId,
-      runtimeGeneration: "a".repeat(64),
-      buildId,
-      protocol: "secure-mcp",
-      verifiedAt: "2026-10-02T20:00:00.000Z",
-    };
-  }
-  return value;
-}
 const task = (taskId?: string) =>
   fixtureTask(taskId) as unknown as WindowSnapshot["tasks"]["tasks"][number];
 const reply = (overrides: Record<string, unknown> = {}) => ({
@@ -91,7 +43,7 @@ function harness(start: Partial<WindowSnapshot> = {}) {
       status: "current",
       runtime: "ready",
       buildId,
-      configuration: { status: "ready", settings: workspace(false) },
+      configuration: { status: "ready", settings: settings() },
       ...start,
     } as WindowSnapshot,
     route: 0,
@@ -102,8 +54,6 @@ function harness(start: Partial<WindowSnapshot> = {}) {
     reconciled: 0,
     contexts: [] as unknown[],
     reads: [] as unknown[],
-    commands: new Map<string, WorkspaceReadbackBinding>(),
-    consumed: [] as string[],
     patches: [] as Partial<WindowSnapshot>[],
     bootstraps: [] as ReturnType<typeof deferred<unknown>>[],
     answers: [] as unknown[],
@@ -151,11 +101,6 @@ function harness(start: Partial<WindowSnapshot> = {}) {
           return read;
         },
         adopt: () => {},
-      },
-      workspaceCommand: (key) => world.commands.get(key),
-      consumeWorkspaceCommand: (key) => {
-        world.consumed.push(key);
-        world.commands.delete(key);
       },
     },
   });
@@ -351,174 +296,5 @@ describe("buffering before the first read", () => {
     expect(readback.adoptBufferedTasks()).toBe(true);
     expect(world.state.tasks.revision).toBe(0);
     expect(readback.bufferedEvents(new Set(["a:a"]))).toEqual([]);
-  });
-});
-
-describe("native workspace reconciliation", () => {
-  const unknown: Intent = {
-    id,
-    state: "unknown",
-    code: "CONFIGURATION_OUTCOME_UNKNOWN",
-  };
-  async function adopted(
-    options: { start?: Partial<WindowSnapshot>; checked?: boolean } = {},
-  ) {
-    const start = harness({
-      configuration: { status: "ready", settings: workspace(false) },
-      intents: { [id]: unknown },
-      ...options.start,
-    });
-    const pending = workspaceReadbackBinding(
-      workspace(false),
-      buildId,
-      command,
-    );
-    start.world.commands.set(id, pending);
-    start.world.answers.push(
-      reply({
-        configuration: {
-          status: "ready",
-          settings: workspace(options.checked ?? true),
-        },
-      }),
-    );
-    const receipt = await start.readback.refresh();
-    expect(receipt.status).toBe("adopted");
-    return { ...start, receipt, pending };
-  }
-
-  it("settles an unknown check from its own native witness, once", async () => {
-    const { world, readback, receipt, pending } = await adopted();
-    const resolved = readback.reconcileWorkspace(receipt, id, pending);
-    expect(resolved).toMatchObject({
-      id,
-      state: "applied",
-      code: "WORKSPACE_READBACK_CONFIRMED",
-      workspaceReadback: { originalCode: unknown.code },
-    });
-    expect(world.state.intents[id]).toBe(resolved);
-    expect(world.consumed).toEqual([id]);
-    // The receipt and the retained command are both spent.
-    expect(readback.reconcileWorkspace(receipt, id, pending)).toBeNull();
-    expect(world.consumed).toEqual([id]);
-  });
-
-  it.each([
-    ["a forged receipt", (r: NativeRefreshResult) => ({ ...r })],
-    [
-      "another build",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        buildId: "f".repeat(64),
-      }),
-    ],
-    [
-      "another generation",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        generation: p.generation + 1,
-      }),
-    ],
-    [
-      "another scope",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        scope: "elsewhere",
-      }),
-    ],
-    [
-      "another previous check",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        previousCheckId: "66666666-6666-4666-8666-666666666666",
-      }),
-    ],
-    [
-      "another connection",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        connectionIdentity: "elsewhere",
-      }),
-    ],
-    [
-      "another command",
-      (_r: NativeRefreshResult, p: WorkspaceReadbackBinding) => ({
-        ...p,
-        command: {
-          ...command,
-          checkId: "77777777-7777-4777-8777-777777777777",
-        },
-      }),
-    ],
-  ] as const)("refuses %s", async (_name, change) => {
-    const { world, readback, receipt, pending } = await adopted();
-    const args = change as (
-      r: NativeRefreshResult,
-      p: WorkspaceReadbackBinding,
-    ) => unknown;
-    const changed = args(receipt, pending);
-    const isReceipt =
-      typeof changed === "object" && changed !== null && "requestId" in changed;
-    expect(
-      readback.reconcileWorkspace(
-        (isReceipt ? changed : receipt) as NativeRefreshResult,
-        id,
-        (isReceipt ? pending : changed) as WorkspaceReadbackBinding,
-      ),
-    ).toBeNull();
-    expect(world.state.intents[id]).toBe(unknown);
-    expect(world.consumed).toEqual([]);
-  });
-
-  it("refuses when the readback was fenced after adoption", async () => {
-    for (const fence of [
-      (w: ReturnType<typeof harness>) => (w.world.stale = 1),
-      (w: ReturnType<typeof harness>) => w.order.begin(),
-      (w: ReturnType<typeof harness>) => {
-        w.world.state = { ...w.world.state, intents: { [id]: unknown } };
-      },
-      (w: ReturnType<typeof harness>) => {
-        w.world.state = {
-          ...w.world.state,
-          configuration: { status: "ready", settings: workspace(true) },
-        };
-      },
-      (w: ReturnType<typeof harness>) => {
-        w.world.state = { ...w.world.state, status: "stale" };
-      },
-      (w: ReturnType<typeof harness>) => {
-        w.world.state = { ...w.world.state, evidence: {} as never };
-      },
-      (w: ReturnType<typeof harness>) => {
-        w.world.state = {
-          ...w.world.state,
-          intents: { [id]: { id, state: "unknown", code: "OTHER" } },
-        };
-      },
-      (w: ReturnType<typeof harness>) => (w.world.disposed = true),
-    ]) {
-      const h = await adopted();
-      fence(h);
-      expect(
-        h.readback.reconcileWorkspace(h.receipt, id, h.pending),
-      ).toBeNull();
-      expect(h.world.consumed).toEqual([]);
-    }
-  });
-
-  it("refuses when the command is no longer retained or the check is not visible", async () => {
-    const lost = await adopted();
-    lost.world.commands.delete(id);
-    expect(
-      lost.readback.reconcileWorkspace(lost.receipt, id, lost.pending),
-    ).toBeNull();
-    const unchecked = await adopted({ checked: false });
-    expect(
-      unchecked.readback.reconcileWorkspace(
-        unchecked.receipt,
-        id,
-        unchecked.pending,
-      ),
-    ).toBeNull();
   });
 });
