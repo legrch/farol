@@ -30,7 +30,7 @@ func TestASessionIsShownWithItsBindingAndNothingMore(t *testing.T) {
 }
 
 func TestWhatIsNotThereIsAbsent(t *testing.T) {
-	if attempt(nil) != nil || evidence(nil) != nil || optional("") != nil || proven(false) != nil {
+	if attempt(nil) != nil || evidence(nil) != nil || optional("") != nil {
 		t.Fatal("made up")
 	}
 	// The time of the next start crosses as milliseconds, absent where none is.

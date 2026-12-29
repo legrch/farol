@@ -107,6 +107,24 @@ describe("closed step and receipt parsing", () => {
         null,
       );
   });
+  it("accepts two unknown steps only for a lost setup reply", () => {
+    const lost = {
+      ...expected(),
+      state: "unknown",
+      stoppedAt: "credentials",
+      credentials: "unknown",
+      connection: "unknown",
+      code: "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+    };
+    assert.deepEqual(readConnectorSetupReceipt(lost), lost);
+    for (const extra of [
+      { stoppedAt: "connection" },
+      { credentials: "saved" },
+      { code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN" },
+      { connectorAttempt: originalAttempt() },
+    ])
+      assert.equal(readConnectorSetupReceipt({ ...lost, ...extra }), null);
+  });
   it("validates all stage/state/fact combinations rather than fixing them up", () => {
     let accepted = 0;
     const facts = ["not-started", "saved", "refused", "unknown"];

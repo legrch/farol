@@ -18,6 +18,8 @@ type begun struct {
 	// ownerStops is captured under the same lock as registration. Every
 	// Disconnect after this point withdraws ctx.
 	ownerStops uint64
+	// Only the newest window Stop registered before removal can settle this start.
+	stop *verdict
 }
 
 // begin registers one start of the owner, which a Stop then finds. Of those that

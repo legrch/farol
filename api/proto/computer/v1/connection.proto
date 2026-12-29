@@ -87,9 +87,9 @@ message ConnectorStarted {
   optional int64 retry_at_millis = 3;
   SettingsState state = 4;
   ConnectorAttempt attempt = 5;
-  // The client of the start is proven gone, and that is recorded.
-  optional bool client_gone = 6;
   ConnectorEvidence evidence = 7;
+  // A later confirmed owner Stop settles this unknown start.
+  optional bool stop_settles = 8;
 }
 
 message ConnectorStop {
@@ -130,8 +130,9 @@ message ConnectorConnected {
   // What can still be settled of the key.
   CustodyRecovery recovery = 6;
   ConnectorAttempt attempt = 7;
-  optional bool client_gone = 8;
   ConnectorEvidence evidence = 9;
+  // A later confirmed owner Stop settles this unknown start.
+  optional bool stop_settles = 10;
 }
 
 message ConnectorSignal {

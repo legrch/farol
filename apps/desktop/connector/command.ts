@@ -117,13 +117,13 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   const occupied = () =>
     stopping > 0 || ports.desktopAdmission.occupied("connector-task");
 
-  /** What became of the runtime of a start by a Stop asked during it. */
-  type Overtaken = "no" | "stopped" | "unconfirmed";
-
   // One start of this window at a time, and none during a Stop.
   async function admitted(
     work: (
-      overtaken: () => Promise<Overtaken>,
+      answered: (reply: {
+        status: string;
+        answer?: { stopSettles?: boolean };
+      }) => void,
     ) => Promise<ProductConfigurationResult>,
   ): Promise<ProductConfigurationResult> {
     if (occupied())
@@ -131,33 +131,31 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     const before = newest;
     const admission = ports.desktopAdmission.reserveAdmitted("connector-task");
     try {
-      return await work(async () => {
-        if (newest === before || newest === null) return "no";
-        return (await newest).ok ? "stopped" : "unconfirmed";
+      let settles = false;
+      const result = await work((reply) => {
+        settles =
+          reply.status === "unknown" && reply.answer?.stopSettles === true;
       });
+      // A Stop can arrive during readback, after Go released the start.
+      if (newest !== before && newest && (await newest).ok) {
+        if (result.ok) {
+          const { evidence: _evidence, ...withoutEvidence } = result;
+          return withoutEvidence;
+        }
+        if (settles) {
+          const failed = ports.configurationFailure("CONNECTOR_START_FAILED");
+          return result.connectorSetup
+            ? receipted(result.connectorSetup, failed, "connection", false)
+            : failed;
+        }
+      }
+      return result;
     } finally {
       admission.release();
       // The Stop looked while this still held the window and saw nothing.
       if (newest !== before) ports.observeStatus("stopped");
     }
   }
-
-  // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, a failed start where only records or the session were
-  // written, or a wait for an earlier client. A confirmed Stop settled any of
-  // them: nothing runs, so the start did not succeed. Every other stays unknown.
-  const withdrawn = [
-    "CONNECTOR_EARLIER_CLIENT_ENDING",
-    "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    "CONNECTOR_START_FAILED",
-  ];
-  const settledBy = (
-    overtaken: Overtaken,
-    reply: Readonly<{ status: string; code?: string | undefined }>,
-  ): boolean =>
-    overtaken === "stopped" &&
-    reply.status === "unknown" &&
-    withdrawn.includes(reply.code ?? "");
 
   // A start refused for the number made lately says when one is admitted again.
   const reopening = (
@@ -167,17 +165,6 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     result.ok || retryAtMillis === undefined
       ? result
       : { ...result, retryAtMillis };
-  // Go says of a start it does not call refused that its client is gone and
-  // that is saved: nothing of it is open, so it reads as refused.
-  const ended = <
-    Reply extends Readonly<{
-      status: string;
-      answer?: Readonly<{ clientGone?: boolean | undefined }> | undefined;
-    }>,
-  >(
-    reply: Reply,
-  ) => (reply.answer?.clientGone ? { ...reply, status: "refused" } : reply);
-
   function start(
     repair: boolean,
     /** The folder flow asks, which no owner pressed. */
@@ -191,7 +178,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         target: {},
       },
       () =>
-        admitted((overtaken) =>
+        admitted((answered) =>
           inFlight(async () => {
             const link = ports.connection();
             if (!link)
@@ -199,17 +186,13 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             const reply = await link.start(
               repair ? "repair" : resume ? "resume" : "start",
             );
-            const by = await overtaken();
+            answered(reply);
             if (reply.status === "done")
-              return succeeded(
-                by === "no" ? reply.answer?.evidence : undefined,
-              );
-            if (settledBy(by, reply))
-              return ports.configurationFailure("CONNECTOR_START_FAILED");
+              return succeeded(reply.answer?.evidence);
             return reopening(
               ports.configurationFailure(
                 codeOf(
-                  ended(reply),
+                  reply,
                   "CONNECTOR_START_FAILED",
                   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
                 ),
@@ -278,6 +261,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     result: ProductConfigurationResult,
     stoppedAt: ConnectorSetupStage,
     unknown: boolean,
+    lost = false,
   ): ProductConfigurationResult {
     const attempt =
       !result.ok && stoppedAt === "connection"
@@ -290,20 +274,27 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
           code: result.error,
           ...(attempt ? { connectorAttempt: attempt } : {}),
         });
-    const credentials: ConnectorSetupReceipt["credentials"] =
-      step.state === "completed"
-        ? "saved"
-        : stoppedAt === "credential-admission"
-          ? "not-started"
-          : stoppedAt === "credentials"
-            ? step.state
-            : "saved";
-    const connection: ConnectorSetupReceipt["connection"] =
-      step.state === "completed"
-        ? "connected"
-        : stoppedAt === "connection"
-          ? step.state
-          : "not-started";
+    const failure = step.state === "completed" ? undefined : step.state;
+    const stages = {
+      "credential-admission": {
+        credentials: "not-started",
+        connection: "not-started",
+      },
+      credentials: {
+        credentials: failure ?? "saved",
+        connection: lost ? "unknown" : "not-started",
+      },
+      "connection-admission": {
+        credentials: "saved",
+        connection: "not-started",
+      },
+      connection: {
+        credentials: "saved",
+        connection: failure ?? "connected",
+      },
+      complete: { credentials: "saved", connection: "connected" },
+    } as const;
+    const { credentials, connection } = stages[stoppedAt];
     const receipt: ConnectorSetupReceipt = {
       kind: "connector.save-and-connect",
       operationId: identity.operationId,
@@ -349,17 +340,6 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     );
   }
 
-  // The shown document holds a key and names this tunnel.
-  function keyHeld(tunnelId?: string): boolean {
-    const shown = ports.configurationFailure("SETTINGS_UNAVAILABLE").snapshot;
-    if (shown.status !== "ready") return false;
-    const held = shown.settings.connectors.secureMcp;
-    return (
-      held.credential === "stored" &&
-      (tunnelId === undefined || held.tunnelId === tunnelId)
-    );
-  }
-
   /** Saves what was entered and connects, as one command of Go. */
   function saveAndConnect(
     command: SaveAndConnectCommand,
@@ -374,12 +354,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       return Promise.resolve(
         setupRefusal(identity, "CONNECTOR_ALREADY_RUNNING"),
       );
-    return admitted((overtaken) =>
+    return admitted((answered) =>
       inFlight(async () => {
         const link = ports.connection();
         if (!link) return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
         const named = command.recovery;
-        const keptBefore = keyHeld();
         const reply = await link.connect({
           tunnelId: command.tunnelId,
           key: command.runtimeKey,
@@ -395,66 +374,41 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
                 },
               }),
         });
-        const by = await overtaken();
+        answered(reply);
         const { answer } = reply;
         if (answer && answer.step !== "credential-admission")
           recovered(answer.recovery ?? null);
         if (!answer)
-          // A command that never left ended before its first step. Of one
-          // whose answer was lost, only a key that was not there before and is
-          // shown for this tunnel now says the save is done. A replaced key
-          // looks the same either way, and a missing one may still be written.
+          // A snapshot cannot identify the writer of a key.
           return reply.status === "refused"
             ? setupRefusal(identity, "SETTINGS_UNAVAILABLE")
             : receipted(
                 identity,
                 ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-                !keptBefore && keyHeld(command.tunnelId)
-                  ? "connection"
-                  : "credentials",
+                "credentials",
+                true,
                 true,
               );
-        if (answer.status === "done" && answer.step === "complete")
+        if (answer.status === "done")
           return receipted(
             identity,
-            succeeded(by === "no" ? answer.evidence : undefined),
+            succeeded(answer.evidence),
             "complete",
             false,
           );
-        // Done short of its last step is no answer Go gives.
-        if (answer.status === "done" || answer.step === "complete")
-          return receipted(
-            identity,
-            ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-            "connection",
-            true,
-          );
-        if (answer.step === "connection" && settledBy(by, reply))
-          return receipted(
-            identity,
-            ports.configurationFailure("CONNECTOR_START_FAILED"),
-            "connection",
-            false,
-          );
         const failure = codeOf(
-          ended(reply),
+          reply,
           "CONNECTOR_START_FAILED",
           "CONNECTOR_SETUP_STEP_UNCONFIRMED",
         );
         return receipted(
           identity,
           reopening(
-            ports.configurationFailure(
-              // The first step is done: what was typed is saved.
-              failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
-                ? "SETTINGS_NOT_SAVED_KEY_SAVED"
-                : failure,
-              attemptOf(answer.attempt),
-            ),
+            ports.configurationFailure(failure, attemptOf(answer.attempt)),
             answer.retryAtMillis,
           ),
           answer.step,
-          ended(reply).status === "unknown",
+          reply.status === "unknown",
         );
       }),
     );

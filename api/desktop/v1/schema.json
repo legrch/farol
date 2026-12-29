@@ -8475,8 +8475,8 @@
         },
         "state": { "type": "SettingsDocumentState" },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
-        "clientGone": { "type": "boolean", "optional": true },
-        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true },
+        "stopSettles": { "type": "boolean", "optional": true }
       }
     },
     "ComputerConnectorStop": {
@@ -8545,8 +8545,8 @@
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
-        "clientGone": { "type": "boolean", "optional": true },
-        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true },
+        "stopSettles": { "type": "boolean", "optional": true }
       }
     },
     "ComputerConnectorObserve": {

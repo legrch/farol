@@ -330,6 +330,12 @@ export class ConnectionBridge {
     if (outcome.status !== "ok" || !validate(shape, outcome.data))
       return { status: "unknown" };
     const answer = outcome.data as unknown as A;
+    // The wire enum and status form one discriminated setup answer.
+    if (
+      "step" in answer &&
+      (answer.step === "complete") !== (answer.status === "done")
+    )
+      return { status: "unknown" };
     return {
       status: answer.status,
       ...("code" in answer && answer.code !== undefined

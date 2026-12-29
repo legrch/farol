@@ -18,9 +18,9 @@ var _ capability.ConnectionStarts = Connection{}
 func (s Connection) State() connector.Process {
 	held, err := s.Owner.State(context.Background(), StateQuery{})
 	if err != nil {
-		return connector.Process{Unresolved: true}
+		return connector.Process{Unresolved: true, Unrecorded: true}
 	}
-	return connector.Process{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
+	return connector.Process{Running: held.Running, Unresolved: held.Unresolved, Unrecorded: held.Unrecorded, Starting: held.Starting,
 		Recovering: held.Recovering,
 		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping, Restarts: held.Restarts}
 }

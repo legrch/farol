@@ -28,34 +28,39 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	if !begins {
 		return &StartResult{refused(connector.RefusedRunning)}, nil
 	}
+	out := s.start(mine, command, done)
+	return &StartResult{s.final(mine, out)}, nil
+}
+
+func (s *Service) start(mine *begun, command StartCommand, done func()) Outcome {
 	defer done()
 	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
-		return &StartResult{refused(connector.RefusedDisconnected)}, nil
+		return refused(connector.RefusedDisconnected)
 	}
 	s.overtake()
-	ctx = mine.ctx
+	ctx := mine.ctx
 	if s.deps.Desktop.Closed() {
-		return &StartResult{refused(connector.RefusedAuthority)}, nil
+		return refused(connector.RefusedAuthority)
 	}
 	if command.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
-			return &StartResult{refused(refusal)}, nil
+			return refused(refusal)
 		}
 		if ctx.Err() != nil {
-			return &StartResult{refused(connector.RefusedDisconnected)}, nil
+			return refused(connector.RefusedDisconnected)
 		}
 		defer s.commanded(ctx)()
 		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
 		s.started(answer)
-		return &StartResult{answered(answer)}, nil
+		return answered(answer)
 	}
 	if command.Launch {
 		if held := s.withheld(ctx); held != nil {
-			return &StartResult{*held}, nil
+			return *held
 		}
 	}
 	defer s.commanded(ctx)()
-	return &StartResult{answered(s.run(mine, command.Repair, false))}, nil
+	return answered(s.run(mine, command.Repair, false))
 }
 
 // withheld withdraws the checks of the approved folders that are gone and answers

@@ -15,6 +15,8 @@ type StateResult struct {
 	// Unresolved: an effect of the connector has no confirmed end, the tunnel's
 	// own or a runtime which nothing could record.
 	Unresolved bool
+	// Unrecorded: it is a runtime which nothing could record. No Stop settles it.
+	Unrecorded bool
 	// Starting: a start, a recovery or the record of an unknown transport is
 	// under way.
 	Starting bool
@@ -37,7 +39,7 @@ func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := &StateResult{
-			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(), Recovering: s.recovering(),
+			Running: tunnel.Running, Unresolved: s.unresolved(), Unrecorded: s.unrecorded(), Starting: s.starting(), Recovering: s.recovering(),
 			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session, KeepsStopping: s.keepsStopping(),
 			Restarts: s.restarts(),
 		}

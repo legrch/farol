@@ -19,6 +19,12 @@ const connectMethod = "computer.connector.connect"
 // An invented value in the shape of a key: no account accepts it.
 const marker = "fixture-runtime-key-marker-0000000000"
 
+func TestConnectCarriesStopSettlement(t *testing.T) {
+	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "connection"}
+	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t"}`),
+		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"connection",`+shownState+`,"stopSettles":true}`)
+}
+
 func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
@@ -28,7 +34,7 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
-			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
+			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`}`)
 	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
 	owner.connect.Recovery = &connector.KeyRecovery{}
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t"}`),

@@ -279,12 +279,12 @@ type ConnectorStarted struct {
 	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
 	Code   *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	// When a start refused for the number made lately is admitted again.
-	RetryAtMillis *int64            `protobuf:"varint,3,opt,name=retry_at_millis,json=retryAtMillis,proto3,oneof" json:"retry_at_millis,omitempty"`
-	State         *SettingsState    `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	Attempt       *ConnectorAttempt `protobuf:"bytes,5,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	// The client of the start is proven gone, and that is recorded.
-	ClientGone    *bool              `protobuf:"varint,6,opt,name=client_gone,json=clientGone,proto3,oneof" json:"client_gone,omitempty"`
+	RetryAtMillis *int64             `protobuf:"varint,3,opt,name=retry_at_millis,json=retryAtMillis,proto3,oneof" json:"retry_at_millis,omitempty"`
+	State         *SettingsState     `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	Attempt       *ConnectorAttempt  `protobuf:"bytes,5,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	Evidence      *ConnectorEvidence `protobuf:"bytes,7,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	// A later confirmed owner Stop settles this unknown start.
+	StopSettles   *bool `protobuf:"varint,8,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -354,18 +354,18 @@ func (x *ConnectorStarted) GetAttempt() *ConnectorAttempt {
 	return nil
 }
 
-func (x *ConnectorStarted) GetClientGone() bool {
-	if x != nil && x.ClientGone != nil {
-		return *x.ClientGone
-	}
-	return false
-}
-
 func (x *ConnectorStarted) GetEvidence() *ConnectorEvidence {
 	if x != nil {
 		return x.Evidence
 	}
 	return nil
+}
+
+func (x *ConnectorStarted) GetStopSettles() bool {
+	if x != nil && x.StopSettles != nil {
+		return *x.StopSettles
+	}
+	return false
 }
 
 type ConnectorStop struct {
@@ -581,10 +581,11 @@ type ConnectorConnected struct {
 	RetryAtMillis *int64         `protobuf:"varint,4,opt,name=retry_at_millis,json=retryAtMillis,proto3,oneof" json:"retry_at_millis,omitempty"`
 	State         *SettingsState `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
 	// What can still be settled of the key.
-	Recovery      *CustodyRecovery   `protobuf:"bytes,6,opt,name=recovery,proto3" json:"recovery,omitempty"`
-	Attempt       *ConnectorAttempt  `protobuf:"bytes,7,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	ClientGone    *bool              `protobuf:"varint,8,opt,name=client_gone,json=clientGone,proto3,oneof" json:"client_gone,omitempty"`
-	Evidence      *ConnectorEvidence `protobuf:"bytes,9,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	Recovery *CustodyRecovery   `protobuf:"bytes,6,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Attempt  *ConnectorAttempt  `protobuf:"bytes,7,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Evidence *ConnectorEvidence `protobuf:"bytes,9,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	// A later confirmed owner Stop settles this unknown start.
+	StopSettles   *bool `protobuf:"varint,10,opt,name=stop_settles,json=stopSettles,proto3,oneof" json:"stop_settles,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -668,18 +669,18 @@ func (x *ConnectorConnected) GetAttempt() *ConnectorAttempt {
 	return nil
 }
 
-func (x *ConnectorConnected) GetClientGone() bool {
-	if x != nil && x.ClientGone != nil {
-		return *x.ClientGone
-	}
-	return false
-}
-
 func (x *ConnectorConnected) GetEvidence() *ConnectorEvidence {
 	if x != nil {
 		return x.Evidence
 	}
 	return nil
+}
+
+func (x *ConnectorConnected) GetStopSettles() bool {
+	if x != nil && x.StopSettles != nil {
+		return *x.StopSettles
+	}
+	return false
 }
 
 type ConnectorSignal struct {
@@ -1476,19 +1477,18 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\x0eConnectorStart\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1b\n" +
 	"\x06resume\x18\x02 \x01(\bH\x00R\x06resume\x88\x01\x01B\t\n" +
-	"\a_resume\"\xfc\x02\n" +
+	"\a_resume\"\xff\x02\n" +
 	"\x10ConnectorStarted\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12+\n" +
 	"\x0fretry_at_millis\x18\x03 \x01(\x03H\x01R\rretryAtMillis\x88\x01\x01\x126\n" +
 	"\x05state\x18\x04 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12=\n" +
-	"\aattempt\x18\x05 \x01(\v2#.farol.computer.v1.ConnectorAttemptR\aattempt\x12$\n" +
-	"\vclient_gone\x18\x06 \x01(\bH\x02R\n" +
-	"clientGone\x88\x01\x01\x12@\n" +
-	"\bevidence\x18\a \x01(\v2$.farol.computer.v1.ConnectorEvidenceR\bevidenceB\a\n" +
+	"\aattempt\x18\x05 \x01(\v2#.farol.computer.v1.ConnectorAttemptR\aattempt\x12@\n" +
+	"\bevidence\x18\a \x01(\v2$.farol.computer.v1.ConnectorEvidenceR\bevidence\x12&\n" +
+	"\fstop_settles\x18\b \x01(\bH\x02R\vstopSettles\x88\x01\x01B\a\n" +
 	"\x05_codeB\x12\n" +
-	"\x10_retry_at_millisB\x0e\n" +
-	"\f_client_gone\"\x8d\x01\n" +
+	"\x10_retry_at_millisB\x0f\n" +
+	"\r_stop_settles\"\x8d\x01\n" +
 	"\rConnectorStop\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12,\n" +
 	"\x0fdeadline_millis\x18\x02 \x01(\x04H\x00R\x0edeadlineMillis\x88\x01\x01\x12\x1b\n" +
@@ -1509,7 +1509,7 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\ttunnel_id\x18\x01 \x01(\tR\btunnelId\x12\x1a\n" +
 	"\x03key\x18\x02 \x01(\tB\x03\x80\x01\x01H\x00R\x03key\x88\x01\x01\x12>\n" +
 	"\brecovery\x18\x03 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecoveryB\x06\n" +
-	"\x04_key\"\xd2\x03\n" +
+	"\x04_key\"\xd5\x03\n" +
 	"\x12ConnectorConnected\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x12\n" +
@@ -1517,13 +1517,13 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\x0fretry_at_millis\x18\x04 \x01(\x03H\x01R\rretryAtMillis\x88\x01\x01\x126\n" +
 	"\x05state\x18\x05 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12>\n" +
 	"\brecovery\x18\x06 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\x12=\n" +
-	"\aattempt\x18\a \x01(\v2#.farol.computer.v1.ConnectorAttemptR\aattempt\x12$\n" +
-	"\vclient_gone\x18\b \x01(\bH\x02R\n" +
-	"clientGone\x88\x01\x01\x12@\n" +
-	"\bevidence\x18\t \x01(\v2$.farol.computer.v1.ConnectorEvidenceR\bevidenceB\a\n" +
+	"\aattempt\x18\a \x01(\v2#.farol.computer.v1.ConnectorAttemptR\aattempt\x12@\n" +
+	"\bevidence\x18\t \x01(\v2$.farol.computer.v1.ConnectorEvidenceR\bevidence\x12&\n" +
+	"\fstop_settles\x18\n" +
+	" \x01(\bH\x02R\vstopSettles\x88\x01\x01B\a\n" +
 	"\x05_codeB\x12\n" +
-	"\x10_retry_at_millisB\x0e\n" +
-	"\f_client_gone\"%\n" +
+	"\x10_retry_at_millisB\x0f\n" +
+	"\r_stop_settles\"%\n" +
 	"\x0fConnectorSignal\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\",\n" +
 	"\x12ConnectorSignalled\x12\x16\n" +

@@ -32,7 +32,7 @@ func TestStateSaysWhatIsUnderWayAndWhatIsOpen(t *testing.T) {
 		t.Fatalf("%+v %+v", during, state(t, s))
 	}
 	w.unresolved = true
-	if got := state(t, s); !got.Unresolved {
+	if got := state(t, s); !got.Unresolved || got.Unrecorded {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -116,7 +116,7 @@ func TestALostSessionIsToldAsLost(t *testing.T) {
 func TestARuntimeThatCouldNotBeRecordedIsUnresolved(t *testing.T) {
 	_, s := newWorld(t, "stopped")
 	s.lose()
-	if got := state(t, s); !got.Unresolved || got.Running || got.Starting {
+	if got := state(t, s); !got.Unresolved || !got.Unrecorded || got.Running || got.Starting {
 		t.Fatalf("%+v", got)
 	}
 }

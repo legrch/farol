@@ -293,10 +293,10 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 		w.halting, w.halted = make(chan struct{}), make(chan struct{})
 	})
 	s := serve(t, w)
-	repaired, stopped := make(chan struct{}), make(chan struct{})
+	repaired, stopped := make(chan *StartResult, 1), make(chan struct{})
 	go func() {
-		defer close(repaired)
-		_, _ = s.Start(context.Background(), StartCommand{Repair: true})
+		got, _ := s.Start(context.Background(), StartCommand{Repair: true})
+		repaired <- got
 	}()
 	<-w.starting
 	go func() {
@@ -304,9 +304,25 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 		_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
 	}()
 	<-w.halting
-	<-repaired
+	// The lower start has answered. The public result waits for this halt.
+	for end := time.Now().Add(5 * time.Second); !slices.Contains(w.noted(), "answered"); {
+		if time.Now().After(end) {
+			close(w.halted)
+			t.Fatal(w.noted())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case got := <-repaired:
+		close(w.halted)
+		t.Fatal("answered before halt", got)
+	default:
+	}
 	close(w.halted)
 	<-stopped
+	if got := <-repaired; got.Status != Refused || got.Code != "CONNECTOR_START_FAILED" {
+		t.Fatal(got)
+	}
 	says(t, s, connector.EarlierClosed)
 	w.stays(t, len(w.noted()))
 }

@@ -299,9 +299,10 @@ func (s *Service) lose() {
 
 // unresolved reports an earlier effect whose outcome nothing recorded or ended.
 func (s *Service) unresolved() bool {
-	if s.deps.Tunnel.State().Unresolved {
-		return true
-	}
+	return s.deps.Tunnel.State().Unresolved || s.unrecorded()
+}
+
+func (s *Service) unrecorded() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.lost
