@@ -6,7 +6,7 @@
 // multi-line opener), so it fails closed rather than resynchronising inside a
 // value.
 
-export type TomlTokenKind =
+type TomlTokenKind =
   | "comment"
   | "string"
   | "bare"

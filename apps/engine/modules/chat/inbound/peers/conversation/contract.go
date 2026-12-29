@@ -150,7 +150,7 @@ func (f *Facade) Follow(ctx context.Context, previous *Handle, input Input) (*Ha
 	return &Handle{facade: f, current: followed.Conversation}, failure(err)
 }
 
-// PrepareNext prepares the oldest queued turn. With an UnavailableCode error the
+// PrepareNext prepares the oldest queued turn. With an unavailable error the
 // result names, by its Binding alone, the turn that ended because no browser was
 // given its preparation.
 func (f *Facade) PrepareNext(ctx context.Context, deadline uint64) (*Prepared, error) {
@@ -261,10 +261,6 @@ func fromSelection(s selection.Selection) Selection {
 // it before they write or change anything. Observe may have written part of the
 // event, which the next observation reads again and finishes.
 const BusyCode = string(lifecycle.Busy)
-
-// UnavailableCode is the Failure code with which PrepareNext, Send and Observe say
-// that no browser was given their command, so it had no effect.
-const UnavailableCode = string(lifecycle.Unavailable)
 
 // Confirm queues a staged turn and holds Chat's writer until live answers: true
 // publishes the turn, false cancels it before any preparation could reserve it.

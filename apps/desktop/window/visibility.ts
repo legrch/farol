@@ -5,7 +5,7 @@ type FocusableContents = Pick<
   "isDestroyed" | "isFocused" | "focus"
 >;
 
-export type NativeBrowserView = Pick<
+type NativeBrowserView = Pick<
   WebContentsView,
   "getVisible" | "setVisible" | "setBounds"
 > & { readonly webContents?: FocusableContents };

@@ -24,7 +24,7 @@ export type WindowStatePorts = Readonly<{
   setBrowserHomeSurfaceOpen: (open: boolean) => void;
 }>;
 
-export type DesktopWindowState = MainWindowState & TaskSurfaceState;
+type DesktopWindowState = MainWindowState & TaskSurfaceState;
 
 export function desktopWindowState(
   ports: WindowStatePorts,

@@ -11,20 +11,20 @@ import type { QuitTraceEvent } from "./trace";
  * How long the trace write and the storage flush together may delay the end;
  * the end never waits longer.
  */
-export const QUIT_TERMINAL_LIMIT_MS = 500;
+const QUIT_TERMINAL_LIMIT_MS = 500;
 /**
  * `flushStorageData()` has no completion signal, so after calling it the end
  * waits at least this long (inside the overall limit) for localStorage to commit.
  */
-export const QUIT_TERMINAL_MIN_STORAGE_WAIT_MS = 200;
+const QUIT_TERMINAL_MIN_STORAGE_WAIT_MS = 200;
 
 /**
  * What asked for the end. "exit-after-force" is the drained exit arriving after
  * Force Quit already started the terminal run.
  */
-export type QuitTerminalReason = "drained-exit" | "force" | "exit-after-force";
+type QuitTerminalReason = "drained-exit" | "force" | "exit-after-force";
 
-export type QuitTerminalPorts = Readonly<{
+type QuitTerminalPorts = Readonly<{
   trace: () => Readonly<{
     record(event: QuitTraceEvent): void;
     flushed(): Promise<void>;

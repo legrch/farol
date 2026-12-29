@@ -116,7 +116,7 @@ export const RunMarkerSchema = z.strictObject({
   processStart: z.string().min(1).max(128).nullable(),
 });
 
-export type RunMarker = z.infer<typeof RunMarkerSchema>;
+type RunMarker = z.infer<typeof RunMarkerSchema>;
 
 // Kept only by the generation that wrote running.json. The exact bytes
 // and identities are never reconstructed from the file seen at Quit.
@@ -128,9 +128,9 @@ export type RunWitness = Readonly<{
   fileInode: string;
 }>;
 
-export type RunMarkerVerdict = "running" | "crashed" | "boot_unknown";
+type RunMarkerVerdict = "running" | "crashed" | "boot_unknown";
 
-export type RunMarkerProbe = Readonly<{
+type RunMarkerProbe = Readonly<{
   // This machine's boot time as `currentBootTimeMs` reports it, or null
   // when it cannot be read.
   bootTime: number | null;
@@ -142,7 +142,7 @@ export type RunMarkerProbe = Readonly<{
   processStart: (pid: number, zone?: "UTC0") => string | null;
 }>;
 
-export type RunMarkerUnreadableReason =
+type RunMarkerUnreadableReason =
   | "SYMLINK"
   | "UNSAFE"
   | "OVERSIZED"
@@ -150,12 +150,12 @@ export type RunMarkerUnreadableReason =
   | "UNKNOWN_VERSION"
   | "MALFORMED";
 
-export type RunMarkerRead =
+type RunMarkerRead =
   | Readonly<{ status: "absent" }>
   | Readonly<{ status: "unreadable"; reason: RunMarkerUnreadableReason }>
   | Readonly<{ status: "read"; marker: RunMarker }>;
 
-export type RunMarkerRemoval =
+type RunMarkerRemoval =
   | Readonly<{ removed: true }>
   | Readonly<{
       removed: false;

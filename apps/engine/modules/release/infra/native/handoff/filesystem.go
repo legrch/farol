@@ -315,10 +315,6 @@ func readRecord(ctx context.Context, state int, name string, limit int) (data []
 	return readPinnedRecord(ctx, state, fd, name, limit, before)
 }
 
-func readPinnedQuit(ctx context.Context, state, fd int, before fingerprint) ([]byte, error) {
-	return readPinnedRecord(ctx, state, fd, "last-quit.json", maxRecord, before)
-}
-
 func readPinnedRecord(ctx context.Context, state, fd int, name string, limit int, before fingerprint) ([]byte, error) {
 	pinned, err := held(ctx, fd, ErrQuitChanged)
 	if err != nil {

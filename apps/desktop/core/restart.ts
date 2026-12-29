@@ -35,7 +35,7 @@ export type RestartConditions = Readonly<{
   leaseHeld: () => boolean;
 }>;
 
-export type RestartPolicy = Readonly<{
+type RestartPolicy = Readonly<{
   /**
    * The first startup finished. Until then nothing is started, and a startup
    * that fails never says so; a core lost before it is ruled on like any other

@@ -98,11 +98,8 @@ const adoptionResultCodes: ReadonlySet<string> = new Set([
   "UPDATE_RELEASE_FORMAT_NEWER",
 ]);
 
-export function updateBlockMessage(
-  code: string,
-  fallback = "Farol can’t restart safely yet.",
-): string {
-  return messages[code] ?? fallback;
+export function updateBlockMessage(code: string): string {
+  return messages[code] ?? "Farol can’t restart safely yet.";
 }
 
 /**

@@ -5,7 +5,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import { displayCode } from "../../kit/intent";
 
-export type UpdateViewPorts = Readonly<{
+type UpdateViewPorts = Readonly<{
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;
   /** A view that no longer holds the window was adopted. */

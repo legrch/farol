@@ -33,7 +33,7 @@ export interface ConnectorSocket {
   write(bytes: Uint8Array): boolean;
   destroy(): void;
 }
-export type ConnectorSocketFactory = (socketPath: string) => ConnectorSocket;
+type ConnectorSocketFactory = (socketPath: string) => ConnectorSocket;
 
 type Pending = {
   callerId: string;

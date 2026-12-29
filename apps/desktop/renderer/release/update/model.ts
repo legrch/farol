@@ -30,7 +30,7 @@ const confirmedBrowserBlocks = new Set([
 
 /** Install and Relaunch closes tabs and drafts itself: while it is offered,
  * those two holds leave the owner nothing to do. Every other hold is shown. */
-export function installClearsHold(update: InstalledUpdateView): boolean {
+function installClearsHold(update: InstalledUpdateView): boolean {
   return (
     update.phase === "ready" &&
     (update.blockedBy === "UPDATE_BROWSER_OPEN" ||

@@ -26,7 +26,7 @@ type UpdateRelaunch = Awaited<
   ReturnType<typeof waitForInstalledUpdateRelaunch>
 >;
 
-export type StartupApp = Readonly<{
+type StartupApp = Readonly<{
   whenReady: () => Promise<unknown>;
   hasSingleInstanceLock: () => boolean;
 }>;

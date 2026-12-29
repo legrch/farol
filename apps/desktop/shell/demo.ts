@@ -7,7 +7,7 @@ import {
 // The demo shell's task list: the expected tasks, all labelled as the synthetic
 // local fixture. Outside demo mode the live registry's snapshot answers instead.
 
-export type DemoTask = Readonly<{
+type DemoTask = Readonly<{
   taskId: string;
   sessionId: string;
   turnId: string;
@@ -15,7 +15,7 @@ export type DemoTask = Readonly<{
   hasComputer: boolean;
 }>;
 
-export type DemoTasksPorts = Readonly<{
+type DemoTasksPorts = Readonly<{
   expectedTasks: readonly DemoTask[];
   demoMode: boolean;
   liveSnapshot: () => ProductTasksState;

@@ -7,7 +7,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Actions } from "../../command/dispatch/actions";
 import { recoveryClaim } from "./model";
 
-export type ConnectPort = Readonly<{
+type ConnectPort = Readonly<{
   snapshot(): WindowSnapshot;
   run: Actions["run"];
 }>;

@@ -1,4 +1,4 @@
-export type QualificationStage = "core-resources" | "shell-runtime";
+type QualificationStage = "core-resources" | "shell-runtime";
 export type QualificationResult = "passed" | "refused" | "deadline-expired";
 type Work =
   "read" | "hash" | "stat" | "directory" | "recheck" | "open" | "setup";

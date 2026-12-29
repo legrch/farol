@@ -1,6 +1,6 @@
 // The page of the About panel. Main holds no React, so the text is written here.
 
-export interface AboutPanelContent {
+interface AboutPanelContent {
   name: string;
   version: string;
   builtAt: string;

@@ -741,7 +741,7 @@ func TestQuitSnapshotDetectsReplacementAndMetadataChanges(t *testing.T) {
 					t.Fatal("fixture changed more than the ctime binding")
 				}
 			}
-			_, err = readPinnedQuit(context.Background(), int(f.state.Fd()), fd, before)
+			_, err = readPinnedRecord(context.Background(), int(f.state.Fd()), fd, "last-quit.json", maxRecord, before)
 			wantCode(t, err, ErrQuitChanged)
 			f.assertCustody()
 		})

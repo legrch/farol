@@ -11,7 +11,7 @@ import { initialSetupPresentation } from "../ipc/configuration/entry";
 // read from saved settings; with no ready settings the first-run defaults
 // apply and the sidebar stays as main already had it (`null`).
 
-export type StartupEntryPorts = Readonly<{
+type StartupEntryPorts = Readonly<{
   environment: "preview" | "dev" | "owner-preview";
   demoMode: boolean;
   legacySetupTestMode: boolean;

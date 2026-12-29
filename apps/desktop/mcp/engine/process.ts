@@ -56,7 +56,7 @@ export type ConnectorProcessCancelInput = Omit<
   ComputerConnectorProcessCancel,
   "execution" | "callId"
 >;
-export type ConnectorProcessData =
+type ConnectorProcessData =
   | ComputerConnectorProcessStarted
   | ComputerConnectorProcessResult
   | ComputerConnectorProcessCancelled;

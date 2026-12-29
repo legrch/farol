@@ -72,7 +72,7 @@ export const ChatHistoryReplySchema = z
 export type ChatHistoryContext = z.infer<typeof ChatHistoryContextSchema>;
 export type ChatHistoryQuery = z.infer<typeof ChatHistoryQuerySchema>;
 export type ChatHistoryReply = z.infer<typeof ChatHistoryReplySchema>;
-export type ChatHistoryRequest = z.infer<typeof ChatHistoryRequestSchema>;
+type ChatHistoryRequest = z.infer<typeof ChatHistoryRequestSchema>;
 /** The bridge call. Its answer is unparsed. */
 export type ChatHistorySend = (request: ChatHistoryRequest) => Promise<unknown>;
 export function sameHistoryContext(

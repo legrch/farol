@@ -3,7 +3,7 @@ import type { CommandEffect } from "../operations/effect";
 
 const ProductTaskIdentifierSchema = z.string().min(1).max(120);
 const ProductTaskCapabilityLabelSchema = z.string().trim().min(1).max(120);
-export const ProductTaskLifecycleSchema = z.enum([
+const ProductTaskLifecycleSchema = z.enum([
   "event_driven",
   "idle",
   "running",
@@ -34,7 +34,7 @@ export const ProductTaskAgentSchema = z.strictObject({
   observation: z.enum(["current", "unavailable"]).optional(),
 });
 
-export const ProductTaskContextSchema = z.strictObject({
+const ProductTaskContextSchema = z.strictObject({
   epoch: z.number().int().positive(),
   phase: z.enum([
     "active",

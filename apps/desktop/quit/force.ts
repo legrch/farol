@@ -8,7 +8,7 @@ import type { QuitTerminal } from "./terminal";
 // the trace and ends the process once, however it is combined with the drained
 // hard exit.
 
-export type ForceQuitPorts = Readonly<{ terminal: Pick<QuitTerminal, "run"> }>;
+type ForceQuitPorts = Readonly<{ terminal: Pick<QuitTerminal, "run"> }>;
 
 /** Later presses reach the terminal owner, which ignores a second run. */
 export function createForceQuit(ports: ForceQuitPorts): () => void {

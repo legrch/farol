@@ -9,7 +9,7 @@ import { sectionDestination, type SectionNavigationAction } from "./history";
 import { closedOverlayPatch, type Layout } from "./layout";
 import type { Visits } from "./visits";
 
-export type HostPorts = Readonly<{
+type HostPorts = Readonly<{
   api: Pick<PreloadApi, "openUpdates">;
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;

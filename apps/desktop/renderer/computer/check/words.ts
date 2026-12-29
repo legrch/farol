@@ -12,7 +12,7 @@ const modelWord: Readonly<Record<Steps["model"], string>> = {
   other_model: "other",
   model_unrecognized: "not recognized",
 };
-export const connectionCheckStepsText = (steps: Steps): string =>
+const connectionCheckStepsText = (steps: Steps): string =>
   `Sent · temporary: ${steps.temporary === "temporary" ? "yes" : "no"} · model: ${modelWord[steps.model]} · personalization: ${steps.personalization}`;
 export const pingText = (state: State): string => {
   if (state.phase === "preparing" || state.phase === "testing")

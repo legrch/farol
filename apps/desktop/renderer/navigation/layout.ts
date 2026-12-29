@@ -56,7 +56,7 @@ export function layoutArguments(
   ];
 }
 
-export type LayoutPorts = Readonly<{
+type LayoutPorts = Readonly<{
   api: Pick<PreloadApi, "layout">;
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;

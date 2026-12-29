@@ -58,7 +58,7 @@ func TestCompositionAuditStaleCancellationCannotAffectActiveFollowup(t *testing.
 		t.Fatalf("terminal delivery: %+v %v", delivery, err)
 	}
 	f.selectFollowup("task-a", "continue-a", 2)
-	followup, err := followOf(f.workflow, testContext, f.plan, "a", wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit next turn"})
+	followup, err := f.tasks.followup(testContext, wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit next turn"})
 	if err != nil || followup.Outcome != wf.Running || followup.State != wf.ReceiptKnown {
 		t.Fatalf("new dispatch: %+v %v", followup, err)
 	}

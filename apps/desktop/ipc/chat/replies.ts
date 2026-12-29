@@ -19,7 +19,7 @@ export const RetiredReplyResponseSchema = z.strictObject({
       value.data.kind === "archive-read",
   ),
 });
-export type RetiredReplyRequest = z.infer<typeof RetiredReplyRequestSchema>;
+type RetiredReplyRequest = z.infer<typeof RetiredReplyRequestSchema>;
 export type RetiredReplyData = Extract<
   z.infer<typeof RetiredReplyResponseSchema>["result"],
   { status: "ok" }

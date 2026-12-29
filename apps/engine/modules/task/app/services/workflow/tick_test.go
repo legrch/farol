@@ -298,7 +298,7 @@ func (a *dtoTasks) Deliver(ctx context.Context, target capability.WorkflowTarget
 	return a.Read(ctx, target.TaskID, target.OperationID)
 }
 
-func (a *dtoTasks) Followup(ctx context.Context, f wf.Followup) (wf.Record, error) {
+func (a *dtoTasks) followup(ctx context.Context, f wf.Followup) (wf.Record, error) {
 	child := a.children[f.TaskID]
 	if follow, ok := a.followupOperations[f.OperationID]; ok {
 		child = follow
@@ -537,22 +537,6 @@ func deliverOf(s *app.Service, ctx context.Context, p wf.Plan) (wf.Report, error
 		return wf.Report{}, err
 	}
 	return out.Report, err
-}
-
-func followOf(s *app.Service, ctx context.Context, p wf.Plan, stepID string, request wf.Followup) (wf.Record, error) {
-	out, err := s.Follow(ctx, app.FollowCommand{Plan: p, StepID: stepID, Request: request})
-	if out == nil {
-		return wf.Record{}, err
-	}
-	return out.Record, err
-}
-
-func readFollowupOf(s *app.Service, ctx context.Context, p wf.Plan, stepID, operationID string, resume bool) (wf.Record, error) {
-	out, err := s.ReadFollowup(ctx, app.ReadFollowupQuery{Plan: p, StepID: stepID, OperationID: operationID, Resume: resume})
-	if out == nil {
-		return wf.Record{}, err
-	}
-	return out.Record, err
 }
 
 func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
@@ -1680,5 +1664,141 @@ func TestTickOperationReturnsReportResultAndNoResultForInvalidPlan(t *testing.T)
 		if out, err := f.workflow.Tick(testContext, command); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 			t.Fatalf("%s: %+v, %v", name, out, err)
 		}
+	}
+}
+
+func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *testing.T) {
+	f := newComposition(t, fixturePlan("a"))
+	f.tick(1, wf.AdmitNew)
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
+	f.provider.settle("task-a", "create-a", task.Completed, "A")
+	f.tick(1, wf.Reconnect)
+	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := f.tasks.followup(testContext, request); err == nil {
+		t.Fatalf("the original route took a follow-up: %+v", r)
+	}
+	if len(f.provider.dispatches) != 1 {
+		t.Fatal("old epoch dispatched followup")
+	}
+	f.selectFollowup("task-a", "continue-a", 2)
+	r, err := f.tasks.followup(testContext, request)
+	if err != nil || r.State != wf.ReceiptKnown || r.Action != "continue" || r.OperationID != "continue-a" {
+		t.Fatalf("explicit followup: %+v %v", r, err)
+	}
+	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Intent.Expected != (task.Reference{ThreadID: "provider-task-a", TurnID: "create-a"}) || f.provider.dispatches[1].Intent.Admission.TaskEpoch != 2 {
+		t.Fatalf("followup identity: %+v", f.provider.dispatches)
+	}
+	retained, err := f.tasks.Read(testContext, request.TaskID, request.OperationID)
+	if err != nil || retained != r {
+		t.Fatalf("original followup observation: %+v %v", retained, err)
+	}
+	if len(f.provider.dispatches) != 2 {
+		t.Fatal("reading followup dispatched another effect")
+	}
+	old, err := f.tasks.Read(testContext, "task-a", "create-a")
+	if err != nil || old.Output != "A" || old.Outcome != wf.Completed {
+		t.Fatalf("original result overwritten: %+v %v", old, err)
+	}
+}
+
+func TestCompositionUnknownFollowupReadsOriginalAndNeverRepeatsEffect(t *testing.T) {
+	f := newComposition(t, fixturePlan("a"))
+	f.tick(1, wf.AdmitNew)
+	f.provider.settle("task-a", "create-a", task.Completed, "A")
+	f.tick(1, wf.Reconnect)
+	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
+		t.Fatal(err)
+	}
+	f.selectFollowup("task-a", "continue-a", 2)
+	f.provider.lostDispatchACK["task-a"] = true
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
+	r, err := f.tasks.followup(testContext, request)
+	if err != nil || r.State != wf.ReceiptUnknown {
+		t.Fatalf("unknown followup: %+v %v", r, err)
+	}
+	retained, err := f.tasks.Read(testContext, request.TaskID, request.OperationID)
+	if err != nil || retained.State != wf.ReceiptUnknown {
+		t.Fatalf("unknown retained query: %+v %v", retained, err)
+	}
+	if len(f.provider.dispatches) != 2 {
+		t.Fatal("unknown followup redispatched")
+	}
+}
+
+func TestCompositionOldDeliveryTargetRefusesCompletedExternalFollowup(t *testing.T) {
+	f := newComposition(t, fixturePlan("a"))
+	f.tick(1, wf.AdmitNew)
+	f.provider.settle("task-a", "create-a", task.Completed, "A")
+	f.tick(1, wf.Reconnect)
+	// A different authorized caller can change the Task outside this workflow.
+	// It uses the actual same Owner with a new selected epoch, without delivering
+	// the workflow's original result. This is why adapter exact guards are needed.
+	f.selectFollowup("task-a", "external-followup", 2)
+	request := wf.Followup{TaskID: "task-a", OperationID: "external-followup", ExpectedDispatchID: "create-a", Message: "external continuation"}
+	if _, err := f.tasks.followup(testContext, request); err != nil {
+		t.Fatal(err)
+	}
+	f.provider.settle("task-a", "external-followup", task.Completed, "new result")
+	if _, err := f.tasks.followupOperations["external-followup"].facade.Result(testContext, control.TaskRequest{TaskID: "task-a"}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.tasks.Read(testContext, "task-a", "create-a")
+	if err != nil || old.Output != "A" {
+		t.Fatalf("original result: %+v %v", old, err)
+	}
+	target := capability.WorkflowTarget{TaskID: "task-a", OperationID: "deliver-a", ExpectedDispatchID: "create-a", Reference: old.Reference}
+	if _, err := f.tasks.Deliver(testContext, target); !errors.Is(err, wf.ErrWorkflowIdentity) {
+		t.Fatalf("old target sent newer result: %v", err)
+	}
+	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.delivery.sends) != 0 {
+		t.Fatal("new dispatch delivered under old workflow delivery identity")
+	}
+}
+
+func TestCompositionFailedResultDeliveryAllowsExplicitSupportedFollowup(t *testing.T) {
+	f := newComposition(t, fixturePlan("a"))
+	f.tick(1, wf.AdmitNew)
+	f.provider.settle("task-a", "create-a", task.Failed, "")
+	report := f.tick(1, wf.Reconnect)
+	if progress(t, report, "a").Accepted {
+		t.Fatal("failed output accepted for dependency")
+	}
+	delivered, err := deliverOf(f.workflow, testContext, f.plan)
+	if err != nil || progress(t, delivered, "a").Delivery != wf.DeliveryAcknowledged {
+		t.Fatalf("failure delivery: %+v %v", delivered, err)
+	}
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-failed-a", ExpectedDispatchID: "create-a", Message: "synthetic recovery"}
+	f.selectFollowup("task-a", request.OperationID, 2)
+	r, err := f.tasks.followup(testContext, request)
+	if err != nil || r.State != wf.ReceiptKnown || r.Outcome != wf.Running || len(f.provider.dispatches) != 2 {
+		t.Fatalf("known failed follow-up: %+v %v", r, err)
+	}
+}
+
+func TestCompositionExplicitClaudeResumePreservesSessionAndNewInvocation(t *testing.T) {
+	f := newCompositionFor(t, fixturePlan("a"), task.Claude)
+	f.tick(1, wf.AdmitNew)
+	request := wf.Followup{TaskID: "task-a", OperationID: "resume-a", ExpectedDispatchID: "create-a", Message: "synthetic resume", Resume: true}
+	f.provider.settle("task-a", "create-a", task.Completed, "A")
+	f.tick(1, wf.Reconnect)
+	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
+		t.Fatal(err)
+	}
+	f.selectFollowup("task-a", request.OperationID, 2)
+	r, err := f.tasks.followup(testContext, request)
+	if err != nil || r.State != wf.ReceiptKnown || r.Reference.SessionID != "provider-task-a" || r.Reference.InvocationID != "resume-a" || r.Reference.ThreadID != "" || r.Reference.TurnID != "" {
+		t.Fatalf("wrong resumed identity: %+v %v", r, err)
+	}
+	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Intent.Action != task.Resume || f.provider.dispatches[1].Intent.Expected.InvocationID != "create-a" {
+		t.Fatal("resume bypassed original Task control")
+	}
+	observed, err := f.tasks.Read(testContext, request.TaskID, request.OperationID)
+	if err != nil || observed != r {
+		t.Fatalf("resume observation: %+v %v", observed, err)
 	}
 }

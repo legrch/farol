@@ -189,18 +189,3 @@ func (t *Tasks) Deliver(ctx context.Context, q capability.WorkflowTarget) (wf.Re
 	out, err := c.DeliverExact(ctx, control.DeliverExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, ExpectedDispatchID: q.ExpectedDispatchID, ExpectedReference: control.Reference(q.Reference)})
 	return mutation(out, err, q.TaskID, q.OperationID, control.Deliver)
 }
-func (t *Tasks) Followup(ctx context.Context, q wf.Followup) (wf.Record, error) {
-	c, err := t.selected(ctx, q.TaskID)
-	if err != nil {
-		return wf.Record{}, err
-	}
-	var out *control.MutationResponse
-	action := control.Continue
-	if q.Resume {
-		action = control.Resume
-		out, err = c.ResumeExact(ctx, control.ResumeExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, ExpectedDispatchID: q.ExpectedDispatchID, Message: q.Message})
-	} else {
-		out, err = c.ContinueExact(ctx, control.ContinueExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, ExpectedDispatchID: q.ExpectedDispatchID, Message: q.Message})
-	}
-	return mutation(out, err, q.TaskID, q.OperationID, action)
-}

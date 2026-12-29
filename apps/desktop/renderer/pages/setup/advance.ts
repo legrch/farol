@@ -11,7 +11,7 @@ import {
 } from "../../checkpoint/sections";
 
 /** What going on needs of the page: all of it is read when the owner presses. */
-export type AdvancePort = Readonly<{
+type AdvancePort = Readonly<{
   facade: Pick<RendererFacade, "getSnapshot" | "navigate" | "configure">;
   local(snapshot: WindowSnapshot): readonly Intent[];
   /** Whether something typed on the page is not saved. */

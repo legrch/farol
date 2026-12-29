@@ -5,7 +5,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import type { SignIn } from "./observation";
 
-export type BackPorts = Readonly<{
+type BackPorts = Readonly<{
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;
   disposed: () => boolean;

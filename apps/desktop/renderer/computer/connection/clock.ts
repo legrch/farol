@@ -21,7 +21,7 @@ export type ConnectionStatusBootstrap = Readonly<{
 }>;
 
 /** What the window gives the clock; it owns no window state. */
-export type ConnectionStatusHost = Readonly<{
+type ConnectionStatusHost = Readonly<{
   disposed(): boolean;
   current(): ConnectionStatusView | undefined;
   buildId(): string | null;

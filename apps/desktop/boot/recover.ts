@@ -23,7 +23,7 @@ import type { Admission } from "./steps";
  * The two reads a first engine and a later one ask differently: a later one has
  * to end first what the run holds of the one before it.
  */
-export type EngineReads = Readonly<{
+type EngineReads = Readonly<{
   ledger: Pick<OperationLedger, "recover">;
   conversation: Pick<RetainedConversation, "recover">;
 }>;

@@ -15,10 +15,10 @@
 // a handler that cannot tell must refuse.
 
 /** The minimum of Electron's event this check needs. */
-export type IpcSenderEvent = Readonly<{ sender: unknown }>;
+type IpcSenderEvent = Readonly<{ sender: unknown }>;
 
 /** The minimum of Electron's window this check needs. */
-export type IpcTrustedWindow = Readonly<{ webContents: unknown }> | null;
+type IpcTrustedWindow = Readonly<{ webContents: unknown }> | null;
 
 /**
  * True only when the event came from the `webContents` of the window this

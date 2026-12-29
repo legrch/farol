@@ -1,12 +1,12 @@
 import path from "node:path";
 
 /** `userData` is the profile directory (`app.getPath("userData")`). */
-export type DesktopStatePathInputs = {
+type DesktopStatePathInputs = {
   readonly userData: string;
 };
 
 /** Every profile-local directory and file Desktop addresses by name. */
-export type DesktopStatePaths = {
+type DesktopStatePaths = {
   /** `<userData>/farol-state`, the profile state root. */
   readonly state: string;
   /** `<userData>/farol-private`, the private (credential-bearing) root. */

@@ -42,7 +42,7 @@ export function setupUnconfirmed(
  * A confirmed Stop of the owner answers the folder flow's before it, whose own
  * end was not known: nothing of that one is left to say.
  */
-export function answeredFlowStopPatch(state: WindowSnapshot): Change | null {
+function answeredFlowStopPatch(state: WindowSnapshot): Change | null {
   if (state.intents[FLOW_STOP_INTENT]?.state !== "unknown") return null;
   const intents = { ...state.intents };
   delete intents[FLOW_STOP_INTENT];

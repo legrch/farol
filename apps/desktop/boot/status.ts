@@ -41,7 +41,7 @@ import type { ViewStep } from "./views";
 // model route readers, executable selection, the second-instance owner and the
 // synchronous stop.
 
-export type StatusStepPorts = Readonly<{
+type StatusStepPorts = Readonly<{
   credentialRecovery: () => ReturnType<
     Parameters<typeof createRuntimeStatus>[0]["credentialRecovery"]
   >;

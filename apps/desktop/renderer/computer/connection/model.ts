@@ -56,7 +56,7 @@ export function stoppable(
   );
 }
 
-export type ConnectPage = Readonly<{
+type ConnectPage = Readonly<{
   connected: boolean;
   /** Whether what is typed, or saved, can be connected with. */
   valid: boolean;

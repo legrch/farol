@@ -8,7 +8,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -205,30 +204,6 @@ func points(s string) int {
 		}
 	}
 	return n
-}
-
-// head is s.slice(0, limit): a pair cut in half leaves its high surrogate.
-func head(s string, limit int) string {
-	used := 0
-	for i := 0; i < len(s); {
-		width, size := 1, 1
-		for i+size < len(s) && s[i+size]&0xC0 == 0x80 {
-			size++
-		}
-		if s[i] >= 0xF0 {
-			width = 2
-		}
-		if used+width > limit {
-			if used < limit {
-				r, _ := utf8.DecodeRuneInString(s[i:])
-				high, _ := utf16.EncodeRune(r)
-				return string(codec.AppendSurrogate([]byte(s[:i]), high))
-			}
-			return s[:i]
-		}
-		used, i = used+width, i+size
-	}
-	return s
 }
 
 // space is the set String.prototype.trim removes.

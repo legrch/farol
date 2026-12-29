@@ -29,7 +29,7 @@ const fileRule = `Expected ${pathRule}`;
 export const idRule =
   "Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit";
 const textRule = "Expected UTF-8 text of at most 256 KiB without NUL";
-export const ScopePathSchema = z
+const ScopePathSchema = z
   .string()
   .refine((value) => relativePath(value, true), scopeRule);
 export const ListInputSchema = z.strictObject({

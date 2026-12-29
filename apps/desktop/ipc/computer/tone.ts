@@ -31,7 +31,7 @@ export type ConnectionFacts = Readonly<{
 }>;
 
 /** What main and the window each know of the connection, before any reading. */
-export type ConnectionInputs = Readonly<{
+type ConnectionInputs = Readonly<{
   runtime: ConnectionRuntime;
   /** What the settings keep of the runtime. */
   saved: string | undefined;

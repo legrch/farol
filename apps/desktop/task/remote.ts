@@ -19,7 +19,7 @@ import { createRecovery } from "./recovery";
 
 export type { RemoteTaskOwnerPorts, TaskRegistryClient } from "./owner";
 
-export type RemoteTaskOwner = TaskOwner &
+type RemoteTaskOwner = TaskOwner &
   Readonly<{
     /**
      * Takes the stored tasks into this run. Under another Go core than the one

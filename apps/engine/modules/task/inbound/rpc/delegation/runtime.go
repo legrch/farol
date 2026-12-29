@@ -18,8 +18,8 @@ import (
 	observationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
 )
 
-// Missing reports an absent port, including a typed nil inside an interface.
-func Missing(v any) bool {
+// missing reports an absent port, including a typed nil inside an interface.
+func missing(v any) bool {
 	if v == nil {
 		return true
 	}
@@ -38,13 +38,13 @@ func admissionScope(b task.CurrentBinding) task.AdmissionBinding {
 // checkRuntime refuses a turn without its owning route, exact selection or
 // authority, before any provider is built.
 func checkRuntime(route repo.SelectedJournal, selected task.Binding, authority peer.Authority) error {
-	if Missing(route) {
+	if missing(route) {
 		return profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	if !admissionScope(route.Selection()).Valid() || !selected.Valid() {
 		return profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
-	if Missing(authority) {
+	if missing(authority) {
 		return profilesvc.Refuse("TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
 	}
 	return nil
@@ -105,7 +105,7 @@ func Open(in Inputs, fingerprint client.Fingerprint, progress client.ProgressFac
 func selectedProvider(in Inputs) (client.Provider, error) {
 	switch in.Binding.Provider {
 	case task.Codex:
-		if Missing(in.Codex) {
+		if missing(in.Codex) {
 			return nil, profilesvc.Refuse("TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
 		}
 		// The concrete Client keeps its owning lifetime. Root closes it; this per-turn facade does not.
@@ -118,7 +118,7 @@ func selectedProvider(in Inputs) (client.Provider, error) {
 }
 
 func claudeProvider(in Inputs) (client.Provider, error) {
-	if Missing(in.Claude) {
+	if missing(in.Claude) {
 		return nil, profilesvc.Refuse("TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
 	}
 	selected, scope := in.Claude.Selected()
@@ -129,10 +129,10 @@ func claudeProvider(in Inputs) (client.Provider, error) {
 		return nil, profilesvc.RuntimeFailure(err)
 	}
 	native, contract := in.Claude.Held()
-	if !Missing(native) {
+	if !missing(native) {
 		return in.Claude.Native(in.Route)
 	}
-	if Missing(contract) {
+	if missing(contract) {
 		return nil, profilesvc.Refuse("TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE")
 	}
 	if err := in.Claude.Preselect(); err != nil {
@@ -172,11 +172,11 @@ func Compose(in Composition) (*Runtime, error) {
 	if err := checkRuntime(in.Route, in.Binding, in.Authority); err != nil {
 		return nil, err
 	}
-	if Missing(in.Provider) {
+	if missing(in.Provider) {
 		return nil, profilesvc.Refuse("TASK_RUNTIME_PROVIDER_UNAVAILABLE")
 	}
 	delivery := in.Delivery
-	if Missing(delivery) {
+	if missing(delivery) {
 		delivery = nil
 	}
 	providers := map[task.Provider]client.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(in.Provider)}
