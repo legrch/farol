@@ -3781,25 +3781,6 @@ describe("ChatGPT route submission boundary", () => {
     });
     expect(executeJavaScript).not.toHaveBeenCalled();
   });
-  it("fences a captured manual target after navigation even to the same URL", () => {
-    const candidate = taskRoute(vi.fn());
-    const surface = Reflect.get(candidate, "routeWindow");
-    surface.webContents.isDestroyed = () => false;
-    const current = candidate.captureManualTaskTarget();
-    expect(current?.()).toBe(true);
-    Reflect.set(
-      Reflect.get(candidate, "document"),
-      "routeDocumentGeneration",
-      Number(
-        Reflect.get(
-          Reflect.get(candidate, "document"),
-          "routeDocumentGeneration",
-        ),
-      ) + 1,
-    );
-    expect(current?.()).toBe(false);
-  });
-
   it("blocks an indeterminate page activity probe before touching the composer", async () => {
     const executeJavaScript = vi.fn();
 
@@ -4964,6 +4945,21 @@ describe("ChatGPT embedded task surface", () => {
     expect(history.goBack).toHaveBeenCalledOnce();
     expect(candidate.travelHistory(1)).toBe(false);
     expect(history.goForward).not.toHaveBeenCalled();
+    candidate.dispose();
+  });
+
+  it("opens a new ordinary chat at the home address", async () => {
+    const surface = embeddedSurface();
+    const candidate = new ChatGptRoute({
+      homeUrl: "https://chatgpt.com/",
+      initialUrl: "https://chatgpt.com/c/original",
+      e2eOrigin: null,
+      parent: () => null,
+      surfaceFactory: (() => surface) as unknown as ChatGptRouteSurfaceFactory,
+    });
+    await candidate.open();
+    expect(await candidate.openOrdinaryChat()).toEqual({ status: "opened" });
+    expect(surface.loadURL).toHaveBeenLastCalledWith("https://chatgpt.com/");
     candidate.dispose();
   });
 
@@ -7775,8 +7771,7 @@ describe("per-operation NEW app verification target", () => {
 describe("submit window across the pre-Send awaits", () => {
   const prompt = "owned manual test prompt";
   const observer = (onDispatchIntent: () => void | Promise<void>) => ({
-    manualDeepTest: true,
-    manualSubmissionOnly: true,
+    ping: true as const,
     onDispatchIntent,
   });
   const sendScripts = (execute: ReturnType<typeof vi.fn>) =>
@@ -8057,7 +8052,7 @@ describe("a Send the runner refuses to issue", () => {
   });
 });
 
-describe("manual Deep test prepared composer handoff", () => {
+describe("Ping prepared composer handoff", () => {
   it("returns the click acknowledgement without observing the assistant response", async () => {
     const prompt = "owned manual test prompt";
     const execute = vi
@@ -8073,8 +8068,7 @@ describe("manual Deep test prepared composer handoff", () => {
         prompt,
         [],
         {
-          manualDeepTest: true,
-          manualSubmissionOnly: true,
+          ping: true,
           onDispatchIntent: intent,
         },
         "ordinary",
@@ -8110,8 +8104,7 @@ describe("manual Deep test prepared composer handoff", () => {
           prompt,
           [],
           {
-            manualDeepTest: true,
-            manualSubmissionOnly: true,
+            ping: true,
             onDispatchIntent: intent,
           },
           "ordinary",
@@ -8139,7 +8132,9 @@ describe("manual Deep test prepared composer handoff", () => {
     const candidate = devTaskRoute(execute);
 
     await expect(
-      candidate.runReadonlyTask(prompt, [], { manualDeepTest: true }),
+      candidate.runReadonlyTask(prompt, [], { ping: true }, "ordinary", {
+        name: "Farol DEV",
+      }),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
@@ -8182,10 +8177,13 @@ describe("manual Deep test prepared composer handoff", () => {
     const dispatchIntent = vi.fn();
 
     await expect(
-      candidate.runReadonlyTask("owned manual test prompt", [], {
-        manualDeepTest: true,
-        onDispatchIntent: dispatchIntent,
-      }),
+      candidate.runReadonlyTask(
+        "owned manual test prompt",
+        [],
+        { ping: true, onDispatchIntent: dispatchIntent },
+        "ordinary",
+        { name: "Farol DEV" },
+      ),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_COMPOSER_UNAVAILABLE",
@@ -9145,132 +9143,29 @@ describe("reading the composer before the connection check navigates", () => {
   });
 });
 
-describe("which routes get the best-effort profile preparation", () => {
-  const steps = {
-    temporary: "not_temporary",
-    model: "other_model",
-    personalization: "unavailable",
-  } as const;
-  function candidateWith(stubs: {
-    strict: () => Promise<unknown>;
-    bestEffort: () => Promise<unknown>;
-  }) {
-    const execute = vi.fn(async (script: string) =>
-      script.includes("const running = [")
-        ? { running: false }
-        : { state: "bound" },
-    );
-    const candidate = devTaskRoute(execute);
-    const strict = vi.fn(stubs.strict);
-    const bestEffort = vi.fn(stubs.bestEffort);
-    Reflect.set(candidate, "prepareTemporaryInstantProfile", strict);
-    Reflect.set(candidate, "prepareConnectionCheckProfile", bestEffort);
-    vi.spyOn(candidate, "observe").mockResolvedValue({
-      state: "authenticated",
-      code: null,
-    });
-    return { candidate, strict, bestEffort };
-  }
-
-  it("gives only the explicit connection check the best-effort preparation, and reports its steps", async () => {
-    const { candidate, strict, bestEffort } = candidateWith({
-      strict: async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      bestEffort: async () => ({
-        refusal: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-        steps,
-      }),
-    });
-    const onProfileSteps = vi.fn();
-    const result = await candidate.runReadonlyTask(
-      "ping",
-      [],
-      {
-        connectionCheck: true,
-        onProfileSteps,
-        readConnectorReceipt: async () => false,
-      },
-      "temporary-instant",
-      { name: "Farol DEV" },
-    );
-    expect(strict).not.toHaveBeenCalled();
-    expect(bestEffort).toHaveBeenCalledTimes(1);
-    expect(onProfileSteps).toHaveBeenCalledExactlyOnceWith(steps);
-    // The one thing that holds a Ping back is the owner's draft.
-    expect(result).toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-    });
-  });
-
-  // Ping is Farol's own best-effort check: it addresses whatever page is
-  // current and no identity, readiness or activity fence can stop it.
-  it("addresses the current page for every script, even after the page moved", async () => {
-    const scripts: string[] = [];
-    const execute = vi.fn(async (script: string) => {
-      scripts.push(script);
-      if (script.includes("baselineAssistantCount"))
-        return {
-          ready: true,
-          preparedComposerText: "ping",
-          baselineAssistantCount: 0,
-          baselineUserCount: 0,
-          baselineMessageIds: [],
-        };
-      if (script.includes("activated")) return { activated: true };
-      return { state: "bound" };
-    });
-    const candidate = devTaskRoute(execute);
-    const moved = "https://chatgpt.com/c/moved-by-the-owner";
-    Reflect.set(candidate, "prepareConnectionCheckProfile", async () => {
-      const surface = Reflect.get(candidate, "routeWindow");
-      surface.webContents.getURL = () => moved;
-      return { refusal: null, steps };
-    });
-    vi.spyOn(candidate, "observe").mockResolvedValue({
-      state: "authenticated",
-      code: null,
-    });
-    await candidate
-      .runReadonlyTask(
-        "ping",
-        [],
-        { connectionCheck: true, readConnectorReceipt: async () => true },
-        "temporary-instant",
-        { name: "Farol DEV" },
-      )
-      .catch(() => undefined);
-    const addressed = scripts.filter((script) =>
-      script.includes(JSON.stringify(moved)),
-    );
-    // The app binding, the prepared composer and the Send all name the page the
-    // owner moved to; none of them refuses it as "navigated".
-    expect(addressed.length).toBeGreaterThanOrEqual(2);
-    expect(
-      scripts.some(
-        (script) =>
-          script.includes(JSON.stringify(moved)) &&
-          script.includes("activated"),
+describe("the profile of a temporary turn", () => {
+  it("refuses a turn whose preparation refused", async () => {
+    const candidate = devTaskRoute(
+      vi.fn(async (script: string) =>
+        script.includes("const running = [")
+          ? { running: false }
+          : { state: "bound" },
       ),
-    ).toBe(true);
-  });
-
-  it("keeps the strict refusals for every other route", async () => {
-    const { candidate, strict, bestEffort } = candidateWith({
-      strict: async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      bestEffort: async () => ({ refusal: null, steps }),
-    });
-    const onProfileSteps = vi.fn();
-    const result = await candidate.runReadonlyTask(
-      "task",
-      [],
-      { onProfileSteps },
-      "temporary-instant",
-      { name: "Farol DEV" },
     );
-    expect(bestEffort).not.toHaveBeenCalled();
-    expect(strict).toHaveBeenCalledTimes(1);
-    expect(onProfileSteps).not.toHaveBeenCalled();
-    expect(result).toMatchObject({
+    Reflect.set(
+      candidate,
+      "prepareTemporaryInstantProfile",
+      async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
+    );
+    vi.spyOn(candidate, "observe").mockResolvedValue({
+      state: "authenticated",
+      code: null,
+    });
+    await expect(
+      candidate.runReadonlyTask("task", [], {}, "temporary-instant", {
+        name: "Farol DEV",
+      }),
+    ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_TEMPORARY_CHAT_REQUIRED",
     });

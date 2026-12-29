@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TASK_POLL_MS,
   DEFAULT_TASK_TIMEOUT_MS,
-  MANUAL_SUBMISSION_BUDGET_MS,
+  PING_BUDGET_MS,
   STABLE_POLLS_REQUIRED,
   SUBMIT_WINDOW_MS,
   activationDecision,
@@ -38,7 +38,7 @@ import {
 
 describe("budgets", () => {
   it("keeps the documented constants", () => {
-    expect(MANUAL_SUBMISSION_BUDGET_MS).toBe(15_000);
+    expect(PING_BUDGET_MS).toBe(15_000);
     expect(DEFAULT_TASK_TIMEOUT_MS).toBe(180_000);
     expect(SUBMIT_WINDOW_MS).toBe(5_000);
     expect(DEFAULT_TASK_POLL_MS).toBe(250);
@@ -99,80 +99,34 @@ describe("budgets", () => {
 });
 
 describe("taskCallRefusal", () => {
-  const connectionCheck: TaskCallFacts = {
-    profile: "temporary-instant",
-    hasAppTarget: true,
-    attachmentCount: 0,
-    connectionCheck: true,
-    manualDeepTest: false,
-    manualSubmissionOnly: false,
-    hasConnectorReceipt: true,
-  };
-  const manual: TaskCallFacts = {
+  const ping: TaskCallFacts = {
     profile: "ordinary",
     hasAppTarget: true,
     attachmentCount: 0,
-    connectionCheck: false,
-    manualDeepTest: true,
-    manualSubmissionOnly: true,
+    ping: true,
     hasConnectorReceipt: false,
   };
   const ordinary: TaskCallFacts = {
     profile: "ordinary",
     hasAppTarget: false,
     attachmentCount: 2,
-    connectionCheck: false,
-    manualDeepTest: false,
-    manualSubmissionOnly: false,
+    ping: false,
     hasConnectorReceipt: false,
   };
 
-  it("accepts the three well-formed shapes", () => {
-    expect(taskCallRefusal(connectionCheck)).toBeNull();
-    expect(taskCallRefusal(manual)).toBeNull();
+  it("accepts the two well-formed shapes", () => {
+    expect(taskCallRefusal(ping)).toBeNull();
     expect(taskCallRefusal(ordinary)).toBeNull();
   });
 
-  it("accepts a manual deep test that is not submission-only", () => {
-    expect(
-      taskCallRefusal({
-        ...ordinary,
-        manualDeepTest: true,
-        hasConnectorReceipt: true,
-        hasAppTarget: false,
-      }),
-    ).toBeNull();
-  });
-
   it.each([
-    ["wrong profile", { profile: "connector-instant" as const }],
-    ["ordinary profile", { profile: "ordinary" as const }],
-    ["no app target", { hasAppTarget: false }],
-    ["one attachment", { attachmentCount: 1 }],
-    ["no connector receipt", { hasConnectorReceipt: false }],
-    ["manual deep test", { manualDeepTest: true }],
-    ["manual submission", { manualSubmissionOnly: true }],
-  ])("refuses a connection check with %s", (_name, change) => {
-    expect(taskCallRefusal({ ...connectionCheck, ...change })).toBe(
-      "CHATGPT_SUBMIT_UNAVAILABLE",
-    );
-  });
-
-  it.each([
-    ["no manual deep test", { manualDeepTest: false }],
     ["no app target", { hasAppTarget: false }],
     ["one attachment", { attachmentCount: 1 }],
     ["a connector receipt", { hasConnectorReceipt: true }],
-  ])("refuses a manual submission with %s", (_name, change) => {
-    expect(taskCallRefusal({ ...manual, ...change })).toBe(
+  ])("refuses a Ping with %s", (_name, change) => {
+    expect(taskCallRefusal({ ...ping, ...change })).toBe(
       "CHATGPT_SUBMIT_UNAVAILABLE",
     );
-  });
-
-  it("refuses a connection check that is also a manual submission", () => {
-    expect(
-      taskCallRefusal({ ...connectionCheck, manualSubmissionOnly: true }),
-    ).toBe("CHATGPT_SUBMIT_UNAVAILABLE");
   });
 });
 

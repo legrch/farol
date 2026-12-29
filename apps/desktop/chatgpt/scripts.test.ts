@@ -49,7 +49,7 @@ const builtText: Readonly<Record<string, () => string>> = {
     ),
   act1: () => scripts.activateTaskScript(href),
   act2: () =>
-    scripts.activateTaskScript(href, "Farol", true, true, "deep", true),
+    scripts.activateTaskScript(href, "Farol", true, true, "farol test"),
   probe1: () => scripts.taskProbeScript("p", ["a", "b"]),
   probe2: () =>
     scripts.taskProbeScript(
@@ -63,13 +63,13 @@ const builtText: Readonly<Record<string, () => string>> = {
 const builtDigests: Readonly<Record<string, string>> = {
   collapse: "1e54a77ba9d64ad187edc5b25b56cf35ef4f016c4b3b8da154b502e42e5aa524",
   bind1: "846bd7520e255fd168a2f38bf8e59ff72f3f09fc37e666c82c38a25540538eb0",
-  bind2: "2d5a9a87699536dfb6dc9596f5034b52854be2ac23f583714b075ff0e06362a9",
+  bind2: "3aeb09ca1c543da4f14747a23f4397d6c8c57b63068837af7a0183c0adc9ad3c",
   verify: "e28440b0df3b14d04f30e4bc3daa79f0abff3b296d8a94eab49760f21d000dfa",
   gate: "8a3a89332fc3f9a43861d3e50bbe5ca3aea090a6aab3208f3b444a14bcc156a9",
   prep1: "937957211a45635b7f799b78b17ac3a70f76363998e33384f7161357f38db20a",
-  prep2: "7e984f2c6aa43dd9f8d6272f04594fc35706e5dbbd347cd5664905780431704a",
-  act1: "ab292fe777377bc25c8eb9f949d6280651b2fda2c3b021678fb69645ec3e7e51",
-  act2: "e69fc31bc4d03139d5bac93bf74453a25946448259bb28687e16b5db5efff0fc",
+  prep2: "69c992d26000cace1413c94d572fa062edfa47f75a24c0711f13a7ef3a2085b1",
+  act1: "3036bb089f5bfb031d642e0aa158878650ee75ea8b266bb0568bd19c4a09e273",
+  act2: "06af76c5d82316c09a7f5c910d1b185756c0bd0c8762692c63f7937f89175756",
   probe1: "636d4d065f23242cfecae36c46d19dfc9c76172140be3bfa0d54def7f26dbaff",
   probe2: "fce32d97548d3bdcd8447683eb3083ad79aff73859fe8cd6f9ab89a8ace55eb0",
 };
