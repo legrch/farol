@@ -13,9 +13,9 @@ export function bindChatGptAppScript(
     const expectedHref = ${JSON.stringify(expectedHref)};
     if (location.href !== expectedHref) return { state: "navigated" };
     ${appSelectionPrelude(appName)}
-    ${ping ? draftGuard("", 'return { state: "blocked", reason: "draft_present" };') : ""}
     const input = findComposer();
     if (!(input instanceof HTMLElement)) return { state: "blocked", reason: "missing" };
+    ${ping ? draftGuard("", 'return { state: "blocked", reason: "draft_present" };') : ""}
     if (composerDraftText(input).trim().length > 0) {
       return { state: "blocked", reason: "draft_present" };
     }

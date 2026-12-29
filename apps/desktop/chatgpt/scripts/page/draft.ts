@@ -2,45 +2,40 @@ import { composerSelectorList } from "../selectors";
 import { appSelectionPrelude } from "./selection";
 
 // Read-only. "held" when the current composer holds anything the owner could
-// lose by leaving the page (typed text, a staged attachment or file), or cannot
-// be read as empty; "clean" otherwise. Ping asks this before it navigates
-// anywhere, and never types over or clears what it finds.
+// lose by leaving the page: typed text, a staged attachment or file. A page
+// without a composer, a signed-out one for instance, holds nothing. Ping asks
+// this before it navigates anywhere, and never types over or clears what it
+// finds.
 export function composerHoldsContentProbe(appName: string): string {
   return `(() => {
     ${appSelectionPrelude(appName)}
-    ${draftGuard("", "return 'held';", "initial", undefined, true)}
+    if (!(findComposer() instanceof HTMLElement)) return 'clean';
+    ${draftGuard("", "return 'held';")}
     return 'clean';
   })()`;
 }
 
+// ChatGPT renames its composer controls, so a control that is not known is no
+// draft. Text, files, attachments and pictures are.
 export function draftGuard(
   expectedText: string,
   refusal = "return { draftPresent: true };",
   mode: "initial" | "exact" = "initial",
   expectedExpression?: string,
-  // The look before Ping leaves the page must survive ChatGPT renaming composer
-  // chrome. Draft text, attachments and a missing composer still refuse. The
-  // guard of the send stays strict.
-  relaxUnknownControls = false,
 ): string {
   return `
     const manualComposer = findComposer();
     const manualForm = manualComposer instanceof HTMLElement ? manualComposer.closest('form') : null;
     // The home composer may have no <form> and no file input.
     // Walk up to the toolbar that holds the add-files button and look there.
-    const manualShell = manualForm || ${
-      relaxUnknownControls
-        ? `(manualComposer instanceof HTMLElement ? (() => {
+    const manualScope = manualForm || (manualComposer instanceof HTMLElement ? (() => {
       let node = manualComposer.parentElement;
       for (let depth = 0; node && depth < 8; depth += 1) {
         if (node.querySelector('button,input[type="file"]')) return node;
         node = node.parentElement;
       }
       return manualComposer.parentElement;
-    })() : null)`
-        : "null"
-    };
-    const manualScope = ${relaxUnknownControls ? "manualShell" : "manualForm"};
+    })() : null);
     const manualVisible = (element) => {
       if (!(element instanceof HTMLElement)) return false;
       const style = getComputedStyle(element), box = element.getBoundingClientRect();
@@ -53,28 +48,10 @@ export function draftGuard(
       '[data-testid="attachment-preview"],[data-testid="composer-attachment"],[data-testid*="file-chip"],[data-testid*="attachment-chip"]'
     )].some(manualVisible) || [...manualScope.querySelectorAll('[aria-label]')].some((element) =>
       manualVisible(element) && /remove file|remove attachment|удалить файл|удалить вложение/iu.test(element.getAttribute('aria-label') || '')) : true;
-    const manualAllowedLabels = new Set(['Add files', 'Add files and more', 'Select ChatGPT model', 'Thinking effort', 'Reasoning effort', 'Dictate', 'Start Voice', 'Start voice mode', 'Start Voice Mode', 'Start voice conversation', 'Expand', 'Send prompt', 'Send message', 'Send', 'Добавить файлы', 'Добавить файлы и другое', 'Выбрать модель ChatGPT', 'Уровень рассуждения', 'Уровень усилий рассуждения', 'Диктовка', 'Диктовать', 'Начать голосовой режим', 'Начать голосовой разговор', 'Развернуть', 'Отправить', 'Отправить сообщение', 'Отправить запрос']);
-    const manualControlSelector = 'button,[role="button"],input[type="button"],input[type="submit"]';
-    const manualUnknownControls = ${
-      relaxUnknownControls
-        ? "false"
-        : `manualForm ? [...new Set([
-      ...manualForm.querySelectorAll(manualControlSelector),
-      ...[...document.querySelectorAll(manualControlSelector)].filter((element) => element.form === manualForm)
-    ])]
-      .filter(manualVisible).some((element) =>
-        !element.closest(selectedSelector) &&
-        element.getAttribute('data-testid') !== 'send-button' &&
-        !manualAllowedLabels.has(element.getAttribute('aria-label'))) : true`
-    };
     const manualUnknownImage = manualScope ? [...manualScope.querySelectorAll('img,video,audio')]
       .filter(manualVisible).some((element) => !element.closest(selectedSelector)) : true;
     let manualText = composerDraftText(manualComposer);
-    ${
-      relaxUnknownControls
-        ? `if (manualText.trim() === composerPlaceholderText(manualComposer) && composerPlaceholderText(manualComposer) !== "") manualText = "";`
-        : ""
-    }
+    if (manualText.trim() === composerPlaceholderText(manualComposer) && composerPlaceholderText(manualComposer) !== "") manualText = "";
     const manualExpected = ${expectedExpression ?? JSON.stringify(expectedText)};
     if (manualComposer instanceof HTMLElement && !(manualComposer instanceof HTMLTextAreaElement) &&
         appSelectionFor(manualComposer).state === 'bound') {
@@ -91,7 +68,7 @@ export function draftGuard(
         }
       }
     }
-    if (!(manualComposer instanceof HTMLElement) || !manualScope || manualComposers.length !== 1 || manualComposers[0] !== manualComposer || ${relaxUnknownControls ? "false" : "manualInputs.length === 0"} || manualAttachments || manualUnknownControls || manualUnknownImage ||
+    if (!(manualComposer instanceof HTMLElement) || !manualScope || manualComposers.length !== 1 || manualComposers[0] !== manualComposer || manualAttachments || manualUnknownImage ||
         manualInputs.some((input) => !(input instanceof HTMLInputElement) || !input.files || input.files.length > 0) ||
         ${
           mode === "initial"

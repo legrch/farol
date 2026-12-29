@@ -108,7 +108,7 @@ it("does not acknowledge an ambiguous manual send", async () => {
   }
 });
 it.each([
-  ["refused", "Nothing was sent: the composer already has text."],
+  ["refused", "Nothing was sent: the composer already has a draft."],
   [
     "unknown",
     "Not known whether the message was sent. Look in ChatGPT before you ping again.",
@@ -328,7 +328,7 @@ it("scoped unknown cannot release another writer fence", async () => {
 });
 
 it.each([
-  ["refused", "CHATGPT_COMPOSER_DRAFT_PRESENT", "already has text"],
+  ["refused", "CHATGPT_COMPOSER_DRAFT_PRESENT", "already has a draft"],
   ["refused", "CHATGPT_APP_SELECTION_CONFLICT", "another app is selected"],
   ["refused", "CHATGPT_CONVERSATION_UNCONFIRMED", "Nothing was sent"],
   ["unknown", "CHATGPT_APP_SELECTION_CONFLICT", "before you ping again"],

@@ -128,7 +128,7 @@ it("says what stopped a refused Ping instead of sending to Setup", async () => {
   });
   expect(h.host.textContent).toContain("Ping did not go through");
   expect(h.host.textContent).toContain(
-    "Nothing was sent: the composer already has text.",
+    "Nothing was sent: the composer already has a draft.",
   );
   expect(h.host.textContent).not.toContain("Review setup");
   const row = [...h.host.querySelectorAll("button")].find((button) =>

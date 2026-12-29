@@ -17,6 +17,7 @@ const compared = new Set([
   "ABORT_ERR",
   "completed",
   "confirmed",
+  "connector.polling",
   "exited",
   "failed_before_submit",
   "not_authenticated",

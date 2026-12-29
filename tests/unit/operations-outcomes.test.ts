@@ -286,9 +286,6 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   expect(declared.get("PROCESS_CONTROL_LIFETIME_MISMATCH")).toContain(
     "apps/engine/modules/computer/app/services/process/cancel.go",
   );
-  expect(declared.get("computer_connection_check_unknown")).toContain(
-    "apps/engine/modules/computer/inbound/rpc/check/refusal.go",
-  );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "apps/desktop/ipc/configuration/result.ts",
   );

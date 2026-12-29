@@ -35,11 +35,6 @@ export const refusedCodes = [
   "refused_before_send",
   "refused_before_stop",
   "COMPUTER_CONNECTION_CHECK_REFUSED",
-  "COMPUTER_CONNECTION_CHECK_PENDING",
-  "COMPUTER_CONNECTION_CHECK_CAPACITY",
-  "computer_connection_check_refused",
-  "computer_connection_check_pending",
-  "computer_connection_check_capacity",
   "invalid_connector_status_check_id",
   // The empty recovery inspections only observe; a refusal changes nothing.
   "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID",

@@ -23,6 +23,11 @@ export const historicalCodesByOutcome = {
     "rolled_back",
   ],
   refused: [
+    "COMPUTER_CONNECTION_CHECK_PENDING",
+    "COMPUTER_CONNECTION_CHECK_CAPACITY",
+    "computer_connection_check_refused",
+    "computer_connection_check_pending",
+    "computer_connection_check_capacity",
     "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
     "CONNECTION_CHECK_HOST_NOT_READY",
     "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
@@ -302,6 +307,11 @@ export const historicalCodesByOutcome = {
     "helper_spawn_failed",
   ],
   unknown: [
+    "COMPUTER_CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    "computer_connection_check_unknown",
+    "computer_connection_check_send_unrecorded",
+    "DEEP_TEST_RECOVERY_UNAVAILABLE",
+    "DEEP_TEST_UNAVAILABLE",
     "CONNECTION_CHECK_UNCONFIRMED",
     "connection_check_crossed_reply",
     "connection_check_unavailable",

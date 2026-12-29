@@ -6,7 +6,7 @@ import type { State } from "./ping";
 // Why a refused Ping sent nothing.
 const causes: Readonly<Record<string, string>> = {
   CHATGPT_TASK_IN_PROGRESS: "ChatGPT is busy with another check or task.",
-  CHATGPT_COMPOSER_DRAFT_PRESENT: "the composer already has text.",
+  CHATGPT_COMPOSER_DRAFT_PRESENT: "the composer already has a draft.",
   CHATGPT_ROUTE_UNAVAILABLE: "the ChatGPT page did not open.",
   CHATGPT_PAGE_UNREACHABLE: "the ChatGPT page did not open.",
   CHATGPT_SIGN_IN_REQUIRED: "ChatGPT is signed out.",

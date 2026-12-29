@@ -58,7 +58,7 @@ export class OperationLedgerBridge {
     const answer = await this.send(
       "recover",
       "ChatOperationRecover",
-      { deep: false, fresh, ...(partition ? { partition } : {}) },
+      { fresh, ...(partition ? { partition } : {}) },
       "ChatOperationRecovered",
       (data) => {
         const held: OperationRecord[] = [];

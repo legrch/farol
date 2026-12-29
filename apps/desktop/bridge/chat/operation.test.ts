@@ -66,7 +66,6 @@ describe("the operation ledger bridge", () => {
       observationUnknown: true,
     });
     expect(c.calls[0]?.body).toEqual({
-      deep: false,
       fresh: false,
       partition: "persist:farol-dev-chatgpt",
     });
