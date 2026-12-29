@@ -892,7 +892,7 @@
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored record. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": ["Rules", "SEND_NOT_SENT"]
+      "added": ["PROVIDER_COMPLETED", "SEND_NOT_SENT"]
     }
   ],
   "chat-sessions": [
