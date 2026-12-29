@@ -248,12 +248,10 @@ if (!process.argv.includes("--pure-node-fixture")) {
         readOwnedStartupMarker: () => assert.fail("unexpected profile read"),
       },
       "./current-react-setup.mjs": Object.fromEntries(
-        [
-          "waitForReactShell",
-          "openSetup",
-          "setupStep",
-          "assertSetupOverview",
-        ].map((name) => [name, () => assert.fail("unexpected UI action")]),
+        ["waitForReactShell", "openSetup", "setupStep"].map((name) => [
+          name,
+          () => assert.fail("unexpected UI action"),
+        ]),
       ),
     };
     const pureNodeImports = new Set([

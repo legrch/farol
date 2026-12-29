@@ -8,7 +8,6 @@ import {
   createSelection,
   isSegmentSelected,
   resolveSelection,
-  shouldRunDevelopmentSegment,
 } from "../../tooling/e2e-selection.mjs";
 
 const e2eSource = fs.readFileSync(
@@ -32,22 +31,23 @@ describe("the E2E lane selector", () => {
     const selection = createSelection(["--only=fence-unheld"]);
     expect(selection?.segments).toEqual(["fence-unheld"]);
     expect(isSegmentSelected(selection, "fence-unheld")).toBe(true);
-    expect(isSegmentSelected(selection, "live-tasks")).toBe(false);
+    expect(isSegmentSelected(selection, "ordinary-startup")).toBe(false);
   });
 
-  it("selects a segment by a case id it owns, exact or longer", () => {
-    expect(createSelection(["--only=ux34-sign"])?.segments).toEqual([
-      "ux34-sign-in-return",
+  it("selects a segment by a case id it owns, exact or by prefix", () => {
+    expect(createSelection(["--only=connector-start"])?.segments).toEqual([
+      "fence-reconciled",
     ]);
     expect(
-      createSelection(["--only=ux34-sign-in-return-pointer"])?.segments,
-    ).toEqual(["ux34-sign-in-return"]);
+      createSelection(["--only=connector-start-admitted-when-fence-reconciled"])
+        ?.segments,
+    ).toEqual(["fence-reconciled"]);
   });
 
   it("accumulates several selectors and keeps every owning segment", () => {
     expect(
-      createSelection(["--only=fence-unheld,window-close"])?.segments,
-    ).toEqual(["demo-main", "fence-unheld"]);
+      createSelection(["--only=fence-unheld,isolated-start"])?.segments,
+    ).toEqual(["fence-unheld", "legacy-start-order"]);
     expect(createSelection(["--only=isolated-start"])?.segments).toEqual([
       "legacy-start-order",
     ]);
@@ -63,6 +63,15 @@ describe("the E2E lane selector", () => {
     expect(() => createSelection(["--only="])).toThrow(/E2E_EMPTY_SELECTION/u);
   });
 
+  it("rejects invented suffixes and repeated selection options", () => {
+    expect(() => createSelection(["--only=connector-start-typo"])).toThrow(
+      /E2E_UNKNOWN_SELECTION/u,
+    );
+    expect(() =>
+      createSelection(["--only=connector-start", "--only=typo"]),
+    ).toThrow(/E2E_REPEATED_SELECTION/u);
+  });
+
   it("refuses a gate that names an undeclared segment", () => {
     expect(() => isSegmentSelected(null, "not-a-segment")).toThrow(
       /E2E_UNDECLARED_SEGMENT:not-a-segment/u,
@@ -73,38 +82,15 @@ describe("the E2E lane selector", () => {
     expect(new Set(declared).size).toBe(declared.length);
     for (const segment of SELECTABLE_SEGMENTS) {
       expect(segment.cases.length).toBeGreaterThan(0);
+      for (const id of segment.cases)
+        expect(e2eSource).toContain(`cases.push("${id}")`);
     }
   });
 
   it("keeps resolution independent of the order selectors arrive in", () => {
-    const forward = resolveSelection(["fence-unheld", "ux34-sidebar"]);
-    const backward = resolveSelection(["ux34-sidebar", "fence-unheld"]);
+    const forward = resolveSelection(["fence-unheld", "ordinary-startup"]);
+    const backward = resolveSelection(["ordinary-startup", "fence-unheld"]);
     expect(forward.segments).toEqual(backward.segments);
-  });
-});
-
-describe("development-only E2E admission", () => {
-  it("runs the required affordance journey in full and selected development runs", () => {
-    const admitted = (argv, development) =>
-      shouldRunDevelopmentSegment(
-        createSelection(argv),
-        development,
-        "dev-new-task-affordance",
-      );
-    expect(admitted(["--development"], true)).toBe(true);
-    expect(
-      admitted(["--development", "--only=dev-new-task-affordance"], true),
-    ).toBe(true);
-    expect(admitted(["--development", "--only=live-tasks"], true)).toBe(false);
-    expect(admitted([], false)).toBe(false);
-    expect(admitted(["--only=dev-new-task-affordance"], false)).toBe(false);
-    const gate = e2eSource.slice(
-      e2eSource.indexOf("devNewTaskAffordanceSegment: {"),
-      e2eSource.indexOf("devNewTaskAffordanceSegment: {") + 320,
-    );
-    expect(gate).toMatch(
-      /if\s*\(\s*!shouldRunDevelopmentSegment\(\s*selection,\s*development,\s*"dev-new-task-affordance",?\s*\)\s*\)\s*\{\s*break devNewTaskAffordanceSegment;/u,
-    );
   });
 });
 
@@ -115,14 +101,13 @@ describe("the runner's selection gates", () => {
 
   // `legacy-start-order` is gated twice: around its two launches, and around
   // the quit-proof budget that counts their closes after the last of them.
-  const expectedGateCount = new Map(declared.map((name) => [name, 1]))
-    .set("legacy-start-order", 2)
-    .set("dev-new-task-affordance", 0);
+  const expectedGateCount = new Map(declared.map((name) => [name, 1])).set(
+    "legacy-start-order",
+    2,
+  );
 
   it("gates every declared segment, and nothing it has not declared", () => {
-    expect([...new Set(gated)].sort()).toEqual(
-      declared.filter((name) => name !== "dev-new-task-affordance").sort(),
-    );
+    expect([...new Set(gated)].sort()).toEqual([...declared].sort());
     for (const [name, count] of expectedGateCount) {
       expect(gated.filter((entry) => entry === name)).toHaveLength(count);
     }
@@ -156,16 +141,14 @@ describe("the runner's selection gates", () => {
   });
 
   it("never reports a selected run as PASS", () => {
-    expect(e2eSource).toMatch(/status: selectionActive\s*\?\s*"SELECTED"\s*:/u);
+    expect(e2eSource).toMatch(
+      /selectionActive\s*\?\s*"SELECTED"\s*:\s*"PASS"/u,
+    );
   });
 
   it("does not let a selected run claim the lane's required cases", () => {
     expect(e2eSource).toMatch(
       /const missingRequiredCases = selectionActive\s*\?\s*\[\]\s*:\s*missingCases\(/u,
     );
-  });
-
-  it("refuses to combine a selection with a whole-workload special lane", () => {
-    expect(e2eSource).toContain("E2E_SELECTION_EXCLUSIVE_WITH_SPECIAL_LANE");
   });
 });

@@ -74,10 +74,6 @@ const allowlist = new Map([
     "Retains the versioned product launch schema.",
   ],
   [
-    "tests/e2e/predecessor-package-path.mjs",
-    "Reads exact historical package layouts.",
-  ],
-  [
     "tests/e2e/owner-preview-isolation.e2e.mjs",
     "Rejects access to literal owner and historical profile paths.",
   ],
@@ -127,24 +123,16 @@ const allowlist = new Map([
   ],
   ["tests/e2e/first-launch-reopen.e2e.mjs", "Asserts displayed welcome copy."],
   [
-    "tests/e2e/guided-setup-selection.e2e.mjs",
-    "Asserts the displayed external-connection confirmation.",
-  ],
-  [
     "tests/e2e/current-react-setup.mjs",
     "Waits for the displayed connection status to disappear.",
   ],
   [
-    "tests/e2e/lib/read-conversation-witness.mjs",
-    "Asserts displayed conversation and browser-readiness copy.",
+    "tests/e2e/lib/writable-profile.mjs",
+    "Uses the product name in the disposable profile readiness messages.",
   ],
   [
     "tests/e2e/writable-recovery.e2e.mjs",
     "Asserts displayed canary content across edits and recovery.",
-  ],
-  [
-    "tests/e2e/lib/settings-mutation-witness.mjs",
-    "Defines exact displayed canary text for mutation assertions.",
   ],
   [
     "tests/e2e/fixtures/go-read-discard-witness.mjs",

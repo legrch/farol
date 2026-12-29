@@ -80,23 +80,9 @@ embedded login. The embedded check itself does require a verified embedded accou
 Skipping optional login never writes sign-in evidence or grants workspace access.
 Settings retains workspace write, Workspace shell and full Git/user-settings grants.
 
-`task test:e2e:guided-setup` checks normal Preview and Dev navigation, folder
-selection, the selected page's sidebar, compact native geometry, close and reopen
-with owned hidden windows. `-- --dev-only` is the focused Dev lane.
-`task test:e2e:guided-setup -- --behavior` checks fresh/returning normal Preview:
-credentials save/cancel, activation without embedded login, explicit app selection,
-one embedded fixture submission, an actual built MCP receipt, visible reply,
-Return to Setup, stale runtime recovery and pending no-replay/retarget refusal.
-The packaged equivalents use `task test:e2e:guided-setup:package` and
-`task test:e2e:guided-setup:package -- --behavior`.
-
-Every native lane proves physical userData/sessionData is beneath its owned
-profile before UI actions, uses finite waits and records actual owned child exits.
-The folder picker, tunnel control plane, app chip, account and model reply are
-local fixtures. The behavior lane sends only to its owned loopback page; it does
-not qualify a live account, provider selection, native picker or NEW connector.
-A live embedded verification still needs the owner's explicit action and current
-permission; these fixtures do not authorize a provider Send.
+`task test:e2e:setup-config-error` checks access to Setup under configuration
+faults. The Dev onboarding runner checks navigation and saved workspace state
+in a disposable profile. Its local fixtures provide no live account evidence.
 
 ## What the controls do
 

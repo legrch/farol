@@ -7,7 +7,6 @@ export function parseRecoveryArguments(args: readonly string[]) {
     storedReplies: args.includes("--stored-replies"),
     forceQuit: args.includes("--force-quit"),
     normalHostCrash: args.includes("--normal-host-crash"),
-    backendCrash: args.includes("--backend-crash"),
     computerStoreRefusal: args.includes("--computer-store-refusal"),
   });
   const {
@@ -15,11 +14,10 @@ export function parseRecoveryArguments(args: readonly string[]) {
     storedReplies,
     forceQuit,
     normalHostCrash,
-    backendCrash,
     computerStoreRefusal,
   } = selected;
   assert.ok(
-    Number(forceQuit) + Number(normalHostCrash) + Number(backendCrash) <= 1,
+    Number(forceQuit) + Number(normalHostCrash) <= 1,
     "SELECT_ONE_CRASH_JOURNEY",
   );
   assert.ok(
@@ -27,11 +25,7 @@ export function parseRecoveryArguments(args: readonly string[]) {
     "SELECT_EXPLICIT_STORED_OBSERVATION_JOURNEY",
   );
   assert.ok(
-    !backendCrash || (savedSettings && storedReplies),
-    "SELECT_EXPLICIT_BACKEND_CRASH_JOURNEY",
-  );
-  assert.ok(
-    !computerStoreRefusal || (!forceQuit && !normalHostCrash && !backendCrash),
+    !computerStoreRefusal || (!forceQuit && !normalHostCrash),
     "SELECT_ONE_RECOVERY_FAULT",
   );
   assert.ok(
@@ -50,11 +44,9 @@ export function parseRecoveryArguments(args: readonly string[]) {
               ? ["--force-quit"]
               : normalHostCrash
                 ? ["--normal-host-crash"]
-                : backendCrash
-                  ? ["--backend-crash"]
-                  : computerStoreRefusal
-                    ? ["--computer-store-refusal"]
-                    : []),
+                : computerStoreRefusal
+                  ? ["--computer-store-refusal"]
+                  : []),
           ]
         : []),
     ],

@@ -65,7 +65,6 @@ const report = {
   buildId: identity.buildId,
   launches: [],
   checks: [],
-  retirements: [],
   status: "running",
 };
 const save = () =>
@@ -1200,11 +1199,7 @@ try {
     });
   }
   report.status =
-    passed && cleanupConfirmed && !launchUnresolved
-      ? report.retirements.length > 0
-        ? "NOT_RUN"
-        : "passed"
-      : "failed";
+    passed && cleanupConfirmed && !launchUnresolved ? "passed" : "failed";
   report.cleanup = {
     cleanupConfirmed,
     launchUnresolved,

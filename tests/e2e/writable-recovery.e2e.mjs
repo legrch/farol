@@ -5,13 +5,13 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  * task dev -- --check
  * node tests/e2e/writable-recovery.e2e.mjs --run-native
  *   --source-sha <exact committed SHA> --build-id <qualified build ID>
- * Optional --scenario normal|crash (default both), or explicit connector-failed-quit.
+ * Optional --scenario normal|crash (default both).
  * Never automatically rerun a scenario.
  * Synthetic loopback account/provider only. No installed/live-provider, OS sleep,
  * interrupted-effect or arbitrary-descendant qualification. Profiles are retained.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -32,13 +32,9 @@ import {
 } from "./fixtures/chatgpt-site.mjs";
 import { readCanary } from "./fixtures/go-read-discard-witness.mjs";
 import {
-  conversationId,
-  conversationSeed,
-  conversationScript,
-  conversationQuitWitness,
-} from "./lib/read-conversation-witness.mjs";
-import { runHistoryReadJourney } from "./lib/chat-history-witness.mjs";
-import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
+  writableSettings,
+  quitReceiptWitness,
+} from "./lib/writable-profile.mjs";
 
 import {
   freshChatNamespaces,
@@ -62,12 +58,11 @@ const contract = {
   owned: "tests/e2e/writable-recovery.e2e.mjs",
   modes: [
     "--contract",
-    "--run-native --source-sha SHA --build-id ID [--scenario normal|crash|connector-failed-quit] [--expect-restart normal-writable]",
+    "--run-native --source-sha SHA --build-id ID [--scenario normal|crash]",
   ],
   coverage: {
     nativeFileLifecycle:
       "Guarded File edit/read/result ACK across fresh generations",
-    chatAndHistoryUI: "NOT_RUN: removed conversation/acceptance-tools UI",
     setupFinish:
       "Synthetic historical completion only; no current attachment or owner Finish proof",
     shell: "NOT_RUN: writable launch claims are not Shell execution evidence",
@@ -76,8 +71,6 @@ const contract = {
     "Normal Home/Go -> approved disposable folder -> Go-owned guarded File edit/read/result ACK -> confirmed Quit -> same-profile fresh Home/writable generation -> original disk custody -> second File edit/read/result ACK -> confirmed Quit",
   crash:
     "Normal Home/Go -> guarded File work -> exact observed Electron host SIGKILL -> observe original direct Go child absent -> one same-profile fresh Home/writable startup -> original journals/UNKNOWN unchanged in place and failed-run marker copied -> new File result/read/ACK -> confirmed Quit",
-  connectorFailedQuit:
-    "NOT_RUN: retired before launch because its Chat/navigation adapter used removed acceptance-tools UI",
   limits: [
     "Synthetic loopback account/connection fixture and disposable workspace, no Chat Send or live-provider verification",
     "Historical Setup dismissed=true is disposable fixture input, not proof that Finish is admitted or persisted by the current UI",
@@ -89,45 +82,69 @@ const contract = {
     "Ambiguous or refused startup fails this scenario; no automatic recovery or retry",
   ],
 };
-const args = process.argv.slice(2);
-if (args.length === 0 || (args.length === 1 && args[0] === "--contract")) {
-  process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
-} else {
-  assert.equal(args.shift(), "--run-native", "EXPLICIT_NATIVE_MODE_REQUIRED");
-  const pins = {};
-  while (args.length) {
-    const key = args.shift(),
-      value = args.shift();
-    assert.ok(
-      ["--source-sha", "--build-id", "--scenario", "--expect-restart"].includes(
-        key,
-      ) &&
-        value &&
-        !Object.hasOwn(pins, key),
-      "INVALID_ARGUMENT",
-    );
-    pins[key] = value;
+const lifecycle = ["normal", "crash"];
+
+export function lifecycleStatus(requested, rows) {
+  if (
+    !requested.length ||
+    requested.length !== rows.length ||
+    !rows.every(
+      ({ name, status }, index) =>
+        lifecycle.includes(name) &&
+        requested[index] === name &&
+        status === "PASS",
+    )
+  )
+    return "FAILED_OR_BLOCKED";
+  if (requested.length === 1) return "SELECTED";
+  return new Set(requested).size === lifecycle.length &&
+    requested.length === lifecycle.length
+    ? "PASS_FILE_LIFECYCLE"
+    : "FAILED_OR_BLOCKED";
+}
+
+function noProviderSends(ledger) {
+  assert.equal(ledger.attemptedSends, 0, "WRITABLE_ATTEMPTED_SEND");
+  assert.equal(ledger.acceptedSends, 0, "WRITABLE_ACCEPTED_SEND");
+  assert.deepEqual(ledger.ledger, []);
+  assert.deepEqual(ledger.turns, []);
+}
+
+export async function finishProvider(site, row) {
+  try {
+    await bounded(stopChatGptFixture(site), "FIXTURE_CLOSE_UNKNOWN", 5000);
+    row.terminalLedger = site.driver.snapshot();
+    noProviderSends(row.terminalLedger);
+  } catch (error) {
+    row.status = "FAILED_OR_UNKNOWN";
+    row.terminalLedger ??= site.driver.snapshot();
+    throw error;
   }
-  assert.match(pins["--source-sha"] ?? "", /^[a-f0-9]{40}$/u);
-  assert.match(pins["--build-id"] ?? "", /^[a-f0-9]{64}$/u);
-  assert.ok(
-    [undefined, "normal", "crash", "connector-failed-quit"].includes(
-      pins["--scenario"],
-    ),
-  );
-  assert.ok(
-    pins["--expect-restart"] === undefined ||
-      (pins["--expect-restart"] === "normal-writable" &&
-        pins["--scenario"] === "connector-failed-quit"),
-    "INVALID_RESTART_EXPECTATION",
-  );
-  if (pins["--scenario"] === "connector-failed-quit") {
-    reportRetiredJourney(
-      "writable-recovery-native-history",
-      "The connector fault history UI adapter remains unavailable; no native acceptance claimed.",
-    );
-    process.exitCode = 2;
-  } else await main(pins);
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 0 || (args.length === 1 && args[0] === "--contract")) {
+    process.stdout.write(JSON.stringify(contract, null, 2) + "\n");
+  } else {
+    assert.equal(args.shift(), "--run-native", "EXPLICIT_NATIVE_MODE_REQUIRED");
+    const pins = {};
+    while (args.length) {
+      const key = args.shift(),
+        value = args.shift();
+      assert.ok(
+        ["--source-sha", "--build-id", "--scenario"].includes(key) &&
+          value &&
+          !Object.hasOwn(pins, key),
+        "INVALID_ARGUMENT",
+      );
+      pins[key] = value;
+    }
+    assert.match(pins["--source-sha"] ?? "", /^[a-f0-9]{40}$/u);
+    assert.match(pins["--build-id"] ?? "", /^[a-f0-9]{64}$/u);
+    assert.ok([undefined, "normal", "crash"].includes(pins["--scenario"]));
+    await main(pins);
+  }
 }
 
 async function bounded(promise, code, ms = 20000) {
@@ -281,9 +298,8 @@ async function absent(observed) {
   } while (performance.now() < deadline);
   throw new Error("ORIGINAL_OBSERVED_CHILD_EXIT_UNKNOWN_NO_RELAUNCH");
 }
-// Snapshot originals before the transition. Read-only comparisons never derive
 // expected contents from a post-transition filesystem or manufacture records.
-async function custody(stateRoot, workspace, retiredChat) {
+async function custody(stateRoot, workspace) {
   const result = {};
   async function walk(file, label) {
     const stat = await fs.lstat(file, { bigint: true });
@@ -302,14 +318,7 @@ async function custody(stateRoot, workspace, retiredChat) {
     }
   }
   for (const name of ["profile.json", "chat", "computer/mutations"])
-    await walk(
-      path.join(
-        stateRoot,
-        "go-core",
-        name === "chat" && retiredChat ? retiredChat : name,
-      ),
-      name,
-    );
+    await walk(path.join(stateRoot, "go-core", name), name);
   await walk(workspace, "workspace");
   return result;
 }
@@ -356,6 +365,7 @@ async function main(pins) {
     evidence,
     startedAt: new Date().toISOString(),
     status: "running",
+    requestedScenarios: pins["--scenario"] ? [pins["--scenario"]] : lifecycle,
     scenarios: [],
   };
   const save = () =>
@@ -373,9 +383,7 @@ async function main(pins) {
   };
   await save();
   try {
-    for (const name of pins["--scenario"]
-      ? [pins["--scenario"]]
-      : ["normal", "crash"]) {
+    for (const name of report.requestedScenarios) {
       active();
       const row = {
         name,
@@ -389,7 +397,6 @@ async function main(pins) {
       try {
         await scenario({
           name,
-          expectedRestart: pins["--expect-restart"],
           row,
           retainedRoot,
           temp,
@@ -399,9 +406,7 @@ async function main(pins) {
           active,
         });
       } catch (error) {
-        row.status = row.nonmatchingFixture
-          ? "NONMATCHING_FIXTURE"
-          : "FAILED_OR_UNKNOWN";
+        row.status = "FAILED_OR_UNKNOWN";
         row.error = String(error?.stack ?? error);
         await save();
       }
@@ -416,9 +421,11 @@ async function main(pins) {
     }
     assert.deepEqual(sourceIdentity(root), source, "SOURCE_CHANGED_DURING_RUN");
     await qualifyGoBuild(buildRoot, source);
-    report.status = report.scenarios.every((row) => row.status === "PASS")
-      ? "PASS_FILE_LIFECYCLE"
-      : "FAILED_OR_BLOCKED";
+    active();
+    report.status = lifecycleStatus(
+      report.requestedScenarios,
+      report.scenarios,
+    );
   } catch (error) {
     report.status = "FAILED_OR_UNKNOWN";
     report.error = String(error?.stack ?? error);
@@ -430,13 +437,16 @@ async function main(pins) {
     process.stdout.write(
       `${report.status}: ${evidence}\nretained: ${retainedRoot}\n`,
     );
-    process.exitCode = report.status === "PASS_FILE_LIFECYCLE" ? 0 : 1;
+    process.exitCode = ["PASS_FILE_LIFECYCLE", "SELECTED"].includes(
+      report.status,
+    )
+      ? 0
+      : 1;
   }
 }
 
 async function scenario({
   name,
-  expectedRestart,
   row,
   retainedRoot,
   temp,
@@ -470,15 +480,7 @@ async function scenario({
   );
   await fs.writeFile(
     path.join(stateRoot, "config.json"),
-    JSON.stringify(
-      (() => {
-        const value = conversationSeed(randomUUID());
-        value.setup.journey.dismissed = true;
-        // The conversation fixture defaults to ChatGPT; this lane asserts Home.
-        value.general.openAtLaunch = "home";
-        return value;
-      })(),
-    ) + "\n",
+    JSON.stringify(writableSettings(randomUUID())) + "\n",
     { mode: 0o600, flag: "wx" },
   );
   const proof = randomUUID();
@@ -487,131 +489,12 @@ async function scenario({
     flag: "wx",
   });
   row.profile = profile;
-  const connectorFailure = name === "connector-failed-quit";
-  const tunnelRoot = path.join(stateRoot, "secure-mcp-connector", "state");
-  let tunnelExecutable,
-    ownedTunnel,
-    stopIssued = false;
-  if (connectorFailure) {
-    const fixtureRoot = path.join(profile, "connector-fixture");
-    await fs.mkdir(fixtureRoot, { mode: 0o700 });
-    tunnelExecutable = path.join(fixtureRoot, "connector-only-tunnel.cjs");
-    await fs.writeFile(
-      tunnelExecutable,
-      `#!${process.execPath}\n${await fs.readFile(new URL("./connector-only-tunnel.fixture.cjs", import.meta.url), "utf8")}`,
-      { flag: "wx", mode: 0o700 },
-    );
-    await fs.copyFile(
-      new URL("./tunnel-client.fixture.cjs", import.meta.url),
-      path.join(fixtureRoot, "tunnel-client.fixture.cjs"),
-      fs.constants.COPYFILE_EXCL,
-    );
-    row.fixture = { executable: tunnelExecutable, status: "not-started" };
-  }
-  const tunnelRecord = async () => {
-    let names;
-    try {
-      names = await fs.readdir(tunnelRoot);
-    } catch (error) {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    }
-    const files = names.filter((value) =>
-      /^connector-only-[a-f0-9-]{36}\.json$/u.test(value),
-    );
-    assert.ok(files.length <= 1, "AMBIGUOUS_FIXTURE_TUNNEL_NO_SIGNAL");
-    if (!files.length) return null;
-    const value = await json(path.join(tunnelRoot, files[0]));
-    assert.equal(files[0], `connector-only-${value.id}.json`);
-    assert.match(
-      value.id,
-      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
-    );
-    assert.equal(value.executable, tunnelExecutable);
-    for (const pid of [value.pid, value.parentPid])
-      assert.ok(
-        Number.isSafeInteger(pid) && pid > 1,
-        "INVALID_FIXTURE_PID_NO_SIGNAL",
-      );
-    if (ownedTunnel)
-      for (const key of ["id", "pid", "parentPid", "executable"])
-        assert.equal(
-          value[key],
-          ownedTunnel[key],
-          "FIXTURE_IDENTITY_CHANGED_NO_SIGNAL",
-        );
-    return value;
-  };
-  const exactCommand = (pid) => {
-    // Anchor argv contains newlines; the ordinary row parser cannot retain its
-    // full inline script. This query is restricted to one already owned PID.
-    const result = spawnSync(
-      "/bin/ps",
-      ["-ww", "-p", String(pid), "-o", "command="],
-      { encoding: "utf8", maxBuffer: 32768, timeout: 3000 },
-    );
-    assert.equal(result.error, undefined, "FIXTURE_COMMAND_QUERY_UNKNOWN");
-    assert.equal(result.status, 0, "FIXTURE_COMMAND_QUERY_REFUSED");
-    return result.stdout.trim();
-  };
-  const poll = async (read, accept, label) => {
-    const deadline = performance.now() + 15000;
-    do {
-      const value = await read();
-      if (accept(value)) return value;
-      await pause();
-    } while (performance.now() < deadline);
-    throw new Error(label);
-  };
-  const settleTunnel = async () => {
-    assert.ok(ownedTunnel, "FIXTURE_ANCESTRY_NOT_PROVEN_NO_CLEANUP_SIGNAL");
-    assert.equal(stopIssued, false, "DUPLICATE_FIXTURE_STOP_FORBIDDEN");
-    const before = await tunnelRecord();
-    assert.equal(before.phase, "running", "FIXTURE_TERMINAL_NONMATCHING");
-    const current = processes([ownedTunnel.pid]);
-    assert.equal(current.length, 1, "ORIGINAL_FIXTURE_TUNNEL_MISSING");
-    assert.equal(
-      current[0].command,
-      row.fixture.tunnel.command,
-      "FIXTURE_PROCESS_CHANGED",
-    );
-    stopIssued = true;
-    row.fixture.stop = { status: "request-issued", id: ownedTunnel.id };
-    await save();
-    // The fixture consumes only its own nonce-bound request and signals itself.
-    // Never signal a reparented/reused numeric tunnel PID from this harness.
-    const requestFile = path.join(
-      tunnelRoot,
-      `connector-only-stop-${ownedTunnel.id}.json`,
-    );
-    await fs.writeFile(
-      requestFile + ".tmp",
-      JSON.stringify({
-        id: ownedTunnel.id,
-        pid: ownedTunnel.pid,
-        action: "stop",
-      }) + "\n",
-      { flag: "wx", mode: 0o600 },
-    );
-    await fs.rename(requestFile + ".tmp", requestFile);
-    row.fixture.terminal = await poll(
-      tunnelRecord,
-      (value) => value?.phase === "exited",
-      "FIXTURE_TERMINAL_UNKNOWN_NO_REOPEN",
-    );
-    await save();
-    assert.equal(row.fixture.terminal.exitCode, 0);
-    assert.equal(row.fixture.terminal.stopConsumed, true);
-    await absent([{ pid: ownedTunnel.pid }, { pid: ownedTunnel.parentPid }]);
-    row.fixture.stop.status = "terminal-and-exact-original-absence-observed";
-    await save();
-  };
   const session = {
     user: { id: "startup-synthetic-user" },
     account: { id: "startup-synthetic-account" },
     expires: new Date(Date.now() + 3600000).toISOString(),
   };
-  const script = conversationScript(path.basename(workspace));
+
   let site, app, child, ended, launch, page;
   let logWrites = Promise.resolve();
   const hidden = async () => {
@@ -644,29 +527,6 @@ async function scenario({
     launch.windows = state;
     await save();
   };
-  // This adapter's former Home route depended on a removed Diagnostics
-  // disclosure. Its narrow click entry reports that journey retirement before
-  // any visible navigation or other UI effect.
-  const journeyPage = {
-    evaluate: (...args) => page.evaluate(...args),
-    locator: (...args) => page.locator(...args),
-    getByRole(role, options) {
-      const target = page.getByRole(role, options);
-      if (
-        role !== "button" ||
-        options?.name !== "Home" ||
-        options?.exact !== true
-      )
-        return target;
-      return {
-        click: async () => {
-          throw new Error(
-            "E2E_JOURNEY_RETIRED:writable-recovery-diagnostics-navigation: Home-to-history navigation relied on the removed Settings Diagnostics ChatGPT acceptance-tools disclosure",
-          );
-        },
-      };
-    },
-  };
   const configure = async (command) => {
     active();
     await hidden();
@@ -689,13 +549,12 @@ async function scenario({
   };
   const journal = () => json(launch.currentJournal);
 
-  const start = async (recovery = false, observeStartup = false) => {
+  const start = async () => {
     active();
     assert.deepEqual(sourceIdentity(root), source);
     await qualifyGoBuild(buildRoot, source);
     launch = {
       ordinal: row.launches.length + 1,
-      recovery,
       status: "launch-attempted",
       closeRequested: false,
     };
@@ -719,9 +578,7 @@ async function scenario({
         FAROL_E2E_TEST_ROOT: profile,
         FAROL_E2E_TEST_PROOF: proof,
         FAROL_E2E_CHATGPT_URL: site.url,
-        ...(tunnelExecutable
-          ? { FAROL_E2E_TUNNEL_CLIENT: tunnelExecutable }
-          : {}),
+
         FAROL_E2E_WORKSPACE_ROOT: workspace,
         FAROL_E2E_WORKSPACE_FILE: path.join(workspace, readCanary.relativePath),
       },
@@ -734,65 +591,6 @@ async function scenario({
     child.once("exit", (code, signal) => {
       original.terminal = { code, signal };
     });
-    if (connectorFailure) {
-      original.lifecycle = [];
-      let buffered = "",
-        bytes = 0;
-      child.stderr.on("data", (chunk) => {
-        bytes += chunk.length;
-        if (bytes > 2 * 1024 * 1024 || original.lifecycle.length >= 64) {
-          original.lifecycleOverflow = true;
-          return;
-        }
-        buffered += chunk.toString("utf8");
-        if (Buffer.byteLength(buffered) > 65536) {
-          original.lifecycleOverflow = true;
-          buffered = "";
-          return;
-        }
-        const lines = buffered.split("\n");
-        buffered = lines.pop() ?? "";
-        for (const line of lines) {
-          const prefix = "FAROL_BACKEND_LIFECYCLE:";
-          if (!line.startsWith(prefix)) continue;
-          try {
-            const value = JSON.parse(line.slice(prefix.length));
-            if (
-              !["go-backend", "connector-anchor", "connector-tunnel"].includes(
-                value.source,
-              )
-            )
-              continue;
-            original.lifecycle.push(
-              Object.fromEntries(
-                [
-                  "source",
-                  "phase",
-                  "event",
-                  "code",
-                  "state",
-                  "exitCode",
-                  "signal",
-                  "forced",
-                  "hostLifetimeId",
-                  "childLaunchId",
-                  "runtimeGeneration",
-                ]
-                  .filter(
-                    (key) =>
-                      ["string", "number", "boolean"].includes(
-                        typeof value[key],
-                      ) || value[key] === null,
-                  )
-                  .map((key) => [key, value[key]]),
-              ),
-            );
-          } catch {
-            original.lifecycleParseError = true;
-          }
-        }
-      });
-    }
     for (const stream of ["stdout", "stderr"])
       child[stream].on("data", (chunk) => {
         // Only the disposable synthetic profile can contribute to these logs.
@@ -810,42 +608,7 @@ async function scenario({
       });
     page = await app.firstWindow({ timeout: 15000 });
     page.setDefaultTimeout(15000);
-    if (observeStartup) {
-      // Read actual DOM/API state only; no recovery/reset/migration command.
-      launch.startupObservation = await poll(
-        () =>
-          page
-            .evaluate(() => ({
-              normalAPI: typeof window.farol,
-              recoveryAPI: typeof window.farolRecovery,
-              normalShell: !!document.querySelector(".desktop"),
-              recoveryHeading: [...document.querySelectorAll("h1,h2")].some(
-                (node) =>
-                  node.textContent === "Your previous session needs recovery",
-              ),
-              text: document.body.innerText.slice(0, 16000),
-              buttons: [...document.querySelectorAll("button")].map((node) => ({
-                text: node.textContent,
-                disabled: node.disabled,
-              })),
-            }))
-            .then(async (value) => {
-              launch.startupObservation = value;
-              await save();
-              return value;
-            }),
-        (value) => value.normalShell || value.recoveryHeading,
-        "REOPEN_UI_UNKNOWN_NO_RETRY",
-      );
-      recovery = launch.startupObservation.recoveryHeading;
-      launch.recovery = recovery;
-      row.restartOutcome = recovery
-        ? "read-only-recovery-shell"
-        : "normal-shell-awaiting-readiness";
-      await save();
-    }
-    // Capture the original current Go child before any UI-mode assertion so a
-    // refused automatic-start path still has exact cleanup ownership.
+    // Capture the original Go child before checking the shell so cleanup has its exact identity.
     const childBy = performance.now() + 15000;
     for (;;) {
       launch.children = children(child.pid);
@@ -862,72 +625,62 @@ async function scenario({
     }
     await save();
 
-    if (recovery)
-      await page
-        .getByRole("heading", {
-          name: "Your previous session needs recovery",
-          exact: true,
-        })
-        .waitFor();
-    else {
-      // Await native IPC in the host, under one original readiness deadline.
-      // A page predicate is not the owner of an asynchronous bootstrap read.
-      const readyBy = performance.now() + 20000;
-      await page.locator(".desktop").waitFor({
-        state: "visible",
-        timeout: Math.max(1, readyBy - performance.now()),
-      });
-      let bootstrap;
-      for (;;) {
-        active();
-        const remaining = readyBy - performance.now();
-        assert.ok(remaining > 0, "NORMAL_BOOTSTRAP_DEADLINE");
-        bootstrap = await bounded(
-          page.evaluate(() => window.farol.bootstrap()),
-          "BOOTSTRAP_READ_UNKNOWN_NO_RETRY",
-          Math.min(3000, remaining),
-        );
-        assert.ok(performance.now() < readyBy, "NORMAL_BOOTSTRAP_DEADLINE");
-        if (
-          bootstrap.runtimeState === "ready" &&
-          bootstrap.configuration.status === "ready"
-        )
-          break;
-        await pause();
-      }
-      assert.equal(bootstrap.environment, "dev");
-      assert.equal(
-        bootstrap.applicationId,
-        harnessDesktopIdentity("dev", "/").applicationId,
+    // Await native IPC in the host, under one original readiness deadline.
+    // A page predicate is not the owner of an asynchronous bootstrap read.
+    const readyBy = performance.now() + 20000;
+    await page.locator(".desktop").waitFor({
+      state: "visible",
+      timeout: Math.max(1, readyBy - performance.now()),
+    });
+    let bootstrap;
+    for (;;) {
+      active();
+      const remaining = readyBy - performance.now();
+      assert.ok(remaining > 0, "NORMAL_BOOTSTRAP_DEADLINE");
+      bootstrap = await bounded(
+        page.evaluate(() => window.farol.bootstrap()),
+        "BOOTSTRAP_READ_UNKNOWN_NO_RETRY",
+        Math.min(3000, remaining),
       );
-      launch.startupSelection = {
-        completed: bootstrap.configuration.settings.setup.journey.dismissed,
-        openAtLaunch: bootstrap.configuration.settings.general.openAtLaunch,
-      };
-      await save();
-      assert.equal(
-        launch.startupSelection.completed,
-        true,
-        "FIXTURE_SETUP_COMPLETION_LOST",
-      );
-      assert.equal(
-        launch.startupSelection.openAtLaunch,
-        "home",
-        "FIXTURE_STARTUP_DESTINATION_CROSSED",
-      );
-      launch.marker = await json(path.join(stateRoot, "running.json"));
-      assert.equal(launch.marker.pid, child.pid);
-      if (observeStartup) row.restartOutcome = "normal-ready";
-      const current = await selectFreshChatJournal(
-        stateRoot,
-        launch.namespacesBefore,
-      );
-      launch.currentJournal = current.file;
-      launch.currentJournalLabel = current.label;
-      launch.journal = current.value;
-      launch.generation = current.generation;
-      assert.ok(launch.generation);
+      assert.ok(performance.now() < readyBy, "NORMAL_BOOTSTRAP_DEADLINE");
+      if (
+        bootstrap.runtimeState === "ready" &&
+        bootstrap.configuration.status === "ready"
+      )
+        break;
+      await pause();
     }
+    assert.equal(bootstrap.environment, "dev");
+    assert.equal(
+      bootstrap.applicationId,
+      harnessDesktopIdentity("dev", "/").applicationId,
+    );
+    launch.startupSelection = {
+      completed: bootstrap.configuration.settings.setup.journey.dismissed,
+      openAtLaunch: bootstrap.configuration.settings.general.openAtLaunch,
+    };
+    await save();
+    assert.equal(
+      launch.startupSelection.completed,
+      true,
+      "FIXTURE_SETUP_COMPLETION_LOST",
+    );
+    assert.equal(
+      launch.startupSelection.openAtLaunch,
+      "home",
+      "FIXTURE_STARTUP_DESTINATION_CROSSED",
+    );
+    launch.marker = await json(path.join(stateRoot, "running.json"));
+    assert.equal(launch.marker.pid, child.pid);
+    const current = await selectFreshChatJournal(
+      stateRoot,
+      launch.namespacesBefore,
+    );
+    launch.currentJournal = current.file;
+    launch.currentJournalLabel = current.label;
+    launch.journal = current.value;
+    launch.generation = current.generation;
+    assert.ok(launch.generation);
     await hidden();
     assert.equal(
       await app.evaluate(({ app }) => app.getPath("userData")),
@@ -941,10 +694,9 @@ async function scenario({
     launch.backend = backends[0];
     assert.equal(
       /--startup-mode recovery/u.test(launch.backend.command),
-      recovery,
+      false,
       "WRONG_BACKEND_MODE",
     );
-    assert.equal(recovery, false, "UNEXPECTED_RECOVERY_IN_FRESH_JOURNEY");
     assertFreshReady(
       await page.evaluate(() => window.farol.bootstrap()),
       launch.backend.command,
@@ -953,44 +705,40 @@ async function scenario({
     launch.status = "normal-ready";
     await save();
   };
-  const quit = async (recovery = false) => {
+  const quit = async () => {
     assert.equal(launch.closeRequested, false, "DUPLICATE_QUIT_FORBIDDEN");
     await hidden();
     launch.closeRequested = true;
     launch.status = "quit-issued";
     await save();
-    if (recovery)
-      await page.getByRole("button", { name: "Quit", exact: true }).click();
-    else assert.equal(child.kill("SIGINT"), true, "QUIT_SIGNAL_NOT_DELIVERED");
+    assert.equal(child.kill("SIGINT"), true, "QUIT_SIGNAL_NOT_DELIVERED");
     await bounded(ended, "QUIT_TERMINAL_UNKNOWN_NO_RETRY", 15000);
     await save();
     assert.deepEqual(launch.terminal, { code: 0, signal: null });
     await absent([launch.backend]);
     launch.originalGoChildAbsent = true;
-    if (!recovery) {
-      launch.quitReceipt = await json(path.join(stateRoot, "last-quit.json"));
-      const cleanup = {
-        exitObserved: true,
-        exitCode: 0,
-        signal: null,
-        closeRequested: true,
-      };
-      launch.quitClassification = conversationQuitWitness(
-        launch.quitReceipt,
-        launch.marker,
-        cleanup,
-      );
-      assert.equal(
-        launch.quitClassification,
-        "confirmed-clean-quit",
-        "QUIT_DRAIN_UNCONFIRMED_NO_REOPEN",
-      );
-      await assert.rejects(fs.lstat(path.join(stateRoot, "running.json")), {
-        code: "ENOENT",
-      });
-      launch.retiredJournal = await journal();
-      assert.ok(launch.retiredJournal.retirement, "GO_RETIREMENT_MISSING");
-    }
+    launch.quitReceipt = await json(path.join(stateRoot, "last-quit.json"));
+    const cleanup = {
+      exitObserved: true,
+      exitCode: 0,
+      signal: null,
+      closeRequested: true,
+    };
+    launch.quitClassification = quitReceiptWitness(
+      launch.quitReceipt,
+      launch.marker,
+      cleanup,
+    );
+    assert.equal(
+      launch.quitClassification,
+      "confirmed-clean-quit",
+      "QUIT_DRAIN_UNCONFIRMED_NO_REOPEN",
+    );
+    await assert.rejects(fs.lstat(path.join(stateRoot, "running.json")), {
+      code: "ENOENT",
+    });
+    launch.retiredJournal = await journal();
+    assert.ok(launch.retiredJournal.retirement, "GO_RETIREMENT_MISSING");
     launch.status = "confirmed-quit";
     await save();
   };
@@ -1095,9 +843,22 @@ async function scenario({
     site = await startChatGptFixture({
       controlledScenario: {
         account: session,
-        conversationId,
-        selection: { model: "Test model", effort: "Light", connector: null },
-        turns: script,
+        conversationId: "writable-no-send",
+        selection: {
+          model: "controlled-model",
+          effort: "low",
+          connector: null,
+        },
+        turns: [
+          {
+            userId: "startup-user",
+            replyId: "startup-reply",
+            prompt: "No startup Send is authorized",
+            segments: [
+              { id: "startup-segment", text: "Unreleased startup canary" },
+            ],
+          },
+        ],
       },
     });
     await start();
@@ -1120,13 +881,6 @@ async function scenario({
     await configure({ kind: "chatgpt.open-browser" });
     const readiness = await configure({ kind: "chatgpt.verify" });
     assert.equal(readiness.evidence.state, "authenticated");
-    row.chat = { status: "NOT_RUN-retired-conversation-UI; no Send" };
-    const originals = [];
-    row.originalResultIds = [];
-    row.history = {
-      status:
-        "NOT_RUN-retired-history-UI; original filesystem custody checked separately",
-    };
     const write = folderGuide(
       readiness.snapshot.settings,
       build.identity.buildId,
@@ -1153,346 +907,8 @@ async function scenario({
     row.beforeTransition = await custody(stateRoot, workspace);
     row.ledger = site.driver.snapshot();
     await save();
-    assert.equal(row.ledger.acceptedSends, 0);
-    if (connectorFailure) {
-      // Compare every persisted owner choice, including filePolicy and the
-      // selected tunnel/client/credential binding. Only documented runtime
-      // observations and revision counters may change across shutdown/startup.
-      const retainedSettings = (value) => {
-        const retained = structuredClone(value);
-        delete retained.revision;
-        delete retained.computer.generation;
-        for (const key of ["generation", "runtime", "challenge", "attachment"])
-          delete retained.connectors.secureMcp[key];
-        for (const key of ["chatgpt", "computer", "connect", "hosts", "verify"])
-          delete retained.setup[key];
-        return retained;
-      };
-      await configure({ kind: "connector.discover-client" });
-      await configure({
-        kind: "connector.save-and-connect",
-        operationId: randomUUID(),
-        buildId: build.identity.buildId,
-        tunnelId: "connector_only_owned_fixture",
-        runtimeKey: "synthetic-connector-only-runtime-key",
-      });
-      const record = await poll(
-        tunnelRecord,
-        (value) => value?.phase === "running",
-        "FIXTURE_TUNNEL_NOT_OBSERVED_NO_SIGNAL",
-      );
-      const exact = processes([child.pid, record.parentPid, record.pid]);
-      const anchor = exact.find((value) => value.pid === record.parentPid);
-      const tunnel = exact.find((value) => value.pid === record.pid);
-      assert.equal(exact.length, 3, "FIXTURE_ANCESTRY_INCOMPLETE_NO_SIGNAL");
-      assert.equal(
-        anchor.ppid,
-        child.pid,
-        "FIXTURE_ANCHOR_NOT_OWNED_NO_SIGNAL",
-      );
-      const anchorCommand = exactCommand(anchor.pid);
-      assert.ok(
-        anchorCommand.includes("farol-tunnel-terminal-v1") &&
-          anchorCommand.includes(tunnelExecutable),
-        "FIXTURE_ANCHOR_COMMAND_NOT_MATCHED_NO_SIGNAL",
-      );
-      assert.equal(
-        tunnel.ppid,
-        anchor.pid,
-        "FIXTURE_TUNNEL_NOT_OWNED_NO_SIGNAL",
-      );
-      assert.equal(
-        tunnel.command,
-        `${process.execPath} ${tunnelExecutable} ${record.argv.join(" ")}`,
-        "FIXTURE_TUNNEL_COMMAND_NOT_MATCHED_NO_SIGNAL",
-      );
-      assert.deepEqual(
-        processes([launch.backend.pid]),
-        [launch.backend],
-        "ORIGINAL_GO_CHILD_CHANGED",
-      );
-      ownedTunnel = record;
-      row.fixture = {
-        ...row.fixture,
-        record,
-        anchor,
-        tunnel,
-        anchorCommand,
-        status: "exact-original-ancestry-proven",
-      };
-      const settings = await json(path.join(stateRoot, "config.json"));
-      row.settingsBeforeFailure = settings;
-      const marker = await regular(path.join(stateRoot, "running.json"));
-      assert.deepEqual(
-        JSON.parse(marker.bytes.toString("utf8")),
-        launch.marker,
-        "ORIGINAL_NORMAL_RUN_MARKER_CHANGED",
-      );
-      row.fixture.originalRunMarker = {
-        sha256: marker.sha256,
-        physical: marker.physical,
-      };
-      // Chat and File effects have already settled. This signal targets only
-      // the current owned connector anchor, never Go, a process group or a scan.
-      const rechecked = processes([anchor.pid, tunnel.pid]);
-      assert.deepEqual(
-        rechecked.find((value) => value.pid === anchor.pid),
-        anchor,
-      );
-      assert.deepEqual(
-        rechecked.find((value) => value.pid === tunnel.pid),
-        tunnel,
-      );
-      assert.equal(exactCommand(anchor.pid), anchorCommand);
-      row.fixture.status = "anchor-SIGKILL-issued";
-      await save();
-      assert.equal(process.kill(anchor.pid, "SIGKILL"), true);
-      await absent([anchor]);
-      row.fixture.anchorTerminal = await poll(
-        async () =>
-          launch.lifecycle.find(
-            (value) =>
-              value.source === "connector-anchor" &&
-              value.event === "exit" &&
-              value.state === "observed" &&
-              value.signal === "SIGKILL" &&
-              value.exitCode === null,
-          ),
-        Boolean,
-        "ORIGINAL_ANCHOR_TERMINAL_UNKNOWN_NO_QUIT_RETRY",
-      );
-      await save();
-      assert.equal((await tunnelRecord()).phase, "running");
-      assert.equal(
-        processes([tunnel.pid])[0]?.command,
-        tunnel.command,
-        "ORIGINAL_TUNNEL_NOT_RETAINED_NONMATCHING_FIXTURE",
-      );
-      await hidden();
-      launch.closeRequested = true;
-      launch.status = "ordinary-app-quit-issued";
-      const requestedAt = Date.now();
-      await save();
-      // A disconnected evaluate reply is not terminal evidence. The original
-      // child exit and exact Go absence below remain independent prerequisites.
-      const quittingLaunch = launch;
-      void app
-        .evaluate(({ app }) => void setImmediate(() => app.quit()))
-        .catch((error) => {
-          quittingLaunch.quitCallError = String(error);
-        });
-      await bounded(ended, "FAILED_QUIT_TERMINAL_UNKNOWN_NO_RETRY", 15000);
-      await logWrites;
-      await save();
-      assert.deepEqual(launch.terminal, { code: 0, signal: null });
-      await absent([launch.backend]);
-      launch.originalGoChildAbsent = true;
-      launch.quitReceipt = await json(path.join(stateRoot, "last-quit.json"));
-      await save();
-      const receipt = launch.quitReceipt;
-      if (
-        receipt.schema !== 1 ||
-        receipt.drained !== false ||
-        JSON.stringify(receipt.unconfirmed) !== '["connector"]'
-      ) {
-        row.nonmatchingFixture = true;
-        throw new Error("NONMATCHING_FIXTURE_NOT_R04_PASS");
-      }
-      assert.equal(new Date(receipt.at).toISOString(), receipt.at);
-      assert.ok(Date.parse(receipt.at) >= requestedAt);
-      assert.deepEqual(
-        await regular(path.join(stateRoot, "running.json")),
-        marker,
-        "FAILED_QUIT_ORIGINAL_RUN_MARKER_CHANGED",
-      );
-      assert.equal(
-        launch.lifecycleOverflow,
-        undefined,
-        "LIFECYCLE_EVIDENCE_OVERFLOW",
-      );
-      assert.equal(
-        launch.lifecycleParseError,
-        undefined,
-        "LIFECYCLE_EVIDENCE_MALFORMED",
-      );
-      launch.goClosureEvidence =
-        "Exact original direct Go PID absence independently observed; lifecycle observations retained separately, no inferred terminal ACK";
-      launch.status = "connector-only-failed-drain-observed";
-      row.afterFailedQuit = await custody(stateRoot, workspace);
-      preserved(row.beforeTransition, row.afterFailedQuit, true);
-      await settleTunnel();
-      const afterQuitSettings = await json(path.join(stateRoot, "config.json"));
-      assert.deepEqual(
-        retainedSettings(afterQuitSettings),
-        retainedSettings(settings),
-        "RETAINED_SETTINGS_CHANGED_AFTER_FAILED_QUIT",
-      );
-      row.settingsAfterFailedQuit = afterQuitSettings;
-      await save();
-      await start(false, true); // Exactly one retained-profile ordinary reopen.
-      const archives = (
-        await fs.readdir(path.join(stateRoot, "go-core"))
-      ).filter((value) => /^chat-retired-[a-f0-9-]{36}$/u.test(value));
-      assert.ok(archives.length <= 1, "AMBIGUOUS_REOPEN_CHAT_CUSTODY");
-      const relocated = structuredClone(row.afterFailedQuit);
-      if (archives.length)
-        for (const [key, value] of Object.entries(relocated))
-          if ((key === "chat" || key.startsWith("chat/")) && value.path)
-            value.path = value.path.replace(
-              path.join(stateRoot, "go-core/chat"),
-              path.join(stateRoot, "go-core", archives[0]),
-            );
-      row.afterReopen = await custody(stateRoot, workspace, archives[0]);
-      // A start removes nothing from a Chat root that it put aside.
-      const reopened = archives.length
-        ? relocated
-        : custodyAfterStart(relocated).kept;
-      if (archives.length) preserved(relocated, row.afterReopen, true);
-      else assertPreservedAcrossStart(relocated, row.afterReopen);
-      const reopenedSettings = await json(path.join(stateRoot, "config.json"));
-      row.settingsAfterReopen = reopenedSettings;
-      assert.deepEqual(
-        retainedSettings(reopenedSettings),
-        retainedSettings(settings),
-        "RETAINED_SETTINGS_CHANGED_AFTER_REOPEN",
-      );
-      assert.deepEqual(
-        site.driver.snapshot(),
-        row.ledger,
-        "REOPEN_PROVIDER_ACTIVITY",
-      );
-      if (launch.recovery) {
-        assert.deepEqual(
-          await regular(path.join(stateRoot, "running.json")),
-          marker,
-          "READ_ONLY_RESTART_CHANGED_ORIGINAL_RUN_MARKER",
-        );
-        assert.deepEqual(
-          await json(path.join(stateRoot, "last-quit.json")),
-          receipt,
-          "READ_ONLY_RESTART_CHANGED_FAILED_QUIT",
-        );
-        assert.deepEqual(launch.startupObservation.normalAPI, "undefined");
-        assert.deepEqual(launch.startupObservation.recoveryAPI, "object");
-        row.writable =
-          "NOT_RUN-read-only-recovery-shell-no-write-or-recovery-action";
-        await quit(true);
-      } else {
-        assert.notEqual(
-          launch.generation,
-          row.launches[0].generation,
-          "GENERATION_REUSED",
-        );
-        if (!archives.length) {
-          const originalLedger = site.driver.snapshot(),
-            originalJournal = await journal();
-          row.history = {};
-          await runHistoryReadJourney({
-            window: journeyPage,
-            originals,
-            hidden,
-            active,
-            report: row.history,
-            save,
-            unchanged: async () => {
-              assert.deepEqual(site.driver.snapshot(), originalLedger);
-              assert.deepEqual(await journal(), originalJournal);
-            },
-          });
-        } else {
-          await journeyPage
-            .getByRole("button", { name: "Home", exact: true })
-            .click();
-          const stored = page.locator("section.recovery-archive");
-          assert.equal(
-            await stored.count(),
-            1,
-            "REOPEN_STORED_READER_NOT_UNIQUE",
-          );
-          await stored
-            .getByRole("button", { name: "Load stored replies", exact: true })
-            .click();
-          const replies = stored.getByRole("button", {
-            name: /^Open stored reply \d+$/u,
-          });
-          await replies.nth(1).waitFor();
-          assert.equal(await replies.count(), 2, "REOPEN_STORED_REPLY_COUNT");
-          const expected = originals.map((value) => value.ui.answer).sort();
-          row.recoveredAnswers = [];
-          for (let i = 0; i < 2; i++) {
-            await replies.nth(i).click();
-            await page.waitForFunction(
-              ({ expected, previous }) => {
-                const text = document.querySelector(
-                  '[aria-label="Stored reply text"]',
-                )?.textContent;
-                return expected.includes(text) && text !== previous;
-              },
-              { expected, previous: row.recoveredAnswers.at(-1) ?? null },
-            );
-            row.recoveredAnswers.push(
-              await stored
-                .locator('[aria-label="Stored reply text"]')
-                .textContent(),
-            );
-            assert.equal(
-              await stored
-                .getByText("Outcome unconfirmed", { exact: true })
-                .count(),
-              1,
-            );
-            assert.equal(
-              await stored
-                .getByRole("button", { name: /^(Send|Resume|Acknowledge)/u })
-                .count(),
-              0,
-            );
-            await hidden();
-          }
-          assert.deepEqual([...row.recoveredAnswers].sort(), expected);
-          assert.deepEqual(
-            site.driver.snapshot(),
-            row.ledger,
-            "STORED_READER_PROVIDER_ACTIVITY",
-          );
-        }
-        await edit(
-          "Farol disposable first edited canary",
-          "Farol disposable second edited canary",
-        );
-        row.writable =
-          "PASS-new-File-result-read-and-ACK-after-connector-only-failed-Quit";
-        await quit();
-      }
-      const afterRestartQuit = await custody(stateRoot, workspace, archives[0]);
-      for (const [key, value] of Object.entries(reopened))
-        if (
-          (key === "chat" || key.startsWith("chat/")) &&
-          key !== "chat/chat-lifecycle.json"
-        )
-          assert.deepEqual(
-            afterRestartQuit[key],
-            value,
-            `REOPEN_CHAT_CHANGED:${key}`,
-          );
-      row.afterRestartQuit = afterRestartQuit;
-      assert.equal(row.launches.length, 2, "UNEXPECTED_REOPEN_COUNT");
-      if (expectedRestart === "normal-writable") {
-        assert.equal(
-          row.restartOutcome,
-          "normal-ready",
-          "CONNECTOR_ONLY_WRITABLE_RESTART_REQUIRED",
-        );
-        assert.equal(
-          row.writable,
-          "PASS-new-File-result-read-and-ACK-after-connector-only-failed-Quit",
-        );
-      }
-      row.expectedRestart = expectedRestart ?? "observe";
-      row.status = "PASS";
-      row.qualification =
-        "Fixture journey only; actual restartOutcome/writable recorded separately, not source acceptance or R04 acceptance";
-    } else if (name === "normal") {
+    noProviderSends(row.ledger);
+    if (name === "normal") {
       await quit();
       row.afterQuit = await custody(stateRoot, workspace);
       preserved(
@@ -1508,17 +924,12 @@ async function scenario({
       );
       row.afterReopen = await custody(stateRoot, workspace);
       assertPreservedAcrossStart(row.afterQuit, row.afterReopen);
-      row.history = {
-        status: "NOT_RUN-history-UI-unavailable",
-        custody: "PASS-original-records-in-place",
-      };
       await edit(
         "Farol disposable first edited canary",
         "Farol disposable second edited canary",
       );
       row.writable = "PASS-two-normal-generations";
       await quit();
-      row.status = "PASS";
     } else {
       const marker = await regular(path.join(stateRoot, "running.json"));
       assert.deepEqual(
@@ -1629,10 +1040,6 @@ async function scenario({
       );
       row.preservation =
         "PASS-original-Chat-and-UNKNOWN-in-place; failed-run-bytes-copied";
-      row.history = {
-        status: "NOT_RUN-history-UI-unavailable",
-        custody: "PASS-original-records-in-place",
-      };
       await save();
       await edit(
         "Farol disposable first edited canary",
@@ -1660,7 +1067,6 @@ async function scenario({
             value,
             `ORIGINAL_CHAT_CHANGED:${key}`,
           );
-      row.status = "PASS";
     }
   } finally {
     // One ordinary cleanup attempt only if neither Quit nor fault was issued.
@@ -1668,8 +1074,8 @@ async function scenario({
     if (app && launch && !launch.closeRequested && !launch.terminal) {
       launch.closeRequested = true;
       launch.status = "failure-cleanup-quit-issued";
-      await save();
       try {
+        await save();
         await bounded(
           app.evaluate(({ app }) => void setImmediate(() => app.quit())),
           "CLEANUP_QUIT_CALL_UNKNOWN",
@@ -1683,19 +1089,12 @@ async function scenario({
         launch.cleanupError = String(error);
       }
     }
-    if (connectorFailure && ownedTunnel && !stopIssued) {
-      try {
-        await settleTunnel();
-      } catch (error) {
-        row.fixture.cleanupError = String(error);
-        await save();
-      }
+    try {
+      if (site) await finishProvider(site, row);
+    } finally {
+      await logWrites;
+      await save();
     }
-    if (site) {
-      row.terminalLedger = site.driver.snapshot();
-      await bounded(stopChatGptFixture(site), "FIXTURE_CLOSE_UNKNOWN", 5000);
-    }
-    await logWrites;
-    await save();
   }
+  row.status = "PASS";
 }

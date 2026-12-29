@@ -41,7 +41,6 @@ import {
   assertPreservedAcrossStart,
   journalSaysNothing,
 } from "./fixtures/fresh-startup-witness.ts";
-import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
 import { assertArchivedMarker } from "./fixtures/startup-marker-evidence.mjs";
 
 // After the lock's substitution on Linux, which a static import would precede.
@@ -53,16 +52,8 @@ const {
   forceQuit,
   normalHostCrash,
   storedReplies,
-  backendCrash,
   computerStoreRefusal,
 } = parseRecoveryArguments(process.argv.slice(2));
-if (backendCrash) {
-  reportRetiredJourney(
-    "startup-recovery-pending-stored-read",
-    "The explicit recovery-only stored-read UI is not the ordinary fresh startup route. No backend fault was launched.",
-  );
-  process.exit(2);
-}
 const linux = process.platform === "linux";
 assert.ok(linux || process.platform === "darwin");
 // The other journeys of this file have not run on Linux.
@@ -108,11 +99,9 @@ const report = {
     ? "original-normal-host-SIGKILL"
     : forceQuit
       ? "first-fresh-host-SIGKILL"
-      : backendCrash
-        ? "original-recovery-backend-SIGSTOP-pending-UI-read-SIGKILL"
-        : computerStoreRefusal
-          ? "disposable-fixed-computer-access-snapshot-malformed"
-          : "none",
+      : computerStoreRefusal
+        ? "disposable-fixed-computer-access-snapshot-malformed"
+        : "none",
   profile,
   status: "running",
   launches: [],
@@ -125,7 +114,7 @@ const report = {
     stage: "preparing",
   },
   limits:
-    "Disposable completed-Setup data only: dismissed=true is a synthetic historical Finish, not current attachment or owner Finish evidence. Ordinary fresh Home, current writable launch claims, exact observed child closure and clean Quit are checked against qualified built bytes. Original journals/UNKNOWN stay in place and failed run bytes are copied into run-history. Stored-reply mode seeds native Go records without original terminal/ACK or Send; only disk custody is checked, while stored-answer UI is NOT RUN. Backend-loss/stored-read UI mode is retired before launch. Invalid settings or Computer storage must stop with the actual startup code, without retry. No Shell execution, arbitrary descendant settlement, interrupted workspace-effect, reboot, installed or live-provider proof.",
+    "Disposable completed-Setup data only: dismissed=true is a synthetic historical Finish, not current attachment or owner Finish evidence. Ordinary fresh Home, current writable launch claims, exact observed child closure and clean Quit are checked against qualified built bytes. Original journals/UNKNOWN stay in place and failed run bytes are copied into run-history. Stored-reply mode seeds native Go records without original terminal/ACK or Send; only disk custody is checked, while stored-answer UI is NOT RUN. Invalid settings or Computer storage must stop with the actual startup code, without retry. No Shell execution, arbitrary descendant settlement, interrupted workspace-effect, reboot, installed or live-provider proof.",
 };
 const save = () =>
   fs.writeFile(evidence, JSON.stringify(report, null, 2) + "\n", {
@@ -464,9 +453,6 @@ for (const [name, bytes] of retained)
 // Capture before either fresh lifetime; never derive expected bytes from
 // the filesystem after the operation being checked. Access time is excluded
 // because ordinary reads may update it.
-const expectedNote = savedSettings
-  ? await fs.readFile(path.join(profile, "workspace", "note.md"))
-  : null;
 const preserved = async (includeStateFiles = true) => {
   const result = {};
   if (normalHostCrash && includeStateFiles)

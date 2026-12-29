@@ -8,127 +8,35 @@
 // Selection is a convenience for reproduction, never a way to shorten a
 // qualifying run.  A selected run is reported as SELECTED: it is never PASS,
 // so `evidence-eligibility` — which rejects every non-PASS outcome — can never
-// bind it, and it can never stand in for a lane's required cases.  That status
-// is what keeps a partial run honest, which is why the declared cases below
-// are prefixes rather than an exhaustive index: adding a case to the runner
-// does not require touching this table.
+// bind it, and it can never stand in for a lane's required cases.
 import assert from "node:assert/strict";
 
 export const SELECTABLE_SEGMENTS = Object.freeze([
-  Object.freeze({ name: "ordinary-startup", cases: ["ordinary-launch"] }),
   Object.freeze({
-    name: "live-tasks",
-    cases: [
-      "accessible-contrast",
-      "five-live",
-      "hit-targets",
-      "idle-live",
-      "layout-breakpoints",
-      "live-task",
-      "ordinary-live",
-      "ordinary-new",
-      "reduced-motion",
-      "running-live",
-      "shared-chatgpt",
-      "sixth-live",
-    ],
-  }),
-  Object.freeze({
-    name: "dev-new-task-affordance",
-    cases: [
-      "dev-new-task-disabled-at-capacity",
-      "dev-new-task-first-is-reachable",
-      "dev-new-task-farol-is-reachable",
-    ],
-  }),
-  Object.freeze({
-    name: "chatgpt-recovery",
-    cases: ["chatgpt-dispatch", "chatgpt-recovered"],
-  }),
-  Object.freeze({
-    name: "demo-main",
-    cases: [
-      "activity-detail",
-      "activity-redaction",
-      "chatgpt-context",
-      "chatgpt-conversation",
-      "chatgpt-explicit",
-      "chatgpt-next",
-      "chatgpt-popup",
-      "chatgpt-readonly",
-      "chatgpt-same",
-      "chatgpt-session",
-      "compact-layout",
-      "compact-sidebar",
-      "explicit-demo",
-      "first-run",
-      "geist-resource",
-      "inactive-window",
-      "isolated-state",
-      "keyboard-focus",
-      "mismatched-build",
-      "native-agent",
-      "native-codex",
-      "native-workspace",
-      "packaged-launcher",
-      "quick-switcher",
-      "rail-hit",
-      "running-build",
-      "second-launch",
-      "settings-controls",
-      "settings-links",
-      "settings-native",
-      "settings-setup",
-      "setup-hides",
-      "setup-position",
-      "sidebar-native",
-      "stable-layout",
-      "support-export",
-      "task-capability",
-      "task-menu",
-      "task-network",
-      "traffic-light",
-      "visible-window",
-      "watch-rail",
-      "window-close",
-      "window-reopen",
-      "workspace-app",
-      "workspace-exclusion",
-      "workspace-guarded",
-      "workspace-native",
-      "workspace-read",
-      "workspace-write",
-    ],
+    name: "ordinary-startup",
+    cases: ["ordinary-launch-has-no-synthetic-tasks"],
   }),
   Object.freeze({
     name: "legacy-start-order",
-    cases: ["isolated-start", "quit-terminates"],
+    cases: [
+      "isolated-start-order-legacy-then-next",
+      "isolated-start-order-farol-then-legacy",
+      "quit-terminates-exact-owned-processes",
+    ],
   }),
-  Object.freeze({ name: "fence-unheld", cases: ["connector-refuses"] }),
-  Object.freeze({ name: "fence-reconciled", cases: ["connector-start"] }),
-  Object.freeze({ name: "ux34-settings-widths", cases: ["ux34-settings"] }),
-  Object.freeze({ name: "ux34-sidebar-toggle", cases: ["ux34-sidebar"] }),
   Object.freeze({
-    name: "ux34-sign-in-return",
-    cases: ["ux34-covered", "ux34-sign"],
+    name: "fence-unheld",
+    cases: ["connector-refuses-unheld-summary-fence"],
   }),
-  Object.freeze({ name: "n09-connector", cases: ["n09-connector"] }),
   Object.freeze({
-    name: "n09-connector-attachment",
-    cases: ["n09-attach"],
+    name: "fence-reconciled",
+    cases: ["connector-start-admitted-when-fence-reconciled"],
   }),
-  Object.freeze({ name: "n11-agent-scope", cases: ["n11-agent"] }),
-  Object.freeze({ name: "n12-agent-draft", cases: ["n12-agent"] }),
-  Object.freeze({ name: "n10-computer-panel", cases: ["n10-computer"] }),
 ]);
 
 export const SELECTION_OPTION_PREFIX = "--only=";
 
-// A selector matches a segment by its exact name, or by sharing a prefix with
-// a case family the segment owns, so both `--only=ux34-sign-in-return` and
-// `--only=ux34-sign-in-return-pointer` reach the same segment.  An unmatched
-// selector fails the run before anything launches: a typo must not quietly
-// produce an empty, green-looking attempt.
+// Select a segment by name or by the prefix of a case it owns.
 export function resolveSelection(requested, segments = SELECTABLE_SEGMENTS) {
   const unique = [...new Set(requested)];
   assert.ok(unique.length > 0, "E2E_EMPTY_SELECTION");
@@ -138,9 +46,7 @@ export function resolveSelection(requested, segments = SELECTABLE_SEGMENTS) {
     const hits = segments.filter(
       (segment) =>
         segment.name === selector ||
-        segment.cases.some(
-          (owned) => owned.startsWith(selector) || selector.startsWith(owned),
-        ),
+        segment.cases.some((owned) => owned.startsWith(selector)),
     );
     if (hits.length === 0) unmatched.push(selector);
     for (const hit of hits) selected.add(hit.name);
@@ -157,7 +63,11 @@ export function resolveSelection(requested, segments = SELECTABLE_SEGMENTS) {
 }
 
 export function createSelection(argv, segments = SELECTABLE_SEGMENTS) {
-  const raw = argv.find((value) => value.startsWith(SELECTION_OPTION_PREFIX));
+  const options = argv.filter((value) =>
+    value.startsWith(SELECTION_OPTION_PREFIX),
+  );
+  assert.ok(options.length <= 1, "E2E_REPEATED_SELECTION");
+  const [raw] = options;
   if (raw === undefined) return null;
   return resolveSelection(
     raw
@@ -171,12 +81,6 @@ export function createSelection(argv, segments = SELECTABLE_SEGMENTS) {
 
 // Every gate in the runner names a segment declared above, so a typo in a gate
 // is a startup failure rather than a silently skipped journey.
-// Development-only journeys may be required by a full development lane, but
-// must never run implicitly against sealed package bytes.
-export function shouldRunDevelopmentSegment(selection, development, name) {
-  return development && isSegmentSelected(selection, name);
-}
-
 export function isSegmentSelected(
   selection,
   name,
