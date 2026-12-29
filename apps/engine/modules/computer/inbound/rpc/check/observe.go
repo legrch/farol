@@ -39,7 +39,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.CheckObserveRequest
 	}
 	verdict := decision.DecideJournal(decision.Journal{
 		Phase: out.Phase, Settling: observed.Settling, Replay: in.GetReplay(),
-		Receipt: out.GetReceiptDigest() != "", Attachment: out.GetAttachment() != "",
+		Receipt: out.GetReceiptDigest() != "", Attachment: string(observed.Attachment),
 	})
 	out.Outcome, out.Code = verdict.Outcome, optional(verdict.Code)
 	return out, nil

@@ -439,6 +439,7 @@ export type TaskScriptDispatchGate = {
   revoked: boolean;
   dispatched: boolean;
   notAfter?: number;
+  onDispatched?: (() => void) | undefined;
 };
 
 export type TaskScriptRunner<Contents> = (
@@ -509,6 +510,7 @@ export function createTaskScriptRunner<Contents extends ObservedContents>(
       if (gate.revoked || (gate.notAfter !== undefined && now >= gate.notAfter))
         throw new TaskScriptNotDispatchedError("deadline");
       gate.dispatched = true;
+      gate.onDispatched?.();
     }
     {
       const value: unknown = await raceDeadline<unknown, never>(

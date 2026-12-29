@@ -41,6 +41,41 @@ it("marks the turn as sent before the script leaves", async () => {
   expect(h.seen.phase).toBe("submitted");
 });
 
+it("does not report dispatch when the claim consumes the submit window", async () => {
+  const onSendDispatched = vi.fn();
+  const beforeSend = vi.fn(() => true);
+  vi.useFakeTimers({ toFake: ["performance"] });
+  try {
+    const h = sending(null, {
+      onDispatchIntent: () => {
+        vi.advanceTimersByTime(6000);
+      },
+      beforeSend,
+      onSendDispatched,
+    });
+    await expect(h.send()).resolves.toMatchObject({
+      state: "failed_before_submit",
+    });
+    expect(beforeSend).toHaveBeenCalledOnce();
+    expect(h.execute).not.toHaveBeenCalled();
+    expect(onSendDispatched).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("passes the dispatch observer to the executor gate even if the answer is lost", async () => {
+  const onSendDispatched = vi.fn();
+  const h = sending(null, { onSendDispatched });
+  await expect(h.send()).resolves.toMatchObject({ state: "outcome_unknown" });
+  expect(h.execute).toHaveBeenCalledWith(
+    undefined,
+    expect.any(String),
+    true,
+    expect.objectContaining({ onDispatched: onSendDispatched }),
+  );
+});
+
 it("sends nothing the owner's gate holds back", async () => {
   const h = sending({ activated: true }, { beforeSend: () => false });
   await expect(h.send()).resolves.toMatchObject({

@@ -189,9 +189,12 @@ function build(options: Options = {}) {
         events.push("confirm");
         return confirmed();
       }),
-      custody: vi.fn((call: keyof typeof commands, body: object) =>
-        commands[call](body),
-      ),
+      custody: vi.fn(async (call: keyof typeof commands, body: object) => {
+        const reply = await commands[call](body);
+        return call === "clear"
+          ? { ...reply, answer: { ...reply.answer, withdrawn: false } }
+          : reply;
+      }),
     };
   };
   const owner = {
@@ -209,6 +212,7 @@ function build(options: Options = {}) {
         hooks: {
           onDispatchIntent?: () => Promise<void>;
           beforeSend?: () => boolean;
+          onSendDispatched?: () => void;
           readConnectorReceipt?: () => Promise<boolean>;
         },
         profile: string,
@@ -922,6 +926,62 @@ describe("the claim and the single message", () => {
     expect(f.send).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "reports the actual hand-off after permission (dispatched %s)",
+    async (dispatched) => {
+      const f = fresh();
+      f.live.route!.runReadonlyTask.mockImplementation(
+        async (_prompt, _files, hooks) => {
+          await hooks.onDispatchIntent?.();
+          expect(hooks.beforeSend?.()).toBe(true);
+          if (dispatched) {
+            hooks.onSendDispatched?.();
+            throw new Error("lost acknowledgement");
+          }
+          return {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          };
+        },
+      );
+      await f.verifySecureMcpApp();
+      expect(f.owner.configuration!.clear).toHaveBeenCalledWith(
+        expect.objectContaining({
+          claim: "done",
+          page: expect.objectContaining({ dispatched, acknowledged: false }),
+        }),
+      );
+    },
+  );
+
+  it.each(["none", "done", "unknown"] as const)(
+    "classifies a lost report with claim %s",
+    async (claim) => {
+      const f = fresh();
+      f.connector.appVerificationPending = false;
+      if (claim === "unknown")
+        f.claim.mockRejectedValueOnce(new Error("lost claim"));
+      f.live.route!.runReadonlyTask.mockImplementation(
+        async (_prompt, _files, hooks) => {
+          if (claim !== "none") await hooks.onDispatchIntent?.();
+          return { state: "failed_before_submit", code: "X" };
+        },
+      );
+      f.owner.configuration!.clear.mockRejectedValueOnce(
+        new Error("lost report"),
+      );
+      expect(await f.verifySecureMcpApp()).toEqual(
+        claim === "none"
+          ? {
+              ok: false,
+              error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+            }
+          : unknown,
+      );
+      expect(f.send).not.toHaveBeenCalled();
+    },
+  );
+
   it("claims only once however many times dispatch is announced", async () => {
     const f = fresh();
     f.live.route!.runReadonlyTask.mockImplementation(
@@ -1047,7 +1107,39 @@ describe("the claim and the single message", () => {
     });
   });
 
-  it("keeps a lost settings answer unknown even before claim", async () => {
+  it("refuses a pre-claim report answered by a replaced engine", async () => {
+    const f = fresh();
+    f.live.route!.runReadonlyTask.mockImplementation(async () => ({
+      state: "failed_before_submit",
+    }));
+    f.owner.configuration!.clear.mockImplementation(async () => {
+      f.live.core = { ...f.live.core! };
+      return f.answered({ code: unknown.error }, "unknown");
+    });
+    expect(await f.verifySecureMcpApp()).toEqual({
+      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    });
+  });
+
+  it("recognizes a lost bridge reply without the withdrawal answer before claim", async () => {
+    const f = fresh();
+    f.live.route!.runReadonlyTask.mockImplementation(async () => ({
+      state: "failed_before_submit",
+    }));
+    const service = f.owner.configuration!;
+    const custody = service.custody.getMockImplementation()!;
+    service.custody.mockImplementation(async (call, body) =>
+      call === "clear"
+        ? f.answered({ code: unknown.error }, "unknown")
+        : custody(call, body),
+    );
+    expect(await f.verifySecureMcpApp()).toMatchObject({
+      error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    });
+  });
+
+  it("keeps an explicit settings uncertainty unknown even before claim", async () => {
     const f = fresh();
     f.live.route!.runReadonlyTask.mockImplementation(async () => ({
       state: "failed_before_submit",
@@ -1170,7 +1262,7 @@ describe("the claim and the single message", () => {
       expect(f.admission.occupied("chatgpt-task")).toBe(true);
       await vi.advanceTimersByTimeAsync(1);
       expect(await pending).toMatchObject({
-        error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+        error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
       });
       free(f);
     } finally {
@@ -1358,7 +1450,9 @@ describe("owners are read at the moment of use, after every await", () => {
         },
       );
       expect(await f.verifySecureMcpApp()).toMatchObject({
-        error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
+        error: f.live.core
+          ? "CONNECTOR_APP_VERIFICATION_NOT_READY"
+          : "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
       });
       expect(f.claim).not.toHaveBeenCalled();
       expect(f.send).not.toHaveBeenCalled();

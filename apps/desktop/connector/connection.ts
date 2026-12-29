@@ -61,7 +61,8 @@ export type ConnectionCheckCommandResult =
   | Readonly<{
       state: "refused" | "unknown";
       operationId: string;
-      code: ConnectionCheckCode;
+      code: ConnectionCheckCode | "SETTINGS_WRITE_FAILED";
+      refresh?: true;
     }>;
 // Keep only the vocabulary admitted by the wire. Unknown page codes carry
 // no text across the bridge.
@@ -194,7 +195,8 @@ export async function runExplicitConnectionCheck(
           receiptDigest: prior.receiptDigest,
           retained: true,
         };
-      return prior.outcome === "refused" && prior.code
+      return prior.outcome === "refused" &&
+        prior.code === "CONNECTION_CHECK_BLOCKED"
         ? refused(prior.code)
         : unknown();
     } catch {
@@ -345,6 +347,13 @@ export async function runExplicitConnectionCheck(
       // flight, and that answer wins.
       if (rpcUncertain) return unknown();
       if (value) readAt = timing.now();
+      if (value?.outcome === "unknown" && value.attachment && value.code)
+        return {
+          state: "unknown",
+          operationId,
+          code: value.code,
+          refresh: true,
+        };
       if (value && value.outcome !== "observe")
         return value.outcome === "verified" &&
           value.receiptDigest &&

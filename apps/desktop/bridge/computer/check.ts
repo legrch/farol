@@ -156,12 +156,23 @@ export class ConnectionCheckBridge {
       (value.outcome === "verified" &&
         (value.phase !== "verified" ||
           value.settling ||
-          (!replay && !value.attachment))) ||
+          (!replay &&
+            value.attachment !== "recorded" &&
+            value.attachment !== "unverified"))) ||
       (value.outcome === "refused" &&
-        (!replay || value.phase !== "refused_before_send" || !value.code)) ||
+        (!replay ||
+          value.phase !== "refused_before_send" ||
+          value.code !== "CONNECTION_CHECK_BLOCKED")) ||
       (value.outcome === "observe" && (replay || !value.settling)) ||
       (value.outcome === "unknown" &&
-        value.code !== "CONNECTION_CHECK_OUTCOME_UNKNOWN") ||
+        (value.code !==
+          (value.attachment === "unsaved"
+            ? "SETTINGS_WRITE_FAILED"
+            : "CONNECTION_CHECK_OUTCOME_UNKNOWN") ||
+          (value.attachment !== undefined &&
+            (replay ||
+              (value.attachment !== "unsaved" &&
+                value.attachment !== "changed"))))) ||
       (value.outcome !== "refused" &&
         value.outcome !== "unknown" &&
         value.code !== undefined) ||

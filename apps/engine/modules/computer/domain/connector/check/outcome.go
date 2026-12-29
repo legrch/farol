@@ -18,8 +18,9 @@ const (
 )
 
 type Journal struct {
-	Phase                                 string
-	Settling, Receipt, Attachment, Replay bool
+	Phase                     string
+	Settling, Receipt, Replay bool
+	Attachment                string
 }
 
 type Withdrawal struct {
@@ -38,13 +39,17 @@ func DecideJournal(j Journal) Decision {
 	switch {
 	case j.Settling && !j.Replay:
 		return Decision{Outcome: Observe}
-	case !j.Settling && j.Phase == "verified" && j.Receipt && (j.Replay || j.Attachment):
-		return Decision{Outcome: Verified}
+	case !j.Settling && j.Phase == "verified" && j.Receipt:
+		switch {
+		case j.Replay || j.Attachment == "recorded" || j.Attachment == "unverified":
+			return Decision{Outcome: Verified}
+		case j.Attachment == "unsaved":
+			return Decision{Outcome: Unknown, Code: "SETTINGS_WRITE_FAILED"}
+		}
 	case j.Replay && j.Phase == "refused_before_send":
 		return Decision{Outcome: Refused, Code: "CONNECTION_CHECK_BLOCKED"}
-	default:
-		return Decision{Outcome: Unknown, Code: checkUnknownCode}
 	}
+	return Decision{Outcome: Unknown, Code: checkUnknownCode}
 }
 
 // DecideAttempt checks the page against the journal's dispatch intent.

@@ -156,6 +156,7 @@ function handOver(
     revoked: false,
     dispatched: false,
     notAfter: submitDeadline,
+    onDispatched: observer.onSendDispatched,
   };
   return raceDeadline<unknown, null>(
     turn.execute(

@@ -40,12 +40,29 @@ func TestObserve(t *testing.T) {
 
 // Each value of the attachment is answered as the wire names it.
 func TestObserveAnswersItsAttachment(t *testing.T) {
-	for _, record := range []domain.AttachmentRecord{domain.AttachmentRecorded, domain.AttachmentUnverified,
-		domain.AttachmentChanged, domain.AttachmentUnsaved} {
-		owner := &fakeOwner{c: &hostPipeCase{entry: pipeCheckEntry(domain.Verified, pipeCheckScope(pipeCheckID)), record: record}}
-		out, err := New(owner).Observe(t.Context(), &computerv1.CheckObserveRequest{OperationId: pipeParent})
-		if err != nil || out.GetAttachment() != string(record) {
-			t.Fatal(record, out.GetAttachment(), err)
+	for _, row := range []struct {
+		record        domain.AttachmentRecord
+		outcome, code string
+	}{
+		{domain.AttachmentRecorded, "verified", ""},
+		{domain.AttachmentUnverified, "verified", ""},
+		{domain.AttachmentChanged, "unknown", "CONNECTION_CHECK_OUTCOME_UNKNOWN"},
+		{domain.AttachmentUnsaved, "unknown", "SETTINGS_WRITE_FAILED"},
+	} {
+		entry := pipeCheckEntry(domain.Verified, pipeCheckScope(pipeCheckID))
+		entry.Receipt = &domain.Receipt{CheckID: pipeCheckID, Kind: "status", Digest: pipeDigest("f")}
+		owner := &fakeOwner{c: &hostPipeCase{entry: entry, record: row.record}}
+		server := New(owner)
+		request := &computerv1.CheckObserveRequest{OperationId: pipeParent}
+		out, err := server.Observe(t.Context(), request)
+		if err != nil || out.GetAttachment() != string(row.record) || out.GetOutcome() != row.outcome || out.GetCode() != row.code {
+			t.Fatal(row, out, err)
+		}
+		replay := true
+		request.Replay = &replay
+		out, err = server.Observe(t.Context(), request)
+		if err != nil || out.GetOutcome() != "verified" || out.GetCode() != "" {
+			t.Fatal("replay", row, out, err)
 		}
 	}
 }

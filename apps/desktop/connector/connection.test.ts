@@ -557,6 +557,30 @@ it("ends not confirmed once the engine settles the check as unknown, and publish
   expect(f.sends()).toBe(1);
   expect(f.stages()).toEqual(["dispatch", "sent"]);
 });
+it.each([
+  ["changed", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
+  ["unsaved", "SETTINGS_WRITE_FAILED"],
+] as const)(
+  "forwards Go's live %s verdict with a settings refresh",
+  async (attachment, code) => {
+    const f = sending();
+    f.proof(true);
+    const original = f.go.observe.getMockImplementation()!;
+    f.go.observe.mockImplementation(async (id) => ({
+      ...(await original(id)),
+      attachment,
+      outcome: "unknown",
+      code,
+    }));
+    f.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.settled()).toMatchObject({
+      state: "unknown",
+      code,
+      refresh: true,
+    });
+  },
+);
 it("does not take a verified phase for the answer while the engine still settles", async () => {
   const f = sending();
   f.proof(true);

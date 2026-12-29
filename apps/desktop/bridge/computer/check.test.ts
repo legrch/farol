@@ -186,7 +186,17 @@ describe("connection check replies", () => {
   it.each([
     { settling: true, attachment: undefined, outcome: "observe" },
     { attachment: "recorded" },
-    { attachment: "unsaved" },
+    { attachment: "unverified" },
+    {
+      attachment: "unsaved",
+      outcome: "unknown",
+      code: "SETTINGS_WRITE_FAILED",
+    },
+    {
+      attachment: "changed",
+      outcome: "unknown",
+      code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    },
     {
       phase: "outcome_unknown",
       receiptDigest: undefined,
@@ -213,6 +223,18 @@ describe("connection check replies", () => {
     { outcome: "refused", code: "CONNECTION_CHECK_BLOCKED" },
     { outcome: "unknown" },
     { outcome: "observe" },
+    { outcome: "verified", attachment: "unsaved" },
+    { outcome: "verified", attachment: "changed" },
+    {
+      outcome: "unknown",
+      attachment: "changed",
+      code: "SETTINGS_WRITE_FAILED",
+    },
+    {
+      outcome: "unknown",
+      attachment: "unsaved",
+      code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    },
     { outcome: "verified", attachment: undefined },
     { receiptDigest: undefined },
     { mode: undefined },

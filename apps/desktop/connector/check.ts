@@ -380,23 +380,15 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
         },
       );
     }
-    if (outcome.state !== "verified") return configurationFailure(outcome.code);
-    let unverified = false;
-    if (!outcome.retained) {
+    if (outcome.state === "verified" ? !outcome.retained : outcome.refresh) {
       // Go recorded the attachment, or did not, before it ended the check: what
       // it wrote is shown first.
       await config.refresh();
-      if (
-        desktopGoCore() !== core ||
-        configuration() !== config ||
-        outcome.attachment === "changed"
-      )
+      if (desktopGoCore() !== core || configuration() !== config)
         return configurationFailure("CONNECTION_CHECK_OUTCOME_UNKNOWN");
-      // The test ran, so a record that was not saved is no refusal of it.
-      if (outcome.attachment === "unsaved")
-        return configurationFailure("SETTINGS_WRITE_FAILED");
-      unverified = outcome.attachment === "unverified";
     }
+    if (outcome.state !== "verified") return configurationFailure(outcome.code);
+    const unverified = !outcome.retained && outcome.attachment === "unverified";
     return ProductConfigurationResultSchema.parse({
       ok: true,
       snapshot: config.snapshot(),

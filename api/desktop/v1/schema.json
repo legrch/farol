@@ -1439,7 +1439,8 @@
           "type": "text",
           "values": [
             "CONNECTION_CHECK_BLOCKED",
-            "CONNECTION_CHECK_OUTCOME_UNKNOWN"
+            "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+            "SETTINGS_WRITE_FAILED"
           ],
           "optional": true
         }

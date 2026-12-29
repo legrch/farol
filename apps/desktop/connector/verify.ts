@@ -314,14 +314,18 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       const attempt = randomUUID();
       let claim: CustodyCalls["clear"]["claim"] = "none";
       let acknowledged = false;
+      let permitted = false;
       let dispatched = false;
+      const lostReport = (): Failure =>
+        claim === "none"
+          ? "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED"
+          : "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN";
       const report = async (
         page: CustodyCalls["clear"]["page"],
       ): Promise<Failure | undefined> => {
-        if (desktopGoCore() !== verificationCore)
-          return "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN";
+        if (desktopGoCore() !== verificationCore) return lostReport();
         try {
-          const { result: decision } = await bounded(
+          const { result: decision, answer } = await bounded(
             configuration()!.custody("clear", {
               scope: connectorAppScope(binding),
               attempt,
@@ -329,26 +333,28 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
               page,
             }),
           );
+          // A lost RPC is returned as an unknown reply without Go's withdrawal fact.
+          if (
+            desktopGoCore() !== verificationCore ||
+            answer.withdrawn === undefined
+          )
+            return lostReport();
           return decision.ok ? undefined : decision.error;
         } catch {
-          return "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN";
+          return lostReport();
         }
       };
       if (!preparedDocument.ready) {
         console.warn(
           `FAROL_CONNECTOR_CHECK_PREFLIGHT:${JSON.stringify({ schema: 1, stage: preparedDocument.stage })}`,
         );
-        if (desktopGoCore() !== verificationCore)
-          return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
         const failure = await report({
           state: "preflight",
           stage: preparedDocument.stage,
           signedOut: !!preparedDocument.signedOut,
           acknowledged: false,
         });
-        return configurationFailure(
-          failure ?? "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-        );
+        return configurationFailure(failure ?? lostReport());
       }
       // They may have moved while the page was prepared. This is no permission
       // to send: the claim below judges them again and alone gives it.
@@ -419,14 +425,17 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             },
             beforeSend: () => {
               if (
-                dispatched ||
+                permitted ||
                 claim !== "done" ||
                 desktopAdmission.closed() ||
                 desktopGoCore() !== verificationCore
               )
                 return false;
-              dispatched = true;
+              permitted = true;
               return true;
+            },
+            onSendDispatched: () => {
+              dispatched = true;
             },
             onSendAcknowledged: () => {
               acknowledged = true;
