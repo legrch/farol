@@ -367,7 +367,13 @@ test("isolated installation orders checks, placement and launch without GUI scri
     );
     assert.ok(log.indexOf("codesign") < log.indexOf("ditto-stage"));
     assert.ok(!log.includes("osascript"));
-    assert.ok(log.indexOf("ditto-stage") < log.indexOf("open"));
+    assert.deepEqual(log.match(/^(?:ditto-stage|place|open(?= ))/gm), [
+      "ditto-stage",
+      "place",
+      "open",
+    ]);
+    assert.match(log, /^open-placed$/m);
+    assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
     assert.match(log, /^open \S*Farol\.app$/m);
     assert.deepEqual(readdirSync(path.join(root, "Applications")), [
       "Farol.app",
@@ -403,7 +409,7 @@ test("isolated slot taken during the copy is not replaced", () => {
       readdirSync(path.join(root, "Applications/Farol.app")),
       [],
     );
-    assert.doesNotMatch(log, /open/);
+    assert.deepEqual(log.match(/^(?:place|open)/gm), ["place"]);
   });
 });
 
@@ -428,10 +434,11 @@ for (const scenario of ["copy-altered", "copy-short", "copy-extra"])
   });
 
 test("isolated placement whose answer was lost is not told as untouched", () => {
-  isolatedInstall("answer-lost", (result, root) => {
+  isolatedInstall("answer-lost", (result, root, log) => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Farol was placed in Applications/);
     assert.doesNotMatch(result.stderr, /no app files were changed/);
+    assert.deepEqual(log.match(/^(?:place|open)/gm), ["place"]);
     assert.deepEqual(readdirSync(path.join(root, "Applications")), [
       "Farol.app",
     ]);
@@ -653,6 +660,7 @@ else if (cmd === 'ditto') {
 }
 else if (cmd === 'open') {
   log('open ' + args.join(' '));
+  if (fs.existsSync(path.join(args[0], 'Contents/MacOS/Farol'))) log('open-placed');
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
 }
 else process.exit(2);
@@ -763,6 +771,13 @@ try:`,
         /library\.renamex_np\((.*), (.*), 0x4\)/,
         "library.renameat2(-100, $1, -100, $2, 1)",
       );
+    const attempt = "if library.renamex_np(";
+    assert.equal(copy.split(attempt).length, 2);
+    copy = copy.replace(
+      attempt,
+      () =>
+        `with open(os.environ['FIXTURE_ROOT'] + '/log', 'a') as log:\n    log.write('place\\n')\n${attempt}`,
+    );
     if (scenario === "answer-lost")
       copy = copy.replace(
         /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nprintf 'Installed)/,

@@ -37,7 +37,7 @@ Electron/Node and the Go backend are packaged. In Go-aware builds Computer file 
 
 ## Acceptance still required
 
-The [first-install checklist](install-readiness.md) covers signing/notarization, native runtime prerequisites, and installing a new version over an old one on a clean Mac. There is no current Developer ID Application signing identity; actual signing/notary qualification requires the owner-managed Apple enrollment and credentials as well as the remaining source work.
+The [first-install checklist](install-readiness.md) covers signing/notarization, native runtime prerequisites, and, on a clean Mac, deleting the old application and installing a new version over the kept profile. There is no current Developer ID Application signing identity; actual signing/notary qualification requires the owner-managed Apple enrollment and credentials as well as the remaining source work.
 
 A direct conversation does not outlive its engine in the window. After the engine was replaced, the window still shows the old conversation as open and holds a new one off until it is loaded again ([what a lost engine leaves](../desktop-core.md)). Still to build before a shipped build opens the direct conversation: the owner begins a new one without a reload, and the old transcript stays readable, marked as ended.
 

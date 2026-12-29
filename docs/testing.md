@@ -12,7 +12,7 @@ GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -mod=readonly ./apps/engine/mo
 Record the actual source SHA/tree, command, platform and terminal result. This
 test and `npm run typecheck` provide source evidence only. Native Electron UI,
 Seatbelt/process confinement, Keychain, canonical macOS packaging, installed
-File Computer and installing a new version over an old one remain `MAC_REQUIRED` until tested on
+File Computer and deleting the old application and installing a new version over the kept profile remain `MAC_REQUIRED` until tested on
 the exact Mac candidate. A skipped native case or a Linux shell command does
 not establish those capabilities. Keep original failures and unknown effects.
 
