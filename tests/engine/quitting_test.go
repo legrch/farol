@@ -62,13 +62,14 @@ func (fx *fixture) healthFile(t *testing.T) string {
 }
 
 // A Cancel or a Quit ends the client's doctor, which found nothing wrong: the
-// start is told as withdrawn, not as a failed doctor. A Cancel's Stop clears the
+// start is told as withdrawn, not as a failed doctor. A Cancel that is confirmed
+// settles it as refused; a Quit leaves it unknown. A Cancel's Stop clears the
 // saved runtime; a Quit leaves it as it was, and the next launch resumes it.
 func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 	t.Parallel()
-	for name, moment := range map[string]struct{ kind, saved string }{
-		"Cancel": {kind: "owner"},
-		"Quit":   {kind: "quit", saved: "ready"},
+	for name, moment := range map[string]struct{ kind, saved, status string }{
+		"Cancel": {kind: "owner", status: "refused"},
+		"Quit":   {kind: "quit", saved: "ready", status: "unknown"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -95,7 +96,7 @@ func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 			deadline := soon(8 * time.Second)
 			next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: moment.kind, DeadlineMillis: &deadline}, "stop")
 			made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", next.outcome(starting))
-			if made.Status != "unknown" || value(made.Code) != "CONNECTOR_START_FAILED" {
+			if made.Status != moment.status || value(made.Code) != "CONNECTOR_START_FAILED" {
 				t.Fatalf("the withdrawn start: %s %s", made.Status, value(made.Code))
 			}
 			if state := next.savedRuntime("publish-after"); state != moment.saved {

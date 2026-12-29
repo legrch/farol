@@ -259,75 +259,15 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).not.toHaveBeenCalled();
   });
 
-  describe("a start that a Stop withdrew", () => {
-    async function overtaken(answer: object, stopped: object) {
-      const h = harness();
-      const start = deferred<object>();
-      const stop = deferred<object>();
-      h.link.start.mockReturnValueOnce(start.promise);
-      h.link.stop.mockReturnValueOnce(stop.promise);
-      const starting = h.commands.start(false);
-      const stopping = h.commands.stop();
-      // Go answers the withdrawn start before the Stop that waits for it.
-      start.resolve(answer);
-      stop.resolve(stopped);
-      return { h, stop: await stopping, start: await starting };
-    }
-    const unknown = {
-      status: "unknown",
-      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-      answer: { attempt: { ...attempt, unknown: true } },
-    };
-
-    it("leaves no unknown runtime over a confirmed Stop", async () => {
-      const { h, stop, start } = await overtaken(unknown, { status: "done" });
-      expect(stop.ok).toBe(true);
-      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
-      expect(start).not.toHaveProperty("connectorAttempt");
-      // The status is read once more, when nothing holds the window any more.
-      expect(h.observed).toEqual(["stopping", "stopped", "stopped"]);
-      expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
+  it("shows a successful start without runtime evidence", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "done",
+      answer: { status: "done", state },
     });
-
-    it("stays unknown where the Stop is not confirmed or its answer is lost", async () => {
-      const left = await overtaken(unknown, { status: "unknown" });
-      expect(failure(left.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-      const lost = await overtaken({ status: "unknown" }, { status: "done" });
-      expect(failure(lost.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-      const unsaved = await overtaken(
-        { ...unknown, code: "SETTINGS_WRITE_FAILED" },
-        { status: "done" },
-      );
-      expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
-    });
-
-    it("settles a start that only waited for an earlier client", async () => {
-      const waited = {
-        status: "unknown",
-        code: "CONNECTOR_EARLIER_CLIENT_ENDING",
-      };
-      const { start } = await overtaken(waited, { status: "done" });
-      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
-    });
-
-    // Cancelled before the client was sent, after a record or the session.
-    const written = { status: "unknown", code: "CONNECTOR_START_FAILED" };
-
-    it("leaves a start withdrawn before its client a known end", async () => {
-      const { start } = await overtaken(written, { status: "done" });
-      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
-      const left = await overtaken(written, { status: "unknown" });
-      expect(failure(left.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-    });
-
-    it("shows no evidence of a runtime the Stop ended", async () => {
-      const { start } = await overtaken(
-        { status: "done", answer: { status: "done", evidence, state } },
-        { status: "done" },
-      );
-      expect(start.ok).toBe(true);
-      expect(start).not.toHaveProperty("evidence");
-    });
+    const start = await h.commands.start(false);
+    expect(start.ok).toBe(true);
+    expect(start).not.toHaveProperty("evidence");
   });
 
   it.each(["start", "repair", "save and connect"])(
@@ -346,14 +286,19 @@ describe("the owner's connector commands", () => {
       const stopping = h.commands.stop();
       // Go has the Stop before the start has answered anything.
       expect(h.link.stop.mock.calls).toEqual([["owner"]]);
-      const answer = { status: "unknown", code: "CONNECTOR_START_FAILED" };
+      const answer = { status: "refused", code: "CONNECTOR_START_FAILED" };
       started.resolve({
         ...answer,
         answer: { ...answer, step: "connection", state },
       });
+      await Promise.resolve();
+      expect(h.desktopAdmission.occupied("connector-task")).toBe(true);
       stopped.resolve({ status: "done" });
       expect((await stopping).ok).toBe(true);
-      expect(failure(await starting)).toBe("CONNECTOR_START_FAILED");
+      const result = await starting;
+      expect(failure(result)).toBe("CONNECTOR_START_FAILED");
+      expect(result).not.toHaveProperty("connectorAttempt");
+      expect(h.observed).toEqual(["stopping", "stopped", "stopped"]);
       expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
     },
   );
@@ -449,7 +394,9 @@ describe("save and connect as one command of Go", () => {
   ])("says what a write refused at %s had saved", async (step, shown) => {
     const h = harness();
     h.link.connect.mockResolvedValue(
-      answered("refused", step, { code: "SETTINGS_WRITE_FAILED" }),
+      answered("refused", step, {
+        code: step === "connection" ? shown : "SETTINGS_WRITE_FAILED",
+      }),
     );
     const result = await h.commands.saveAndConnect(save, () => {});
     expect(failure(result)).toBe(shown);
@@ -556,9 +503,9 @@ describe("save and connect as one command of Go", () => {
       "a key that appeared for this tunnel",
       missing,
       stored,
-      "connection",
-      "saved",
+      "credentials",
       "unknown",
+      "not-started",
     ],
     [
       "a key still missing",
@@ -578,7 +525,7 @@ describe("save and connect as one command of Go", () => {
       "not-started",
     ],
   ])(
-    "shows of a lost answer what %s settles",
+    "keeps a lost save unknown despite %s",
     async (_name, before, after, stoppedAt, credentials, connection) => {
       const h = harness();
       h.shown.held = before;
@@ -607,8 +554,8 @@ describe("save and connect as one command of Go", () => {
     const connecting = h.commands.saveAndConnect(save, () => {});
     const stopping = h.commands.stop();
     connect.resolve(
-      answered("unknown", "connection", {
-        code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      answered("refused", "connection", {
+        code: "CONNECTOR_START_FAILED",
       }),
     );
     expect((await stopping).ok).toBe(true);

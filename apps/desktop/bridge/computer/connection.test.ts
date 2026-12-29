@@ -163,6 +163,19 @@ describe("the connection client", () => {
     expect(h.of("connector.start")).toHaveLength(1);
   });
 
+  it.each([
+    ["done", "connection"],
+    ["unknown", "complete"],
+    ["refused", "complete"],
+  ])("rejects inconsistent setup %s at %s", async (status, step) => {
+    const h = harness();
+    const reply = h.connection.connect({ tunnelId: "tunnel" });
+    h.calls[0]!.answer({ status, step, state: state("3") });
+    await readBack(h);
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    expect(h.of("connector.connect")).toHaveLength(1);
+  });
+
   it("marks what the folder flow asks", () => {
     const h = harness();
     void h.connection.start("resume");

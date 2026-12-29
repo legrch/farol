@@ -87,8 +87,6 @@ message ConnectorStarted {
   optional int64 retry_at_millis = 3;
   SettingsState state = 4;
   ConnectorAttempt attempt = 5;
-  // The client of the start is proven gone, and that is recorded.
-  optional bool client_gone = 6;
   ConnectorEvidence evidence = 7;
 }
 
@@ -130,7 +128,6 @@ message ConnectorConnected {
   // What can still be settled of the key.
   CustodyRecovery recovery = 6;
   ConnectorAttempt attempt = 7;
-  optional bool client_gone = 8;
   ConnectorEvidence evidence = 9;
 }
 

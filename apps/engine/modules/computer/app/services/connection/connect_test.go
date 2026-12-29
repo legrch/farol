@@ -32,6 +32,14 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
 		"start lost": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Unknown, Code: "S"} }, Unknown, connecting, "S",
 			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
+		"client ended": {func(w *world) {
+			w.start = capability.ConnectionAnswer{Status: Unknown, Gone: true, Code: "CONNECTOR_DOCTOR_FAILED"}
+		}, Refused, connecting, "CONNECTOR_DOCTOR_FAILED",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
+		"short completion": {func(w *world) { w.start.Code = "S" }, Unknown, connecting, codeStep,
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
+		"write refused after save": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "SETTINGS_WRITE_FAILED"} }, Refused, connecting, "SETTINGS_NOT_SAVED_KEY_SAVED",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
 		"connected": {func(*world) {}, Done, Connected, "",
 			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
 	} {

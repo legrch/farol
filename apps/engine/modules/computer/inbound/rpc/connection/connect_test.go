@@ -28,7 +28,7 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
-			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
+			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`}`)
 	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
 	owner.connect.Recovery = &connector.KeyRecovery{}
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t"}`),

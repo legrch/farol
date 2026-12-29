@@ -33,6 +33,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	defer s.deps.Slot.Stop()()
 	// What a start of Farol's own left to settle, this Stop speaks for.
 	s.deps.Starts.Waited()
+	started := s.deps.Now()
 	s.mu.lock()
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
@@ -43,12 +44,22 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	stopNumber := s.ownerStops
 	s.owed = nil
+	var pending *verdict
+	if command.By == Owner || command.By == Change || command.By == renewed {
+		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
+		for start := range s.starts {
+			start.stop = pending
+		}
+	}
 	s.withdraw(owners)
 	s.mu.unlock()
 	s.move()
 	defer func() {
 		s.mu.lock()
 		s.stopping--
+		if pending != nil {
+			close(pending.done)
+		}
 		s.mu.unlock()
 		s.move()
 	}()
@@ -139,6 +150,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	if (owners || command.By == Change) && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
+	}
+	if pending != nil {
+		pending.confirmed = result.Status == Done && result.Code == ""
 	}
 	if owners && result.Status == Done && result.Code == "" {
 		s.mu.lock()

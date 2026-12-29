@@ -648,11 +648,10 @@ and the window says it. An automatic resume refused this way is owed and asked
 again. A recovery is refused too, but only after it has stopped and recorded what
 it lost.
 
-A start whose client is proven gone, with `unreachable` recorded, also says
-`clientGone`: the doctor failed, the configuration was refused before the client
-was launched, or the client ended or never published its health. The answer stays
-unknown where something was written, and the desktop reads it as refused, so the
-owner is told why and may connect again. The session such a start opened is
+Go refuses a start whose client is proven gone with `unreachable` recorded: the
+doctor failed, the configuration was refused before the client was launched, or
+the client ended or never published its health. The refusal keeps its cause, so the
+owner knows why and may connect again. The session such a start opened is
 ended by the next start, before it opens its own. A client that ran `init` and failed, one
 that published its health and never became ready, and an end that is not proven
 say nothing of it.
@@ -884,10 +883,19 @@ Of such a session the desktop knows the binding alone. It compares the binding
 of a verification receipt, and leaves the execution and the challenge the receipt
 names to Go, which holds both.
 
-A lost save-and-connect answer is unknown and nothing is sent again. The window
-shows the key saved only where no key was stored before and one is shown for that
-tunnel now; a replaced key looks the same either way, and a missing one may still
-be written.
+Go registers a window Stop against each active start under the connection
+lock. After releasing the reservation, a withdrawn start waits for the newest
+such Stop within its waiting budget. Only a confirmed Stop settles an unknown
+`CONNECTOR_EARLIER_CLIENT_ENDING`, `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN` or
+`CONNECTOR_START_FAILED` as refused with `CONNECTOR_START_FAILED`. Any overlapping
+window Stop suppresses runtime evidence. Reply arrival order has no effect.
+
+The setup answer encodes progress as `step` and `status`. At credential admission
+neither step ran. At `credentials` the status describes the save. At connection
+admission the key is saved. At `connection` the key is saved and the status
+describes the start. Only `complete` carries `done`, proving both steps.
+A lost answer stays unknown at `credentials`. A snapshot cannot identify who
+wrote a key. Nothing is sent again.
 
 ### When the desktop's pipe ends
 

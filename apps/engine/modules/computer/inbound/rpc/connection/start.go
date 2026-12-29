@@ -29,6 +29,5 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*com
 		return nil, err
 	}
 	return &computerv1.ConnectorStarted{Status: statuses[result.Status], Code: optional(result.Code),
-		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
-		ClientGone: proven(result.Gone)}, nil
+		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence)}, nil
 }

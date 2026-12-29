@@ -34,8 +34,7 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 		return nil, err
 	}
 	out := &computerv1.ConnectorConnected{Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
-		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence),
-		ClientGone: proven(result.Gone)}
+		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence)}
 	if held := result.Recovery; held != nil {
 		out.Recovery = &computerv1.CustodyRecovery{Generation: held.Generation, Revision: held.Revision}
 		if held.TunnelID != nil {

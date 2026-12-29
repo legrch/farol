@@ -33,14 +33,6 @@ func millis(at time.Time) *int64 {
 	return &spelled
 }
 
-// proven is a flag the wire carries only where it holds.
-func proven(holds bool) *bool {
-	if !holds {
-		return nil
-	}
-	return &holds
-}
-
 func attempt(held *connectiondomain.Attempt) *computerv1.ConnectorAttempt {
 	if held == nil {
 		return nil
