@@ -13,7 +13,7 @@ vi.mock("electron", () => ({
 }));
 
 import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
-import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observer";
 import table from "../fixtures/chatgpt-send-cases.json" with { type: "json" };
 
 type Attempt = Readonly<{

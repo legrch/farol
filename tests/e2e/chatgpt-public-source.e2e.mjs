@@ -939,9 +939,9 @@ try {
       import path from 'node:path';
       import { createHash } from 'node:crypto';
       import { taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
-      import { publicMarkdownBlock } from './apps/desktop/chatgpt/markdown.ts';
-      import { publicContentVisible, ChatGptPublicTurn } from './apps/desktop/chatgpt/turn.ts';
-      import { physicalComposerDraft } from './apps/desktop/chatgpt/page.ts';
+      import { publicMarkdownBlock } from './apps/desktop/chatgpt/scripts/public/markdown.ts';
+      import { publicContentVisible, ChatGptPublicTurn } from './apps/desktop/chatgpt/scripts/public/turn.ts';
+      import { physicalComposerDraft } from './apps/desktop/chatgpt/scripts/physical/page.ts';
       import { keepDictionaryLocal } from './tests/support/electron.mjs';
       keepDictionaryLocal(app);
       (${childMain.toString()})({ app, BrowserWindow, session, assert, fs, path,
@@ -974,7 +974,12 @@ try {
   });
   // A driver file the filter misses would leave the digest unchanged.
   const recorded = new Set(report.sources.map((source) => source.path));
-  for (const name of ["scripts", "markdown", "turn", "page"])
+  for (const name of [
+    "scripts",
+    "scripts/public/markdown",
+    "scripts/public/turn",
+    "scripts/physical/page",
+  ])
     assert.ok(recorded.has(`apps/desktop/chatgpt/${name}.ts`), name);
   report.sources.push({
     path: "tests/e2e/chatgpt-public-source.e2e.mjs",

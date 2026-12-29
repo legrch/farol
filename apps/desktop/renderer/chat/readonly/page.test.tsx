@@ -4,7 +4,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatReadonly } from "./page";
 import { WindowController } from "../../window/controller";
-import { projectReadConversation } from "../../../chat/projection";
+import { projectReadConversation } from "../../../chat/history/projection";
 import type { ReadConversationProjection } from "../../../bridge/chat/conversation";
 import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import { ProductSettingsSchema } from "../../../ipc/configuration/contract";

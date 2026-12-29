@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { runDesktopStartupBoundary } from "../host/reason";
 import { createMenuBar } from "../shell/tray";
 import type { ProductConfigurationService } from "../configuration/product";
-import { readySettings } from "../chat/profile";
+import { readySettings } from "../chat/startup/profile";
 import { holdStartup } from "../runtime/stage";
 import { menuBarAttached } from "../shell/attached";
 import { applyStartupEntry, startupEntry } from "../shell/entry";

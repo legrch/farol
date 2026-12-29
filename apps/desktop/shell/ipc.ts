@@ -20,12 +20,12 @@ import {
   type SurfaceSection,
 } from "../ipc/shell/state";
 import type { DesktopAdmission } from "../host/admission";
-import type { readChatHistoryView } from "../chat/history";
+import type { readChatHistoryView } from "../chat/history/history";
 import type { DesktopGoCore } from "../core/host";
 import type { EnginePort } from "../runtime/status";
 import type { OperationsStore } from "../operations/store";
 import { updatesChannels } from "../ipc/release/updates";
-import type { readRetiredRepliesView } from "../chat/retired";
+import type { readRetiredRepliesView } from "../chat/history/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
 import type {
   DesktopUpdatesPanel,

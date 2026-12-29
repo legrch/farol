@@ -6,7 +6,7 @@ import type { GoChatBrowserDependencies } from "../browser/chat";
 import {
   chatWorkerInitialUrl,
   type captureChatStartupProfile,
-} from "../chat/startup";
+} from "../chat/startup/startup";
 import { disposeEach } from "../chat/dispose";
 import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../operations/recorder";

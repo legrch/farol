@@ -13,8 +13,8 @@ import {
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
-import { signInOutcomeRecorder } from "../chat/outcome";
-import { readChatHistoryView } from "../chat/history";
+import { signInOutcomeRecorder } from "../chat/startup/outcome";
+import { readChatHistoryView } from "../chat/history/history";
 import { createCoreReporters } from "../core/report";
 import { connectionRuntime } from "../connector/projection";
 import { createExecutableHost } from "../host/computer/executable";
@@ -22,7 +22,7 @@ import { createInstance } from "../host/instance/instance";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
-import { readRetiredRepliesView } from "../chat/retired";
+import { readRetiredRepliesView } from "../chat/history/retired";
 import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { createIpc } from "../shell/ipc";
@@ -132,7 +132,7 @@ export function composeStatus(
   }
 
   // What happens when the sign-in surface reports its outcome lives in
-  // apps/desktop/chat/outcome.ts; the recorder reads each owner when it runs.
+  // apps/desktop/chat/startup/outcome.ts; the recorder reads each owner when it runs.
   const recordChatGptSignInOutcome = signInOutcomeRecorder({
     configuration: cells.desk.configuration.get,
     chatGptPartition: activeDesktopIdentity.chatGptPartition,

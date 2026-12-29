@@ -5,7 +5,7 @@ import type {
   ComputerCheckObserveResponse,
   ComputerCheckPrepareRequest,
 } from "../bridge/wire.ts";
-import type { ChatGptTaskObserver } from "../chatgpt/observer.ts";
+import type { ChatGptTaskObserver } from "../chatgpt/turn/observer.ts";
 import type { ConnectionCheckSteps } from "../ipc/configuration/evidence.ts";
 
 export type ExplicitConnectionCheck = Readonly<{

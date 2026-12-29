@@ -23,14 +23,14 @@ import {
 import {
   createOperationLedger,
   type LedgerBridge,
-} from "../../apps/desktop/chat/ledger";
+} from "../../apps/desktop/chat/task/ledger";
 import {
   createRetainedConversation,
   type RetainedBridge,
-} from "../../apps/desktop/chat/retained";
+} from "../../apps/desktop/chat/history/retained";
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
-import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/task/prepared";
 import { createInstance } from "../../apps/desktop/host/instance/instance";
 import { createGracefulQuitSignals } from "../../apps/desktop/quit/signal";
 import { createShellRequests } from "../../apps/desktop/shell/request";
@@ -39,7 +39,7 @@ import { mainWindow } from "../../apps/desktop/window/main";
 import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
 import { scriptedConnection } from "../support/connection";
 import { openAdmission, openFacts } from "../support/desktop-admission";
-import { createLostChat } from "../../apps/desktop/chat/lost";
+import { createLostChat } from "../../apps/desktop/chat/task/lost";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
 import { engineDown } from "../../apps/desktop/ipc/shell/runtime";
 

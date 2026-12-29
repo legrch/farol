@@ -7,10 +7,10 @@ import {
 import { workspaceDeniedPaths } from "./computer/denied";
 import { BridgeError } from "../bridge/errors";
 import type { ChatStarted, ChatTaskFacts } from "../bridge/wire";
-import { readAccountFailure } from "../chat/commands";
-import { taskFacts } from "../chat/facts";
-import { readonlyReason, taskFailure, taskReason } from "../chat/prepared";
-import { projectReadConversation } from "../chat/projection";
+import { readAccountFailure } from "../chat/account/commands";
+import { taskFacts } from "../chat/task/facts";
+import { readonlyReason, taskFailure, taskReason } from "../chat/task/prepared";
+import { projectReadConversation } from "../chat/history/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

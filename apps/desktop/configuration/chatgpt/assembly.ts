@@ -1,6 +1,6 @@
-import { captureChatStartupProfile } from "../../chat/startup";
-import { AccountObservationConfirmation } from "../../chat/confirmation";
-import { ReadAccountConfirmation } from "../../chat/verification";
+import { captureChatStartupProfile } from "../../chat/startup/startup";
+import { AccountObservationConfirmation } from "../../chat/account/confirmation";
+import { ReadAccountConfirmation } from "../../chat/account/verification";
 import { ReadConversationClient } from "../../bridge/chat/conversation";
 import { selectedConnectorApp } from "../../ipc/configuration/selected";
 import { createConfigurationChatgpt } from "../chatgpt";

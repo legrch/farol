@@ -1,15 +1,15 @@
 import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { OperationLedger } from "../chat/ledger";
-import type { RetainedConversation } from "../chat/retained";
+import type { OperationLedger } from "../chat/task/ledger";
+import type { RetainedConversation } from "../chat/history/retained";
 import {
   publishDeepTests,
   recoverChatGptTask,
   recoverDeepTests,
   recoveredOperations,
-} from "../chat/recover";
-import { startupRouteOptions } from "../chat/route";
+} from "../chat/task/recover";
+import { startupRouteOptions } from "../chat/startup/route";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";

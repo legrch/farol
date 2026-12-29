@@ -10,7 +10,7 @@ import type { TaskSurfaceStatus } from "../ipc/shell/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
-} from "../chatgpt/surface";
+} from "../chatgpt/surface/surface";
 import type { NativeViewVisibility } from "./visibility";
 import { demoPage } from "./demo";
 export type TaskSurfaceState = {

@@ -5,7 +5,7 @@ import {
   type ChatGptSessionFailureCode,
   type ChatGptSessionPorts,
 } from "./session";
-import type { RetainedConversation } from "./retained";
+import type { RetainedConversation } from "./history/retained";
 
 // The ChatGPT session state over scripted owners. Main's `let`s are fields the
 // ports read afresh and write through the setters, Go's saved conversation,

@@ -10,13 +10,16 @@ import {
   preparedBridge,
   stands,
 } from "../../../tests/support/prepared";
-import { createPreparedTasks, type PreparedBridge } from "../chat/prepared";
+import {
+  createPreparedTasks,
+  type PreparedBridge,
+} from "../chat/task/prepared";
 import { createCleanups } from "../host/quit/cleanups";
 import type { ReadonlyDiscard } from "../chat/readonly";
-import { createRetainedConversation } from "../chat/retained";
-import { taskFacts } from "../chat/facts";
+import { createRetainedConversation } from "../chat/history/retained";
+import { taskFacts } from "../chat/task/facts";
 import { createChatGptSession } from "../chat/session";
-import { createOperationLedger } from "../chat/ledger";
+import { createOperationLedger } from "../chat/task/ledger";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
@@ -27,7 +30,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import type { AccountObservationConfirmation } from "../chat/confirmation";
+import type { AccountObservationConfirmation } from "../chat/account/confirmation";
 import { BridgeError } from "../bridge/errors";
 import type { ReadConversationClient } from "../bridge/chat/conversation";
 import type { LedgerAnswer } from "../bridge/chat/operation";
@@ -39,7 +42,7 @@ import type {
   ChatTaskPage,
 } from "../bridge/wire";
 // <task-import>
-import type { ReadAccountConfirmation } from "../chat/verification";
+import type { ReadAccountConfirmation } from "../chat/account/verification";
 // </task-import>
 import {
   createConfigurationChatgpt,

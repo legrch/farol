@@ -12,7 +12,7 @@ vi.mock("electron", () => ({
 }));
 
 import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
-import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observer";
 
 const HOME = "https://chatgpt.com/";
 const CONVERSATION = "https://chatgpt.com/c/turn-0000-aaaa";

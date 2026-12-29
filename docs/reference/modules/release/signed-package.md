@@ -58,7 +58,7 @@ Why these entitlements:
   `allow-unsigned-executable-memory` is for Electron 11 and older and must not be
   given later. Farol has Electron 44.
 - `com.apple.security.device.audio-input`: voice input in ChatGPT, only on the
-  process that asks (`apps/desktop/chat/harden.ts`). Whether the audio helper or the
+  process that asks (`apps/desktop/chatgpt/surface/harden.ts`). Whether the audio helper or the
   backend, which is the process that macOS holds responsible, needs it too is
   **[certificate]**. It is added there only if voice fails without it.
 - The Plugin helper gets none. Electron's defaults give it

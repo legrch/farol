@@ -1,4 +1,4 @@
-import type { ChatGptAccountObservation } from "../chat/account";
+import type { ChatGptAccountObservation } from "../chatgpt/observation/account";
 import type {
   ChatGptPhysicalApi,
   PhysicalBinding,
@@ -100,7 +100,7 @@ export type PageWitness = PageVerify & {
   observed: PhysicalPageObservedSelection;
   sourceProfile: "message-anchors-v1";
 };
-export type PageSend = Pick<
+type PageSend = Pick<
   SendInput,
   "binding" | "operationId" | "intentDigest" | "prompt"
 > & { witness: PageWitness; accountDeadlineMillis?: number | undefined };

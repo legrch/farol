@@ -2,7 +2,7 @@ import { admissionFixture } from "../../../tests/support/desktop-admission";
 import type { BrowserWindow } from "electron";
 import { windowHost } from "../../../tests/support/window-host";
 import { readFileSync } from "node:fs";
-import { startupRouteOptions } from "../chat/route";
+import { startupRouteOptions } from "../chat/startup/route";
 import { channels } from "../ipc/channels";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";

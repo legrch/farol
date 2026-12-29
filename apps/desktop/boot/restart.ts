@@ -1,7 +1,7 @@
 import { app } from "electron";
 import { performance } from "node:perf_hooks";
 import type { ComputerConnectorRestart } from "../bridge/wire";
-import { recoverWithin, reopenedLedger } from "../chat/recover";
+import { recoverWithin, reopenedLedger } from "../chat/task/recover";
 import { countedRestarts } from "../connector/launch";
 import type { DesktopGoCore } from "../core/host";
 import { restartSettings } from "../core/launch";

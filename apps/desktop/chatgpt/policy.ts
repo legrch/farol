@@ -82,7 +82,7 @@ export function canonicalChatGptConversationUrl(
   return `${parsed.origin}${pathname}`;
 }
 
-export type ChatGptPageSignals = Readonly<{
+type ChatGptPageSignals = Readonly<{
   load: "failed" | "loaded";
   composerVisible: boolean;
   signInVisible: boolean;

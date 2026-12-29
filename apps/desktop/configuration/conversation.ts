@@ -5,12 +5,12 @@ import {
 } from "../ipc/configuration/contract";
 import { BridgeError } from "../bridge/errors";
 import type { ReadConversationProjection } from "../bridge/chat/conversation";
-import { projectReadConversation } from "../chat/projection";
+import { projectReadConversation } from "../chat/history/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
 } from "./ports";
-import { ledgerFailure } from "../chat/ledger";
+import { ledgerFailure } from "../chat/task/ledger";
 
 type ConversationCommand = Extract<
   ChatgptConfigurationCommand,
@@ -27,7 +27,7 @@ type ConversationCommand = Extract<
   }
 >;
 
-export type ConversationPorts = Pick<
+type ConversationPorts = Pick<
   ConfigurationChatgptPorts,
   | "configuration"
   | "chatGptRoute"

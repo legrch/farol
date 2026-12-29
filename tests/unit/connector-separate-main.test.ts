@@ -18,7 +18,7 @@ import {
   connectionCheckDigest,
 } from "../../apps/desktop/connector/connection";
 import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/contract";
-import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observer";
 import type {
   ComputerCheckAdvanceRequest,
   ComputerCheckObserveResponse,

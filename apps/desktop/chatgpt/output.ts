@@ -18,7 +18,7 @@ const blockSchema = z.strictObject({
   complete: z.boolean(),
 });
 
-export const VisibleOutputSnapshotSchema = z.strictObject({
+const VisibleOutputSnapshotSchema = z.strictObject({
   sourceId: z.string().min(1).max(512),
   blocks: z.array(blockSchema).max(512),
   terminal: z.boolean(),
@@ -32,7 +32,7 @@ export type VisibleOutputItem = Readonly<{
   text: string;
 }>;
 
-export type VisibleOutputErrorCode =
+type VisibleOutputErrorCode =
   | "CHATGPT_VISIBLE_OUTPUT_INVALID"
   | "CHATGPT_VISIBLE_OUTPUT_SOURCE_CHANGED"
   | "CHATGPT_VISIBLE_OUTPUT_ORDER_CHANGED"
@@ -41,7 +41,7 @@ export type VisibleOutputErrorCode =
   | "CHATGPT_VISIBLE_OUTPUT_LIMIT"
   | "CHATGPT_VISIBLE_OUTPUT_CLOSED";
 
-export class VisibleOutputError extends Error {
+class VisibleOutputError extends Error {
   constructor(readonly code: VisibleOutputErrorCode) {
     // Content-free: never put browser text or source identifiers in diagnostics.
     super(code);

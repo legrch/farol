@@ -1,18 +1,18 @@
 import type { BrowserWindow, WebPreferences } from "electron";
-import type { ChatGptUpdateAdmissionDiagnostic } from "../chat/admission";
-import type { ChatGptProfilePreparationDiagnostic } from "../chat/instant";
-import type { ChatGptWindowPresentation } from "../chat/policy";
+import type { ChatGptUpdateAdmissionDiagnostic } from "./update/admission";
+import type { ChatGptProfilePreparationDiagnostic } from "./profile/instant";
+import type { ChatGptWindowPresentation } from "./surface/policy";
 import type {
   ChatGptSignInBlockedDiagnostic,
   ChatGptSignInOutcomeDiagnostic,
-} from "../chat/signin";
-import type { PhysicalPageContentProfile } from "./page";
+} from "./profile/signin";
+import type { PhysicalPageContentProfile } from "./scripts/physical/page";
 import {
   CHATGPT_PARTITION,
   allowedChatGptPageUrl,
   type ChatGptPageObservation,
 } from "./policy";
-import type { ChatGptRouteSurfaceFactory } from "./surface";
+import type { ChatGptRouteSurfaceFactory } from "./surface/surface";
 
 // A dedicated sign-in surface (see `openForSignIn`) is distinct from the
 // same route being reused to run a task: it carries a title of its own, a

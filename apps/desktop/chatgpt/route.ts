@@ -2,7 +2,7 @@ import type { BrowserWindow, Session, WebContents } from "electron";
 import type {
   ChatGptUpdateIdleEffectGuard,
   UpdateAdmission,
-} from "../chat/admission";
+} from "./update/admission";
 import {
   applyRouteTitle,
   createConversationUrls,
@@ -14,23 +14,13 @@ import {
   type ConversationUrls,
   type ManualTargets,
   type TaskCancelOutcome,
-} from "../chat/conversation";
-import {
-  createInstantProfilePreparer,
-  type InstantProfileRefusal,
-} from "../chat/instant";
-import type { ChatGptSignInStatusObservation } from "../chat/observe";
-import {
-  createBestEffortProfilePreparer,
-  type BestEffortProfileResult,
-} from "../chat/ping";
+} from "./navigation/conversation";
+import type { ChatGptSignInStatusObservation } from "./observation/observe";
 import type { ChatGptPhysicalApi } from "../physical/api";
-import { monotonicNow } from "./clock";
-import { createUpdateClosing } from "./closing";
-import { RouteDocument } from "./document";
-import { gateRoutePage } from "./gate";
-import type { BrowserUpdateAdmission } from "./idle";
-import type { LiveRoute } from "./live";
+import { createUpdateClosing } from "./update/closing";
+import { RouteDocument } from "./navigation/document";
+import type { BrowserUpdateAdmission } from "./update/idle";
+import type { LiveRoute } from "./surface/live";
 import {
   composerHoldsContent,
   navigateDocument,
@@ -39,34 +29,35 @@ import {
   retryFailedOpen,
   travelHistory,
   type HistoryState,
-} from "./navigation";
-import type { ChatGptTaskObserver } from "./observer";
-import { openRouteWindow } from "./opening";
+} from "./navigation/navigation";
+import type { ChatGptTaskObserver } from "./turn/observer";
+import { openRouteWindow } from "./surface/opening";
 import {
   checkRouteOptions,
   protectsManualMessages,
   type ChatGptRouteOptions,
 } from "./options";
-import { createPhysicalView } from "./physical";
+import { createPhysicalView } from "./surface/physical";
 import type { ChatGptPageObservation } from "./policy";
-import { createPopups, type Popups } from "./popup";
-import { profilePorts } from "./profile";
+import { createPopups, type Popups } from "./navigation/popup";
+import { createProfilePreparation } from "./profile/preparation";
 import type {
   ChatGptConnectorCheckResult,
   ChatGptReadonlyTaskResult,
   ChatGptSubmissionResult,
-} from "./result";
-import { hardenPage, hardenSession } from "./session";
-import { createSignIn, type SignIn } from "./signin";
-import type { StagedChatGptAttachment } from "./staging";
-import type { ChatGptOpenResult, ChatGptRouteSurface } from "./surface";
-import { RouteTurns } from "./turns";
+} from "./turn/result";
+import { hardenPage, hardenSession } from "./surface/session";
+import { createSignIn, type SignIn } from "./surface/signin";
+import type { StagedChatGptAttachment } from "./attachment/staging";
+import type { ChatGptOpenResult, ChatGptRouteSurface } from "./surface/surface";
+import { SurfaceAccess } from "./surface/access";
+import { RouteTurns } from "./turn/turns";
 import {
   boundOpenSteps,
   observeReadiness,
   runScripts,
   watchActivity,
-} from "./watch";
+} from "./observation/watch";
 
 /**
  * One ChatGPT page of Farol: its window, its document and the turns that run in
@@ -80,6 +71,9 @@ export class ChatGptRoute {
   private disposing = false;
   private taskInFlight = false;
   private opening: Promise<ChatGptOpenResult> | null = null;
+  private readonly access: SurfaceAccess;
+  private readonly prepareTemporaryInstantProfile;
+  private readonly prepareConnectionCheckProfile;
   private entryUrl: string;
   private displayTitle: string;
   private updateAdmission = false;
@@ -116,6 +110,16 @@ export class ChatGptRoute {
       signIn: () => this.signIn,
       reportConversation,
       activity: this.activity,
+    });
+    this.access = new SurfaceAccess(this.live, {
+      opening: () => this.opening,
+      setOpening: (opening) => {
+        this.opening = opening;
+      },
+      document: this.document,
+      updateAdmitted: () => this.updateAdmission,
+      taskInFlight: () => this.taskInFlight,
+      openRouteWindow: (reveal) => this.openRouteWindow(reveal),
     });
     this.readiness = observeReadiness(
       this.live,
@@ -171,6 +175,13 @@ export class ChatGptRoute {
       documentGeneration: () => this.live.documentGeneration(),
       e2eOrigin: () => this.options.e2eOrigin,
     });
+    const preparation = createProfilePreparation(this.live, {
+      observationGeneration: () => this.turns.observationGeneration(),
+      runScript: this.runTaskScript,
+      navigate: this.navigate,
+    });
+    this.prepareTemporaryInstantProfile = preparation.prepareInstantProfile;
+    this.prepareConnectionCheckProfile = preparation.prepareCheckProfile;
     this.turns = this.createTurns();
     this.resetRoute = createRouteReset(options.homeUrl, {
       setEntryUrl: (url) => {
@@ -255,10 +266,10 @@ export class ChatGptRoute {
       observe: () => this.observe(),
       readiness: this.readiness,
       runScript: this.runTaskScript,
-      prepareInstantProfile: (...preparation) =>
-        this.prepareTemporaryInstantProfile(...preparation),
-      prepareCheckProfile: (...preparation) =>
-        this.prepareConnectionCheckProfile(...preparation),
+      prepareInstantProfile: (...args) =>
+        this.prepareTemporaryInstantProfile(...args),
+      prepareCheckProfile: (...args) =>
+        this.prepareConnectionCheckProfile(...args),
     });
   }
 
@@ -329,87 +340,13 @@ export class ChatGptRoute {
     return this.admission.idle(guard);
   }
 
-  async open(): Promise<ChatGptOpenResult> {
-    if (this.updateAdmission) return { status: "unreachable" };
-    if (this.opening) {
-      // Owner navigation exposes the retained browser immediately while its
-      // original preload completes. Protected submission surfaces still wait.
-      if (!protectsManualMessages(this.options)) {
-        this.routeWindow?.reveal();
-        this.routeWindow?.focus();
-      }
-      const opened = await this.opening;
-      return opened.status === "opened" ? this.open() : opened;
-    }
-    const retained = this.routeWindow;
-    if (retained && !retained.isDestroyed()) {
-      if (protectsManualMessages(this.options)) {
-        if (!this.live.loaded()) return { status: "unreachable" };
-        const gate = await gateRoutePage(this.live, retained.webContents);
-        if (gate !== "installed") {
-          if (gate === "failed" && this.live.loaded()) {
-            this.document.blockUnsafe(retained.webContents);
-          }
-          return { status: "unreachable" };
-        }
-      }
-      if (
-        this.routeWindow !== retained ||
-        retained.isDestroyed() ||
-        (protectsManualMessages(this.options) && !this.live.loaded())
-      ) {
-        return { status: "unreachable" };
-      }
-      try {
-        retained.reveal();
-        retained.focus();
-        return { status: this.live.loaded() ? "opened" : "unreachable" };
-      } catch {
-        return { status: "unreachable" };
-      }
-    }
-
-    const opening = this.openRouteWindow();
-    this.opening = opening;
-    try {
-      return await opening;
-    } finally {
-      this.releaseOpening(opening);
-    }
-  }
-
-  private releaseOpening(opening: Promise<ChatGptOpenResult>): void {
-    if (this.opening !== opening) return;
-    this.opening = null;
-    // A loaded event before this point cannot admit a sign-in read. Publish
-    // again only after the original opener releases its admission latch.
-    if (
-      !this.live.loaded() ||
-      !this.routeWindow ||
-      this.routeWindow.isDestroyed()
-    )
-      return;
-    try {
-      this.document.publish("loaded");
-    } catch {
-      // Observers cannot turn a completed browser open into an unknown result.
-    }
+  open(): Promise<ChatGptOpenResult> {
+    return this.access.open();
   }
 
   /** Load the existing browser profile without revealing, focusing or sending. */
-  async preload(): Promise<ChatGptOpenResult> {
-    if (this.updateAdmission || this.taskInFlight)
-      return { status: "unreachable" };
-    if (this.opening) return this.opening;
-    if (this.routeWindow && !this.routeWindow.isDestroyed())
-      return { status: this.live.loaded() ? "opened" : "unreachable" };
-    const opening = this.openRouteWindow(false);
-    this.opening = opening;
-    try {
-      return await opening;
-    } finally {
-      this.releaseOpening(opening);
-    }
+  preload(): Promise<ChatGptOpenResult> {
+    return this.access.preload();
   }
 
   private openRouteWindow(reveal = true): Promise<ChatGptOpenResult> {
@@ -554,53 +491,6 @@ export class ChatGptRoute {
       this.routeWindow !== null &&
       !this.routeWindow.isDestroyed()
     );
-  }
-
-  private profilePorts(candidate: ChatGptRouteSurface, generation: number) {
-    return profilePorts(
-      this.live,
-      {
-        observationGeneration: () => this.turns.observationGeneration(),
-        runScript: this.runTaskScript,
-        navigate: this.navigate,
-      },
-      candidate,
-      generation,
-    );
-  }
-
-  private prepareTemporaryInstantProfile(
-    candidate: ChatGptRouteSurface,
-    temporary = true,
-    taskDeadline = monotonicNow() + 180_000,
-    operationGeneration = this.turns.observationGeneration(),
-    originalDocumentCurrent?: () => boolean,
-  ): Promise<InstantProfileRefusal | null> {
-    return createInstantProfilePreparer(
-      this.profilePorts(candidate, operationGeneration),
-    )({
-      homeUrl: this.options.homeUrl,
-      temporary,
-      taskDeadline,
-      originalDocumentCurrent,
-    });
-  }
-
-  // The explicit connection check only. Best effort at every step; the one
-  // thing that holds the message back is a draft in the composer.
-  private prepareConnectionCheckProfile(
-    candidate: ChatGptRouteSurface,
-    taskDeadline: number,
-    operationGeneration: number,
-  ): Promise<BestEffortProfileResult> {
-    return createBestEffortProfilePreparer(
-      this.profilePorts(candidate, operationGeneration),
-    )({
-      homeUrl: this.options.homeUrl,
-      taskDeadline,
-      // The check opened its fresh Temporary chat just before this.
-      navigate: false,
-    });
   }
 
   runReadonlyTask(

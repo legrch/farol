@@ -1,7 +1,7 @@
 import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
-import type { ChatGptSignInOutcomeDiagnostic } from "../chat/signin";
+import type { ChatGptSignInOutcomeDiagnostic } from "../chatgpt/profile/signin";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   PendingChatGptReadonlyTask,
@@ -27,7 +27,7 @@ import type {
 import { NativeViewVisibility } from "../window/visibility";
 import type { PreviewedEdit } from "../configuration/computer/folder";
 import type { DesktopGoCore } from "../core/host";
-import type { captureChatStartupProfile } from "../chat/startup";
+import type { captureChatStartupProfile } from "../chat/startup/startup";
 import { createCell, type Cell } from "./cell";
 import { createCleanups } from "./quit/cleanups";
 

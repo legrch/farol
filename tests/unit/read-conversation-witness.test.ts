@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChatGptPublicTurn,
   readPublicAssistantMessages,
-} from "../../apps/desktop/chatgpt/turn";
-import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/markdown";
+} from "../../apps/desktop/chatgpt/scripts/public/turn";
+import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/scripts/public/markdown";
 
 // The harness is untyped JS. Exercise its real DOM reader in JSDOM and its
 // observation loop with virtual time; no Electron, browser or provider runs.

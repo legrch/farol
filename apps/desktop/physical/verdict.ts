@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
-import type { PublicTurnFrameSchema } from "../chatgpt/turn";
+import type { PublicTurnFrameSchema } from "../chatgpt/scripts/public/turn";
 import type {
   PhysicalBinding,
   PhysicalCorrelation,
@@ -74,7 +74,7 @@ export const fullTerminal = (frame: Frame): boolean =>
         )),
   );
 
-export type CorrelationBasis = Readonly<{
+type CorrelationBasis = Readonly<{
   correlation: PhysicalCorrelation;
   baselineUserIds: readonly string[];
   previous: PhysicalPrevious;

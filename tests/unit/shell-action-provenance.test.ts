@@ -24,7 +24,7 @@ import {
 
 const routeSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/chat/route.ts",
+  "../../apps/desktop/chat/startup/route.ts",
 );
 const navigationSource = path.resolve(
   import.meta.dirname,
@@ -36,7 +36,7 @@ const requestSource = path.resolve(
 );
 const outcomeSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/chat/outcome.ts",
+  "../../apps/desktop/chat/startup/outcome.ts",
 );
 const chatgptSource = path.resolve(
   import.meta.dirname,

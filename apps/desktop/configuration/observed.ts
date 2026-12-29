@@ -7,8 +7,8 @@ import {
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import { ConnectorSetupReplies } from "../connector/setup";
-import type { ReadAccountCommands } from "../chat/commands";
-import type { LostChat } from "../chat/lost";
+import type { ReadAccountCommands } from "../chat/account/commands";
+import type { LostChat } from "../chat/task/lost";
 
 export type DirectChatStart = Readonly<{
   operationId: string;

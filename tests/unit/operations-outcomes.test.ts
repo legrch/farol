@@ -355,7 +355,7 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "apps/engine/modules/release/domain/update/handoff.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
-    "apps/desktop/browser/chat.ts",
+    "apps/desktop/browser/chat/send.ts",
   );
   expect(declared.get("refused")).toContain("apps/desktop/bridge/wire.ts");
 });

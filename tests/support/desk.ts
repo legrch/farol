@@ -15,7 +15,7 @@ import { startDesktop } from "../../apps/desktop/boot/startup";
 import { SocketConnectorClient } from "../../apps/desktop/mcp/engine/connector";
 import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch";
 import type { Json } from "../../apps/desktop/bridge/wire";
-import { createLostChat } from "../../apps/desktop/chat/lost";
+import { createLostChat } from "../../apps/desktop/chat/task/lost";
 import { createWorkspaceCommands } from "../../apps/desktop/configuration/computer/files";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/computer/workspace";
 import type { DesktopGoCore } from "../../apps/desktop/core/host";

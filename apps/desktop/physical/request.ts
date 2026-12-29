@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatGptAccountObservationSchema } from "../chat/account";
+import { ChatGptAccountObservationSchema } from "../chatgpt/observation/account";
 
 /** Main-process request and evidence shapes accepted by the physical adapter. */
 export const id = z
@@ -35,7 +35,7 @@ export const bindingSchema = z.discriminatedUnion("phase", [
 export const previousSchema = z
   .strictObject({ userTurnId: id, replyId: id })
   .nullable();
-export const declarationSchema = z.strictObject({
+const declarationSchema = z.strictObject({
   provider: id,
   alias: id,
   accountId: id,
@@ -46,7 +46,7 @@ export const declarationSchema = z.strictObject({
   connectorGrantId: z.string().max(256),
   toolsEnabled: z.boolean(),
 });
-export const selectionSchema = z.strictObject({
+const selectionSchema = z.strictObject({
   requested: declarationSchema,
   admitted: declarationSchema,
   resolved: z.strictObject({
@@ -67,7 +67,7 @@ export const selectionSchema = z.strictObject({
     connector: z.boolean(),
   }),
 });
-export const factSchema = z.discriminatedUnion("state", [
+const factSchema = z.discriminatedUnion("state", [
   z.strictObject({
     state: z.literal("observed"),
     source: z.literal("public-dom"),
@@ -84,7 +84,7 @@ export const observedSchema = z.strictObject({
   modeLabel: factSchema,
   connectorLabel: factSchema,
 });
-export const evidenceSchema = z.strictObject({
+const evidenceSchema = z.strictObject({
   declared: selectionSchema,
   observed: observedSchema,
   observedAtMillis: z.number().int().positive(),

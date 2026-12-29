@@ -1,6 +1,6 @@
 import type { z } from "zod";
-import type { ChatGptAccountObservation } from "../chat/account";
-import type { PublicTurnFrameSchema } from "../chatgpt/turn";
+import type { ChatGptAccountObservation } from "../chatgpt/observation/account";
+import type { PublicTurnFrameSchema } from "../chatgpt/scripts/public/turn";
 
 // Physical browser contract only. Go owns leases, resolution, admission,
 // intent, queue, results and ACK. The host implements this on one dedicated
@@ -104,7 +104,7 @@ export type PhysicalCorrelation = Readonly<{
   userTurnId: string | null;
   replyId: string | null;
 }>;
-export type PhysicalTerminalProof = Readonly<{
+type PhysicalTerminalProof = Readonly<{
   binding: PhysicalBinding;
   correlation: Readonly<{ userTurnId: string; replyId: string }>;
   frame: PhysicalFrame;

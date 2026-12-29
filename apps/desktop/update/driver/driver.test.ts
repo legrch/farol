@@ -43,7 +43,7 @@ const portFiles = [
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .map((name) => `apps/desktop/update/${name}`),
   "apps/desktop/host/admission.ts",
-  "apps/desktop/chat/admission.ts",
+  "apps/desktop/chatgpt/update/admission.ts",
   "apps/desktop/update/drain.ts",
   "src/modules/release/app/github-release.ts",
 ];

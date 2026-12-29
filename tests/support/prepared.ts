@@ -1,11 +1,11 @@
 import { vi } from "vitest";
 import type { LedgerAnswer } from "../../apps/desktop/bridge/chat/operation";
 import type { ChatTaskVerdict } from "../../apps/desktop/bridge/wire";
-import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { createOperationLedger } from "../../apps/desktop/chat/task/ledger";
 import {
   createPreparedTasks,
   type PreparedBridge,
-} from "../../apps/desktop/chat/prepared";
+} from "../../apps/desktop/chat/task/prepared";
 import { createCleanups } from "../../apps/desktop/host/quit/cleanups";
 
 // Test-only. A scripted Go owner of the prepared task: every call answers done

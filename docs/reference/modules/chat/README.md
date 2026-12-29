@@ -198,7 +198,7 @@ attached, and once more after the window had the notice of a file set aside, and
 `chat.conversation.remove` for the owner's reset; what a finished task leaves
 goes with that task (`chat.task.finish`). Each is answered `ok`, `refused`
 (nothing written, but for the start above) or `unknown`.
-`apps/desktop/chat/retained.ts` keeps the last answer and shows it without
+`apps/desktop/chat/history/retained.ts` keeps the last answer and shows it without
 asking again: the view, what a task reports and why a new task is not admitted.
 A task's own continuity is returned to that task and not kept: what lasts
 follows the view. Without a Go core, before an answer and after an unanswered
@@ -324,7 +324,7 @@ prepared, sent and retained is written in process: in the shared journal by the
 prepared task's owner, and in the journal of a deep-test attempt by
 `app/services/check`, which `inbound/rpc/check` serves as `chat.check.*` (see
 [one-shot operations](oneshot.md#deep-test-and-connection-test)).
-`apps/desktop/chat/ledger.ts` is the one caller of both in the app:
+`apps/desktop/chat/task/ledger.ts` is the one caller of both in the app:
 
 - a Send follows only a granted answer to the call that stored its intent, a deep
   test's `chat.check.intent`; any other answer that is not a plain refusal drops
@@ -417,7 +417,7 @@ elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
 file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
-`apps/desktop/chat/prepared.ts` is the desktop's side. It asks `recover` once for
+`apps/desktop/chat/task/prepared.ts` is the desktop's side. It asks `recover` once for
 each engine, and Quit waits for that removal of copies (`attachment-staging`), so
 that a late failure is in the drain receipt; the core is closed all the same. It
 asks `current` for a read-only task: before the file picker opens, and when the
