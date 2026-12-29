@@ -7132,6 +7132,7 @@
           "optional": true
         },
         "workspaceId": { "type": "id", "optional": true },
+        "revision": { "type": "decimal", "optional": true },
         "writableByOthers": { "type": "boolean", "optional": true },
         "drift": {
           "type": "text",

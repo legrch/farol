@@ -107,7 +107,7 @@ export const addFolder: Begin<Command<"computer.add-workspace">> = () => ({
         ...result,
         addedFolder: {
           workspaceId: evidence.workspaceId,
-          revision: snapshot.settings.revision,
+          revision: evidence.revision,
         },
       },
     };

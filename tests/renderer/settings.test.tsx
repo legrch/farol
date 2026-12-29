@@ -221,11 +221,16 @@ describe("Workspace rows", () => {
         };
       if (command.kind !== "computer.add-workspace")
         throw new Error("unexpected command");
-      await h.publish({ ...added, revision: added.revision + 1 });
+      const newer = { ...added, revision: added.revision + 1 };
+      await h.publish(newer);
       return {
         ok: true,
-        snapshot: { status: "ready", settings: added },
-        evidence: { kind: "computer.workspace-selection", workspaceId },
+        snapshot: { status: "ready", settings: newer },
+        evidence: {
+          kind: "computer.workspace-selection",
+          workspaceId,
+          revision: added.revision,
+        },
       };
     });
     await h.click("+ Add workspace");
@@ -257,7 +262,11 @@ describe("Workspace rows", () => {
         return {
           ok: true,
           snapshot: { status: "ready", settings: value },
-          evidence: { kind: "computer.workspace-selection", workspaceId },
+          evidence: {
+            kind: "computer.workspace-selection",
+            revision: value.revision,
+            workspaceId,
+          },
         };
       }
       if (command.kind === "computer.guide-folder") {
@@ -336,6 +345,7 @@ describe("Workspace rows", () => {
           snapshot: { status: "ready", settings: value },
           evidence: {
             kind: "computer.workspace-selection",
+            revision: value.revision,
             workspaceId: selectionId,
           },
         };

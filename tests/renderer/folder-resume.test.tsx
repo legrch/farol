@@ -79,6 +79,7 @@ async function page(during?: Moment | typeof lost) {
           }),
           evidence: {
             kind: "computer.workspace-selection",
+            revision: saved.settings.revision,
             workspaceId: addedId,
           },
         };

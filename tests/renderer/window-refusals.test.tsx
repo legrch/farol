@@ -262,6 +262,7 @@ function accepted(
       ...reply,
       evidence: {
         kind: "computer.workspace-selection",
+        revision: snapshot.settings.revision,
         workspaceId: snapshot.settings.computer.workspaces[0]?.workspaceId,
       },
     };

@@ -24,6 +24,7 @@ type AddCommand struct {
 type AddResult struct {
 	Outcome
 	WorkspaceID string
+	Revision    uint64
 }
 
 // Add measures the folder again before it approves it.
@@ -79,5 +80,5 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 		s.addedID = id
 	}
 	s.mu.unlock()
-	return &AddResult{Outcome: done(), WorkspaceID: id}, nil
+	return &AddResult{Outcome: done(), WorkspaceID: id, Revision: state.Revision}, nil
 }

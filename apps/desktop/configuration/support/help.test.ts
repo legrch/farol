@@ -73,10 +73,12 @@ describe("native folder selection receipt", () => {
     expect(
       ProductConfigurationEvidenceSchema.parse({
         kind: "computer.workspace-selection",
+        revision: 7,
         workspaceId: fixtureWorkspaceId,
       }),
     ).toEqual({
       kind: "computer.workspace-selection",
+      revision: 7,
       workspaceId: fixtureWorkspaceId,
     });
   });
@@ -84,6 +86,7 @@ describe("native folder selection receipt", () => {
     expect(
       ProductConfigurationEvidenceSchema.safeParse({
         kind: "computer.workspace-selection",
+        revision: 7,
         workspaceId: fixtureWorkspaceId,
         root: "/arbitrary/path",
       }).success,

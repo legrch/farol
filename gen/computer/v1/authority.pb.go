@@ -355,7 +355,9 @@ type AuthorityChanged struct {
 	WritableByOthers *bool   `protobuf:"varint,9,opt,name=writable_by_others,json=writableByOthers,proto3,oneof" json:"writable_by_others,omitempty"`
 	Drift            *string `protobuf:"bytes,10,opt,name=drift,proto3,oneof" json:"drift,omitempty"`
 	// Only of a Codex that was checked.
-	Codex         *AuthorityCodexChecked `protobuf:"bytes,11,opt,name=codex,proto3" json:"codex,omitempty"`
+	Codex *AuthorityCodexChecked `protobuf:"bytes,11,opt,name=codex,proto3" json:"codex,omitempty"`
+	// The folder approval's revision, even if state has advanced.
+	Revision      *string `protobuf:"bytes,12,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -465,6 +467,13 @@ func (x *AuthorityChanged) GetCodex() *AuthorityCodexChecked {
 		return x.Codex
 	}
 	return nil
+}
+
+func (x *AuthorityChanged) GetRevision() string {
+	if x != nil && x.Revision != nil {
+		return *x.Revision
+	}
+	return ""
 }
 
 // Either what was proven, once it is saved, or the closed code of why nothing was.
@@ -905,7 +914,7 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\t_check_idB\x14\n" +
 	"\x12_expected_revisionB\n" +
 	"\n" +
-	"\b_runtime\"\xf7\x03\n" +
+	"\b_runtime\"\xa5\x04\n" +
 	"\x10AuthorityChanged\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x18\n" +
@@ -918,7 +927,8 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\x12writable_by_others\x18\t \x01(\bH\x04R\x10writableByOthers\x88\x01\x01\x12\x19\n" +
 	"\x05drift\x18\n" +
 	" \x01(\tH\x05R\x05drift\x88\x01\x01\x12>\n" +
-	"\x05codex\x18\v \x01(\v2(.farol.computer.v1.AuthorityCodexCheckedR\x05codexB\a\n" +
+	"\x05codex\x18\v \x01(\v2(.farol.computer.v1.AuthorityCodexCheckedR\x05codex\x12\x1f\n" +
+	"\brevision\x18\f \x01(\tH\x06R\brevision\x88\x01\x01B\a\n" +
 	"\x05_codeB\n" +
 	"\n" +
 	"\b_held_byB\n" +
@@ -926,7 +936,8 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\b_runningB\x0f\n" +
 	"\r_workspace_idB\x15\n" +
 	"\x13_writable_by_othersB\b\n" +
-	"\x06_drift\"\x80\x01\n" +
+	"\x06_driftB\v\n" +
+	"\t_revision\"\x80\x01\n" +
 	"\x15AuthorityCodexChecked\x12\x17\n" +
 	"\x04code\x18\x01 \x01(\tH\x00R\x04code\x88\x01\x01\x12E\n" +
 	"\bevidence\x18\x02 \x01(\v2).farol.computer.v1.AuthorityCodexEvidenceR\bevidenceB\a\n" +

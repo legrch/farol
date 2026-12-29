@@ -87,6 +87,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
         });
         return evidence({
           kind: "computer.workspace-selection",
+          revision: saved().revision,
           workspaceId: secondFolderId,
         });
       case "computer.remove-workspace":
@@ -125,7 +126,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
         ...intent,
         addedFolder: {
           workspaceId: selection.value.workspaceId,
-          revision: selection.revision,
+          revision: selection.value.revision,
         },
       };
     if (command.kind !== "computer.guide-folder") return intent;

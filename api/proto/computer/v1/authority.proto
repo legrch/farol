@@ -90,6 +90,8 @@ message AuthorityChanged {
   optional string drift = 10;
   // Only of a Codex that was checked.
   AuthorityCodexChecked codex = 11;
+  // The folder approval's revision, even if state has advanced.
+  optional string revision = 12;
 }
 
 // Either what was proven, once it is saved, or the closed code of why nothing was.

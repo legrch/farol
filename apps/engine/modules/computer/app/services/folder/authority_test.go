@@ -29,13 +29,16 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 		t.Fatalf("%+v", first)
 	}
 	state, _ := s.state(ctx)
+	if first.Revision != state.Revision {
+		t.Fatalf("approval revision %d, saved %d", first.Revision, state.Revision)
+	}
 	if saved := find(state, first.WorkspaceID); saved == nil || saved.Access != authority.WriteAccess || saved.Root != added {
 		t.Fatalf("%+v", saved)
 	}
 	// What the desktop picked just now names the same folder.
 	again := approve(capability.AuthorityFacts{}, authority.Addition{
 		Picked: &authority.Picked{Answer: string(picked.Answer), Root: picked.Root, Label: picked.Label, Identity: picked.Identity}})
-	if again.Status != Done || again.WorkspaceID != first.WorkspaceID {
+	if again.Status != Done || again.WorkspaceID != first.WorkspaceID || again.Revision != w.doc.Count("revision") {
 		t.Fatalf("%+v", again)
 	}
 	if none := approve(capability.AuthorityFacts{}, authority.Addition{}); none.Status != Refused || none.Code != rules.CodeSelection {

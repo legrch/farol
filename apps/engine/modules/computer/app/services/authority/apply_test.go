@@ -39,7 +39,7 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatalf("%+v %v", lost, w.commanded)
 	}
 	added := asks(t, s, adding())
-	if added.Status != Done || added.WorkspaceID != "folder" || added.Verified != nil || w.added[0].SelectionID != "s" || w.added[0].Access != "read" {
+	if added.Status != Done || added.WorkspaceID != "folder" || added.Revision != 7 || added.Verified != nil || w.added[0].SelectionID != "s" || w.added[0].Access != "read" {
 		t.Fatalf("%+v %+v", added, w.added)
 	}
 	verified := asks(t, s, verifying())

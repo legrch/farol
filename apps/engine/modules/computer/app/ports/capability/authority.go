@@ -94,6 +94,7 @@ type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 type AuthorityAdded struct {
 	connector.Recorded
 	WorkspaceID string
+	Revision    uint64
 }
 
 // StoppedPublication is what the stopped document is written over.

@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"strconv"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -26,6 +27,9 @@ func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityCh
 		Stopped: result.ConnectorStopped, Recorded: result.SettingsStopped, State: state,
 		HeldBy: optional(string(result.HeldBy)), Running: optional(string(result.Running)), WorkspaceId: optional(result.WorkspaceID),
 		Codex: checked(result)}
+	if result.WorkspaceID != "" {
+		out.Revision = new(strconv.FormatUint(result.Revision, 10))
+	}
 	if verified := result.Verified; verified != nil {
 		out.WritableByOthers, out.Drift = &verified.WritableByOthers, optional(string(verified.Drift))
 	}

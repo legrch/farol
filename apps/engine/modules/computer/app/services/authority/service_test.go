@@ -283,7 +283,7 @@ func (w *wishes) Announced(change authority.Change) func(context.Context) func(b
 func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
-	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: connector.RecordDone}, WorkspaceID: "folder"}, w.fails
+	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: connector.RecordDone}, WorkspaceID: "folder", Revision: 7}, w.fails
 }
 
 func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (connector.AuthorityVerified, error) {

@@ -25,6 +25,7 @@ type ApplyResult struct {
 	Held
 	// WorkspaceID names a folder that was added.
 	WorkspaceID string
+	Revision    uint64
 	Verified    *connector.AuthorityVerified
 	// Found is what a check of a Codex proved, once that is saved, and Failed why it
 	// proved nothing, whatever became of the record of that.
@@ -102,7 +103,7 @@ func (s *Service) add(asked authority.Addition, result *ApplyResult) func(contex
 		if err != nil {
 			return connector.Recorded{}, err
 		}
-		result.WorkspaceID = added.WorkspaceID
+		result.WorkspaceID, result.Revision = added.WorkspaceID, added.Revision
 		return added.Recorded, nil
 	}
 }

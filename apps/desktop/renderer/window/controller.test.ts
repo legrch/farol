@@ -2774,6 +2774,28 @@ it("R13 latest failed configuration read cannot leave cached permissions current
   c.dispose();
 });
 
+it("waits for the winning settings read when the older answer arrives first", async () => {
+  const f = fixture();
+  const c = new WindowController(f.api);
+  await c.start();
+  const old = deferred<unknown>();
+  const latest = deferred<unknown>();
+  vi.mocked(f.api.bootstrap)
+    .mockReturnValueOnce(old.promise)
+    .mockReturnValueOnce(latest.promise);
+  const first = c.refresh().then(() => c.getSnapshot().configuration);
+  const second = c.refresh();
+  old.resolve(bootstrap());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  latest.resolve({
+    ...bootstrap(),
+    configuration: { status: "ready", settings: settings(5) },
+  });
+  await second;
+  expect(await first).toMatchObject({ settings: { revision: 5 } });
+  c.dispose();
+});
+
 it("R07 superseded malformed bootstrap cannot invalidate a newer valid refresh", async () => {
   const f = fixture();
   const c = new WindowController(f.api);

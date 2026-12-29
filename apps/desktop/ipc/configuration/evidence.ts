@@ -79,6 +79,7 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("computer.workspace-selection"),
+    revision: z.number().int().positive().safe(),
     workspaceId: IdentifierSchema,
   }),
   z.strictObject({
