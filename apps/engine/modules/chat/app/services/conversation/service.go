@@ -13,6 +13,7 @@ package conversation
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -20,8 +21,10 @@ import (
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Gate is held for one whole command, so that the record and what is known
-	// of it change together.
+	// Reserve holds the read-only lane without keeping its gate locked.
+	Reserve  func() (pending bool, release func(), err error)
+	Settings peer.ConversationSettings
+	// Gate guards the record and what is known of it together.
 	Gate    domainowner.Gate
 	Records repo.SavedConversationStore
 	// Shared is the one-shot operation whose conversation the record may miss.
@@ -50,7 +53,7 @@ func (s *Service) known() conversation.Known {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Reserve == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, ErrDependencies
 	}
 	return &Service{parts: parts}, nil

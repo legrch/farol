@@ -3,12 +3,15 @@ package conversation
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 func TestRemoveAnswersWhatTheStoreProved(t *testing.T) {
@@ -117,5 +120,61 @@ func TestRemoveNamesTheOperationItDismissed(t *testing.T) {
 		if err != nil || got.Dismissed != row.want {
 			t.Error(row.held.held.Phase, got, err)
 		}
+	}
+}
+
+type changingGate struct {
+	sync.Mutex
+	changed chan struct{}
+}
+
+func (g *changingGate) Lock() {
+	g.Mutex.Lock()
+	close(g.changed)
+}
+
+func TestResetRefusesBeforeEitherWrite(t *testing.T) {
+	for _, row := range []struct {
+		name                                    string
+		busy, pending, review, changed, missing bool
+		err, want                               error
+	}{
+		{name: "busy before preview", busy: true, pending: true, review: true, want: read.ErrBusy},
+		{name: "preview before review", pending: true, review: true, want: read.ErrPending},
+		{name: "preview", pending: true, want: read.ErrPending},
+		{name: "review", review: true, want: task.ErrReview},
+		{name: "changed while waiting", changed: true, want: ErrUnavailable},
+		{name: "unanswered", err: errors.New("offline"), want: ErrUnavailable},
+		{name: "no validity signal", missing: true, want: ErrUnavailable},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			record := stored()
+			d := written(record)
+			d.shared = shared(ledgerrules.Intended, "")
+			s, _ := recovered(t, d)
+			before := s.known()
+			released := false
+			s.parts.Reserve = func() (bool, func(), error) {
+				if row.busy {
+					return false, nil, read.ErrBusy
+				}
+				return row.pending, func() { released = true }, nil
+			}
+			fact := outcome{unknown: row.review, err: row.err}
+			if !row.missing {
+				fact.changed = make(chan struct{})
+			}
+			if row.changed {
+				s.parts.Gate = &changingGate{changed: fact.changed}
+			}
+			s.parts.Settings = fact
+			got, err := s.Remove(context.Background(), RemoveCommand{})
+			if got != nil || !errors.Is(err, row.want) || failure.Of(err) != failure.Refused {
+				t.Fatal(got, err)
+			}
+			if released == row.busy || d.shared.dismissals != 0 || d.saves != 0 || d.record != record || s.known() != before {
+				t.Fatal(released, d.shared.dismissals, d.saves, d.record, s.known())
+			}
+		})
 	}
 }

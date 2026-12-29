@@ -25,9 +25,10 @@ const (
 )
 
 type shelf struct {
-	record *conversation.Record
-	answer repo.SavedConversationWrite
-	err    error
+	pending, review bool
+	record          *conversation.Record
+	answer          repo.SavedConversationWrite
+	err             error
 	// reached counts the reads and the removals.
 	reached int
 }
@@ -59,6 +60,10 @@ func (s *shelf) Clear(context.Context) repo.SavedConversationWrite {
 // idle is a ledger with no shared operation.
 type idle struct{}
 
+func (s *shelf) Observe(context.Context) (bool, <-chan struct{}, error) {
+	return s.review, make(chan struct{}), nil
+}
+
 func (idle) Read(context.Context) (operation.Record, bool, error) {
 	return operation.Record{}, false, nil
 }
@@ -75,7 +80,9 @@ func (quiet) Println(...any) {}
 
 func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
-	service, err := saved.New(saved.Dependencies{Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
+	service, err := saved.New(saved.Dependencies{
+		Reserve:  func() (bool, func(), error) { return records.pending, func() {}, nil },
+		Settings: records, Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
 	if err != nil {
 		t.Fatal(err)
 	}

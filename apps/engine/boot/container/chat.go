@@ -38,12 +38,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
+	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	conversationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -330,6 +334,29 @@ func (l taskLedger) Retain(ctx context.Context, id string, result operation.Resu
 		return operation.Record{}, err
 	}
 	return got.Record, nil
+}
+
+// savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
+// state directory and beside the ledger. It reads nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func (r *owners) savedChatOwner(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
+	err = state(func(directory string) error {
+		records, err := savedrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chatsaved.New(chatsaved.Dependencies{
+			Gate: gate.New(), Records: records, Shared: sharedOperation{r.operations},
+			Clock: turnclock.System{}, Log: log.Default(),
+			// The read owner is wired below, before any command can run.
+			Reserve: func() (bool, func(), error) {
+				return chatread.Previews{Owner: r.reads}.Reserve()
+			},
+			Settings: conversationpeer.New(conversationct.New(settingssvc.Conversations{Settings: r.settings})),
+		})
+		return err
+	})
+	return owned, err
 }
 
 // taskSaved keeps the conversation that a finished task leaves.

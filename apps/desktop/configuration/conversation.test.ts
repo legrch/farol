@@ -14,6 +14,7 @@ import {
   openFacts,
 } from "../../../tests/support/desktop-admission";
 import type { Entry } from "../host/computer/facts";
+import type { RetainedConversation } from "../chat/history/retained";
 import { createChatgptConversation } from "./conversation";
 import type { GoReadonlyConversation } from "./ports";
 
@@ -39,7 +40,7 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
     }),
   };
   const retained = {
-    remove: vi.fn(async () => {
+    remove: vi.fn<RetainedConversation["remove"]>(async () => {
       base.events.push("record.remove");
       return { dismissed: null };
     }),
@@ -125,7 +126,7 @@ describe("conversation slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_TASK_RESULT_NOT_FOUND");
   });
 
-  it("refuses a reset while the chat lane is occupied or a preview is pending", async () => {
+  it("refuses a reset while the chat lane is occupied", async () => {
     const s = scene();
     const lane = s.admission.reserveAdmitted("chatgpt-task");
     expect(
@@ -135,16 +136,45 @@ describe("conversation slice", () => {
         }),
       ),
     ).toBe("CHATGPT_TASK_IN_PROGRESS");
-    lane.release();
-    s.state.pendingReadonly = { operationId };
-    expect(
-      failureOf(
-        await s.handler.configureConversation({
-          kind: "chatgpt.reset-conversation",
-        }),
-      ),
-    ).toBe("CHATGPT_TASK_PREVIEW_PENDING");
     expect(s.retained.remove).not.toHaveBeenCalled();
+    lane.release();
+  });
+
+  it.each([
+    "CHATGPT_TASK_IN_PROGRESS",
+    "CHATGPT_TASK_PREVIEW_PENDING",
+    "CHATGPT_TASK_REQUIRES_REVIEW",
+  ] as const)(
+    "shows Go's reset refusal %s and stays on the page",
+    async (code) => {
+      const s = scene();
+      s.state.pendingReadonly = { operationId };
+      s.snapshot.settings.setup.chatgpt.outcomeUnknown = true;
+      s.retained.remove.mockResolvedValueOnce(code);
+      expect(
+        failureOf(
+          await s.handler.configureConversation({
+            kind: "chatgpt.reset-conversation",
+          }),
+        ),
+      ).toBe(code);
+      expect(s.retained.remove).toHaveBeenCalledOnce();
+      expect(s.route.resetConversation).not.toHaveBeenCalled();
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  it("keeps the page and the result when removal is unconfirmed", async () => {
+    const s = scene();
+    s.state.recoverable = { operationId, result: {} };
+    s.retained.remove.mockResolvedValueOnce(null);
+    const result = await s.handler.configureConversation({
+      kind: "chatgpt.reset-conversation",
+    });
+    expect(failureOf(result)).toBe("CHATGPT_CONVERSATION_STATE_FAILED");
+    expect(s.state.recoverable?.operationId).toBe(operationId);
+    expect(s.route.resetConversation).not.toHaveBeenCalled();
+    expect(s.retained.remove).toHaveBeenCalledOnce();
   });
 
   it("removes the record, then leaves the page", async () => {
