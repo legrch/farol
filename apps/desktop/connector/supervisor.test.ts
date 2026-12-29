@@ -111,7 +111,6 @@ function fixture() {
     window: () => state.window,
     quitInProgress: () => state.quitInProgress,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
-    connectorTaskAdmissionPurpose: () => state.connectorTaskAdmissionPurpose,
     workspaceMutationAdmission: () => state.workspaceMutation,
     operationsStore: () => ({ record() {} }),
     buildId: "build",

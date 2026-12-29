@@ -17,11 +17,6 @@ const assemblySource = path.resolve(
   "../../apps/desktop/chat/assembly.ts",
 );
 
-const recoverSource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/chat/task/recover.ts",
-);
-
 const statusSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/runtime/status.ts",

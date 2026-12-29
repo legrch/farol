@@ -27,7 +27,6 @@ export type LedgerFault = "refused" | "unknown" | "lost";
  * against the real core in tests/integration/chat-operation-ledger.test.ts.
  */
 export function memoryLedger() {
-  const records = new Map<string, OperationRecord>();
   const faults = new Map<LedgerStep, LedgerFault>();
   const calls: LedgerStep[] = [];
   const stamp = "2026-12-23T00:00:00.000Z";

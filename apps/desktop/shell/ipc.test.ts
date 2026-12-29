@@ -19,7 +19,6 @@ type Registration = Readonly<{
 }>;
 
 const frame = { id: "main-frame" };
-const otherFrame = { id: "other-frame" };
 
 function fake<T>(value: unknown): T {
   return value as T;
