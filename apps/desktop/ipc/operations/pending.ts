@@ -62,6 +62,8 @@ export const pendingCodes = [
   "open",
   "pending",
   "polling",
+  "document",
+  "preflight",
   "prepared",
   "quiescing",
   "reconnecting",
