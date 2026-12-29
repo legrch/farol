@@ -485,11 +485,16 @@ export async function launch(mac: Machine) {
     ask: (command: object): Promise<ProductConfigurationResult> =>
       within(() => done.configureProduct(command)),
     /**
-     * What a command leaves behind its answer is over: the engine was told of the
-     * facts and has answered every effect, or it was killed. Whether it holds
-     * the facts as they are.
+     * What a command leaves behind its answer is over: its work has ended, the
+     * engine was told of the facts and has answered every effect, or it was
+     * killed. A Ping answers before the page has ended its Send, which keeps its
+     * work until then. Whether the engine holds the facts as they are.
      */
     rests: async (): Promise<boolean> => {
+      await waitFor(
+        "the end of the work",
+        () => link.killed() || !done.desktopAdmission.working(),
+      );
       const told = await within(() => done.desktopFacts.changed());
       await waitFor(
         "the answers of the engine",
