@@ -1185,8 +1185,14 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
   it.each(methods)(
     "does not replay or continue after unknown %s",
     async (failed) => {
+      let ended = false;
       const f = transport((method, outcome) => {
-        if (method === failed) throw new BridgeError("unknown", "lost");
+        // A lost effect ends the connection, so nothing is asked after it.
+        if (ended) throw new BridgeError("unavailable", "closed");
+        if (method === failed) {
+          ended = true;
+          throw new BridgeError("unknown", "lost");
+        }
         return outcome;
       });
       const host = new DesktopGoCore(f.client, () => settings);
@@ -1196,14 +1202,36 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
       );
       expect(state).toBe("unknown");
       expect(f.events).toEqual(methods.slice(0, methods.indexOf(failed) + 1));
-      // An unknown admission also keeps this host from admitting again, whatever
-      // Go serves next.
       await expect(host.prepareReadonlyTask(picked)).rejects.toBeDefined();
       expect(
         f.events.filter((method) => method === methods[1]).length,
       ).toBeLessThanOrEqual(1);
     },
   );
+
+  // Go takes back the intent of an answered unknown before it admits another.
+  it("asks Go for the next preview after Go itself answered unknown", async () => {
+    let known = false;
+    const f = transport((method, outcome) => {
+      if (method !== methods[1] || known) return outcome;
+      const { data: _none, ...rest } = outcome;
+      return {
+        ...rest,
+        status: "unknown",
+        code: "CHATGPT_TASK_REQUIRES_REVIEW",
+      };
+    });
+    const host = new DesktopGoCore(f.client, () => settings);
+    await expect(host.prepareReadonlyTask(picked)).resolves.toEqual({
+      status: "unknown",
+      code: "CHATGPT_TASK_REQUIRES_REVIEW",
+    });
+    known = true;
+    await expect(host.prepareReadonlyTask(picked)).resolves.toMatchObject({
+      status: "done",
+    });
+    expect(f.events).toEqual([...methods, ...methods]);
+  });
 
   it("sends the commands on the held preview, and none once it closes", async () => {
     const f = transport();
