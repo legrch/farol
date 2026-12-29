@@ -1,15 +1,7 @@
 import { z } from "zod";
-import type { ProductTaskSchema } from "../ipc/task/task";
+import type { ProductTaskSchema } from "../../apps/desktop/ipc/task/task";
 
-// The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
-// Go registry (`apps/engine/modules/task/infra/repos/registry`) parses and writes the
-// file; the desktop takes only the address rule from here, and its tests check the
-// file against the whole. The caller passes the task schema, the exported
-// `ProductTaskSchema`.
-
-export const LIVE_TASK_FILE_NAME = "live-tasks.json";
-// The store refuses to decode a file larger than this before parsing it.
-export const MAX_LIVE_TASK_BYTES = 128 * 1_024;
+// Compatibility fixture for earlier readers of live-tasks.json.
 export const LIVE_TASK_CAPACITY = 5;
 // The conversation address a live task may hold, by the browser's URL parser.
 // Go's rule is looser, so whatever sends an address to it asks this first.

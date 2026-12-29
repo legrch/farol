@@ -13,5 +13,5 @@ func (s *Service) Read(context.Context, ReadQuery) (*ReadResult, error) {
 	if !s.opened {
 		return nil, ErrUnavailable
 	}
-	return &ReadResult{view(s.state)}, nil
+	return &ReadResult{s.view()}, nil
 }

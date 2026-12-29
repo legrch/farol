@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { liveTaskRecordSchemas } from "../../apps/desktop/task/record";
+import { liveTaskRecordSchemas } from "./record";
 import type {
   RegistryAnswer,
   TaskFact,
@@ -272,6 +272,22 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   const registry = options.registry ?? new TestRegistry();
   const newId = options.newId ?? randomUUID;
   const save = options.save ?? (async () => undefined);
+  // Only a single task is faulted in these adapter tests. Keep its projected
+  // snapshot. The Go tests exercise ordering, coalescing and retry timers.
+  let pending: { draft: Held; id: string; cancel: boolean } | null = null;
+  let steps = 0;
+  async function flush() {
+    if (!pending || fenced) return;
+    try {
+      await save(stored(pending.draft));
+    } catch (error) {
+      if (error instanceof Unconfirmed) fenced = true;
+      return;
+    }
+    registry.held = pending.draft;
+    pending = null;
+    steps++;
+  }
   let opened = options.closed !== true;
   let fenced = false;
   let draining = false;
@@ -281,7 +297,14 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   let frozen: ProductTasksState | null = null;
   const snapshot = (): ProductTasksState => {
     const { revision, tasks } = registry.snapshot();
-    return { revision, tasks: tasks.map(wired) };
+    return {
+      revision: revision + steps,
+      tasks: tasks.map((t) =>
+        t.taskId === pending?.id
+          ? { ...wired(t), lifecycle: "outcome_unknown" }
+          : wired(t),
+      ),
+    };
   };
   const published = () => frozen ?? snapshot();
   // Loses the answer of the command that began with `before`.
@@ -342,7 +365,12 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   // One change: the next state, then the save, and only then the state.
   function change<T>(
     name: string,
-    how: Readonly<{ leased?: boolean; drained?: boolean }>,
+    how: Readonly<{
+      leased?: boolean;
+      drained?: boolean;
+      report?: boolean;
+      id?: string | undefined;
+    }>,
     transition: (draft: Draft) => (next: Held) => T,
     committed: () => void = () => undefined,
   ): Promise<RegistryAnswer<T>> {
@@ -352,14 +380,38 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       const apply = async (
         fence: PromotionLeaseFence,
       ): Promise<RegistryAnswer<T>> => {
-        const draft = copy(registry.held) as Draft;
+        if (pending && pending.id === how.id) await flush();
+        const report =
+          name === "cancelled" || (name === "observe" && how.report);
+        const draft = copy(
+          report && pending ? pending.draft : registry.held,
+        ) as Draft;
         const answer = transition(draft);
-        if (!same(stored(draft), stored(registry.held))) {
+        if (
+          (report && pending) ||
+          !same(stored(draft), stored(registry.held))
+        ) {
           try {
+            if (report && pending) throw new Error("pending");
             await fence();
             await save(stored(draft));
           } catch (error) {
             if (error instanceof PromotionLeaseLost) throw error;
+            if (report && !(error instanceof Unconfirmed)) {
+              const task = answer(draft) as ProductTask;
+              if (!pending) steps++;
+              pending = {
+                draft,
+                id: task.taskId,
+                cancel: name === "cancelled" || !!pending?.cancel,
+              };
+              committed();
+              return {
+                status: "done",
+                storage: "pending",
+                value: answer(draft),
+              };
+            }
             if (!(error instanceof Unconfirmed))
               return refuse("TASK_STATE_UNAVAILABLE");
             fenced = true;
@@ -370,6 +422,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
             };
           }
         }
+        if (pending && pending.id === how.id && (name === "close" || report))
+          pending = null;
         registry.held = draft;
         committed();
         return { status: "done", value: answer(draft) };
@@ -405,28 +459,32 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   });
 
   function observe(ref: TaskRef, fact: TaskFact) {
-    return change("observe", { drained: true }, (draft) => {
-      const index = find(draft, ref);
-      const task = draft.tasks[index]!;
-      const lifecycle = task.lifecycle;
-      if ("window" in fact) {
-        if (fact.window === "opened") {
-          if (lifecycle === "failed") move(draft, index, "idle");
-        } else if (
-          lifecycle !== "running" &&
-          lifecycle !== "outcome_unknown" &&
-          lifecycle !== "completed"
-        )
-          move(draft, index, "failed");
-      } else if ("activity" in fact) {
-        if (fact.activity !== "idle") move(draft, index, fact.activity);
-        else if (lifecycle === "running") move(draft, index, "completed");
-      } else if ("conversation" in fact) {
-        draft.urls.set(ref.taskId, fact.conversation);
-      } else if (fact.context !== null || task.context !== undefined)
-        patch(draft, index, { context: fact.context });
-      return answered(ref.taskId);
-    });
+    return change(
+      "observe",
+      { drained: true, id: ref.taskId, report: !("context" in fact) },
+      (draft) => {
+        const index = find(draft, ref);
+        const task = draft.tasks[index]!;
+        const lifecycle = task.lifecycle;
+        if ("window" in fact) {
+          if (fact.window === "opened") {
+            if (lifecycle === "failed") move(draft, index, "idle");
+          } else if (
+            lifecycle !== "running" &&
+            lifecycle !== "outcome_unknown" &&
+            lifecycle !== "completed"
+          )
+            move(draft, index, "failed");
+        } else if ("activity" in fact) {
+          if (fact.activity !== "idle") move(draft, index, fact.activity);
+          else if (lifecycle === "running") move(draft, index, "completed");
+        } else if ("conversation" in fact) {
+          draft.urls.set(ref.taskId, fact.conversation);
+        } else if (fact.context !== null || task.context !== undefined)
+          patch(draft, index, { context: fact.context });
+        return answered(ref.taskId);
+      },
+    );
   }
 
   return {
@@ -447,9 +505,10 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       return task ? { taskId, turnId: task.turnId } : null;
     },
     conversationUrl: (taskId) => registry.held.urls.get(taskId) ?? null,
-    open: async () => {
+    open: async (pages = []) => {
       sent.push("open");
       if (dead) return lost();
+      await flush();
       if (!opened) {
         const draft = copy(registry.held) as Draft;
         let reconciled = false;
@@ -483,10 +542,26 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         }
         registry.held = draft;
         opened = true;
+        for (const p of pages) {
+          const task = registry.get(p.taskId);
+          if (!task || task.turnId !== p.turnId) continue;
+          if (p.conversation)
+            registry.held.urls.set(p.taskId, p.conversation.url ?? null);
+          if (task.lifecycle !== "outcome_unknown" && p.activity) {
+            if (p.activity !== "idle")
+              registry.setLifecycle(p.taskId, p.activity);
+            else if (p.before)
+              registry.setLifecycle(
+                p.taskId,
+                p.before === "running" ? "completed" : "outcome_unknown",
+              );
+          }
+        }
       }
       return lose(snapshot(), {
         status: "done",
         value: snapshot(),
+        ...(pending ? { storage: "pending" as const } : {}),
       });
     },
     read: async () => {
@@ -496,7 +571,11 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       return lose<RegistryAnswer<ProductTasksState>>(
         published(),
         opened
-          ? { status: "done", value: snapshot() }
+          ? {
+              status: "done",
+              value: snapshot(),
+              ...(pending ? { storage: "pending" as const } : {}),
+            }
           : { status: "refused", code: "TASK_STATE_UNAVAILABLE" },
       );
     },
@@ -551,6 +630,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       const refused = (code: string) =>
         lose(published(), { status: "refused", code } as const);
       if (closed()) return refused("TASK_STATE_UNAVAILABLE");
+      await flush();
+      if (pending?.cancel) return refused("TASK_STATE_UNAVAILABLE");
       const task = registry.get(ref.taskId);
       if (!task) return refused("TASK_NOT_FOUND");
       if (task.turnId !== ref.turnId) return refused("TASK_TURN_STALE");
@@ -569,7 +650,10 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       let taskId = "";
       return change(
         "cancelled",
-        { drained: true },
+        {
+          drained: true,
+          id: [...tickets].find(([, ticket]) => ticket.name === name)?.[0],
+        },
         (draft) => {
           const entry = [...tickets].find(([, kept]) => kept.name === name);
           if (!entry) refuse("TASK_TURN_STALE");
@@ -587,7 +671,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
     },
     observe,
     edit: (ref, edit) =>
-      change("edit", {}, (draft) => {
+      change("edit", { id: ref.taskId }, (draft) => {
         const index = find(draft, ref);
         if ("label" in edit) {
           const label = edit.label.trim();
@@ -604,7 +688,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
     close: (ref) =>
       change(
         "close",
-        {},
+        { id: ref.taskId },
         (draft) => {
           const index = find(draft, ref);
           draft.tasks.splice(index, 1);
@@ -631,6 +715,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       await gate;
       if (!opened) return { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
       draining = true;
+      await flush();
+      if (pending) return { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
       return lose(published(), {
         status: "done",
         value: registry.held.revision,

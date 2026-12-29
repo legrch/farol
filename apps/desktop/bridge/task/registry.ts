@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -7,7 +8,6 @@ import {
   type ProductTaskContext,
   type ProductTasksState,
 } from "../../ipc/task/task.ts";
-import { conversationAddressSchema } from "../../task/record.ts";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
 import { fenceAnswerMillis } from "../lane.ts";
@@ -22,6 +22,7 @@ import {
   type Json,
   type Outcome,
   type TaskContextDeletion,
+  type TaskRegistryPage,
   type TaskRegistryChange,
   type TaskRegistryCommand,
   type TaskRegistryDrained,
@@ -39,7 +40,7 @@ import {
  * says so. It never settles where the engine is gone first.
  */
 export type RegistryAnswer<T> =
-  | Readonly<{ status: "done"; value: T }>
+  | Readonly<{ status: "done"; value: T; storage?: "pending" | "unknown" }>
   | Readonly<{ status: "refused"; code: string }>
   | Readonly<{ status: "unavailable"; code: string }>
   | Readonly<{
@@ -70,6 +71,7 @@ export const neverSent = new Set([
   "oversized_request",
 ]);
 
+const conversationAddressSchema = z.url().max(2048);
 const unreadable = "task_registry_answer_unreadable";
 
 /**
@@ -161,8 +163,19 @@ export class TaskRegistryBridge {
     return this.held?.urls.get(taskId) ?? null;
   }
 
-  open(): Promise<RegistryAnswer<ProductTasksState>> {
-    return this.afterUnknown(this.whole("task.registry.open", true));
+  open(
+    pages: readonly TaskRegistryPage[] = [],
+  ): Promise<RegistryAnswer<ProductTasksState>> {
+    for (const page of pages) {
+      const url = page.conversation?.url;
+      if (
+        url !== undefined &&
+        (!validUnicode(url) ||
+          !conversationAddressSchema.safeParse(url).success)
+      )
+        return refused("TASK_COMMAND_INVALID");
+    }
+    return this.afterUnknown(this.whole("task.registry.open", true, pages));
   }
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
@@ -297,7 +310,10 @@ export class TaskRegistryBridge {
         "TaskRegistryChange",
         (data) => {
           const change = parseChange(data);
-          return change?.changed === null ? change : null;
+          return change?.changed === null &&
+            !(data as TaskRegistryChange).storage
+            ? change
+            : null;
         },
       ),
     );
@@ -363,8 +379,16 @@ export class TaskRegistryBridge {
         "TaskRegistryChange",
         (data) => {
           const change = parseChange(data);
+          const storage = (data as TaskRegistryChange).storage;
+          if (
+            storage &&
+            ((method !== "task.registry.cancelled" &&
+              method !== "task.registry.observe") ||
+              change?.changed?.task.lifecycle !== "outcome_unknown")
+          )
+            return null;
           return change?.changed && expected(change.changed.task)
-            ? { revision: change.revision, changed: change.changed }
+            ? { revision: change.revision, changed: change.changed, storage }
             : null;
         },
       ),
@@ -375,6 +399,7 @@ export class TaskRegistryBridge {
     return {
       status: "done",
       value: structuredClone(answer.value.changed.task),
+      ...(answer.value.storage ? { storage: answer.value.storage } : {}),
     };
   }
 
@@ -427,16 +452,25 @@ export class TaskRegistryBridge {
     method:
       "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
+    pages: readonly TaskRegistryPage[] = [],
   ): Promise<RegistryAnswer<ProductTasksState>> {
     const answer = await this.send(
       method,
-      "Empty",
-      {},
+      method === "task.registry.open" ? "TaskRegistryOpen" : "Empty",
+      pages.length
+        ? {
+            pages: pages.map(({ conversation, ...page }) => ({
+              ...page,
+              ...(conversation ? { conversation: { ...conversation } } : {}),
+            })),
+          }
+        : {},
       [],
       "TaskRegistryState",
       (data) => {
         const value = data as TaskRegistryState;
-        return parseTasks(value.revision, value.tasks);
+        const parsed = parseTasks(value.revision, value.tasks);
+        return parsed ? { ...parsed, storage: value.storage } : null;
       },
       effect,
     );
@@ -452,7 +486,11 @@ export class TaskRegistryBridge {
       this.held = { state, urls };
       this.behind = false;
     }
-    return { status: "done", value: this.state! };
+    return {
+      status: "done",
+      value: this.state!,
+      ...(answer.value.storage ? { storage: answer.value.storage } : {}),
+    };
   }
 
   // After an effect of unknown outcome: one read, never the command again.

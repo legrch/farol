@@ -27,16 +27,20 @@ func TestANewerTicketReplacesTheOlder(t *testing.T) {
 	w.lifecycle(id, registry.Cancelled)
 }
 
-func TestARefusedResultKeepsItsTicket(t *testing.T) {
+func TestAcceptedResultKeepsItsPlace(t *testing.T) {
 	w, id := running(t)
 	ticket := w.ticket(id)
-	w.disk.next = func(registry.Stored) error { return unsaved }
-	refused(t, w.cancelled(ticket, registry.CancelConfirmed), ErrUnavailable)
-	w.lifecycle(id, registry.Running)
 	refused(t, w.cancelled(ticket, "other"), registry.ErrValue)
-	if err := w.cancelled(ticket, registry.CancelConfirmed); err != nil {
-		t.Fatal(err)
+	w.disk.next = func(registry.Stored) error { return unsaved }
+	got := must[*CancelledResult](t)(w.s.Cancelled(background, CancelledCommand{Ticket: ticket, Result: registry.CancelConfirmed}))
+	if !got.Pending || got.Task.Lifecycle != registry.Unknown {
+		t.Fatal(got)
 	}
+	refused(t, w.cancelled(ticket, registry.CancelUnknown), registry.ErrStale)
+	w.disk.next = func(registry.Stored) error { return unsaved }
+	_, err := w.s.Cancel(background, CancelCommand{ID: id, TurnID: w.turnOf(id)})
+	refused(t, err, ErrUnavailable)
+	must[*DrainResult](t)(w.s.Drain(background, DrainCommand{}))
 	w.lifecycle(id, registry.Cancelled)
 }
 

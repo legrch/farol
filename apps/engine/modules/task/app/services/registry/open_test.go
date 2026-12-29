@@ -490,3 +490,31 @@ func agent(phase registry.AgentPhase) *registry.AgentSummary {
 		Delivery: registry.DeliveryNone, Enforcement: registry.EnforcementNone,
 	}
 }
+
+func TestOpenTakesOnlySurvivingFactsOfThisAdmission(t *testing.T) {
+	url := "https://chatgpt.com/c/held"
+	for _, tc := range []struct {
+		from, want registry.Lifecycle
+		turn       string
+		address    string
+	}{
+		{registry.Idle, registry.Completed, "turn-a", url},
+		{registry.Completed, registry.Completed, "turn-a", url},
+		{registry.Running, registry.Unknown, "turn-a", url},
+		{registry.Unknown, registry.Unknown, "turn-a", url},
+		{registry.Idle, registry.Idle, "old", ""},
+	} {
+		w := fresh(t)
+		w.disk.put(stored(record("a", tc.from)))
+		cmd := OpenCommand{Pages: []registry.Page{{ID: "a", TurnID: tc.turn, Activity: registry.ActivityIdle, Before: registry.ActivityRunning, Conversation: &url}, {ID: "gone", TurnID: "gone", Activity: registry.ActivityRunning}}}
+		got := must[*OpenResult](t)(w.s.Open(background, cmd))
+		if len(got.Tasks) != 1 || got.Tasks[0].Lifecycle != tc.want || got.Tasks[0].ConversationURL != tc.address {
+			t.Fatal(tc, got)
+		}
+		saves := w.disk.saves
+		again := must[*OpenResult](t)(w.s.Open(background, cmd))
+		if w.disk.saves != saves || again.Revision != got.Revision {
+			t.Fatal("replayed open")
+		}
+	}
+}

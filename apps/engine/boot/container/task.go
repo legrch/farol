@@ -363,7 +363,7 @@ func (a *taskArea) codexRead() *selection.Service {
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
 func (a *taskArea) liveTasks(state func(func(string) error) error, buildID string, contexts *contextct.Contract) (*registry.Service, error) {
-	parts := registry.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
+	parts := registry.Dependencies{After: func(d time.Duration, run func()) func() bool { return time.AfterFunc(d, run).Stop }, Clock: clock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
 		if err != nil {

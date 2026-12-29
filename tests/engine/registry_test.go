@@ -3,7 +3,10 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -65,5 +68,61 @@ func TestTheTaskRegistryIsReadBackAfterARestart(t *testing.T) {
 	// Nobody saw how the other one ended.
 	if got := tasks[left.TaskId]; got.Lifecycle != "outcome_unknown" {
 		t.Fatalf("the task left at work: %+v", got)
+	}
+}
+
+func TestRegistryDebt(t *testing.T) {
+	for _, end := range []string{"later", "restart", "drain", "full"} {
+		t.Run(end, func(t *testing.T) {
+			fx := newFixture(t)
+			e := fx.start(t)
+			e.ok("task.registry.open", wire.Empty{}, "open")
+			task := e.registers("admit", "admit", wire.Empty{})
+			file := filepath.Join(fx.state, "live-tasks", "live-tasks.json")
+			must(t, os.Chmod(file, 0644))
+			running := "running"
+			observe := wire.TaskRegistryObserve{TaskId: task.TaskId, TurnId: task.TurnId, Activity: &running}
+			got := data[wire.TaskRegistryChange](t, "TaskRegistryChange", e.ok("task.registry.observe", observe, "running"))
+			if got.Storage == nil || *got.Storage != "pending" || got.Task.Lifecycle != "outcome_unknown" {
+				t.Fatal(got)
+			}
+			if end == "full" {
+				if code := e.refused("task.registry.drain", wire.Empty{}, "quit"); code != "TASK_STATE_UNAVAILABLE" {
+					t.Fatal(code)
+				}
+				must(t, os.Chmod(file, 0600))
+				time.Sleep(1200 * time.Millisecond)
+				if e.tasks()[task.TaskId].Lifecycle != "outcome_unknown" {
+					t.Fatal("retry after drain")
+				}
+				return
+			}
+			if end == "restart" {
+				e.kill(t)
+			}
+			must(t, os.Chmod(file, 0600))
+			switch end {
+			case "restart":
+				e = fx.start(t)
+				pages := []wire.TaskRegistryPage{{TaskId: task.TaskId, TurnId: task.TurnId, Activity: &running}}
+				e.ok("task.registry.open", wire.TaskRegistryOpen{Pages: &pages}, "reopen")
+			case "drain":
+				e.ok("task.registry.drain", wire.Empty{}, "quit")
+			case "later":
+				until := time.Now().Add(5 * time.Second)
+				for e.tasks()[task.TaskId].Lifecycle != "running" && time.Now().Before(until) {
+					time.Sleep(100 * time.Millisecond)
+				}
+			}
+			if e.tasks()[task.TaskId].Lifecycle != "running" {
+				t.Fatal("report missing")
+			}
+			e.kill(t)
+			next := fx.start(t)
+			next.ok("task.registry.open", wire.Empty{}, "verify")
+			if next.tasks()[task.TaskId].Lifecycle != "outcome_unknown" {
+				t.Fatal("running was not stored")
+			}
+		})
 	}
 }

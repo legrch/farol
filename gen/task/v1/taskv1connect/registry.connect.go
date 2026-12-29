@@ -157,7 +157,7 @@ type RegistryServiceClient interface {
 	Edit(context.Context, *v1.RegistryEdit) (*v1.RegistryChange, error)
 	// Closes a task's tab and frees its place.
 	Close(context.Context, *v1.RegistryRef) (*v1.RegistryChange, error)
-	// Ends new work and answers the last revision.
+	// Ends new work. OK proves storage, refusal means unsaved, unknown is final.
 	Drain(context.Context, *v1.RegistryDrain) (*v1.RegistryDrained, error)
 	// Says what the desktop does for a command, or why it does nothing. It changes
 	// nothing.
@@ -193,7 +193,7 @@ type RegistryServiceHandler interface {
 	Edit(context.Context, *v1.RegistryEdit) (*v1.RegistryChange, error)
 	// Closes a task's tab and frees its place.
 	Close(context.Context, *v1.RegistryRef) (*v1.RegistryChange, error)
-	// Ends new work and answers the last revision.
+	// Ends new work. OK proves storage, refusal means unsaved, unknown is final.
 	Drain(context.Context, *v1.RegistryDrain) (*v1.RegistryDrained, error)
 	// Says what the desktop does for a command, or why it does nothing. It changes
 	// nothing.

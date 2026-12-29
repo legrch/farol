@@ -65,6 +65,11 @@ func task(t owner.Task) *taskv1.RegistryTask {
 // state answers with the whole state, change with what one change left.
 func state(s owner.State) *taskv1.RegistryState {
 	result := &taskv1.RegistryState{Revision: s.Revision, Tasks: make([]*taskv1.RegistryTask, len(s.Tasks))}
+	if s.Unconfirmed {
+		result.Storage = optional("unknown")
+	} else if s.Pending {
+		result.Storage = optional("pending")
+	}
 	for i, each := range s.Tasks {
 		result.Tasks[i] = task(each)
 	}
@@ -73,6 +78,9 @@ func state(s owner.State) *taskv1.RegistryState {
 
 func change(c owner.Change) *taskv1.RegistryChange {
 	result := &taskv1.RegistryChange{Revision: c.Revision}
+	if c.Pending {
+		result.Storage = optional("pending")
+	}
 	if c.Task != nil {
 		result.Task = task(*c.Task)
 	}

@@ -29,7 +29,7 @@ import (
 )
 
 var requestShapes = map[string]string{
-	"task.registry.open": "Empty", "task.registry.read": "Empty", "task.registry.drain": "Empty",
+	"task.registry.open": "TaskRegistryOpen", "task.registry.read": "Empty", "task.registry.drain": "Empty",
 	"task.registry.admit":  "Empty",
 	"task.registry.cancel": "TaskRegistryRef", "task.registry.cancelled": "TaskRegistryCancelled",
 	"task.registry.observe": "TaskRegistryObserve", "task.registry.edit": "TaskRegistryEdit",

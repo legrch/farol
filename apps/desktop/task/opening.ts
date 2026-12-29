@@ -1,4 +1,4 @@
-import type { ProductTaskLifecycle, ProductTasksState } from "../ipc/task/task";
+import type { ProductTasksState } from "../ipc/task/task";
 import type {
   RegistryAnswer,
   TaskOwner,
@@ -7,13 +7,8 @@ import type {
 } from "./owner";
 
 type Route = ReturnType<RemoteTaskOwnerPorts["createLiveChatGptRoute"]>;
-type State =
-  | { kind: "initial" }
-  | { kind: "requested" }
-  | { kind: "blocked" }
-  | { kind: "unknown" }
-  | { kind: "ready"; client: TaskRegistryClient };
-
+// Throttle reconnection even when there is no engine to ask. No page
+// report is resent on this timer.
 const openPauseMs = 5_000;
 
 export function createOpening(
@@ -24,13 +19,14 @@ export function createOpening(
     ask: (go: TaskRegistryClient) => Promise<RegistryAnswer<ProductTasksState>>;
     unavailable: Extract<RegistryAnswer<never>, { status: "unavailable" }>;
     takeOver: (
-      kept: ReadonlyMap<string, ProductTaskLifecycle>,
+      kept: ReadonlyMap<string, string>,
       revision: number,
       shown: number,
-    ) => Promise<void>;
+    ) => void;
   },
 ) {
-  let state: State = { kind: "initial" };
+  let client: TaskRegistryClient | null = null;
+  let requested = false;
   let openAgainAt: number | null = null;
   let latest = 0;
   let restored = false;
@@ -40,8 +36,8 @@ export function createOpening(
   function request() {
     openAgainAt = null;
     const mine = ++latest;
-    const start = state.kind === "initial";
-    if (start) state = { kind: "requested" };
+    const start = !requested;
+    requested = true;
     return async () => {
       const answer = await open(start);
       // Only the last open asked for says whether to ask again: an earlier
@@ -62,12 +58,10 @@ export function createOpening(
     const go = ports.registry();
     // Nothing is shown before the routes exist. A failed retry cannot undo
     // an earlier unknown answer or hide the last core's pages.
-    if (state.kind === "requested") state = { kind: "blocked" };
     if (!go || owner.sealed()) return owner.unavailable;
     const shown = owner.shownRevision();
     const answer = await owner.ask(go);
     if (answer.status === "unknown") {
-      if (state.kind !== "ready") state = { kind: "unknown" };
       doubt(go);
     }
     if (answer.status !== "done") return answer;
@@ -77,23 +71,21 @@ export function createOpening(
       return owner.unavailable;
     }
     const last = given();
-    state = { kind: "ready", client: go };
+    client = go;
     if (last === null) {
       if (doubtedBy !== null && doubtedBy !== go) unconfirmed = false;
     } else if (last !== go) {
-      const kept = reconcile(answer.value, last.state);
-      await owner.takeOver(kept, answer.value.revision, shown);
+      const kept = restoreSelection(answer.value, last.state);
+      owner.takeOver(kept, answer.value.revision, shown);
     }
     return answer;
   }
 
-  function reconcile(
+  function restoreSelection(
     state: ProductTasksState,
     before: ProductTasksState | null,
   ) {
-    const kept = new Map(
-      state.tasks.map((task) => [task.taskId, task.lifecycle]),
-    );
+    const kept = new Map(state.tasks.map((task) => [task.taskId, task.turnId]));
     for (const { taskId } of before?.tasks ?? []) {
       if (kept.has(taskId)) continue;
       ports.liveTaskRoutes.get(taskId)?.dispose();
@@ -143,7 +135,7 @@ export function createOpening(
   }
 
   function given() {
-    return state.kind === "ready" ? state.client : null;
+    return client;
   }
 
   function source() {
@@ -151,9 +143,7 @@ export function createOpening(
   }
 
   function held() {
-    return state.kind === "blocked" || state.kind === "unknown"
-      ? null
-      : (source()?.state ?? null);
+    return requested && !client ? null : (source()?.state ?? null);
   }
 
   function current() {
@@ -173,7 +163,7 @@ export function createOpening(
     current,
     doubt,
     get reached() {
-      return state.kind === "ready" || state.kind === "unknown";
+      return client !== null || unconfirmed;
     },
     get restored() {
       return restored;

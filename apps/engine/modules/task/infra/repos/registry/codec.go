@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 )
 
-// The schema of the file is apps/desktop/task/record.ts over the product task
+// The file preserves the original product task
 // contract: strict objects, keys in schema order. The values are judged by the
 // domain; this file holds only what a value cannot say: the shape of the
 // document, and an empty string where the domain reads it as none.

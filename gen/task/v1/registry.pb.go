@@ -24,6 +24,7 @@ const (
 
 type RegistryOpen struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pages         []*RegistryPage        `protobuf:"bytes,1,rep,name=pages,proto3" json:"pages,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,6 +59,99 @@ func (*RegistryOpen) Descriptor() ([]byte, []int) {
 	return file_task_v1_registry_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *RegistryOpen) GetPages() []*RegistryPage {
+	if x != nil {
+		return x.Pages
+	}
+	return nil
+}
+
+// A surviving page of one admission. Before is the activity that ended
+// when the page became idle. The window alone does not establish a result.
+type RegistryPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Conversation  *RegistryConversation  `protobuf:"bytes,3,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	Activity      *string                `protobuf:"bytes,4,opt,name=activity,proto3,oneof" json:"activity,omitempty"`
+	Before        *string                `protobuf:"bytes,5,opt,name=before,proto3,oneof" json:"before,omitempty"`
+	Window        *string                `protobuf:"bytes,6,opt,name=window,proto3,oneof" json:"window,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegistryPage) Reset() {
+	*x = RegistryPage{}
+	mi := &file_task_v1_registry_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegistryPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegistryPage) ProtoMessage() {}
+
+func (x *RegistryPage) ProtoReflect() protoreflect.Message {
+	mi := &file_task_v1_registry_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegistryPage.ProtoReflect.Descriptor instead.
+func (*RegistryPage) Descriptor() ([]byte, []int) {
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RegistryPage) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *RegistryPage) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *RegistryPage) GetConversation() *RegistryConversation {
+	if x != nil {
+		return x.Conversation
+	}
+	return nil
+}
+
+func (x *RegistryPage) GetActivity() string {
+	if x != nil && x.Activity != nil {
+		return *x.Activity
+	}
+	return ""
+}
+
+func (x *RegistryPage) GetBefore() string {
+	if x != nil && x.Before != nil {
+		return *x.Before
+	}
+	return ""
+}
+
+func (x *RegistryPage) GetWindow() string {
+	if x != nil && x.Window != nil {
+		return *x.Window
+	}
+	return ""
+}
+
 type RegistryRead struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -66,7 +160,7 @@ type RegistryRead struct {
 
 func (x *RegistryRead) Reset() {
 	*x = RegistryRead{}
-	mi := &file_task_v1_registry_proto_msgTypes[1]
+	mi := &file_task_v1_registry_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -78,7 +172,7 @@ func (x *RegistryRead) String() string {
 func (*RegistryRead) ProtoMessage() {}
 
 func (x *RegistryRead) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[1]
+	mi := &file_task_v1_registry_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -91,7 +185,7 @@ func (x *RegistryRead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryRead.ProtoReflect.Descriptor instead.
 func (*RegistryRead) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{1}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{2}
 }
 
 type RegistryAdmit struct {
@@ -102,7 +196,7 @@ type RegistryAdmit struct {
 
 func (x *RegistryAdmit) Reset() {
 	*x = RegistryAdmit{}
-	mi := &file_task_v1_registry_proto_msgTypes[2]
+	mi := &file_task_v1_registry_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -114,7 +208,7 @@ func (x *RegistryAdmit) String() string {
 func (*RegistryAdmit) ProtoMessage() {}
 
 func (x *RegistryAdmit) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[2]
+	mi := &file_task_v1_registry_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -127,7 +221,7 @@ func (x *RegistryAdmit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryAdmit.ProtoReflect.Descriptor instead.
 func (*RegistryAdmit) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{2}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{3}
 }
 
 type RegistryDrain struct {
@@ -138,7 +232,7 @@ type RegistryDrain struct {
 
 func (x *RegistryDrain) Reset() {
 	*x = RegistryDrain{}
-	mi := &file_task_v1_registry_proto_msgTypes[3]
+	mi := &file_task_v1_registry_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -150,7 +244,7 @@ func (x *RegistryDrain) String() string {
 func (*RegistryDrain) ProtoMessage() {}
 
 func (x *RegistryDrain) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[3]
+	mi := &file_task_v1_registry_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -163,7 +257,7 @@ func (x *RegistryDrain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryDrain.ProtoReflect.Descriptor instead.
 func (*RegistryDrain) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{3}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{4}
 }
 
 type ContextRecover struct {
@@ -174,7 +268,7 @@ type ContextRecover struct {
 
 func (x *ContextRecover) Reset() {
 	*x = ContextRecover{}
-	mi := &file_task_v1_registry_proto_msgTypes[4]
+	mi := &file_task_v1_registry_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -186,7 +280,7 @@ func (x *ContextRecover) String() string {
 func (*ContextRecover) ProtoMessage() {}
 
 func (x *ContextRecover) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[4]
+	mi := &file_task_v1_registry_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -199,7 +293,7 @@ func (x *ContextRecover) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextRecover.ProtoReflect.Descriptor instead.
 func (*ContextRecover) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{4}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{5}
 }
 
 // The Agent an earlier version gave a task.
@@ -218,7 +312,7 @@ type RegistryAgent struct {
 
 func (x *RegistryAgent) Reset() {
 	*x = RegistryAgent{}
-	mi := &file_task_v1_registry_proto_msgTypes[5]
+	mi := &file_task_v1_registry_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -230,7 +324,7 @@ func (x *RegistryAgent) String() string {
 func (*RegistryAgent) ProtoMessage() {}
 
 func (x *RegistryAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[5]
+	mi := &file_task_v1_registry_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -243,7 +337,7 @@ func (x *RegistryAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryAgent.ProtoReflect.Descriptor instead.
 func (*RegistryAgent) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{5}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RegistryAgent) GetAssignmentBindingSha256() string {
@@ -308,7 +402,7 @@ type RegistryContext struct {
 
 func (x *RegistryContext) Reset() {
 	*x = RegistryContext{}
-	mi := &file_task_v1_registry_proto_msgTypes[6]
+	mi := &file_task_v1_registry_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -320,7 +414,7 @@ func (x *RegistryContext) String() string {
 func (*RegistryContext) ProtoMessage() {}
 
 func (x *RegistryContext) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[6]
+	mi := &file_task_v1_registry_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -333,7 +427,7 @@ func (x *RegistryContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryContext.ProtoReflect.Descriptor instead.
 func (*RegistryContext) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{6}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RegistryContext) GetEpoch() uint64 {
@@ -386,7 +480,7 @@ type RegistryTask struct {
 
 func (x *RegistryTask) Reset() {
 	*x = RegistryTask{}
-	mi := &file_task_v1_registry_proto_msgTypes[7]
+	mi := &file_task_v1_registry_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +492,7 @@ func (x *RegistryTask) String() string {
 func (*RegistryTask) ProtoMessage() {}
 
 func (x *RegistryTask) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[7]
+	mi := &file_task_v1_registry_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +505,7 @@ func (x *RegistryTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryTask.ProtoReflect.Descriptor instead.
 func (*RegistryTask) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{7}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RegistryTask) GetTaskId() string {
@@ -513,16 +607,18 @@ func (x *RegistryTask) GetConversationUrl() string {
 }
 
 type RegistryState struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Revision      uint64                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
-	Tasks         []*RegistryTask        `protobuf:"bytes,2,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Revision uint64                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Tasks    []*RegistryTask        `protobuf:"bytes,2,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	// Absent when stored, pending for known debt, unknown after a fence.
+	Storage       *string `protobuf:"bytes,3,opt,name=storage,proto3,oneof" json:"storage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegistryState) Reset() {
 	*x = RegistryState{}
-	mi := &file_task_v1_registry_proto_msgTypes[8]
+	mi := &file_task_v1_registry_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +630,7 @@ func (x *RegistryState) String() string {
 func (*RegistryState) ProtoMessage() {}
 
 func (x *RegistryState) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[8]
+	mi := &file_task_v1_registry_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +643,7 @@ func (x *RegistryState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryState.ProtoReflect.Descriptor instead.
 func (*RegistryState) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{8}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RegistryState) GetRevision() uint64 {
@@ -564,18 +660,27 @@ func (x *RegistryState) GetTasks() []*RegistryTask {
 	return nil
 }
 
+func (x *RegistryState) GetStorage() string {
+	if x != nil && x.Storage != nil {
+		return *x.Storage
+	}
+	return ""
+}
+
 type RegistryChange struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Revision uint64                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	// The changed task. Absent once it is closed.
-	Task          *RegistryTask `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	Task *RegistryTask `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	// Only for an accepted Observe or Cancelled still awaiting storage.
+	Storage       *string `protobuf:"bytes,3,opt,name=storage,proto3,oneof" json:"storage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegistryChange) Reset() {
 	*x = RegistryChange{}
-	mi := &file_task_v1_registry_proto_msgTypes[9]
+	mi := &file_task_v1_registry_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +692,7 @@ func (x *RegistryChange) String() string {
 func (*RegistryChange) ProtoMessage() {}
 
 func (x *RegistryChange) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[9]
+	mi := &file_task_v1_registry_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +705,7 @@ func (x *RegistryChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryChange.ProtoReflect.Descriptor instead.
 func (*RegistryChange) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{9}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RegistryChange) GetRevision() uint64 {
@@ -617,6 +722,13 @@ func (x *RegistryChange) GetTask() *RegistryTask {
 	return nil
 }
 
+func (x *RegistryChange) GetStorage() string {
+	if x != nil && x.Storage != nil {
+		return *x.Storage
+	}
+	return ""
+}
+
 type RegistryRef struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
@@ -628,7 +740,7 @@ type RegistryRef struct {
 
 func (x *RegistryRef) Reset() {
 	*x = RegistryRef{}
-	mi := &file_task_v1_registry_proto_msgTypes[10]
+	mi := &file_task_v1_registry_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -640,7 +752,7 @@ func (x *RegistryRef) String() string {
 func (*RegistryRef) ProtoMessage() {}
 
 func (x *RegistryRef) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[10]
+	mi := &file_task_v1_registry_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -653,7 +765,7 @@ func (x *RegistryRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryRef.ProtoReflect.Descriptor instead.
 func (*RegistryRef) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{10}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RegistryRef) GetTaskId() string {
@@ -680,7 +792,7 @@ type RegistryTicket struct {
 
 func (x *RegistryTicket) Reset() {
 	*x = RegistryTicket{}
-	mi := &file_task_v1_registry_proto_msgTypes[11]
+	mi := &file_task_v1_registry_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -692,7 +804,7 @@ func (x *RegistryTicket) String() string {
 func (*RegistryTicket) ProtoMessage() {}
 
 func (x *RegistryTicket) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[11]
+	mi := &file_task_v1_registry_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -705,7 +817,7 @@ func (x *RegistryTicket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryTicket.ProtoReflect.Descriptor instead.
 func (*RegistryTicket) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{11}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RegistryTicket) GetRevision() uint64 {
@@ -733,7 +845,7 @@ type RegistryCancelled struct {
 
 func (x *RegistryCancelled) Reset() {
 	*x = RegistryCancelled{}
-	mi := &file_task_v1_registry_proto_msgTypes[12]
+	mi := &file_task_v1_registry_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +857,7 @@ func (x *RegistryCancelled) String() string {
 func (*RegistryCancelled) ProtoMessage() {}
 
 func (x *RegistryCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[12]
+	mi := &file_task_v1_registry_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +870,7 @@ func (x *RegistryCancelled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryCancelled.ProtoReflect.Descriptor instead.
 func (*RegistryCancelled) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{12}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RegistryCancelled) GetTicket() string {
@@ -786,7 +898,7 @@ type RegistryConversation struct {
 
 func (x *RegistryConversation) Reset() {
 	*x = RegistryConversation{}
-	mi := &file_task_v1_registry_proto_msgTypes[13]
+	mi := &file_task_v1_registry_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -798,7 +910,7 @@ func (x *RegistryConversation) String() string {
 func (*RegistryConversation) ProtoMessage() {}
 
 func (x *RegistryConversation) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[13]
+	mi := &file_task_v1_registry_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -811,7 +923,7 @@ func (x *RegistryConversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryConversation.ProtoReflect.Descriptor instead.
 func (*RegistryConversation) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{13}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RegistryConversation) GetUrl() string {
@@ -831,7 +943,7 @@ type RegistryContextReport struct {
 
 func (x *RegistryContextReport) Reset() {
 	*x = RegistryContextReport{}
-	mi := &file_task_v1_registry_proto_msgTypes[14]
+	mi := &file_task_v1_registry_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -843,7 +955,7 @@ func (x *RegistryContextReport) String() string {
 func (*RegistryContextReport) ProtoMessage() {}
 
 func (x *RegistryContextReport) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[14]
+	mi := &file_task_v1_registry_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -856,7 +968,7 @@ func (x *RegistryContextReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryContextReport.ProtoReflect.Descriptor instead.
 func (*RegistryContextReport) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{14}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RegistryContextReport) GetSummary() *RegistryContext {
@@ -881,7 +993,7 @@ type RegistryObserve struct {
 
 func (x *RegistryObserve) Reset() {
 	*x = RegistryObserve{}
-	mi := &file_task_v1_registry_proto_msgTypes[15]
+	mi := &file_task_v1_registry_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +1005,7 @@ func (x *RegistryObserve) String() string {
 func (*RegistryObserve) ProtoMessage() {}
 
 func (x *RegistryObserve) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[15]
+	mi := &file_task_v1_registry_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +1018,7 @@ func (x *RegistryObserve) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryObserve.ProtoReflect.Descriptor instead.
 func (*RegistryObserve) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{15}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RegistryObserve) GetTaskId() string {
@@ -964,7 +1076,7 @@ type RegistryEdit struct {
 
 func (x *RegistryEdit) Reset() {
 	*x = RegistryEdit{}
-	mi := &file_task_v1_registry_proto_msgTypes[16]
+	mi := &file_task_v1_registry_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1088,7 @@ func (x *RegistryEdit) String() string {
 func (*RegistryEdit) ProtoMessage() {}
 
 func (x *RegistryEdit) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[16]
+	mi := &file_task_v1_registry_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1101,7 @@ func (x *RegistryEdit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryEdit.ProtoReflect.Descriptor instead.
 func (*RegistryEdit) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{16}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RegistryEdit) GetTaskId() string {
@@ -1029,7 +1141,7 @@ type RegistryDrained struct {
 
 func (x *RegistryDrained) Reset() {
 	*x = RegistryDrained{}
-	mi := &file_task_v1_registry_proto_msgTypes[17]
+	mi := &file_task_v1_registry_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1041,7 +1153,7 @@ func (x *RegistryDrained) String() string {
 func (*RegistryDrained) ProtoMessage() {}
 
 func (x *RegistryDrained) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[17]
+	mi := &file_task_v1_registry_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1054,7 +1166,7 @@ func (x *RegistryDrained) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryDrained.ProtoReflect.Descriptor instead.
 func (*RegistryDrained) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{17}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RegistryDrained) GetRevision() uint64 {
@@ -1084,7 +1196,7 @@ type RegistryCommand struct {
 
 func (x *RegistryCommand) Reset() {
 	*x = RegistryCommand{}
-	mi := &file_task_v1_registry_proto_msgTypes[18]
+	mi := &file_task_v1_registry_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1208,7 @@ func (x *RegistryCommand) String() string {
 func (*RegistryCommand) ProtoMessage() {}
 
 func (x *RegistryCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[18]
+	mi := &file_task_v1_registry_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1221,7 @@ func (x *RegistryCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryCommand.ProtoReflect.Descriptor instead.
 func (*RegistryCommand) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{18}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RegistryCommand) GetCommand() string {
@@ -1191,7 +1303,7 @@ type RegistrySteps struct {
 
 func (x *RegistrySteps) Reset() {
 	*x = RegistrySteps{}
-	mi := &file_task_v1_registry_proto_msgTypes[19]
+	mi := &file_task_v1_registry_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1203,7 +1315,7 @@ func (x *RegistrySteps) String() string {
 func (*RegistrySteps) ProtoMessage() {}
 
 func (x *RegistrySteps) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[19]
+	mi := &file_task_v1_registry_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1216,7 +1328,7 @@ func (x *RegistrySteps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistrySteps.ProtoReflect.Descriptor instead.
 func (*RegistrySteps) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{19}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RegistrySteps) GetSteps() []string {
@@ -1235,7 +1347,7 @@ type ContextDelete struct {
 
 func (x *ContextDelete) Reset() {
 	*x = ContextDelete{}
-	mi := &file_task_v1_registry_proto_msgTypes[20]
+	mi := &file_task_v1_registry_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1247,7 +1359,7 @@ func (x *ContextDelete) String() string {
 func (*ContextDelete) ProtoMessage() {}
 
 func (x *ContextDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[20]
+	mi := &file_task_v1_registry_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1260,7 +1372,7 @@ func (x *ContextDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextDelete.ProtoReflect.Descriptor instead.
 func (*ContextDelete) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{20}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ContextDelete) GetTaskId() string {
@@ -1280,7 +1392,7 @@ type ContextDeletion struct {
 
 func (x *ContextDeletion) Reset() {
 	*x = ContextDeletion{}
-	mi := &file_task_v1_registry_proto_msgTypes[21]
+	mi := &file_task_v1_registry_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1292,7 +1404,7 @@ func (x *ContextDeletion) String() string {
 func (*ContextDeletion) ProtoMessage() {}
 
 func (x *ContextDeletion) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_registry_proto_msgTypes[21]
+	mi := &file_task_v1_registry_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1305,7 +1417,7 @@ func (x *ContextDeletion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextDeletion.ProtoReflect.Descriptor instead.
 func (*ContextDeletion) Descriptor() ([]byte, []int) {
-	return file_task_v1_registry_proto_rawDescGZIP(), []int{21}
+	return file_task_v1_registry_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ContextDeletion) GetStatus() string {
@@ -1319,8 +1431,19 @@ var File_task_v1_registry_proto protoreflect.FileDescriptor
 
 const file_task_v1_registry_proto_rawDesc = "" +
 	"\n" +
-	"\x16task/v1/registry.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"\x0e\n" +
-	"\fRegistryOpen\"\x0e\n" +
+	"\x16task/v1/registry.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"A\n" +
+	"\fRegistryOpen\x121\n" +
+	"\x05pages\x18\x01 \x03(\v2\x1b.farol.task.v1.RegistryPageR\x05pages\"\x87\x02\n" +
+	"\fRegistryPage\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12G\n" +
+	"\fconversation\x18\x03 \x01(\v2#.farol.task.v1.RegistryConversationR\fconversation\x12\x1f\n" +
+	"\bactivity\x18\x04 \x01(\tH\x00R\bactivity\x88\x01\x01\x12\x1b\n" +
+	"\x06before\x18\x05 \x01(\tH\x01R\x06before\x88\x01\x01\x12\x1b\n" +
+	"\x06window\x18\x06 \x01(\tH\x02R\x06window\x88\x01\x01B\v\n" +
+	"\t_activityB\t\n" +
+	"\a_beforeB\t\n" +
+	"\a_window\"\x0e\n" +
 	"\fRegistryRead\"\x0f\n" +
 	"\rRegistryAdmit\"\x0f\n" +
 	"\rRegistryDrain\"\x10\n" +
@@ -1363,13 +1486,19 @@ const file_task_v1_registry_proto_rawDesc = "" +
 	"\x0f_observed_modelB\x11\n" +
 	"\x0f_requested_modeB\x10\n" +
 	"\x0e_observed_modeB\x13\n" +
-	"\x11_conversation_url\"^\n" +
+	"\x11_conversation_url\"\x89\x01\n" +
 	"\rRegistryState\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x121\n" +
-	"\x05tasks\x18\x02 \x03(\v2\x1b.farol.task.v1.RegistryTaskR\x05tasks\"]\n" +
+	"\x05tasks\x18\x02 \x03(\v2\x1b.farol.task.v1.RegistryTaskR\x05tasks\x12\x1d\n" +
+	"\astorage\x18\x03 \x01(\tH\x00R\astorage\x88\x01\x01B\n" +
+	"\n" +
+	"\b_storage\"\x88\x01\n" +
 	"\x0eRegistryChange\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12/\n" +
-	"\x04task\x18\x02 \x01(\v2\x1b.farol.task.v1.RegistryTaskR\x04task\"?\n" +
+	"\x04task\x18\x02 \x01(\v2\x1b.farol.task.v1.RegistryTaskR\x04task\x12\x1d\n" +
+	"\astorage\x18\x03 \x01(\tH\x00R\astorage\x88\x01\x01B\n" +
+	"\n" +
+	"\b_storage\"?\n" +
 	"\vRegistryRef\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\"D\n" +
@@ -1456,68 +1585,71 @@ func file_task_v1_registry_proto_rawDescGZIP() []byte {
 	return file_task_v1_registry_proto_rawDescData
 }
 
-var file_task_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_task_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_task_v1_registry_proto_goTypes = []any{
 	(*RegistryOpen)(nil),          // 0: farol.task.v1.RegistryOpen
-	(*RegistryRead)(nil),          // 1: farol.task.v1.RegistryRead
-	(*RegistryAdmit)(nil),         // 2: farol.task.v1.RegistryAdmit
-	(*RegistryDrain)(nil),         // 3: farol.task.v1.RegistryDrain
-	(*ContextRecover)(nil),        // 4: farol.task.v1.ContextRecover
-	(*RegistryAgent)(nil),         // 5: farol.task.v1.RegistryAgent
-	(*RegistryContext)(nil),       // 6: farol.task.v1.RegistryContext
-	(*RegistryTask)(nil),          // 7: farol.task.v1.RegistryTask
-	(*RegistryState)(nil),         // 8: farol.task.v1.RegistryState
-	(*RegistryChange)(nil),        // 9: farol.task.v1.RegistryChange
-	(*RegistryRef)(nil),           // 10: farol.task.v1.RegistryRef
-	(*RegistryTicket)(nil),        // 11: farol.task.v1.RegistryTicket
-	(*RegistryCancelled)(nil),     // 12: farol.task.v1.RegistryCancelled
-	(*RegistryConversation)(nil),  // 13: farol.task.v1.RegistryConversation
-	(*RegistryContextReport)(nil), // 14: farol.task.v1.RegistryContextReport
-	(*RegistryObserve)(nil),       // 15: farol.task.v1.RegistryObserve
-	(*RegistryEdit)(nil),          // 16: farol.task.v1.RegistryEdit
-	(*RegistryDrained)(nil),       // 17: farol.task.v1.RegistryDrained
-	(*RegistryCommand)(nil),       // 18: farol.task.v1.RegistryCommand
-	(*RegistrySteps)(nil),         // 19: farol.task.v1.RegistrySteps
-	(*ContextDelete)(nil),         // 20: farol.task.v1.ContextDelete
-	(*ContextDeletion)(nil),       // 21: farol.task.v1.ContextDeletion
+	(*RegistryPage)(nil),          // 1: farol.task.v1.RegistryPage
+	(*RegistryRead)(nil),          // 2: farol.task.v1.RegistryRead
+	(*RegistryAdmit)(nil),         // 3: farol.task.v1.RegistryAdmit
+	(*RegistryDrain)(nil),         // 4: farol.task.v1.RegistryDrain
+	(*ContextRecover)(nil),        // 5: farol.task.v1.ContextRecover
+	(*RegistryAgent)(nil),         // 6: farol.task.v1.RegistryAgent
+	(*RegistryContext)(nil),       // 7: farol.task.v1.RegistryContext
+	(*RegistryTask)(nil),          // 8: farol.task.v1.RegistryTask
+	(*RegistryState)(nil),         // 9: farol.task.v1.RegistryState
+	(*RegistryChange)(nil),        // 10: farol.task.v1.RegistryChange
+	(*RegistryRef)(nil),           // 11: farol.task.v1.RegistryRef
+	(*RegistryTicket)(nil),        // 12: farol.task.v1.RegistryTicket
+	(*RegistryCancelled)(nil),     // 13: farol.task.v1.RegistryCancelled
+	(*RegistryConversation)(nil),  // 14: farol.task.v1.RegistryConversation
+	(*RegistryContextReport)(nil), // 15: farol.task.v1.RegistryContextReport
+	(*RegistryObserve)(nil),       // 16: farol.task.v1.RegistryObserve
+	(*RegistryEdit)(nil),          // 17: farol.task.v1.RegistryEdit
+	(*RegistryDrained)(nil),       // 18: farol.task.v1.RegistryDrained
+	(*RegistryCommand)(nil),       // 19: farol.task.v1.RegistryCommand
+	(*RegistrySteps)(nil),         // 20: farol.task.v1.RegistrySteps
+	(*ContextDelete)(nil),         // 21: farol.task.v1.ContextDelete
+	(*ContextDeletion)(nil),       // 22: farol.task.v1.ContextDeletion
 }
 var file_task_v1_registry_proto_depIdxs = []int32{
-	5,  // 0: farol.task.v1.RegistryTask.agent:type_name -> farol.task.v1.RegistryAgent
-	6,  // 1: farol.task.v1.RegistryTask.context:type_name -> farol.task.v1.RegistryContext
-	7,  // 2: farol.task.v1.RegistryState.tasks:type_name -> farol.task.v1.RegistryTask
-	7,  // 3: farol.task.v1.RegistryChange.task:type_name -> farol.task.v1.RegistryTask
-	6,  // 4: farol.task.v1.RegistryContextReport.summary:type_name -> farol.task.v1.RegistryContext
-	13, // 5: farol.task.v1.RegistryObserve.conversation:type_name -> farol.task.v1.RegistryConversation
-	14, // 6: farol.task.v1.RegistryObserve.context:type_name -> farol.task.v1.RegistryContextReport
-	0,  // 7: farol.task.v1.RegistryService.Open:input_type -> farol.task.v1.RegistryOpen
-	1,  // 8: farol.task.v1.RegistryService.Read:input_type -> farol.task.v1.RegistryRead
-	2,  // 9: farol.task.v1.RegistryService.Admit:input_type -> farol.task.v1.RegistryAdmit
-	10, // 10: farol.task.v1.RegistryService.Cancel:input_type -> farol.task.v1.RegistryRef
-	12, // 11: farol.task.v1.RegistryService.Cancelled:input_type -> farol.task.v1.RegistryCancelled
-	15, // 12: farol.task.v1.RegistryService.Observe:input_type -> farol.task.v1.RegistryObserve
-	16, // 13: farol.task.v1.RegistryService.Edit:input_type -> farol.task.v1.RegistryEdit
-	10, // 14: farol.task.v1.RegistryService.Close:input_type -> farol.task.v1.RegistryRef
-	3,  // 15: farol.task.v1.RegistryService.Drain:input_type -> farol.task.v1.RegistryDrain
-	18, // 16: farol.task.v1.RegistryService.Steps:input_type -> farol.task.v1.RegistryCommand
-	4,  // 17: farol.task.v1.RegistryService.RecoverContexts:input_type -> farol.task.v1.ContextRecover
-	20, // 18: farol.task.v1.RegistryService.DeleteContext:input_type -> farol.task.v1.ContextDelete
-	8,  // 19: farol.task.v1.RegistryService.Open:output_type -> farol.task.v1.RegistryState
-	8,  // 20: farol.task.v1.RegistryService.Read:output_type -> farol.task.v1.RegistryState
-	9,  // 21: farol.task.v1.RegistryService.Admit:output_type -> farol.task.v1.RegistryChange
-	11, // 22: farol.task.v1.RegistryService.Cancel:output_type -> farol.task.v1.RegistryTicket
-	9,  // 23: farol.task.v1.RegistryService.Cancelled:output_type -> farol.task.v1.RegistryChange
-	9,  // 24: farol.task.v1.RegistryService.Observe:output_type -> farol.task.v1.RegistryChange
-	9,  // 25: farol.task.v1.RegistryService.Edit:output_type -> farol.task.v1.RegistryChange
-	9,  // 26: farol.task.v1.RegistryService.Close:output_type -> farol.task.v1.RegistryChange
-	17, // 27: farol.task.v1.RegistryService.Drain:output_type -> farol.task.v1.RegistryDrained
-	19, // 28: farol.task.v1.RegistryService.Steps:output_type -> farol.task.v1.RegistrySteps
-	8,  // 29: farol.task.v1.RegistryService.RecoverContexts:output_type -> farol.task.v1.RegistryState
-	21, // 30: farol.task.v1.RegistryService.DeleteContext:output_type -> farol.task.v1.ContextDeletion
-	19, // [19:31] is the sub-list for method output_type
-	7,  // [7:19] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	1,  // 0: farol.task.v1.RegistryOpen.pages:type_name -> farol.task.v1.RegistryPage
+	14, // 1: farol.task.v1.RegistryPage.conversation:type_name -> farol.task.v1.RegistryConversation
+	6,  // 2: farol.task.v1.RegistryTask.agent:type_name -> farol.task.v1.RegistryAgent
+	7,  // 3: farol.task.v1.RegistryTask.context:type_name -> farol.task.v1.RegistryContext
+	8,  // 4: farol.task.v1.RegistryState.tasks:type_name -> farol.task.v1.RegistryTask
+	8,  // 5: farol.task.v1.RegistryChange.task:type_name -> farol.task.v1.RegistryTask
+	7,  // 6: farol.task.v1.RegistryContextReport.summary:type_name -> farol.task.v1.RegistryContext
+	14, // 7: farol.task.v1.RegistryObserve.conversation:type_name -> farol.task.v1.RegistryConversation
+	15, // 8: farol.task.v1.RegistryObserve.context:type_name -> farol.task.v1.RegistryContextReport
+	0,  // 9: farol.task.v1.RegistryService.Open:input_type -> farol.task.v1.RegistryOpen
+	2,  // 10: farol.task.v1.RegistryService.Read:input_type -> farol.task.v1.RegistryRead
+	3,  // 11: farol.task.v1.RegistryService.Admit:input_type -> farol.task.v1.RegistryAdmit
+	11, // 12: farol.task.v1.RegistryService.Cancel:input_type -> farol.task.v1.RegistryRef
+	13, // 13: farol.task.v1.RegistryService.Cancelled:input_type -> farol.task.v1.RegistryCancelled
+	16, // 14: farol.task.v1.RegistryService.Observe:input_type -> farol.task.v1.RegistryObserve
+	17, // 15: farol.task.v1.RegistryService.Edit:input_type -> farol.task.v1.RegistryEdit
+	11, // 16: farol.task.v1.RegistryService.Close:input_type -> farol.task.v1.RegistryRef
+	4,  // 17: farol.task.v1.RegistryService.Drain:input_type -> farol.task.v1.RegistryDrain
+	19, // 18: farol.task.v1.RegistryService.Steps:input_type -> farol.task.v1.RegistryCommand
+	5,  // 19: farol.task.v1.RegistryService.RecoverContexts:input_type -> farol.task.v1.ContextRecover
+	21, // 20: farol.task.v1.RegistryService.DeleteContext:input_type -> farol.task.v1.ContextDelete
+	9,  // 21: farol.task.v1.RegistryService.Open:output_type -> farol.task.v1.RegistryState
+	9,  // 22: farol.task.v1.RegistryService.Read:output_type -> farol.task.v1.RegistryState
+	10, // 23: farol.task.v1.RegistryService.Admit:output_type -> farol.task.v1.RegistryChange
+	12, // 24: farol.task.v1.RegistryService.Cancel:output_type -> farol.task.v1.RegistryTicket
+	10, // 25: farol.task.v1.RegistryService.Cancelled:output_type -> farol.task.v1.RegistryChange
+	10, // 26: farol.task.v1.RegistryService.Observe:output_type -> farol.task.v1.RegistryChange
+	10, // 27: farol.task.v1.RegistryService.Edit:output_type -> farol.task.v1.RegistryChange
+	10, // 28: farol.task.v1.RegistryService.Close:output_type -> farol.task.v1.RegistryChange
+	18, // 29: farol.task.v1.RegistryService.Drain:output_type -> farol.task.v1.RegistryDrained
+	20, // 30: farol.task.v1.RegistryService.Steps:output_type -> farol.task.v1.RegistrySteps
+	9,  // 31: farol.task.v1.RegistryService.RecoverContexts:output_type -> farol.task.v1.RegistryState
+	22, // 32: farol.task.v1.RegistryService.DeleteContext:output_type -> farol.task.v1.ContextDeletion
+	21, // [21:33] is the sub-list for method output_type
+	9,  // [9:21] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_task_v1_registry_proto_init() }
@@ -1525,20 +1657,23 @@ func file_task_v1_registry_proto_init() {
 	if File_task_v1_registry_proto != nil {
 		return
 	}
-	file_task_v1_registry_proto_msgTypes[5].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[1].OneofWrappers = []any{}
 	file_task_v1_registry_proto_msgTypes[6].OneofWrappers = []any{}
 	file_task_v1_registry_proto_msgTypes[7].OneofWrappers = []any{}
-	file_task_v1_registry_proto_msgTypes[13].OneofWrappers = []any{}
-	file_task_v1_registry_proto_msgTypes[15].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[8].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[9].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[10].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[14].OneofWrappers = []any{}
 	file_task_v1_registry_proto_msgTypes[16].OneofWrappers = []any{}
-	file_task_v1_registry_proto_msgTypes[18].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[17].OneofWrappers = []any{}
+	file_task_v1_registry_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_task_v1_registry_proto_rawDesc), len(file_task_v1_registry_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

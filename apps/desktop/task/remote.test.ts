@@ -219,7 +219,7 @@ describe("an address Go already holds", () => {
     h.state.fail = null;
     h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
-    expect(h.go.sent).toEqual(["observe", "read"]);
+    expect(h.go.sent).toEqual(["read", "open"]);
     expect(h.go.conversationUrl(h.ref.taskId)).toBe(url);
   });
 });
@@ -354,8 +354,7 @@ describe("a change that was not saved", () => {
   });
 });
 
-// A report Go provably did not store is owed to it: it is sent again, in order,
-// before anything else about its task, and the task is shown unknown until then.
+// The registry owns accepted reports. The desktop never resends them.
 describe("a report that was not stored", () => {
   const address = "https://chatgpt.com/c/b";
   // A report that a running task stores, so that it can fail.
@@ -392,13 +391,13 @@ describe("a report that was not stored", () => {
     expect(h.held()?.lifecycle).toBe("running");
   });
 
-  it("sends an unstored unknown Cancel before a later report of its task", async () => {
+  it("stores an unstored unknown Cancel before a later report of its task", async () => {
     const h = await working();
     const { ticket } = value(await h.owner.cancel(h.ref));
     disk(h, false);
     await h.owner.cancelled(ticket, "outcome_unknown");
     await expect(seen(h, "idle")).resolves.toEqual(notSaved);
-    await expect(recovered(h)).resolves.toEqual(["cancelled", "observe"]);
+    await expect(recovered(h)).resolves.toEqual(["read", "open"]);
     expect(stored(h)).toBe("outcome_unknown");
   });
 
@@ -413,7 +412,7 @@ describe("a report that was not stored", () => {
     expect(h.held()?.lifecycle).toBe("running");
   });
 
-  it("is sent when its task is selected, once the disk allows", async () => {
+  it("is stored when its task is selected, once the disk allows", async () => {
     const h = await build();
     disk(h, false);
     await activity(h);
@@ -422,9 +421,8 @@ describe("a report that was not stored", () => {
     disk(h, true);
     value(await selected(h));
     expect(h.held()?.lifecycle).toBe("running");
-    // Once refused, once more for the first selection; then it is stored, then
-    // the selection that waited behind it and the new one.
-    expect(h.go.sent).toEqual(Array.from({ length: 5 }, () => "observe"));
+    // Each selection reaches the registry just once.
+    expect(h.go.sent).toEqual(["observe", "observe", "observe"]);
   });
 
   it.each<[string, Command]>([
@@ -449,7 +447,7 @@ describe("a report that was not stored", () => {
     h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
     await expect(h.owner.saved()).resolves.toBe(true);
-    expect(h.go.sent.filter((name) => name === "observe")).toHaveLength(1);
+    expect(h.go.sent.filter((name) => name === "observe")).toHaveLength(0);
   });
 
   const seen = (h: Built, state: "idle" | "running" | "outcome_unknown") =>
@@ -459,7 +457,7 @@ describe("a report that was not stored", () => {
     disk(h, true);
     h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
-    return h.go.sent.slice(0, -1);
+    return h.go.sent;
   }
 
   // An idle page resolves no unknown outcome, so it cannot stand for the report
@@ -474,7 +472,7 @@ describe("a report that was not stored", () => {
     disk(h, false);
     await seen(h, first);
     await seen(h, "idle");
-    await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+    await expect(recovered(h)).resolves.toEqual(["read", "open"]);
     expect(stored(h)).toBe(ends);
   });
 
@@ -487,7 +485,7 @@ describe("a report that was not stored", () => {
     disk(h, false);
     await h.owner.observe(h.ref, { window: "failed" });
     await selected(h);
-    await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+    await expect(recovered(h)).resolves.toEqual(["read", "open"]);
     expect(stored(h)).toBe("idle");
   });
 
@@ -500,7 +498,7 @@ describe("a report that was not stored", () => {
         await seen(h, other);
         await seen(h, "idle");
       }
-      await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+      await expect(recovered(h)).resolves.toEqual(["read", "open"]);
     },
   );
 
@@ -517,13 +515,7 @@ describe("a report that was not stored", () => {
     disk(h, true);
     h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
-    expect(h.go.sent).toEqual([
-      "cancelled",
-      "observe",
-      "observe",
-      "observe",
-      "read",
-    ]);
+    expect(h.go.sent).toEqual(["read", "open"]);
   });
 
   // A newer ticket would make Go refuse the owed result, and an idle page
@@ -534,9 +526,9 @@ describe("a report that was not stored", () => {
     disk(h, false);
     await h.owner.cancelled(ticket, "outcome_unknown");
     h.go.sent.length = 0;
-    await expect(h.owner.cancel(h.ref)).resolves.toEqual(unavailable);
-    expect(h.go.sent).toEqual(["cancelled"]);
-    await expect(recovered(h)).resolves.toEqual(["cancelled"]);
+    await expect(h.owner.cancel(h.ref)).resolves.toEqual(notSaved);
+    expect(h.go.sent).toEqual(["cancel"]);
+    await expect(recovered(h)).resolves.toEqual(["read", "open"]);
     expect(stored(h)).toBe("outcome_unknown");
     value(await activity(h));
     value(await h.owner.cancel(h.ref));
@@ -579,7 +571,7 @@ describe("a report that was not stored", () => {
     await unsure(h);
     disk(h, true);
     await expect(h.owner.seal(Date.now() + 5_000)).resolves.toBeUndefined();
-    expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
+    expect(h.go.sent).toEqual(["observe", "drain"]);
     expect(stored(h)).toBe("outcome_unknown");
   });
 
@@ -590,7 +582,7 @@ describe("a report that was not stored", () => {
     await expect(h.owner.seal(Date.now() + 5_000)).rejects.toThrow(
       "LIVE_TASK_SAVE_FAILED",
     );
-    expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
+    expect(h.go.sent).toEqual(["observe", "drain"]);
   });
 });
 
@@ -1131,7 +1123,7 @@ describe("opening", () => {
         const next = h.successor();
         value(await h.owner.open());
         await expect(h.owner.saved()).resolves.toBe(true);
-        expect(next.sent).toEqual(["open", "observe", "observe", "read"]);
+        expect(next.sent).toEqual(["open", "read"]);
         expect(h.registry.held.urls.get("task-1")).toBe(ADDRESS);
         expect(h.lifecycle("task-1")).toBe(activity);
       },
@@ -1330,6 +1322,30 @@ describe("opening", () => {
 });
 
 describe("the context of an earlier version", () => {
+  it("ignores a late unknown from a replaced engine", async () => {
+    const first = fakeRegistry();
+    let go = first;
+    const { owner } = remoteOwner({ ports: { registry: () => go } });
+    value(await owner.open());
+    let finish!: (status: "unknown") => void;
+    const later = new Promise<"unknown">((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(first, "recover").mockResolvedValue({
+      status: "unknown",
+      code: "TASK_STATE_UNCONFIRMED",
+      seen: null,
+      later,
+    });
+    await owner.recover();
+    expect(await owner.saved()).toBe(false);
+    go = fakeRegistry();
+    value(await owner.open());
+    finish("unknown");
+    await flush();
+    expect(await owner.saved()).toBe(true);
+  });
+
   it("is recovered and removed behind no command of the queue", async () => {
     const h = await build();
     const release = h.hold();

@@ -18,7 +18,7 @@ type EditResult struct{ Change }
 // Edit renames or pins a task. A pin can reorder the tasks, which only a read of
 // the whole state shows.
 func (s *Service) Edit(ctx context.Context, cmd EditCommand) (*EditResult, error) {
-	next, err := s.apply(ctx, change{transition: of(cmd.ID, cmd.TurnID, func(r registry.Registry) (registry.Registry, error) {
+	next, err := s.apply(ctx, change{id: cmd.ID, transition: of(cmd.ID, cmd.TurnID, func(r registry.Registry) (registry.Registry, error) {
 		switch {
 		case cmd.Label != nil && cmd.Pinned == nil:
 			return r.Rename(cmd.ID, *cmd.Label)

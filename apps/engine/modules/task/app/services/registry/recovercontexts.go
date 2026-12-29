@@ -71,7 +71,7 @@ func (s *Service) inventory() ([]string, bool) {
 // repeated, and a task removed meanwhile is left alone. A write once begun is
 // finished, and none begins after the seal, which joins it.
 func (s *Service) show(ctx context.Context, id string, found client.ContextRecovery) error {
-	_, err := s.apply(context.WithoutCancel(ctx), change{drained: true, transition: func(r registry.Registry) (registry.Registry, error) {
+	_, err := s.apply(context.WithoutCancel(ctx), change{id: id, drained: true, transition: func(r registry.Registry) (registry.Registry, error) {
 		if ctx.Err() != nil {
 			return r, ErrUnavailable
 		}

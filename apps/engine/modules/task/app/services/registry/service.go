@@ -6,6 +6,8 @@
 package registry
 
 import (
+	"time"
+
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -19,6 +21,7 @@ type Gate interface {
 
 // Dependencies are a Service's ports.
 type Dependencies struct {
+	After func(time.Duration, func()) func() bool
 	// Repository and Lease are both absent in a run that has no state directory.
 	Repository repo.Registry
 	Lease      client.Lease
@@ -37,6 +40,9 @@ type Dependencies struct {
 // Service owns the live tasks of one run. Its gate guards all of its fields.
 type Service struct {
 	parts Dependencies
+	timer func() bool
+	debt  map[string][]registry.Report
+	steps uint64
 	// held is the ownership of the stored tasks, from Open to Close.
 	held  repo.Owned
 	state registry.Registry
@@ -61,7 +67,7 @@ type issued struct {
 
 // New is inert.
 func New(parts Dependencies) *Service {
-	return &Service{parts: parts, tickets: map[string]issued{}, contexts: newContextWork()}
+	return &Service{parts: parts, debt: map[string][]registry.Report{}, tickets: map[string]issued{}, contexts: newContextWork()}
 }
 
 // Task is a live task with its stored conversation address, which the next run
@@ -73,29 +79,36 @@ type Task struct {
 
 // State is every live task in its published order.
 type State struct {
-	Revision uint64
-	Tasks    []Task
+	Pending     bool
+	Unconfirmed bool
+	Revision    uint64
+	Tasks       []Task
 }
 
 // Change is what one change leaves: the revision, and the task it was about,
 // absent once that task is closed.
 type Change struct {
+	Pending  bool
 	Revision uint64
 	Task     *Task
 }
 
-func view(state registry.Registry) State {
+func (s *Service) view() State {
+	state := s.state
 	live, stored := state.Live(), state.Stored().Tasks
 	tasks := make([]Task, len(live))
 	for i := range live {
+		if len(s.debt[live[i].ID]) > 0 {
+			live[i].Lifecycle = registry.Unknown
+		}
 		tasks[i] = Task{Live: live[i], ConversationURL: stored[i].ConversationURL}
 	}
-	return State{Revision: state.Revision(), Tasks: tasks}
+	return State{Pending: len(s.debt) > 0, Unconfirmed: s.fenced, Revision: state.Revision() + s.steps, Tasks: tasks}
 }
 
-func changed(state registry.Registry, id string) Change {
-	result := Change{Revision: state.Revision()}
-	for _, task := range view(state).Tasks {
+func changed(state State, id string) Change {
+	result := Change{Revision: state.Revision}
+	for _, task := range state.Tasks {
 		if task.ID == id {
 			result.Task = &task
 		}

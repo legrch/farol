@@ -5,14 +5,14 @@ import type {
   RemoteTaskOwnerPorts,
   TaskFact,
   TaskOwner,
+  TaskRegistryClient,
   TaskRef,
 } from "./owner";
 import { createOpening } from "./opening";
-import { createOutbox, type Report } from "./outbox";
-import { createRecovery } from "./recovery";
+import { createPages } from "./pages";
 
 // The Go registry owns the tasks and their file. The desktop orders commands,
-// publishes answers and sends reports the registry could not store.
+// publishes answers and keeps the current facts of surviving pages.
 // Go serves requests concurrently, so one command is sent at a time, in call
 // order. Nothing is changed here ahead of an answer, and nothing that may have
 // been stored is sent twice.
@@ -36,7 +36,7 @@ type RemoteTaskOwner = TaskOwner &
      * always so where open gave this run no tasks and was not unknown.
      */
     saved(): Promise<boolean>;
-    /** Quit: repays, drains, takes no more. */
+    /** Quit: drains, takes no more. */
     seal(deadlineAt: number): Promise<void>;
   }>;
 
@@ -47,19 +47,9 @@ const UNAVAILABLE = {
 
 type About = Readonly<{
   taskId?: string | undefined;
-  report?: Report | undefined;
+  report?: boolean;
+  page?: { task: TaskRef; fact: TaskFact };
 }>;
-
-type NotSent = Extract<
-  RegistryAnswer<never>,
-  { status: "refused" | "unavailable" }
->;
-
-// The answers that certainly stored nothing and may be asked for again.
-const notStored = (answer: RegistryAnswer<unknown>): answer is NotSent =>
-  answer.status === "unavailable" ||
-  (answer.status === "refused" && answer.code === "TASK_STATE_UNAVAILABLE");
-
 const classified = <T>(answer: RegistryAnswer<T>): RegistryAnswer<T> =>
   answer.status === "unavailable"
     ? UNAVAILABLE
@@ -72,16 +62,29 @@ export function createRemoteTaskOwner(
 ): RemoteTaskOwner {
   let quit: "accepting" | "draining" | "finished" = "accepting";
   const sealed = () => quit !== "accepting";
-  const outbox = createOutbox();
+  const pages = createPages();
+  const lost = new Set<string>();
+  let offset = 0;
+  const missed = new Set<string>();
+  let pending = false;
   const opening = createOpening(ports, {
     sealed,
     shownRevision: () => view()?.revision ?? 0,
-    ask: (go) => ask(() => go.open()),
+    ask: async (go) => {
+      const answer = await ask(() => go.open(pages.snapshot()));
+      if (answer.status === "done") pending = !!answer.storage;
+      return answer;
+    },
     unavailable: UNAVAILABLE,
     takeOver,
   });
   const { current, held, source } = opening;
-  const recovery = createRecovery(() => ports.registry(), opening.doubt);
+  // A timed-out context request can still answer on its original pipe.
+  const waiting = new WeakMap<TaskRegistryClient, Set<Promise<void>>>();
+  function outstanding() {
+    const go = ports.registry();
+    return go ? [...(waiting.get(go) ?? [])] : [];
+  }
   // Each task's latest Cancel ticket until its result is answered, to know
   // what that result is about. Go keeps one per task as well.
   const tickets = new Map<string, string>();
@@ -116,10 +119,7 @@ export function createRemoteTaskOwner(
     admit: () => command((go) => go.admit()),
     cancel: (task) =>
       command(
-        // A new ticket would make Go refuse the result still owed for the
-        // older one, so none is asked for while one is owed.
-        async (go) =>
-          outbox.owes(task.taskId, "cancelled") ? UNAVAILABLE : go.cancel(task),
+        (go) => go.cancel(task),
         { taskId: task.taskId },
         async (answer) => {
           if (answer.status === "done") {
@@ -132,25 +132,20 @@ export function createRemoteTaskOwner(
       const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
       return command(
         (go) => go.cancelled(ticket, result),
-        { taskId, report: { kind: "cancelled", ticket, result } },
+        { taskId, report: true },
         async () => {
           if (taskId !== undefined && tickets.get(taskId) === ticket) {
             tickets.delete(taskId);
+            pages.clearActivity(taskId);
           }
         },
       );
     },
     observe: (task, fact) =>
       command((go) => observe(go, task, fact), {
+        page: { task, fact },
         taskId: task.taskId,
-        report:
-          "activity" in fact
-            ? { kind: "activity", task, fact }
-            : "window" in fact
-              ? { kind: "window", task, fact }
-              : "conversation" in fact
-                ? { kind: "conversation", task, fact }
-                : undefined,
+        report: !("context" in fact),
       }),
     edit: (task, change) =>
       command((go) => go.edit(task, change), { taskId: task.taskId }),
@@ -161,7 +156,9 @@ export function createRemoteTaskOwner(
         async (answer) => {
           if (answer.status !== "done") return;
           tickets.delete(task.taskId);
-          outbox.close(task.taskId);
+          pages.remove(task.taskId);
+          missed.delete(task.taskId);
+          if (lost.delete(task.taskId)) offset++;
         },
       ),
     drain: () => command((go) => go.drain()),
@@ -172,14 +169,22 @@ export function createRemoteTaskOwner(
       published(async () => {
         const go = ports.registry();
         if (!go || sealed()) return UNAVAILABLE;
-        const answer = await recovery.start(go, () => ask(() => go.recover()));
-        if (answer.status === "unknown" && answer.later) {
-          void published(async () => {
-            await recovery.ended;
-            if (!sealed()) await ask(() => go.read());
-          });
-        }
-        return answer;
+        const calls = waiting.get(go) ?? new Set<Promise<void>>();
+        waiting.set(go, calls);
+        const request = ask(() => go.recover());
+        const ended = request.then(async (answer) => {
+          const status =
+            answer.status === "unknown" && answer.later
+              ? await answer.later
+              : answer.status;
+          calls.delete(ended);
+          if (ports.registry() !== go) return;
+          if (status === "unknown") opening.doubt(go);
+          if (answer.status === "unknown" && answer.later && !sealed())
+            await published(() => ask(() => go.read()));
+        });
+        calls.add(ended);
+        return request;
       }),
     deleteContext: async (taskId) => {
       const go = ports.registry();
@@ -197,38 +202,45 @@ export function createRemoteTaskOwner(
       await enqueue(async () => undefined);
       // A run that was never given the tasks sends no change, and an open that
       // was answered has ended its write, so nothing of it is being saved.
-      if (!opening.reached) return !opening.unconfirmed && !recovery.underWay;
-      await repayAll();
-      // Go answers a read after the change it was running.
+      if (!opening.reached)
+        return !opening.unconfirmed && outstanding().length === 0;
+      const answer = await command(async (go) => {
+        const state = await go.read();
+        return state.status === "done" && state.storage === "pending"
+          ? go.open()
+          : state;
+      });
+      if (answer.status === "done") pending = !!answer.storage;
       return (
-        (await command((go) => go.read())).status === "done" &&
-        outbox.empty &&
+        answer.status === "done" &&
+        !answer.storage &&
         !opening.unconfirmed &&
-        !recovery.underWay
+        outstanding().length === 0 &&
+        missed.size === 0
       );
     },
     seal: async (deadlineAt) => {
       const ended = async (): Promise<void> => {
         let last: Promise<unknown>;
         do {
-          void repayAll();
           await (last = tail);
         } while (last !== tail);
         // In the tick the queue was seen idle: the drain is the last command.
         if (quit !== "finished") quit = "draining";
         const go = current();
+        if (!go && pending) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
         if (quit !== "finished" && go && held() !== null) {
           const drained = await ask(() => go.drain());
           if (drained.status !== "done") {
             throw new Error(
-              drained.status === "refused"
+              drained.status === "refused" && !opening.unconfirmed
                 ? "LIVE_TASK_SAVE_FAILED"
                 : "LIVE_TASK_SAVE_UNCONFIRMED",
             );
           }
         }
         // The drain still lets a recovery store what it found.
-        if (recovery.underWay) await recovery.ended;
+        await Promise.all(outstanding());
       };
       try {
         await withinQuitDeadline(
@@ -241,7 +253,7 @@ export function createRemoteTaskOwner(
         ports.registry()?.giveUp();
       }
       if (opening.unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
-      if (outbox.dueAtQuit) {
+      if (missed.size) {
         throw new Error("LIVE_TASK_SAVE_FAILED");
       }
     },
@@ -253,9 +265,9 @@ export function createRemoteTaskOwner(
     const state = held();
     if (!state) return null;
     return {
-      revision: state.revision + outbox.shownSteps,
+      revision: state.revision + offset,
       tasks: state.tasks.map((task) =>
-        outbox.doubted(task.taskId)
+        lost.has(task.taskId)
           ? { ...task, lifecycle: "outcome_unknown" }
           : task,
       ),
@@ -310,59 +322,28 @@ export function createRemoteTaskOwner(
       : ask(() => send(go));
   }
 
-  // Sends what a task owes, in order; the answer that stopped it, if one did.
-  async function repay(taskId: string): Promise<NotSent | null> {
-    for (;;) {
-      const item = outbox.first(taskId);
-      if (!item) return null;
-      // Quit's drain is the last request.
-      if (sealed()) return UNAVAILABLE;
-      const answer = await sendNow((go) => sendReport(go, item.report));
-      if (notStored(answer)) return answer;
-      // Stored, or refused as no longer of the task, or unknown.
-      if (answer.status === "unknown") {
-        opening.loseAnswer();
-        outbox.lose(taskId);
-      }
-      outbox.remove(taskId, item);
-    }
-  }
-
-  function repayAll() {
-    return enqueue(() =>
-      published(async () => {
-        for (const taskId of outbox.tasks()) await repay(taskId);
-      }),
-    );
-  }
-
-  // A page reports its address four times a second. One Go already holds, with
-  // none owed or unknown, is answered here while Go is there.
-  function heldAddress(
+  async function observe(
+    go: TaskOwner,
     task: TaskRef,
     fact: TaskFact,
-  ): RegistryAnswer<ProductTask> | null {
-    const go = current();
-    if (!("conversation" in fact) || outbox.lost(task.taskId) || !go?.usable)
-      return null;
+  ): Promise<RegistryAnswer<ProductTask>> {
     const known = held()?.tasks.find(
       (item) => item.taskId === task.taskId && item.turnId === task.turnId,
     );
-    return known &&
-      !outbox.owes(task.taskId, "conversation") &&
-      go.conversationUrl(task.taskId) === fact.conversation
-      ? { status: "done", value: known }
-      : null;
-  }
-
-  function sendReport(go: TaskOwner, report: Report) {
-    return report.kind === "cancelled"
-      ? go.cancelled(report.ticket, report.result)
-      : observe(go, report.task, report.fact);
-  }
-
-  async function observe(go: TaskOwner, task: TaskRef, fact: TaskFact) {
-    return heldAddress(task, fact) ?? go.observe(task, fact);
+    if (
+      known &&
+      "conversation" in fact &&
+      current()?.usable &&
+      pages.addresses.get(task.taskId) === fact.conversation
+    )
+      return { status: "done", value: known };
+    const answer = await go.observe(task, fact);
+    if (known && "conversation" in fact) {
+      if (answer.status === "done")
+        pages.addresses.set(task.taskId, fact.conversation);
+      else pages.addresses.delete(task.taskId);
+    }
+    return answer;
   }
 
   function command<T>(
@@ -375,41 +356,55 @@ export function createRemoteTaskOwner(
     const run = () =>
       published(async () => {
         const { taskId, report } = about;
-        const behind =
-          taskId === undefined || late ? null : await repay(taskId);
-        // Behind what is owed a report waits its turn.
-        const answer: RegistryAnswer<T> =
-          behind && report ? behind : await sendNow(send, late);
+        const page = about.page;
+        const answer = await sendNow(send, late);
+        if (
+          !late &&
+          answer.status !== "refused" &&
+          page &&
+          source()?.ref(page.task.taskId)?.turnId === page.task.turnId
+        )
+          pages.seen(page.task, page.fact);
         if (answer.status === "unknown") opening.loseAnswer();
-        if (taskId !== undefined) {
-          if (answer.status === "unknown" && report) {
-            outbox.lose(taskId);
-          } else if (
-            report &&
-            notStored(answer) &&
-            held()?.tasks.some((task) => task.taskId === taskId)
-          ) {
-            outbox.owe(taskId, report, late);
+        if (
+          taskId !== undefined &&
+          report &&
+          (answer.status === "unknown" || answer.status === "unavailable")
+        ) {
+          if (!lost.has(taskId)) {
+            lost.add(taskId);
+            offset++;
           }
+          pages.addresses.delete(taskId);
+          if (!late && answer.status === "unavailable") missed.add(taskId);
         }
         await after?.(answer);
+        if (
+          answer.status === "done" &&
+          answer.storage === "pending" &&
+          report
+        ) {
+          pending = true;
+          return { status: "refused", code: "TASK_STATE_UNAVAILABLE" } as const;
+        }
         return answer;
       });
     // A late command waits for nothing: it is never sent.
     return late ? run() : enqueue(run);
   }
 
-  async function takeOver(
-    kept: ReadonlyMap<string, ProductTask["lifecycle"]>,
+  function takeOver(
+    kept: ReadonlyMap<string, string>,
     revision: number,
     shown: number,
-  ): Promise<void> {
-    outbox.takeOver(kept, revision, shown);
+  ) {
+    pages.retain(kept);
+    lost.clear();
+    missed.clear();
+    offset = Math.max(offset, shown - revision) + 1;
     tickets.clear();
     opening.confirm();
-    for (const taskId of outbox.tasks()) await repay(taskId);
   }
-
   function open(): Promise<RegistryAnswer<ProductTasksState>> {
     const run = opening.request();
     return enqueue(() => published(run));

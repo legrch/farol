@@ -128,7 +128,8 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				}
 				confirms := w.disk.confirms
 				err := change.make(w)
-				if say.want == nil {
+				pending := say.want == ErrUnavailable && slices.Contains([]string{"cancelled", "activity", "window", "conversation"}, change.name)
+				if say.want == nil || pending {
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -146,6 +147,16 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 					t.Fatal("the lease stayed held")
 				}
 				after := w.read()
+				if pending {
+					if !after.Pending || after.Tasks[0].Lifecycle != registry.Unknown || after.Revision <= before.Revision || !same(file, w.disk.held()) {
+						t.Fatal(after)
+					}
+					must[*DrainResult](t)(w.s.Drain(background, DrainCommand{}))
+					if w.read().Pending || same(file, w.disk.held()) {
+						t.Fatal("not stored by Drain")
+					}
+					return
+				}
 				if say.want == nil {
 					// What is published is what the file holds.
 					if held := w.disk.held(); held.Revision != after.Revision || same(held, file) {

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -20,7 +21,7 @@ import {
   createRemoteTaskOwner,
   type TaskRegistryClient,
 } from "../../apps/desktop/task/remote.ts";
-import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
+import { liveTaskRecordSchemas } from "../support/record.ts";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
 import { fakeRegistry, TestRegistry } from "../support/tasks.ts";
 
@@ -468,5 +469,50 @@ describe("the desktop tests' fake registry", () => {
       }
     },
     60_000,
+  );
+});
+
+describe("reports accepted by the registry", () => {
+  it.each(["full", "recovered", "saved"] as const)(
+    "ends Quit with the disk %s",
+    async (end) => {
+      const state = mkdtempSync(join(directory, "debt-"));
+      const client = await launch(state);
+      try {
+        const bridge = new TaskRegistryBridge(client);
+        const owner = overRegistry(bridge);
+        done(await owner.open());
+        const task = done(await owner.admit());
+        const ref = owner.ref(task.taskId)!;
+        const file = join(state, "live-tasks", "live-tasks.json");
+        chmodSync(file, 0o644);
+        const call = vi.spyOn(bridge, "observe");
+        const url = "https://chatgpt.com/c/held";
+        await owner.observe(ref, { conversation: url });
+        await owner.observe(ref, { conversation: url });
+        expect(call).toHaveBeenCalledTimes(1);
+        expect(owner.state?.tasks[0]?.lifecycle).toBe("outcome_unknown");
+        expect(await bridge.read()).toMatchObject({
+          status: "done",
+          storage: "pending",
+        });
+        await owner.observe(ref, { activity: "running" });
+        await owner.observe(ref, { activity: "idle" });
+        if (end !== "full") chmodSync(file, 0o600);
+        if (end === "saved") expect(await owner.saved()).toBe(true);
+        const quit = owner.seal(Date.now() + 5000);
+        if (end === "full")
+          await expect(quit).rejects.toThrow("LIVE_TASK_SAVE_FAILED");
+        else {
+          await quit;
+          expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+            tasks: [{ lifecycle: "completed", conversationUrl: url }],
+          });
+        }
+        expect(call).toHaveBeenCalledTimes(3);
+      } finally {
+        await client.close();
+      }
+    },
   );
 });

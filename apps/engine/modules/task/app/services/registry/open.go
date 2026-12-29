@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 )
 
-type OpenCommand struct{}
+type OpenCommand struct{ Pages []registry.Page }
 
 type OpenResult struct{ State }
 
@@ -16,17 +16,29 @@ type OpenResult struct{ State }
 // is unknown now, and so is an Agent it holds as owing a result; that is saved
 // before it is answered, and when it cannot be, the service does not open, and
 // gives the ownership up. A refused Open may be tried again. A second Open
-// answers the current state.
-func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) {
+// flushes known debt and answers the current state without replaying pages.
+func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	switch {
 	case s.opened:
-		return &OpenResult{view(s.state)}, nil
+		if !s.draining && !s.fenced {
+			if err := s.flush(ctx); err == ErrUnconfirmed {
+				return nil, err
+			}
+		}
+		return &OpenResult{s.view()}, nil
 	case s.fenced, s.closed:
 		return nil, ErrUnavailable
 	case s.parts.Repository == nil:
 		return nil, ErrUnready
+	}
+	seen := map[string]bool{}
+	for _, page := range cmd.Pages {
+		if !page.Valid() || seen[page.ID] {
+			return nil, registry.ErrValue
+		}
+		seen[page.ID] = true
 	}
 	held, busy, err := s.parts.Repository.Own(ctx)
 	if err != nil || busy {
@@ -41,7 +53,15 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 	}
 	s.state, s.opened = state, true
 	s.whole = state.Revision() > 0 || len(state.Stored().Tasks) > 0
-	return &OpenResult{view(state)}, nil
+	for _, page := range cmd.Pages {
+		task := registry.Ticket{TaskID: page.ID, TurnID: page.TurnID}
+		for _, fact := range page.Reports(state) {
+			if _, err := s.report(ctx, task, fact); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return &OpenResult{s.view()}, nil
 }
 
 // load restores the owned file. What it returns is durably stored.

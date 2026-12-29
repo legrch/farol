@@ -48,7 +48,7 @@ service RegistryService {
   rpc Close(RegistryRef) returns (RegistryChange) {
     option (farol.method.v1.outer_name) = "task.registry.close";
   }
-  // Ends new work and answers the last revision.
+  // Ends new work. OK proves storage, refusal means unsaved, unknown is final.
   rpc Drain(RegistryDrain) returns (RegistryDrained) {
     option (farol.method.v1.outer_name) = "task.registry.drain";
   }
@@ -68,7 +68,20 @@ service RegistryService {
   }
 }
 
-message RegistryOpen {}
+message RegistryOpen {
+  repeated RegistryPage pages = 1;
+}
+
+// A surviving page of one admission. Before is the activity that ended
+// when the page became idle. The window alone does not establish a result.
+message RegistryPage {
+  string task_id = 1;
+  string turn_id = 2;
+  RegistryConversation conversation = 3;
+  optional string activity = 4;
+  optional string before = 5;
+  optional string window = 6;
+}
 
 message RegistryRead {}
 
@@ -117,12 +130,16 @@ message RegistryTask {
 message RegistryState {
   uint64 revision = 1;
   repeated RegistryTask tasks = 2;
+  // Absent when stored, pending for known debt, unknown after a fence.
+  optional string storage = 3;
 }
 
 message RegistryChange {
   uint64 revision = 1;
   // The changed task. Absent once it is closed.
   RegistryTask task = 2;
+  // Only for an accepted Observe or Cancelled still awaiting storage.
+  optional string storage = 3;
 }
 
 message RegistryRef {

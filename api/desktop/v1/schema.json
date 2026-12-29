@@ -6435,11 +6435,52 @@
         }
       }
     },
+    "TaskRegistryOpen": {
+      "type": "object",
+      "fields": {
+        "pages": {
+          "type": "TaskRegistryPage[]",
+          "optional": true,
+          "maxItems": 5
+        }
+      }
+    },
+    "TaskRegistryPage": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "conversation": {
+          "type": "TaskRegistryConversation",
+          "optional": true
+        },
+        "activity": {
+          "type": "string",
+          "values": ["running", "idle", "outcome_unknown"],
+          "optional": true
+        },
+        "before": {
+          "type": "string",
+          "values": ["running", "outcome_unknown"],
+          "optional": true
+        },
+        "window": {
+          "type": "string",
+          "values": ["opened", "failed"],
+          "optional": true
+        }
+      }
+    },
     "TaskRegistryState": {
       "type": "object",
       "fields": {
         "revision": { "type": "decimal" },
-        "tasks": { "type": "TaskRegistryTask[]", "maxItems": 5 }
+        "tasks": { "type": "TaskRegistryTask[]", "maxItems": 5 },
+        "storage": {
+          "type": "string",
+          "values": ["pending", "unknown"],
+          "optional": true
+        }
       }
     },
     "TaskRegistryChange": {
@@ -6450,7 +6491,8 @@
           "type": "TaskRegistryTask",
           "optional": true,
           "description": "The changed task. Absent once it is closed."
-        }
+        },
+        "storage": { "type": "string", "values": ["pending"], "optional": true }
       }
     },
     "TaskRegistryRef": {

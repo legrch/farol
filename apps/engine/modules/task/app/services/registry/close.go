@@ -12,6 +12,7 @@ type CloseResult struct{}
 func (s *Service) Close(context.Context, CloseCommand) (*CloseResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
+	s.stop()
 	held := s.held
 	s.held, s.opened, s.closed = nil, false, true
 	if held != nil {

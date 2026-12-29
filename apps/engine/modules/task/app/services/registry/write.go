@@ -12,6 +12,7 @@ import (
 
 // change is one transition of the state and what it needs to be made.
 type change struct {
+	id string
 	// leased holds the promotion lease from before the save to after it.
 	leased bool
 	// drained: the change is still taken after Drain.
@@ -36,12 +37,17 @@ func (s *Service) admitted(c change) error {
 
 // apply makes one change: the next state from the domain, then the save, and
 // only then the state. It answers with the state the change left.
-func (s *Service) apply(ctx context.Context, c change) (registry.Registry, error) {
+func (s *Service) apply(ctx context.Context, c change) (State, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	var none registry.Registry
+	var none State
 	if err := s.admitted(c); err != nil {
 		return none, err
+	}
+	if c.id != "" {
+		if err := s.pay(ctx, c.id); err != nil && err != ErrUnavailable {
+			return none, err
+		}
 	}
 	var hold client.Hold
 	if c.leased {
@@ -65,6 +71,12 @@ func (s *Service) apply(ctx context.Context, c change) (registry.Registry, error
 	}
 	// A transition that leaves the file as it is has nothing to save.
 	if !same(stored, s.state.Stored()) {
+		// A close may retire the debt with its task. Other changes wait.
+		if len(s.debt[c.id]) != 0 {
+			if _, present := next.Task(c.id); present {
+				return none, ErrUnavailable
+			}
+		}
 		if err := s.write(ctx, stored, hold); err != nil {
 			return none, err
 		}
@@ -73,7 +85,7 @@ func (s *Service) apply(ctx context.Context, c change) (registry.Registry, error
 	if c.committed != nil {
 		c.committed()
 	}
-	return next, nil
+	return s.view(), nil
 }
 
 // release gives the lease up. A failure here comes after the save was answered,

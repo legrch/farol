@@ -33,7 +33,7 @@
   "api/proto/task/v1/delegation.proto": "94c1f8c2f0f76e94afceea09dc3c9c45d2310770ed4483253324843d3ff52278",
   "api/proto/task/v1/handoff.proto": "e24b227a85e8f223aeb7c8bee488c7b938139df172fffe3333ad68b3f1598d56",
   "api/proto/task/v1/policy.proto": "e6385993e801a3c1f6b56145ff65992b6d5f993c4c982bf699744874f8e3fa8f",
-  "api/proto/task/v1/registry.proto": "422206beac849fcd5a24e5e90b0251b094ea780afbee3b05809fd825a4e34673",
+  "api/proto/task/v1/registry.proto": "84adf88953a72745e311cac798404f9ce2132ed8ebde6c4d778fc7b97427c254",
   "api/proto/task/v1/selection.proto": "c97e505d2464f65e13cc74823e7d0e3064e27d55cb23fa435a6895594255261e",
   "gen/chat/v1/archive.pb.go": "5c3b2fff49a1a977e834ea89ef2f1f253c4dcacf3e32ffcae352bc2ae99a5946",
   "gen/chat/v1/browser.pb.go": "f18adaac3cdcf4a75f30a2feea858940bb25c94d9eca5e9a4f342008729d8600",
@@ -98,12 +98,12 @@
   "gen/task/v1/delegation.pb.go": "4f3785e1add1d87ac2584b9a9b5b1ffa88191d1587ba10d9f6b065324dba3027",
   "gen/task/v1/handoff.pb.go": "8a171df5b434b1143b4df3c110720951aa3d1582b10836f7a58690f830ddc8b7",
   "gen/task/v1/policy.pb.go": "50d8608d892066ac13aac2ee67b6ca4762f6f7322a38362657ad4270446a04cb",
-  "gen/task/v1/registry.pb.go": "805396db56aaa71bc66958cccb19dd5acfbbded7cd45b98aa4fbc68b57b6f9cd",
+  "gen/task/v1/registry.pb.go": "26927920b0f14671c1261ba0a3c4fd962ed602fb6ae59f334e8f73f994c5a0f1",
   "gen/task/v1/selection.pb.go": "93cad173716cb339ee22a3237581a9e5af9417b782ede8d528ad60aa5e9e9024",
   "gen/task/v1/taskv1connect/codex.connect.go": "7dd2765169bb82a9852269c8a1376d41a52021773e2646f6e29488a7d65e491c",
   "gen/task/v1/taskv1connect/delegation.connect.go": "3c1f2639badcaddb849739532c7862292f5ff8bffc446b91145fd8677a1d0f9a",
   "gen/task/v1/taskv1connect/handoff.connect.go": "e6dc8158b4c0360ebabfda4cfc1cfe84066df871d5dd17d5e14b387fe0dd02b4",
   "gen/task/v1/taskv1connect/policy.connect.go": "a647d6be2490600ca9db363a55c9e3e65cbcf3e769c2df564459af154697a07c",
-  "gen/task/v1/taskv1connect/registry.connect.go": "4d8d7a592f59e3ce8a7881036af94f14bb64ce876b9067e21cb976ec3edbbb43",
+  "gen/task/v1/taskv1connect/registry.connect.go": "b6568ad3cb09a3756631bca7f3c6853828ca389a7c94e61b4ac851f850d0b665",
   "gen/task/v1/taskv1connect/selection.connect.go": "67f759a235331963dcb98d9f91d7e46062b46563da32e23f1fb38996f6a85c56"
 }
