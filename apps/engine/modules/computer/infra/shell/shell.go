@@ -1,14 +1,13 @@
 // Package shell is the qualified connector shell producer: it selects one
 // root-scoped supervised bash launch over the native process package and
-// allocates its private scratch directory. It never reserves, spawns or
-// signals; the connector process service does both. Its errors are the
+// allocates its private scratch directory. The connector process service owns
+// reservation, dispatch and cancellation. Its errors are the
 // facts of a refused preparation; the process service classifies them.
 package shell
 
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -205,14 +204,12 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	if err != nil {
 		return refuse(err)
 	}
-	if f.config.fenced {
-		// Nothing has run, so on this route a refusal keeps no empty directory.
-		keep := refuse
-		refuse = func(err error) (client.Prepared, client.ObservationWorkspace, error) {
-			_ = os.Remove(scratch.Path)
-			return keep(err)
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			scratch.discard()
 		}
-	}
+	}()
 	if err := timingFailure(preparation); err != nil {
 		return refuse(err)
 	}
@@ -275,5 +272,10 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	if err != nil {
 		return refuse(err)
 	}
-	return selected, observer, nil
+	handedOff = true
+	if f.config.fenced {
+		// The fence owns scratch once it attempts the launch.
+		return selected, observer, nil
+	}
+	return &preparedShell{Selected: selected, scratch: scratch}, observer, nil
 }

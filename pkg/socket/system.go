@@ -137,8 +137,7 @@ func (s *Listener) PublishLaunch(ctx context.Context, data []byte) (publishedPat
 }
 
 // Listen creates a fresh private socket for the exact existing backend and owner.
-// A startup failure preserves any partially created path, with no replacement
-// listener, stale-path unlink, fallback port or retry.
+// A refused startup releases only its own identified entries.
 func Listen(ctx context.Context, endpoint Endpoint, published Published, methods map[string]envelope.Method, sessions Sessions) (*Listener, error) {
 	listener, _, err := listen(ctx, endpoint, published, methods, sessions)
 	return listener, err
@@ -234,31 +233,51 @@ func listen(ctx context.Context, endpoint Endpoint, published Published, methods
 	if err != nil {
 		return nil, listenRootCreate, refused
 	}
+	owned, stage := bind(config, root, safeSocket)
+	if stage != listenReady {
+		return nil, stage, refused
+	}
+	owned.ctx, owned.cancel = context.WithCancel(ctx)
+	owned.connections = make(map[*net.UnixConn]bool)
+	owned.acceptDone = make(chan struct{})
+	owned.closeDone = make(chan struct{})
+	go owned.accept()
+	go func() { <-owned.ctx.Done(); owned.beginClose() }()
+	return owned, listenReady, nil
+}
+
+// bind owns the fresh directory until it hands a qualified listener to listen.
+func bind(config listenerConfig, root string, qualify func(os.FileInfo) bool) (*Listener, listenStage) {
 	info, err := os.Lstat(root)
-	if err != nil || !safeRoot(root, info) {
-		return nil, listenRootQualify, refused
-	}
-	config.path = filepath.Join(root, endpoint.Socket)
-	if validateListener(config) != nil {
-		return nil, listenEndpointConfig, refused
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: config.path, Net: "unix"})
 	if err != nil {
-		return nil, socketFailure(err), refused
+		return nil, listenRootQualify
+	}
+	owned := &Listener{config: config, root: root, rootInfo: info}
+	defer func() {
+		if owned.listener == nil {
+			owned.remove()
+		}
+	}()
+	if !safeRoot(root, info) {
+		return nil, listenRootQualify
+	}
+	owned.config.path = filepath.Join(root, config.endpoint.Socket)
+	if validateListener(owned.config) != nil {
+		return nil, listenEndpointConfig
+	}
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: owned.config.path, Net: "unix"})
+	if err != nil {
+		return nil, socketFailure(err)
 	}
 	listener.SetUnlinkOnClose(false)
-	// The private 0700 directory controls endpoint access. Preserve the socket's
-	// creation mode instead of chmod by pathname (which could follow a replacement).
-	socketInfo, err := os.Lstat(config.path)
-	if err != nil || !safeSocket(socketInfo) {
+	// The private directory controls access. Never chmod a pathname.
+	owned.socketInfo, err = os.Lstat(owned.config.path)
+	if err != nil || !qualify(owned.socketInfo) {
 		_ = listener.Close()
-		return nil, listenSocketQualify, refused
+		return nil, listenSocketQualify
 	}
-	selectedCtx, cancel := context.WithCancel(ctx)
-	owned := &Listener{config: config, root: root, rootInfo: info, socketInfo: socketInfo, listener: listener, ctx: selectedCtx, cancel: cancel, connections: make(map[*net.UnixConn]bool), acceptDone: make(chan struct{}), closeDone: make(chan struct{})}
-	go owned.accept()
-	go func() { <-selectedCtx.Done(); owned.beginClose() }()
-	return owned, listenReady, nil
+	owned.listener = listener
+	return owned, listenReady
 }
 
 // Address is where the listener serves, and the token it asks for.
@@ -402,6 +421,24 @@ func (s *Listener) Retire() {
 	default:
 		return
 	}
+	s.remove()
+}
+
+// An unpublished listener has no launch file. A failed identity observation
+// gives no authority to unlink whatever now occupies the name.
+func (s *Listener) remove() {
+	if s.rootInfo == nil || !s.rootInfo.IsDir() {
+		return
+	}
+	if s.socketInfo != nil || s.launch.inode != 0 {
+		s.removeFiles()
+	}
+	if current, err := os.Lstat(s.root); err == nil && os.SameFile(s.rootInfo, current) {
+		_ = unix.Rmdir(s.root)
+	}
+}
+
+func (s *Listener) removeFiles() {
 	root, err := unix.Open(s.root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return
@@ -412,12 +449,15 @@ func (s *Listener) Retire() {
 	if unix.Fstat(root, &held) != nil || uint64(held.Dev) != uint64(made.Dev) || held.Ino != made.Ino {
 		return
 	}
-	socket := s.socketInfo.Sys().(*syscall.Stat_t)
-	for name, own := range map[string]fileIdentity{s.config.endpoint.Socket: {uint64(socket.Dev), socket.Ino}, s.config.endpoint.Launch: s.launch} {
+	removeEntry := func(name string, own fileIdentity) {
 		var entry unix.Stat_t
-		if unix.Fstatat(root, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && (fileIdentity{uint64(entry.Dev), entry.Ino}) == own {
+		if own.inode != 0 && unix.Fstatat(root, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && (fileIdentity{uint64(entry.Dev), entry.Ino}) == own {
 			_ = unix.Unlinkat(root, name, 0)
 		}
 	}
-	_ = unix.Rmdir(s.root)
+	if s.socketInfo != nil && s.socketInfo.Mode()&os.ModeSocket != 0 {
+		socket := s.socketInfo.Sys().(*syscall.Stat_t)
+		removeEntry(s.config.endpoint.Socket, fileIdentity{uint64(socket.Dev), socket.Ino})
+	}
+	removeEntry(s.config.endpoint.Launch, s.launch)
 }

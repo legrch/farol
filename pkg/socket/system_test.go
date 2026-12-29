@@ -157,7 +157,7 @@ func newNativeConnector(t *testing.T, handle func(context.Context, envelope.Requ
 		cancel()
 		// Listen does not report a partially created root. Do not search
 		// for or reclaim paths whose ownership cannot be established.
-		t.Fatalf("Listen failed at %s; any partial endpoint is preserved", stage)
+		t.Fatalf("Listen failed at %s", stage)
 	}
 	f.listener = listener
 	f.owned[listener.root] = listener.rootInfo
@@ -862,6 +862,109 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 				info, err := os.Lstat(path)
 				if err != nil || !os.SameFile(expected, info) {
 					t.Fatalf("Close removed/replaced original or replacement evidence: %s", path)
+				}
+			}
+		})
+	}
+}
+
+func TestBindRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		stage listenStage
+	}{
+		{"directory mode", listenRootQualify},
+		{"no access", listenRootQualify},
+		{"endpoint config", listenEndpointConfig},
+		{"path too long", listenSocketListen},
+		{"occupied", listenSocketAddressInUse},
+		{"socket mode", listenSocketQualify},
+		{"socket replaced", listenSocketQualify},
+		{"directory replaced", listenEndpointConfig},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent, err := os.MkdirTemp(socketParent, "bind-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.RemoveAll(parent); err != nil {
+					t.Error(err)
+				}
+			})
+			root := filepath.Join(parent, "root")
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			config := testConfig{Endpoint: testEndpoint{Binding: nativeBinding(), Token: strings.Repeat("a", 64)},
+				Methods: map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) { return nil, nil }}}}.listener()
+			path := filepath.Join(root, config.endpoint.Socket)
+			switch tc.name {
+			case "no access":
+				if err := os.Chmod(root, 0); err != nil {
+					t.Fatal(err)
+				}
+			case "directory mode":
+				if err := os.Chmod(root, 0755); err != nil {
+					t.Fatal(err)
+				}
+			case "endpoint config":
+				config.endpoint.Valid = func(string, string) bool { return false }
+			case "path too long":
+				config.endpoint.Socket = strings.Repeat("s", 130)
+			case "occupied":
+				if err := os.WriteFile(path, []byte("other"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "directory replaced":
+				config.endpoint.Valid = func(string, string) bool {
+					if err := os.Rename(root, root+"-original"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(root, 0700); err != nil {
+						t.Fatal(err)
+					}
+					return false
+				}
+			}
+			qualify := func(info os.FileInfo) bool {
+				switch tc.name {
+				case "socket replaced":
+					if err := os.Rename(path, path+"-original"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte("other"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					return false
+				case "socket mode":
+					return false
+				}
+				return safeSocket(info)
+			}
+			listener, stage := bind(config, root, qualify)
+			if listener != nil {
+				listener.listener.Close()
+				t.Fatal("unexpected listener")
+			}
+			if stage == listenSocketPermission && (tc.stage == listenSocketQualify || tc.name == "occupied") {
+				t.Skip("socket creation denied")
+			}
+			if stage != tc.stage && !(tc.name == "path too long" && stage == listenSocketPathTooLong) {
+				t.Fatalf("got %s, want %s", stage, tc.stage)
+			}
+			switch tc.name {
+			case "occupied", "socket replaced":
+				if data, err := os.ReadFile(path); err != nil || string(data) != "other" {
+					t.Fatal("foreign content lost", err)
+				}
+			case "directory replaced":
+				if _, err := os.Stat(root); err != nil {
+					t.Fatal("replacement removed", err)
+				}
+			default:
+				if _, err := os.Lstat(root); !os.IsNotExist(err) {
+					t.Fatal("refusal left a directory", err)
 				}
 			}
 		})

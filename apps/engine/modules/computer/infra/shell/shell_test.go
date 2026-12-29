@@ -3,12 +3,16 @@ package shell
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
@@ -93,5 +97,165 @@ func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
 		if Selection(context.Background(), config, fixedClock{}, root, validID) != nil {
 			t.Fatal(name, "composed a shell")
 		}
+	}
+}
+
+func TestDiscardScratch(t *testing.T) {
+	for _, name := range []string{"empty", "content", "replacement", "link", "different device"} {
+		t.Run(name, func(t *testing.T) {
+			s, err := scratchIn(context.Background(), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := s.Path + "-saved"
+			file := filepath.Join(s.Path, "kept")
+			switch name {
+			case "content":
+				if err := os.WriteFile(file, []byte("kept"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "replacement", "link":
+				if err := os.Rename(s.Path, saved); err != nil {
+					t.Fatal(err)
+				}
+				if name == "link" {
+					err = os.Symlink(saved, s.Path)
+				} else {
+					err = os.Mkdir(s.Path, 0700)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "different device":
+				s.Identity.Device = "other"
+			}
+			s.discard()
+			_, err = os.Lstat(s.Path)
+			if name == "empty" {
+				if !os.IsNotExist(err) {
+					t.Fatal("empty scratch retained", err)
+				}
+			} else if err != nil {
+				t.Fatal("unowned or occupied scratch lost", err)
+			}
+			if name == "content" {
+				if data, err := os.ReadFile(file); err != nil || string(data) != "kept" {
+					t.Fatal("content changed", err)
+				}
+			}
+		})
+	}
+}
+
+type scratchLaunch struct {
+	client.Selected
+	child client.Child
+	err   error
+}
+
+func (l scratchLaunch) Spawn(context.Context, client.Spawn) (client.Child, error) {
+	return l.child, l.err
+}
+
+func TestScratchBeforeStart(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		gone bool
+	}{
+		{"unused", nil, true},
+		{"refused", &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}, true},
+		{"possible start", &process.NativeFailure{Unknown: true}, false},
+		{"unclassified", context.Canceled, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := scratchIn(context.Background(), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := preparedShell{Selected: scratchLaunch{err: tc.err}, scratch: s}
+			if tc.err != nil {
+				if child, err := l.Spawn(context.Background(), client.Spawn{}); child != nil || err != tc.err {
+					t.Fatal("changed refusal", err)
+				}
+			}
+			l.DiscardUnused()
+			if _, err := os.Lstat(s.Path); os.IsNotExist(err) != tc.gone {
+				t.Fatal("unexpected scratch lifetime", err)
+			}
+		})
+	}
+}
+
+// The fixture supplies supervisor facts. Only the normal case runs a real
+// command, without the packaged watchdog or sandbox.
+type scratchChild struct {
+	client.Child
+	done   chan struct{}
+	result process.Observation
+}
+
+func (c *scratchChild) WaitForCompletion(context.Context) error { <-c.done; return nil }
+func (c *scratchChild) Read(context.Context, client.Window) (*process.Observation, error) {
+	return &c.result, nil
+}
+
+func TestScratchAfterCommand(t *testing.T) {
+	for _, name := range []string{"normal", "unknown", "content"} {
+		t.Run(name, func(t *testing.T) {
+			s, err := scratchIn(context.Background(), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := 0
+			child := &scratchChild{done: make(chan struct{}), result: process.Observation{
+				Root: process.RootExited, Waited: true, OutputDrained: true, ExitCode: &code,
+				Supervisor: process.SupervisorExited, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupUnverified}}
+			if name == "unknown" {
+				child.result.Supervisor = process.SupervisorUnknown
+			}
+			if name == "content" {
+				if err := os.WriteFile(filepath.Join(s.Path, "kept"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name != "normal" {
+				close(child.done)
+				s.after(child)
+				if _, err := os.Stat(s.Path); err != nil {
+					t.Fatal("scratch lost", err)
+				}
+				return
+			}
+			l := preparedShell{Selected: scratchLaunch{child: child}, scratch: s}
+			got, err := l.Spawn(context.Background(), client.Spawn{})
+			if got != child || err != nil {
+				t.Fatal("changed child", err)
+			}
+			l.DiscardUnused()
+			if _, err := os.Stat(s.Path); err != nil {
+				t.Fatal("early removal", err)
+			}
+			cmd := exec.Command("/bin/sh", "-c", "exit 0")
+			cmd.Dir = s.Path
+			cmd.Env = []string{"TMPDIR=" + s.Path}
+			err = cmd.Run()
+			if err != nil {
+				child.result.Supervisor = process.SupervisorUnknown
+				close(child.done)
+				t.Fatal(err)
+			}
+			code = cmd.ProcessState.ExitCode()
+			close(child.done)
+			for until := time.Now().Add(time.Second); ; {
+				if _, err := os.Lstat(s.Path); os.IsNotExist(err) {
+					break
+				}
+				if time.Now().After(until) {
+					t.Fatal("empty scratch retained")
+				}
+				time.Sleep(time.Millisecond)
+			}
+		})
 	}
 }

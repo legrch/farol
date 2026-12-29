@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -77,7 +76,7 @@ func (a admitted) WithSnapshot(_ context.Context, _ string, inspect func(port.Ac
 	return inspect(a.snapshot)
 }
 
-func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
+func TestRefusedSelectionKeepsNoEmptyDirectory(t *testing.T) {
 	now := time.Now()
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent, MutationOwnership: authority.TaskOwnership,
 		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner", TaskID: "task", SessionID: "session"}, ComputerID: "computer", ComputerGeneration: 1, AuthorityID: "authority",
@@ -89,17 +88,22 @@ func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
 			Access: authority.WriteAccess, ShellVerified: true}}}
 	lease := admitted{snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval}, deadline: now.Add(time.Minute)}
 	for _, fenced := range []bool{true, false} {
-		path := filepath.Join(t.TempDir(), "farol-shell-1")
+		parent := t.TempDir()
+		var path string
 		system := fence.System{Tools: []fence.Pin{{Path: fence.Shell}}}
 		f := fencedFactory(context.Background(), Config{RuntimeID: "child", Home: "/home/owner", fenced: fenced}, fixedClock{now: now},
 			port.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
-		f.scratch = func(context.Context) (Scratch, error) { return Scratch{Path: path}, os.Mkdir(path, 0o700) }
+		f.scratch = func(ctx context.Context) (Scratch, error) {
+			scratch, err := scratchIn(ctx, parent)
+			path = scratch.Path
+			return scratch, err
+		}
 		gone := errors.New("the root is gone")
 		f.rootIdentity = func(string) (authority.RootIdentity, error) { return authority.RootIdentity{}, gone }
 		if prepared, _, err := f.Select(context.Background(), lease, process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "true"}); prepared != nil || !errors.Is(err, gone) {
 			t.Fatal(err)
 		}
-		if _, err := os.Lstat(path); os.IsNotExist(err) != fenced {
+		if _, err := os.Lstat(path); path == "" || !os.IsNotExist(err) {
 			t.Error(fenced, err)
 		}
 	}

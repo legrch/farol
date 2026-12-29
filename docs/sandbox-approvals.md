@@ -199,12 +199,12 @@ bundle and exact command/stdin; it rechecks current policy after preparation.
 The returned observer is bound to the same sealed root. Selection does not
 reserve, dispatch, renew admission or create another operation journal.
 
-Its private `/private/tmp/farol-shell-*` directories are retained on all outcomes;
-neither root exit nor context cancellation proves descendant settlement. There
-is no recursive or crash-time cleanup. The existing connector ledger bounds
-selection attempts per backend lifetime. A qualified cleanup policy remains
-separate work. CPU composition tests use synthetic scratch/platform inputs and
-a qualifier that always refuses execution.
+Before a start is attempted, on a known start refusal or after a confirmed
+command result, the shell tries to remove its empty `/private/tmp/farol-shell-*`
+directory by device and inode. Descendants may still live, so contents stay.
+Unknown starts and results retain scratch. There is no crash-time cleanup.
+CPU composition tests use synthetic scratch/platform inputs and a qualifier
+that always refuses execution.
 
 The host/backend startup boundary can now carry a private Shell declaration on
 inherited descriptor 3, read by the

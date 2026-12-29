@@ -29,16 +29,27 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	}
 }
 
+type unusedLaunch struct {
+	Prepared
+	discarded bool
+}
+
+func (l *unusedLaunch) DiscardUnused() { l.discarded = true }
+
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
 		Confirm: func(context.Context) error { return nil }}
+	launch := &unusedLaunch{Prepared: h.owned.launch}
 	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
-		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
+		return launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	})
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
+	}
+	if !launch.discarded {
+		t.Fatal("unused launch retained")
 	}
 }
 

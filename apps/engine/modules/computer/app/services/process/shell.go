@@ -41,9 +41,19 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 	}
 	// Only the filtered command enters the ledger.
 	command := c.filter(ctx, in.Command)
+	// Selection can succeed even when scope, reservation or admission later
+	// refuses. Spawn takes ownership synchronously before Start returns.
+	type unused interface{ DiscardUnused() }
+	var selection unused
+	defer func() {
+		if selection != nil {
+			selection.DiscardUnused()
+		}
+	}()
 	out, err := on.Start(ctx, StartCommand{OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
 		Select: func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
 			prepared, workspace, err := on.selected(ctx, lease, in)
+			selection, _ = prepared.(unused)
 			if err != nil || prepared == nil || workspace == nil {
 				return nil, nil, Preparation(err)
 			}
