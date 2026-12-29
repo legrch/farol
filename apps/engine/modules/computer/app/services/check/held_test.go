@@ -402,6 +402,28 @@ func TestAStartUnderWayRefusesTheStepsBeforeASend(t *testing.T) {
 	}
 }
 
+// A Stop that comes while a claim is written finds no hold to end. The claim is
+// refused and its attempt settled, so no later step can send for it.
+func TestAStopWhileAClaimIsWrittenEndsTheClaim(t *testing.T) {
+	owner, store, native, slot, _ := holding(t)
+	store.claiming = func() { slot.claimed = true; slot.end() }
+	if err := claiming.call(context.Background(), owner); !errors.Is(err, check.ErrRefused) {
+		t.Fatal(err)
+	}
+	if phase := store.entry().Phase; phase != check.RefusedBeforeSend || slot.count() != 0 {
+		t.Fatal(phase, slot.count())
+	}
+	slot.claimed = false
+	for _, one := range []step{preparing, arming} {
+		if err := one.call(context.Background(), owner); err == nil {
+			t.Fatal(one.name, "went on after the Stop")
+		}
+	}
+	if native.armed != 0 {
+		t.Fatal("armed a check that a Stop had ended")
+	}
+}
+
 // A check which the desktop gave up without a call is ended by time, which every
 // call of it restarts.
 func TestACheckAskedNothingEndsAfterItsIdleTime(t *testing.T) {

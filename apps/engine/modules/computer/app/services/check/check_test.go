@@ -39,7 +39,7 @@ func (d *digestDouble) ScopeDigest(in client.ConnectionCheckScopeInput) (string,
 
 // checkStoreDouble keeps the domain's own journal in memory, so every
 // transition the Access Store refuses is refused here too. verify fails the
-// write of a receipt. published are the phases it was asked to write, the
+// write of a receipt, claiming is called as a claim is written. published are the phases it was asked to write, the
 // refused ones too. It qualifies no file, lock or fuse.
 type checkStoreDouble struct {
 	// mu guards the rest: a settlement writes beside the calls.
@@ -47,6 +47,7 @@ type checkStoreDouble struct {
 	journal   check.Journal
 	verify    error
 	published []check.Phase
+	claiming  func()
 }
 
 func (d *checkStoreDouble) entry() check.Entry { return d.of(checkID) }
@@ -69,6 +70,9 @@ func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check
 		return check.Entry{}, false, err
 	}
 	d.journal = next
+	if d.claiming != nil {
+		d.claiming()
+	}
 	entry, _ := next.Find(request.OperationID)
 	return entry, first, nil
 }

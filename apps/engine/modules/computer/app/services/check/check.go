@@ -95,7 +95,12 @@ func (o *Owner) Claim(ctx context.Context, id, fingerprint string) (check.Entry,
 	switch {
 	case err != nil || ctx.Err() != nil:
 	case first:
-		o.holds.keep(id, claimed)
+		if _, standing := o.holds.keep(id, claimed); !standing {
+			// A Stop came while the claim was written: nothing holds this
+			// attempt for a later Stop to end, so it ends here.
+			o.settle(id)
+			return check.Entry{}, false, check.ErrRefused
+		}
 	default:
 		o.holds.ask(id)
 	}
