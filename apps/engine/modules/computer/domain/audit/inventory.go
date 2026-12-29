@@ -2204,6 +2204,7 @@ CONTEXT_TRANSITION_FAILED
 CONTEXT_WRITE_UNPROVEN
 CONTINUITY_PUBLICATION_FENCED
 DEEP_TEST_CHANGED
+DEEP_TEST_INTERRUPTED
 DEEP_TEST_RECOVERY_UNAVAILABLE
 DEEP_TEST_RESULT_MISSING
 DEEP_TEST_UNAVAILABLE
@@ -2635,6 +2636,7 @@ admission_intent
 admitted
 applying
 awaiting-owner
+awaiting_acknowledgement
 backoff
 backpressured
 checking
@@ -2649,6 +2651,7 @@ dispatched
 downloading
 draining
 durably_stored
+granted
 handoff_offered
 host_context_confirmed
 idle

@@ -272,7 +272,7 @@ func (e *engine) unchallenged(operation string, of record, challenge string) rec
 
 // fullCheck begins one, naming the app the window shows unless it is empty.
 func fullCheck(id, app string) wire.ChatCheckBegin {
-	begin := wire.ChatCheckBegin{OperationId: id, Test: "deep"}
+	begin := wire.ChatCheckBegin{OperationId: id, Test: "deep", Unread: false}
 	if app != "" {
 		begin.AppName = &app
 	}
@@ -315,7 +315,7 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 	if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent")); !got.Granted {
 		t.Fatal("the Send of a check over a running connector")
 	}
-	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, State: "send_requested", DeltaCount: "0", ObservedCharacters: "0"}, "finish")
+	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, Phase: "submitted", Event: "click", DeltaCount: "0", ObservedCharacters: "0"}, "finish")
 	if after := e.unchallenged("challenge-after", before, attempt); *after.Connectors.SecureMcp.Challenge != *before.Connectors.SecureMcp.Challenge {
 		t.Fatalf("the check moved the challenge: %+v", after.Connectors.SecureMcp.Challenge)
 	}
@@ -330,7 +330,7 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 		t.Fatal("a Send over a stopped connector:", code)
 	}
 	unsent := "CHATGPT_SUBMIT_UNAVAILABLE"
-	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: next, State: "failed_before_submit", Code: &unsent, DeltaCount: "0", ObservedCharacters: "0"}, "finish-next")
+	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: next, Phase: "not_attempted", Event: unsent, DeltaCount: "0", ObservedCharacters: "0"}, "finish-next")
 	e.stop(t)
 }
 
@@ -391,7 +391,7 @@ func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 			if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent-full")); !got.Granted {
 				t.Fatal("the Send of a Full check over the used challenge")
 			}
-			e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, State: "send_requested", DeltaCount: "0", ObservedCharacters: "0"}, "finish-full")
+			e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, Phase: "submitted", Event: "click", DeltaCount: "0", ObservedCharacters: "0"}, "finish-full")
 			e.close(c, "stop")
 			if got := e.starts("start", "again"); got != "done" {
 				t.Fatal("the start after the Stop:", got)

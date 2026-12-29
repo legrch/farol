@@ -11,6 +11,8 @@ import { neverSent } from "../task/registry.ts";
 import {
   validate,
   type ChatCheckBegin,
+  type ChatCheckFinish,
+  type ChatCheckFinished,
   type ChatCheckBegun,
   type ChatCheckIntended,
   type ChatOperationFound,
@@ -31,12 +33,15 @@ export type LedgerAnswer<T> =
 export type OperationRecord = ChatGptTaskJournalRecord;
 /** The deep-test attempt whose journal is meant; null is the shared journal. */
 export type OperationAttempt = string | null;
-/** How the page of a check ended. */
-export type CheckResult = Readonly<
-  Pick<
-    ChatGptTaskJournalResult,
-    "state" | "code" | "deltaCount" | "observedCharacters"
-  >
+/** Facts from the check's page. The wire spells the two counts in decimal. */
+export type CheckPage = Readonly<
+  Omit<
+    ChatCheckFinish,
+    "operationId" | "deltaCount" | "observedCharacters" | "intentRefused"
+  > & { intentRefused?: boolean } & Pick<
+      ChatGptTaskJournalResult,
+      "deltaCount" | "observedCharacters"
+    >
 >;
 
 const failed = "CHATGPT_TASK_JOURNAL_FAILED";
@@ -60,12 +65,12 @@ export class OperationLedgerBridge {
   begin(
     operationId: string,
     test: ChatCheckBegin["test"],
-    appName: string | null,
+    { appName, unread }: Readonly<{ appName: string | null; unread: boolean }>,
   ): Promise<LedgerAnswer<ChatCheckBegun>> {
     return this.check(
       "begin",
       "ChatCheckBegin",
-      { operationId, test, ...(appName === null ? {} : { appName }) },
+      { operationId, test, unread, ...(appName === null ? {} : { appName }) },
       "ChatCheckBegun",
       (data) => data as ChatCheckBegun,
     );
@@ -82,29 +87,51 @@ export class OperationLedgerBridge {
     );
   }
 
-  /** How the page of a check ended. Go knows whether it was sent. */
+  /** Go returns the retained record and, sometimes, a more specific cause. */
   finish(
     operationId: string,
-    result: CheckResult,
-  ): Promise<LedgerAnswer<OperationRecord>> {
+    page: CheckPage,
+  ): Promise<
+    LedgerAnswer<Readonly<{ record: OperationRecord; cause?: string }>>
+  > {
     return this.check(
       "finish",
       "ChatCheckFinish",
       {
         operationId,
-        state: result.state,
-        ...(result.code === null ? {} : { code: result.code }),
-        deltaCount: String(result.deltaCount),
-        observedCharacters: String(result.observedCharacters),
+        phase: page.phase,
+        event: page.event,
+        notDispatched: page.notDispatched,
+        intentRefused: page.intentRefused ?? false,
+        deltaCount: String(page.deltaCount),
+        observedCharacters: String(page.observedCharacters),
       },
-      "ChatOperationRecord",
-      (data) =>
-        retainedRecord(
-          data as ChatOperationRecord,
-          operationId,
-          operationId,
-          result.state,
-        ),
+      "ChatCheckFinished",
+      (data) => {
+        const { record, cause } = data as ChatCheckFinished;
+        const held = parseRecord(record, operationId, operationId);
+        if (
+          held?.phase !== "result_retained" ||
+          !held.result ||
+          held.result.deltaCount !== page.deltaCount ||
+          held.result.observedCharacters !== page.observedCharacters
+        )
+          return null;
+        const { state } = held.result;
+        const unsent =
+          state === "failed_before_submit" || state === "not_authenticated";
+        const clickMayHaveLeft =
+          page.phase === "submitted" ||
+          (page.phase === "awaiting_acknowledgement" && !page.notDispatched);
+        if (
+          state === "completed" ||
+          (unsent && clickMayHaveLeft) ||
+          (cause !== undefined && !unsent) ||
+          (page.event === "click") !== (state === "send_requested")
+        )
+          return null;
+        return { record: held, ...(cause === undefined ? {} : { cause }) };
+      },
     );
   }
 

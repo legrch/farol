@@ -71,39 +71,51 @@ describe("the operation ledger bridge", () => {
   });
   it("answers done with the record in the file's shape", async () => {
     const page = {
-      state: "completed",
+      phase: "submitted",
+      event: "CHATGPT_TASK_TIMEOUT",
+      notDispatched: false,
       deltaCount: "2",
       observedCharacters: "9007199254740991",
     };
-    const result = { ...page, attachmentCount: "0", totalBytes: "0" };
-    const c = core(ok(held({ phase: "result_retained", result })));
+    const result = {
+      state: "outcome_unknown",
+      code: "CHATGPT_TASK_TIMEOUT",
+      deltaCount: page.deltaCount,
+      observedCharacters: page.observedCharacters,
+      attachmentCount: "0",
+      totalBytes: "0",
+    };
+    const c = core(ok({ record: held({ phase: "result_retained", result }) }));
     expect(
       await c.bridge.finish(id, {
-        state: "completed",
-        code: null,
+        phase: "submitted",
+        event: "CHATGPT_TASK_TIMEOUT",
+        notDispatched: false,
         deltaCount: 2,
         observedCharacters: 9007199254740991,
       }),
     ).toEqual({
       status: "done",
       value: {
-        ...held({ phase: "result_retained" }),
-        schema: 1,
-        result: {
-          state: "completed",
-          code: null,
-          deltaCount: 2,
-          observedCharacters: 9007199254740991,
-          attachmentCount: 0,
-          totalBytes: 0,
-          stagingCleanup: null,
+        record: {
+          ...held({ phase: "result_retained" }),
+          schema: 1,
+          result: {
+            state: "outcome_unknown",
+            code: "CHATGPT_TASK_TIMEOUT",
+            deltaCount: 2,
+            observedCharacters: 9007199254740991,
+            attachmentCount: 0,
+            totalBytes: 0,
+            stagingCleanup: null,
+          },
         },
       },
     });
     expect(c.calls).toEqual([
       {
         method: "chat.check.finish",
-        body: { operationId: id, ...page },
+        body: { operationId: id, ...page, intentRefused: false },
         effect: true,
       },
     ]);
@@ -112,7 +124,9 @@ describe("the operation ledger bridge", () => {
   it("begins a check, and permits only what Go granted", async () => {
     const begun = { prompt: "message", appName: "Farol" };
     const c = core(ok(begun), ok({ granted: false }));
-    expect(await c.bridge.begin(id, "deep", "Farol")).toEqual({
+    expect(
+      await c.bridge.begin(id, "deep", { appName: "Farol", unread: false }),
+    ).toEqual({
       status: "done",
       value: begun,
     });
@@ -123,7 +137,12 @@ describe("the operation ledger bridge", () => {
     expect(c.calls).toEqual([
       {
         method: "chat.check.begin",
-        body: { operationId: id, test: "deep", appName: "Farol" },
+        body: {
+          operationId: id,
+          test: "deep",
+          unread: false,
+          appName: "Farol",
+        },
         effect: true,
       },
       {
@@ -139,12 +158,20 @@ describe("the operation ledger bridge", () => {
       ok({ prompt: "message", appName: "Farol" }),
       ok({ prompt: "message" }),
     );
-    expect(await c.bridge.begin(id, "deep", null)).toMatchObject({
+    expect(
+      await c.bridge.begin(id, "deep", { appName: null, unread: false }),
+    ).toMatchObject({
       status: "done",
       value: { appName: "Farol" },
     });
-    expect(c.calls[0]!.body).toEqual({ operationId: id, test: "deep" });
-    expect(await c.bridge.begin(id, "deep", null)).toMatchObject({
+    expect(c.calls[0]!.body).toEqual({
+      operationId: id,
+      test: "deep",
+      unread: false,
+    });
+    expect(
+      await c.bridge.begin(id, "deep", { appName: null, unread: false }),
+    ).toMatchObject({
       status: "unknown",
     });
   });
@@ -160,13 +187,15 @@ describe("the operation ledger bridge", () => {
   });
 
   const sent = {
-    state: "completed",
-    code: null,
+    phase: "submitted",
+    event: "click",
+    notDispatched: false,
     deltaCount: 0,
     observedCharacters: 0,
   } as const;
   const each = {
-    begin: (b: OperationLedgerBridge) => b.begin(id, "deep", "Farol"),
+    begin: (b: OperationLedgerBridge) =>
+      b.begin(id, "deep", { appName: "Farol", unread: false }),
     intent: (b: OperationLedgerBridge) => b.intent(id),
     finish: (b: OperationLedgerBridge) => b.finish(id, sent),
     acknowledge: (b: OperationLedgerBridge) => b.acknowledge(null, id),
@@ -214,26 +243,92 @@ describe("the operation ledger bridge", () => {
   });
 
   // Each command ends in one phase; a done answer in another proves nothing.
-  const completed = {
-    state: "completed",
+  const requested = {
+    state: "send_requested",
     deltaCount: "0",
     observedCharacters: "0",
     attachmentCount: "0",
     totalBytes: "0",
   };
-  const retained = { phase: "result_retained", result: completed };
+  const retained = { phase: "result_retained", result: requested };
+
+  it("rejects inconsistent manual check replies without replacing the result", async () => {
+    const waiting = {
+      ...sent,
+      phase: "awaiting_acknowledgement",
+      event: "throw",
+    } as const;
+    const refusal = {
+      ...requested,
+      state: "failed_before_submit",
+      code: "CHATGPT_SUBMIT_UNAVAILABLE",
+    };
+    const unknown = {
+      ...requested,
+      state: "outcome_unknown",
+      code: "CHATGPT_TASK_ERROR",
+    };
+    const cause = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED";
+    const reply = (
+      result: typeof requested & { code?: string },
+      reason?: string,
+    ) =>
+      core(
+        ok({
+          record: held({ ...retained, result }),
+          ...(reason && { cause: reason }),
+        }),
+      ).bridge;
+    for (const [page, result, reason] of [
+      [waiting, { ...requested, state: "completed" }],
+      [sent, unknown],
+      [sent, requested, cause],
+      [waiting, requested],
+      [{ ...waiting, phase: "submitted" }, refusal],
+      [waiting, refusal],
+      [
+        waiting,
+        {
+          ...refusal,
+          state: "not_authenticated",
+          code: "CHATGPT_SIGN_IN_REQUIRED",
+        },
+      ],
+      [waiting, unknown, cause],
+      [{ ...waiting, phase: "submitted", notDispatched: true }, refusal],
+    ] as const) {
+      expect(await reply(result, reason).finish(id, page)).toEqual({
+        status: "unknown",
+        code: failed,
+      });
+    }
+    expect(
+      await reply(refusal).finish(id, { ...waiting, notDispatched: true }),
+    ).toMatchObject({ status: "done" });
+    expect(
+      await reply(refusal, cause).finish(id, {
+        ...waiting,
+        phase: "not_attempted",
+        event: "session",
+      }),
+    ).toMatchObject({ status: "done", value: { cause } });
+  });
+
   const ends = {
     finish: [
       each.finish,
-      held(retained),
+      { record: held(retained) },
       [
-        held(),
-        held({ phase: "dispatch_intent" }),
-        held({ phase: "result_retained" }),
-        held({
-          ...retained,
-          result: { ...completed, state: "outcome_unknown" },
-        }),
+        { record: held() },
+        { record: held({ phase: "dispatch_intent" }) },
+        { record: held({ phase: "result_retained" }) },
+        {
+          record: held({
+            ...retained,
+            result: { ...requested, deltaCount: "1" },
+          }),
+        },
+        { record: held({ ...retained, operationId: other }) },
       ],
     ],
     acknowledge: [
@@ -259,12 +354,19 @@ describe("the operation ledger bridge", () => {
 
   it("sends nothing without a core or with a value no record holds", async () => {
     const c = core(ok(held()));
-    expect(await c.bridge.begin("short", "deep", "Farol")).toEqual({
+    expect(
+      await c.bridge.begin("short", "deep", {
+        appName: "Farol",
+        unread: false,
+      }),
+    ).toEqual({
       status: "refused",
       code: failed,
     });
     c.lose();
-    expect(await c.bridge.begin(id, "deep", "Farol")).toEqual({
+    expect(
+      await c.bridge.begin(id, "deep", { appName: "Farol", unread: false }),
+    ).toEqual({
       status: "refused",
       code: failed,
     });
@@ -278,7 +380,10 @@ describe("the operation ledger bridge", () => {
         new RequestNotSentError(),
         ok({ prompt: "message", appName: "Farol" }),
       );
-      const first = passing.bridge.begin(id, "deep", "Farol");
+      const first = passing.bridge.begin(id, "deep", {
+        appName: "Farol",
+        unread: false,
+      });
       await vi.advanceTimersByTimeAsync(20);
       expect(await first).toMatchObject({ status: "done" });
       const full = core(new RequestNotSentError());

@@ -70,7 +70,8 @@ func TestNoSendIsPermittedOverAnotherConnection(t *testing.T) {
 				t.Fatal(got, err)
 			}
 			did(t, e)
-			if _, err := s.Finish(ctx, FinishCommand{ID: one, Result: ended}); err != nil || e.intended {
+			kept, err := s.Finish(ctx, FinishCommand{ID: one, Page: stopped, IntentRefused: true})
+			if err != nil || e.intended || kept.Cause != row.want.(*failure.Error).Code() {
 				t.Fatal(err, e.intended)
 			}
 			did(t, e, "retain")

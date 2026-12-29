@@ -47,7 +47,10 @@ describe("the permit to send", () => {
       code: expect.any(String),
     });
     expect((await owner.permit(id)).status).toBe("refused");
-    expect((await owner.begin(id, "deep", "Farol")).status).toBe("refused");
+    expect(
+      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
+        .status,
+    ).toBe("refused");
     expect(go.intent).toHaveBeenCalledTimes(1);
     expect(go.begin).not.toHaveBeenCalled();
   });
@@ -96,7 +99,10 @@ describe("after a fresh start", () => {
   it("sends the next operation where Go reopened the journal", async () => {
     const { go, owner } = ledger();
     expect(await recoveredOperations(owner, false, true)).toEqual([]);
-    expect((await owner.begin(id, "deep", "Farol")).status).toBe("done");
+    expect(
+      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
+        .status,
+    ).toBe("done");
     expect(await owner.permit(id)).toEqual({ status: "done" });
     expect((await owner.finish(id, {} as never)).status).toBe("done");
     expect(go.recover.mock.calls).toEqual([[false, true]]);
@@ -108,7 +114,10 @@ describe("after a fresh start", () => {
       intent: async () => refused,
     });
     expect(await recoveredOperations(owner, false, true)).toEqual([]);
-    expect((await owner.begin(id, "deep", "Farol")).status).toBe("refused");
+    expect(
+      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
+        .status,
+    ).toBe("refused");
     expect((await owner.permit(id)).status).toBe("refused");
   });
 });
@@ -254,7 +263,10 @@ describe("after the engine was replaced", () => {
       [false, true],
       [true, true],
     ]);
-    expect((await owner.begin(id, "deep", "Farol")).status).toBe("refused");
+    expect(
+      (await owner.begin(id, "deep", { appName: "Farol", unread: false }))
+        .status,
+    ).toBe("refused");
     expect((await owner.permit(id)).status).toBe("refused");
     await owner.seal(Date.now() + 1_000, Promise.resolve());
   });
@@ -491,7 +503,10 @@ describe("Quit", () => {
     const { owner } = ledger({
       begin: () => new Promise((resolve) => (answer = resolve)),
     });
-    const preparing = owner.begin(id, "deep", "Farol");
+    const preparing = owner.begin(id, "deep", {
+      appName: "Farol",
+      unread: false,
+    });
     owner.stop();
     answer({ status: "done", value: {} } as never);
     expect(await preparing).toEqual({

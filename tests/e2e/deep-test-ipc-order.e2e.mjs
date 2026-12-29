@@ -40,11 +40,11 @@ const secureMcpConnectorRuntime = { isRunning: () => true, getTunnelObservation:
 const snapshot = { status:'ready', settings:guidedSettingsFixture() };
 const configuration = {snapshot:()=>snapshot};
 let sends=0, observedOverlay='';
-const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async(prompt,_attachments,observer)=>{ observedOverlay=shellOverlay; await observer.onDispatchIntent(); assert.equal(observer.beforeSend(),true); assert.equal(observer.manualSubmissionOnly,true); sends++; return {state:'send_requested',code:null,deltaCount:0,observedCharacters:0}; }};
+const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async(prompt,_attachments,observer)=>{ observedOverlay=shellOverlay; await observer.onDispatchIntent(); assert.equal(observer.beforeSend(),true); assert.equal(observer.manualSubmissionOnly,true); sends++; observer.onCheckPhase('submitted');return {state:'send_requested',code:null,deltaCount:0,observedCharacters:0}; }};
 const liveTaskRoutes=new Map();
 // Every ledger call done: the order under proof is the host's, not the ledger's.
 const done=(value)=>async()=>({status:'done',value});
-const operationLedger = createOperationLedger(()=>({begin:done({prompt:'synthetic check'}),intent:done({granted:true}),finish:done({}),acknowledge:done({}),recover:done([]),read:done(null)}));
+const operationLedger = createOperationLedger(()=>({begin:done({prompt:'synthetic check'}),intent:done({granted:true}),finish:done({record:{result:{state:'send_requested',code:null}}}),acknowledge:done({}),recover:done([]),read:done(null)}));
 let selectedTaskId='', deepTestRecoveryReady=true, recoverableDeepTests=[], connectorStartInFlight=null, browserHomeSurfaceOpen=true, section='browser', shellOverlay='task-menu', pendingChatGptReadonlyTask=null, recoverableChatGptTask=null;
 // Go's side of the admission: it takes every push and enters the task until it is left.
 const entered=[], left=[], held=[], freed=[];

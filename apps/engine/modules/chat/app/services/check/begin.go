@@ -9,9 +9,10 @@ import (
 // BeginCommand starts a check. App is the app that the owner is shown as chosen,
 // empty where the window shows none.
 type BeginCommand struct {
-	ID   string
-	Kind check.Kind
-	App  string
+	ID     string
+	Kind   check.Kind
+	App    string
+	Unread bool
 }
 
 // BeginResult has what the page is to be given and the app it is to pick.
@@ -30,6 +31,9 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	if s.held != "" || s.doubted || !cmd.Kind.Valid() {
 		return nil, ErrUnavailable
 	}
+	if cmd.Unread {
+		return nil, ErrUnread
+	}
 	over, err := s.parts.Connections.Current(ctx)
 	if err != nil {
 		return nil, err
@@ -41,5 +45,6 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 		return nil, s.failed(err)
 	}
 	s.held, s.over, s.intended = cmd.ID, over, false
+	s.intentCause = ""
 	return &BeginResult{Message: check.Message(cmd.Kind, over.App, cmd.ID), App: over.App}, nil
 }
