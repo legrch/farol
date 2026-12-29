@@ -34,7 +34,7 @@ It finds the newest release, downloads it, verifies the checksums and the releas
 > **Farol is in beta and is not signed or notarized by Apple yet.** You need an Apple Silicon Mac and a ChatGPT account or workspace that offers **Developer mode and Tunnel connections**. [What the installer checks](docs/start/installation.md).
 
 > [!TIP]
-> **Already have Farol running?** Use **Settings → General → Check for updates** inside the app. The install command accepts an empty `/Applications/Farol.app` slot only; it can retain a profile after a confirmed completed update.
+> **Already have Farol running?** Quit it and delete it from Applications first; see [Install a new version](docs/guides/updates.md). The install command accepts an empty `/Applications/Farol.app` slot only; your data stays.
 
 <a id="what-can-i-do-with-it"></a>
 
@@ -212,25 +212,15 @@ Start with the state Farol actually shows, and note the version and exact error.
 | **Workspace access refused**                                    | Review the saved path, Access choice, exclusions and **✓ Works**. Use **Check access** if offered. Broader access is not a fix for an unavailable tool.                          |
 | **Workspace changed during a check** (`WORKSPACE_ROOT_CHANGED`) | The folder or its saved settings changed while a check ran, so it stopped. Check the folder in **Setup → Workspaces** and try again; resolve any unknown operation first.        |
 | **A result is pending or unknown**                              | Open **Review unresolved actions**, then **Refresh status** to observe the original operation. Do not repeat Connect, Test or an edit, delete state, or change tunnels.          |
-| **An update is blocked**                                        | Read the stated blocker. Pending work or an active session can block an update. Settle the original work; do not replace the app or delete its journals.                         |
 
 More in [Connection troubleshooting](docs/guides/troubleshooting.md).
 
 <a id="updates-and-recovery"></a>
 <a id="need-help"></a>
 
-## Updates
+## New versions
 
-Closing the window leaves Farol running; **Command+Q** quits it. To update an installation set up for trusted updates:
-
-1. Open **Settings → General → Check for updates** and review the offered version and release notes.
-2. Choose **Download Update** and wait for verification.
-3. Finish active work, then choose **Install and Relaunch** once.
-4. After relaunch, check the version and connection status.
-
-![Check for updates, download and verify, install and relaunch, then check the version](docs/media/guide/output/Farol-09-updates-dark.gif)
-
-For an interrupted update, open **Settings → General → Update recovery…** and use only the action offered. [Update Farol](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
+Closing the window leaves Farol running; **Command+Q** quits it. Farol does not update itself: quit it, delete it from Applications, put the new release there and open it. Your data stays. [Install a new version](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
 
 ## Go deeper
 

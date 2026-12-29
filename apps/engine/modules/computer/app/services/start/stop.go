@@ -10,7 +10,7 @@ import (
 )
 
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
-// or an installed update's where Owner is false. Renewed is the owner's Stop
+// or Quit's where Owner is false. Renewed is the owner's Stop
 // asked anew by Farol, whose row says so. Change is asked by the window's folder
 // flow as an owner's Stop, whose row and session say the change. The context of
 // Stop carries Quit's deadline, which bounds the waiting for the start under way
@@ -19,8 +19,8 @@ import (
 // answer with that Begun: it is refused, having done nothing, where a start was
 // begun since or anything is under way.
 type StopCommand struct {
-	Owner, Update, Renewed, Change bool
-	Since                          *uint64
+	Owner, Renewed, Change bool
+	Since                  *uint64
 }
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
@@ -116,8 +116,6 @@ func (c StopCommand) ended() connector.SessionEnd {
 		return connector.EndedByChange
 	case c.Owner:
 		return connector.EndedByOwner
-	case c.Update:
-		return connector.EndedByUpdate
 	}
 	return connector.EndedByQuit
 }

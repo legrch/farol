@@ -61,9 +61,6 @@ export async function presentDesktop(
         done.applyLayout();
         done.publishLayout();
       },
-      requestUpdates: () => {
-        done.requestUpdates();
-      },
       quit: () => {
         app.quit();
       },

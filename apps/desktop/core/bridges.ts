@@ -12,7 +12,6 @@ import { DesktopFactsBridge } from "../bridge/computer/facts.ts";
 import { LifetimeBridge } from "../bridge/computer/lifetime.ts";
 import { SettingsDocuments } from "../bridge/computer/settings.ts";
 import { TunnelBridge } from "../bridge/computer/tunnel.ts";
-import { UpdateChannel } from "../bridge/release/channel.ts";
 import { CodexDiscoveryBridge } from "../bridge/task/discovery.ts";
 import { TaskModelPolicyBridge } from "../bridge/task/policy.ts";
 import { TaskRegistryBridge } from "../bridge/task/registry.ts";
@@ -37,8 +36,6 @@ export abstract class CoreBridges {
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
-  // The installed updater's methods; ended before the pipe is closed.
-  readonly updates: UpdateChannel;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
   // Go's owner of the connector's starts, stops, resume and supervision.
@@ -78,7 +75,6 @@ export abstract class CoreBridges {
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
-    this.updates = new UpdateChannel(client);
     this.tunnel = new TunnelBridge(client);
     this.connection = new ConnectionBridge(client, this.documents);
     this.lifetime = new LifetimeBridge(client);

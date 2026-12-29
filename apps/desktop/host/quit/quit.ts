@@ -15,7 +15,7 @@ import type { DesktopAdmission } from "../admission";
 import type { Cell } from "../cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
-import { CORE_CLOSE_LIMIT_MS } from "../../core/host";
+
 import { recordQuit, type RecordPorts } from "./record";
 import type { Sequence } from "../startup/sequence";
 
@@ -40,16 +40,12 @@ const TASK_SAVE_QUIT_BUDGET_MS = 8_000;
 // For Go's answer that it admits nothing more; the stop does not depend on it.
 const FACTS_QUIT_BUDGET_MS = 2_000;
 
-type DrainOptions = Parameters<typeof createQuitDrain>[0];
-
 export type QuitPorts = Readonly<
-  Omit<ClaimPorts, "desktopAdmission" | "installedUpdates" | "process"> &
+  Omit<ClaimPorts, "desktopAdmission" | "process"> &
     Omit<
       CollectPorts,
       | "connectorStartQuitBudgetMs"
-      | "coreCloseReserveMs"
       | "flushOperationsLog"
-      | "installedUpdates"
       | "now"
       | "startupConfirmed"
       | "told"
@@ -95,13 +91,6 @@ export type QuitPorts = Readonly<
       previousHostAdmissionReady: boolean;
       /** Null only in a build that carries no Go core. */
       compiledGoCore: unknown;
-      installedUpdates: Readonly<{
-        close: () => Promise<void>;
-        stopTimer: () => void;
-        quitPreparation: Readonly<{
-          prepare: NonNullable<DrainOptions["prepare"]>;
-        }>;
-      }>;
     }
 >;
 
@@ -110,18 +99,6 @@ export function assembleQuit(ports: QuitPorts): void {
   const { windowMode, trace, drained } = ports;
   const quitRecordGate = createRecordGate();
 
-  // The outcome of the last quit's drain: F3-3's reader (the tooling-side
-  // `promotion-obligations.mjs` and its `update/lease.ts` counterpart) both
-  // insist on a private regular file with no symlink standing in for it.
-  //
-  // S35-TA-8: that discipline now lives in `quit/store.ts`, where it
-  // can be tested. The version here claimed parity with the live-task writer
-  // in a comment while skipping three of the things the store does — the
-  // private-root check, the replaceable-target check and the directory sync
-  // after the rename — and nothing could catch that, because `boot/run.ts` exports
-  // nothing and no test loads it. The bytes still come from the shared
-  // `quit/receipt.ts` contract, so writer and reader cannot disagree about a
-  // field the way they once did about `at`.
   const recordQuitReceipt: RecordPorts["recordQuitReceipt"] = async (
     receipt,
   ) => {
@@ -203,7 +180,7 @@ export function assembleQuit(ports: QuitPorts): void {
       quitProgress.observe(stage);
     },
     // Latched once, after the attempt is claimed and before the first
-    // synchronous preparation step: the updater's effect fence and every
+    // synchronous preparation step: every
     // closer then see Quit in progress. A throwing step is an unconfirmed
     // stop, never a skipped drain.
     onClaim: quitClaim({
@@ -216,15 +193,10 @@ export function assembleQuit(ports: QuitPorts): void {
       isolatedE2EHome: ports.isolatedE2EHome,
       process,
       connectorStatusTimer: ports.connectorStatusTimer,
-      installedUpdates: ports.installedUpdates,
     }),
     preparationMs: QUIT_PREPARATION_MS,
     recordReserveMs: QUIT_RECORD_RESERVE_MS,
-    prepare: prepareAfterStartup(
-      ports.startup,
-      ports.installedUpdates.quitPreparation.prepare,
-      () => quitProgress.observe({ stage: "update-preparation-begin" }),
-    ),
+    prepare: prepareAfterStartup(ports.startup),
     // The receipt first, then — only for a confirmed drain — the run marker
     // written at start (N03/D2); see apps/desktop/host/quit/record.
     record: recordQuit({
@@ -253,7 +225,7 @@ export function assembleQuit(ports: QuitPorts): void {
     }),
     // QuitDrain has already waited for owned children and recorded the result.
     // A second soft Quit can remain held by Electron windows/native handlers;
-    // finish this exact attempt without reopening the drain or another update.
+    // finish this exact attempt without reopening the drain.
     quit: () => {
       try {
         // app.exit skips will-quit; release the owned tray explicitly. The
@@ -273,9 +245,7 @@ export function assembleQuit(ports: QuitPorts): void {
         (ports.previousHostAdmissionReady ||
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
-      installedUpdates: ports.installedUpdates,
-      // The flush runs between the updater's end and the core's close.
-      coreCloseReserveMs: QUIT_LOG_FLUSH_MS + CORE_CLOSE_LIMIT_MS,
+
       stagingCleanups: ports.stagingCleanups,
       told: () => ports.desktopAdmission.told(),
       toldQuitBudgetMs: FACTS_QUIT_BUDGET_MS,

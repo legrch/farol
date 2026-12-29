@@ -54,11 +54,9 @@ if (
   const expected = {
     schema: "farol-core-test-completion/1",
     completedSteps: coreTestSteps({
-      nested: true,
       node: process.execPath,
       go: "go",
     }).map((step) => step.id),
-    nested: true,
     protocolFiles: coreProtocolFiles,
   };
   if (
@@ -79,7 +77,7 @@ if (
       (file) =>
         typeof file !== "string" ||
         // tests/ suites, or co-located tests beside source (test-placement.mjs).
-        !/^(?:tests\/[A-Za-z0-9_./-]+\.test\.(?:ts|tsx|mjs)|(?:src|apps\/desktop)\/[A-Za-z0-9_./-]+\.test\.tsx?)$/u.test(
+        !/^(?:tests\/[A-Za-z0-9_./-]+\.test\.(?:ts|tsx|mjs)|apps\/desktop\/[A-Za-z0-9_./-]+\.test\.tsx?)$/u.test(
           file,
         ) ||
         file.split("/").includes(".."),

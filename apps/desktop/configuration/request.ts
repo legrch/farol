@@ -5,11 +5,6 @@ import {
 } from "../ipc/configuration/contract";
 import type { DesktopAdmission } from "../host/admission";
 
-// The way of one Settings request into its command: a desktop that quits or
-// updates takes none, nor does one whose engine is not there, the count tells
-// both that one is under way, and the reply is published once. What a command may
-// change is its owner's to admit.
-
 export type ConfigurationRequestPorts = Readonly<{
   configuration: () => object | null;
   desktopAdmission: Pick<
@@ -37,7 +32,7 @@ export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
     if (desktopAdmission.leaving())
       return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
     // A support export needs no engine, no settings and no authority, and fences
-    // nothing: it is no configuration request an update or the connection waits
+    // nothing: it is no configuration request the connection waits
     // for.
     const parsed = ProductConfigurationCommandSchema.safeParse(value);
     if (parsed.success && parsed.data.kind === "support.export")

@@ -36,10 +36,7 @@ export function dependencyFences(
       : null;
   const attachmentConfirmed = setupCompletionChecks(settings, {
     buildId: snapshot.buildId ?? "",
-    current:
-      snapshot.status === "current" &&
-      snapshot.runtime === "ready" &&
-      snapshot.update.phase !== "applying",
+    current: snapshot.status === "current" && snapshot.runtime === "ready",
     signInObservation: snapshot.signInObservation ?? null,
     signInCheck: snapshot.setupSignInCheck ?? null,
   }).attachment;

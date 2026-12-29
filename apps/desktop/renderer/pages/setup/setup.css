@@ -338,14 +338,11 @@
 .setup-wizard [aria-label="ChatGPT sign-in"] > button {
   margin: 2px 0 10px;
 }
-.settings-update-controls .setting-row {
+.settings-version {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-.settings-update-controls label.setting-row {
-  justify-content: space-between;
 }
 
 /* Keep a saved-result observation next to its step without a warning card. */

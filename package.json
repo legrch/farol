@@ -35,7 +35,6 @@
     "build": "node tooling/build.mjs",
     "package": "node -e \"console.error('A candidate is built only by: task package (clean environment, isolated wrapper).'); process.exit(1)\"",
     "verify:package": "node tooling/verify-package.mjs",
-    "promote": "node tooling/promote-preview.mjs",
     "preview": "electron _output/build/app/main.cjs",
     "preview:owner": "node tooling/owner-preview.mjs build-run",
     "preview:development": "node tooling/dev.mjs",

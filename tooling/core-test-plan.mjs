@@ -60,9 +60,6 @@ export const coreParts = Object.freeze({
       "ts-architecture",
       "root-go-vet",
       "ingress-native",
-      "nested-go-race",
-      "nested-go-vet",
-      "nested-go-absent",
       "protocol",
       "desktop-types",
       "all-types",
@@ -152,7 +149,7 @@ export function corePartSteps(steps, part, listPackages) {
     });
 }
 
-export function coreTestSteps({ nested, node, go }) {
+export function coreTestSteps({ node, go }) {
   return [
     {
       id: "generated-wire",
@@ -183,27 +180,6 @@ export function coreTestSteps({ nested, node, go }) {
       executable: node,
       args: ["tooling/check-ingress-native.mjs"],
     },
-    ...(nested
-      ? [
-          {
-            id: "nested-go-race",
-            executable: go,
-            args: ["test", "-p=2", "-race", "./..."],
-            cwd: "resources/native/go",
-          },
-          {
-            id: "nested-go-vet",
-            executable: go,
-            args: ["vet", "./..."],
-            cwd: "resources/native/go",
-          },
-        ]
-      : [
-          {
-            id: "nested-go-absent",
-            message: "Nested release Go module absent from this accepted base.",
-          },
-        ]),
     {
       id: "protocol",
       executable: node,

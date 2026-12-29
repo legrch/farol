@@ -14,11 +14,10 @@ var holding = invocation.Call[wire.ComputerAuthorityHold, *computerv1.AuthorityH
 	Request: "ComputerAuthorityHold", Response: "ComputerAuthorityHeld", Ended: ended[wire.ComputerAuthorityHold],
 }
 
-// HoldAuthority takes the reservation of the authority for an update, or the
-// connector's slot for a check.
-func (s *Server) HoldAuthority(ctx context.Context, in *computerv1.AuthorityHold) (*computerv1.AuthorityHeld, error) {
+// HoldAuthority takes the connector slot for a check.
+func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold) (*computerv1.AuthorityHeld, error) {
 	connection := invocation.Connection(ctx)
-	result, err := s.authority.Acquire(ctx, service.AcquireCommand{Update: in.GetKind() == "update", Connection: connection})
+	result, err := s.authority.Acquire(ctx, service.AcquireCommand{Connection: connection})
 	if err != nil {
 		return nil, err
 	}
@@ -33,5 +32,5 @@ func (s *Server) HoldAuthority(ctx context.Context, in *computerv1.AuthorityHold
 		return nil, errors.Join(err, lost)
 	}
 	return &computerv1.AuthorityHeld{Status: statuses[result.Status], Code: optional(result.Code), Id: optional(result.ID),
-		HeldBy: optional(string(result.HeldBy)), Running: optional(string(result.Running)), HandedOff: optional(result.HandedOff), State: state}, nil
+		State: state}, nil
 }

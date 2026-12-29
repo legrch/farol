@@ -1,4 +1,4 @@
-import { atDeadline, wallClock } from "../../../src/pkg/deadline/deadline";
+import { atDeadline, wallClock } from "../host/deadline";
 
 // The receipt's on-disk contract (schema, serializer, parser) is owned by
 // `quit/receipt.ts` and shared with the promotion reader; the desktop's
@@ -222,8 +222,6 @@ export type QuitPreparationContext = Readonly<{
   canStartEffect(): boolean;
 }>;
 
-// Structurally accepts the existing normal-Quit updater receipt. Accepted
-// means preparation's ACK only, never proof that an update was installed.
 export type QuitPreparationResult = Readonly<{
   status: "accepted" | "skipped" | "blocked" | "unknown";
 }>;
@@ -233,7 +231,6 @@ export type QuitDrainPorts = Readonly<{
   // The hook and its downstream ports must honor the effect fence; a race
   // against a timeout alone cannot prevent a late dispatch. Keep the
   // original attempt/unknown outcome: no retry, recursive Quit or relaunch.
-  // Download preference is not consent for an install-on-Quit effect.
   prepare?(context: QuitPreparationContext): Promise<QuitPreparationResult>;
   // Every owned child after preparation (if present): the host check and the
   // connector. Collected exactly once; a child that unregisters itself

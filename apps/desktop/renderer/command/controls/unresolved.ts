@@ -15,7 +15,6 @@ import { activityRows } from "../../computer/activity/unresolved";
 import { setupRows } from "../../checkpoint/unresolved";
 import { runtimeRows } from "../../computer/connection/unresolved";
 import { editRows } from "../../computer/folder/unresolved";
-import { updateRows } from "../../release/update/unresolved";
 
 const unresolved = (intent: Intent) =>
   intent.state === "pending" ||
@@ -77,6 +76,5 @@ export function unresolvedActions(
     ...setupRows(snapshot),
     ...runtimeRows(snapshot),
     ...editRows(snapshot),
-    ...updateRows(snapshot),
   ];
 }

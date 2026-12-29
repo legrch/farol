@@ -102,10 +102,7 @@ export function readStep(
     live &&
     setupCompletionChecks(settings, {
       buildId: snapshot.buildId ?? "",
-      current:
-        snapshot.status === "current" &&
-        snapshot.runtime === "ready" &&
-        snapshot.update.phase !== "applying",
+      current: snapshot.status === "current" && snapshot.runtime === "ready",
       signInObservation: snapshot.signInObservation ?? null,
       signInCheck: snapshot.setupSignInCheck ?? null,
     })[step];

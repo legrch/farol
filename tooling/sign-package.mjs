@@ -63,7 +63,7 @@ import { sourceIdentity } from "./source-identity.mjs";
 // docs/reference/modules/release/signed-package.md. Every external tool is
 // called through `run`, and only the last step gives the result its name.
 export const SIGNED_PACKAGE_SCHEMA = 8;
-const PROGRAMS = ["farol-backend", "update-archive.py", "tunnel-client"];
+const PROGRAMS = ["farol-backend", "tunnel-client"];
 const TICKET = "Contents/CodeResources";
 const COMPONENTS = [...INNER_COMPONENTS, OUTER_COMPONENT];
 
@@ -168,11 +168,10 @@ async function readUnsigned(directory, candidate, vendor) {
     artifact.electronSourceSha256 === vendor.runtimeTree,
     "SIGNING_VENDOR_RUNTIME_MISMATCH",
   );
-  for (const name of ["tunnel-client", "update-archive.py"])
-    requireValue(
-      entries.get(resource(name))?.content === vendor[name],
-      `SIGNING_VENDOR_BYTES_MISMATCH:${name}`,
-    );
+  requireValue(
+    entries.get(resource("tunnel-client"))?.content === vendor["tunnel-client"],
+    "SIGNING_VENDOR_BYTES_MISMATCH:tunnel-client",
+  );
   await assertInventory(app);
   const components = [];
   for (const component of COMPONENTS)
@@ -459,8 +458,6 @@ const VENDOR = async () => ({
   runtimeTree: ELECTRON_RUNTIME.extractedTreeDigest,
   "tunnel-client": (await import("../apps/desktop/connector/client.ts"))
     .TUNNEL_CLIENT.sha256,
-  "update-archive.py": (await import("./native-archive-build.mjs"))
-    .NATIVE_ARCHIVE_SHA256,
 });
 
 /**

@@ -19,6 +19,9 @@ var stopping = invocation.Call[wire.ComputerConnectorStop, *computerv1.Connector
 // change.
 func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*computerv1.ConnectorStopped, error) {
 	by := service.Stopper(in.GetKind())
+	if by != service.Owner && by != service.Quit && by != "renewed" {
+		return nil, errRequest
+	}
 	if in.GetResume() {
 		if by != service.Owner {
 			return nil, errRequest
@@ -38,14 +41,9 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*compu
 	if err != nil {
 		return nil, err
 	}
-	var handedOff *string
-	if by == service.Update && s.handedOff != nil {
-		handedOff = optional(s.handedOff())
-	}
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorStopped{Status: statuses[result.Status], Code: optional(result.Code), State: state,
-		Drain: optional(result.Drain), HandedOff: handedOff}, nil
+	return &computerv1.ConnectorStopped{Status: statuses[result.Status], Code: optional(result.Code), State: state}, nil
 }

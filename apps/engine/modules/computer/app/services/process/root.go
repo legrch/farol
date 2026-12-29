@@ -3,7 +3,6 @@ package process
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -75,8 +74,7 @@ type Root struct {
 	Slots    chan struct{}
 	Valid    func(string) bool
 	// Retirement is the refusal a failed drain leaves on the ledger.
-	Retirement  func() error
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Retirement func() error
 }
 
 var _ peer.ProcessEnds = Root{}
@@ -126,19 +124,6 @@ func (r Root) DrainProcesses(ctx context.Context) error {
 	}
 	_, err = connector.Drain(ctx, DrainCommand{})
 	return err
-}
-
-// CommandsEnded reports whether every command of the connector has ended, and
-// waits for it within the given time. Commands that nobody can count have not.
-func (r Root) CommandsEnded(ctx context.Context, within time.Duration) bool {
-	connector, err := r.read()
-	if err != nil {
-		return false
-	}
-	bounded, done := r.WithTimeout(ctx, within)
-	defer done()
-	ended, err := connector.Ended(bounded, EndedQuery{Wait: within > 0})
-	return err == nil && ended.Ended
 }
 
 // ProcessEnd is how one process of this lifetime ended, for the operations log.

@@ -45,7 +45,6 @@ export function createContinuation(
       ports.lifecycle.disposed() ||
       state.status !== "current" ||
       state.runtime !== "ready" ||
-      state.update.phase === "applying" ||
       state.route !== "loaded" ||
       state.intents[attempt.intention]?.state !== "applied" ||
       state.intents["settings:chatgpt.verify:"]?.state !== "applied" ||
@@ -70,8 +69,7 @@ export function createContinuation(
     if (
       attempt &&
       (ports.navigationRevision() !== attempt.navigationRevision ||
-        (value.buildId !== undefined && value.buildId !== attempt.buildId) ||
-        value.update?.phase === "applying")
+        (value.buildId !== undefined && value.buildId !== attempt.buildId))
     )
       returnAttempt = null;
   }

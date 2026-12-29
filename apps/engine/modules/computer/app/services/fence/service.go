@@ -20,8 +20,6 @@ type Service struct {
 	owned   map[string]bool
 	readers readers
 	yield   time.Duration
-	// draining says, under turn, that a drain takes or holds the fence.
-	draining bool
 }
 
 func New(files repo.Fence, now func() time.Time) *Service {

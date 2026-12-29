@@ -7,8 +7,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/host"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/host"
 )
 
 // RecordKind says what the one saved conversation of a profile is: an address

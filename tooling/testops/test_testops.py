@@ -475,15 +475,9 @@ class Measurement(unittest.TestCase):
             (root / "_output/ignored.go").write_text("excluded by the actual checker")
             self.assertEqual(third, measure.architecture_inputs(root))
 
-    def test_nested_module_and_symlink_match_checker_policy(self):
+    def test_symlink_matches_checker_policy(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "resources/native/go").mkdir(parents=True)
-            (root / "resources/native/go/go.mod").write_text("module fixture")
-            (root / "resources/native/go/excluded.go").write_text("excluded nested module")
-            first = measure.architecture_inputs(root)
-            (root / "resources/native/go/excluded.go").write_text("still excluded")
-            self.assertEqual(first, measure.architecture_inputs(root))
             (root / "escape.go").symlink_to("/etc/passwd")
             with self.assertRaisesRegex(ValueError, "ARCHITECTURE_SOURCE_SYMLINK"):
                 measure.architecture_inputs(root)

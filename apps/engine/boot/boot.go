@@ -21,11 +21,7 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
-	installcommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/install"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
-	slotcommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/slot"
-	updatercommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/updater"
-	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -92,26 +88,14 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
 	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
 	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
-		deferred(updatercommand.NewClosed, container.ReleaseClosedHelper),
-		deferred(updatercommand.NewOwned, container.ReleaseOwnedHelper),
-		deferred(updatercommand.NewLive, container.ReleaseLiveHelper),
-		deferred(updatercommand.NewInstallation, func() updatercommand.InstallationDependencies { return container.ReleaseInstallation(BuildID) }),
 		deferred(recoverycommand.NewDiscover, preservation),
 		deferred(recoverycommand.NewObserve, preservation),
 		deferred(recoverycommand.NewPreserve, preservation),
-		deferred(slotcommand.New, slot),
-		deferred(slotcommand.NewLocalPublication, func() slotcommand.LocalPublication { return container.ReleaseLocalPublication(BuildID) }),
-		deferred(slotcommand.NewInterruptedRetirement, func() slotcommand.InterruptedRetirement { return container.ReleaseInterruptedRetirement(BuildID) }),
-		deferred(slotcommand.NewSettlement, func() slotcommand.Settlement { return container.ReleaseSettlement(BuildID) }),
-		deferred(slotcommand.NewRetirement, func() slotcommand.Retirement { return container.ReleaseRetirement(BuildID) }),
-		deferred(slotcommand.NewCleanup, func() slotcommand.Cleanup { return container.ReleaseCleanup(BuildID) }),
-		deferred(slotcommand.NewPlacement, func() slotcommand.Placement { return container.ReleasePlacement(BuildID) }),
 		deferred(recoverycommand.NewPrepare, recovery),
 		deferred(recoverycommand.NewInspect, recovery),
 		deferred(recoverycommand.NewInspectPrepared, recovery),
@@ -119,7 +103,6 @@ func commandTable() (command.Table, error) {
 		deferred(inspectioncommand.NewState, inspection),
 		deferred(inspectioncommand.NewTerminated, inspection),
 		deferred(inspectioncommand.NewTerminal, inspection),
-		deferred(installcommand.New, container.ReleaseInstall),
 		deferred(evidencecommand.New, container.SupportReport),
 		command.Command{Name: servercommand.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			service, err := container.ComputerServer()

@@ -90,7 +90,6 @@ export type MenuBarPorts = Readonly<{
     actions: Readonly<{
       open: () => void;
       current: () => void;
-      updates: () => void;
       quit: () => void;
     }>,
     status: () => Readonly<{
@@ -102,7 +101,6 @@ export type MenuBarPorts = Readonly<{
   reopen: () => void;
   runningTask: () => Readonly<{ taskId: string; label: string }> | null;
   showTask: (taskId: string) => void;
-  requestUpdates: () => void;
   quit: () => void;
   connection: () => MenuBarConnection;
   attached: (state: MenuBarState) => boolean;
@@ -122,9 +120,6 @@ export async function startMenuBar(
           const task = ports.runningTask();
           if (task) ports.showTask(task.taskId);
           ports.reopen();
-        },
-        updates: () => {
-          ports.requestUpdates();
         },
         quit: () => {
           ports.quit();

@@ -18,7 +18,7 @@ class AffectedAdmission(unittest.TestCase):
         self.suite = {"id": "node-cloud-01", "runner": "vitest", "cwd": ".", "workers": 2,
                       "timeoutMs": 300000, "files": ["tests/unit/a.test.ts", "tests/unit/unrelated.test.mjs"]}
         self.cloud = {"version": 1, "scope": "cloud", "mixedSelections": [], "deferredFiles": [], "suites": [self.suite]}
-        self.metadata = {"go": {"gaps": [], "observations": [{"module": "go.mod"}, {"module": "resources/native/go/go.mod"}],
+        self.metadata = {"go": {"gaps": [], "observations": [{"module": "go.mod"}],
                                 "packages": [{"files": ["modules/chat/domain/policy_test.go"]}]}}
 
     def project(self):

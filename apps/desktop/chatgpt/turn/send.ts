@@ -9,7 +9,7 @@ import {
   activationDecision,
   appVerificationRefusal,
 } from "./task";
-import { raceDeadline } from "../../../../src/pkg/deadline/deadline";
+import { raceDeadline } from "../../host/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock, monotonicNow } from "../clock";
 import type { PreparedTurn, TurnTarget } from "./prepare";

@@ -874,7 +874,8 @@ function go(sdk, args, cwd, env) {
       cwd,
       env,
       encoding: "utf8",
-      timeout: 180_000,
+      // Every build compiles from an empty cache, which takes minutes on a busy Mac.
+      timeout: 600_000,
       maxBuffer: 16 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });

@@ -7,7 +7,7 @@ import { withinQuitDeadline } from "../../quit/drain";
 
 // The saved ChatGPT conversation is Go's: it reads its record, decides over it
 // and writes it. This is the desktop's side: what Go last answered of it, shown
-// without asking again, and what an update and Quit must wait for. Nothing here
+// without asking again, and what Quit must wait for. Nothing here
 // is sent twice.
 
 export type RetainedBridge = Pick<
@@ -73,7 +73,7 @@ export type RetainedConversation = Readonly<{
     | null
   >;
   /**
-   * For an installed update: every call was answered and none may have left a
+   * Every call was answered and none may have left a
    * write unproven.
    */
   saved(): Promise<boolean>;
@@ -122,7 +122,7 @@ export function createRetainedConversation(
         : Promise.resolve({ status: "refused", code: FAILED });
     };
 
-  // A call an update and Quit wait for: one that may write.
+  // A call Quit wait for: one that may write.
   function call(
     send: () => Promise<RetainedAnswer | null>,
   ): Promise<RetainedAnswer> {
@@ -229,7 +229,7 @@ export function createRetainedConversation(
           : continuity();
       }
       // The seal comes after every command ended, so one it refuses lost its
-      // task's record: Quit and an update do not confirm that.
+      // task's record: Quit does not confirm that.
       unkept ||= sealed;
       if (sealed || unconfirmed) {
         await send(false).catch(() => null);

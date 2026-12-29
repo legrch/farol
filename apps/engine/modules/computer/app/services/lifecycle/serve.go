@@ -33,7 +33,7 @@ func (c *Connection) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult,
 	return &ServeResult{}, nil
 }
 
-// Class is what a call of a member is to the fence, to a Stop and to an update.
+// Class is what a call of a member is to the fence, and to a Stop.
 type Class uint8
 
 const (
@@ -43,9 +43,6 @@ const (
 	// Recording records or flushes what a member did. It starts no effect and
 	// finds nothing out, so neither a summary nor a Stop refuses it.
 	Recording
-	// Changing changes a folder or starts a command. While an update holds the
-	// authority none begins.
-	Changing
 	// Searching reads only and may take seconds, so it gives way to a Stop and to
 	// whoever takes the fence alone.
 	Searching
@@ -66,25 +63,10 @@ func (c *Connection) serve(ctx context.Context, cmd ServeCommand) error {
 	case Recording:
 		cmd.Run(ctx, Under{})
 		return nil
-	case Changing:
-		return c.change(ctx, cmd)
 	case Searching:
 		return c.search(ctx, cmd)
 	case Settling:
 		return c.settle(ctx, cmd)
-	}
-	return c.fenced(ctx, cmd, nil, nil)
-}
-
-// change begins one change or command, or refuses it before anything of it is
-// claimed or recorded.
-func (c *Connection) change(ctx context.Context, cmd ServeCommand) error {
-	if c.Work != nil {
-		leave, begun := c.Work()
-		if !begun {
-			return domain.ErrUpdating
-		}
-		defer leave()
 	}
 	return c.fenced(ctx, cmd, nil, nil)
 }

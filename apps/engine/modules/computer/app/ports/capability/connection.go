@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // The owners around the life of the connection, as the owner's commands and the
@@ -37,15 +36,15 @@ type ConnectionStopped struct {
 	Left bool
 }
 
-// ConnectionStop says who asks for a Stop: the owner, an installed update, or
+// ConnectionStop says who asks for a Stop: the owner or
 // Quit where neither is set. Renewed is the owner's too, asked by Farol for him.
 // Change is the folder flow's of the window: the session ends for a change.
 // Since, where set, finishes an earlier answer: the Stop is refused while a
 // start or a Stop is under way, and for good where a start begun after that
 // answer sent or wrote something.
 type ConnectionStop struct {
-	Owner, Update, Renewed, Change bool
-	Since                          *uint64
+	Owner, Renewed, Change bool
+	Since                  *uint64
 }
 
 // ConnectionEvent is one event of the host or the owner for the supervision.
@@ -110,18 +109,11 @@ type ConnectionLaunch struct {
 	Successor bool
 }
 
-// ConnectionDrain is one update's drain as its call off needs it.
-type ConnectionDrain struct {
-	WasRunning      bool
-	Before, Stopped *document.Object
-}
-
 // ConnectionResume is what Farol does by itself with the saved connection.
 type ConnectionResume interface {
-	// Launch and CalledOff answer the outcome of their run. An error is the end
+	// Launch answers the outcome of its run. An error is the end
 	// of the waiting alone.
 	Launch(context.Context, ConnectionLaunch) (string, error)
-	CalledOff(context.Context, ConnectionDrain) (string, error)
 	// Answered looks again after a command, and Supersede leaves the connector
 	// of this launch to the owner. Started says that a start of the owner's own
 	// was answered other than refused; of the Stops since, only an owner's ends its

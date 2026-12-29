@@ -5,7 +5,7 @@
 // state the same globs and tests/unit/test-scope-plan.test.mjs keeps them equal.
 
 /** Source roots that may hold co-located tests. */
-export const colocatedRoots = Object.freeze(["src", "apps/desktop"]);
+export const colocatedRoots = Object.freeze(["apps/desktop"]);
 
 /** Co-located tests here need a DOM and run with vitest.renderer.config.ts. */
 export const rendererRoots = Object.freeze(["apps/desktop/renderer"]);

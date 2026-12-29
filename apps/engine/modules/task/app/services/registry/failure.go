@@ -10,7 +10,7 @@ var (
 	ErrUnavailable = failure.New(failure.Refused, "TASK_STATE_UNAVAILABLE")
 	// ErrUnready: Open has no state directory, or cannot read what it holds.
 	ErrUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
-	// ErrExcluded: an update holds the promotion lease, or took it over.
+	// ErrExcluded: another process holds the admission lease or took it over.
 	ErrExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")
 	// ErrIdentity: an identity the caller brought cannot be a task's, or cannot
 	// be carried back as it is.

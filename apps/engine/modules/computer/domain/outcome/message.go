@@ -33,7 +33,6 @@ var causes = words([][2]string{
 	{"AUTHORITY_CHANGE_IN_PROGRESS", "The owner is changing access: wait a moment before the next call. The connection may drop meanwhile and come back by itself: if calls keep failing, ask the owner to connect this Mac in Setup → Connect this Mac."},
 	{"AUTHORITY_STOP_UNFINISHED", "An earlier change of access did not finish: ask the owner to quit Farol and open it again."},
 	{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE COMPUTER_APPROVAL_STORE_UNAVAILABLE COMPUTER_MUTATION_STORE_UNAVAILABLE COMPUTER_MUTATION_FINGERPRINT_FAILED SETTINGS_UNAVAILABLE", "Farol could not read its own records. If it happens again, ask the owner to restart Farol."},
-	{"COMPUTER_UPDATE_DRAIN_ACTIVE", "Farol is installing an update: wait until the owner says it is done."},
 	{"COMPUTER_SUMMARY_PHASE_ACTIVE", "Farol takes no such call while it makes a summary: wait until that ends."},
 	{"COMPUTER_EXECUTION_FENCE_UNREADABLE COMPUTER_EXECUTION_FENCE_RELEASE_FAILED COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE COMPUTER_FENCE_UNHELD", "Farol cannot confirm that it may run now: ask the owner to restart Farol."},
 	{"WORKSPACE_EDIT_NO_MATCH", "An oldText is not in the file as written. Read it again and copy the text."},

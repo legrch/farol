@@ -8,8 +8,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-// A call that only reads gives way to whoever takes the fence alone, such as an
-// update's drain or a summary phase: nobody is held off by what can be asked
+// A call that only reads gives way to the summary phase, so it can be asked
 // again.
 
 // yield is how long a taker waits for the calls it ended, and so the longest it

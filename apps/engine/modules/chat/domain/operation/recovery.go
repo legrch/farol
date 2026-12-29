@@ -35,45 +35,8 @@ func Reopen(held Record, found bool, at time.Time) (next Record, write, settled 
 	return held, false, false
 }
 
-// Obligation is what a record makes an update of the product wait for.
-type Obligation uint8
-
-const (
-	NoObligation Obligation = iota
-	// DispatchPrepared: a preview may still be sent.
-	DispatchPrepared
-	// DeliveryPending: a Send may have happened and its result is undelivered.
-	DeliveryPending
-)
-
-// Obligation of the record.
-func (r Record) Obligation() Obligation {
-	switch r.Phase {
-	case Prepared:
-		return DispatchPrepared
-	case Intended, Retained:
-		return DeliveryPending
-	}
-	return NoObligation
-}
-
-// Diagnostic reports a deep-test result that the installed updater may leave in
-// the retained history: known, and with nothing of attachments.
-func (r Record) Diagnostic() bool {
-	if r.Kind != Readonly || r.Phase != Retained || !r.HasResult ||
-		r.Result.Attachments != 0 || r.Result.Bytes != 0 || r.Result.Cleanup != NoCleanup {
-		return false
-	}
-	switch r.Result.State {
-	case Completed, FailedBeforeSubmit, NotAuthenticated:
-		return true
-	}
-	return false
-}
-
-// Unsettled reports that the operation of the shared journal may have made a
-// conversation that nobody took delivery of: its intent is stored, it is not
-// acknowledged and nothing says that no message left.
+// Unsettled reports a stored intent without acknowledgement where the
+// message may have left.
 func Unsettled(held Record, found bool) bool {
 	return found && (held.Phase == Intended || held.Phase == Retained) &&
 		(!held.HasResult || held.Result.State == Completed || held.Result.State == OutcomeUnknown)

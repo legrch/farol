@@ -3,7 +3,7 @@ import type { QuitTrace } from "../../quit/trace";
 
 // Quit's record step: the receipt first, then, only for a confirmed drain, the
 // run marker written at start (N03/D2). An undrained quit, or a receipt that
-// could not be written, leaves the marker in place, and the next promotion
+// could not be written, leaves the marker in place, and the next startup
 // reads that as a stop that never confirmed, never as a clean quit. Main keeps
 // every owner; the operations log and the trace are late
 // getters, read when the step runs. The one owner write, `quitDrained`, is a

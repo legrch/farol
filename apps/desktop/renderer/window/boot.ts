@@ -1,5 +1,5 @@
 // The start of the window, in named steps: subscribe, read the bootstrap, adopt
-// it, choose the first page, read the update and read again what was missed.
+// it, choose the first page, read again what was missed.
 import type { z } from "zod";
 import { ProductTasksStateSchema } from "../../ipc/task/task";
 import { engineDown } from "../../ipc/shell/runtime";
@@ -20,8 +20,6 @@ import { launchDestination, welcomeDestination } from "../navigation/history";
 import type { Host } from "../navigation/host";
 import type { Layout } from "../navigation/layout";
 import type { Visits } from "../navigation/visits";
-import type { UpdateView } from "../release/update/adopt";
-import type { UpdateIntents } from "../release/update/intents";
 import { BootstrapProjectionSchema } from "./snapshot";
 import type { Readback } from "./readback";
 import type { Session } from "./session";
@@ -103,8 +101,6 @@ export type BootPorts = Readonly<{
     Host,
     "act" | "sectionWaits" | "waitingSectionSelects" | "settleSection"
   >;
-  update: UpdateView;
-  settlePendingCheck: UpdateIntents["settlePendingCheck"];
   record: (event: unknown) => void;
   refresh: () => Promise<void>;
 }>;
@@ -131,7 +127,7 @@ type Asked = Readonly<{
 
 export function createBoot(ports: BootPorts): Boot {
   const { api, snapshot, patch, disposed } = ports;
-  const { browser, readback, signin, visits, update } = ports;
+  const { browser, readback, signin, visits } = ports;
   let started: Promise<void> | null = null;
   let booting = true;
   let missed = false;
@@ -153,7 +149,6 @@ export function createBoot(ports: BootPorts): Boot {
       api.onRuntimeEvent(ports.record),
       api.onConnectionStatus?.((value) => ports.connection.adopt(value)) ??
         (() => {}),
-      api.onInstalledUpdateState(update.adopt),
       api.onBrowserHistoryState?.(browser.adoptHistory) ?? (() => {}),
       api.onBrowserRouteState(browser.adoptRoute),
       api.onTaskSurfaceState((value) => {
@@ -232,11 +227,10 @@ export function createBoot(ports: BootPorts): Boot {
    * placeholders. Restore them in place without adding navigation.
    */
   function restoreTask(selected: string): void {
-    const { update: view, tasks } = snapshot();
+    const { tasks } = snapshot();
     if (
       !visits.taskChosen() &&
       !ports.host.waitingSectionSelects() &&
-      view.phase !== "applying" &&
       selected !== "" &&
       tasks.tasks.some((task) => task.taskId === selected)
     )
@@ -275,15 +269,7 @@ export function createBoot(ports: BootPorts): Boot {
     if (disposed()) return;
     if (snapshot().route === "loaded") signin.observe();
     signin.scheduleReads();
-    const revision = update.revision();
-    try {
-      const value = await api.installedUpdate({ kind: "status" });
-      if (update.revision() === revision) update.adopt(value);
-    } catch {
-      if (update.revision() === revision) update.unread();
-    }
     if (refreshPending || missed) await ports.refresh();
-    await ports.settlePendingCheck(disposed());
   }
 
   return {

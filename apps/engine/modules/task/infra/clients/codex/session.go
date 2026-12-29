@@ -9,7 +9,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/pkg/process"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/process"
 )
 
 // The process of one connection: its proxy, its pipes and their end.

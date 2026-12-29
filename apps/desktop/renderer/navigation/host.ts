@@ -1,7 +1,6 @@
 // What the host asks of the window: a section, a step of the history, a sheet or
 // a fresh read. Each event counts once, and none older than the last does.
 import { ShellActionSchema } from "../../ipc/shell/state";
-import type { PreloadApi } from "../contract/preload";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import type { SignIn } from "../chat/session/observation";
@@ -10,7 +9,6 @@ import { closedOverlayPatch, type Layout } from "./layout";
 import type { Visits } from "./visits";
 
 type HostPorts = Readonly<{
-  api: Pick<PreloadApi, "openUpdates">;
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;
   disposed: () => boolean;
@@ -28,14 +26,11 @@ type HostPorts = Readonly<{
     | "dismissOverlay"
   >;
   signin: Pick<SignIn, "invalidate" | "observe">;
-  /** The Updates surface opened. */
-  updatesOpened: () => void;
   refresh: () => void;
 }>;
 
 export type Host = Readonly<{
   act: (value: unknown) => void;
-  openUpdates: () => void;
   /** Whether a section was asked for while the window starts. */
   sectionWaits: () => boolean;
   /** Whether that section still counts and names a task there is. */
@@ -60,13 +55,8 @@ export function createHost(ports: HostPorts): Host {
     ports.snapshot().tasks.tasks.some((task) => task.taskId === taskId);
 
   function goToSection(action: SectionNavigationAction): boolean {
-    const { status, update, destination: previous } = ports.snapshot();
-    if (
-      ports.disposed() ||
-      status !== "current" ||
-      !ports.tasksKnown() ||
-      update.phase === "applying"
-    )
+    const { status, destination: previous } = ports.snapshot();
+    if (ports.disposed() || status !== "current" || !ports.tasksKnown())
       return false;
     if (action.taskId !== "" && !hasTask(action.taskId)) return false;
     ports.patch(closedOverlayPatch(ports.snapshot()));
@@ -77,14 +67,7 @@ export function createHost(ports: HostPorts): Host {
     return true;
   }
 
-  function openUpdates(): void {
-    if (ports.disposed() || ports.snapshot().update.phase === "applying")
-      return;
-    ports.api.openUpdates();
-  }
-
   return {
-    openUpdates,
     sectionWaits: () => waiting !== null,
     waitingSectionSelects: () =>
       waiting !== null &&
@@ -130,10 +113,6 @@ export function createHost(ports: HostPorts): Host {
           return ports.layout.overlay("search");
         case "close-overlay":
           return ports.layout.dismissOverlay();
-        case "open-updates":
-          openUpdates();
-          ports.updatesOpened();
-          return;
       }
       if (
         action.source === "auth-window-closed" &&

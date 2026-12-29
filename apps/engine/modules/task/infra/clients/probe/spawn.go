@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/legrch/farol/pkg/process"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/process"
 )
 
 // limits bound one run.

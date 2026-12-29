@@ -43,54 +43,44 @@ export function heldCard(
 }
 
 export function progressCard(
-  {
-    computer,
-    connection,
-    appChecking,
-    restoring,
-    updating,
-    checkingFolders,
-  }: Facts,
+  { computer, connection, appChecking, restoring, checkingFolders }: Facts,
   snapshot: WindowSnapshot,
   {
     checking,
     connectionPending,
   }: { checking: boolean; connectionPending: boolean },
 ): Progress {
-  const [title, detail] = updating
-    ? ["Restarting to update…", "Your saved setup stays in place."]
-    : restoring
-      ? ["Starting Farol…", "Loading your saved setup and connection."]
-      : connection.restoring
+  const [title, detail] = restoring
+    ? ["Starting Farol…", "Loading your saved setup and connection."]
+    : connection.restoring
+      ? [
+          "Connecting again…",
+          "Farol is restoring your saved connection by itself. Your saved setup stays in place.",
+        ]
+      : appChecking
         ? [
-            "Connecting again…",
-            "Farol is restoring your saved connection by itself. Your saved setup stays in place.",
+            "Checking ChatGPT connection…",
+            "Waiting for ChatGPT to confirm it can reach this Mac.",
           ]
-        : appChecking
-          ? [
-              "Checking ChatGPT connection…",
-              "Waiting for ChatGPT to confirm it can reach this Mac.",
-            ]
-          : [
-              connectionPending && !computer.localConnectionCurrent
-                ? "Connecting to this Mac…"
-                : checkingFolders &&
-                    !checking &&
-                    snapshot.connectionChecking !== true
-                  ? "Checking workspaces…"
-                  : "Checking connection…",
-              checkingFolders
-                ? "Farol is checking folder access. Your saved setup stays in place."
-                : "Checking the local connection. Your saved setup stays in place.",
-            ];
+        : [
+            connectionPending && !computer.localConnectionCurrent
+              ? "Connecting to this Mac…"
+              : checkingFolders &&
+                  !checking &&
+                  snapshot.connectionChecking !== true
+                ? "Checking workspaces…"
+                : "Checking connection…",
+            checkingFolders
+              ? "Farol is checking folder access. Your saved setup stays in place."
+              : "Checking the local connection. Your saved setup stays in place.",
+          ];
   return {
     title: title!,
     detail: detail!,
-    slowDetail: updating
-      ? "The update is still being installed. Your setup remains saved."
-      : "The current check is still in progress. Your setup remains saved.",
+    slowDetail:
+      "The current check is still in progress. Your setup remains saved.",
     action: appChecking ? "view" : checking ? "checking" : null,
-    waits: connection.restoring && !updating && !restoring,
+    waits: connection.restoring && !restoring,
   };
 }
 
@@ -184,14 +174,12 @@ export function statusCard(
       !connection.unconfirmedSavedSetup &&
       (connection.connected || connection.savedSetupReady)
         ? {
-            disabled:
-              snapshot.update.phase === "applying" ||
-              !commandAllowed(
-                snapshot,
-                "connector.check-health",
-                undefined,
-                local,
-              ),
+            disabled: !commandAllowed(
+              snapshot,
+              "connector.check-health",
+              undefined,
+              local,
+            ),
           }
         : null,
     review: connection.transportNeedsAttention

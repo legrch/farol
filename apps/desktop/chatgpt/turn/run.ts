@@ -48,7 +48,7 @@ export async function runTurn(
 }
 
 // Refuses before any task or sign-in state changes, also when no browser is
-// open. An update's final idle proof remains reserved until its release.
+// open.
 function refuseCall(
   route: TurnRoute,
   { profile, appTarget, attachments, observer }: TurnCall,
@@ -67,7 +67,6 @@ function refuseCall(
   if (requiredAppName !== undefined && !isValidAppTargetName(requiredAppName))
     return new TurnSeen().refused("CHATGPT_APP_TARGET_INVALID");
   const busy = taskInProgressRefusal({
-    updateAdmission: route.updateAdmitted(),
     taskInFlight: route.taskInFlight(),
   });
   return busy === null ? null : new TurnSeen().refused(busy);

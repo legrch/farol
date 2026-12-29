@@ -42,11 +42,6 @@ import { sourceSnapshot } from "./source-identity.mjs";
 import { assertNotTestInput } from "./test-placement.mjs";
 import { BRAND_RESOURCES, verifyBrandAssets } from "./brand-contract.mjs";
 import {
-  assertNativeArchiveBytes,
-  compileNativeArchive,
-  NATIVE_ARCHIVE_OUTPUT,
-} from "./native-archive-build.mjs";
-import {
   compilerProblems,
   dependencyDrift,
   packageRootOf,
@@ -257,19 +252,6 @@ await Promise.all([
     plugins: [attestInputs],
     write: !checkWitnessInputs,
   }),
-  ...[
-    ["tooling/verify-package-standalone.mjs", "update-package.mjs"],
-    ["tooling/update-slot.mjs", "update-slot.mjs"],
-    ["tooling/update-obligations.mjs", "update-obligations.mjs"],
-  ].map(([entry, outputName]) =>
-    build({
-      ...common,
-      entryPoints: [entry],
-      outfile: path.join(output, outputName),
-      platform: "node",
-      format: "esm",
-    }),
-  ),
 ]);
 await checkExactPackageWitnessInputs({
   root,
@@ -283,15 +265,6 @@ if (checkWitnessInputs) {
   process.exit(0);
 }
 await Promise.all([
-  // runtime.cjs is an inert entry kept for installed verifiers; see
-  // docs/installed-update-helper.md, bridge rule.
-  ...[
-    ["resources/native/update_helper.py", "update-helper.py"],
-    ["resources/native/runtime.cjs", "runtime.cjs"],
-  ].map(async ([source, name]) => {
-    const bytes = await readBuildInput(source);
-    await fs.writeFile(path.join(output, name), bytes, { mode: 0o600 });
-  }),
   readBuildInput("apps/desktop/renderer/shell/shell.html").then((bytes) =>
     fs.writeFile("_output/build/app/shell.html", bytes),
   ),
@@ -324,26 +297,8 @@ await Promise.all([
     ).then((bytes) => fs.writeFile(path.join(output, resource.output), bytes)),
   ),
 ]);
-const nativeArchive = await compileNativeArchive({
-  root,
-  readSource: readBuildInput,
-  ...(goInputs
-    ? { compilerExecutable: path.join(goInputs.toolchain.root, "bin/go") }
-    : {}),
-});
 const tunnelInput = await embedTunnelClient(output, root);
 inputRecords.set(`dependency:${tunnelInput.path}`, tunnelInput);
-assertNativeArchiveBytes(nativeArchive.bytes);
-await fs.writeFile(
-  path.join(output, NATIVE_ARCHIVE_OUTPUT),
-  nativeArchive.bytes,
-  {
-    mode: 0o700,
-  },
-);
-await fs.chmod(path.join(output, NATIVE_ARCHIVE_OUTPUT), 0o700);
-for (const record of nativeArchive.dependencies)
-  inputRecords.set(`dependency:${record.path}`, record);
 await verifyBrandAssets(output);
 await verifyGeistBuild(output);
 await verifyNativeHelper(path.join(output, NATIVE_SAFE_OPEN_HELPER.output));

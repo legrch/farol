@@ -1,15 +1,10 @@
+import { historicalKinds, historicalCodes } from "./historical.ts";
 import { z } from "zod";
 import { recordableOperationCodes } from "./codes.ts";
 import { operationKinds } from "./kinds.ts";
 import { NativeRefusalReasonSchema } from "./refusal.ts";
 
-export const operationSources = [
-  "ChatGPT",
-  "Setup",
-  "You",
-  "Updater",
-  "Codex",
-] as const;
+export const operationSources = ["ChatGPT", "Setup", "You", "Codex"] as const;
 export const operationOutcomes = [
   "done",
   "refused",
@@ -106,8 +101,10 @@ const OperationEntryV1Schema = z.strictObject({
   id: z.string().uuid(),
   at: z.number().int().nonnegative().safe(),
   ...OperationMetadataSchema.shape,
+  source: z.enum([...operationSources, "Updater"]),
+  kind: z.enum([...operationKinds, ...historicalKinds]),
   outcome: OperationOutcomeSchema,
-  code: z.enum(recordableOperationCodes).nullable(),
+  code: z.enum([...recordableOperationCodes, ...historicalCodes]).nullable(),
   durationMs: OperationDurationSchema,
   lifecycle: z
     .strictObject({

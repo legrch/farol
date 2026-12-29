@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { verifyPackageContent } from "./verify-package-content.mjs";
 
-// Build tooling bundles this trusted entry into the installed app. Arguments
+// The release producer runs this on the bytes restored from its archive. Arguments
 // are exact private staging paths and release claims, never executable payload.
 const [
   artifactFile,

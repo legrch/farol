@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/pkg/profile"
 
@@ -117,7 +116,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
 		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: auditsvc.NewCodex(r.log, time.Now),
-		BuildID: r.buildID, Work: hostsvc.Desktop{Owner: r.desktopFacts}.Work,
+		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
 		Changing: func() bool { return r.reserving.Held(context.Background()) }})
@@ -330,7 +329,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),
-		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),
+		bind.Launch(r.launch.lifetime, r.launch.fence),
 		bind.Check(r.ingress.checkOwner),
 		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),
 		bind.Host(r.desktopFacts),
@@ -339,13 +338,11 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Custody(r.custody, state, claim),
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
 		bind.Authority(r.reserving.Authority, state, claim),
-		bind.Connection(r.connection, state, r.handedOff(), claim),
+		bind.Connection(r.connection, state, claim),
 		bind.Connector(r.connector.Service),
-		bind.Delivery(r.delivery),
 		bind.SelfTest(r.connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
 			return r.ingress.selfTest(r.connector)
 		})),
-		bind.Update(r.updater),
 		bind.Support(evidencerpc.Where(r.settings != nil && r.support != nil, r.support), claim),
 	)
 }

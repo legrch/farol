@@ -2,12 +2,12 @@ import {
   createCoreArtifactVerifier,
   type CoreArtifactDeclaration,
   type CoreArtifactExpectation,
-} from "../../../src/pkg/kernel/infra/artifact.ts";
+} from "./verifier.ts";
 export type {
   CoreBuildBinding,
   CoreBinaryBinding,
   CoreArtifactDeclaration,
-} from "../../../src/pkg/kernel/infra/artifact.ts";
+} from "./verifier.ts";
 import type { Client } from "../bridge/client.ts";
 import { BridgeError } from "../bridge/errors.ts";
 import type { NativeCoreLaunch } from "../bridge/launch.ts";

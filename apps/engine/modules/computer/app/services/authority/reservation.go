@@ -80,7 +80,7 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 
 // HoldSettled takes the reservation and the connector's slot, as a change of
 // the key does, and answers no document. False where a change, a start, an
-// unfinished original stop, a Quit or an update holds them.
+// unfinished original stop, a Quit holds them.
 func (r Reservation) HoldSettled(ctx context.Context) (func(), bool) {
 	release, _ := r.ReserveKeyChange(ctx)
 	return release, release != nil

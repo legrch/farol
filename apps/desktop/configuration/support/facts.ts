@@ -2,27 +2,21 @@
 // is one of the report's closed words or numbers: whatever does not fit the
 // wire's shape is left out, so nothing of the owner's can ride along and an odd
 // value never refuses the whole report.
-import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed";
 import {
   validate,
   type SupportEnd,
   type SupportExportRequest,
   type SupportTunnel,
-  type SupportUpdate,
 } from "../../bridge/wire";
 
 export type SupportHostFacts = Partial<
-  Pick<
-    SupportExportRequest,
-    "osVersion" | "engineSha256" | "update" | "tunnel" | "ends"
-  >
+  Pick<SupportExportRequest, "osVersion" | "engineSha256" | "tunnel" | "ends">
 >;
 
 export type SupportHostPorts = Readonly<{
   systemVersion: () => string | undefined;
   // The engine this application was built with.
   engine: () => Readonly<{ binary: Readonly<{ sha256: string }> }>;
-  update: () => InstalledUpdateView;
   // The tunnel as last known; null before the desktop has one.
   tunnel: () => Readonly<{
     // False where no engine answers: then the rest is what was last known.
@@ -42,7 +36,7 @@ const sha256Shape = /^[a-f0-9]{64}$/u;
 
 // The required members of a definition, with every optional one that fits it.
 function closed<T extends object>(
-  name: "SupportUpdate" | "SupportTunnel" | "SupportEnd",
+  name: "SupportTunnel" | "SupportEnd",
   required: object,
   optional: Readonly<Record<string, unknown>>,
 ): T | undefined {
@@ -76,19 +70,6 @@ export function supportHostFacts(ports: SupportHostPorts): SupportHostFacts {
   read(() => {
     const { sha256 } = ports.engine().binary;
     if (sha256Shape.test(sha256)) facts.engineSha256 = sha256;
-  });
-  read(() => {
-    const view: Readonly<Record<string, unknown>> = ports.update();
-    const update = closed<SupportUpdate>(
-      "SupportUpdate",
-      { phase: view.phase },
-      {
-        code: view.code,
-        blockedBy: view.blockedBy,
-        version: view.version,
-      },
-    );
-    if (update) facts.update = update;
   });
   read(() => {
     const seen = ports.tunnel();

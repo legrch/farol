@@ -15,14 +15,7 @@ const repository = path.resolve(
   "..",
 );
 const supportedNode = new Set(["24.20.0", "26.7.0"]);
-const roots = [
-  "tests",
-  "apps/engine",
-  "gen",
-  "pkg",
-  "resources/native/go",
-  ...colocatedRoots,
-];
+const roots = ["tests", "apps/engine", "gen", "pkg", ...colocatedRoots];
 
 export function discoverTests(root = repository) {
   const files = [];
@@ -319,7 +312,6 @@ export function selectionDigest(
       "vitest.config.ts",
       "vitest.renderer.config.ts",
       "go.mod",
-      "resources/native/go/go.mod",
     ]),
   ].sort();
   for (const file of sources)
@@ -390,11 +382,11 @@ async function executeSuite(
       );
     if (!record.outputLimit && !record.error) {
       if (suite.runner === "go") {
-        const module =
-          suite.cwd === "." ? "github.com/legrch/farol" : "farol.local/native";
         record.counts = goCounts(
           output.stdout,
-          suite.packages.map((name) => module + name.slice(1)),
+          suite.packages.map(
+            (name) => "github.com/legrch/farol" + name.slice(1),
+          ),
         );
       } else if (suite.runner === "node")
         record.counts = nodeCounts(output.stdout);

@@ -70,7 +70,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     desktopGoCore: ports.desktopGoCore,
     window: ports.window,
     quitInProgress: () => desktopAdmission.quitInProgress,
-    installedUpdateAdmission: () => desktopAdmission.installedUpdateAdmission,
     connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
     connectorTaskAdmissionPurpose: () =>
       desktopAdmission.connectorTaskAdmissionPurpose,
@@ -82,7 +81,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     powerMonitor: ports.powerMonitor,
   });
 
-  // The execution fence of the launch root, which an update holds alone.
   const lifetime = new ComputerLifetime(
     () => ports.desktopGoCore()?.lifetime ?? null,
   );

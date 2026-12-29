@@ -131,7 +131,6 @@ export function readFacts(
   const appChecking = connectorVerificationInFlight(snapshot, local);
   const restoring =
     snapshot.status === "starting" || snapshot.runtime === "starting";
-  const updating = snapshot.update.phase === "applying";
   // Farol settles its own saved file mark; nothing is wrong while it looks.
   const checkingFolders =
     checklist.completed &&
@@ -146,7 +145,6 @@ export function readFacts(
   // connection back, can wait for as long as a task runs, so neither takes
   // the other rows with it.
   const passing =
-    updating ||
     restoring ||
     checking ||
     // A check brings no stopped connection back, so it does not stand over one.
@@ -168,7 +166,6 @@ export function readFacts(
     signedOut,
     appChecking,
     restoring,
-    updating,
     checkingFolders,
     down,
     passing,

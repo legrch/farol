@@ -20,7 +20,7 @@ import type { DesktopAdmission } from "../admission";
 // it, what a second launch does while it waits to be acknowledged, and what
 // counts as a primary that is ready to be reopened. Main keeps every owner and
 // the one import-time lock request; each `let` there is a late getter here, so a
-// Quit, an update Apply or a recovery window that appears while a launch waits
+// Quit or a recovery window that appears while a launch waits
 // is seen at the next read. The pure decision, the readiness predicate and the
 // refusal text are imported, not lent, so no caller can swap them. Nothing here
 // retries: a launch is acknowledged once with its classified status, and a
@@ -75,10 +75,7 @@ type InstanceApp = Readonly<{
 export type InstancePorts = Readonly<{
   app: InstanceApp;
   stderr: Readonly<{ write: (text: string) => unknown }>;
-  desktopAdmission: Pick<
-    DesktopAdmission,
-    "quitInProgress" | "installedUpdateAdmission"
-  >;
+  desktopAdmission: Pick<DesktopAdmission, "quitInProgress">;
   launchIdentity: LaunchIdentity;
   instanceRequest: InstanceRequest;
   primaryStartup: Pick<PrimaryStartup, "whenReady">;
@@ -97,7 +94,7 @@ export type InstancePorts = Readonly<{
   dialog: Pick<Dialog, "showErrorBox">;
   env: NodeJS.ProcessEnv;
   argv: readonly string[];
-  /** True while an update, maintenance or a starting Farol holds the lease. */
+  /** True while another process holds the lease. */
   promotionLeaseHeld: (userData: string) => boolean;
 }>;
 
@@ -128,10 +125,7 @@ export function createInstance(ports: InstancePorts) {
 
   function ready(windowReady: boolean): boolean {
     return primaryStartupReady({
-      stopping:
-        desktopAdmission.quitInProgress ||
-        runtimeStopping() ||
-        desktopAdmission.installedUpdateAdmission,
+      stopping: desktopAdmission.quitInProgress || runtimeStopping(),
       runtimeState: runtimeState(),
       windowReady,
       taskViewCount: [...taskViewKinds.values()].filter(
@@ -156,13 +150,9 @@ export function createInstance(ports: InstancePorts) {
     return ready(openedAtStartup() || hasWindow());
   }
 
-  // Quit or an update owns admission.
+  // Quit owns admission.
   function leaving(): boolean {
-    return (
-      desktopAdmission.quitInProgress ||
-      runtimeStopping() ||
-      desktopAdmission.installedUpdateAdmission
-    );
+    return desktopAdmission.quitInProgress || runtimeStopping();
   }
 
   async function acknowledge(
@@ -205,7 +195,7 @@ export function createInstance(ports: InstancePorts) {
           answered = true;
           await ready;
         }
-        // Quit/update may have begun while this launch waited for startup: check
+        // Quit may have begun while this launch waited for startup: check
         // again before opening a window that is about to close.
         if (leaving()) {
           status = "reopen-failed";
@@ -265,7 +255,7 @@ export function createInstance(ports: InstancePorts) {
   }
 
   // No box about a running Farol that has gone meanwhile, which the lock being
-  // granted shows, or that is being updated.
+  // granted shows, or that holds the lease.
   function tellAboutRunning(message: string): void {
     if (!watched()) return;
     try {
@@ -280,10 +270,10 @@ export function createInstance(ports: InstancePorts) {
     tell("Farol is already running", message);
   }
 
-  // A primary still being admitted, for minutes after an update, answers no one.
+  // A primary still being admitted answers no one.
   function unanswered(): void {
     tellAboutRunning(
-      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+      "The running Farol has not answered. It may still be starting. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
     );
   }
 
@@ -333,7 +323,7 @@ export function createInstance(ports: InstancePorts) {
             unanswered();
           } else if (acknowledgement.status !== "reopen-failed") {
             // Another build, whether it refused or reopened. A running Farol
-            // that answers "reopen-failed" is quitting, updating or failing to
+            // that answers "reopen-failed" is quitting or failing to
             // open its window: a box would only stay in the way.
             tell(
               "A different version of Farol is running",

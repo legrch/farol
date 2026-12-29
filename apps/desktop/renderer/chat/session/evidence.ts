@@ -59,7 +59,6 @@ export function endsSignInReads(
     (change.configuration !== undefined &&
       change.configuration?.status !== "ready") ||
     (change.buildId !== undefined && change.buildId !== state.buildId) ||
-    (change.runtime !== undefined && change.runtime !== state.runtime) ||
-    change.update?.phase === "applying"
+    (change.runtime !== undefined && change.runtime !== state.runtime)
   );
 }

@@ -27,8 +27,6 @@ export function composeNavigation(
     state: navigationState(cells.surface),
     window: cells.view.window.get,
     quitInProgress: () => done.desktopAdmission.quitInProgress,
-    installedUpdateAdmission: () =>
-      done.desktopAdmission.installedUpdateAdmission,
     runtimeState: cells.run.state.get,
     taskViews: () => cells.views.taskViews,
     taskViewKinds: () => cells.views.taskViewKinds,

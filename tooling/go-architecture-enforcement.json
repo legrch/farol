@@ -397,111 +397,6 @@
       "detail": "One file for each method: Stop, Halt, StopIdle",
       "reason": "This file predates the service operation placement check.",
       "removal": "Remove when start/stop.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/delivery/reconcile.go",
-      "detail": "One file for each method: Reconcile, Cleanup",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when delivery/reconcile.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/delivery/retain.go",
-      "detail": "One file for each method: Retain, Discard",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when delivery/retain.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/delivery/settled.go",
-      "detail": "One file for each method: Settle, Prepare, Unprepare, DispatchIntent, RecordSpawn, WithdrawRefusal",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when delivery/settled.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/delivery/verify.go",
-      "detail": "One file for each method: Verify, Reclaim",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when delivery/verify.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/download/service.go",
-      "detail": "One file for each method: Download, Reclaim",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when download/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/protocol/service.go",
-      "detail": "One file for each method: Request, BuildHandoff, ValidateContinuation, ConfirmClosed, ConfirmLive",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when protocol/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/recovery/service.go",
-      "detail": "One file for each method: Request, Inspect, Reconcile",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when recovery/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/update/apply.go",
-      "detail": "One file for each method: Restart, ConfirmRestart",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when update/apply.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/update/check.go",
-      "detail": "One file for each method: Check, Initialize, ManualCheck, ScheduledCheck",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when update/check.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/update/consent.go",
-      "detail": "One file for each method: SetAutomatic, SetOnQuit, Acknowledge",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when update/consent.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/update/delivery.go",
-      "detail": "One file for each method: Next, Answer, Progress",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when update/delivery.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/update/offer.go",
-      "detail": "One file for each method: Download, Skip, Later, PrepareLocal",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when update/offer.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/updater/service.go",
-      "detail": "One file for each method: Closed, Live",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when updater/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/verify/service.go",
-      "detail": "One file for each method: Verify, Cleanup",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when verify/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/release/app/services/wait/service.go",
-      "detail": "One file for each method: ConfirmIdentity, WaitExit, AwaitAbsence",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when wait/service.go has one operation per file with its own input and result."
     }
   ],
   "baseline": [
@@ -1212,11 +1107,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/host/work.go",
-      "detail": "WorkResult publishes func at Leave: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/inspection/inspectaccess.go",
       "detail": "InspectAccessQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
     },
@@ -1569,41 +1459,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/start/stop.go",
       "detail": "HaltCommand publishes func at Admit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/delivery/apply.go",
-      "detail": "ApplyCommand publishes func at Report: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/delivery/download.go",
-      "detail": "DownloadCommand publishes func at Received: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/delivery/download.go",
-      "detail": "DownloadCommand publishes func at Verifying: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/download/service.go",
-      "detail": "DownloadCommand publishes func at Progress: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/updater/handoff.go",
-      "detail": "SendResult publishes capability.ClosedTarget: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/updater/handoff.go",
-      "detail": "SendResult publishes client.ClosedProcess: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/release/app/services/verify/service.go",
-      "detail": "VerifyResult publishes client.PackageExtraction: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

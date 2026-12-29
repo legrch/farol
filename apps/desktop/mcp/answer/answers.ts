@@ -184,10 +184,6 @@ const causes = table([
     "Farol could not read its own records. If it happens again, ask the owner to restart Farol.",
   ],
   [
-    "COMPUTER_UPDATE_DRAIN_ACTIVE",
-    "Farol is installing an update: wait until the owner says it is done.",
-  ],
-  [
     "COMPUTER_SUMMARY_PHASE_ACTIVE",
     "Farol takes no such call while it makes a summary: wait until that ends.",
   ],

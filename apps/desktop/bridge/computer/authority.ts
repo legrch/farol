@@ -26,19 +26,12 @@ export type Held = Readonly<{
   held: true;
   /** Ends the hold; a second call does nothing. */
   release: () => Promise<void>;
-  /** Of an update: whether a task handed off to Codex is unfinished. */
-  handedOff?: HandedOff;
 }>;
-
-/** What an engine says of the tasks handed off; one that says nothing has none. */
-export type HandedOff = ComputerAuthorityHeld["handedOff"];
 
 export type NotHeld = Readonly<{
   held: false;
   status: "refused" | "unknown";
   code: string;
-  heldBy?: ComputerAuthorityHeld["heldBy"];
-  running?: string;
 }>;
 
 // A change lasts as long as a stop.
@@ -134,15 +127,10 @@ export async function holdAuthority(
     return {
       held: true,
       release: releaseOf(link, answer.id),
-      ...(answer.handedOff === undefined
-        ? {}
-        : { handedOff: answer.handedOff }),
     };
   return {
     held: false,
     status: reply.status === "refused" ? "refused" : "unknown",
     code: reply.code ?? "SETTINGS_UNAVAILABLE",
-    ...(answer?.heldBy === undefined ? {} : { heldBy: answer.heldBy }),
-    ...(answer?.running === undefined ? {} : { running: answer.running }),
   };
 }

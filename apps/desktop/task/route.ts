@@ -63,14 +63,6 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
               options.title ?? `ChatGPT · ${activeDesktopIdentity.displayName}`,
           }
         : {}),
-      onUpdateAdmissionDiagnostic: (diagnostic) => {
-        // Fixed classifications only. The browser route contains observer errors,
-        // so diagnostics cannot alter an update admission or release outcome.
-        writeStderr(
-          `FAROL_UPDATE_ADMISSION_DIAGNOSTIC ${diagnostic.stage}:${diagnostic.reason}\n`,
-        );
-        options.onUpdateAdmissionDiagnostic?.(diagnostic);
-      },
       onProfilePreparationDiagnostic: (diagnostic) => {
         if (runtimeEnvironment === "dev")
           writeStderr(

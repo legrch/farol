@@ -18,8 +18,7 @@ type RetainCommand struct {
 
 type RetainResult struct{ Record operation.Record }
 
-// Retain keeps a result until its delivery is acknowledged. It takes no lease: an
-// update waits for the operation before this step and after it.
+// Retain completes an admitted intent without taking another lease.
 func (s *Service) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
 	record, _, err := s.apply(ctx, cmd.ID, change{
 		journal: cmd.Journal,

@@ -8,7 +8,7 @@ import { restartSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
 import type { Sequence } from "../host/startup/sequence";
-import { isPromotionLeaseHeldSync } from "../update/lease";
+import { isPromotionLeaseHeldSync } from "../host/startup/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
 import { noticeInterrupted, settingsPorts, startEngine } from "./owners";
@@ -66,7 +66,6 @@ export function composeRestart(
     conditions: {
       now: () => performance.now(),
       quitting: () => desktopAdmission.quitInProgress,
-      updating: () => desktopAdmission.installedUpdateAdmission,
       leaseHeld: () => isPromotionLeaseHeldSync(app.getPath("userData")),
     },
     sequence,
@@ -84,7 +83,6 @@ export function composeRestart(
         desktopAdmission.working() || done.taskMutations.inFlight(),
       forget: (old) => {
         done.lostChat.engineReplaced();
-        done.connectorHost.lifetime.engineReplaced();
         cells.work.edit.set(null);
         cells.connector.runtime.get()?.reset(old);
       },
@@ -111,7 +109,6 @@ export function composeRestart(
           restarts,
           cancelled: () => desktopAdmission.quitInProgress,
         });
-        void done.installedUpdates.engineReplaced();
       },
     },
   });

@@ -197,8 +197,6 @@ export function createRemoteTaskOwner(
       await enqueue(async () => undefined);
       // A run that was never given the tasks sends no change, and an open that
       // was answered has ended its write, so nothing of it is being saved.
-      // Holding an update here would keep a build that cannot open them from
-      // being replaced. Only a recovery may still store, or may have.
       if (!opening.reached) return !opening.unconfirmed && !recovery.underWay;
       await repayAll();
       // Go answers a read after the change it was running.
@@ -317,7 +315,7 @@ export function createRemoteTaskOwner(
     for (;;) {
       const item = outbox.first(taskId);
       if (!item) return null;
-      // Quit's drain is the last request, also beside an update that waits.
+      // Quit's drain is the last request.
       if (sealed()) return UNAVAILABLE;
       const answer = await sendNow((go) => sendReport(go, item.report));
       if (notStored(answer)) return answer;

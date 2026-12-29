@@ -45,7 +45,6 @@ export function composeConfiguration(
       build: buildIdentity,
       artifactRoot: () =>
         coreArtifactRoot({
-          installedUpdates: done.installedUpdates,
           directory: base.directory,
           runtimeEnvironment,
         }),
@@ -57,7 +56,6 @@ export function composeConfiguration(
         // Without a declaration it throws, and the report names no engine.
         engine: () =>
           parseCoreArtifactDeclaration(base.declarations.compiledGoCore),
-        update: () => done.installedUpdates.view,
         tunnel: () => cells.connector.runtime.get()?.lastKnown() ?? null,
         ends: done.recentEnds,
       }),

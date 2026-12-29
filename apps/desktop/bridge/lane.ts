@@ -24,9 +24,6 @@ const endsClient: ReadonlySet<string> = new Set([
   // Each hands out work or news once: a dropped answer would lose it.
   "chat.browser.next",
   "computer.settings.document.next",
-  "release.update.next",
-  // The updater holds its channel for lost after one unanswered question.
-  "release.update.status",
   // They start or record something.
   "computer.connector.catalogueverify",
   "computer.connector.verification",

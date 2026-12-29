@@ -101,7 +101,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
           pendingChatGptReadonlyTask() ||
           recoverableChatGptTask() ||
           snapshot.settings.setup.chatgpt.outcomeUnknown ||
-          desktopAdmission.installedUpdateAdmission ||
           desktopAdmission.quitInProgress
         )
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
@@ -133,7 +132,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
             desktopGoCore() === core &&
             chatGptRoute() === route &&
             goChatStartupProfile() === profile &&
-            !desktopAdmission.installedUpdateAdmission &&
             !desktopAdmission.quitInProgress &&
             now?.status === "ready" &&
             now.settings.revision === revision &&

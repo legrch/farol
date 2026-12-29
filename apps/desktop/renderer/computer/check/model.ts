@@ -245,7 +245,6 @@ export function checkPage({
     // A window that is not current cannot tell which step is unfinished.
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
-    snapshot.update.phase !== "applying" &&
     !checking &&
     // An unconfirmed test is its own end; anything else unconfirmed belongs
     // to the step that holds it.

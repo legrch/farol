@@ -1,8 +1,5 @@
 // Package operation holds the rules of the ledger of one-shot ChatGPT
-// operations: what a record may say, which step may follow which, what a
-// restart makes of each phase and what an update must wait for. They decide
-// every operation of the product; the desktop's update tooling reads the same
-// records with apps/desktop/chatgpt/record.ts and writes none.
+// operations, their transitions and recovery after a restart.
 //
 // It is not domain/journal, the content-free lifecycle journal of the turns
 // Chat runs itself, nor domain/turn: an operation here has one Send, no queue,

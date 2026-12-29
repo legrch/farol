@@ -22,17 +22,6 @@ func (r Connection) Launch(ctx context.Context, launch capability.ConnectionLaun
 	return string(result.Outcome), nil
 }
 
-// CalledOff gives a drained connection back.
-func (r Connection) CalledOff(ctx context.Context, drain capability.ConnectionDrain) (string, error) {
-	result, err := r.Owner.CalledOff(ctx, CalledOffCommand(drain))
-	if err != nil {
-		return "", err
-	}
-	return string(result.Outcome), nil
-}
-
-// The calls below change the owner's memory alone and answer no error.
-
 // Answered looks again after a command.
 func (r Connection) Answered() {
 	_, _ = r.Owner.Answered(context.Background(), AnsweredCommand{})

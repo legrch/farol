@@ -32,16 +32,13 @@ var (
 func (d Desktop) facts() FactsResult {
 	held, err := d.Owner.Facts(context.Background(), FactsQuery{})
 	if err != nil {
-		return FactsResult{Closed: true, Quit: true, Configuring: true, Editing: true, Task: true}
+		return FactsResult{Closed: true, Configuring: true, Editing: true, Task: true}
 	}
 	return *held
 }
 
-// Closed reports a Quit or an installed update.
+// Closed reports a Quit.
 func (d Desktop) Closed() bool { return d.facts().Closed }
-
-// Quitting reports a Quit.
-func (d Desktop) Quitting() bool { return d.facts().Quit }
 
 // Configuring reports a configuration request being served.
 func (d Desktop) Configuring() bool { return d.facts().Configuring }
@@ -100,28 +97,12 @@ func (d Desktop) Facts() capability.ResumeFacts {
 
 // Quiet holds tasks and edits off until release; false where something is under
 // way or nothing is admitted.
-func (d Desktop) Quiet() (func(), bool) { return d.quiet(QuietCommand{}) }
-
-// QuietForUpdate is Quiet as an installed update asks for it: also over a closed
-// desktop. It holds Work off too.
-func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(QuietCommand{Update: true}) }
-
-func (d Desktop) quiet(command QuietCommand) (func(), bool) {
-	held, err := d.Owner.Quiet(context.Background(), command)
+func (d Desktop) Quiet() (func(), bool) {
+	held, err := d.Owner.Quiet(context.Background(), QuietCommand{})
 	if err != nil || held.Release == nil {
 		return nil, false
 	}
 	return held.Release, true
-}
-
-// Work begins work that only an update waits for; false while one holds the
-// desktop, and then nothing was begun.
-func (d Desktop) Work() (leave func(), begun bool) {
-	result, err := d.Owner.Work(context.Background(), WorkCommand{})
-	if err != nil || result.Leave == nil {
-		return nil, false
-	}
-	return result.Leave, true
 }
 
 // Changed tells the listener, where there is one.

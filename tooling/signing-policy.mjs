@@ -77,7 +77,6 @@ export const INNER_COMPONENTS = Object.freeze([
     [JIT, MICROPHONE],
   ),
   program("farol-backend", "backend", "backend"),
-  program("update-archive.py", "archive-helper", "archive"),
   program("tunnel-client", "tunnel-client", "tunnel"),
 ]);
 
@@ -93,8 +92,8 @@ export const OUTER_COMPONENT = Object.freeze({
 /** The pair that every signed release is above, in both numbers. */
 export const LAST_UNSIGNED_RELEASE = Object.freeze({ ...lastUnsigned });
 
-// An installation takes an equal version for an equal digest, and the signed
-// form of a build has another one than the unsigned form.
+// One version and build number name one set of bytes, and the signed form of a
+// build differs from the unsigned form.
 export function assertAboveLastUnsigned(
   { version, buildVersion },
   unsigned = LAST_UNSIGNED_RELEASE,

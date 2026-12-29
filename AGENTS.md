@@ -17,10 +17,8 @@ identities. See [identity cutover](docs/identity-cutover.md).
 - The accepted target is React + TypeScript for Farol-owned UI, plain TypeScript
   for Electron/preload/browser adapters, and Go for backend policy, application,
   state, orchestration, and native execution. Desktop source belongs under
-  `apps/desktop/`. `src/` holds only the old update controller
-  (`src/modules/release`) and the kits it uses, and goes with it: add nothing
-  there. Strict checks cover both trees. Do not move backend code into desktop
-  adapters to evade the cutover.
+  `apps/desktop/`. Do not move backend code into desktop adapters to evade the
+  cutover.
 - The engine's Go code lives in `apps/engine`: `cmd`, `boot`, `modules` and
   `kernel`. The root holds one `go.mod`, `api`, `gen`, the kits in `pkg`
   and `tests`; no second root of modules is admitted.
@@ -52,7 +50,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   [ADR-0002](docs/decisions/0002-uniform-names-tests-composition.md); its
   checker rules block per migrated module.
 - Run `task test:core` for generated bindings, Go import enforcement, root Go
-  race/vet, transitional nested Go race/vet, protocol tests, and strict desktop
+  race/vet, protocol tests, and strict desktop
   bridge compilation. `task ci` includes this gate. Reviewed source foundation
   does not prove a packaged or installed Go route; cut over one capability at a
   time and remove its active TypeScript/Python duplicate after acceptance.
@@ -62,7 +60,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   bytes. Fixtures must state their limits and must not be presented as live-provider,
   native-host, or native-filesystem evidence.
 - The preview has its own bundle ID, user data, browser partition, state roots,
-  loopback ports, process names, and local-only update channel. Never read or mutate
+  loopback ports, process names, and local-only channel. Never read or mutate
   the legacy Farol or installed `codex-chatgpt-web` identities.
 - Use English for source, tests, UI, logs, errors, and implementation documentation.
 
@@ -88,7 +86,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
 - **Final/package/release candidate:** run the applicable full CI, native, package,
   installation/live and release gates against exact committed bytes. Preserve
   separate evidence for source acceptance, packaging, installation and live use.
-- Owner-reported installed launch, connection, or update failures are incidents.
+- Owner-reported installed launch or connection failures are incidents.
   Prioritize restoring a usable installation under the current owner grant; follow
   `docs/installed-incident-response.md` before resuming broad acceptance reviews.
 - Build candidates only with `task package` from clean committed bytes. Compiler,
@@ -96,7 +94,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
 - For owner-selected VM desktop QA, use `task vm:dev` as the guest MCP stdio
   entry (hidden by default, `-- --visible` optional), not host `task dev`.
   Follow [VM testing](docs/development/vm-testing.md) for setup, tools, session
-  limits, accepted artifacts, evidence and update journeys. Guest Dev connection
+  limits, accepted artifacts and evidence. Guest Dev connection
   is a separate explicit step; never seed a production profile or replay UNKNOWN.
 - Native tests use disposable state and exact owned process cleanup. **Farol Dev is
   development-owned:** the active Lead may start, quit, restart, rebuild, and when
@@ -119,10 +117,8 @@ identities. See [identity cutover](docs/identity-cutover.md).
   a gate. It must not import or invoke a V0 implementation.
 - **Disk hygiene:** whoever creates output removes it in teardown, including on
   failure and cancellation. Do not keep local copies of packages, installed apps
-  or retired images. No earlier Farol is kept either: while an update runs its
-  old application stays, and once the new one has started and its operation is
-  settled, nothing remains but the installed application and the image it runs
-  from. Unknown outcomes and unfinished operations keep their evidence.
+  or retired images. No earlier Farol is kept either. Unknown outcomes and
+  unfinished operations keep their evidence.
   Do not hand-create Docker volumes; use `testops.py volumes`. Run
   `task disk:status` before finishing a task. See
   [output retention](docs/development/output-retention.md).

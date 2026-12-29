@@ -147,7 +147,6 @@ online git diff --exit-code -- package-lock.json
 
 step=go-modules
 online go mod download
-online go -C resources/native/go mod download
 
 step=go-tools
 online go install "github.com/go-task/task/v3/cmd/task@v$task_version"

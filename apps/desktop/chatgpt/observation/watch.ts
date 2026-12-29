@@ -20,7 +20,6 @@ import type { ChatGptRouteSurface } from "../surface/surface";
 /** Polls whether the page is running a task. */
 export function watchActivity(
   live: LiveRoute,
-  updateAdmitted: () => boolean,
   reportConversation: (contents: WebContents) => void,
 ): ActivityWatch<WebContents> {
   return createActivityWatch<WebContents>({
@@ -40,7 +39,7 @@ export function watchActivity(
       isDestroyed: (contents) => contents.isDestroyed(),
       probe: (contents) => contents.executeJavaScript(activityProbe, true),
     },
-    route: { updateAdmitted, loaded: live.loaded },
+    route: { loaded: live.loaded },
     report: {
       activity: (state) => live.options.onTaskActivityChanged?.(state),
       conversation: reportConversation,

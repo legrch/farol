@@ -16,9 +16,6 @@ import type { Cleanups } from "./cleanups";
 export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
-  installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  /** What the core's own close may take at the end of the drain. */
-  coreCloseReserveMs: number;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
   /** Whether Go was told of this Quit and admits nothing new. */
@@ -51,9 +48,7 @@ export function quitCollect(
   ports: CollectPorts,
 ): (context: Readonly<{ deadlineAt: number }>) => readonly OwnedCloser[] {
   return (context) => {
-    const closers: OwnedCloser[] = [
-      { name: "installed-updater", close: () => closeUpdater() },
-    ];
+    const closers: OwnedCloser[] = [];
     // What such a step opened, or may still open, is not proven collected.
     if (!ports.startupConfirmed()) {
       closers.push({
@@ -136,21 +131,6 @@ export function quitCollect(
       name: "live-task-saves",
       close: () => ports.closeTaskSaves(saveDeadline()),
     };
-    let updaterClose: Promise<void> | undefined;
-    // With a core the updater ends through it, so its close has until the
-    // reserve for the core's own close: a download being verified is still
-    // retained. Past that it is cut off and Quit is not drained.
-    const closeUpdater = () =>
-      (updaterClose ??= core
-        ? withinQuitDeadline(
-            Promise.resolve().then(() => ports.installedUpdates.close()),
-            context.deadlineAt - ports.coreCloseReserveMs,
-            "UPDATE_QUIT_DEADLINE_EXPIRED",
-          ).catch((error: unknown) => {
-            core.updates.cut();
-            throw error;
-          })
-        : ports.installedUpdates.close());
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
@@ -165,7 +145,6 @@ export function quitCollect(
         () => ports.now() < context.deadlineAt,
         startDeadlineAt,
         taskSaves,
-        core ? closeUpdater : null,
       ),
     );
     step("chat-routes", ports.disposeChatGptRoutes);

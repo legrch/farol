@@ -20,10 +20,7 @@ export function setupCompletionKey(
     !commandAllowed(state, "setup.progress") ||
     !setupCompletionAllowed(state.configuration.settings, {
       buildId: state.buildId ?? "",
-      current:
-        state.status === "current" &&
-        state.runtime === "ready" &&
-        state.update.phase !== "applying",
+      current: state.status === "current" && state.runtime === "ready",
       signInObservation: state.signInObservation,
       signInCheck: state.setupSignInCheck ?? null,
     })

@@ -18,7 +18,6 @@ export type WindowStatePorts = Readonly<{
   setWindowPresentationReady: (ready: boolean) => void;
   runtimeState: () => MainWindowState["runtimeState"];
   quitInProgress: () => boolean;
-  installedUpdateAdmission: () => boolean;
   selectedTaskId: () => string;
   browserHomeSurfaceOpen: () => boolean;
   setBrowserHomeSurfaceOpen: (open: boolean) => void;
@@ -47,9 +46,6 @@ export function desktopWindowState(
     },
     get quitInProgress() {
       return ports.quitInProgress();
-    },
-    get installedUpdateAdmission() {
-      return ports.installedUpdateAdmission();
     },
     get selectedTaskId() {
       return ports.selectedTaskId();

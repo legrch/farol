@@ -1,4 +1,3 @@
-import type { HandedOff } from "../bridge/computer/authority";
 import type { DesktopFactsOwner, Entry } from "./computer/facts";
 
 export type DesktopWork =
@@ -18,33 +17,14 @@ type WorkReservation = DesktopReservation &
 type ConnectorPurpose = "manual-diagnostic" | null;
 
 export type DesktopPendingWork = Readonly<{
-  chatGptReadonlyTask(): boolean;
-  directChatStart(): boolean;
-  workspaceEdit(): boolean;
-  connectorStart(): boolean;
-  /** A lost Go core is being started again. */
-  engineRestart(): boolean;
   /** It is lost and none has its place, also where none is started any more. */
   engineDown(): boolean;
 }>;
 
-/**
- * What an unfinished handed-off task keeps back, by what the engine said of them
- * under the update's hold. One that is not known does too. A Chat task is never
- * among them, and an engine that says nothing has none.
- */
-export function handedOffBlocker(
-  handedOff: HandedOff,
-): "UPDATE_TASK_ROUTE_NEEDS_DRAIN" | null {
-  return handedOff === undefined || handedOff === "none"
-    ? null
-    : "UPDATE_TASK_ROUTE_NEEDS_DRAIN";
-}
-
 export class DesktopAdmission {
   private quitting = false;
   private readonly quit = new AbortController();
-  private update: DesktopReservation | null = null;
+
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
   // What has ended here and Go has not answered yet.
@@ -56,7 +36,7 @@ export class DesktopAdmission {
     private readonly facts: Pick<DesktopFactsOwner, "changed" | "enter">,
     /**
      * Until its release nothing waits for a slow effect of Go past that one's
-     * limit. Quit and an update hold it, and an owner's Stop while it runs.
+     * limit. Quit and an owner's Stop hold it.
      */
     readonly hurry: () => () => void,
   ) {}
@@ -66,9 +46,9 @@ export class DesktopAdmission {
     return this.leaving() || this.engineDown();
   }
 
-  /** Quit or an update has this run of the app. */
+  /** Quit has been claimed. */
   leaving(): boolean {
-    return this.quitting || this.update !== null;
+    return this.quitting;
   }
 
   /** The engine was lost; what needs none of it is still taken. */
@@ -95,10 +75,6 @@ export class DesktopAdmission {
   /** Fires once when Quit begins, for what Quit can end early. */
   get quitSignal(): AbortSignal {
     return this.quit.signal;
-  }
-
-  get installedUpdateAdmission(): boolean {
-    return this.update !== null;
   }
 
   get configurationRequests(): number {
@@ -162,30 +138,8 @@ export class DesktopAdmission {
     return reservation;
   }
 
-  /**
-   * Go alone counts the tasks and edits that keep an update back. This answers
-   * once it has heard of all that ended here.
-   */
   async settled(): Promise<void> {
     await Promise.all(this.parting);
-  }
-
-  // Normal-Quit update preparation may enter while Quit is latched, but only
-  // after its existing owner has checked the original preparation context.
-  enterUpdate(): DesktopReservation | null {
-    if (this.update !== null) return null;
-    const unhurried = this.hurry();
-    const reservation = {
-      release: () => {
-        if (this.update !== reservation) return;
-        this.update = null;
-        unhurried();
-        void this.facts.changed();
-      },
-    };
-    this.update = reservation;
-    void this.facts.changed();
-    return reservation;
   }
 
   async withConfigurationRequest<T>(request: () => Promise<T>): Promise<T> {
@@ -197,27 +151,5 @@ export class DesktopAdmission {
       this.requests -= 1;
       if (this.requests === 0) void this.facts.changed();
     }
-  }
-
-  /**
-   * What only the desktop knows to stand before an update. The tasks, the edits
-   * and the settings requests under way Go counts itself, and refuses its hold.
-   */
-  updateBlocker(
-    admissionCurrent: boolean,
-  ): "UPDATE_WORK_PENDING" | "UPDATE_CONNECTOR_ACTIVE" | null {
-    if (
-      this.update !== null ||
-      !admissionCurrent ||
-      this.requests > 0 ||
-      this.pending.engineRestart() ||
-      this.pending.chatGptReadonlyTask() ||
-      this.pending.directChatStart() ||
-      this.pending.workspaceEdit()
-    )
-      return "UPDATE_WORK_PENDING";
-    if (this.occupied("connector-task") || this.pending.connectorStart())
-      return "UPDATE_CONNECTOR_ACTIVE";
-    return null;
   }
 }

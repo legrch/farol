@@ -173,9 +173,6 @@ for (const entry of entries) {
 await normalizePackagedFileModes(appResources, {
   hasGoCore: manifest.schema === 4,
 });
-// Schema-6 retains this transport name for older embedded verifiers. The
-// payload is the pinned Go executable and is never passed to Python.
-await fs.chmod(path.join(appResources, "update-archive.py"), 0o700);
 await fs.writeFile(
   path.join(appResources, "build-manifest.json"),
   `${JSON.stringify(packagedManifest(manifest, nativeLauncher), null, 2)}\n`,

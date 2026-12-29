@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../ipc/shell/identity";
 import { unlessAbandoned } from "../bridge/abandon.ts";
 import { encodeShellLaunch } from "../bridge/computer/shell.ts";
 import { BridgeError } from "../bridge/errors.ts";
@@ -59,8 +59,6 @@ export type DesktopCoreSelection = Readonly<{
   startupPurpose?: "fresh";
   /** Told while the engine's start still reads what it retains. */
   onStartReading?: () => void;
-  /** The desktop launcher's inherited pipes, which the engine takes over. */
-  desktopLifetime?: readonly [number, number];
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -173,9 +171,6 @@ export async function startDesktopGoCore(
     ...(selection.beforeSpawn ? { beforeSpawn: selection.beforeSpawn } : {}),
     ...(selection.onStartReading
       ? { onStartReading: selection.onStartReading }
-      : {}),
-    ...(selection.desktopLifetime
-      ? { desktopLifetime: selection.desktopLifetime }
       : {}),
     ...(shellMetadata ? { shellMetadata } : {}),
     ...(selection.onLifecycleObservation

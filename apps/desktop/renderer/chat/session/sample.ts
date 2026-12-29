@@ -32,7 +32,6 @@ export function createSample(
       !observationEntry() ||
       current.status !== "current" ||
       current.runtime !== "ready" ||
-      current.update.phase === "applying" ||
       current.configuration?.status !== "ready" ||
       !current.buildId ||
       current.signInObservation?.pending === true
@@ -69,7 +68,6 @@ export function createSample(
         observationEntry() &&
         state.status === "current" &&
         state.runtime === "ready" &&
-        state.update.phase !== "applying" &&
         state.configuration?.status === "ready" &&
         state.buildId === request.buildId
       );

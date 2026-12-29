@@ -64,9 +64,6 @@ func command(in *computerv1.SupportExport) (service.PublishCommand, error) {
 		out.Active = append(out.Active, lifecycle.GetId())
 	}
 	out.Facts.OSVersion, out.Facts.EngineSHA256 = in.OsVersion, in.EngineSha256
-	if u := in.GetUpdate(); u != nil {
-		out.Facts.Update = &evidence.Update{Phase: u.GetPhase(), Code: u.Code, BlockedBy: u.BlockedBy, Version: u.Version}
-	}
 	if t := in.GetTunnel(); t != nil {
 		out.Facts.Tunnel = &evidence.Tunnel{Current: t.GetCurrent(), Running: t.Running, WasRunning: t.WasRunning,
 			Unresolved: t.GetUnresolved(), Exited: t.Exited, ExitCode: t.ExitCode, Signal: t.Signal}

@@ -4,21 +4,17 @@
 package launcher
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	desktopapp "github.com/legrch/farol/apps/engine/modules/release/app/services/desktop"
-	"github.com/legrch/netgex/command"
 	"io"
 	"os"
+
+	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.
 const Name = "run-desktop-launcher"
 
-// Launch runs the desktop launcher with the executable, the command's own
-// arguments, the two real standard streams, the diagnostics writer and the
-// policy that accepts a lifetime binding. It has the signature of the native
-// desktop launcher's Run.
-type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int
+// Launch runs the packaged desktop with the original streams.
+type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer) int
 
 // Dependencies are what the command needs from its caller.
 type Dependencies struct {
@@ -30,8 +26,7 @@ type Dependencies struct {
 
 // New returns the run-desktop-launcher command. It exits 78 without any output
 // when the executable is unknown or either stream is not an *os.File; otherwise
-// it calls Launch with the same files, the arguments themselves and
-// desktopapp.Valid, and returns its code unchanged.
+// it passes the arguments and files through and returns the exit code unchanged.
 func New(dependencies Dependencies) command.Command {
 	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		executable, err := dependencies.Executable()
@@ -40,6 +35,6 @@ func New(dependencies Dependencies) command.Command {
 		if err != nil || !inputOK || !outputOK {
 			return 78
 		}
-		return dependencies.Launch(executable, args, input, output, diagnostics, desktopapp.Valid)
+		return dependencies.Launch(executable, args, input, output, diagnostics)
 	}}
 }

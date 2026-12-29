@@ -5,7 +5,7 @@ import {
 } from "../policy";
 import { readinessProbe } from "../scripts";
 import { boundedProbe } from "./bounded";
-import { raceDeadline } from "../../../../src/pkg/deadline/deadline";
+import { raceDeadline } from "../../host/deadline";
 import { probeSchema } from "../turn/probe";
 import type { SignInRead } from "../profile/signin";
 
@@ -81,8 +81,6 @@ type ReadinessObserverPorts<Surface> = Readonly<{
     loaded: () => boolean;
     awaitingCommit: () => boolean;
     disposing: () => boolean;
-    // Opening, running a task or an update admission: any of them keeps a
-    // status read from starting.
     blocked: () => boolean;
   }>;
   e2eOrigin: () => string | null;

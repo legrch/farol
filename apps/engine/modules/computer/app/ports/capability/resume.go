@@ -102,7 +102,7 @@ type ResumeDesktop interface {
 
 // ResumeFacts are the desktop's admissions at one moment.
 type ResumeFacts struct {
-	// Closed: Quit or an installed update has closed admission.
+	// Closed: Quit has closed admission.
 	Closed bool
 	// Editing: a workspace change is reserved.
 	Editing bool

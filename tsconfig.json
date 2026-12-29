@@ -19,19 +19,14 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "paths": {
-      "@next/*": ["./src/*"]
-    },
     "noEmit": true,
     "jsx": "react-jsx"
   },
   "include": [
     "apps/desktop/**/*.ts",
     "apps/desktop/**/*.tsx",
-    "src/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts",
-    "src/**/*.tsx",
     "tests/**/*.tsx",
     "vitest.renderer.config.ts"
   ],

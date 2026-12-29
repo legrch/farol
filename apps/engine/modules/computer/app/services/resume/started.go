@@ -11,7 +11,7 @@ type StartedResult struct{}
 
 // Started ends the hold of an owner's Stop that was not saved, and what is known
 // of the connector before it. A Stop of the owner since that start ends ctx
-// before it says Stopped, and then its word stands. An update's does not end it.
+// before it says Stopped, and then its word stands.
 func (s *Service) Started(ctx context.Context, _ StartedCommand) (*StartedResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()

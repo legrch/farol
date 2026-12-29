@@ -6,7 +6,7 @@
 // values it is handed. Nothing retries, and a timed-out open stays an unknown
 // outcome that is never reported as a failure of the page.
 
-import { raceDeadline } from "../../../../src/pkg/deadline/deadline";
+import { raceDeadline } from "../../host/deadline";
 
 // A whole open, or one navigation, may take this long on the wall clock.
 export const ROUTE_OPEN_DEADLINE_MS = 30_000;
@@ -164,7 +164,6 @@ export function temporaryChatUrl(homeUrl: string): string {
 // Retrying a failed open ------------------------------------------------------
 
 type RetryOpenState = Readonly<{
-  updateAdmission: boolean;
   taskInFlight: boolean;
   signInMode: boolean;
   opening: boolean;
@@ -179,8 +178,7 @@ type RetryOpenPlan = "refuse" | "join" | "discard-failed" | "open";
  * already under way, or discards only a failed surface, or opens afresh.
  */
 export function decideRetryFailedOpen(state: RetryOpenState): RetryOpenPlan {
-  if (state.updateAdmission || state.taskInFlight || state.signInMode)
-    return "refuse";
+  if (state.taskInFlight || state.signInMode) return "refuse";
   if (state.opening) return "join";
   if (state.failedSurface) return "discard-failed";
   return "open";
@@ -189,17 +187,9 @@ export function decideRetryFailedOpen(state: RetryOpenState): RetryOpenPlan {
 /** After joining the original open, the same refusals are checked again. */
 export function decideRetryAfterJoin(
   openedStatus: string,
-  state: Pick<
-    RetryOpenState,
-    "updateAdmission" | "taskInFlight" | "signInMode"
-  >,
+  state: Pick<RetryOpenState, "taskInFlight" | "signInMode">,
 ): "refuse" | "open" {
-  if (
-    openedStatus !== "opened" ||
-    state.updateAdmission ||
-    state.taskInFlight ||
-    state.signInMode
-  )
+  if (openedStatus !== "opened" || state.taskInFlight || state.signInMode)
     return "refuse";
   return "open";
 }

@@ -7,9 +7,7 @@ import (
 	promotion "github.com/legrch/farol/pkg/lease"
 )
 
-// Admission is the product's promotion lease in the role of the running app's
-// work admission: a guarded edit and an installed update exclude each other on
-// that one file.
+// Admission excludes concurrent edits across processes through the shared lease.
 type Admission struct{ lease *promotion.Lease }
 
 var _ peer.DocumentLeases = Admission{}

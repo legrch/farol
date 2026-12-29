@@ -124,22 +124,6 @@ export const stores = {
     release: [`${was.task}/infra/repos/task`],
     current: [`${now.task}/infra/repos/task`],
   },
-  "release-journal": {
-    release: ["records", "journal", "rejection"].map(
-      (name) => `${was.release}/infra/repos/${name}`,
-    ),
-    current: ["codec", "journal", "rejection"].map(
-      (name) => `${now.release}/infra/repos/${name}`,
-    ),
-  },
-  "update-records": {
-    release: ["record", "records", "receipt", "intent", "cleanup"]
-      .map((name) => `${desktop}/update/${name}.ts`)
-      .concat(`${oldDesktop}/installed-adoption.ts`),
-    current: ["record", "records", "receipt", "intent", "adoption"].map(
-      (name) => `${desktop}/update/${name}.ts`,
-    ),
-  },
   "quit-receipt": {
     rewritten: true,
     release: [`${oldDesktop}/quit-receipt.ts`],

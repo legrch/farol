@@ -7,7 +7,7 @@ import { withinQuitDeadline } from "../../quit/drain";
 
 // The ledger of one-shot ChatGPT operations is Go's: it decides them and writes
 // their files. This is the desktop's side: which answer permits a Send, what a
-// caller tells the owner when a call was not done, and what an update and Quit
+// caller tells the owner when a call was not done, and what Quit
 // must wait for. Nothing here is sent twice.
 
 export type LedgerBridge = Pick<
@@ -68,7 +68,7 @@ export type OperationLedger = Readonly<
      */
     ended(deadlineAt: number, beside: Promise<void>): Promise<void>;
     /**
-     * For an installed update: every call was answered, none may have left a
+     * Every call was answered, none may have left a
      * write unproven and Go still answers. Always so for a run that never
      * reached the ledger.
      */

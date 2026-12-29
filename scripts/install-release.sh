@@ -185,7 +185,7 @@ try:
         for key, (_, mode, kind) in sorted(entries.items(), key=lambda pair: -pair[0].count('/')):
             if kind == stat.S_IFDIR:
                 os.chmod(root.joinpath(*key.split('/')), mode & 0o7777)
-        # Identical encoding to src/pkg/artifact-tree-digest/digest.ts v2.
+        # Identical encoding to tooling/artifact-digest.mjs v2.
         tree = hashlib.sha256(b'farol.tree-digest/v2\0')
         def field(value):
             data = value.encode('utf-8')
@@ -245,16 +245,13 @@ version=$1
 [ "$(/usr/bin/uname -m)" = arm64 ] || fail 'Apple silicon is required'
 installed=/Applications/Farol.app
 if [ -e "$installed" ] || [ -L "$installed" ]; then
-  fail 'Farol is already installed. Use Check for Updates in the app; the installer accepts only an empty slot.'
+  fail 'Farol is already installed. Quit it, delete it from Applications and run this command again; your data stays.'
 fi
 tmp=$(/usr/bin/mktemp -d "/tmp/farol-release.XXXXXXXX") || fail 'cannot create private temporary directory'
-retain=no
+stage=
 cleanup() {
-  if [ "$retain" = yes ]; then
-    printf 'Recovery files retained at: %s\n' "$tmp" >&2
-  else
-    /bin/rm -rf "$tmp"
-  fi
+  /bin/rm -rf "$tmp"
+  [ -z "$stage" ] || /bin/rm -rf "$stage"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -280,15 +277,6 @@ for asset in "$name" farol-release.json SHA256SUMS; do
 done
 printf '%s\n' 'Verifying the release...'
 validate_archive "$version" "$tmp/$name" "$tmp/farol-release.json" "$tmp/SHA256SUMS" "$tmp/extracted" || fail 'release validation failed'
-manifest_build_id=$(/usr/bin/python3 -I - "$tmp/farol-release.json" <<'PY'
-import json, re, sys
-with open(sys.argv[1], encoding='utf-8') as stream:
-    build_id = json.load(stream).get('buildId')
-if not isinstance(build_id, str) or not re.fullmatch('[0-9a-f]{64}', build_id):
-    sys.exit(1)
-print(build_id)
-PY
-) || fail 'release build identity unavailable'
 app="$tmp/extracted/Farol.app"
 plist="$app/Contents/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
@@ -359,12 +347,13 @@ else
     *) fail 'cannot determine outer app signing status' ;;
   esac
 fi
+# Old releases ran copies of the app from this folder of the profile.
 profile="$HOME/Library/Application Support/io.github.legrch.farol/installed-updates"
 running() {
   /bin/ps -ww -axo pid=,ppid=,comm= > "$tmp/processes" || return 2
-  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-all}" <<'PY'
+  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" <<'PY'
 import ctypes, os, re, sys
-table, installed, profile, mode = sys.argv[1:]
+table, installed, profile = sys.argv[1:]
 def resolve_executable(pid):
     # macOS can replace the displayed process title with a short name or a
     # project title. Resolve such candidates to the kernel's executable path.
@@ -384,24 +373,6 @@ def resolve_executable(pid):
         return os.fsdecode(buf.value)
     except OSError as error:
         raise ValueError('cannot resolve Farol process executable') from error
-def process_instance(pid):
-    # proc_bsdinfo from the macOS SDK (sys/proc_info.h), including the
-    # microsecond-resolution kernel start time. A PID alone can be reused.
-    class BsdInfo(ctypes.Structure):
-        _fields_ = ([ (name, ctypes.c_uint32) for name in
-                     ('flags', 'status', 'xstatus', 'pid', 'ppid', 'uid', 'gid',
-                      'ruid', 'rgid', 'svuid', 'svgid', 'pad') ] +
-                    [('comm', ctypes.c_char * 16), ('name', ctypes.c_char * 32)] +
-                    [ (name, ctypes.c_uint32) for name in
-                      ('nfiles', 'pgid', 'pjobc', 'tdev', 'tpgid', 'nice') ] +
-                    [('start_sec', ctypes.c_uint64), ('start_usec', ctypes.c_uint64)])
-    proc = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
-    proc.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
-    proc.proc_pidinfo.restype = ctypes.c_int
-    info = BsdInfo()
-    if proc.proc_pidinfo(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info)) != ctypes.sizeof(info) or info.pid != pid or info.start_sec == 0:
-        raise ValueError('production primary instance unavailable')
-    return f'{pid}:{info.start_sec}:{info.start_usec}'
 found = False
 try:
     with open(table, encoding='utf-8') as stream:
@@ -413,39 +384,8 @@ try:
         match = re.fullmatch(r'\s*([0-9]+)\s+([0-9]+)\s+(.+?)\s*', line)
         if not match:
             raise ValueError('unparseable process table')
-        rows.append((int(match.group(1)), int(match.group(2)), match.group(3)))
-    # The app's Go launcher is the parent of its one Electron primary. Other
-    # Electron binaries in installed-execution are Computer/tunnel children and
-    # must not be mistaken for a second application primary.
-    if mode in ('main-pid', 'main-instance'):
-        def production_bundle(path):
-            if path == installed + '/Contents/Resources/app/farol-backend':
-                return installed
-            match = re.fullmatch(re.escape(profile) + r'/[a-f0-9]{32}/launch-Farol\.app/Contents/Resources/app/farol-backend', path)
-            return path[:-len('/Contents/Resources/app/farol-backend')] if match else None
-        launchers = []
-        for pid, _, title in rows:
-            if title == 'farol-backend' or title.endswith('/farol-backend'):
-                executable = resolve_executable(pid)
-                if executable is None:
-                    continue
-                bundle = production_bundle(executable)
-                if bundle is not None:
-                    launchers.append((pid, bundle))
-        if len(launchers) != 1:
-            raise ValueError('production launcher is not unique')
-        launcher_pid, bundle = launchers[0]
-        primary = bundle + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
-        mains = []
-        for pid, parent, title in rows:
-            if parent == launcher_pid and (title == 'Farol' or title == 'Electron' or title.endswith('/Electron')):
-                if resolve_executable(pid) == primary:
-                    mains.append(pid)
-        if len(mains) != 1:
-            raise ValueError('production application PID is not unique')
-        print(process_instance(mains[0]) if mode == 'main-instance' else mains[0])
-        sys.exit(0)
-    for pid, _, executable in rows:
+        rows.append((int(match.group(1)), match.group(3)))
+    for pid, executable in rows:
         if not executable.startswith('/') and 'farol' in executable.lower():
             executable = resolve_executable(pid)
             if executable is None:
@@ -454,8 +394,7 @@ try:
         # Explicitly identified Dev and Owner Preview bundles are distinct.
         other = any('/' + name + '.app/' in executable for name in ('Farol Dev', 'Farol Owner Preview'))
         if owned:
-            if mode == 'all' or executable.endswith('/Electron Runtime.app/Contents/MacOS/Electron'):
-                found = True
+            found = True
         elif not other and (
             os.path.basename(executable).lower() in ('farol', 'farol-backend')
             or '/farol.app/' in executable.lower()
@@ -469,99 +408,31 @@ except Exception as error:
 PY
 }
 check_stopped() {
-  if running "${1-all}"; then return 1; else status=$?; fi
+  if running; then return 1; else status=$?; fi
   [ "$status" -eq 1 ] || fail 'cannot inspect process table'
   return 0
 }
 if [ -e "$installed" ] || [ -L "$installed" ]; then
-  fail 'Farol appeared in Applications during download. Use Check for Updates in the app; no app files were changed.'
+  fail 'Farol appeared in Applications during download. No app files were changed.'
 fi
 check_stopped || fail 'Quit Farol with Command+Q, then run this installer again. No app files were changed.'
-# The backend shipped by the verified target release owns the one native
-# namespace placement. Keep the source copy in this private operation
-# directory; its Go admission checks the complete tree and empty slot
-# before effect.
-# The extracted bundle is never launched as a GUI application.
-/usr/bin/ditto "$app" "$tmp/staged.app" || fail 'could not prepare staged application; installed app preserved'
-check_stopped || fail 'production process appeared; installed app preserved'
-# The next call may perform the one native namespace effect. Preserve this
-# private attempt directory on any refusal or unconfirmed result from it.
-retain=yes
 printf '%s\n' 'Writing Farol to disk and placing it in Applications; a slow disk can take several minutes...'
-"$backend" run-install-release-swap \
-  --staged-app "$tmp/staged.app" \
-  --manifest "$tmp/farol-release.json" \
-  --installed "$installed" \
-  --evidence "$tmp" || fail "native placement refused or unconfirmed; keep the recovery directory; if $installed exists, open it, and run this command again only if it does not: the installer decides under its lock"
-/usr/bin/codesign --verify --strict "$installed/Contents/Resources/app/farol-backend" || fail 'installed backend signature verification failed; inspect retained recovery files'
-/usr/bin/codesign --verify --strict --ignore-resources "$installed/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'installed Electron signature verification failed; inspect retained recovery files'
-nonce=$(/usr/bin/uuidgen | /usr/bin/tr '[:upper:]' '[:lower:]') || fail 'cannot create launch nonce'
-case "$nonce" in
-  ????????-????-????-????-????????????) ;;
-  *) fail 'invalid launch nonce' ;;
-esac
-proof="$tmp/startup-proof.json"
-suffix=${tmp##*.}
-# -n: a process still running from this bundle would otherwise only be activated.
-/usr/bin/open -n "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
-count=0
-while check_stopped main; do
-  [ "$count" -lt 30 ] || fail 'launch not confirmed; inspect retained recovery files'
-  /bin/sleep 1
-  count=$((count + 1))
-done
-# A live PID can be held by a modal startup error. Only the new primary can
-# publish this nonce-bound proof after its main startup has completed. A start
-# that reads a long history takes minutes: past 45 seconds the wait goes on, for
-# up to ten minutes, only while the primary that was started still runs.
-count=0
-starting=
-while [ ! -e "$proof" ]; do
-  check_stopped main && fail 'Farol exited before startup confirmation; inspect retained recovery files'
-  [ -n "$starting" ] || starting=$(running main-instance 2>/dev/null) || starting=
-  if [ "$count" -ge 45 ]; then
-    [ "$count" -lt 600 ] && [ -n "$starting" ] && [ "$(running main-instance)" = "$starting" ] || fail 'Farol startup unconfirmed; inspect retained recovery files'
-  fi
-  /bin/sleep 1
-  count=$((count + 1))
-  [ $((count % 30)) -ne 0 ] || printf '%s\n' 'Farol is still starting. If it shows a message, answer it there.'
-done
-main_pid=$(running main-pid) || fail 'confirmed startup process identity unavailable'
-main_instance=$(running main-instance) || fail 'confirmed startup process instance unavailable'
-[ "${main_instance%%:*}" = "$main_pid" ] || fail 'confirmed startup process changed; inspect retained recovery files'
-/usr/bin/python3 -I - "$proof" "$nonce" "$manifest_build_id" "$version" "$main_pid" "$main_instance" <<'PY' || fail 'startup confirmation invalid; inspect retained recovery files'
-import json, os, stat, sys
-file, nonce, build_id, version, pid, instance = sys.argv[1:]
-before = os.lstat(file)
-if not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) != 0o600:
-    sys.exit(1)
-fd = os.open(file, os.O_RDONLY | os.O_NOFOLLOW)
-try:
-    opened = os.fstat(fd)
-    if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
-        sys.exit(1)
-    data = os.read(fd, 4097)
-    if len(data) > 4096:
-        sys.exit(1)
-finally:
-    os.close(fd)
-proof = json.loads(data)
-if set(proof) != {'schema', 'nonce', 'buildId', 'version', 'pid'} or proof != {
-    'schema': 'farol.install-startup-proof/1', 'nonce': nonce,
-    'buildId': build_id, 'version': version, 'pid': int(pid),
-}:
-    sys.exit(1)
-_, start_sec, start_usec = (int(part) for part in instance.split(':'))
-# A replacement process with a recycled PID starts after the proof file was
-# created by the original primary. The original process must predate it.
-birth = getattr(before, 'st_birthtime', None)
-if birth is None or start_sec * 1000000 + start_usec > int(birth * 1000000):
+# Write beside the slot first: the last step is one rename that never replaces
+# anything, so the slot holds the whole app or nothing.
+stage=$(/usr/bin/mktemp -d "${installed%/*}/.farol-install.XXXXXXXX") || fail 'cannot write to Applications'
+/usr/bin/ditto "$app" "$stage/Farol.app" || fail 'could not write the application; no app files were changed'
+actual=$(plist_value "$stage/Farol.app/Contents/Info.plist" CFBundleShortVersionString) || fail 'cannot read the copied version'
+[ "$actual" = "$version" ] || fail 'copied version mismatch'
+/usr/bin/codesign --verify --strict "$stage/Farol.app/Contents/Resources/app/farol-backend" || fail 'copied backend signature verification failed'
+/usr/bin/codesign --verify --strict --ignore-resources "$stage/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'copied Electron signature verification failed'
+check_stopped || fail 'Farol started during the installation; no app files were changed'
+/usr/bin/python3 -I - "$stage/Farol.app" "$installed" <<'PY' || fail 'could not place Farol in Applications; no app files were changed'
+import ctypes, os, sys
+library = ctypes.CDLL(None, use_errno=True)
+# RENAME_EXCL: refuse, rather than replace, whatever holds the name by now.
+if library.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 0x4) != 0:
+    print(os.strerror(ctypes.get_errno()), file=sys.stderr)
     sys.exit(1)
 PY
-confirmed_main=$(running main-instance) || fail 'Farol primary exited after startup confirmation; inspect retained recovery files'
-[ "$confirmed_main" = "$main_instance" ] || fail 'Farol primary changed after startup confirmation; inspect retained recovery files'
-actual=$(plist_value "$installed/Contents/Info.plist" CFBundleShortVersionString) || fail 'cannot read installed version'
-[ "$actual" = "$version" ] || fail 'installed version mismatch; inspect retained recovery files'
-printf 'Installed and running: Farol %s\n' "$actual"
-printf '%s\n' 'Farol opened. Check its connection and updates in the app.'
-retain=no
+printf 'Installed: Farol %s\n' "$actual"
+/usr/bin/open "$installed" || fail "Farol is installed but did not open; open it from Applications"

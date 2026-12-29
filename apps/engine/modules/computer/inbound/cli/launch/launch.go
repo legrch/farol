@@ -32,15 +32,12 @@ type Launch[R Read, S any] struct {
 	SettingsMutations             bool
 	CodexRead                     R
 	// StateDirectory is the one directory holding the native profile, the live
-	// tasks and the update's promotion lease. serve always names one; a
+	// tasks and the shared admission lease. serve always names one; a
 	// composition of its own may not.
 	StateDirectory string `json:",omitempty"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.
 	Shell S `json:"-"`
-	// DesktopLifetime are the inherited descriptors of the desktop launcher's two
-	// lifetime pipes, the one to write first. Zero when the desktop passed none.
-	DesktopLifetime [2]int `json:"-"`
 }
 
 // Arguments refuses what the launcher said that no profile could make right, so

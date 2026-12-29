@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Writes the closed vocabulary of the operations log for its Go owner, which
-// classifies by it. The lists stay in TypeScript, where the window reads them;
+// classifies by it, with the words that only earlier logs hold. The lists stay
+// in TypeScript, where the window reads them;
 // run this with Node 24 after a kind or a code is added. tests/unit/operations-vocabulary
 // fails while the Go file is behind.
 import fs from "node:fs";
@@ -11,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const target = "apps/engine/modules/computer/domain/audit/inventory.go";
 
 /** The Go source for the kinds and for the codes of each outcome. */
-export function render(kinds, codesByOutcome) {
+export function render(kinds, codesByOutcome, historical) {
   const list = (name, values) => {
     if (values.some((value) => !/^[A-Za-z0-9._:-]+$/u.test(value)))
       throw Error(`unsupported value in ${name}`);
@@ -22,10 +23,13 @@ export function render(kinds, codesByOutcome) {
     "",
     "package audit",
     "",
-    list("kindList", kinds),
+    list("kindList", [...kinds, ...historical.historicalKinds]),
     ...Object.entries(codesByOutcome).flatMap(([outcome, codes]) => [
       "",
-      list(`${outcome}List`, codes),
+      list(`${outcome}List`, [
+        ...codes,
+        ...historical.historicalCodesByOutcome[outcome],
+      ]),
     ]),
     "",
   ].join("\n");
@@ -36,12 +40,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     import(
       pathToFileURL(path.join(root, "apps/desktop/ipc/operations", name)).href
     );
-  const [vocabulary, outcomes] = await Promise.all([
+  const [vocabulary, outcomes, historical] = await Promise.all([
     load("kinds.ts"),
     load("outcomes.ts"),
+    load("historical.ts"),
   ]);
   fs.writeFileSync(
     path.join(root, target),
-    render(vocabulary.operationKinds, outcomes.operationCodesByOutcome),
+    render(
+      vocabulary.operationKinds,
+      outcomes.operationCodesByOutcome,
+      historical,
+    ),
   );
 }

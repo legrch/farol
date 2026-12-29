@@ -13,7 +13,6 @@ import { TREE_DIGEST_VERSION, treeDigest } from "./artifact-digest.mjs";
 import {
   BUILD_ENTRIES,
   LEGACY_BUILD_ENTRIES,
-  bridgeEntrySets,
   verifyBuildEntries,
   verifyInputManifest,
 } from "./build-contract.mjs";
@@ -83,11 +82,11 @@ export async function verifyPackageContent({
     layout.core || ![artifact.version, expectedVersion].some(requiresGoCore),
     "PACKAGE_GO_CORE_REQUIRED",
   );
-  // A Go-core target may omit the retired Python update helper (the bridge rule
-  // in build-contract.mjs); older layouts keep their exact set.
-  const acceptedEntrySets = layout.core
-    ? bridgeEntrySets([...BUILD_ENTRIES, ...GO_CORE_ENTRIES])
-    : [layout.branded ? BUILD_ENTRIES : LEGACY_BUILD_ENTRIES];
+  const entries = layout.core
+    ? [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort()
+    : layout.branded
+      ? BUILD_ENTRIES
+      : LEGACY_BUILD_ENTRIES;
   assertArtifactPath?.();
   requireValue(artifact.product === "Farol", "PACKAGE_PRODUCT_INVALID");
   requireValue(artifact.version === expectedVersion, "PACKAGE_VERSION_INVALID");
@@ -175,20 +174,19 @@ export async function verifyPackageContent({
   const observedResourceEntries = (await fs.readdir(resources))
     .sort()
     .join("\0");
-  // The selected set binds every later entry check: the embedded entry list,
-  // its digests and the executable closure.
-  const entries = acceptedEntrySets.find(
-    (candidate) =>
-      [
-        ...candidate,
-        "THIRD_PARTY_NOTICES.txt",
-        "build-manifest.json",
-        "package.json",
-      ]
-        .sort()
-        .join("\0") === observedResourceEntries,
+  // The one set binds every later entry check: the embedded entry list, its
+  // digests and the executable closure.
+  requireValue(
+    [
+      ...entries,
+      "THIRD_PARTY_NOTICES.txt",
+      "build-manifest.json",
+      "package.json",
+    ]
+      .sort()
+      .join("\0") === observedResourceEntries,
+    "PACKAGE_RESOURCE_SET_INVALID",
   );
-  requireValue(entries !== undefined, "PACKAGE_RESOURCE_SET_INVALID");
   const embedded = JSON.parse(
     await fs.readFile(path.join(resources, "build-manifest.json"), "utf8"),
   );
@@ -286,9 +284,8 @@ export async function verifyPackageContent({
     "PACKAGE_BUILD_IDENTITY_MISMATCH",
   );
   await verifyGeistBuild(resources);
-  // Not pinned to this build's helper bytes: an installed old client runs this
-  // verifier on a newer package, so the helper is judged by the package's own
-  // manifest digest (see verifyPackagedNativeHelper).
+  // The package's own manifest digest judges the helper; the producer side
+  // pins the bytes (see verifyPackagedNativeHelper).
   await verifyPackagedNativeHelper(
     path.join(resources, NATIVE_SAFE_OPEN_HELPER.output),
     embedded.entrySha256[NATIVE_SAFE_OPEN_HELPER.output],

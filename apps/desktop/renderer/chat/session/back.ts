@@ -15,8 +15,8 @@ type BackPorts = Readonly<{
 }>;
 
 export function returnToSetup(ports: BackPorts): void {
-  const { setupSignInReturn: destination, update } = ports.snapshot();
-  if (!destination || ports.disposed() || update.phase === "applying") return;
+  const { setupSignInReturn: destination } = ports.snapshot();
+  if (!destination || ports.disposed()) return;
   ports.signin.clearReturnAttempt();
   // Navigation remains available even when command evidence is stale or an
   // earlier effect is unknown. Explicit return consumes any continuation.

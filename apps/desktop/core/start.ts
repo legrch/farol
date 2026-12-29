@@ -1,7 +1,6 @@
-import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../ipc/shell/identity";
 import { StartAbandoned } from "../bridge/abandon";
 import type { SettingsDocumentChange } from "../bridge/wire";
-import type { createInstalledUpdateHost } from "../update/host";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,
@@ -15,10 +14,10 @@ import type { CoreReporters } from "./report";
 // Starting the one Go core: the observed Setup operation and the argument
 // object the host launch receives. Main keeps the `desktopGoCore` owner, the
 // startup boundary around this call and everything before and after it. Every
-// `let` of main's startup is a late getter here; the compiled constants, the
-// build identity and the update host are shared by reference. The chat browser
-// callback is chat wiring and arrives as a port. Nothing here retries: a
-// refused or unknown start is thrown to the boundary, never started again.
+// `let` of main's startup is a late getter here; the compiled constants and the
+// build identity are shared by reference. The chat browser callback is chat
+// wiring and arrives as a port. Nothing here retries: a refused or unknown
+// start is thrown to the boundary, never started again.
 
 export type GoCoreStartPorts = Readonly<{
   startDesktopGoCore: typeof startDesktopGoCore;
@@ -34,16 +33,10 @@ export type GoCoreStartPorts = Readonly<{
   freshStartup: () => boolean;
   previousHostAdmissionReady: boolean;
   buildIdentity: BuildIdentity;
-  installedUpdates: Pick<
-    ReturnType<typeof createInstalledUpdateHost>,
-    "resourcesOrigin"
-  >;
   stateRoot: string;
   home: () => string;
   /** Says that a launch still reads; see the splash, which no restart has. */
   reading?: () => void;
-  /** The desktop launcher's inherited pipes, if it passed any. */
-  desktopLifetime?(): readonly [number, number] | undefined;
   settings: DesktopCoreSelection["settings"];
   computerId: DesktopCoreSelection["computerId"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
@@ -73,19 +66,10 @@ function startObservedDesktopGoCore(
   );
 }
 
-// Where the launched executable is declared: an installed update runs from its
-// own directory.
 export function coreArtifactRoot(
-  ports: Pick<
-    GoCoreStartPorts,
-    "installedUpdates" | "directory" | "runtimeEnvironment"
-  >,
+  ports: Pick<GoCoreStartPorts, "directory" | "runtimeEnvironment">,
 ): string {
-  return desktopCoreArtifactRoot(
-    ports.installedUpdates.resourcesOrigin?.execution.directory ??
-      ports.directory,
-    ports.runtimeEnvironment,
-  );
+  return desktopCoreArtifactRoot(ports.directory, ports.runtimeEnvironment);
 }
 
 /**
@@ -97,7 +81,6 @@ export function startGoCore(
 ): Promise<DesktopGoCore | null> {
   const fresh = ports.freshStartup();
   const { watch, reportOwnedBackendLifecycle } = ports;
-  const desktopLifetime = ports.desktopLifetime?.();
   return startObservedDesktopGoCore(ports, {
     abandon: ports.abandon,
     compiledArtifact: ports.compiledArtifact,
@@ -118,13 +101,10 @@ export function startGoCore(
     // The core's own fresh start passes an inherited Stop of the launch root.
     ...(fresh ? { startupPurpose: "fresh" as const } : {}),
     build: ports.buildIdentity,
-    // The attested path must remain immutable through spawn and lifetime.
-    // Shared installation paths are writable by other administrator accounts.
     artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
     ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
-    ...(desktopLifetime ? { desktopLifetime } : {}),
     settings: ports.settings,
     computerId: ports.computerId,
     onLifecycleObservation: watch

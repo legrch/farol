@@ -112,9 +112,9 @@ func (a *authorityArea) compose() {
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
-		Codex: settingssvc.Codexes{Settings: a.settings},
-		Slot:  a.slot, Executing: func() bool { return !r.connector.Commands().CommandsEnded(context.Background(), 0) },
-		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
+		Codex:     settingssvc.Codexes{Settings: a.settings},
+		Slot:      a.slot,
+		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},

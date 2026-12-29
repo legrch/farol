@@ -1,16 +1,12 @@
 import { createHash } from "node:crypto";
 import { BrowserWindow, screen, type Rectangle } from "electron";
 
-import {
-  atDeadline,
-  type DeadlineClock,
-} from "../../../src/pkg/deadline/deadline";
+import { atDeadline, type DeadlineClock } from "../host/deadline";
 
 import {
   createQuitProgress,
   presentQuitProgress,
   reduceQuitProgress,
-  type QuitProgressStage,
   type QuitProgressState,
   type QuitProgressView,
   QUIT_FORCE_GRACE_MS,
@@ -84,7 +80,7 @@ type QuitProgressWindowOptions = Readonly<{
 }>;
 
 type QuitProgressWindow = Readonly<{
-  observe(stage: QuitProgressStage): void;
+  observe(stage: import("./drain").QuitStage): void;
   dispose(): void;
 }>;
 

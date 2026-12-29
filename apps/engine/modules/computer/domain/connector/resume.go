@@ -85,7 +85,7 @@ func held(settings Settings) bool {
 
 func drained(settings Settings) bool {
 	reason := settings.Connect.Unavailable
-	return reason != nil && *reason == drainedForUpdate
+	return reason != nil && *reason == drainedForVerification
 }
 
 // Plan answers whether this run resumes the saved connection, and which folders

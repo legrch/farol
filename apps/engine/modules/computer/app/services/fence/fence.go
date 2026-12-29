@@ -43,12 +43,6 @@ func released(err error, lock repo.FenceLock) error {
 	return err
 }
 
-func (s *Service) drains(on bool) {
-	s.turn <- struct{}{}
-	defer func() { <-s.turn }()
-	s.draining = on
-}
-
 // exclusive takes the fence alone, ending the calls that only read, which are
 // told why.
 func (s *Service) exclusive(ctx context.Context, why error) (repo.FenceLock, error) {

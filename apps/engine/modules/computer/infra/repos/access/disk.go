@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -64,83 +63,8 @@ func Await(ctx context.Context, root string) error {
 	return nil
 }
 
-// Claim retains an existing profile lifetime lock for trusted boot. Copies share
-// ownership; closing any copy closes the claim exactly once.
-type Claim struct{ state *claimState }
-type claimState struct {
-	mu   sync.Mutex
-	disk *disk
-}
-
-// ClaimExisting takes an existing lock immediately, without creating profile state.
-func ClaimExisting(ctx context.Context, root string) (*Claim, error) {
-	if ctx == nil {
-		return nil, refuse()
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, refuse(err)
-	}
-	d, err := openDiskMode(ctx, root, nativeCleanup{}, false)
-	if err != nil {
-		return nil, err
-	}
-	if err = ctx.Err(); err != nil {
-		return nil, refuse(err, d.close())
-	}
-	return &Claim{state: &claimState{disk: d}}, nil
-}
-
-// Check verifies the held profile and its named lock still have their original identity.
-func (c *Claim) Check() error {
-	if c == nil || c.state == nil {
-		return refuse()
-	}
-	c.state.mu.Lock()
-	defer c.state.mu.Unlock()
-	return c.state.disk.check()
-}
-
-// Duplicate returns a close-on-exec duplicate of the held lock description.
-// The caller owns the returned file and must close it without unlocking it.
-func (c *Claim) Duplicate() (*os.File, error) {
-	if c == nil || c.state == nil {
-		return nil, refuse()
-	}
-	c.state.mu.Lock()
-	defer c.state.mu.Unlock()
-	d := c.state.disk
-	if d == nil {
-		return nil, refuse()
-	}
-	if err := d.check(); err != nil {
-		return nil, err
-	}
-	fd, err := unix.FcntlInt(uintptr(d.lock), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return nil, refuse(err)
-	}
-	if err := d.check(); err != nil {
-		return nil, refuse(err, unix.Close(fd))
-	}
-	return os.NewFile(uintptr(fd), lockName), nil
-}
-
-// Close releases the claim once, including when called through copies.
-func (c *Claim) Close() error {
-	if c == nil || c.state == nil {
-		return refuse()
-	}
-	c.state.mu.Lock()
-	defer c.state.mu.Unlock()
-	return c.state.disk.close()
-}
-
 // openDiskWithin waits for the lock as long as ctx waits for a predecessor.
 func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*disk, error) {
-	return openDiskMode(ctx, root, cleanup, true)
-}
-
-func openDiskMode(ctx context.Context, root string, cleanup nativeCleanup, create bool) (*disk, error) {
 	if !absolute(root) {
 		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
 	}
@@ -165,21 +89,14 @@ func openDiskMode(ctx context.Context, root string, cleanup nativeCleanup, creat
 		return fail(refuse(err))
 	}
 	flags := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
-	if create {
-		flags |= unix.O_CREAT
-	}
-	d.lock, err = unix.Openat(dir, lockName, flags, 0600)
+	d.lock, err = unix.Openat(dir, lockName, flags|unix.O_CREAT, 0600)
 	if err != nil {
 		return fail(refuse(err))
 	}
 	if d.lockIdentity, err = descriptor.Stat(d.lock); err != nil || !private(d.lockIdentity, unix.S_IFREG, 0600) {
 		return fail(refuse(err))
 	}
-	if create {
-		err = descriptor.Flock(ctx, d.lock, unix.LOCK_EX)
-	} else {
-		err = unix.Flock(d.lock, unix.LOCK_EX|unix.LOCK_NB)
-	}
+	err = descriptor.Flock(ctx, d.lock, unix.LOCK_EX)
 	if err != nil {
 		return fail(refuse(err))
 	}

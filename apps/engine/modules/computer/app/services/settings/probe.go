@@ -93,16 +93,8 @@ func (s *Service) beginProbe() *settings.Codex {
 }
 
 // remeasure takes a check nobody asked for, and tells the publication in force
-// where that is to carry it. Nothing is saved or withdrawn for it. Under an update
-// it is dropped; until ctx ends it waits for the turn.
+// where that is to carry it. Nothing is saved or withdrawn for it. Until ctx ends it waits for the turn.
 func (s *Service) remeasure(ctx context.Context, found settings.Checked) {
-	if s.deps.Work != nil {
-		leave, begun := s.deps.Work()
-		if !begun {
-			return
-		}
-		defer leave()
-	}
 	select {
 	case s.turn <- struct{}{}:
 	case <-ctx.Done():

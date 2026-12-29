@@ -6,7 +6,7 @@ import {
   temporaryChatUrl,
   type OpenStepRace,
 } from "./open";
-import { raceDeadline } from "../../../../src/pkg/deadline/deadline";
+import { raceDeadline } from "../../host/deadline";
 import { monotonicClock, monotonicNow } from "../clock";
 import type { LiveRoute } from "../surface/live";
 import { protectsManualMessages } from "../options";
@@ -158,7 +158,6 @@ export async function composerHoldsContent(
 export async function retryFailedOpen(
   ports: Readonly<{
     held: () => Readonly<{
-      updateAdmission: boolean;
       taskInFlight: boolean;
       signInMode: boolean;
     }>;

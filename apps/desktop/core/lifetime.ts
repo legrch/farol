@@ -36,7 +36,6 @@ export const CORE_CLOSE_LIMIT_MS =
   CORE_DRAIN_REPLY_MS + CORE_ACK_REPLY_MS + exitSeenMillis;
 
 type Polls = Readonly<{
-  updates: Pick<CoreBridges["updates"], "cut" | "end">;
   connection: Pick<CoreBridges["connection"], "unfollow">;
   documents: Pick<CoreBridges["documents"], "stop" | "state">;
 }>;
@@ -112,10 +111,6 @@ export class CoreLifetime {
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
-    // No poll of the updater may be out when Go quiesces and loses the pipe. A
-    // core that is only released is asked nothing, and is not waited for.
-    if (retire) await this.polls.updates.end();
-    else this.polls.updates.cut();
     if (
       retire &&
       this.completeRetirement &&

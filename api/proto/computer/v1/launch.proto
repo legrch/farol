@@ -6,9 +6,8 @@ import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 
-// What the desktop asks of one launch root: its state, and the one drain an
-// update takes. The launch is prepared, stopped and confirmed inside this
-// process alone.
+// What the desktop asks of one launch root: its state. The launch is prepared,
+// stopped and confirmed inside this process alone.
 //
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there, without "Computer", and the same JSON fields.
@@ -18,14 +17,6 @@ service LaunchService {
   // Says where the launch stands.
   rpc Observe(LaunchObserveRequest) returns (LaunchState) {
     option (farol.method.v1.outer_name) = "computer.launch.observe";
-  }
-  // Takes the fence alone and keeps it.
-  rpc Drain(LaunchDrainRequest) returns (LaunchDrainResponse) {
-    option (farol.method.v1.outer_name) = "computer.launch.drain";
-  }
-  // Gives the drain up. Without one nothing happens.
-  rpc Release(LaunchReleaseRequest) returns (LaunchReleaseResponse) {
-    option (farol.method.v1.outer_name) = "computer.launch.release";
   }
 }
 
@@ -51,11 +42,3 @@ message LaunchState {
   // Absent where the newest Stop is not proven.
   LaunchProof proof = 7;
 }
-
-message LaunchDrainRequest {}
-
-message LaunchDrainResponse {}
-
-message LaunchReleaseRequest {}
-
-message LaunchReleaseResponse {}

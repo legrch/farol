@@ -11,7 +11,6 @@ import {
   writeInstanceAcknowledgement,
 } from "../host/instance/peer";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { signInOutcomeRecorder } from "../chat/startup/outcome";
 import { readChatHistoryView } from "../chat/history/history";
@@ -19,7 +18,7 @@ import { createCoreReporters } from "../core/report";
 import { connectionRuntime } from "../connector/projection";
 import { createExecutableHost } from "../host/computer/executable";
 import { createInstance } from "../host/instance/instance";
-import { isPromotionLeaseHeldSync } from "../update/lease";
+import { isPromotionLeaseHeldSync } from "../host/startup/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/history/retired";
@@ -27,7 +26,6 @@ import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
-import { UPDATES_PANEL_SIZE } from "../shell/updates";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
@@ -67,7 +65,6 @@ export function composeStatus(
     activeDesktopIdentity,
     demoMode,
     legacySetupTestMode,
-    windowMode,
     expectedTasks,
     launchIdentity,
     instanceRequest,
@@ -229,12 +226,7 @@ export function composeStatus(
     createIpc({
       ipcMain,
       window: cells.view.window.get,
-      updatesPanel: done.updatesPanel,
-      installedUpdates: done.installedUpdates,
       desktopAdmission: done.desktopAdmission,
-      windowMode,
-      UPDATES_PANEL_SIZE,
-      selectedVisibleTestPlacement: done.selectedVisibleTestPlacement,
       configuration: cells.desk.configuration.get,
       operationsStore: done.operationsStore,
       startupConnectionChecking: cells.connector.startupChecking.get,
@@ -244,7 +236,6 @@ export function composeStatus(
       desktopGoCore: cells.desk.goCore.get,
       engine,
       quit: () => app.quit(),
-      installedUpdateCommandSchema: InstalledUpdateCommandSchema,
       bootstrap,
       configureProduct: later.configureProduct,
       configurationFailure: base.configurationFailure,

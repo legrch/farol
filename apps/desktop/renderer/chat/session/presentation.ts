@@ -9,7 +9,6 @@ export function signedOutPage(snapshot: WindowSnapshot): boolean {
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
     snapshot.configuration?.status === "ready" &&
-    snapshot.update.phase !== "applying" &&
     Boolean(snapshot.buildId) &&
     observation?.buildId === snapshot.buildId &&
     observation.state === "signed_out" &&
@@ -27,7 +26,6 @@ export function signInPresentation(
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
     snapshot.configuration?.status === "ready" &&
-    snapshot.update.phase !== "applying" &&
     Boolean(snapshot.buildId) &&
     observation?.buildId === snapshot.buildId;
   const signedIn =

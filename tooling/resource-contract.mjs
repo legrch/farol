@@ -37,8 +37,8 @@ export const EXPECTED_RESOURCE_MANIFEST = Object.freeze({
     },
     {
       name: "Farol Runtime",
-      // Schema-1 wire tags, this entry and `runtime` below, retained for
-      // previously installed package verifiers. No runtime process is started.
+      // Schema-1 wire tags, this entry and `runtime` below. No runtime process
+      // is started.
       kind: "electron-utility-process",
       ownedBy: "Farol",
     },
@@ -85,10 +85,6 @@ export function assertResourceManifest(
             ...EXPECTED_RESOURCE_MANIFEST.product,
             version: candidate.product.version,
             updateChannel: candidate.product.updateChannel,
-          },
-          integrations: {
-            ...EXPECTED_RESOURCE_MANIFEST.integrations,
-            updater: "farol-owned-github-releases",
           },
         }
       : EXPECTED_RESOURCE_MANIFEST;

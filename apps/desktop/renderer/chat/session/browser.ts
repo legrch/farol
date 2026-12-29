@@ -14,8 +14,7 @@ export function browserPresentationAllowed(snapshot: WindowSnapshot): boolean {
   return (
     snapshot.buildId !== null &&
     snapshot.status !== "starting" &&
-    snapshot.status !== "incompatible" &&
-    snapshot.update.phase !== "applying"
+    snapshot.status !== "incompatible"
   );
 }
 

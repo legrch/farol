@@ -1,4 +1,4 @@
-import { atDeadline } from "../../../../src/pkg/deadline/deadline";
+import { atDeadline } from "../../host/deadline";
 
 // One page script raced against one deadline. A probe that has not answered by
 // the deadline, or answers only after it, is a timeout: the caller treats it as

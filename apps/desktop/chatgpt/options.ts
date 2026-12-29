@@ -1,5 +1,4 @@
 import type { BrowserWindow, WebPreferences } from "electron";
-import type { ChatGptUpdateAdmissionDiagnostic } from "./update/admission";
 import type { ChatGptProfilePreparationDiagnostic } from "./profile/instant";
 import type { ChatGptWindowPresentation } from "./surface/policy";
 import type {
@@ -60,9 +59,6 @@ export type ChatGptRouteOptions = Readonly<{
   // One best-effort notification per refused acquisition/recheck or failed release.
   // Cleanup failures supersede an earlier probe refusal; repeated release shares
   // its original promise and does not notify again. Successful operations are quiet.
-  onUpdateAdmissionDiagnostic?: (
-    diagnostic: ChatGptUpdateAdmissionDiagnostic,
-  ) => void;
   onProfilePreparationDiagnostic?: (
     diagnostic: ChatGptProfilePreparationDiagnostic,
   ) => void;

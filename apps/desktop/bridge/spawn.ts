@@ -73,7 +73,7 @@ export async function spawnCore(
   // private startup input only, never part of the ordinary RPC protocol.
   const child = spawn(executable, args, {
     env: engineEnvironment(process.env),
-    stdio: childStreams(native, shellMetadata),
+    stdio: childStreams(shellMetadata),
   }) as ChildProcessWithoutNullStreams;
   const client = new Client(
     child,
@@ -129,20 +129,11 @@ export async function spawnCore(
   }
 }
 
-function childStreams(
-  native: NativeCoreLaunch | undefined,
-  shellMetadata: Buffer | undefined,
-): StdioOptions {
+function childStreams(shellMetadata: Buffer | undefined): StdioOptions {
   return [
     "pipe",
     "pipe",
     "pipe",
     ...(shellMetadata ? (["pipe"] as const) : []),
-    ...(native?.desktopLifetime
-      ? [
-          ...(shellMetadata ? [] : (["ignore"] as const)),
-          ...native.desktopLifetime,
-        ]
-      : []),
   ];
 }

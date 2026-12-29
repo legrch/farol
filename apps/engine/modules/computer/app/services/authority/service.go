@@ -57,8 +57,6 @@ const (
 	// An original stop that this core could not finish restricts it. Waiting
 	// changes nothing: the next core is not bound by it.
 	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
-	// codeWork refuses an update over work that is under way.
-	codeWork = "UPDATE_WORK_PENDING"
 )
 
 // gate is a lock held by filling it.
@@ -91,14 +89,8 @@ type Dependencies struct {
 	Codex capability.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.
 	Slot capability.CheckSlot
-	// Executing reports a command of the connector that runs on after its start was
-	// answered, or whose end is not known.
-	Executing func() bool
 	// Commanded is told as a command of the owner begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
-	// HandedOff says whether a handed-off task is unfinished: none, some or
-	// unknown. It is nil in a launch that cannot tell.
-	HandedOff func() string
 	Now       func() time.Time
 	// NewID names an original stop, each of its effects and a hold.
 	NewID func() string

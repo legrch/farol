@@ -49,19 +49,7 @@ export class LifetimeBridge {
       throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
     return state as ComputerLaunchState;
   }
-  /** Takes the execution fence alone, until released or this desktop is gone. */
-  async drain(): Promise<void> {
-    await this.effect("computer.launch.drain");
-  }
-  async release(): Promise<void> {
-    await this.effect("computer.launch.release");
-  }
-
-  private async effect(method: string): Promise<void> {
-    await this.call(method, randomUUID());
-  }
-
-  private async call(method: string, operationId?: string): Promise<unknown> {
+  private async call(method: string): Promise<unknown> {
     const id = randomUUID();
     try {
       // A lost core refuses here, before anything is written.
@@ -76,7 +64,7 @@ export class LifetimeBridge {
         {},
         {
           id,
-          ...(operationId === undefined ? {} : { operationId }),
+
           timeoutMs: timeoutMillis,
         },
       );
@@ -91,7 +79,7 @@ export class LifetimeBridge {
     if (
       !validate("Outcome", outcome) ||
       outcome.requestId !== id ||
-      outcome.operationId !== operationId
+      outcome.operationId !== undefined
     )
       throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
     if (outcome.status !== "ok")

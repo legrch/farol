@@ -150,7 +150,7 @@ func (d *drain) withdrawn(ctx context.Context) Outcome {
 	return d.s.refused(ctx, codeTransition)
 }
 
-// holds says the stop may still write: no Quit or update, no unresolved
+// holds says the stop may still write: no Quit, no unresolved
 // connector effect, and the generations it was admitted over, none unknown.
 func (d *drain) holds(ctx context.Context) bool {
 	deps := d.s.deps

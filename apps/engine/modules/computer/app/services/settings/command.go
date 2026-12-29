@@ -9,18 +9,11 @@ type RecordCommand struct{ Asked }
 type RecordResult struct{ Outcome }
 
 // Record makes one change of the desktop's own. A kind that is another owner's, or an input that is no change, is refused before
-// anything is asked, and so is any while an update holds the authority.
+// anything is asked.
 func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordResult, error) {
 	change, err := command.Asked.Command(s.deps.BuildID)
 	if err != nil || !recordable[command.Kind] {
 		return &RecordResult{s.refused(codeInvalid)}, nil
-	}
-	if s.deps.Work != nil {
-		leave, begun := s.deps.Work()
-		if !begun {
-			return &RecordResult{s.refused(codeAuthority)}, nil
-		}
-		defer leave()
 	}
 	result, err := s.Change(ctx, change)
 	if err != nil {

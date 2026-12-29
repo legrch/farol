@@ -1,7 +1,7 @@
 import { app } from "electron";
-import { promises as rawFs } from "original-fs";
+import { verifyPackage } from "../core/evidence";
+import { coreArtifactRoot } from "../core/start";
 import { runDesktopStartupBoundary } from "../host/reason";
-import { waitForInstalledUpdateRelaunch } from "../update/runtime";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { createConfigurationService } from "../configuration/settings/service";
 import { createSequence } from "../host/startup/sequence";
@@ -9,15 +9,14 @@ import { createStartup } from "../host/startup/startup";
 import { traceStartupQuit } from "../quit/listen";
 import { admitBehindSplash, presentLaunch } from "../shell/present";
 import { quitOnLastWindow } from "../window/listen";
-import { withInstalledStartupFence } from "../update/host";
-import { createUpdateRelaunchObserver } from "../update/relaunch";
+import { withStartupPromotionLease } from "../host/startup/promotion";
 import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { presentDesktop, warmBrowser } from "./present";
 import { recoverChat } from "./recover";
 import { composeRestart } from "./restart";
-import { armQuit, armUpdates, resumeConnector } from "./quit";
+import { armQuit, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
 // lease, then Quit, settings and the owners over them, recovery and the window.
@@ -29,36 +28,36 @@ async function admitStartup(
   primaryInstanceLock: () => boolean,
 ): Promise<Admission> {
   const { cells } = base;
-  const { buildIdentity, statePaths } = base.environment;
-  const observeUpdateRelaunch = createUpdateRelaunchObserver({
-    wait: waitForInstalledUpdateRelaunch,
-    args: process.argv,
-    directory: base.directory,
-    userData: () => app.getPath("userData"),
-    build: buildIdentity,
-    files: rawFs,
-  });
+  const { buildIdentity, runtimeEnvironment, statePaths } = base.environment;
   const stateRoot = statePaths().state;
   const startup = createStartup({
     app,
     stateRoot,
     compiledGoCore: base.declarations.compiledGoCore,
-    installedUpdates: done.installedUpdates,
     desktopAdmission: done.desktopAdmission,
     primaryInstanceLock,
     runtimeStopping: cells.run.stopping.get,
     startupStage: done.startupStage,
+    verifyPackage: () =>
+      runDesktopStartupBoundary("go-core", () =>
+        verifyPackage({
+          compiledArtifact: base.declarations.compiledGoCore,
+          compiledResources: base.declarations.compiledGoResources,
+          build: buildIdentity,
+          artifactRoot: () =>
+            coreArtifactRoot({
+              directory: base.directory,
+              runtimeEnvironment,
+            }),
+        }),
+      ),
   });
 
-  const previousHostAdmissionReady = await withInstalledStartupFence(
-    process.argv,
+  const previousHostAdmissionReady = await withStartupPromotionLease(
     app.getPath("userData"),
     buildIdentity.buildId,
-    observeUpdateRelaunch,
-    async (...lent: Parameters<typeof startup.admit>) => {
-      const clean = await startup.admit(...lent);
-      // Whoever takes the lease next may ask the marked process to quit, so no
-      // signal may end it without a receipt once the lease is released.
+    async (verify) => {
+      const clean = await startup.admit(verify);
       quitSignals.hold();
       return clean;
     },
@@ -107,9 +106,7 @@ export async function startDesktop(
   // Stands before anything is shown: until someone listens, Electron quits when
   // the last window closes.
   quitOnLastWindow(app, process.platform);
-  // The splash comes first. It is presentation alone and needs neither the lease
-  // nor admission, which measures the whole installed package and can take
-  // minutes after an update.
+  // Show the splash before admission takes the lease.
   await app.whenReady();
   presentLaunch({
     platform: process.platform,
@@ -138,17 +135,6 @@ export async function startDesktop(
   await startup.run(async () => {
     // A signal during admission has begun the Quit already.
     proceed();
-    // N03/D2: the run marker is this generation's first durable runtime obligation and the
-    // last thing it removes — only after a quit whose drain was confirmed (see
-    // the quit drain's `record` below and `recovery/marker.ts`). A promotion that
-    // finds it decides between "still running" (a live pid on this boot) and
-    // "stopped without confirming its drain" (a dead pid, or another boot)
-    // instead of trusting the previous quit's clean receipt after a crash. A
-    // marker that cannot be written fails startup like any other state-root
-    // failure would: an unmarked generation is one whose crash would go
-    // unnoticed.
-    // The startup lease has been released before configuration and ordinary
-    // admission take the same lease. No nested owner or second lock is used.
     const configuration = await openConfiguration(base, done);
     proceed();
     await startOwners(
@@ -168,7 +154,7 @@ export async function startDesktop(
     await done.desktopFacts.changed();
     proceed();
     warmBrowser(base);
-    armUpdates(base, done);
+    cells.quit.tracePhase.set("running");
     // Go looks at the approved folders before it gives the connection back. A
     // reboot can renumber the startup volume, which refuses nothing.
     resumeConnector(base, done, admission);

@@ -15,7 +15,7 @@ import {
   userCorrelation,
   type PreparedSnapshot,
 } from "./task";
-import { atDeadline } from "../../../../src/pkg/deadline/deadline";
+import { atDeadline } from "../../host/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock, monotonicNow } from "../clock";
 import {

@@ -199,7 +199,6 @@ export async function assembleVMDev(root, output) {
     });
   }
   await normalizePackagedFileModes(resources, { hasGoCore: true });
-  await fs.chmod(path.join(resources, "update-archive.py"), 0o700);
   await fs.writeFile(path.join(app, LAUNCHER), launcher, {
     flag: "wx",
     mode: 0o755,

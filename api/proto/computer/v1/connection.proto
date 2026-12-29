@@ -104,10 +104,7 @@ message ConnectorStopped {
   string status = 1;
   optional string code = 2;
   SettingsState state = 3;
-  // Of an update: names this drain to a call off.
-  optional string drain = 4;
-  // Of an update: whether a task handed off to Codex is unfinished.
-  optional string handed_off = 5;
+  reserved 4, 5;
 }
 
 message ConnectorConnect {
@@ -165,7 +162,7 @@ message ResumeLaunch {
 message ResumeSignal {
   string kind = 1;
   ResumeLaunch launch = 2;
-  optional string drain = 3;
+  reserved 3;
 }
 
 // What the launch's withdrawal of the approved folders that are gone came to.
