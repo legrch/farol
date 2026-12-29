@@ -8,7 +8,7 @@ import {
 import type { ActiveTurn, TurnCall, TurnRoute } from "./begin";
 import type { LiveRoute } from "../surface/live";
 import type {
-  ChatGptConnectorCheckResult,
+  ChatGptReadonlyTaskResult,
   ChatGptSubmissionResult,
 } from "./result";
 import { runTurn } from "./run";
@@ -87,7 +87,7 @@ export class RouteTurns {
 
   async run(
     call: Omit<TurnCall, "local">,
-  ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
+  ): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult> {
     const local = { cancelled: false };
     const result = await runTurn(this.route, { ...call, local });
     // A turn a local Cancel ended before it was sent reports the cancellation,

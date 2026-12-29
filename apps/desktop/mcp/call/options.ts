@@ -21,10 +21,6 @@ export type GoComputerMcpOptions = Readonly<{
     backendGeneration?: string;
   }>;
   lifecycle?: GoComputerMcpLifecycle;
-  verification?: Pick<
-    ConnectorVerificationBridge,
-    "verify" | "verifyCatalogue"
-  >;
   connectionStatus?: Pick<ConnectorVerificationBridge, "observe">;
   mutations?: Pick<ConnectorMutationBridge, "write" | "edit" | "read">;
   removal?: Pick<ConnectorMutationBridge, "remove">;

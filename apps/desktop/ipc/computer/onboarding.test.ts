@@ -30,4 +30,15 @@ describe("onboarding snapshot projection", () => {
       false,
     );
   });
+  it("shows the app as confirmed with no runtime at all", () => {
+    const settings = guidedSettingsFixture();
+    const connector = settings.connectors.secureMcp;
+    connector.runtime = null;
+    connector.confirmed = {
+      tunnelId: connector.tunnelId!,
+      connectorGeneration: connector.generation,
+      confirmedAt: "2026-07-22T00:00:00.000Z",
+    };
+    expect(onboardingFacts(settings, fixtureBuildId).confirmed).toBe(true);
+  });
 });

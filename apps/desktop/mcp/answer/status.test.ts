@@ -11,65 +11,23 @@ const binding = {
   runtimeId: "runtime",
   connectorGeneration: "1",
 };
-const execution = {
-  ownerId: "owner",
-  sessionId: "session",
-  taskId: "task",
-  taskEpoch: "1",
-  participantId: "participant",
-  turnId: "turn",
-  generation: "1",
-};
-function state(verified = false) {
-  const receipt = {
-    binding,
-    execution,
-    challengeSha256: "a".repeat(64),
-    workspaceId: "workspace",
-    callIdSha256: "b".repeat(64),
-    entryCount: 2,
-    truncated: false,
-  };
-  return Object.freeze({
-    binding,
-    ...(verified ? { receipt, receiptSha256: "c".repeat(64) } : {}),
-  });
-}
-it("responding without an attachment proof is not verified", async () => {
+const state = () => Object.freeze({ binding });
+it("answers responding with the observation as it was given", async () => {
   const observed = state();
   const out = await observeConnectionStatus(
     { observe: async () => observed },
     { workspaceMutations: false, processes: false },
   );
   assert.equal(out.connection, "responding");
-  assert.equal(out.attachment, "not_checked");
   assert.equal(out.verification, observed);
   assert.equal(out.newFileOrCommandTests, false);
 });
-it("returns the original verified observation without rebuilding its receipt", async () => {
-  const observed = state(true);
-  const before = JSON.stringify(observed);
-  const out = await observeConnectionStatus(
-    { observe: async () => observed },
-    { workspaceMutations: true, processes: false },
-  );
-  assert.equal(out.attachment, "verified");
-  assert.equal(out.verification, observed);
-  assert.equal(out.verification.receipt, observed.receipt);
-  assert.equal(JSON.stringify(observed), before);
-  assert.equal(out.capabilities.fileMutations, "registered_not_tested");
-});
-it("a second health read observes again and never calls verification", async () => {
-  let observations = 0,
-    verifications = 0;
+it("a second health read observes again", async () => {
+  let observations = 0;
   const port = {
     observe: async () => {
       observations++;
-      return state(true);
-    },
-    verify: async () => {
-      verifications++;
-      throw new Error("must not verify");
+      return state();
     },
   };
   await observeConnectionStatus(port, {
@@ -81,13 +39,12 @@ it("a second health read observes again and never calls verification", async () 
     processes: false,
   });
   assert.equal(observations, 2);
-  assert.equal(verifications, 0);
 });
 for (const writes of [false, true])
   for (const processes of [false, true]) {
     it(`reports registration, never acceptance, for writes=${writes} shell=${processes}`, async () => {
       const out = await observeConnectionStatus(
-        { observe: async () => state(true) },
+        { observe: async () => state() },
         { workspaceMutations: writes, processes },
       );
       assert.equal(out.capabilities.fileReads, "registered_not_tested");
@@ -141,33 +98,10 @@ it("captures exposure before a delayed observation", async () => {
   );
   exposure.workspaceMutations = true;
   exposure.processes = true;
-  complete(state(true));
+  complete(state());
   const out = await pending;
   assert.equal(out.capabilities.fileMutations, "not_registered");
   assert.equal(out.capabilities.shell, "not_registered");
-});
-it("does not cache a proof across independent status calls", async () => {
-  let current = state(true);
-  const port = { observe: async () => current };
-  assert.equal(
-    (
-      await observeConnectionStatus(port, {
-        workspaceMutations: false,
-        processes: false,
-      })
-    ).attachment,
-    "verified",
-  );
-  current = state(false);
-  assert.equal(
-    (
-      await observeConnectionStatus(port, {
-        workspaceMutations: false,
-        processes: false,
-      })
-    ).attachment,
-    "not_checked",
-  );
 });
 it("freezes generated status and registration metadata", async () => {
   const out = await observeConnectionStatus(
@@ -176,27 +110,4 @@ it("freezes generated status and registration metadata", async () => {
   );
   assert.ok(Object.isFrozen(out));
   assert.ok(Object.isFrozen(out.capabilities));
-});
-
-it("recognizes empty catalogue attachment without claiming file tests", async () => {
-  const observed = {
-    binding,
-    catalogueReceipt: {
-      binding,
-      execution,
-      challengeSha256: "a".repeat(64),
-      callIdSha256: "b".repeat(64),
-      workspaceCount: 0,
-    },
-    receiptSha256: "c".repeat(64),
-  };
-  const out = await observeConnectionStatus(
-    { observe: async () => observed },
-    { workspaceMutations: true, processes: false },
-  );
-  assert.equal(out.attachment, "verified");
-  assert.equal(out.verification, observed);
-  assert.equal("receipt" in out.verification, false);
-  assert.equal(out.capabilities.fileReads, "registered_not_tested");
-  assert.equal(out.newFileOrCommandTests, false);
 });

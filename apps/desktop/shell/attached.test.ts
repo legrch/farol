@@ -2,12 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { menuBarAttached, type MenuBarAttachedPorts } from "./attached";
 
-const gates = vi.hoisted(() => ({ uncertain: false, attachment: true }));
+const gates = vi.hoisted(() => ({
+  uncertain: false,
+  runtime: true,
+  confirmed: true,
+}));
 vi.mock("../ipc/configuration/uncertainty", () => ({
   connectorRuntimeUncertain: () => gates.uncertain,
 }));
-vi.mock("../connector/wait", () => ({
-  currentConnectorAttachment: () => (gates.attachment ? {} : null),
+vi.mock("../ipc/computer/onboarding", () => ({
+  onboardingFacts: () => ({
+    runtimeCurrent: gates.runtime,
+    confirmed: gates.confirmed,
+  }),
 }));
 
 // The attached predicate over recording owners: every condition must hold, and
@@ -46,7 +53,7 @@ function ports(
 describe("menuBarAttached", () => {
   it("is attached only for a recent transport with every condition met", () => {
     gates.uncertain = false;
-    gates.attachment = true;
+    gates.runtime = gates.confirmed = true;
     const attached = menuBarAttached(ports([]));
     expect(attached("recent_transport")).toBe(true);
     expect(attached("offline" as never)).toBe(false);
@@ -70,15 +77,15 @@ describe("menuBarAttached", () => {
     ["no configuration", { configuration: () => null }],
   ])("is not attached with %s", (_name, overrides) => {
     gates.uncertain = false;
-    gates.attachment = true;
+    gates.runtime = gates.confirmed = true;
     expect(menuBarAttached(ports([], overrides))("recent_transport")).toBe(
       false,
     );
   });
 
-  it("is not attached for a pending edit, unknown outcome, uncertain runtime or missing attachment", () => {
+  it("is not attached for a pending edit, unknown outcome, uncertain or old runtime, or unconfirmed app", () => {
     gates.uncertain = false;
-    gates.attachment = true;
+    gates.runtime = gates.confirmed = true;
     const pending = ports(
       [],
       {},
@@ -100,7 +107,10 @@ describe("menuBarAttached", () => {
     gates.uncertain = true;
     expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
     gates.uncertain = false;
-    gates.attachment = false;
+    gates.confirmed = false;
+    expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
+    gates.confirmed = true;
+    gates.runtime = false;
     expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
   });
 });

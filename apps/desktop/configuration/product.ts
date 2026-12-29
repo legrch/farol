@@ -73,16 +73,10 @@ const REFUSALS: readonly Refused[] = [
 // where its own code would read as a refusal.
 const CUSTODY_UNKNOWN = {
   configure: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-  begin: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-  claim: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-  clear: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-  attach: "SETTINGS_WRITE_FAILED",
-  confirm: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   settle: "SETTINGS_WRITE_FAILED",
 } as const satisfies Record<keyof CustodyCalls, CustodyRefused>;
 
-// A code of the key's owner that the renderer knows. A check that is confirmed
-// was sent, so it is never refused.
+// A code of the key's owner that the renderer knows.
 function custodyFailure(
   call: keyof CustodyCalls,
   reply: CustodyReply,
@@ -91,7 +85,7 @@ function custodyFailure(
     ProductConfigurationResultSchema.options[1].shape.error.safeParse(
       reply.code,
     ).data;
-  if (reply.status === "refused" && call !== "confirm")
+  if (reply.status === "refused")
     return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? CUSTODY_UNKNOWN[call],
@@ -216,10 +210,6 @@ export class ProductConfigurationService {
     return this.link?.refresh() ?? Promise.resolve();
   }
 
-  async captureLiveAttachment(): Promise<MutationResult> {
-    return this.ask("capture", {});
-  }
-
   async updateGeneral(input: unknown): Promise<MutationResult> {
     return this.ask("general", input);
   }
@@ -244,38 +234,26 @@ export class ProductConfigurationService {
 
   // One command of Go's owner of the connector key, with what it answered
   // beside the settings. It takes the same turn as a change of the document.
-  custody<Call extends Exclude<keyof CustodyCalls, "confirm">>(
+  custody<Call extends keyof CustodyCalls>(
     call: Call,
     body: CustodyCalls[Call],
   ): Promise<CustodyAnswered> {
-    return this.exclusive(() => this.askCustody(call, body));
-  }
-
-  // Ends a check whose one Send was claimed: Go waits for its proof and records
-  // it. It takes no turn, for the wait is long and a change of the settings, which
-  // it would hold up, has to end it.
-  confirm(body: CustodyCalls["confirm"]): Promise<CustodyAnswered> {
-    return this.askCustody("confirm", body);
-  }
-
-  private async askCustody<Call extends keyof CustodyCalls>(
-    call: Call,
-    body: CustodyCalls[Call],
-  ): Promise<CustodyAnswered> {
-    const answer: CustodyReply = this.link
-      ? await this.link.custody(call, body)
-      : { status: "refused", code: "SETTINGS_UNAVAILABLE" };
-    return {
-      result:
-        answer.status === "done"
-          ? { ok: true, snapshot: this.snapshot() }
-          : {
-              ok: false,
-              error: custodyFailure(call, answer),
-              snapshot: this.snapshot(),
-            },
-      answer,
-    };
+    return this.exclusive(async () => {
+      const answer: CustodyReply = this.link
+        ? await this.link.custody(call, body)
+        : { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+      return {
+        result:
+          answer.status === "done"
+            ? { ok: true, snapshot: this.snapshot() }
+            : {
+                ok: false,
+                error: custodyFailure(call, answer),
+                snapshot: this.snapshot(),
+              },
+        answer,
+      };
+    });
   }
 
   // A read over the revision shown: no adapter recomputes policy when Go is

@@ -359,7 +359,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
       expect(after[field]).toBe(before[field]);
   });
 
-  it("cannot turn parsed continuity into a new approval, access check or attachment", async () => {
+  it("cannot turn parsed continuity into a new approval, access check or app confirmation", async () => {
     const f = await fixture();
     const legacy = withWorkspace(f.settings, false);
     const valid = withWorkspace(f.settings, true);
@@ -367,7 +367,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
       ownerSettingsComputerApproval(legacy, 0),
     );
     expect(valid.computer.workspaces[0]!.accessCheck).toBeUndefined();
-    expect(valid.connectors.secureMcp.attachment).toBeNull();
+    expect(valid.connectors.secureMcp.confirmed).toBeNull();
     writeSettings(f.root, valid);
     const service = new ProductConfigurationService(f.store);
     await service.initialize();
@@ -385,6 +385,6 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
     expect(
       persisted!.computer.workspaces[0]!.accessCheck?.rootIdentity,
     ).toEqual(valid.computer.workspaces[0]!.rootIdentity);
-    expect(persisted!.connectors.secureMcp.attachment).toBeNull();
+    expect(persisted!.connectors.secureMcp.confirmed).toBeNull();
   });
 });

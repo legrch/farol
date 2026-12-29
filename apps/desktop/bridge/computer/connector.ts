@@ -8,7 +8,6 @@ import type {
 import { randomUUID } from "node:crypto";
 import type { Client } from "../client.ts";
 import { BridgeError } from "../errors.ts";
-import { ConnectorVerificationBridge } from "./verification.ts";
 import {
   validate,
   type Context,
@@ -144,41 +143,6 @@ export class ConnectorHostBridge {
     });
   }
 
-  async verification() {
-    return this.verified((proof) => proof.observe());
-  }
-  async expectStatusCheck(checkId: string) {
-    return this.verified((proof) => proof.expectStatusCheck(checkId));
-  }
-  private async verified<T>(
-    read: (proof: ConnectorVerificationBridge) => Promise<T>,
-  ): Promise<T> {
-    const binding = this.currentBinding;
-    if (!binding)
-      throw new BridgeError(
-        "unavailable",
-        "connector_verification_unavailable",
-      );
-    // The host pipe's client waits 2 s of itself.
-    const result = await read(
-      new ConnectorVerificationBridge(
-        {
-          request: (method, body, options) =>
-            this.client.request(method, body, {
-              ...options,
-              timeoutMs: 10_000,
-            }),
-        },
-        { binding },
-      ),
-    );
-    if (this.currentBinding !== binding)
-      throw new BridgeError(
-        "unavailable",
-        "connector_verification_unavailable",
-      );
-    return result;
-  }
   private observed(open: boolean) {
     const session = this.session();
     return session &&

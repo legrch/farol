@@ -10,7 +10,6 @@ import {
   appVerificationRefusal,
   appendAnswerItem,
   assistantCorrelation,
-  connectorTimingElapsed,
   conversationCreatedBySubmission,
   initialReadinessRefusal,
   instantProfileFailureCode,
@@ -84,18 +83,6 @@ describe("budgets", () => {
   ])("probeWaitMs(poll=%i, deadline=%i, now=%i) is %i", (p, d, n, out) => {
     expect(probeWaitMs(p, d, n)).toBe(out);
   });
-
-  it.each([
-    [10, 10, 0],
-    [10, 10.4, 0],
-    [10, 10.5, 1],
-    [10, 110.6, 101],
-    [10, 9.999, null],
-    [10, Number.NaN, null],
-    [10, Number.POSITIVE_INFINITY, null],
-  ])("connectorTimingElapsed(%f, %f) is %s", (start, now, out) => {
-    expect(connectorTimingElapsed(start, now)).toBe(out);
-  });
 });
 
 describe("taskCallRefusal", () => {
@@ -104,14 +91,12 @@ describe("taskCallRefusal", () => {
     hasAppTarget: true,
     attachmentCount: 0,
     ping: true,
-    hasConnectorReceipt: false,
   };
   const ordinary: TaskCallFacts = {
     profile: "ordinary",
     hasAppTarget: false,
     attachmentCount: 2,
     ping: false,
-    hasConnectorReceipt: false,
   };
 
   it("accepts the two well-formed shapes", () => {
@@ -122,7 +107,6 @@ describe("taskCallRefusal", () => {
   it.each([
     ["no app target", { hasAppTarget: false }],
     ["one attachment", { attachmentCount: 1 }],
-    ["a connector receipt", { hasConnectorReceipt: true }],
   ])("refuses a Ping with %s", (_name, change) => {
     expect(taskCallRefusal({ ...ping, ...change })).toBe(
       "CHATGPT_SUBMIT_UNAVAILABLE",

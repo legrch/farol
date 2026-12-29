@@ -74,17 +74,6 @@ export function probeWaitMs(
   return Math.min(pollMs, remainingMs(deadline, now));
 }
 
-// A content-free elapsed time for the diagnostic; a clock that ran backwards
-// or produced a non-finite value reports nothing.
-export function connectorTimingElapsed(
-  start: number,
-  now: number,
-): number | null {
-  const elapsed = now - start;
-  if (!Number.isFinite(elapsed) || elapsed < 0) return null;
-  return Math.round(elapsed);
-}
-
 // The call shape ---------------------------------------------------------------
 
 export type TaskCallFacts = Readonly<{
@@ -92,20 +81,14 @@ export type TaskCallFacts = Readonly<{
   hasAppTarget: boolean;
   attachmentCount: number;
   ping: boolean;
-  hasConnectorReceipt: boolean;
 }>;
 
-// A Ping is one app-bound send without attachments or a connector receipt. Any
-// other mix is refused before anything is touched.
+// A Ping is one app-bound send without attachments. Any other mix is refused
+// before anything is touched.
 export function taskCallRefusal(
   facts: TaskCallFacts,
 ): "CHATGPT_SUBMIT_UNAVAILABLE" | null {
-  if (
-    facts.ping &&
-    (!facts.hasAppTarget ||
-      facts.attachmentCount !== 0 ||
-      facts.hasConnectorReceipt)
-  )
+  if (facts.ping && (!facts.hasAppTarget || facts.attachmentCount !== 0))
     return "CHATGPT_SUBMIT_UNAVAILABLE";
   return null;
 }

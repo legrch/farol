@@ -11,7 +11,6 @@ export type ConnectorLaunch = Readonly<{
   schema: "farol-go-connector/1";
   opened: ComputerConnectorOpened;
   lifecycleRoot: string;
-  challengeSha256: string;
 }>;
 function invalid(): never {
   throw new Error("COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE");
@@ -40,12 +39,9 @@ export function parseConnectorLaunch(bytes: Uint8Array): ConnectorLaunch {
   if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
   const record = value as Record<string, unknown>;
   if (
-    Object.keys(record).sort().join(",") !==
-      "challengeSha256,lifecycleRoot,opened,schema" ||
+    Object.keys(record).sort().join(",") !== "lifecycleRoot,opened,schema" ||
     record.schema !== "farol-go-connector/1" ||
     !canonical(record.lifecycleRoot) ||
-    typeof record.challengeSha256 !== "string" ||
-    !/^[a-f0-9]{64}$/u.test(record.challengeSha256) ||
     !validate("ComputerConnectorOpened", record.opened)
   )
     invalid();
@@ -61,7 +57,6 @@ export function parseConnectorLaunch(bytes: Uint8Array): ConnectorLaunch {
   return Object.freeze({
     schema: "farol-go-connector/1",
     lifecycleRoot: record.lifecycleRoot,
-    challengeSha256: record.challengeSha256,
     opened: Object.freeze({
       ...opened,
       execution: Object.freeze({ ...opened.execution }),

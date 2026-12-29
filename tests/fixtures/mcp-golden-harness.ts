@@ -13,7 +13,7 @@ import {
   protocolMinor,
 } from "../../apps/desktop/bridge/wire.ts";
 import { connectorRoot } from "./computer-mcp-process.ts";
-import { answerData, challenge, sha256 } from "./mcp-golden-engine.ts";
+import { answerData, sha256 } from "./mcp-golden-engine.ts";
 
 export type Fields = Record<string, unknown>;
 export type Reply =
@@ -268,7 +268,6 @@ export async function startSession(
   const value = JSON.parse(fs.readFileSync(launch, "utf8")) as Fields & {
     opened: { endpoint: { binding: Fields }; execution: Fields };
   };
-  value.challengeSha256 = sha256(challenge);
   options.launch?.(value);
   parties = {
     binding: value.opened.endpoint.binding,

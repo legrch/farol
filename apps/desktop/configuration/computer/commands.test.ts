@@ -47,7 +47,6 @@ function settingsWithWorkspace(workspace: unknown) {
         skipped: false,
         configured: true,
         reachable: "reachable",
-        verified: null,
         needsAction: null,
         unavailable: null,
         outcomeUnknown: false,

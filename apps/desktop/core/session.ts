@@ -238,16 +238,6 @@ export class DesktopGoCore extends CoreBridges {
       throw new BridgeError("unavailable", "host_connector_unavailable");
     return this.connector.observePolling(samples);
   }
-  observeComputerConnectorVerification() {
-    if (this.coreLifetime.closing || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.verification();
-  }
-  expectComputerConnectorStatusCheck(checkId: string) {
-    if (this.coreLifetime.closing || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.expectStatusCheck(checkId);
-  }
   settingsMutationProfile(): string {
     if (
       this.coreLifetime.closing ||

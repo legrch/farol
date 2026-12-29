@@ -27,7 +27,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 5,
+        "id": 3,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_catalogue",
@@ -38,7 +38,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 6,
+        "id": 4,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_bootstrap",
@@ -49,7 +49,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 7,
+        "id": 5,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_list",
@@ -60,7 +60,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 8,
+        "id": 6,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_read",
@@ -71,7 +71,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 9,
+        "id": 7,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_search",
@@ -82,7 +82,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 10,
+        "id": 8,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_diagnostic_read",
@@ -93,7 +93,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 11,
+        "id": 9,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_write",
@@ -104,7 +104,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 12,
+        "id": 10,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -115,7 +115,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 13,
+        "id": 11,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_remove",
@@ -126,7 +126,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 14,
+        "id": 12,
         "method": "tools/call",
         "params": {
           "name": "computer_mutation_read",
@@ -137,7 +137,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 15,
+        "id": 13,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_start",
@@ -148,7 +148,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 16,
+        "id": 14,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_read",
@@ -159,7 +159,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 17,
+        "id": 15,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_cancel",
@@ -170,7 +170,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 18,
+        "id": 16,
         "method": "tools/call",
         "params": {
           "name": "codex_selected_thread_read",
@@ -181,7 +181,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 19,
+        "id": 17,
         "method": "tools/call",
         "params": {
           "name": "coding_project_list",
@@ -192,7 +192,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 20,
+        "id": 18,
         "method": "tools/call",
         "params": { "name": "coding_task_list", "arguments": { "golden": 1 } }
       }
@@ -200,7 +200,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 21,
+        "id": 19,
         "method": "tools/call",
         "params": { "name": "coding_task_status", "arguments": { "golden": 1 } }
       }
@@ -208,7 +208,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 22,
+        "id": 20,
         "method": "tools/call",
         "params": {
           "name": "coding_task_operation_read",
@@ -219,7 +219,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 23,
+        "id": 21,
         "method": "tools/call",
         "params": { "name": "coding_task_create", "arguments": { "golden": 1 } }
       }
@@ -227,7 +227,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 24,
+        "id": 22,
         "method": "tools/call",
         "params": {
           "name": "coding_task_message",
@@ -238,7 +238,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 25,
+        "id": 23,
         "method": "tools/call",
         "params": {
           "name": "coding_task_continue",
@@ -249,7 +249,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 26,
+        "id": 24,
         "method": "tools/call",
         "params": { "name": "coding_task_stop", "arguments": { "golden": 1 } }
       }
@@ -257,7 +257,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 29,
+        "id": 25,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_list",
@@ -268,7 +268,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 30,
+        "id": 26,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_list",
@@ -282,7 +282,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 31,
+        "id": 27,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_search",
@@ -297,7 +297,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 32,
+        "id": 28,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_read",
@@ -313,7 +313,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 33,
+        "id": 29,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_read",
@@ -329,7 +329,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 34,
+        "id": 30,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_diagnostic_read",
@@ -344,7 +344,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 35,
+        "id": 31,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_write",
@@ -361,7 +361,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 36,
+        "id": 32,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_write",
@@ -378,7 +378,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 37,
+        "id": 33,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -395,7 +395,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 38,
+        "id": 34,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -412,7 +412,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 39,
+        "id": 35,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -431,7 +431,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 40,
+        "id": 36,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_start",
@@ -449,7 +449,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 41,
+        "id": 37,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_start",
@@ -466,7 +466,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 42,
+        "id": 38,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_read",
@@ -481,7 +481,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 43,
+        "id": 39,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_cancel",
@@ -496,7 +496,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 44,
+        "id": 40,
         "method": "tools/call",
         "params": {
           "name": "coding_task_list",
@@ -507,7 +507,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 45,
+        "id": 41,
         "method": "tools/call",
         "params": {
           "name": "coding_task_status",
@@ -518,7 +518,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 46,
+        "id": 42,
         "method": "tools/call",
         "params": {
           "name": "coding_task_create",
@@ -534,7 +534,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 47,
+        "id": 43,
         "method": "tools/call",
         "params": { "name": "computer_workspace_list" }
       }
@@ -773,7 +773,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 5
+      "id": 3
     },
     {
       "result": {
@@ -786,7 +786,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 6
+      "id": 4
     },
     {
       "result": {
@@ -799,7 +799,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 7
+      "id": 5
     },
     {
       "result": {
@@ -812,7 +812,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 8
+      "id": 6
     },
     {
       "result": {
@@ -825,7 +825,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 9
+      "id": 7
     },
     {
       "result": {
@@ -838,7 +838,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 10
+      "id": 8
     },
     {
       "result": {
@@ -851,7 +851,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 11
+      "id": 9
     },
     {
       "result": {
@@ -864,7 +864,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 12
+      "id": 10
     },
     {
       "result": {
@@ -877,7 +877,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 13
+      "id": 11
     },
     {
       "result": {
@@ -890,7 +890,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 14
+      "id": 12
     },
     {
       "result": {
@@ -903,7 +903,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 15
+      "id": 13
     },
     {
       "result": {
@@ -916,7 +916,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 16
+      "id": 14
     },
     {
       "result": {
@@ -929,7 +929,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 17
+      "id": 15
     },
     {
       "result": {
@@ -942,7 +942,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 18
+      "id": 16
     },
     {
       "result": {
@@ -955,7 +955,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 19
+      "id": 17
     },
     {
       "result": {
@@ -968,7 +968,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 20
+      "id": 18
     },
     {
       "result": {
@@ -981,7 +981,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 21
+      "id": 19
     },
     {
       "result": {
@@ -994,7 +994,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 22
+      "id": 20
     },
     {
       "result": {
@@ -1007,7 +1007,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 23
+      "id": 21
     },
     {
       "result": {
@@ -1020,7 +1020,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 24
+      "id": 22
     },
     {
       "result": {
@@ -1033,7 +1033,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 25
+      "id": 23
     },
     {
       "result": {
@@ -1046,7 +1046,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 26
+      "id": 24
     },
     {
       "result": {
@@ -1059,7 +1059,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 29
+      "id": 25
     },
     {
       "result": {
@@ -1072,7 +1072,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 30
+      "id": 26
     },
     {
       "result": {
@@ -1085,7 +1085,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 31
+      "id": 27
     },
     {
       "result": {
@@ -1098,7 +1098,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 32
+      "id": 28
     },
     {
       "result": {
@@ -1111,7 +1111,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 33
+      "id": 29
     },
     {
       "result": {
@@ -1124,7 +1124,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 34
+      "id": 30
     },
     {
       "result": {
@@ -1137,7 +1137,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 35
+      "id": 31
     },
     {
       "result": {
@@ -1150,7 +1150,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 36
+      "id": 32
     },
     {
       "result": {
@@ -1163,7 +1163,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 37
+      "id": 33
     },
     {
       "result": {
@@ -1176,7 +1176,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 38
+      "id": 34
     },
     {
       "result": {
@@ -1189,7 +1189,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 39
+      "id": 35
     },
     {
       "result": {
@@ -1202,7 +1202,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 40
+      "id": 36
     },
     {
       "result": {
@@ -1215,7 +1215,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 41
+      "id": 37
     },
     {
       "result": {
@@ -1228,7 +1228,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 42
+      "id": 38
     },
     {
       "result": {
@@ -1241,7 +1241,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 43
+      "id": 39
     },
     {
       "result": {
@@ -1254,7 +1254,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 44
+      "id": 40
     },
     {
       "result": {
@@ -1267,7 +1267,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 45
+      "id": 41
     },
     {
       "result": {
@@ -1280,7 +1280,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 46
+      "id": 42
     },
     {
       "result": {
@@ -1293,7 +1293,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 47
+      "id": 43
     }
   ],
   "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",

@@ -50,12 +50,6 @@ export type ChatGptReadonlyTaskResult = Readonly<{
   conversationUrl?: string | null;
 }>;
 
-export type ChatGptConnectorCheckResult =
-  | ChatGptReadonlyTaskResult
-  | Readonly<
-      Omit<ChatGptReadonlyTaskResult, "state"> & { state: "receipt_confirmed" }
-    >;
-
 export type ChatGptSubmissionResult = Readonly<
   Omit<ChatGptReadonlyTaskResult, "state"> & { state: "send_requested" }
 >;
@@ -160,16 +154,6 @@ export class TurnSeen {
       ...this.seen(),
       ...this.correlation(),
       conversationUrl,
-    };
-  }
-
-  /** The connector's own receipt arrived. It says nothing about an answer. */
-  receiptConfirmed(): ChatGptConnectorCheckResult {
-    return {
-      state: "receipt_confirmed",
-      code: null,
-      ...this.seen(),
-      ...this.correlation(),
     };
   }
 

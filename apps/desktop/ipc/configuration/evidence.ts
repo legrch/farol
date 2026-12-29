@@ -126,14 +126,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     buildId: Sha256Schema,
   }),
   z.strictObject({
-    kind: z.literal("connector.attachment"),
-    runtimeGeneration: Sha256Schema,
-    computerGeneration: z.number().int().positive(),
-    workspaceId: IdentifierSchema.nullable(),
-    challengeSha256: Sha256Schema,
-    receiptSha256: Sha256Schema,
-  }),
-  z.strictObject({
     kind: z.literal("chatgpt.readiness"),
     state: z.enum([
       "authenticated",

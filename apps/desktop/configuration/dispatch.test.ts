@@ -407,9 +407,6 @@ describe("configuration dispatch", () => {
       "connector.start",
       "connector.repair",
       "connector.check-health",
-      "connector.check-attachment",
-      "connector.verify-app",
-      "connector.verify-separate-app",
       "connector.stop",
     ];
     const hostLabels = [

@@ -5,7 +5,6 @@ function fixture() {
   return {
     schema: "farol-go-connector/1",
     lifecycleRoot: "/private/tmp/profile/computer-authority",
-    challengeSha256: "a".repeat(64),
     opened: {
       endpoint: {
         binding: {
@@ -42,16 +41,13 @@ it("retains exact Go binding and decimal identity without a policy or fallback",
   expect(Object.isFrozen(parsed.opened.endpoint.binding)).toBe(true);
   expect(Object.isFrozen(parsed.opened.execution)).toBe(true);
 });
-it.each(["schema", "lifecycleRoot", "challengeSha256", "opened"])(
-  "rejects absent %s",
-  (field) => {
-    const value: Record<string, unknown> = fixture();
-    delete value[field];
-    expect(() => parseConnectorLaunch(bytes(value))).toThrow(
-      "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE",
-    );
-  },
-);
+it.each(["schema", "lifecycleRoot", "opened"])("rejects absent %s", (field) => {
+  const value: Record<string, unknown> = fixture();
+  delete value[field];
+  expect(() => parseConnectorLaunch(bytes(value))).toThrow(
+    "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE",
+  );
+});
 it.each(["approval", "fallback", "executable", "workspaces"])(
   "rejects injected %s",
   (field) => {

@@ -8,7 +8,6 @@ import {
   RequestNotSentError,
 } from "../errors.ts";
 import type { Context, Json, Outcome, SettingsDocumentState } from "../wire.ts";
-import { lateCore } from "../../../../tests/support/late-core";
 
 // A scripted peer: no core, pipe or file. What the document bridge asks, what
 // it makes of each answer and which states it shows.
@@ -275,60 +274,8 @@ describe("the settings document bridge", () => {
       code: undefined,
       recovery: null,
       stored: undefined,
-      begun: undefined,
-      evidence: undefined,
     });
     expect(h.shown).toEqual(["2"]);
-
-    const begun = {
-      scope: {
-        tunnelId: "t",
-        connectorGeneration: "1",
-        computerGeneration: "1",
-        runtimeGeneration: "b".repeat(64),
-        challengeSha256: "a".repeat(64),
-        buildId: "c".repeat(64),
-        appName: "Farol",
-      },
-      prompt: "Go's text",
-    };
-    const asked = h.documents.custody("begin", { scope: begun.scope });
-    expect(custody("begin")[0]!.body).toEqual({ scope: begun.scope });
-    expect(custody("begin")[0]!.operationId).toBeUndefined();
-    custody("begin")[0]!.answer({
-      data: {
-        status: "done",
-        state: state("2"),
-        begun,
-      } as unknown as Json,
-    });
-    await expect(asked).resolves.toMatchObject({ status: "done", begun });
-
-    const report = {
-      scope: begun.scope,
-      claim: "done",
-      attempt: "claim-one",
-      page: { state: "outcome_unknown", acknowledged: false, dispatched: true },
-    } as const;
-    const unanswered = h.documents.custody("clear", report);
-    custody("clear")[0]!.answer(done("2"));
-    await expect(unanswered).resolves.toMatchObject({ status: "unknown" });
-    expect(custody("clear")).toHaveLength(1);
-    const observed = h.documents.custody("clear", {
-      ...report,
-      attempt: "claim-two",
-    });
-    custody("clear")[1]!.answer({
-      data: {
-        status: "done",
-        state: state("2"),
-        withdrawn: false,
-      } as unknown as Json,
-    });
-    await expect(observed).resolves.toMatchObject({
-      status: "done",
-      withdrawn: false,
-    });
 
     // A consumed operation says nothing about the key, and a lost answer
     // leaves the recovery unsaid.
@@ -346,9 +293,9 @@ describe("the settings document bridge", () => {
     }
     expect(custody("settle")).toHaveLength(3);
     await expect(
-      h.documents.custody("begin", { scope: 1 } as never),
+      h.documents.custody("configure", { tunnelId: 1 } as never),
     ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });
-    expect(custody("begin")).toHaveLength(1);
+    expect(custody("configure")).toHaveLength(1);
   });
 
   it("refuses what the wire cannot carry, without a request", async () => {
@@ -692,86 +639,5 @@ describe("a call of another owner over the document", () => {
     });
     h.calls[0]!.fail(gone);
     await expect(reply).resolves.toMatchObject({ ...unrun, gone: true });
-  });
-});
-
-// The one call that ends a check: Go waits for the proof before it answers.
-describe("the end of a check on the pipe", () => {
-  const scope = {
-    tunnelId: "t",
-    connectorGeneration: "1",
-    computerGeneration: "1",
-    runtimeGeneration: "b".repeat(64),
-    challengeSha256: "a".repeat(64),
-    buildId: "c".repeat(64),
-    appName: "Farol",
-  };
-  const evidence = {
-    runtimeGeneration: scope.runtimeGeneration,
-    computerGeneration: "1",
-    challengeSha256: scope.challengeSha256,
-    receiptSha256: "d".repeat(64),
-  };
-  const answer = ({ method }: { method: string }) => ({
-    status: "done",
-    state: state("2"),
-    ...(method.startsWith("computer.custody.") ? { evidence } : {}),
-  });
-
-  it.each([
-    ["confirm", 74_000, "done"],
-    ["confirm", 76_000, "unknown"],
-    ["attach", 14_000, "done"],
-    ["attach", 17_000, "unknown"],
-  ] as const)(
-    "waits its own time for %s answered after %i ms: %s, asked once",
-    async (call, after, status) => {
-      const { client, asked } = await lateCore(peer, after, answer);
-      vi.useFakeTimers();
-      const documents = new SettingsDocuments(client, () => undefined);
-      const reply = documents.custody(call, { scope });
-      await vi.advanceTimersByTimeAsync(80_000);
-      await expect(reply).resolves.toMatchObject({ status });
-      // A call that ran out only has the client ask whether the core still lives.
-      expect(
-        asked.map(({ method }) => method).filter((it) => it !== "core.status"),
-      ).toEqual([`computer.custody.${call}`]);
-      expect(asked[0]!.params.body).toEqual({ scope });
-    },
-  );
-
-  it("lets another command through while Go waits", async () => {
-    const { client, asked } = await lateCore(
-      peer,
-      (method) => (method === "computer.custody.confirm" ? 40_000 : 10),
-      answer,
-    );
-    vi.useFakeTimers();
-    const documents = new SettingsDocuments(client, () => undefined);
-    const waiting = documents.custody("confirm", { scope });
-    const change = documents.change("rename", at, "{}");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(asked.map(({ method }) => method)).toEqual([
-      "computer.custody.confirm",
-      "computer.settings.document.change",
-    ]);
-    await vi.advanceTimersByTimeAsync(100);
-    await expect(change).resolves.toMatchObject({ status: "done" });
-    await vi.advanceTimersByTimeAsync(40_000);
-    await expect(waiting).resolves.toMatchObject({ status: "done" });
-  });
-
-  it("answers unknown at once where the connection to Go is closed", async () => {
-    const { client, asked } = await lateCore(peer, 74_000, answer);
-    vi.useFakeTimers();
-    const documents = new SettingsDocuments(client, () => undefined);
-    const waiting = documents.custody("confirm", { scope });
-    await vi.advanceTimersByTimeAsync(1_000);
-    const closed = client.close().catch(() => undefined);
-    // No time passes: a Quit does not wait for the answer.
-    await expect(waiting).resolves.toEqual({ status: "unknown" });
-    expect(asked).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(80_000);
-    await closed;
   });
 });

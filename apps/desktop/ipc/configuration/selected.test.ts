@@ -57,7 +57,9 @@ describe("connected app confirmation", () => {
     return current;
   };
   it("is absent until a call was recorded", () => {
-    expect(connectorConfirmed(settings())).toBe(false);
+    const never = settings();
+    never.connectors.secureMcp.confirmed = null;
+    expect(connectorConfirmed(never)).toBe(false);
   });
   it("holds whatever the runtime and folders became", () => {
     const current = confirmed();

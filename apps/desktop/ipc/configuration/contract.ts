@@ -29,9 +29,7 @@ export {
   ConnectorTunnelIdSchema,
   SecureMcpAppSelectionSchema,
   SecureMcpConnectorSchema,
-  SeparateAppVerificationScopeSchema,
 } from "./connector.ts";
-export type { SeparateAppVerificationScope } from "./connector.ts";
 export {
   ApprovedProductWorkspaceSchema,
   PendingWorkspaceEditDeliverySchema,

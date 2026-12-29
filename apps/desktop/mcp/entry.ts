@@ -89,8 +89,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   const bridge = new ComputerBridge(client);
   const verification = new ConnectorVerificationBridge(
     client,
-    launch.opened,
-    launch.challengeSha256,
+    launch.opened.endpoint.binding,
   );
   // The same core owns the log; this process reads and writes none of it.
   const operations = new OperationsStore(() => client);
@@ -114,7 +113,6 @@ export async function runGoComputerMcp(file: string): Promise<void> {
             backendGeneration: launch.opened.endpoint.binding.backendGeneration,
           },
           lifecycle: member,
-          verification,
           ...(diagnosticLookupAvailable
             ? {
                 diagnosticLookup: (

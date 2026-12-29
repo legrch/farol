@@ -94,8 +94,6 @@ const methods = [
   "computer.workspace.catalogue",
   "computer.workspace.bootstrap",
   "computer.workspace.mutation.read",
-  "computer.connector.verify",
-  "computer.connector.catalogueverify",
   "computer.connector.verification",
   "computer.member.join",
   "computer.member.leave",
@@ -1018,9 +1016,7 @@ it("lets a status observation wait behind a 12 s catalogue", async () => {
   const catalogue = f.client.request("computer.workspace.catalogue", {});
   const first = requestAt(f.socket);
   const { binding } = endpoint();
-  const status = new ConnectorVerificationBridge(f.client, {
-    binding,
-  }).observe();
+  const status = new ConnectorVerificationBridge(f.client, binding).observe();
   const second = requestAt(f.socket);
   await vi.advanceTimersByTimeAsync(12_000);
   f.socket.receive(response(first.id));

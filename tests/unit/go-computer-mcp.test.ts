@@ -125,7 +125,6 @@ async function setup(
     binding?: ComputerConnectorExecution;
     context?: Context;
     lifecycle?: GoComputerMcpLifecycle;
-    verification?: GoComputerMcpOptions["verification"];
     mutations?: GoComputerMcpOptions["mutations"];
     removal?: GoComputerMcpOptions["removal"];
     processes?: GoComputerMcpOptions["processes"];
@@ -167,7 +166,6 @@ async function setup(
         ? { diagnosticLookup: options.diagnosticLookup }
         : {}),
       ...(options.lifecycle ? { lifecycle: options.lifecycle } : {}),
-      ...(options.verification ? { verification: options.verification } : {}),
       ...(options.mutations ? { mutations: options.mutations } : {}),
       ...(options.removal ? { removal: options.removal } : {}),
       ...(options.processes ? { processes: options.processes } : {}),
@@ -640,54 +638,6 @@ describe("selected Go process MCP projection", () => {
     });
     expect(processes.start).toHaveBeenCalledTimes(1);
   });
-});
-
-it("registers verification only for the selected Go port", async () => {
-  const events: string[] = [];
-  const verify = vi.fn(
-    async (_challenge: string, _workspace: string, _call: string) => {
-      events.push("go");
-      return {
-        binding: {
-          buildId: "build",
-          profileId: "profile",
-          backendGeneration: "backend",
-          runtimeId: "runtime",
-          connectorGeneration: "1",
-        },
-      };
-    },
-  );
-  const { client, request } = await setup({
-    verification: {
-      verify,
-      verifyCatalogue: vi.fn(async () => {
-        throw new Error("unexpected catalogue verification");
-      }),
-    },
-  });
-  const response = await client.callTool({
-    name: "farol_connector_verify",
-    arguments: { challenge: "challenge", workspaceId: "workspace" },
-  });
-  expect(response.isError).not.toBe(true);
-  expect(events).toEqual(["go"]);
-  expect(verify).toHaveBeenCalledWith(
-    "challenge",
-    "workspace",
-    expect.any(String),
-  );
-  expect(request).not.toHaveBeenCalled();
-  verify.mockRejectedValueOnce(
-    new BridgeError("unavailable", "go_owner_unavailable"),
-  );
-  const refused = await client.callTool({
-    name: "farol_connector_verify",
-    arguments: { challenge: "challenge", workspaceId: "workspace" },
-  });
-  expect(refused.isError).toBe(true);
-  expect(verify).toHaveBeenCalledTimes(2);
-  expect(request).not.toHaveBeenCalled();
 });
 
 describe("Go Computer Search MCP (pure/in-memory only)", () => {
@@ -1873,37 +1823,6 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
   });
 });
 
-it("routes explicit empty catalogue verification to Go without a workspace", async () => {
-  const events: string[] = [];
-  const verify = vi.fn(async () => {
-    throw new Error("must not list a workspace");
-  });
-  const verifyCatalogue = vi.fn(async (_challenge: string, _call: string) => {
-    events.push("catalogue");
-    return {
-      binding: {
-        buildId: "build",
-        profileId: "profile",
-        backendGeneration: "backend",
-        runtimeId: "runtime",
-        connectorGeneration: "1",
-      },
-    };
-  });
-  const { client, request } = await setup({
-    verification: { verify, verifyCatalogue },
-  });
-  const out = await client.callTool({
-    name: "farol_connector_verify_catalogue",
-    arguments: { challenge: "challenge" },
-  });
-  expect(out.isError).not.toBe(true);
-  expect(events).toEqual(["catalogue"]);
-  expect(verifyCatalogue).toHaveBeenCalledWith("challenge", expect.any(String));
-  expect(verify).not.toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
-});
-
 const shellLogStart = {
   operationId: "op",
   workspaceId: "workspace",
@@ -1925,16 +1844,6 @@ const recordedToolCases: {
   start?: "known" | "unknown" | "repeated" | "refused" | "evicted";
 }[] = [
   { name: "computer_connection_status", input: {}, target: {} },
-  {
-    name: "farol_connector_verify_catalogue",
-    input: { challenge: "private-challenge" },
-    target: {},
-  },
-  {
-    name: "farol_connector_verify",
-    input: { challenge: "private-challenge", workspaceId: "workspace" },
-    target: { workspace: "workspace" },
-  },
   { name: "computer_workspace_catalogue", input: {}, target: {} },
   {
     name: "computer_workspace_bootstrap",
@@ -2147,7 +2056,6 @@ it.each(
     const { client, tools } = await setup({
       operations: recorder,
       respond: refused,
-      verification: { verify: refused, verifyCatalogue: refused },
       connectionStatus: { observe: refused },
       mutations: { write: refused, edit: refused, read: refused },
       processes,
@@ -2235,7 +2143,7 @@ it.each(
         '""',
       ),
     ).not.toMatch(
-      /My private sentence|PRIVATE-CANARY|PRIVATE-STDIN|PRIVATE-OUTPUT|private-challenge|secret|"(?:content|text|stdin|stdout|stderr|arguments|edits|pattern)":/,
+      /My private sentence|PRIVATE-CANARY|PRIVATE-STDIN|PRIVATE-OUTPUT|secret|"(?:content|text|stdin|stdout|stderr|arguments|edits|pattern)":/,
     );
   },
 );

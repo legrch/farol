@@ -53,7 +53,6 @@ vi.mock("./engine/launch", () => ({
     sha256: "b".repeat(64),
     launch: {
       lifecycleRoot: "/private/tmp/farol-runtime-fixture",
-      challengeSha256: "c".repeat(64),
       opened: {
         admissionOperationId: "original",
         execution: {
@@ -317,9 +316,7 @@ it.each([false, true])(
 it.each([false, true])(
   "gates status on the completed endpoint handshake: %s",
   async (supported) => {
-    ports.capabilities = supported
-      ? ["computer.connector.verification"]
-      : ["computer.connector.verify"];
+    ports.capabilities = supported ? ["computer.connector.verification"] : [];
     await runGoComputerMcp("/private/tmp/farol-runtime-fixture/launch.json");
     expect(ports.connect).toHaveBeenCalledTimes(1);
     expect(ports.servers).toHaveLength(1);

@@ -195,7 +195,7 @@ const table = [
   ["setup.progress", "Setup"],
   ["connector.save-and-connect", "Setup"],
   ["connector.check-health", "Setup"],
-  ["connector.verify-app", "Setup"],
+  ["connector.test-connection", "Setup"],
   ["connector.start", "Setup"],
   ["connector.stop", "Setup"],
   ["connector.repair", "Setup"],
@@ -1011,7 +1011,7 @@ function ownerConfiguration(
     setup: {
       chatgpt: readiness,
       computer: readiness,
-      connect: readiness,
+      connect: (({ verified: _, ...rest }) => rest)(readiness),
       hosts: readiness,
       verify: readiness,
     },

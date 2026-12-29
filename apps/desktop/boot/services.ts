@@ -1,4 +1,4 @@
-import { dialog, powerMonitor } from "electron";
+import { powerMonitor } from "electron";
 import { ChatGptSignInBlockLedger } from "../chatgpt/profile/signin";
 import { engineDown } from "../ipc/shell/runtime";
 import { createOperationLedger } from "../chat/task/ledger";
@@ -19,8 +19,7 @@ export function composeServices(
   done: AuthorityStep & TaskStep & ShellStep,
 ) {
   const { cells } = base;
-  const { buildIdentity, runtimeEnvironment, isolatedE2EHome } =
-    base.environment;
+  const { buildIdentity, isolatedE2EHome } = base.environment;
   // Go's ledger of ChatGPT operations, over whichever core is there.
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
@@ -58,13 +57,10 @@ export function composeServices(
     powerMonitor: () => powerMonitor,
     desktopAdmission,
     buildIdentity,
-    runtimeEnvironment,
     isolatedE2EHome,
     operationsStore: done.operationsStore,
     configurationFailure: base.configurationFailure,
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
-    chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
-    showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
   });
 
   // The most recent content-free block the sign-in surface reported (host,

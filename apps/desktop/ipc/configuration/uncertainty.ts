@@ -18,21 +18,16 @@ export type CredentialRecovery = Readonly<{
  * may be gone; Go takes a new key over it by the same rule (`CredentialFenced`).
  */
 export function credentialFenced(settings: ProductSettings): boolean {
-  const held = settings.connectors.secureMcp;
   return (
     settings.setup.connect.outcomeUnknown &&
-    held.appVerificationPending !== true &&
-    held.runtime === null &&
-    held.challenge === null &&
-    held.attachment === null
+    settings.connectors.secureMcp.runtime === null
   );
 }
 
-/** An external app check never implies an uncertain credential or helper write. */
+/** An unknown start, stop or key change, or a runtime of unknown outcome. */
 export function connectorRuntimeUncertain(settings: ProductSettings): boolean {
   return (
     settings.connectors.secureMcp.runtime?.state === "outcome_unknown" ||
-    (settings.setup.connect.outcomeUnknown &&
-      settings.connectors.secureMcp.appVerificationPending !== true)
+    settings.setup.connect.outcomeUnknown
   );
 }

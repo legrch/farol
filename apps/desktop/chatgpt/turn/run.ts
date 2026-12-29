@@ -9,7 +9,6 @@ import { prepareTurn } from "./prepare";
 import {
   TurnSeen,
   refusedCall,
-  type ChatGptConnectorCheckResult,
   type ChatGptReadonlyTaskResult,
   type ChatGptSubmissionResult,
 } from "./result";
@@ -24,7 +23,7 @@ import { sendTurn } from "./send";
 export async function runTurn(
   route: TurnRoute,
   call: TurnCall,
-): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
+): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult> {
   // This operation's explicit target, taken before any navigation. The route's
   // default binding for manual messages is never changed for one check.
   const requiredAppName = call.appTarget?.name ?? route.options.requiredAppName;
@@ -42,7 +41,6 @@ export async function runTurn(
   } catch (error) {
     return turn.seen.thrown(error);
   } finally {
-    turn.timing("finished");
     route.leave(turn.active, call.local);
   }
 }
@@ -59,7 +57,6 @@ function refuseCall(
     hasAppTarget: Boolean(appTarget),
     attachmentCount: attachments.length,
     ping: Boolean(observer.ping),
-    hasConnectorReceipt: Boolean(observer.readConnectorReceipt),
   });
   if (unfit !== null) return refusedCall(unfit);
   if (requiredAppName !== undefined && !isValidAppTargetName(requiredAppName))

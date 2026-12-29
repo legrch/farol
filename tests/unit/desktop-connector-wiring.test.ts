@@ -89,9 +89,9 @@ describe("connector supervisor wiring in main", () => {
     expect(source).toContain("let connectorCommandsCache");
   });
 
-  it("lends the connector check each main-process owner, late for every let", async () => {
+  it("lends the Ping each main-process owner, late for every let", async () => {
     const source = await readFile(connectorAssemblySource, "utf8");
-    const begin = source.indexOf("function connectorCheck() {");
+    const begin = source.indexOf("function connectorPing() {");
     expect(begin).toBeGreaterThanOrEqual(0);
     const body = source
       .slice(begin, source.indexOf("\n  }\n", begin) + 4)
@@ -100,25 +100,18 @@ describe("connector supervisor wiring in main", () => {
     // The one cell it reads through a getter, at every use.
     expect(body).toContain("configuration: ports.configuration,");
     expect(lent).toContain(lends("configuration"));
-    expect(body).toContain("secureMcpConnectorRuntime: state.runtime.get,");
     // Each `const` owner is shared by reference, never copied.
     expect(body).toContain(" desktopAdmission,");
-    expect(source).toContain("let connectorCheckCache");
     expect(source).toContain("let connectorPingCache");
-    // Every caller reaches each through the one lazily built instance. The
+    // Every caller reaches it through the one lazily built instance. The
     // configuration dispatch holds Ping's call; the configuration assembly
     // lends it the accessor.
     expect(await readFile(dispatchSource, "utf8")).toContain(
       "connectorPing().ping(command.operationId)",
     );
     const configuration = await readFile(configurationAssemblySource, "utf8");
-    expect(configuration).toContain(
-      "connector.check().checkSecureMcpAttachment(",
-    );
     expect(configuration).toContain("connectorPing: () => connector.ping(),");
-    expect(everyStep() + source).not.toMatch(
-      /\n *(?:async )?function (?:ping|checkSecureMcpAttachment)\(/,
-    );
+    expect(everyStep() + source).not.toMatch(/\n *(?:async )?function ping\(/);
   });
 
   it("uses the supervisor's own state and functions, not a local copy", async () => {

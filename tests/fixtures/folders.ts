@@ -52,7 +52,6 @@ export function folderWindow(settings = guidedSettingsFixture()) {
 
   const disconnect = (next: ProductSettings) => {
     next.connectors.secureMcp.runtime = null;
-    next.connectors.secureMcp.challenge = null;
   };
 
   function apply(command: ProductConfigurationCommand): void {

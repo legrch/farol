@@ -15,7 +15,6 @@ import {
   userCorrelation,
   type PreparedSnapshot,
 } from "./task";
-import { atDeadline } from "../../host/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock, monotonicNow } from "../clock";
 import {
@@ -23,14 +22,13 @@ import {
   canonicalChatGptConversationUrl,
 } from "../policy";
 import type { PreparedTurn } from "./prepare";
-import { observationLost, waitForReceipt } from "./receipt";
-import type { ChatGptConnectorCheckResult } from "./result";
+import type { ChatGptReadonlyTaskResult } from "./result";
 import { taskProbeScript } from "../scripts";
 import type { ChatGptRouteSurface } from "../surface/surface";
 import { ChatGptPublicTurn } from "../scripts/public/turn";
 
 // After the Send: the page is read, again and again, until the answer stands
-// still, the receipt arrives, or nobody can tell any more. Nothing here sends.
+// still or nobody can tell any more. Nothing here sends.
 
 type Probe = z.infer<typeof taskProbeSchema>;
 
@@ -38,16 +36,14 @@ type Probe = z.infer<typeof taskProbeSchema>;
 export async function followTurn(
   turn: Turn,
   { target, task }: PreparedTurn,
-): Promise<ChatGptConnectorCheckResult> {
+): Promise<ChatGptReadonlyTaskResult> {
   const { route, seen } = turn;
-  const { observer, appTarget } = turn.call;
   const semanticOutput =
     route.options.publicOutputProfile === "message-anchors-v1";
   const pollMs = route.options.taskPollMs ?? DEFAULT_TASK_POLL_MS;
   const address = followAddress(target.url, route.options.e2eOrigin);
   let publicTurn: ChatGptPublicTurn | null = null;
   let stablePolls = 0;
-  let outstanding: Promise<BoundedProbe<unknown>> | null = null;
 
   while (monotonicNow() < turn.deadline) {
     turn.throwIfCancelled();
@@ -60,44 +56,11 @@ export async function followTurn(
     )
       return seen.unknown("CHATGPT_TASK_PAGE_LOST");
 
-    if (
-      turn.instant &&
-      appTarget !== undefined &&
-      observer.readConnectorReceipt
-    ) {
-      const receipt = await waitForReceipt(turn, page, () =>
-        observer.readConnectorReceipt!(),
-      );
-      if (receipt === null || monotonicNow() >= turn.deadline) break;
-      if (
-        receipt === "invalidated" ||
-        observationLost(turn, page) ||
-        !address.remain(page.webContents.getURL())
-      )
-        return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-      if (receipt === true) {
-        turn.timing("receipt_confirmed");
-        return seen.receiptConfirmed();
-      }
-    }
-
     // A probe that stalls, or fails at or after the observation deadline, is a
     // timeout whatever the page script did: the submission's outcome stays
     // unknown and Send is never replayed. A failure before the deadline keeps
     // its own classification.
-    let probed: BoundedProbe<unknown>;
-    if (appTarget !== undefined && observer.readConnectorReceipt) {
-      // A stuck, read-only page probe must not hide a subsequently arrived
-      // connector receipt. Keep only one outstanding probe and never retry the
-      // effectful Send.
-      outstanding ??= readPage(turn, page, task, semanticOutput);
-      const answered = await withinOnePoll(turn, outstanding, pollMs);
-      if (answered === stillPending) continue;
-      outstanding = null;
-      probed = answered;
-    } else {
-      probed = await readPage(turn, page, task, semanticOutput);
-    }
+    const probed = await readPage(turn, page, task, semanticOutput);
     // The closing return reports the timeout as unknown.
     if (probed.status === "timeout") break;
     const parsed = taskProbeSchema.safeParse(probed.value);
@@ -213,29 +176,6 @@ function readPage(
       ),
     turn.deadline,
   );
-}
-
-const stillPending = Symbol("probe pending");
-
-// The probe's answer, if it comes within one poll. The probe itself goes on.
-function withinOnePoll(
-  turn: Turn,
-  probe: Promise<BoundedProbe<unknown>>,
-  pollMs: number,
-): Promise<BoundedProbe<unknown> | typeof stillPending> {
-  let cancelWait: (() => void) | undefined;
-  return Promise.race([
-    probe,
-    new Promise<typeof stillPending>((resolve) => {
-      cancelWait = atDeadline(
-        Math.min(turn.deadline, monotonicNow() + pollMs),
-        monotonicClock,
-        () => resolve(stillPending),
-      );
-    }),
-  ]).finally(() => {
-    cancelWait?.();
-  });
 }
 
 // Adopts the IDs of this turn's messages the first time the page shows them.

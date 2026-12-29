@@ -6,7 +6,7 @@
 
 // What a tool can do to the owner's Mac or tasks, which decides what an answer
 // that is not ok can leave open.
-type Kind = "change" | "start" | "cancel" | "task" | "check" | "read";
+type Kind = "change" | "start" | "cancel" | "task" | "read";
 
 export const toolKinds: Readonly<Record<string, Kind>> = {
   computer_workspace_write: "change",
@@ -18,8 +18,6 @@ export const toolKinds: Readonly<Record<string, Kind>> = {
   coding_task_message: "task",
   coding_task_continue: "task",
   coding_task_stop: "task",
-  farol_connector_verify: "check",
-  farol_connector_verify_catalogue: "check",
   computer_connection_status: "read",
   computer_workspace_catalogue: "read",
   computer_workspace_bootstrap: "read",
@@ -60,8 +58,6 @@ const not: Readonly<Record<Exclude<Kind, "read">, string>> = {
   cancel:
     "This call cancelled nothing. Read the command with computer_shell_read for how it stands.",
   task: "This call did not do what was asked.",
-  check:
-    "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT.",
 };
 // A start or a change can be refused ahead of the check that knows its
 // operation ID ran before: where this connection sent the ID before and that
@@ -88,8 +84,6 @@ const maybe: Readonly<Record<Exclude<Kind, "read">, string>> = {
   cancel:
     "The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.",
   task: "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.",
-  check:
-    "The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.",
 };
 const again: Partial<Record<Kind, string>> = {
   change: "A new attempt needs a new operationId.",
@@ -355,10 +349,6 @@ const causes = table([
   [
     "COMPUTER_CONNECTION_CHECK_REFUSED COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED",
     "Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT.",
-  ],
-  [
-    "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
-    "That is not the current challenge: only the one in the owner's current request counts.",
   ],
 ]);
 

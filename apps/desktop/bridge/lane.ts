@@ -25,9 +25,7 @@ const endsClient: ReadonlySet<string> = new Set([
   "chat.browser.next",
   "computer.settings.document.next",
   // They start or record something.
-  "computer.connector.catalogueverify",
   "computer.connector.verification",
-  "computer.connector.verify",
   "computer.member.join",
   "computer.member.leave",
   "computer.tunnel.probe",
@@ -101,9 +99,6 @@ const checksCodex = (method: string | undefined, body: Json | undefined) =>
   body !== null &&
   "codex" in body;
 
-// Go waits up to 45 s for the proof of a check before it records it.
-const waitsForProof = "computer.custody.confirm";
-
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(
   timeoutMs: number,
@@ -112,9 +107,7 @@ export function validCallDeadline(
   body?: Json,
 ): boolean {
   const longest =
-    waitForFence.has(method ?? "") ||
-    method === waitsForProof ||
-    checksCodex(method, body)
+    waitForFence.has(method ?? "") || checksCodex(method, body)
       ? fenceAnswerMillis
       : 30_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > longest)

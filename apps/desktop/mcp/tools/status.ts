@@ -23,15 +23,11 @@ export function registerStatusTool({
       {
         title: "Check the current Farol connection",
         description:
-          "Use for a general Farol test or connection check. No challenge is needed. Observes current Go authorization and its retained attachment proof, without another verification List, workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
-        inputSchema: z.strictObject({
-          // UUID is minted by the protected Go attempt owner, not the model.
-          // Cached clients with {} still get a passive, non-ACK observation.
-          checkId: z.string().uuid().optional(),
-        }),
+          "Use for a general Farol test or connection check. Observes current Go authorization, without a workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
+        inputSchema: z.strictObject({}),
         annotations,
       },
-      async ({ checkId }, ctx) =>
+      async (_input, ctx) =>
         run(
           {
             source: "ChatGPT",
@@ -43,12 +39,8 @@ export function registerStatusTool({
             status: "ok",
             requestId: call.requestId,
             context: call.context,
-            data: await observeConnectionStatus(observation, exposure, checkId),
+            data: await observeConnectionStatus(observation, exposure),
           }),
-          undefined,
-          undefined,
-          false,
-          checkId !== undefined,
         ),
     );
   }

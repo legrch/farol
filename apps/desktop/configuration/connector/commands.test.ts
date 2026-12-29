@@ -539,9 +539,6 @@ describe("a connector key change over the real core", () => {
     await expect(views.observePolling({ cycles: "1" })).resolves.toMatchObject({
       binding: open,
     });
-    await expect(views.verification()).resolves.toMatchObject({
-      binding: open,
-    });
 
     expect(await h.commands.stop()).toMatchObject({ ok: true });
 

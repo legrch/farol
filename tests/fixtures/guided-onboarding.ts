@@ -23,6 +23,7 @@ export function guidedSettingsFixture() {
     unavailable: null,
     outcomeUnknown: false,
   };
+  const { verified: _, ...connected } = ready;
   const blank = {
     visited: false,
     skipped: false,
@@ -84,17 +85,10 @@ export function guidedSettingsFixture() {
           buildId: fixtureBuildId,
           observedAt: verified.verifiedAt,
         },
-        challenge: null,
-        attachment: {
+        confirmed: {
           tunnelId: "tunnel_ui_fixture",
-          workspaceId: fixtureWorkspaceId,
           connectorGeneration: 1,
-          runtimeGeneration: verified.runtimeGeneration,
-          computerGeneration: 1,
-          buildId: fixtureBuildId,
-          challengeSha256: "c".repeat(64),
-          receiptSha256: "d".repeat(64),
-          verifiedAt: verified.verifiedAt,
+          confirmedAt: verified.verifiedAt,
         },
       },
     },
@@ -102,7 +96,7 @@ export function guidedSettingsFixture() {
       journey: { currentStep: "chatgpt", dismissed: false },
       chatgpt: ready,
       computer: ready,
-      connect: ready,
+      connect: connected,
       hosts: blank,
       verify: blank,
     },

@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 
 type Fields = Record<string, unknown>;
 
-export const challenge = "synthetic-challenge";
 export const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
@@ -159,32 +158,6 @@ function mutation(
   };
 }
 
-function verification(method: string, body: Fields, launch: Fields) {
-  const { binding, execution } = launch;
-  const state = { binding };
-  if (method === "computer.connector.verification")
-    return {
-      ...state,
-      ...(body.checkId === undefined ? {} : { checkId: body.checkId }),
-    };
-  const catalogue = method === "computer.connector.catalogueverify";
-  const made = {
-    binding,
-    execution,
-    challengeSha256: sha256(String(body.challenge)),
-    ...(catalogue ? {} : { workspaceId: body.workspaceId }),
-    callIdSha256: "0".repeat(64),
-    ...(catalogue
-      ? { workspaceCount: 0 }
-      : { entryCount: 0, truncated: false }),
-  };
-  return {
-    ...state,
-    [catalogue ? "catalogueReceipt" : "receipt"]: made,
-    receiptSha256: sha256(JSON.stringify(made)),
-  };
-}
-
 export function answerData(
   method: string,
   body: Fields,
@@ -277,9 +250,7 @@ export function answerData(
         status: "requested",
       };
     case "computer.connector.verification":
-    case "computer.connector.verify":
-    case "computer.connector.catalogueverify":
-      return verification(method, body, launch);
+      return { binding: launch.binding };
     case "operation.log.lookup":
       return {
         status: "found",

@@ -188,42 +188,33 @@ describe("the order of one turn", () => {
     ]);
   });
 
-  it("reads readiness again after a prepared profile, and times the stages", async () => {
+  it("reads readiness again after a prepared profile", async () => {
     const h = pageRoute();
     const result = await h.route.runReadonlyTask(
       "hello",
       [],
       {
-        onConnectorTiming: ({ stage }) => h.trace.push(`time:${stage}`),
         onDispatchIntent: () => void h.trace.push("intent"),
         beforeSend: () => h.trace.push("beforeSend") > 0,
         onSendAcknowledged: () => void h.trace.push("acknowledged"),
-        readConnectorReceipt: async () => h.trace.push("receipt") > 0,
       },
       "connector-instant",
       APP,
     );
-    expect(result.state).toBe("receipt_confirmed");
-    expect(h.trace).toEqual([
-      "time:started",
+    expect(result.state).toBe("completed");
+    expect(h.trace.slice(0, 12)).toEqual([
       "readiness",
       "activity",
       "profile",
-      "time:profile_ready",
       "readiness",
       "activity",
       "bind",
       "prepare",
       "intent",
       "verify",
-      "time:send_requested",
       "beforeSend",
       "send",
-      "time:send_acknowledged",
       "acknowledged",
-      "receipt",
-      "time:receipt_confirmed",
-      "time:finished",
     ]);
   });
 
@@ -243,36 +234,26 @@ describe("the order of one turn", () => {
 });
 
 describe("the stretch before the Send script leaves", () => {
-  it.each(["the last checks", "the owner's gate"])(
-    "awaits nothing between %s and the hand-over",
-    async (from) => {
-      const h = pageRoute();
-      const seen: unknown[] = [];
-      // The first thing that can run once the turn lets go of the thread.
-      const watch = () =>
-        queueMicrotask(() => seen.push([h.sends(), h.dispatched()]));
-      await h.route.runReadonlyTask(
-        "hello",
-        [],
-        {
-          onConnectorTiming: ({ stage }) => {
-            if (stage === "send_requested" && from === "the last checks")
-              watch();
-          },
-          beforeSend: () => {
-            // Up to its answer nothing counts as sent.
-            expect([h.sends(), h.dispatched()]).toEqual([0, false]);
-            if (from === "the owner's gate") watch();
-            return true;
-          },
-          readConnectorReceipt: async () => true,
+  it("awaits nothing between the owner's gate and the hand-over", async () => {
+    const h = pageRoute();
+    const seen: unknown[] = [];
+    await h.route.runReadonlyTask(
+      "hello",
+      [],
+      {
+        beforeSend: () => {
+          // Up to its answer nothing counts as sent.
+          expect([h.sends(), h.dispatched()]).toEqual([0, false]);
+          // The first thing that can run once the turn lets go of the thread.
+          queueMicrotask(() => seen.push([h.sends(), h.dispatched()]));
+          return true;
         },
-        "connector-instant",
-        APP,
-      );
-      expect(seen).toEqual([[1, true]]);
-    },
-  );
+      },
+      "connector-instant",
+      APP,
+    );
+    expect(seen).toEqual([[1, true]]);
+  });
 
   // A Cancel in every microtask of a turn, one turn for each: wherever it
   // lands, a turn it found unsent never reaches the page again.
@@ -300,7 +281,6 @@ describe("the stretch before the Send script leaves", () => {
         {
           ...extra,
           onDispatchIntent: async () => void h.trace.push("intent"),
-          readConnectorReceipt: async () => false,
         },
         profile,
         APP,
@@ -671,65 +651,4 @@ describe("the shape of each result", () => {
       ...correlated,
     });
   });
-});
-
-describe("the wait for the connector's receipt", () => {
-  it.each(["true", "false", "throws", "never", "superseded"])(
-    "leaves no timer behind and one probe at most: %s",
-    async (receipt) => {
-      vi.useFakeTimers({
-        toFake: [
-          "setTimeout",
-          "clearTimeout",
-          "setInterval",
-          "clearInterval",
-          "performance",
-        ],
-      });
-      let probes = 0;
-      const h = pageRoute(
-        {
-          probe: () => {
-            probes += 1;
-            return new Promise(() => {});
-          },
-        },
-        { taskTimeoutMs: 200 },
-      );
-      let settled: unknown;
-      void h.route
-        .runReadonlyTask(
-          "hello",
-          [],
-          {
-            readConnectorReceipt: () => {
-              if (receipt === "throws") throw new Error("x");
-              if (receipt === "superseded")
-                Reflect.set(
-                  Reflect.get(h.route, "turns"),
-                  "taskObservationGeneration",
-                  99,
-                );
-              return receipt === "never" || receipt === "superseded"
-                ? new Promise(() => {})
-                : Promise.resolve(receipt === "true");
-            },
-          },
-          "connector-instant",
-          APP,
-        )
-        .then((result) => (settled = result.code ?? result.state));
-      await vi.advanceTimersByTimeAsync(30);
-      if (receipt === "true") expect(settled).toBe("receipt_confirmed");
-      if (receipt === "throws") expect(settled).toBe("CHATGPT_TASK_ERROR");
-      if (receipt === "superseded")
-        expect(settled).toBe("CHATGPT_TASK_PAGE_LOST");
-      await vi.advanceTimersByTimeAsync(400);
-      if (receipt === "never" || receipt === "false")
-        expect(settled).toBe("CHATGPT_TASK_TIMEOUT");
-      expect(probes).toBe(receipt === "false" ? 1 : 0);
-      // The hung probe keeps its own deadline timer until it fires.
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
 });

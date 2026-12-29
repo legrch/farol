@@ -47,8 +47,6 @@ export const build: BuildIdentity = {
 };
 export const tunnelId = `tunnel_${"a".repeat(32)}`;
 const until = { millis: 45_000, look: 10 };
-/** A page that is slow asks for the receipt later than the check does. */
-const pagePollMs = 1_000;
 
 /** The engine of this tree with the declaration the desktop starts it by. */
 export function buildDeskEngine(directory: string) {
@@ -365,41 +363,18 @@ export async function launch(mac: Machine) {
   };
   const connector = () => settings().connectors.secureMcp;
 
-  // The page of ChatGPT: a message it is given reaches the app, which calls the
-  // tool that the message asks for.
+  // The page of ChatGPT counts the messages it is given.
   function page() {
     return {
       preload: nothing,
       dispose: none,
       composerHoldsContent: async () => false,
-      openTemporaryChat: nothing,
-      runReadonlyTask: async (
-        _prompt: string,
-        _files: unknown,
-        observer: Readonly<{
-          onDispatchIntent: () => Promise<void>;
-          onSendAcknowledged: () => Promise<void>;
-          readConnectorReceipt: () => Promise<boolean>;
-        }>,
-      ) => {
-        await observer.onDispatchIntent();
+      openOrdinaryChat: async () => ({ status: "opened" }),
+      runReadonlyTask: async () => {
         mac.sends += 1;
-        await observer.onSendAcknowledged();
-        void verify().catch(none);
-        while (!(await observer.readConnectorReceipt()))
-          await delay(pagePollMs);
-        return { state: "receipt_confirmed", code: null };
+        return { state: "send_requested", code: null };
       },
     };
-  }
-
-  async function verify() {
-    const app = await member();
-    await app.ask("computer.connector.verify", {
-      challenge: connector().challenge!.value,
-      workspaceId: settings().computer.workspaces[0]!.workspaceId,
-      callId: randomUUID(),
-    });
   }
 
   /** The connector's process, joined as its own entry joins. */

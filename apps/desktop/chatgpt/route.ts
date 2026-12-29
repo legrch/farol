@@ -36,7 +36,6 @@ import type { ChatGptPageObservation } from "./policy";
 import { createPopups, type Popups } from "./navigation/popup";
 import { createProfilePreparation } from "./profile/preparation";
 import type {
-  ChatGptConnectorCheckResult,
   ChatGptReadonlyTaskResult,
   ChatGptSubmissionResult,
 } from "./turn/result";
@@ -443,15 +442,6 @@ export class ChatGptRoute {
   ): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult>;
   runReadonlyTask(
     prompt: string,
-    attachments: readonly StagedChatGptAttachment[],
-    observer: ChatGptTaskObserver & {
-      readConnectorReceipt: () => Promise<boolean>;
-    },
-    profile: "temporary-instant" | "connector-instant",
-    appTarget: Readonly<{ name: string }>,
-  ): Promise<ChatGptConnectorCheckResult>;
-  runReadonlyTask(
-    prompt: string,
     attachments?: readonly StagedChatGptAttachment[],
     observer?: ChatGptTaskObserver,
     profile?: "ordinary" | "temporary-instant" | "connector-instant",
@@ -464,7 +454,7 @@ export class ChatGptRoute {
     profile:
       "ordinary" | "temporary-instant" | "connector-instant" = "ordinary",
     appTarget?: Readonly<{ name: string }>,
-  ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
+  ): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult> {
     return this.turns.run({
       prompt,
       attachments,

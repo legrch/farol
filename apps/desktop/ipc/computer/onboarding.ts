@@ -5,8 +5,10 @@ import {
 } from "./readiness";
 import type { ProductSettings } from "../configuration/contract";
 import { allFoldersChecked } from "./access";
-import { selectedConnectorApp } from "../configuration/selected";
-import { connectorWorkspaceSelection } from "../configuration/choice";
+import {
+  connectorConfirmed,
+  selectedConnectorApp,
+} from "../configuration/selected";
 
 // A projection of the existing configuration, never another settings store.
 // In particular, neither visiting a step nor saving a key is verification.
@@ -17,13 +19,12 @@ export interface OnboardingFacts {
   readonly hasFolder: boolean;
   readonly authority: string;
   readonly connectionIdentity: string;
-  readonly verificationIdentity: string | null;
   readonly client: boolean;
   readonly tunnelId: string | null;
   readonly credentialStored: boolean;
   readonly runtime: "stopped" | "ready" | "unreachable" | "outcome_unknown";
   readonly runtimeCurrent: boolean;
-  readonly attachmentCurrent: boolean;
+  readonly confirmed: boolean;
   readonly outcomeUnknown: boolean;
 }
 
@@ -39,18 +40,16 @@ export function onboardingFacts(
       hasFolder: false,
       authority: "unavailable",
       connectionIdentity: "unavailable",
-      verificationIdentity: null,
       client: false,
       tunnelId: null,
       credentialStored: false,
       runtime: "stopped",
       runtimeCurrent: false,
-      attachmentCurrent: false,
+      confirmed: false,
       outcomeUnknown: false,
     };
   const connector = settings.connectors.secureMcp;
   const runtime = connector.runtime;
-  const attachment = connector.attachment;
   const workspaceIds = settings.computer.workspaces
     .map((workspace) => workspace.workspaceId)
     .sort();
@@ -84,35 +83,12 @@ export function onboardingFacts(
       connector.tunnelClient?.executableSha256 ?? null,
       selectedConnectorApp(connector),
     ]),
-    verificationIdentity:
-      runtime !== null &&
-      connector.challenge !== null &&
-      connectorWorkspaceSelection(settings) !== undefined
-        ? JSON.stringify([
-            runtime.buildId,
-            runtime.runtimeGeneration,
-            connector.challenge.challengeSha256,
-            connector.challenge.runtimeGeneration,
-            connectorWorkspaceSelection(settings),
-            settings.computer.generation,
-            connector.generation,
-          ])
-        : null,
     client: connector.tunnelClient !== null,
     tunnelId: connector.tunnelId,
     credentialStored: connector.credential === "stored",
     runtime: runtime?.state ?? "stopped",
     runtimeCurrent,
-    attachmentCurrent:
-      runtimeCurrent &&
-      attachment !== null &&
-      routeReadiness(settings.setup.connect) === "ready" &&
-      attachment.buildId === buildId &&
-      attachment.tunnelId === connector.tunnelId &&
-      attachment.connectorGeneration === connector.generation &&
-      attachment.computerGeneration === settings.computer.generation &&
-      attachment.runtimeGeneration === runtime?.runtimeGeneration &&
-      attachment.workspaceId === connectorWorkspaceSelection(settings),
+    confirmed: connectorConfirmed(settings),
     outcomeUnknown:
       settings.setup.connect.outcomeUnknown ||
       runtime?.state === "outcome_unknown",

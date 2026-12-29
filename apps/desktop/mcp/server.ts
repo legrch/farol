@@ -23,7 +23,6 @@ import {
 import { registerTaskRequestTools } from "./tools/requests.ts";
 import { registerStatusTool } from "./tools/status.ts";
 import { registerTaskReadTools } from "./tools/tasks.ts";
-import { registerVerificationTools } from "./tools/verification.ts";
 
 export function createGoComputerMcpServer(
   bridge: ComputerBridge,
@@ -48,7 +47,6 @@ export function createGoComputerMcpServer(
     stopping,
   };
   registerStatusTool(tools);
-  registerVerificationTools(tools);
   registerEditTools(tools);
   registerCommandTools(tools);
   registerCodexTool(tools);

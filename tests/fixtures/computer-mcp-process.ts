@@ -77,7 +77,6 @@ export async function connectorRoot<Engine extends { close(): unknown }>(
     JSON.stringify({
       schema: "farol-go-connector/1",
       lifecycleRoot: path.join(root, "lifecycle"),
-      challengeSha256: "c".repeat(64),
       opened: {
         endpoint: { binding, socketPath, token },
         execution: {

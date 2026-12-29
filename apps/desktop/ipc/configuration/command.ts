@@ -16,7 +16,6 @@ import {
   ConnectorRuntimeKeySchema,
   ConnectorTunnelIdSchema,
   SecureMcpAppSelectionSchema,
-  SeparateAppVerificationScopeSchema,
 } from "./connector.ts";
 import { ProductGeneralSettingsSchema } from "./settings.ts";
 import { SetupStepIdSchema } from "./setup.ts";
@@ -127,18 +126,12 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("connector.stop"),
     resume: z.literal(true).optional(),
   }),
-  z.strictObject({ kind: z.literal("connector.check-attachment") }),
   z.strictObject({ kind: z.literal("connector.check-health") }),
-  z.strictObject({ kind: z.literal("connector.verify-app") }),
   // Explicit owner click only. The command contains one original UUID and
   // the already selected browser route, never a Send-success boolean.
   z.strictObject({
     kind: z.literal("connector.test-connection"),
     operationId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("connector.verify-separate-app"),
-    expected: SeparateAppVerificationScopeSchema,
   }),
   SecureMcpAppSelectionSchema.extend({
     kind: z.literal("connector.select-chatgpt-app"),

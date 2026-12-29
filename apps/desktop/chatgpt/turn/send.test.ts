@@ -17,7 +17,6 @@ function sending(answer: unknown, observer: object = {}) {
     route: { heldSends: () => [] },
     seen,
     active,
-    timing: () => {},
     throwIfCancelled: () => {},
     execute,
   } as unknown as Turn;
