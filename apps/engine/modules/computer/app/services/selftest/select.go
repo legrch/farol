@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 )
 
 // connectorOpening selects a version four self-test of operation in workspace
@@ -37,7 +38,7 @@ func (v *Service) openExecution(ctx context.Context, cmd connectorOpening) (*Exe
 	if cmd.valid == nil || cmd.confirm == nil || cmd.authority == nil || cmd.invalid == nil || cmd.unavailable == nil {
 		return nil, ErrUnavailable
 	}
-	ids, valid := DeriveIDs(cmd.operation, 4, cmd.valid)
+	ids, valid := testplan.DeriveIDs(cmd.operation, 4, cmd.valid)
 	if !cmd.ready || !valid || !mutation.Identifier(cmd.workspace, 120) {
 		return nil, cmd.unavailable()
 	}

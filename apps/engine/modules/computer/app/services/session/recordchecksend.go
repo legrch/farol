@@ -36,10 +36,8 @@ func (s *Service[A]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCom
 	defer s.admission.Leave()
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != cmd.ParentID || slot.expectedStatusCheckID != scope.CheckID ||
-		slot.checkScope != scope {
+		!slot.armed.RecordSend(cmd.ParentID, scope) {
 		return nil, s.unavailable()
 	}
-	slot.statusSendRecorded = true
 	return &RecordCheckSendResult{}, nil
 }

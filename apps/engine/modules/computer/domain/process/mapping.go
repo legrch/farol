@@ -11,11 +11,11 @@ type TerminalAudit struct {
 	TimedOut, AuthorityLost         bool
 }
 
-// projectTerminalAudit uses only a validated original terminal result. It never
+// ProjectTerminalAudit uses only a validated original terminal result. It never
 // includes the command, workspace path, stdin, stdout, stderr, or binding data.
 // The caller remains responsible for transport ownership and durable recording.
-func projectTerminalAudit(result TerminalResult) (TerminalAudit, bool) {
-	if !ValidTerminalResult(result) {
+func ProjectTerminalAudit(result Completion) (TerminalAudit, bool) {
+	if !result.Valid() {
 		return TerminalAudit{}, false
 	}
 	o := result.Observation

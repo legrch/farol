@@ -87,7 +87,7 @@ func slots(t *testing.T, name string) (Deliveries, *disk, *Service) {
 }
 
 func begun(before delivery.Snapshot) delivery.Change {
-	return delivery.Change{Expected: before, Next: &delivery.Pending{Backend: backend, OperationID: edited,
+	return delivery.Change{Expected: before, Next: &delivery.Pending{Backend: "go-owner-v2", OperationID: edited,
 		ProfileID: before.Current.ProfileID, WorkspaceID: folderA, RelativePath: "notes/a.txt",
 		ComputerGeneration: before.Current.Generation, BeforeSHA256: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 		SubmittedAt: "2026-10-04T08:59:00.000Z"}}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // finished is a document that can be saved, of a setup that the build of verified
@@ -98,14 +99,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
 			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
 	}
-	kinds := map[string]bool{}
-	for kind := range ruled {
-		kinds[kind] = true
-	}
-	for kind := range edits {
-		kinds[kind] = true
-	}
-	for kind := range kinds {
+	for _, kind := range request.Kinds() {
 		input, records := recorded[kind]
 		theirs, applies := applied[kind]
 		if !records && applies {

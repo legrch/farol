@@ -2,7 +2,6 @@ package publication
 
 import (
 	"context"
-	"math"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -13,19 +12,17 @@ import (
 func (s *Service) withdraw() (uint64, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	s.active = false
-	if s.exhausted || s.revision == math.MaxUint64 {
-		s.exhausted = true
+	revision, ok := s.activation.Withdraw()
+	if !ok {
 		return 0, s.unavailable()
 	}
-	s.revision++
-	return s.revision, nil
+	return revision, nil
 }
 
 // current reports, with the fence gate held, whether fence is the active
 // unexhausted revision and no withdrawal is under way.
 func (s *Service) current(fence uint64) bool {
-	return s.active && !s.exhausted && !s.withdrawing && s.revision == fence
+	return s.activation.Current(fence)
 }
 
 // bar makes every reader refuse at once, while the fence stays where an
@@ -33,15 +30,13 @@ func (s *Service) current(fence uint64) bool {
 func (s *Service) bar() {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	s.withdrawing, s.withdrawingAt = true, s.revision
+	s.activation.Bar()
 }
 
 // published ends the bar for a publication that started after it. The caller
 // holds the fence gate.
 func (s *Service) published(fence uint64) {
-	if fence > s.withdrawingAt {
-		s.withdrawing = false
-	}
+	s.activation.Published(fence)
 }
 
 // admission returns an admission that is current only while its exact

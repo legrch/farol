@@ -40,7 +40,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 	slot := s.current
 	owner := s.verificationOwner(slot)
 	if slot == nil || slot.closing || slot.startupUncertain || owner == nil ||
-		slot.checkParentID == cmd.ParentID || scope.CheckID != cmd.CheckID ||
+		slot.armed.ParentID == cmd.ParentID || scope.CheckID != cmd.CheckID ||
 		scope.ChallengeDigest != slot.challengeDigest || !scope.SameEndpoint(slot.opened.Endpoint.Binding) {
 		return nil, s.unavailable()
 	}
@@ -58,23 +58,13 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 		if !ok || digest != scope.AttachmentDigest || !proof.Answers(scope) {
 			return nil, s.unavailable()
 		}
-		slot.armStatusCheck(cmd.CheckID)
 	case check.Bootstrap:
 		if proof != nil || cmd.CheckID != "" || scope.Challenge == "" {
 			return nil, s.unavailable()
 		}
-		slot.armStatusCheck("")
 	default:
 		return nil, s.unavailable()
 	}
-	slot.checkParentID, slot.checkScope = cmd.ParentID, scope
+	slot.armed = check.Armed{ParentID: cmd.ParentID, Scope: scope, Expected: cmd.CheckID}
 	return &ArmCheckResult{}, nil
-}
-
-// armStatusCheck expects checkID, none when empty, unacknowledged and with
-// no recorded Send.
-func (s *Slot[A]) armStatusCheck(checkID string) {
-	s.expectedStatusCheckID = checkID
-	s.statusCheckID = ""
-	s.statusSendRecorded = false
 }

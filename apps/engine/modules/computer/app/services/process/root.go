@@ -159,7 +159,7 @@ func (r Root) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.
 
 // factOf is one end as the log takes it. Excerpts the log cannot read are marked
 // damaged, which refuses the whole fact.
-func factOf(end TerminalAudit, found DetailsResult) audit.Fact {
+func factOf(end processdomain.TerminalAudit, found DetailsResult) audit.Fact {
 	fact := audit.Fact{OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
 		Facts: audit.Facts{RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
 			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}

@@ -2,9 +2,6 @@ package process
 
 import (
 	"context"
-	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -20,7 +17,7 @@ type PrepareResult struct {
 }
 
 func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*PrepareResult, error) {
-	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID || !validInvocation(request.Invocation) {
+	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID || !request.Invocation.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	invocation := request.Invocation.Clone()
@@ -33,7 +30,7 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 		s.gate.Unlock()
 		return nil, fail("PROCESS_INVOCATION_MISMATCH", false)
 	}
-	if s.invocation != nil && !sameInvocation(*s.invocation, invocation) {
+	if s.invocation != nil && !s.invocation.Same(invocation) {
 		s.gate.Unlock()
 		return nil, fail("PROCESS_INVOCATION_CONFLICT", false)
 	}
@@ -73,7 +70,7 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 		return finish(fail("PROCESS_PREPARATION_UNKNOWN", true))
 	}
 	seal := prepared.Seal()
-	if !sameInvocation(invocation, prepared.Invocation()) || !scopeMatchesSeal(s.scope, seal) {
+	if !invocation.Same(prepared.Invocation()) || !scopeMatchesSeal(s.scope, seal) {
 		return finish(fail("PROCESS_PREPARATION_UNKNOWN", true))
 	}
 	if err = s.current(ctx); err != nil {
@@ -87,12 +84,6 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 	// Denied disclosure does not discard/rebuild the selected launch.
 	return s.preparation(ctx)
 }
-
-const maximumInput = 1024 * 1024
-
-const maximumArguments = 256
-
-const maximumArgumentBytes = 64 * 1024
 
 // NewForInvocation captures the selected runtime scope and SAME admitted lease.
 // It starts no process and supplies no native qualification. New remains the
@@ -128,29 +119,8 @@ func validScope(s Scope) bool {
 	return identifier(s.RuntimeID) && identifier(s.WorkspaceID) && authority.CanonicalPath(s.Root) && authority.CanonicalPath(s.Cwd) && authority.Within(s.Root, s.Cwd) && decimal(s.RootIdentity.Device) && decimal(s.RootIdentity.Inode)
 }
 
-func validInvocation(v Invocation) bool {
-	if !identifier(v.RuntimeID) || !identifier(v.SessionID) || !identifier(v.ModelID) || !identifier(v.AdmissionID) || len(v.Arguments) > maximumArguments || len(v.Input) > maximumInput {
-		return false
-	}
-	size := 0
-	for _, arg := range v.Arguments {
-		if !utf8.ValidString(arg) || strings.ContainsRune(arg, 0) {
-			return false
-		}
-		size += len(arg)
-		if size > maximumArgumentBytes {
-			return false
-		}
-	}
-	return true
-}
-
-func sameInvocation(a, b Invocation) bool {
-	return a.RuntimeID == b.RuntimeID && a.SessionID == b.SessionID && a.ModelID == b.ModelID && a.AdmissionID == b.AdmissionID && slices.Equal(a.Arguments, b.Arguments) && slices.Equal(a.Input, b.Input)
-}
-
 func scopeMatchesSeal(scope Scope, seal Seal) bool {
-	return validSeal(seal) && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
+	return seal.Valid() && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
 }
 
 func (s *Service) preparation(ctx context.Context) (*PrepareResult, error) {
@@ -159,7 +129,7 @@ func (s *Service) preparation(ctx context.Context) (*PrepareResult, error) {
 		s.gate.Lock()
 		defer s.gate.Unlock()
 		selected, ok := s.prepared.(Selected)
-		if !ok || s.invocation == nil || !scopeMatchesSeal(s.scope, selected.Seal()) || selected.Seal() != s.intent.Seal || !sameInvocation(*s.invocation, selected.Invocation()) {
+		if !ok || s.invocation == nil || !scopeMatchesSeal(s.scope, selected.Seal()) || selected.Seal() != s.intent.Seal || !s.invocation.Same(selected.Invocation()) {
 			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
 			return s.refusal
 		}

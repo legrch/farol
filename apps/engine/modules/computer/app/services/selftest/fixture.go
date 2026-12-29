@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 )
 
 // The fixtures below are test seams for the boot tests that predate this
@@ -159,7 +160,7 @@ func PreflightOf(x *Execution) func(context.Context) error { return x.e.prefligh
 // PlanOwnerFixture is a plan owner of v over Steps whose Create already
 // opened Run, nil for none.
 type PlanOwnerFixture struct {
-	IDs       IDs
+	IDs       testplan.IDs
 	Workspace string
 	Steps     Steps
 	Run       *Run

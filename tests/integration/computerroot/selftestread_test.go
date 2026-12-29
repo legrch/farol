@@ -14,6 +14,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
@@ -85,7 +86,7 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
 	go func() {
-		_ = selfTestPlanFor(s, slot, run.Workspace(), selftestsvc.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
+		_ = selfTestPlanFor(s, slot, run.Workspace(), testplan.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
 		close(readDone)
 	}()
 	<-entered
@@ -159,7 +160,7 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			if scenario == "missing-custody" {
 				editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = nil })
 			}
-			out := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), selftestsvc.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
+			out := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), testplan.IDs{Run: run.Operation()}, run).WorkspaceCheck(context.Background(), "read", "read-call")
 			if scenario == "success" {
 				if out.Status != "pass" || native.calls != 1 {
 					t.Fatal("current read failed", out)

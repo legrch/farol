@@ -92,7 +92,7 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Served().Kind != settings.ServedNone || d.svc.active {
+	if d.Served().Kind != settings.ServedNone || d.svc.activation.Active {
 		t.Fatal("a withdrawn approval is still served")
 	}
 	return publisher.Publish(t.Context(), saved, measured)
@@ -230,7 +230,7 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 		t.Fatal("an amendment", amended, err)
 	}
 	last := d.facts[len(d.facts)-1]
-	if *d.Served().Publication != *before.Publication || d.svc.revision != 1 || len(d.claimed) != claimed || len(d.updates) != 1 ||
+	if *d.Served().Publication != *before.Publication || d.svc.activation.Revision != 1 || len(d.claimed) != claimed || len(d.updates) != 1 ||
 		d.svc.known.Task.(*selection).name != "task 3" || last.NowMillis != 2000 || last.Controls != measured || !strings.HasPrefix(string(last.Snapshot), `{"status":"parsed"`) {
 		t.Fatalf("told %+v", last)
 	}
@@ -248,10 +248,10 @@ func TestDocumentsHoldWithoutTheStore(t *testing.T) {
 		t.Fatal(done, err)
 	}
 	statuses, claimed := d.statuses, len(d.claimed)
-	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != settings.ServedNone || d.svc.revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
-		t.Fatal(err, d.Served().Kind, d.svc.revision)
+	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != settings.ServedNone || d.svc.activation.Revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
+		t.Fatal(err, d.Served().Kind, d.svc.activation.Revision)
 	}
-	d.svc.exhausted = true
+	d.svc.activation.Exhausted = true
 	if err := d.Hold(t.Context()); err == nil {
 		t.Fatal("a failed hold reads as proven")
 	}

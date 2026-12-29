@@ -16,22 +16,22 @@ func FixtureOf(s *Service) Fixture { return Fixture{s: s} }
 func (f Fixture) GuardGate(g *Guard) Gate { return g.gate }
 
 // Revision is the fence revision.
-func (f Fixture) Revision() uint64 { return f.s.revision }
+func (f Fixture) Revision() uint64 { return f.s.activation.Revision }
 
 // SetRevision sets the fence revision.
-func (f Fixture) SetRevision(revision uint64) { f.s.revision = revision }
+func (f Fixture) SetRevision(revision uint64) { f.s.activation.Revision = revision }
 
 // Active reports the fence's active bit.
-func (f Fixture) Active() bool { return f.s.active }
+func (f Fixture) Active() bool { return f.s.activation.Active }
 
 // SetActive sets the fence's active bit.
-func (f Fixture) SetActive(active bool) { f.s.active = active }
+func (f Fixture) SetActive(active bool) { f.s.activation.Active = active }
 
 // Exhausted reports whether the fence is exhausted.
-func (f Fixture) Exhausted() bool { return f.s.exhausted }
+func (f Fixture) Exhausted() bool { return f.s.activation.Exhausted }
 
 // SetExhausted sets whether the fence is exhausted.
-func (f Fixture) SetExhausted(exhausted bool) { f.s.exhausted = exhausted }
+func (f Fixture) SetExhausted(exhausted bool) { f.s.activation.Exhausted = exhausted }
 
 // Unknown reports the root's uncertainty.
 func (f Fixture) Unknown() bool { return f.s.unknown }

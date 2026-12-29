@@ -19,7 +19,7 @@ func TestActiveReportsOnlyTheExactActiveRevision(t *testing.T) {
 	if !active(fence) || active(fence+1) {
 		t.Fatal("active revision")
 	}
-	g.exhausted = true
+	g.activation.Exhausted = true
 	if active(fence) {
 		t.Fatal("exhausted fence active")
 	}

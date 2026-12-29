@@ -121,7 +121,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	if err != nil || out.State != Running || workspace.calls != 2 || builder.selected.child.reads != 1 {
 		t.Fatal(out, err)
 	}
-	if !sameIntent(intent, s.intent) || !sameInvocation(invocation, *s.invocation) || *s.connector != origin || s.child != child ||
+	if !intent.Same(s.intent) || !invocation.Same(*s.invocation) || *s.connector != origin || s.child != child ||
 		!builder.selected.deadline.Equal(intent.Deadline) || builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {
 		t.Fatal("read changed original intent, provenance, child or effects")
 	}

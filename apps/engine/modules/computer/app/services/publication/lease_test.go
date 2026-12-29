@@ -28,7 +28,7 @@ func newLeasing(t *testing.T) *leasing {
 	h.identity = authority.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
-	h.svc.revision = 1
+	h.svc.activation.Revision = 1
 	h.svc.known = &Known{Publication: leasePublication, Approval: h.approval.Clone()}
 	h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
 	return h
@@ -131,8 +131,8 @@ func TestLeaseAcceptsOnlyAcknowledgedRenewals(t *testing.T) {
 func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 	for name, change := range map[string]func(*leasing){
 		"unknown":        func(h *leasing) { h.svc.unknown = true },
-		"exhausted":      func(h *leasing) { h.svc.exhausted = true },
-		"fence":          func(h *leasing) { h.svc.revision = 2 },
+		"exhausted":      func(h *leasing) { h.svc.activation.Exhausted = true },
+		"fence":          func(h *leasing) { h.svc.activation.Revision = 2 },
 		"no record":      func(h *leasing) { h.svc.known = nil },
 		"republished":    func(h *leasing) { h.svc.known.Publication.SettingsRevision = "9" },
 		"absent":         func(h *leasing) { h.status.ApprovalPresent = false },

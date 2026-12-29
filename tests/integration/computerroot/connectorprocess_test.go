@@ -70,7 +70,7 @@ func (s *computerConnector) auditCommandProjection(ctx context.Context, value st
 	return out.Command
 }
 
-func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
+func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (process.TerminalAudit, bool) {
 	out, _ := s.Commands().Connector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Audit, out.Observed
 }

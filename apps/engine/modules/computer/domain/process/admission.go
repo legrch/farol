@@ -1,0 +1,49 @@
+package process
+
+import (
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+)
+
+func plainPath(v string) bool {
+	return len(v) > 0 && len(v) <= 4096 && strings.HasPrefix(v, "/") && !strings.ContainsRune(v, 0) && utf8.ValidString(v)
+}
+
+func (s Seal) Valid() bool {
+	return digest.Valid(s.Digest) && Identifier(s.WorkspaceID) && plainPath(s.Root) && plainPath(s.Cwd) &&
+		(s.Cwd == s.Root || strings.HasPrefix(s.Cwd, strings.TrimSuffix(s.Root, "/")+"/")) && s.RootIdentity.Device != "" && s.RootIdentity.Inode != ""
+}
+
+func (a Intent) Same(b Intent) bool {
+	return a.OperationID == b.OperationID && a.Binding == b.Binding && a.Seal == b.Seal && a.Deadline.Equal(b.Deadline)
+}
+
+const MaximumInput = 1024 * 1024
+
+const MaximumArguments = 256
+
+const MaximumArgumentBytes = 64 * 1024
+
+func (v Invocation) Valid() bool {
+	if !Identifier(v.RuntimeID) || !Identifier(v.SessionID) || !Identifier(v.ModelID) || !Identifier(v.AdmissionID) || len(v.Arguments) > MaximumArguments || len(v.Input) > MaximumInput {
+		return false
+	}
+	size := 0
+	for _, arg := range v.Arguments {
+		if !utf8.ValidString(arg) || strings.ContainsRune(arg, 0) {
+			return false
+		}
+		size += len(arg)
+		if size > MaximumArgumentBytes {
+			return false
+		}
+	}
+	return true
+}
+
+func (a Invocation) Same(b Invocation) bool {
+	return a.RuntimeID == b.RuntimeID && a.SessionID == b.SessionID && a.ModelID == b.ModelID && a.AdmissionID == b.AdmissionID && slices.Equal(a.Arguments, b.Arguments) && slices.Equal(a.Input, b.Input)
+}

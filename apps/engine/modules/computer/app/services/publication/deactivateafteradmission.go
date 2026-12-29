@@ -29,7 +29,7 @@ func (s *Service) DeactivateAfterAdmission(ctx context.Context, cmd DeactivateAf
 	}
 	s.bar()
 	s.fence.Lock()
-	active := s.active
+	active := s.activation.Active
 	s.fence.Unlock()
 	if !active {
 		limited, stop := s.bound(ctx, admissionLimit)

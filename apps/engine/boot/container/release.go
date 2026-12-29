@@ -16,7 +16,7 @@ import (
 	computercap "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/inspect"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -143,7 +143,7 @@ func (h *releaseExclusion) Duplicate() (*os.File, error) { return h.lifetime.Dup
 // ReleaseWorkReaders composes only the pure decoders of the saved records.
 func ReleaseWorkReaders() handoffnative.WorkReaders {
 	return handoffnative.WorkReaders{
-		Settings: settingssvc.InspectOffline,
+		Settings: inspect.InspectOffline,
 		Tasks:    registryrepo.InspectOffline,
 		Journal:  operationrepo.InspectOffline,
 	}
@@ -154,7 +154,7 @@ func ReleaseWorkReaders() handoffnative.WorkReaders {
 func ReleaseWorkReadersFor(computerID string) handoffnative.WorkReaders {
 	readers := ReleaseWorkReaders()
 	readers.Settings = func(raw []byte) (*int64, error) {
-		return settingssvc.InspectOfflineFor(raw, computerID)
+		return inspect.InspectOfflineFor(raw, computerID)
 	}
 	return readers
 }

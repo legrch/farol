@@ -1,4 +1,5 @@
-package settings
+// Package inspect reads the Task route from offline settings.
+package inspect
 
 import (
 	"errors"

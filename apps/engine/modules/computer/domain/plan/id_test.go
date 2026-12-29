@@ -1,4 +1,4 @@
-package selftest
+package plan
 
 import (
 	"slices"
@@ -113,3 +113,7 @@ func TestCollectorsAreEveryVersionsShellChildren(t *testing.T) {
 		t.Fatal("version four, whose Git identifiers are too long here, must name no child", got)
 	}
 }
+
+const original = "00000000-0000-4000-8000-000000000001"
+
+func validID(id string) bool { return id != "" }

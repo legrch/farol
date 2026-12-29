@@ -1,4 +1,5 @@
-package selftest
+// Package plan derives the identities of self-test operations and their children.
+package plan
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 

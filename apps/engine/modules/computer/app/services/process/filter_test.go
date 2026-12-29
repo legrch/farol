@@ -73,7 +73,7 @@ func TestProjectionSyntheticCorpus(t *testing.T) {
 		{"encoded-context", "base64 --decode FAKE_SECRET", "filtered", "[REDACTED]"},
 		{"opaque-hex", strings.Repeat("0a1b", 25), "filtered", "[REDACTED]"},
 		{"opaque-base64", strings.Repeat("aB3d", 25), "filtered", "[REDACTED]"},
-		{"too-large", strings.Repeat("x", sourceLimit+1), "withheld", ""},
+		{"too-large", strings.Repeat("x", 64*1024+1), "withheld", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := ProjectAudit(complete("git status", test.value, ""), identity, measured{}).Stdout
@@ -99,14 +99,14 @@ func TestProjectionNeverExposesIncompleteOrInlineInputs(t *testing.T) {
 }
 
 func TestProjectionFiltersBeforeValidUTF8Truncation(t *testing.T) {
-	in := complete("git status", strings.Repeat("a", excerptLimit-1)+"é"+"\npassword=FAKE_SECRET", "")
+	in := complete("git status", strings.Repeat("a", 2*1024-1)+"é"+"\npassword=FAKE_SECRET", "")
 	got := ProjectAudit(in, identity, measured{}).Stdout
 	if got.Text != "[REDACTED]" || strings.Contains(got.Text, "FAKE_SECRET") {
 		t.Fatal("secret beyond excerpt boundary escaped filtering")
 	}
-	in = complete("git status", strings.Repeat("a", excerptLimit-1)+"é", "")
+	in = complete("git status", strings.Repeat("a", 2*1024-1)+"é", "")
 	got = ProjectAudit(in, identity, measured{}).Stdout
-	if got.State != "filtered-truncated" || !utf8.ValidString(got.Text) || len(got.Text) > excerptLimit {
+	if got.State != "filtered-truncated" || !utf8.ValidString(got.Text) || len(got.Text) > 2*1024 {
 		t.Fatal("invalid truncated text")
 	}
 }
@@ -126,6 +126,7 @@ func TestProjectionFilterFailureNeverReturnsInput(t *testing.T) {
 // first and the command only when it is still over, and an entry nobody can
 // measure keeps no text.
 func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
+	const entryLimit = 12 * 1024
 	in := complete("pwd", "out", "err")
 	withheld := processdomain.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
 	command := processdomain.AuditExcerpt{State: "filtered", Text: "pwd"}

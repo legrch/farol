@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Disclosed is what a neighbour is told of an engine's error: only allowlisted
@@ -32,7 +31,7 @@ func approvalFailure(f *authority.Failure) bool {
 }
 
 func allowedCode(code string) bool {
-	if state.NativeCode(code) {
+	if NativeCode(code) {
 		return true
 	}
 	switch code {

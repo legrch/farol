@@ -3,18 +3,10 @@
 package process
 
 import (
-	"regexp"
-	"strings"
-	"unicode"
-	"unicode/utf8"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
-
-const sourceLimit = 64 * 1024
-const excerptLimit = 2 * 1024
-const entryLimit = 12 * 1024
 
 type AuditScalarFilter func(string) (string, error)
 type AuditInput struct {
@@ -31,107 +23,35 @@ type AuditCommand struct{ excerpt processdomain.AuditExcerpt }
 // ProjectAuditCommand runs while the original request is available. Retaining the
 // result does not retain command input, stdin or environment values.
 func ProjectAuditCommand(value string, filter AuditScalarFilter) AuditCommand {
-	return AuditCommand{excerpt: cleanText(value, true, filter)}
-}
-
-// Conservative whole-field masking retains ordinary diagnostic output while
-// avoiding unqualified substring parsing of shell, URLs, headers, or credentials.
-var sensitive = regexp.MustCompile(`(?i)(authorization|set-cookie|cookie\s*[:=]|bearer\s+|basic\s+|password|passwd|passphrase|secret|credential|api[_-]?key|\btoken\b|(?:^|[\s;&|])--?(?:auth|user)\b|(?:^|[\s;&|])-u(?:\s|=|[^\s-])|access[_-]?token|refresh[_-]?token|private[_ -]?key|base64\s+(--decode|-d)|-----begin [a-z ]*private key-----|[a-z][a-z0-9+.-]*://[^/\s]+@|[?&](token|key|auth|password)=|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`)
-var opaqueHex = regexp.MustCompile(`(?i)\b[0-9a-f]{96,}\b`)
-var opaqueBase64 = regexp.MustCompile(`[A-Za-z0-9+/]{96,}={0,2}`)
-var inlineInterpreter = regexp.MustCompile(`(?:^|[\s;&|()])(?:[^\s;&|()]*/)?(?:python[0-9.]*|node|ruby|perl|bash|sh|zsh)[^\n]*\s+-[A-Za-z]*[ce][^\s]*`)
-
-// Long encoded material can contain secrets even without a recognizable key.
-// Preserve ordinary long identifiers unless they have base64-like mixed classes.
-func hasOpaqueEncoding(value string) bool {
-	for _, part := range opaqueHex.FindAllString(value, -1) {
-		var seen [256]bool
-		distinct := 0
-		for i := 0; i < len(part); i++ {
-			if !seen[part[i]] {
-				seen[part[i]] = true
-				distinct++
-			}
-		}
-		if distinct >= 4 {
-			return true
-		}
-	}
-	for _, part := range opaqueBase64.FindAllString(value, -1) {
-		var lower, upper, digit, special bool
-		for _, ch := range part {
-			switch {
-			case ch >= 'a' && ch <= 'z':
-				lower = true
-			case ch >= 'A' && ch <= 'Z':
-				upper = true
-			case ch >= '0' && ch <= '9':
-				digit = true
-			default:
-				special = true
-			}
-		}
-		if (lower && upper && digit) || special {
-			return true
-		}
-	}
-	return false
+	return AuditCommand{excerpt: applyFilter(func() output.Source { return output.Command(value) }, filter)}
 }
 
 func empty(state, reason string) processdomain.AuditExcerpt {
 	return processdomain.AuditExcerpt{State: state, Reason: reason}
 }
 
-func cleanText(value string, command bool, filter AuditScalarFilter) (out processdomain.AuditExcerpt) {
+func applyFilter(prepare func() output.Source, filter AuditScalarFilter) (out processdomain.AuditExcerpt) {
 	defer func() {
 		if recover() != nil {
 			out = empty("unavailable", "filter_failed")
 		}
 	}()
-	if !utf8.ValidString(value) {
-		return empty("withheld", "invalid_utf8")
-	}
-	if len(value) > sourceLimit {
-		return empty("withheld", "source_too_large")
-	}
-	for _, r := range value {
-		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
-			return empty("withheld", "ambiguous_control")
-		}
-	}
-	if command && (strings.ContainsAny(value, "\n\r") || strings.Contains(value, "<<") || inlineInterpreter.MatchString(value)) {
-		return empty("withheld", "inline_body")
+	source := prepare()
+	if blocked := source.Rejection(); blocked.State != "" {
+		return blocked
 	}
 	if filter == nil {
 		return empty("unavailable", "filter_unavailable")
 	}
-	if sensitive.MatchString(value) || hasOpaqueEncoding(value) {
-		value = "[REDACTED]"
-	}
-	filtered, err := filter(value)
-	if err != nil || !utf8.ValidString(filtered) || len(filtered) > sourceLimit || sensitive.MatchString(filtered) || hasOpaqueEncoding(filtered) {
+	filtered, err := filter(source.Masked())
+	if err != nil {
 		return empty("unavailable", "filter_failed")
 	}
-	for _, r := range filtered {
-		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
-			return empty("unavailable", "filter_failed")
-		}
-	}
-	if len(filtered) <= excerptLimit {
-		return processdomain.AuditExcerpt{State: "filtered", Text: filtered}
-	}
-	end := excerptLimit
-	for end > 0 && !utf8.ValidString(filtered[:end]) {
-		end--
-	}
-	return processdomain.AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
+	return output.Filtered(filtered)
 }
 
 func cleanBytes(value []byte, filter AuditScalarFilter) processdomain.AuditExcerpt {
-	if len(value) > sourceLimit {
-		return empty("withheld", "source_too_large")
-	}
-	return cleanText(string(value), false, filter)
+	return applyFilter(func() output.Source { return output.Stream(value) }, filter)
 }
 
 // ProjectAudit must receive reassembled original streams, not independent read pages.
@@ -149,20 +69,22 @@ func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditSc
 		commandExcerpt = empty("unavailable", "filter_unavailable")
 	}
 	var details processdomain.AuditDetails
-	if !in.OutputDrained || in.OutputLimited || in.StdoutOffset != 0 || in.StderrOffset != 0 || in.StdoutNext != uint64(len(in.Stdout)) || in.StderrNext != uint64(len(in.Stderr)) || in.StdoutBytes != in.StdoutNext || in.StderrBytes != in.StderrNext {
+	capture := output.Capture{
+		Stdout: in.Stdout, Stderr: in.Stderr,
+		OutputDrained: in.OutputDrained, OutputLimited: in.OutputLimited,
+		StdoutOffset: in.StdoutOffset, StderrOffset: in.StderrOffset,
+		StdoutNext: in.StdoutNext, StderrNext: in.StderrNext,
+		StdoutBytes: in.StdoutBytes, StderrBytes: in.StderrBytes,
+	}
+	if !capture.Complete() {
 		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
 	} else {
 		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
 	}
 	if !fits(details, codec) {
-		if details.Stdout.State == "filtered" || details.Stdout.State == "filtered-truncated" {
-			details.Stdout = empty("withheld", "entry_limit")
-		}
-		if details.Stderr.State == "filtered" || details.Stderr.State == "filtered-truncated" {
-			details.Stderr = empty("withheld", "entry_limit")
-		}
+		details = output.WithoutStreams(details)
 		if !fits(details, codec) {
-			details.Command = empty("withheld", "entry_limit")
+			details = output.WithoutCommand(details)
 		}
 	}
 	return details
@@ -174,5 +96,5 @@ func fits(details processdomain.AuditDetails, codec client.AuditCodec) bool {
 		return false
 	}
 	size, err := codec.Size(details)
-	return err == nil && size <= entryLimit
+	return err == nil && output.Fits(size)
 }

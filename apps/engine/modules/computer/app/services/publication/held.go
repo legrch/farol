@@ -27,7 +27,7 @@ type HeldResult struct {
 func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 	var out HeldResult
 	if q.Fence {
-		out.Revision, out.Active, out.Exhausted = s.revision, s.active, s.exhausted
+		out.Revision, out.Active, out.Exhausted = s.activation.Revision, s.activation.Active, s.activation.Exhausted
 	}
 	if q.State {
 		out.Unknown = s.unknown

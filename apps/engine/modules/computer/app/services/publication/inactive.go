@@ -18,5 +18,5 @@ type InactiveResult struct {
 func (s *Service) Inactive(_ context.Context, q InactiveQuery) (*InactiveResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	return &InactiveResult{Inactive: !s.active && !s.exhausted && q.Fence != 0 && s.revision == q.Fence}, nil
+	return &InactiveResult{Inactive: s.activation.Inactive(q.Fence)}, nil
 }

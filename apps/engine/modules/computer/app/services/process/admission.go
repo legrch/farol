@@ -3,29 +3,13 @@ package process
 import (
 	"context"
 	"errors"
-	"strings"
-	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func identifier(v string) bool { return processdomain.Identifier(v) }
-
-func plainPath(v string) bool {
-	return len(v) > 0 && len(v) <= 4096 && strings.HasPrefix(v, "/") && !strings.ContainsRune(v, 0) && utf8.ValidString(v)
-}
-
-func validSeal(s Seal) bool {
-	return digest.Valid(s.Digest) && identifier(s.WorkspaceID) && plainPath(s.Root) && plainPath(s.Cwd) &&
-		(s.Cwd == s.Root || strings.HasPrefix(s.Cwd, strings.TrimSuffix(s.Root, "/")+"/")) && s.RootIdentity.Device != "" && s.RootIdentity.Inode != ""
-}
-
-func sameIntent(a, b Intent) bool {
-	return a.OperationID == b.OperationID && a.Binding == b.Binding && a.Seal == b.Seal && a.Deadline.Equal(b.Deadline)
-}
 
 func (s *Service) current(ctx context.Context) error { return s.withCurrent(ctx, nil) }
 
