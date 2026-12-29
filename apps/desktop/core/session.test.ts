@@ -10,9 +10,7 @@ it("withdraws session access synchronously when close starts", async () => {
     },
     close: vi.fn(async () => {}),
   } as unknown as Client;
-  const core = new DesktopGoCore(client, () => {
-    throw new Error("unexpected settings read");
-  });
+  const core = new DesktopGoCore(client);
   expect(core.backendAvailable).toBe(true);
   expect(core.historyContext).toBe(client.verifiedContext);
   const closing = core.close();

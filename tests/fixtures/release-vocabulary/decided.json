@@ -172,6 +172,10 @@
   ],
   "operations-log": [
     {
+      "why": "An earlier release skips and counts the row with an unconfirmed rollback. It cannot infer a failure or repeat the operation.",
+      "added": ["MODEL_CONFIG_ROLLBACK_UNKNOWN"]
+    },
+    {
       "why": "The engine refuses its handshake before it can record the desktop's hub.start result. The host reports the code in its existing startup notice. The previous release skips and counts any row with a code it does not know.",
       "added": [
         "FRESH_SESSION_CLAIM_BUSY",

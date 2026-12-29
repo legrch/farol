@@ -380,7 +380,7 @@ afterEach(() => {
 describe("normal Go host startup", () => {
   it("withdraws backend availability when the original verified pipe ends without a new request", async () => {
     const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     expect(host.backendAvailable).toBe(true);
     Object.defineProperty(f.client, "verifiedContext", {
       get: () => {
@@ -398,7 +398,7 @@ describe("normal Go host startup", () => {
     const remove = vi.fn();
     const onLost = vi.fn(() => remove);
     Object.assign(f.client, { onLost });
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     const listener = vi.fn();
     expect(host.onLost(listener)).toBe(remove);
     expect(onLost).toHaveBeenCalledExactlyOnceWith(listener);
@@ -408,7 +408,7 @@ describe("normal Go host startup", () => {
     const remove = vi.fn();
     const onEnded = vi.fn(() => remove);
     Object.assign(f.client, { onEnded });
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     await host.close();
     const listener = vi.fn();
     expect(host.onEnded(listener)).toBe(remove);
@@ -1097,7 +1097,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
 
   it("publishes and prepares under exactly what Go serves", async () => {
     const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     const answer = await host.prepareReadonlyTask(picked);
     expect(answer).toEqual({ status: "done", value: f.replies[1]!.data });
     expect(f.events).toEqual([...methods]);
@@ -1134,7 +1134,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
             }
           : outcome,
       );
-      const host = new DesktopGoCore(f.client, () => settings);
+      const host = new DesktopGoCore(f.client);
       const asked = host.prepareReadonlyTask(picked);
       if (told)
         await expect(asked).resolves.toEqual({ status: "refused", code });
@@ -1160,7 +1160,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
         }
         return outcome;
       });
-      const host = new DesktopGoCore(f.client, () => settings);
+      const host = new DesktopGoCore(f.client);
       const state = await host.prepareReadonlyTask(picked).then(
         ({ status }) => status,
         (error: BridgeError) => error.state,
@@ -1186,7 +1186,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
         code: "CHATGPT_TASK_REQUIRES_REVIEW",
       };
     });
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     await expect(host.prepareReadonlyTask(picked)).resolves.toEqual({
       status: "unknown",
       code: "CHATGPT_TASK_REQUIRES_REVIEW",
@@ -1200,7 +1200,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
 
   it("sends the commands on the held preview, and none once it closes", async () => {
     const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     await expect(
       host.readonlyTask.approve({
         operationId,
@@ -1298,7 +1298,7 @@ it("preserves unknown post-connect startup cleanup on later Quit", async () => {
 describe("normal host Go Settings mutation route", () => {
   it("does not enable writes for a legacy profile or infer readiness from settings", async () => {
     const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
+    const host = new DesktopGoCore(f.client);
     expect(() => host.settingsMutationProfile()).toThrow(
       "host_mutation_storage_unavailable",
     );
@@ -1487,7 +1487,6 @@ it("waits for the quiesced Settings poll before closing the fresh child pipe", a
   }));
   const host = new DesktopGoCore(
     f.client,
-    () => settings,
     undefined,
     true,
     undefined,
@@ -1576,7 +1575,6 @@ it("reads only the current fresh history observation without an effect or replay
   });
   const host = new DesktopGoCore(
     f.client,
-    () => settings,
     undefined,
     true,
     undefined,
@@ -1596,7 +1594,7 @@ it("reads only the current fresh history observation without an effect or replay
     "invalid_fresh_status",
   );
   expect(f.request).toHaveBeenCalledTimes(2);
-  const legacy = new DesktopGoCore(f.client, () => settings);
+  const legacy = new DesktopGoCore(f.client);
   await expect(legacy.interruptedCommand()).resolves.toBe(false);
   expect(f.request).toHaveBeenCalledTimes(2);
 });

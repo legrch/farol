@@ -333,6 +333,7 @@ export const historicalCodesByOutcome = {
   ],
   unknown: [
     "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
+    "MODEL_CONFIG_ROLLBACK_FAILED",
     "COMPUTER_CONNECTION_CHECK_OUTCOME_UNKNOWN",
     "computer_connection_check_unknown",
     "computer_connection_check_send_unrecorded",

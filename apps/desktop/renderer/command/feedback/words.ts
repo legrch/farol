@@ -53,6 +53,8 @@ export function writtenRefusal(result: Intent): string | null {
 }
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
+  if (result.code === "MODEL_CONFIG_ROLLBACK_UNKNOWN")
+    return "The outcome of the model settings rollback is unknown. Do not repeat it.";
   if (result.supportFile)
     return (
       `Saved ${result.supportFile.fileName} · ${result.supportFile.bytes} bytes.` +

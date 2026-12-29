@@ -185,7 +185,8 @@ const failures = [
   ["CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT", "refused"],
   ["CHATGPT_TEMPORARY_CHAT_REQUIRED", "refused"],
   ["CHATGPT_INSTANT_MODEL_REQUIRED", "refused"],
-  ["MODEL_CONFIG_ROLLBACK_FAILED", "unknown"],
+  ["MODEL_CONFIG_ROLLBACK_FAILED", "refused"],
+  ["MODEL_CONFIG_ROLLBACK_UNKNOWN", "unknown"],
   ["MODEL_CONFIG_SYMLINK", "refused"],
   ["MODEL_CONFIG_MALFORMED", "refused"],
 ] as const satisfies readonly (readonly [

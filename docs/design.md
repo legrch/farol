@@ -19,17 +19,12 @@ integrations without pretending they are configured.
 The first normal launch opens Guided Setup in the app sidebar in both Dev and
 packaged Preview. Folder sharing and embedded ChatGPT sign-in are optional;
 ordinary Computer access requires an approved folder and current connector
-receipts, not Model or Agent. Connection checks navigate the retained embedded
-browser to a new personalized temporary ChatGPT chat, in the existing authenticated
-partition. No second window is created and no conversation restoration is required.
+receipts, not Model or Agent. **Test in ChatGPT** and **Ping** open a new ordinary
+chat in the existing embedded browser and send `farol test` once through the
+selected app. A draft blocks the send. Farol stops at the click and leaves
+the reply for the owner to read. It never repeats an uncertain send.
 Back and Forward use browser history before the Farol section history.
-A clean restart of a previously verified, still-selected
-app admits one new check for the new runtime challenge. First setup and changed
-app selections require an explicit test; pending or UNKNOWN checks are never
-automatically repeated. Rechecking a healthy connection uses the read-only
-status tool with a fresh socket acknowledgement, preserving its current proof
-and running tools. It does not repair or restart the connector. The retained five-step qualification modal
-belongs to explicit demo/legacy fixture mode, not normal first-run Setup.
+The five-step qualification modal appears only in demo and legacy fixtures.
 
 ## Owner-selected visual direction: Watch Rail
 

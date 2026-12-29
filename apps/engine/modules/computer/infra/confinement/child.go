@@ -25,7 +25,7 @@ type fencedProcess interface {
 // and an outcome that is unknown stays unknown.
 type child struct {
 	handle, scratch string
-	// remove is os.RemoveAll, except in tests.
+	// remove checks the directory selected for this command.
 	remove func(string) error
 	// done closes when the command has ended and every fact is final.
 	done chan struct{}
@@ -49,7 +49,7 @@ type child struct {
 var _ client.Child = (*child)(nil)
 
 func newChild(handle, scratch string) *child {
-	return &child{handle: handle, scratch: scratch, remove: os.RemoveAll, done: make(chan struct{}), supervisor: process.SupervisorRunning, root: process.RootRunning,
+	return &child{handle: handle, scratch: scratch, done: make(chan struct{}), supervisor: process.SupervisorRunning, root: process.RootRunning,
 		group: process.CleanupPending, descendants: process.CleanupPending}
 }
 
@@ -171,11 +171,7 @@ func (c *child) wait() {
 		}
 	}
 	c.mutex.Unlock()
-	if result.Clean && c.scratch != "" {
-		// No process is left that could use it, so unlike on macOS the private
-		// directory does not outlive its command.
-		_ = c.remove(c.scratch)
-	}
+	removed := result.Clean && (c.scratch == "" || c.remove(c.scratch) == nil)
 	c.mutex.Lock()
 	// The end is told only after the stop has answered.
 	if answered := c.stopping; answered != nil {
@@ -188,7 +184,10 @@ func (c *child) wait() {
 	// A supervisor ends with its tree. One that still has processes to end has
 	// not exited, however well the command's own end is known.
 	if result.Exited && result.Drained && result.Supervised && result.Clean && !c.stopUnknown {
-		c.supervisor, c.group = process.SupervisorExited, process.CleanupConfirmed
+		c.supervisor = process.SupervisorExited
+		if removed {
+			c.group = process.CleanupConfirmed
+		}
 		c.endedLeftRunning = result.Left
 	} else {
 		c.supervisor = process.SupervisorUnknown

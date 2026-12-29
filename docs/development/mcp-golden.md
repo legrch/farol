@@ -1,12 +1,10 @@
 # Computer MCP golden transcripts
 
-The observable behaviour of the Computer MCP server
-(`apps/desktop/mcp/main.ts`, built as `computer-mcp.cjs`), recorded so that a
-replacement can be held to it. The engine on the socket is a script: these files
-are not evidence of the Go engine, Codex, the tunnel or an installed app. All
-data in them is synthetic. The files are in `tests/fixtures/mcp-golden/`. The
-tunnel client is configured with the Go server, `farol computer-mcp`; the
-JavaScript one is still built and recorded, and nothing starts it.
+The runner bundles `apps/desktop/mcp/main.ts` to record the reference behaviour
+in `tests/fixtures/mcp-golden/`. It can compare the same transcripts against
+`farol computer-mcp`, the Go server the tunnel client uses. All data is
+synthetic. A script answers on the engine socket, so these transcripts cover
+the server protocol only. They do not exercise a live engine, tunnel or app.
 
 The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 `tests/fixtures/mcp-golden-harness.ts` (process, socket, record) and

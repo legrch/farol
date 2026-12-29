@@ -1451,7 +1451,8 @@
           "values": [
             "MODEL_CONFIG_SYMLINK",
             "MODEL_CONFIG_MALFORMED",
-            "MODEL_CONFIG_ROLLBACK_FAILED"
+            "MODEL_CONFIG_ROLLBACK_FAILED",
+            "MODEL_CONFIG_ROLLBACK_UNKNOWN"
           ]
         },
         "providerBlockRestored": { "type": "boolean", "optional": true },

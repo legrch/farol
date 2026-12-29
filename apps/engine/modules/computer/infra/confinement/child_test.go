@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 )
 
 type fencedDouble struct {
@@ -33,6 +34,7 @@ func fencedSpawn(t *testing.T, start func(context.Context, fence.Launch) (fenced
 	if err := os.Mkdir(s.Scratch, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	s.ScratchIdentity, _ = nativeprocess.LiveRootIdentity(s.Scratch)
 	selected, err := prepare(context.Background(), config, command, s, invocation, identity)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +43,27 @@ func fencedSpawn(t *testing.T, start func(context.Context, fence.Launch) (fenced
 	p.start, p.tools = start, func(context.Context) ([]fence.Pin, error) { return config.System.Tools, nil }
 	child, err := selected.Spawn(context.Background(), client.Spawn{Deadline: config.Clock.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	return child, s.Scratch, err
+}
+
+func TestReplacedScratchKeepsTheExitAndLeavesCleanupUnverified(t *testing.T) {
+	double := &fencedDouble{result: ended(), ended: make(chan struct{})}
+	c, scratch, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) {
+		return double, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(scratch, scratch+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(scratch, 0700); err != nil {
+		t.Fatal(err)
+	}
+	close(double.ended)
+	out := finished(t, c)
+	if !exists(scratch) || out.GroupCleanup != process.CleanupUnverified || out.Completed() != process.Exited || out.ExitCode == nil || *out.ExitCode != 0 {
+		t.Fatal(out)
+	}
 }
 
 func TestFencedChildKeepsTheProcessContract(t *testing.T) {
@@ -120,7 +143,7 @@ func TestChildEndsForOneReason(t *testing.T) {
 			lifetime, cancel := context.WithTimeout(context.Background(), test.lifetime)
 			defer cancel()
 			double := &fencedDouble{result: ended(), ended: make(chan struct{})}
-			c, started := newChild("process-1", filepath.Join(t.TempDir(), "scratch")), time.Now()
+			c, started := newChild("process-1", ""), time.Now()
 			c.own(double, lifetime, systemClock{}, client.Spawn{Deadline: started.Add(time.Minute), Check: test.check})
 			if err := c.WaitForCompletion(context.Background()); err != nil {
 				t.Fatal(name, err)
@@ -137,7 +160,7 @@ func TestChildEndsForOneReason(t *testing.T) {
 
 func TestALostStopStaysUnknown(t *testing.T) {
 	double := &fencedDouble{result: ended(), kill: fence.ErrUnknown, ended: make(chan struct{})}
-	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+	c := newChild("process-1", "")
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	for range 2 {
 		if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusUnknown || receipt.Handle != "process-1" {
@@ -153,7 +176,7 @@ func TestALostStopStaysUnknown(t *testing.T) {
 func TestAStopAfterTheEndSendsNothing(t *testing.T) {
 	double := &fencedDouble{result: ended(), kill: errors.New("must not be asked"), ended: make(chan struct{})}
 	double.once.Do(func() { close(double.ended) })
-	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+	c := newChild("process-1", "")
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	<-c.done
 	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal {
@@ -164,7 +187,7 @@ func TestAStopAfterTheEndSendsNothing(t *testing.T) {
 	}
 	// The end can win while the stop is on its way.
 	double = &fencedDouble{result: ended(), kill: os.ErrProcessDone, ended: make(chan struct{})}
-	c = newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+	c = newChild("process-1", "")
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal {
 		t.Fatal(receipt, err)
@@ -181,7 +204,7 @@ func TestAStopAfterTheEndSendsNothing(t *testing.T) {
 
 func TestOutputIsBoundedAndRead(t *testing.T) {
 	double := &fencedDouble{result: ended(), ended: make(chan struct{})}
-	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+	c := newChild("process-1", "")
 	// Output can come before the start has answered.
 	if n, err := (output{c, false}).Write(make([]byte, process.MaximumOutput-1)); n != process.MaximumOutput-1 || err != nil {
 		t.Fatal(n, err)
@@ -298,7 +321,7 @@ func TestAStopThatCameTooLateIsNoCancellation(t *testing.T) {
 		result := ended()
 		result.Left = true
 		double := &fencedDouble{result: result, kill: os.ErrProcessDone, ended: make(chan struct{})}
-		c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+		c := newChild("process-1", "")
 		c.own(double, context.Background(), systemClock{}, request)
 		<-c.done
 		if out := observed(t, c); out.CancelRequested || out.TimedOut || out.AuthorityLost || !out.EndedLeftRunning || out.Completed() != process.Exited {

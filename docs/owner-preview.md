@@ -1,6 +1,6 @@
 # Farol owner beta
 
-> Engineering reference with historical UI and fixture descriptions. For current ordinary setup, use [First connection](start/first-connection.md) and [Folder access](guides/folder-access.md). In particular, the current Add workspace action saves Read only, no Tasks/Shell/Agent activation is implied by older control descriptions below, and controls named below such as **Check inside Farol**, **Check manually in external ChatGPT**, **Workspace shell** and **Approve full Git and user settings** are not in the current app. The local-promotion section remains a developer/owner path, not a public ZIP installer.
+> Engineering reference with historical UI and fixture descriptions. For current ordinary setup, use [First connection](start/first-connection.md) and [Folder access](guides/folder-access.md). In particular, the current Add workspace action saves Read only, no Tasks/Shell/Agent activation is implied by older control descriptions below, and controls named below such as **Workspace shell** and **Approve full Git and user settings** are not in the current app. The local-promotion section remains a developer/owner path, not a public ZIP installer.
 
 ## Open it
 
@@ -58,25 +58,10 @@ surface. Return, Restart, Review and task-menu Setup use the shared selection
 predicate. Explicit demo and isolated legacy test mode remain separate. Private
 Dev homes, native shortcuts and host diagnostic authority remain Dev-only.
 
-**Check inside Farol** is the default connection-check method. Add a separate NEW
-ChatGPT app for the current tunnel and explicitly save its exact name on Add to
-ChatGPT. Farol never guesses a target from its build environment or an old app name.
-The selection is stored in `config.json`, bound to the
-current tunnel and connector generation. A changed generation requires a new
-selection; a pending/unknown check cannot be retargeted.
-
-Run the embedded check only when ready to send one message. The existing route
-uses a temporary Instant conversation, checks the exact app before typing and
-again before Send, and keeps the result visible until **Return to Setup**. Missing,
-ambiguous, conflicting or lost app selection and owner drafts fail before Send.
-Only the correlated local MCP receipt for the current build/runtime/workspace and
-challenge proves attachment. A chip label or a provider reply is not that proof.
-The durable attempted/pending journal prohibits blindly replaying an unknown send.
-
-**Check manually in external ChatGPT** remains a separate, explicitly chosen
-method. It shows the current unused challenge and reads the local receipt; it
-never sends a browser message. Activating Computer and its tunnel does not require
-embedded login. The embedded check itself does require a verified embedded account.
+On Add to ChatGPT, save the exact name of the app connected to the current
+tunnel. **Test in ChatGPT** in Setup and **Ping** in the toolbar send the same
+message, `farol test`. Farol checks for a draft before opening a new ordinary
+chat in the embedded browser. If a draft is present, it stops before sending.
 Skipping optional login never writes sign-in evidence or grants workspace access.
 Settings retains workspace write, Workspace shell and full Git/user-settings grants.
 
@@ -124,7 +109,7 @@ in a disposable profile. Its local fixtures provide no live account evidence.
 - A restricted first Computer-only trial uses a disposable approved repository and
   foreground commands. `/bin/ps` and deliberately detached-descendant cleanup remain
   unqualified; a successful group signal is not full tree cleanup. Compare the NEW
-  connector's serving build, owner challenge receipt and fresh client catalogue.
+  connector's serving build, fresh client catalogue and tools visible in ChatGPT.
   An old cached Farol Dev catalogue is not evidence about this preview. Keep V0 as
   fallback. This scope does not qualify full V0 parity.
 - Model remains disabled in this preview baseline, and Farol starts no Product Agent.
@@ -198,7 +183,7 @@ this product's ownership. The current installed NEW basename is `Farol.app`;
 an occupied slot, including V0, must be preserved by an explicit authorized
 step first.
 
-## Setup access transitions and receipt timing
+## Setup access transitions and Ping
 
 A newly picked folder remains read-only until the owner confirms the local-work
 proposal beside that folder. This single in-Setup approval requests guarded file
@@ -220,18 +205,13 @@ the fence but never resumes the permission plan. Read-only and full-Git
 revocation are applied before verification, even when the folder is inaccessible. Remove confirmation is beside its folder, not below the
 complete list.
 
-An app-bound temporary connection check can finish its local observation from
-the exact current MCP receipt while provider answer rendering continues. This
-is a distinct receipt-confirmed outcome, not model-answer completion. Lost Send
-acknowledgement remains unknown; receipt observation never sends another message.
-The first home-to-created-conversation transition is preserved, while a second
-conversation, cancellation or closed surface invalidates the observation. The
-owner can still read the page and explicitly return to Setup.
+Ping ends when Farol clicks Send. Read the reply in ChatGPT. Farol does not
+wait for it, save a receipt or decide whether the connection works. If it cannot
+confirm the click, the outcome stays unknown. Farol never repeats the send.
+Pressing Ping again starts a separate message.
 
 The app field uses the exact name shown in ChatGPT. A name such as Farol Dev
-does not choose the build environment: the selected tunnel/generation, serving
-identity and local receipt bind it. Reuse the app already connected to this
-tunnel; do not create a duplicate or move credentials for a display-name change.
+does not choose the build environment. Reuse the app for this tunnel.
 
 These changes require their own clean-source/package and native qualification.
 Source policy fixtures and the historical1b owner receipt do not qualify new
