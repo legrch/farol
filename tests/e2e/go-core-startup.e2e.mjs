@@ -67,8 +67,9 @@ import {
   readJournalWitness,
   approvedSettingsWitness,
   readAccessWitness,
-  legacyPreviewWitness,
+  noPreviewRecord,
   retainedApprovedSettings,
+  signInRenewed,
   readWitnessSelfTest,
 } from "./fixtures/go-read-discard-witness.mjs";
 import {
@@ -1757,7 +1758,25 @@ async function native(selected, inputs, report, save) {
       assert.equal(readiness.ok, true, "READ_FIXTURE_READINESS_FAILED");
       assert.equal(readiness.evidence?.kind, "chatgpt.readiness");
       assert.equal(readiness.evidence.state, "authenticated");
-      const configured = readiness.snapshot.settings;
+      // During Setup the window checks an authenticated page once by itself, after
+      // it hears from the host. Each check renews the sign-in record that a
+      // preview is bound to, so the first preview waits until the window's check
+      // is saved: a revision that no check of this journey made.
+      let asked = readiness.snapshot.settings.revision;
+      let configured;
+      for (let tries = 0; !(configured?.revision > asked); tries++) {
+        assert.ok(tries < 12, "READ_FIXTURE_WINDOW_CHECK_MISSING");
+        if (tries > 0) {
+          const again = await configure({ kind: "chatgpt.verify" });
+          assert.equal(again.ok, true, "READ_FIXTURE_READINESS_FAILED");
+          asked = again.snapshot.settings.revision;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        ({ value: configured } = await document(
+          path.join(stateRoot, "config.json"),
+          256 * 1024,
+        ));
+      }
       const workspace = approvedSettingsWitness(
         configured,
         workspaceRoot,
@@ -1777,17 +1796,8 @@ async function native(selected, inputs, report, save) {
 
       const previewJournal = await captureJournal("read-preview");
       await capture("read-preview-approved", settings.computer.computerId);
-      const legacyPath = path.join(
-        stateRoot,
-        "chatgpt-task-journal/chatgpt-task-journal.json",
-      );
-      const legacyPrepared = await document(legacyPath, 65536);
-      legacyPreviewWitness(
-        legacyPrepared.value,
-        launch.readPreview.operationId,
-        "prepared",
-      );
-      report.readDiscard.legacyPrepared = legacyPrepared;
+      // A preview is held in memory only: nothing of it is recorded before a Send.
+      await noPreviewRecord(stateRoot);
 
       const repeated = await configure({
         kind: "chatgpt.prepare-readonly-task",
@@ -1805,11 +1815,7 @@ async function native(selected, inputs, report, save) {
         previewJournal,
         "READ_DUPLICATE_ADMISSION_WRITES",
       );
-      assert.deepEqual(
-        await document(legacyPath, 65536),
-        legacyPrepared,
-        "READ_DUPLICATE_LEGACY_PREPARE_WRITES",
-      );
+      await noPreviewRecord(stateRoot);
       await capture(
         "duplicate-read-preview-approved",
         settings.computer.computerId,
@@ -1829,17 +1835,7 @@ async function native(selected, inputs, report, save) {
         "explicit-discard-cancel-ack",
       );
       await capture("explicit-discard-approved", settings.computer.computerId);
-      const legacyDiscarded = await document(legacyPath, 65536);
-      legacyPreviewWitness(
-        legacyDiscarded.value,
-        operationId,
-        "delivery_acknowledged",
-      );
-      assert.equal(
-        legacyDiscarded.value.createdAt,
-        legacyPrepared.value.createdAt,
-      );
-      report.readDiscard.legacyDiscarded = legacyDiscarded;
+      await noPreviewRecord(stateRoot);
       // A known successful discard permits this explicit idempotence probe.
       // Refused/unknown first discard throws above and can never reach it.
       const duplicateDiscard = await configure({
@@ -1854,11 +1850,7 @@ async function native(selected, inputs, report, save) {
         discardedJournal,
         "READ_DUPLICATE_DISCARD_WRITES",
       );
-      assert.deepEqual(
-        await document(legacyPath, 65536),
-        legacyDiscarded,
-        "READ_DUPLICATE_LEGACY_DISCARD_WRITES",
-      );
+      await noPreviewRecord(stateRoot);
       await capture("duplicate-discard-approved", settings.computer.computerId);
       savedSettings = await document(
         path.join(stateRoot, "config.json"),
@@ -1938,17 +1930,7 @@ async function native(selected, inputs, report, save) {
           ).toString("utf8"),
           readCanary.text,
         );
-        assert.deepEqual(
-          await document(
-            path.join(
-              stateRoot,
-              "chatgpt-task-journal/chatgpt-task-journal.json",
-            ),
-            65536,
-          ),
-          report.readDiscard.legacyDiscarded,
-          "READ_REOPEN_LEGACY_JOURNAL_CHANGED",
-        );
+        await noPreviewRecord(stateRoot);
         // This journey opened Browser in a configured profile. Use ordinary
         // navigation instead of assuming its retained surface is fresh Home.
         await reopened.window
@@ -1996,7 +1978,10 @@ async function native(selected, inputs, report, save) {
         256 * 1024,
       );
       if (selected.readDiscard)
-        retainedApprovedSettings(reopenedSettings, savedSettings);
+        retainedApprovedSettings(
+          signInRenewed(reopenedSettings.value, savedSettings.value),
+          savedSettings.value,
+        );
       else retainedSettings(reopenedSettings.value, savedSettings.value);
       launch.settings = reopenedSettings;
       await capture(

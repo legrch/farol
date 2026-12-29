@@ -142,10 +142,13 @@ async function quit() {
     ),
     "FIRST_LAUNCH_WINDOW_OBSERVATION_TIMEOUT",
   );
-  assertWindowSnapshot(windowBefore, child.pid);
+  assertWindowSnapshot(windowBefore, current.desktopPid);
   const state = path.join(identity.userData, "farol-state");
   current.quitBefore = await readQuitObservation(state);
-  current.quitRequest = beginQuitObservation(current.quitBefore, child.pid);
+  current.quitRequest = beginQuitObservation(
+    current.quitBefore,
+    current.desktopPid,
+  );
   current.quitAttempted = true;
   current.quitDispatch = "pending";
   const request = application
@@ -164,8 +167,10 @@ async function quit() {
   await bounded(current.closed, "FIRST_LAUNCH_STREAM_CLOSE_UNKNOWN", 5000);
   assert.equal(child.exitCode, 0);
   assert.equal(child.signalCode, null);
+  // The launcher ends with the exit code of the desktop it guards; the desktop's
+  // own terminal frame and the isolation recheck below confirm its end.
   const exit = {
-    pid: child.pid,
+    pid: current.desktopPid,
     code: child.exitCode,
     signal: child.signalCode,
   };
@@ -219,6 +224,9 @@ try {
       "FIRST_LAUNCH_ECHO_UNKNOWN",
     );
     current.actual = actual;
+    // The packaged app starts through its Go launcher, so the process Playwright
+    // holds is not the one that owns the window.
+    current.desktopPid = actual.pid;
     witness = await recheckNativePreviewIsolation(
       admission,
       actual,
@@ -234,7 +242,7 @@ try {
       ),
       "FIRST_LAUNCH_WINDOW_OBSERVATION_TIMEOUT",
     );
-    assertWindowSnapshot(current.windowInitial, current.pid);
+    assertWindowSnapshot(current.windowInitial, current.desktopPid);
     await bounded(waitForReactShell(page), "FIRST_LAUNCH_RENDERER_TIMEOUT");
     await page
       .getByRole("heading", { name: "Welcome to Farol", exact: true })
@@ -282,7 +290,7 @@ try {
     current.marker = await readOwnedStartupMarker(
       path.join(identity.userData, "farol-state"),
       profileRoot,
-      current.pid,
+      current.desktopPid,
     );
     const operations = parseFirstLaunchOperations(
       await bounded(
