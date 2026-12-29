@@ -16,7 +16,7 @@ import {
 } from "../../../../tests/renderer/fixture";
 import { signInPresentation } from "../chat/session/presentation";
 import { setupChecklist } from "../pages/setup/checklist";
-import { commandAllowed } from "../command/allowed";
+import { commandAllowed } from "../command/admission/allowed";
 import { ProductConfigurationCommandSchema } from "../../ipc/configuration/contract";
 import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 

@@ -13,11 +13,11 @@ import {
   NOT_SAVED,
   refusedOverChange,
 } from "../computer/settings/refusals";
-import { commandAllowed } from "../command/allowed";
-import { dependencyFences } from "../command/fences";
+import { commandAllowed } from "../command/admission/allowed";
+import { dependencyFences } from "../command/admission/fences";
 import { earlierClientSaid } from "../computer/connection/earlier";
 import { recoverableKeyFence } from "../computer/connection/recovery";
-import { STOP_UNCONFIRMED, unconfirmedStop } from "../command/stop";
+import { STOP_UNCONFIRMED, unconfirmedStop } from "../command/feedback/stop";
 import type { Intent } from "../contract/intent";
 import {
   changeHeld,

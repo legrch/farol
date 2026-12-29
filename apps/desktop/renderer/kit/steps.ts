@@ -14,7 +14,7 @@ export type Command<Kind extends ProductConfigurationCommand["kind"]> = Extract<
   { kind: Kind }
 >;
 
-/** A reply that can be trusted to be one: a success or a real refusal. */
+/** A validated reply carries its effect even when the write is uncertain. */
 export type Answered = Exclude<ConfigurationOutcome, { kind: "unconfirmed" }>;
 
 /** What a step brings: a change, then the intent the command ends with there. */

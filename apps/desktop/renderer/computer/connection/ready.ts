@@ -3,7 +3,7 @@ import { externalConnectorChallengeAllowed } from "./challenge";
 import { routeReadiness } from "../../../ipc/computer/readiness";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";
-import { dependencyFences } from "../../command/fences";
+import { dependencyFences } from "../../command/admission/fences";
 import { folderCheck, onlyFileMark } from "../folder/mark";
 
 /** Read-only presentation of existing authority and receipts; never a grant. */

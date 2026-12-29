@@ -1,5 +1,5 @@
-import { fencesNothing } from "../command/export";
-import { isStop, unconfirmedStop } from "../command/stop";
+import { fencesNothing } from "../command/admission/export";
+import { isStop, unconfirmedStop } from "../command/feedback/stop";
 import { EARLIER_CLIENT_ENDING } from "../computer/connection/earlier";
 import { displayCode, refused, unknown } from "../kit/intent";
 import type { Intent } from "../contract/intent";

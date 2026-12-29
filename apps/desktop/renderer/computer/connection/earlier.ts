@@ -1,7 +1,7 @@
 // The client of an earlier connection that a Stop or a start waited for.
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
-import { isStop } from "../../command/stop";
+import { isStop } from "../../command/feedback/stop";
 
 // What a Stop or a start says where an earlier connection's client was still
 // open. Go asks about it by itself; the window says only what Go told it.

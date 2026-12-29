@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { retainedSetupIntents, useSetupIntents } from "../../command/feedback";
+import {
+  retainedSetupIntents,
+  useSetupIntents,
+} from "../../command/feedback/feedback";
 import { advance } from "./advance";
 import { SetupFooter } from "./footer";
 import { setupPage } from "./model";

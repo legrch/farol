@@ -1,4 +1,4 @@
-import type { Kind } from "../../command/kind";
+import type { Kind } from "../../command/admission/kind";
 
 /** The actions whose goal the passing step proves. */
 export const provenByCheck = [

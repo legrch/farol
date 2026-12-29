@@ -1,7 +1,7 @@
 // The writes whose answer was lost, and the read of the saved settings that
 // lets them go.
-import { answeredByRead } from "../command/saved";
-import { outcomeUnconfirmed } from "../command/unconfirmed";
+import { answeredByRead } from "../command/feedback/saved";
+import { outcomeUnconfirmed } from "../command/feedback/unconfirmed";
 import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";

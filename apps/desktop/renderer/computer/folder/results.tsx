@@ -2,9 +2,9 @@ import { workspaceEditRefusalMessage } from "./delivery";
 import { SETTINGS_UNUSABLE } from "../settings/refusals";
 import { engineDown } from "../../../ipc/shell/runtime";
 import type { Intent } from "../../contract/intent";
-import { intention } from "../../command/intents";
+import { intention } from "../../command/dispatch/intents";
 import { Group } from "../../kit/group";
-import { type PageProps } from "../../command/actions";
+import { type PageProps } from "../../command/dispatch/actions";
 
 export function WorkspaceEditResults({
   snapshot,

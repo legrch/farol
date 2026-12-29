@@ -1,5 +1,5 @@
 // What the commands of the connection prepare and what their replies prove.
-import { FLOW_STOP_INTENT } from "../../command/stop";
+import { FLOW_STOP_INTENT } from "../../command/feedback/stop";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";

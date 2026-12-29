@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "./log";
-import { unresolvedActions } from "../../command/unresolved";
+import { unresolvedActions } from "../../command/controls/unresolved";
 import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";

@@ -1,7 +1,7 @@
 // The words of each card but the problem's, from the facts Home read.
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { commandAllowed } from "../../command/allowed";
+import { commandAllowed } from "../../command/admission/allowed";
 import {
   checkedTime,
   previousAppCheck,

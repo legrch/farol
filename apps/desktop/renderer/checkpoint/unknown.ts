@@ -3,7 +3,7 @@ import { connectorRuntimeUncertain } from "../../ipc/configuration/uncertainty";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { onlyFileMark } from "../computer/folder/mark";
-import { outcomeUnconfirmed } from "../command/unconfirmed";
+import { outcomeUnconfirmed } from "../command/feedback/unconfirmed";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { savedSettings, type SetupCheckpoint } from "./model";

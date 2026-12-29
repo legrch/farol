@@ -3,7 +3,7 @@
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { commandAllowed } from "../../command/allowed";
+import { commandAllowed } from "../../command/admission/allowed";
 
 export type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 export type State = Readonly<{

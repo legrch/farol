@@ -1,9 +1,9 @@
 // The frame of the settings pages: which page stands, and what it says where the
 // settings were never read.
 import { engineDown } from "../../../ipc/shell/runtime";
-import { useActions } from "../../command/owner";
-import { unavailableText } from "../../command/unavailable";
-import type { PageProps, SettingsProps } from "../../command/actions";
+import { useActions } from "../../command/dispatch/owner";
+import { unavailableText } from "../../command/controls/unavailable";
+import type { PageProps, SettingsProps } from "../../command/dispatch/actions";
 import { AppearancePage } from "./appearance";
 import { General, SupportGroup } from "./general";
 import { Shortcuts } from "./shortcuts";

@@ -2,13 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { initial } from "../../window/snapshot";
-import {
-  followsSelectedTask,
-  sendTask,
-  taskFailure,
-  taskReceiptUnknown,
-  type TaskPorts,
-} from "./send";
+import { followsSelectedTask, sendTask, type TaskPorts } from "./send";
 
 const intent = (state: Intent["state"], code: string | null): Intent => ({
   id: "k",
@@ -16,25 +10,68 @@ const intent = (state: Intent["state"], code: string | null): Intent => ({
   code,
 });
 
-describe("outcome classification", () => {
-  it("a malformed task receipt is unknown, never refused", () => {
-    expect(taskReceiptUnknown("k").state).toBe("unknown");
-  });
-  it("only explicit unknown task failures stay unknown", () => {
-    expect(taskFailure("TASK_OUTCOME_UNKNOWN", "k").state).toBe("unknown");
-    expect(taskFailure("X_OUTCOME_UNKNOWN_Y", "k").state).toBe("unknown");
-    expect(taskFailure("TASK_CANCEL_FAILED", "k").state).toBe("unknown");
-    expect(taskFailure("TASK_REFUSED", "k")).toEqual(
-      intent("refused", "TASK_REFUSED"),
-    );
-  });
-});
-
 const readyState = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   ...initial,
   status: "current",
   runtime: "ready",
   ...patch,
+});
+
+describe("task receipts", () => {
+  const state = { revision: 1, tasks: [] };
+  const failed = { ok: false, error: "TASK_CANCEL_FAILED", state };
+  it.each([
+    [failed, intent("unknown", "TASK_CANCEL_FAILED")],
+    [{ ...failed, effect: "refused" }, intent("refused", "TASK_CANCEL_FAILED")],
+    [
+      { ...failed, error: "TASK_OUTCOME_UNKNOWN" },
+      intent("unknown", "TASK_OUTCOME_UNKNOWN"),
+    ],
+    [
+      { ...failed, error: "TASK_NOT_RUNNING" },
+      intent("refused", "TASK_NOT_RUNNING"),
+    ],
+    [{ ok: true, selectedTaskId: null, state }, intent("applied", null)],
+  ] as const)(
+    "adopts the state and preserves the effect of %o",
+    async (answer, expected) => {
+      const h = await cancel(answer);
+      expect(h.result).toEqual(expected);
+      expect(h.adoptTasks).toHaveBeenCalledWith(state);
+    },
+  );
+
+  it.each([
+    null,
+    { ...failed, effect: "applied" },
+    { ...failed, error: "TASK_OUTCOME_UNKNOWN", effect: "refused" },
+    { ...failed, error: "X_OUTCOME_UNKNOWN_Y" },
+  ])("holds a missing or malformed result %o as unknown", async (answer) => {
+    const h = await cancel(answer);
+    expect(h.result).toEqual(intent("unknown", "TASK_OUTCOME_UNKNOWN"));
+    expect(h.adoptTasks).not.toHaveBeenCalled();
+  });
+
+  async function cancel(answer: unknown) {
+    const task = vi.fn(async () => answer);
+    const adoptTasks = vi.fn();
+    const result = await sendTask(
+      {
+        api: { task },
+        snapshot: () => readyState(),
+        disposed: () => false,
+        dispatch: (_key, _payload, run) => run(),
+        adoptTasks,
+        staleRevision: () => 0,
+        navigationRevision: () => 0,
+        navigate: vi.fn(),
+      },
+      { kind: "task.cancel", taskId: "t" },
+      "k",
+    );
+    expect(task).toHaveBeenCalledTimes(1);
+    return { result, adoptTasks };
+  }
 });
 
 describe("followsSelectedTask", () => {

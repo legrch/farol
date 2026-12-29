@@ -5,11 +5,10 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
 } from "../../ipc/configuration/contract";
-import { configurationEvidenceRevision } from "../command/revision";
+import { configurationEvidenceRevision } from "../command/dispatch/revision";
 import { type ConfigurationRequestOrder } from "./order";
 import {
   classifyConfigurationResponse,
-  configurationEffectOutcome,
   type ConfigurationTransport,
 } from "../command/outcome";
 import { takesAway } from "../computer/folder/withdraw";
@@ -25,16 +24,7 @@ import type { Kinds } from "./kinds";
 import { intentPatch } from "./latch";
 import type { Readback } from "./readback";
 
-// The owner closed a native dialog: their own choice, and nothing was done.
-export const dismissedDialogs: ReadonlySet<string> = new Set([
-  "CHATGPT_ATTACHMENT_PICKER_CANCELLED",
-  "CODEX_HOST_PICKER_CANCELLED",
-  "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
-  "SUPPORT_EXPORT_CANCELLED",
-  "TUNNEL_CLIENT_PICKER_CANCELLED",
-  "WORKSPACE_FILE_PICKER_CANCELLED",
-  "WORKSPACE_PICKER_CANCELLED",
-]);
+export { dismissedDialogs } from "../../ipc/configuration/result";
 
 /**
  * The intent an answered reply settles to. A valid refusal can still describe
@@ -49,22 +39,20 @@ export function configurationIntent(
   const result = outcome.result;
   return {
     id: intention,
-    state: configurationEffectOutcome(outcome),
+    state: outcome.effect === "skipped" ? "refused" : outcome.effect,
     code: result.ok
       ? (result.caveat ??
         (result.evidence?.kind === "chatgpt.deep-test-result"
           ? result.evidence.code
           : null))
       : result.error,
-    ...(!result.ok && dismissedDialogs.has(result.error)
-      ? { cancelled: true as const }
-      : {}),
+    ...(outcome.effect === "skipped" ? { cancelled: true as const } : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),
     ...(result.ok && result.evidence ? carries?.(result.evidence) : {}),
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
       : {}),
-    ...(!result.ok && result.retryAtMillis
+    ...(!result.ok && outcome.effect === "refused" && result.retryAtMillis
       ? { retryAtMillis: result.retryAtMillis }
       : {}),
   };

@@ -3,7 +3,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../ipc/configuration/contract";
-import { commandAllowed } from "../../command/allowed";
+import { commandAllowed } from "../../command/admission/allowed";
 import { refusalAnswered } from "../../computer/check/attempt";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import type { Consequence } from "../../kit/change";

@@ -1042,7 +1042,11 @@ describe("task.cancel", () => {
         await answered();
         expect(page.sends).toBe(0);
         answering.resolve();
-        expect(await cancelling).toEqual(h.failure(error));
+        expect(await cancelling).toEqual(
+          answer.status === "unknown"
+            ? { ...h.failure(error), effect: "refused" }
+            : h.failure(error),
+        );
         expect(await turn).toMatchObject(sent);
         expect(page.sends).toBe(1);
       },

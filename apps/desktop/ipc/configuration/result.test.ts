@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ProductConfigurationResultSchema } from "./result.ts";
+import {
+  ProductConfigurationResultSchema,
+  ProductConfigurationReceiptSchema,
+  dismissedDialogs,
+} from "./result.ts";
 
 const failure = {
   ok: false,
@@ -37,4 +41,26 @@ describe("configuration result schema", () => {
         .success,
     ).toBe(false);
   });
+});
+
+it("pairs every wire diagnostic with one explicit effect", () => {
+  const codes = ProductConfigurationResultSchema.options[1].shape.error.options;
+  expect(new Set(codes).size).toBe(codes.length);
+  for (const error of codes) {
+    const reply = { ...failure, error };
+    const receipt = ProductConfigurationReceiptSchema.parse(reply);
+    expect(receipt.result).toEqual(reply);
+    expect(["skipped", "refused", "unknown"]).toContain(receipt.effect);
+    expect(receipt.effect === "skipped").toBe(dismissedDialogs.has(error));
+  }
+});
+
+it("rejects a wire field that tries to downgrade an unknown effect", () => {
+  expect(
+    ProductConfigurationReceiptSchema.safeParse({
+      ...failure,
+      error: "SETTINGS_WRITE_FAILED",
+      effect: "refused",
+    }).success,
+  ).toBe(false);
 });

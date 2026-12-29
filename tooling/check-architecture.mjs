@@ -71,6 +71,30 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to `apps/desktop/ipc`.
 const rendererTree = /^apps\/desktop\/renderer\//u;
+const mainEntityTree =
+  /^apps\/desktop\/(?:task|chat|connector|configuration)\//u;
+const compositionTree = /^apps\/desktop\/(?:boot|core)\//u;
+// Remove each row when the entity receives its own port. Only the named
+// type from core/host is allowed, never a runtime dependency on the host.
+const legacyHostTypes = new Map([
+  ["chat/account/current.ts", "DesktopGoCore"],
+  ["chat/host.ts", "DesktopBrowserConnection"],
+  ["chat/readonly.ts", "DesktopGoCore"],
+  ["configuration/composition.ts", "DesktopGoCore"],
+  ["configuration/connector/commands.ts", "DesktopGoCore"],
+  ["configuration/chatgpt/deep.ts", "DesktopGoCore"],
+  ["configuration/computer/host.ts", "DesktopGoCore"],
+  ["configuration/ports.ts", "DesktopGoCore"],
+  ["configuration/settings/service.ts", "DesktopGoCore"],
+  ["configuration/support/commands.ts", "DesktopGoCore"],
+  ["connector/assembly.ts", "DesktopGoCore"],
+  ["connector/capture.ts", "DesktopGoCore"],
+  ["connector/check.ts", "DesktopGoCore"],
+  ["connector/ports.ts", "DesktopGoCore"],
+  ["connector/supervisor.ts", "DesktopGoCore"],
+  ["connector/verify.ts", "DesktopGoCore"],
+  ["task/assembly.ts", "DesktopGoCore"],
+]);
 // A page composes entities, the shell composes pages and the window composes the
 // operations of them all; nothing that a page may compose knows one.
 const pageTree = /^apps\/desktop\/renderer\/pages\//u;
@@ -380,7 +404,9 @@ export function checkArchitecture(root, options = {}) {
 
   function importsFrom(file, violations) {
     const sourceFile = syntax(file).ast;
-    const imports = new Set();
+    // Keep the declaration only for a single static edge. A second use
+    // (including a loader call) cannot borrow a type-only exception.
+    const imports = new Map();
     const sourceClass = classify(file);
     const pure =
       (sourceClass.kind === "module" &&
@@ -408,7 +434,7 @@ export function checkArchitecture(root, options = {}) {
 
     function addCallSpecifier(argument, kind) {
       if (argument?.type === "StringLiteral") {
-        imports.add(argument.value);
+        imports.set(argument.value, null);
         return;
       }
       violations.push({
@@ -481,7 +507,8 @@ export function checkArchitecture(root, options = {}) {
         ].includes(node.type) &&
         node.source?.type === "StringLiteral"
       ) {
-        imports.add(node.source.value);
+        const specifier = node.source.value;
+        imports.set(specifier, imports.has(specifier) ? null : node);
       }
       if (node.type === "ImportExpression") {
         addCallSpecifier(node.source, "import");
@@ -549,7 +576,7 @@ export function checkArchitecture(root, options = {}) {
         detail: "pure layer uses a host global",
       });
     }
-    return [...imports];
+    return imports;
   }
 
   function violationFor(source, target) {
@@ -650,6 +677,7 @@ export function checkArchitecture(root, options = {}) {
     });
   const graph = new Map(files.map((file) => [file, []]));
   const importers = new Map();
+  const unusedHostTypes = new Map(legacyHostTypes);
 
   for (const file of files) {
     const sourceClass = classify(file);
@@ -665,7 +693,7 @@ export function checkArchitecture(root, options = {}) {
         ["domain", "app", "contract"].includes(sourceClass.layer)) ||
       (sourceClass.kind === "kernel" &&
         ["domain", "app"].includes(sourceClass.layer));
-    for (const specifier of importsFrom(file, violations)) {
+    for (const [specifier, declaration] of importsFrom(file, violations)) {
       if (
         /^(?:react|react-dom)(?:\/|$)/u.test(specifier) &&
         sourceClass.kind !== "ui"
@@ -755,6 +783,28 @@ export function checkArchitecture(root, options = {}) {
       const consumers = importers.get(resolved) ?? [];
       consumers.push(file);
       importers.set(resolved, consumers);
+      if (
+        mainEntityTree.test(relative(file)) &&
+        compositionTree.test(relativeTarget)
+      ) {
+        const entity = relative(file).slice("apps/desktop/".length);
+        const expected = unusedHostTypes.get(entity);
+        if (
+          expected &&
+          relativeTarget === "apps/desktop/core/host.ts" &&
+          declaration?.type === "ImportDeclaration" &&
+          declaration.importKind === "type" &&
+          declaration.specifiers.length === 1 &&
+          declaration.specifiers[0].imported?.name === expected
+        )
+          unusedHostTypes.delete(entity);
+        else
+          violations.push({
+            code: "ARCH_ENTITY_COMPOSITION",
+            file: relative(file),
+            detail: relativeTarget,
+          });
+      }
       const targetClass = classify(resolved);
       const code = violationFor(sourceClass, targetClass);
       if (code)
@@ -799,7 +849,7 @@ export function checkArchitecture(root, options = {}) {
     function inspect(target) {
       if (seen.has(target)) return;
       seen.add(target);
-      for (const specifier of importsFrom(target, [])) {
+      for (const specifier of importsFrom(target, []).keys()) {
         if (hostModules.has(specifier))
           violations.push({
             code: "ARCH_RENDERER_HOST_IMPORT",
@@ -946,6 +996,16 @@ export function checkArchitecture(root, options = {}) {
         `File with behavior has no co-located test: ${named.get(file).stem}.test${path.extname(file)}`,
       );
   }
+
+  // Only this checkout owns the rows above. A fixture may supply its own
+  // enforcement file and only a subset of the desktop.
+  if (projectRoot === path.resolve(fileURLToPath(import.meta.url), "../.."))
+    for (const [entity, name] of unusedHostTypes)
+      violations.push({
+        code: "ARCH_ENTITY_BASELINE_STALE",
+        file: `apps/desktop/${entity}`,
+        detail: `Remove the unused core/host type exception for ${name}`,
+      });
 
   const result = enforcement.enforce(
     projectRoot,

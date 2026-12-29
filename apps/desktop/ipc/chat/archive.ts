@@ -71,4 +71,3 @@ export const RecoveryReadResultSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("ok"), data: result }),
   z.strictObject({ status: z.enum(["refused", "unavailable", "unknown"]) }),
 ]);
-export type RecoveryReadResult = z.infer<typeof RecoveryReadResultSchema>;

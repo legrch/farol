@@ -282,3 +282,30 @@ describe("configurationIntent", () => {
     ).not.toHaveProperty("chatGptReadiness");
   });
 });
+
+it("keeps a dismissed dialog silent and a lost write free of retry advice", () => {
+  const command = { kind: "support.export" } as const;
+  const dismissed = answeredResult(
+    { error: "SUPPORT_EXPORT_CANCELLED" },
+    false,
+  );
+  expect(dismissed.effect).toBe("skipped");
+  expect(intentOf(command, dismissed)).toEqual({
+    id: "i",
+    state: "refused",
+    code: "SUPPORT_EXPORT_CANCELLED",
+    cancelled: true,
+  });
+  const uncertain = answeredResult(
+    {
+      error: "SETTINGS_WRITE_FAILED",
+      retryAtMillis: "100",
+    },
+    false,
+  );
+  expect(intentOf({ kind: "chatgpt.verify" }, uncertain)).toEqual({
+    id: "i",
+    state: "unknown",
+    code: "SETTINGS_WRITE_FAILED",
+  });
+});

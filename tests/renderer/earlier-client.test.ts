@@ -1,9 +1,9 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/sheet";
-import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
-import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
+import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/controls/sheet";
+import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/admission/fences";
 import { earlierClientSentence } from "../../apps/desktop/renderer/computer/connection/earlier";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";

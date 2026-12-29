@@ -1,5 +1,5 @@
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { UnresolvedAction } from "../../command/row";
+import type { UnresolvedAction } from "../../command/controls/row";
 import { engineDown } from "../../../ipc/shell/runtime";
 import { earlierClientClosed } from "../connection/earlier";
 import { earlierClientRowCause, stopRowCause } from "../connection/unresolved";

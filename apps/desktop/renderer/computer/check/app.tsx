@@ -1,6 +1,6 @@
 import type { Ref } from "react";
-import { Command } from "../../command/button";
-import { type Actions } from "../../command/actions";
+import { Command } from "../../command/controls/button";
+import { type Actions } from "../../command/dispatch/actions";
 import { SetupWalkthrough } from "../../checkpoint/walkthrough";
 import type { CheckPage } from "./model";
 

@@ -1,9 +1,10 @@
 // A command about Farol's tasks: sent once, its new list adopted, and the task it
 // selected shown where the window has not gone on since.
 import {
-  ProductTaskCommandResultSchema,
+  ProductTaskReceiptSchema,
   ProductTaskCommandSchema,
   type ProductTaskCommand,
+  type ProductTaskReceipt,
 } from "../../../ipc/task/task";
 import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
@@ -13,22 +14,19 @@ import { refused } from "../../kit/intent";
 
 type Task = WindowSnapshot["tasks"]["tasks"][number];
 
-/**
- * A rejected task receipt: only an explicit unknown marker stays unknown.
- */
-export function taskFailure(error: string, intention: string): Intent {
+export function taskFailure(
+  receipt: Extract<ProductTaskReceipt, { ok: false }>,
+  intention: string,
+): Intent {
   return {
     id: intention,
-    state:
-      error.includes("OUTCOME_UNKNOWN") || error === "TASK_CANCEL_FAILED"
-        ? "unknown"
-        : "refused",
-    code: error,
+    state: receipt.effect,
+    code: receipt.error,
   };
 }
 
 /** A malformed task receipt cannot prove the command was not applied. */
-export function taskReceiptUnknown(intention: string): Intent {
+function taskReceiptUnknown(intention: string): Intent {
   return { id: intention, state: "unknown", code: "TASK_OUTCOME_UNKNOWN" };
 }
 
@@ -84,7 +82,7 @@ export function sendTask(
   return ports.dispatch(intention, command, async () => {
     const build = ports.snapshot().buildId;
     const stale = ports.staleRevision();
-    const result = ProductTaskCommandResultSchema.safeParse(
+    const result = ProductTaskReceiptSchema.safeParse(
       await ports.api.task(command),
     );
     if (!result.success) return taskReceiptUnknown(intention);
@@ -94,7 +92,7 @@ export function sendTask(
       stale === ports.staleRevision();
     // The operation receipt can settle without replacing a newer owner view.
     if (sameContext()) ports.adoptTasks(result.data.state);
-    if (!result.data.ok) return taskFailure(result.data.error, intention);
+    if (!result.data.ok) return taskFailure(result.data, intention);
     const selectedTaskId = result.data.selectedTaskId;
     const selected = result.data.state.tasks.find(
       (task) => task.taskId === selectedTaskId,
@@ -109,6 +107,6 @@ export function sendTask(
       })
     )
       ports.navigate({ area: "chatgpt", taskId: selected.taskId });
-    return { id: intention, state: "applied", code: null };
+    return { id: intention, state: result.data.effect, code: null };
   });
 }

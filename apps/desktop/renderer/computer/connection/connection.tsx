@@ -4,9 +4,9 @@ import { ConnectorRuntimeKeySchema } from "../../../ipc/configuration/contract";
 import {
   retainedSetupIntents,
   useSettingsFeedback,
-} from "../../command/feedback";
-import { Command } from "../../command/button";
-import { type PageProps } from "../../command/actions";
+} from "../../command/feedback/feedback";
+import { Command } from "../../command/controls/button";
+import { type PageProps } from "../../command/dispatch/actions";
 import { SetupWalkthrough } from "../../checkpoint/walkthrough";
 import { flowResumes } from "../folder/flow";
 import { useFlowResumes } from "../folder/resumes";

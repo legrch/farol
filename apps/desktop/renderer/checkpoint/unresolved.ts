@@ -1,5 +1,5 @@
 import type { WindowSnapshot } from "../contract/snapshot";
-import type { UnresolvedAction } from "../command/row";
+import type { UnresolvedAction } from "../command/controls/row";
 import { engineDown } from "../../ipc/shell/runtime";
 
 /** The saved Setup checks without an outcome. */

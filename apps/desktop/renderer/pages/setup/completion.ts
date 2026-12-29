@@ -1,6 +1,6 @@
 import { setupCompletionAllowed } from "../../checkpoint/completion";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
-import { commandAllowed } from "../../command/allowed";
+import { commandAllowed } from "../../command/admission/allowed";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";

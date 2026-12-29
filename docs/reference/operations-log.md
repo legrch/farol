@@ -184,7 +184,7 @@ installed. No logger invokes retries or reconciliation.
 `apps/desktop/ipc/operations/outcomes.ts` owns one explicit mapping from
 codes and outcome kinds to `done`, `refused`, `failed`, `unknown` or `pending`.
 `codes.ts` derives the recording vocabulary from that mapping:
-`farolOperationCodes`, the explicit `providerOperationCodes`, and
+`mappedOperationCodes`, the explicit `providerOperationCodes`, and
 `provider_error`. Provider codes are limited to `server_error`,
 `rate_limit_exceeded`, `invalid_api_key`, `insufficient_quota`,
 `invalid_request_error`, `context_length_exceeded`, and

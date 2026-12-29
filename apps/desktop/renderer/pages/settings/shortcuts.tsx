@@ -5,7 +5,7 @@ import {
   type NavigationShortcuts,
 } from "../../../ipc/shell/shortcuts";
 import { Group } from "../../kit/group";
-import { type PageProps } from "../../command/actions";
+import { type PageProps } from "../../command/dispatch/actions";
 
 export function Shortcuts({ snapshot, facade }: PageProps) {
   const [draft, setDraft] = useState<NavigationShortcuts>(() => ({

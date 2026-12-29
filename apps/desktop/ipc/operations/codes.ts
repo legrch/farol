@@ -14,13 +14,6 @@ export const providerOperationCodes = [
   "context_length_exceeded",
   "content_policy_violation",
 ] as const;
-export const farolOperationCodes = mappedOperationCodes.filter(
-  (code) =>
-    code !== "provider_error" &&
-    !providerOperationCodes.includes(
-      code as (typeof providerOperationCodes)[number],
-    ),
-);
 export const recordableOperationCodes = mappedOperationCodes;
 export type RecordableOperationCode = OperationOutcomeCode;
 /** Return a canonical closed value, never a regex-approved external string. */

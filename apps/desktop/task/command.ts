@@ -310,7 +310,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           if (admitted.status !== "done") {
             // Nothing was clicked, whatever became of the ticket.
             if (admitted.status === "unknown") {
-              return taskFailure("TASK_CANCEL_FAILED");
+              return {
+                ...taskFailure("TASK_CANCEL_FAILED"),
+                effect: "refused" as const,
+              };
             }
             if (admitted.status === "unavailable") {
               return taskFailure("TASK_STATE_UNAVAILABLE");

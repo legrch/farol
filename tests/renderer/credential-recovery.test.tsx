@@ -6,8 +6,8 @@ import {
 } from "../../apps/desktop/ipc/configuration/contract";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
-import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
-import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
+import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/admission/fences";
 import { recoverableKeyFence } from "../../apps/desktop/renderer/computer/connection/recovery";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/window/snapshot";

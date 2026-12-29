@@ -1,8 +1,8 @@
-import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import {
   actionFeedback,
   changeRefusal,
-} from "../../apps/desktop/renderer/command/words";
+} from "../../apps/desktop/renderer/command/feedback/words";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
