@@ -153,8 +153,6 @@ exercise production collaborators but do not establish the normal application
 journey. Native-client compatibility below uses synthetic upstreams and does not
 prove a live authenticated provider or whole-process containment.
 
-After the Setup redesign, explicit retirement is coverage evidence of `NOT_RUN`, not a passing native journey. Source behavior remains covered by `npm run test:renderer` and the focused help-routing, Setup-helper and retirement unit tests. Those checks do not replace built-app, native-host, installed or live-provider evidence.
-
 `sign-in-continuity.e2e.mjs` adds a separate current journey to the historical
 inventory below. It requires a clean exact schema-4 build, explicit absolute
 `FAROL_RENDERER_TEST_ELECTRON_ROOT` validated by the runtime contract, and no
@@ -166,39 +164,24 @@ and clean drain. Separate shell/browser captures are not a composited native
 screenshot. It does not qualify Google, live sign-in, a tunnel, an installed
 workflow or foreground OS focus.
 
-| Entry                              | Scope and selectors                                                                                               | Required inputs and limits                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chatgpt-public-source.e2e.mjs`    | Adapter: `--run-native`; `--run-native --composer-only`                                                           | Declared Node, esbuild, Playwright, pinned Electron and controlled source. Hidden production DOM adapters. `--build-only` with optional `--composer-only` is preparation, not execution.                                                                                                                                     |
-| `go-chat-normal.e2e.mjs`           | Adapter composition: `--run-native --candidate-root <absolute> --source-sha <40hex> --build-id <64hex>`           | Clean schema-4 candidate with Go core, pinned tools/dependencies, macOS arm64. Includes two turns, Computer read/revocation and lost-Send-ACK cases. Uses production constructors, not normal main/UI. `--contract`, `--check`, `--build-only` are lower boundaries.                                                         |
-| `preview.e2e.mjs`                  | Partial assembled application: default or `--only=<selector>`; special Setup-dependent modes are retired          | Removed Setup/Settings dependencies emit named `NOT_RUN`, `qualifying: false` records. Remaining selectable segments are `ordinary-startup`, `legacy-start-order`, `fence-unheld`, and `fence-reconciled`. Their partial report is `SELECTED`, never full-lane `PASS`. Native requirements still apply to runnable segments. |
-| `dev-onboarding-startup.e2e.mjs`   | Partial assembled application: default; `--installed-tunnel-client`                                               | Current startup/navigation, saved-workspace readbacks and lifecycle checks remain runnable. The removed partial-profile overview continuation is recorded in `retirements`; its presence makes the final status `NOT_RUN`. Cleanup failures remain failures. No full native Setup or live-provider qualification.            |
-| `react-shell.e2e.mjs`              | Assembled application: no declared selector                                                                       | Clean schema-3 build, absolute `FAROL_RENDERER_TEST_ELECTRON_ROOT`, reviewed runtime digest, Playwright. Hidden normal main/UI with synthetic document.                                                                                                                                                                      |
-| `guided-setup-selection.e2e.mjs`   | Retired legacy composite for all declared selector combinations                                                   | Validates its ordered selectors, then emits `NOT_RUN`, `qualifying: false` before harness effects. Its removed overview, advanced-policy and challenge-card prerequisites prevent current native coverage; exit zero is not acceptance.                                                                                      |
-| `setup-config-error.e2e.mjs`       | Assembled application: default Dev + Preview; `--dev-only`; `--packaged`                                          | Main artifact, Electron/Playwright, disposable malformed/unsafe configuration. Owner-preview idle admission applies.                                                                                                                                                                                                         |
-| `go-core-startup.e2e.mjs`          | Assembled application: exact artifact invocation and cases below                                                  | Schema-4 normal main plus Go core; packaged case also binds schema-7 artifact metadata. Hidden disposable profile and exclusive native lane.                                                                                                                                                                                 |
-| `codex-responses-contract.e2e.mjs` | Native-client compatibility: `--binary=<path> --sha256=<digest> --version=<exact-output> --source-commit=<40hex>` | macOS, independently selected binary digest/version, disposable home/workspace and synthetic Responses server. Real create/resume observation; no Farol/Go business-delivery ACK or live-provider claim. Source commit is caller-selected metadata.                                                                          |
+| Entry                              | Scope and selectors                                                                                               | Required inputs and limits                                                                                                                                                                                                                                           |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chatgpt-public-source.e2e.mjs`    | Adapter: `--run-native`; `--run-native --composer-only`                                                           | Declared Node, esbuild, Playwright, pinned Electron and controlled source. Hidden production DOM adapters. `--build-only` with optional `--composer-only` is preparation, not execution.                                                                             |
+| `go-chat-normal.e2e.mjs`           | Adapter composition: `--run-native --candidate-root <absolute> --source-sha <40hex> --build-id <64hex>`           | Clean schema-4 candidate with Go core, pinned tools/dependencies, macOS arm64. Includes two turns, Computer read/revocation and lost-Send-ACK cases. Uses production constructors, not normal main/UI. `--contract`, `--check`, `--build-only` are lower boundaries. |
+| `preview.e2e.mjs`                  | Hidden Dev or package, default or `--only=<selector>`                                                             | Ordinary startup, Legacy launch order, unheld and reconciled fences. A selection reports `SELECTED`.                                                                                                                                                                 |
+| `dev-onboarding-startup.e2e.mjs`   | Default or `--installed-tunnel-client`                                                                            | React Setup startup, navigation, saved workspace readback and owned process exit.                                                                                                                                                                                    |
+| `react-shell.e2e.mjs`              | Assembled application: no declared selector                                                                       | Clean schema-3 build, absolute `FAROL_RENDERER_TEST_ELECTRON_ROOT`, reviewed runtime digest, Playwright. Hidden normal main/UI with synthetic document.                                                                                                              |
+| `setup-config-error.e2e.mjs`       | Assembled application: default Dev + Preview; `--dev-only`; `--packaged`                                          | Main artifact, Electron/Playwright, disposable malformed/unsafe configuration. Owner-preview idle admission applies.                                                                                                                                                 |
+| `go-core-startup.e2e.mjs`          | Assembled application: exact artifact invocation and cases below                                                  | Schema-4 normal main plus Go core; packaged case also binds schema-7 artifact metadata. Hidden disposable profile and exclusive native lane.                                                                                                                         |
+| `codex-responses-contract.e2e.mjs` | Native-client compatibility: `--binary=<path> --sha256=<digest> --version=<exact-output> --source-commit=<40hex>` | macOS, independently selected binary digest/version, disposable home/workspace and synthetic Responses server. Real create/resume observation; no Farol/Go business-delivery ACK or live-provider claim. Source commit is caller-selected metadata.                  |
 
 ## Scenarios that must remain separate
 
-`preview.e2e.mjs` retains ordinary Dev and package runs, plus:
-
-- Package soak: `--lifecycle-soak`, which starts no workload and fails. The Dev
-  soak is `tests/e2e/lifecycle-soak.e2e.mjs`, with `--cycles=<integer>` (50, at
-  least 20), `--seed=<integer>` in `0..2147483647` and `--idle-ms=<integer>` in
-  `0..120000`.
-- Dev persistence fault: `tests/e2e/persistence-fault.e2e.mjs`, without options.
-- Predecessor/state compatibility:
-  `--two-generation-state --predecessor-artifact=<absolute manifest>`.
-  This requires two distinct sealed generations and the predecessor's own
-  verifier/tooling; development mode is refused.
-
-The three special modes start no workload today: it needs the removed native
-Setup dialog, so each says `NOT_RUN` and exits with a failure.
-
-Special modes are mutually exclusive and exclude `--only=<selector[,selector…]>`.
-Selected reproduction reports `SELECTED`. `--skip-native-focus` leaves focus
-evidence blocked. `--built-in-display-only` and `--allow-primary-display` do not
-create permission to use an unavailable or unapproved display.
+Use `preview.e2e.mjs` for packaged startup or pass `--development` for Dev.
+The Dev lifecycle workload in `tests/e2e/lifecycle-soak.e2e.mjs` accepts
+`--cycles=<integer>` (50 by default, at least 20), `--seed=<integer>` in
+`0..2147483647` and `--idle-ms=<integer>` in `0..120000`.
+The Dev persistence fault runs separately via `tests/e2e/persistence-fault.e2e.mjs`.
 
 `go-core-startup.e2e.mjs` consumes exact selected bytes:
 
@@ -214,16 +197,11 @@ Package:
 ```
 
 An optional `--dependency-root <absolute path>` selects already-installed
-dependencies. Preserve fresh startup, packaged `--reopen`, packaged
-`--reopen --read-discard`, its `--read-account` and/or `--edit-snapshot`
-extensions, and separate packaged `--reopen --settings-edit-mutation`.
-Mutation excludes the read cases. Read-account is synthetic account evidence;
-edit-snapshot covers Prepare/Cancel, while mutation covers Apply/Observe/delivery.
-Dev `--chat-two-turn` excludes those cases; `--chat-history-reopen` requires
-`--chat-two-turn`. Its Dev-only `--chat-typed` variant starts through the ordinary
-first-message form without workspace selection or Computer admission; it can use
-the same history-reopen witness. `--contract`, `--self-test` and `--check` do not execute native
-startup.
+dependencies. Packaged `--reopen` checks a same-profile successor. Add
+`--read-discard` for the file preview and cancellation, optionally with
+`--edit-snapshot` for Prepare and Cancel. A separate `--reopen --settings-idle-delay`
+checks responsiveness after a stall. `--window-close-reopen` exercises activation
+within a process. `--contract`, `--self-test` and `--check` run without native startup.
 
 ## Coverage union and prerequisites
 
@@ -240,10 +218,7 @@ equivalent scenario coverage must be reconciled before adapting or retiring a
 harness. Merely relaxing schema checks does not qualify its startup protocol.
 
 Parent-owned `.e2e.entry.ts` files, `legacy-app.fixture.cjs`,
-`inactive-reopen-focus.fixture.cjs` and `tunnel-client.fixture.cjs` are source or
-runtime inputs, not independent suites to run twice. The inactive-focus fixture
-explicitly acquires native focus and retains that separate authority requirement.
-The tunnel fixture remains synthetic.
+and `tunnel-client.fixture.cjs` are fixture inputs. The tunnel fixture is synthetic.
 
 Keep `task test:core` until its generated-wire, architecture, root Go
 race/vet, protocol and strict desktop/root TypeScript checks are mapped. The

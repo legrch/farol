@@ -26,7 +26,10 @@ describe("closing an application that is already gone", () => {
     const close = e2eSource.slice(
       e2eSource.indexOf("async function close(instance, options = {}) {"),
     );
-    const body = close.slice(0, close.indexOf("\nasync function restart("));
+    const body = close.slice(
+      0,
+      close.indexOf("\nasync function taskSurfaces("),
+    );
     // The claim is that the read goes through the guard, not how Prettier
     // happens to break the call: the three reads below are asserted the same
     // way so a reformatting cannot look like a removed guard.
@@ -49,9 +52,7 @@ describe("closing an application that is already gone", () => {
     expect(e2eSource).toMatch(
       /assert\.equal\(inspected\.value\.mode, instance\.windowMode\);/u,
     );
-    expect(e2eSource).toMatch(
-      /inspected\.value\.visible,\s*instance\.windowMode === "secondary-visible",/u,
-    );
+    expect(e2eSource).toMatch(/inspected\.value\.visible,\s*false\)/u);
   });
 
   it("only swallows the errors that mean the target is gone, and rethrows the rest", () => {
@@ -98,56 +99,14 @@ describe("closing an application that is already gone", () => {
     ).not.toContain("severity");
   });
 
-  it("proves focus by default and skips it only where a measurement allows", () => {
-    // The option exists for one row. Its default is the proof, and the only
-    // call that turns it off is the reopen, gated on a reading taken before
-    // the second launch — not on how the run happened to go.
-    expect(e2eSource).toMatch(
-      /function assertVisibleWindowPlacement\([\s\S]{0,120}\{ focusProof = true \} = \{\},?\s*\) \{/u,
-    );
-    expect(e2eSource).toMatch(
-      /if \(focusProof\) assert\.equal\(presentation\.focused, false\);/u,
-    );
-    const disabling = [...e2eSource.matchAll(/focusProof: ([^,\n}]+)/gu)].map(
-      (match) => match[1].trim(),
-    );
-    // Exactly one place decides it, and it decides it from the reading.
-    expect(disabling).toEqual(["activeBeforeReopen === false"]);
-  });
-
-  it("records the reopen row as blocked, with the reading that blocked it", () => {
-    expect(e2eSource).toMatch(
-      /if \(activeBeforeReopen !== false\) \{[\s\S]{0,600}name: "reopened-window-presented-inactive"/u,
-    );
-    expect(e2eSource).toContain(
-      "no measured inactive application baseline before reopen",
-    );
-    // The observed focus is evidence in the reason, never the decider: the
-    // branch is chosen by the pre-measurement alone.
-    expect(e2eSource).toMatch(
-      /observed focused \$\{String\(reopenPresentation\?\.focused \?\? "unknown"\)\}/u,
-    );
-  });
-
-  it("keeps everything but the focus check on that row", () => {
-    const placement = e2eSource.slice(
-      e2eSource.indexOf("function assertVisibleWindowPlacement("),
-    );
-    const body = placement.slice(0, placement.indexOf("\nfunction "));
-    // Mode, visibility, size and display containment are asserted for every
-    // caller, with or without the focus proof.
-    expect(body).toContain(
-      'assert.equal(presentation.mode, "secondary-visible")',
-    );
-    expect(body).toContain("assert.equal(presentation.visible, true)");
-    expect(body).toContain("assert.equal(bounds.width, 1180)");
-    expect(body).toContain("assert.equal(bounds.height, 760)");
-    expect(body).toMatch(/bounds\.x >= display\.workArea\.x/u);
-  });
-
   it("does not count a quit it could not prove", () => {
     expect(e2eSource).toMatch(/if \(provedQuit\) quitProofs \+= 1;/u);
     expect(e2eSource).not.toMatch(/^\s*quitProofs \+= 1;\s*$/mu);
+    // The malformed fence requires an unconfirmed connector on Quit.
+    expect(e2eSource).toContain(
+      "if (expectedUnconfirmed !== null) provedQuit = false;",
+    );
+    expect(e2eSource).toContain("quitProofs >= 5");
   });
 
   it("reports the observations in the run's own report", () => {

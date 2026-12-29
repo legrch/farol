@@ -284,12 +284,7 @@ describe("_output retention", () => {
     const names = protectedEvidence(path.resolve("."));
     expect(names).toEqual(
       // `_output/evidence/evidence` is a real report root (codex inventory).
-      expect.arrayContaining([
-        "predecessors",
-        "setup-journey",
-        "hunt",
-        "evidence",
-      ]),
+      expect.arrayContaining(["e2e", "e2e-dev", "hunt", "evidence"]),
     );
     expect(protectedEvidence(root)).toBeNull();
     const trailing = protectedEvidence(root, () => ({

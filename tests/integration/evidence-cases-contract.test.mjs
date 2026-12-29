@@ -45,18 +45,12 @@ describe("evidence case contract", () => {
   it("keeps development affordances and package integrity in their own lanes", () => {
     const development = EVIDENCE_LANES["development-build"].cases;
     const sealed = EVIDENCE_LANES["sealed-package"].cases;
-    for (const name of [
-      "dev-task-api-first-admission-with-hidden-toolbar",
-      "dev-task-api-farol-admission-with-hidden-toolbar",
-      "dev-task-api-capacity-is-enforced",
-    ]) {
-      expect(development).toContain(name);
-      expect(sealed).not.toContain(name);
-    }
+    expect(development).toContain("development-build-identity");
+    expect(sealed).not.toContain("development-build-identity");
     for (const name of [
       "malformed-artifact-rejected",
       "tampered-artifact-rejected",
-      "packaged-launcher-identity",
+      "tampered-launcher-rejected",
     ]) {
       expect(sealed).toContain(name);
       expect(development).not.toContain(name);
@@ -75,8 +69,6 @@ describe("evidence case contract", () => {
     const declared = new Set([
       ...EVIDENCE_LANES["development-build"].cases,
       ...EVIDENCE_LANES["sealed-package"].cases,
-      ...EVIDENCE_LANES["development-build"].productAgentQualification.cases,
-      ...EVIDENCE_LANES["sealed-package"].productAgentQualification.cases,
     ]);
     for (const lane of ["development-build", "sealed-package"]) {
       const contract = EVIDENCE_LANES[lane];
@@ -95,10 +87,6 @@ describe("evidence case contract", () => {
           !templates.some((template) => template.test(name)),
       ),
     ).toEqual([]);
-
-    expect(inlineCaseArrays(source)).toEqual([
-      [...EVIDENCE_LANES["two-generation-state"].cases],
-    ]);
   });
 
   it.each(["persistence-fault", "lifecycle-soak"])(

@@ -309,8 +309,6 @@ try {
     "NEW_PROFILE_LEGACY_MODAL",
   );
   await page.screenshot({ path: path.join(output, "home.png") });
-  // Explicit current rail navigation owns browser presentation. The retired
-  // placeholder launcher must not submit another open command.
   await page
     .getByRole("navigation", { name: "Sections", exact: true })
     .getByRole("button", { name: "ChatGPT", exact: true })

@@ -191,7 +191,7 @@ passed fresh external attachment after normal Quit/reopen and retained Home-loca
 Back/Forward navigation. These are distinct receipts, not a single full native
 or installed acceptance claim.
 
-## Native harness and retirement gate
+## Native harnesses
 
 `tests/e2e/react-shell.e2e.mjs` requires an explicitly selected, hash-verified
 Electron root; it never installs dependencies. It owns a guarded disposable
@@ -203,29 +203,10 @@ That legacy harness still requires build schema 3; it was not used to qualify
 the current Go schema-4 build. The current Setup harness above owns the new
 normal/compact geometry witness.
 
-`tests/renderer` is the renderer coverage scope; the removed legacy shell and its
-source assertions never counted as React coverage. Pure policy helpers remain
-applicable. Existing `preview.e2e.mjs` and
-`guided-setup-selection.e2e.mjs` target retired selectors and are not qualified
-for the new shell. `dev-onboarding-startup.e2e.mjs` has been ported to the
-current React Setup with the bounded evidence described above.
-D5 removal and R19/R40/R44/R45 require their missing native/backend/integration
-witnesses. Source acceptance does not mark this migration product done.
-
-## Legacy consumer inventory and pending exits
-
-The legacy shell (`src/ui/shell.ts`, `shell.html`, `shell.css`) and the
-presentation helpers only it imported (guided onboarding view and actions,
-installed-update view, task menu, activity log, model/computer presentation,
-setup journey and media, host layout, window chrome geometry, input draft,
-diagnostic throttle, context-task presentation) were never part of the
-production build and have been deleted together with the tests that exercised
-only them. Pure draft, setup, permission, reverification and exact edit-delivery
-policies that the React renderer shares remain.
-
-| Retired consumer                                                                                | Replacement                                                                                            | Remaining witness                                                                                 |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `preview.e2e.mjs`, `guided-setup-selection.e2e.mjs`, `setup-config-error.e2e.mjs` old selectors | `react-shell.e2e.mjs` and current-React `dev-onboarding-startup.e2e.mjs` cover distinct native subsets | Port remaining operational cases; hidden fixture coverage is not external or installed acceptance |
+`tests/renderer` covers the React renderer. The Dev onboarding runner checks
+fresh and partially configured profiles. Configuration errors have a separate
+hidden startup check. The preview runner checks startup, launch isolation and
+execution fences. Installed and live-provider acceptance require separate evidence.
 
 D5 is pending, not complete. The original K0 foundation alone did not qualify a
 feature operation adapter. Later Settings delivery and controlled Chat milestones

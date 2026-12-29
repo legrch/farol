@@ -8,16 +8,8 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  * node tests/e2e/go-core-startup.e2e.mjs --self-test
  * node tests/e2e/go-core-startup.e2e.mjs [--check|--run-native]
  *   --candidate-root /absolute/_output/build/app --source-sha <SHA>
- *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard] [--read-account] [--edit-snapshot] [--settings-edit-mutation]
+ *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard] [--edit-snapshot]
  * --window-close-reopen adds a hidden same-process window close/activate/reopen
- * to the fresh zero-authority startup; it excludes other journey flags.
- * --chat-two-turn requires Dev --candidate-root and excludes all other journey
- * flags. Actual React Prepare/Inspect/Confirm/Send -> early text -> retained
- * result -> explicit ACK + Go settle/release -> same conversation second Send.
- * --chat-typed requires --chat-two-turn (Dev only): actual React Check account /
- * First message / Use this account and send; no workspace, grant or read admission.
- * Optional --chat-history-reopen adds one same-profile/build clean successor
- * and actual React reads of both original answers, without another Send.
  * Ordinary Quit is recorded separately; unconfirmed profiles are quarantined.
  * Or replace --candidate-root with:
  *   --packaged /absolute/Product.app --artifact-metadata /absolute/artifact.json
@@ -25,29 +17,22 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  *
  * Fresh-only by default. Packaged --reopen opts into one same-build successor
  * after confirmed clean retirement, at the same disposable E2E profile.
- * Send is authorized only in --chat-two-turn; no real auth or app-under-test
- * entry compilation. Never retry an unknown launch.
+ * No Send or live authentication. Never retry an unknown launch.
  * --read-discard requires packaged --reopen and selects a separate grant-bearing
  * read-preview -> explicit Discard -> Quit -> retained-settings reopen journey.
  * Read-discard alone verifies fixture readiness; model/account scope and Send
- * are excluded. The read-account extension is synthetic account evidence only.
- * --read-account additionally requires --read-discard and drives actual React
- * prepare/inspect/confirm/Discard controls against a synthetic account session.
+ * are excluded.
  * Missing denied/revoked witnesses are reported, never counted as passes.
  * --edit-snapshot requires packaged --reopen --read-discard. Before the original
  * journey: normal write grant -> Verify -> Prepare metadata -> exact Cancel ->
  * restore read grant -> Verify. No Apply/observe/ACK;
  * this bounded snapshot mode uses existing preload configure.
- * --settings-edit-mutation requires packaged --reopen and excludes the read
- * modes: actual React Prepare/Old/New/Apply -> independent file/owner-v2 receipt
- * -> unacknowledged clean Quit -> same profile/package -> exact Observe ->
- * actual React Record result delivery through Go-owned pending/Offer/ACK.
  * --settings-idle-delay requires packaged --reopen and excludes other journeys.
  * Each hidden real Electron host blocks its main event loop for 16 seconds,
  * then completes normal Settings/Go retirement without replacing the backend.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -95,16 +80,6 @@ import {
 } from "./lib/computer-settings-witness.mjs";
 
 import {
-  readAccountLimits,
-  accountLedgerWitness,
-  readAccountUi,
-  accountUiWitness,
-  accountReplyWitness,
-  accountUiAction,
-  refreshAccountUi,
-  readAccountSelfTest,
-} from "./lib/read-account-ui-witness.mjs";
-import {
   snapshotLimits,
   snapshotAuthorityWitness,
   settingsSnapshotWitness,
@@ -113,38 +88,6 @@ import {
   snapshotWitnessSelfTest,
 } from "./lib/settings-snapshot-witness.mjs";
 
-import {
-  mutationLimits,
-  mutationProfileWitness,
-  mutationWitnessSelfTest,
-  applyMutationJourney,
-  reopenMutationJourney,
-  terminalMutationWitness,
-} from "./lib/settings-mutation-witness.mjs";
-
-import {
-  conversationLimits,
-  conversationId,
-  syntheticTaskPolicy,
-  conversationScript,
-  conversationSeed,
-  typedConversationLimits,
-  typedConversationScript,
-  typedComputerSettingsWitness,
-  typedConversationWitnessSelfTest,
-  conversationLedgerWitness,
-  conversationJournalWitness,
-  conversationQuitWitness,
-  conversationWitnessSelfTest,
-  runConversationJourney,
-} from "./lib/read-conversation-witness.mjs";
-import {
-  historyLimits,
-  historyOriginals,
-  historyRetirementWitness,
-  historyWitnessSelfTest,
-  runHistoryReadJourney,
-} from "./lib/chat-history-witness.mjs";
 import { browserFailureCollector } from "./lib/browser-failure-witness.mjs";
 import { readOwnedChildProcesses } from "./runtime-process.mjs";
 import {
@@ -152,7 +95,6 @@ import {
   nativeExecutableWitness,
   qualifyDesktopMain,
 } from "./lib/desktop-main-identity.mjs";
-import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -172,8 +114,7 @@ const contract = Object.freeze({
     "Fresh zero-authority Settings/Appearance -> hidden shell close -> zero windows with desktop process alive -> existing activate handler -> a different hidden shell with retained settings and unchanged Go journal generation -> ordinary confirmed Quit. No native focus or signed-in provider proof",
   backendWitness:
     "Production-created go-core/profile.json and computer/computer-access.json, read independently; unchanged zero authority through closure",
-  providerWitness:
-    "Default journeys require the controlled fixture Send ledger to stay zero; --chat-two-turn requires exactly one then two accepted physical Sends, unchanged at child terminal",
+  providerWitness: "The controlled fixture Send ledger must stay at zero.",
   modes: ["--contract", "--self-test", "--check", "--run-native"],
   nativeAuthority:
     "Explicit --run-native; caller owns the exclusive native lane",
@@ -183,24 +124,9 @@ const contract = Object.freeze({
     "Explicit packaged --reopen --settings-idle-delay: on each of two hidden hosts, block the actual Electron main event loop for 16 seconds, verify unchanged Go lifecycle bytes and ready Settings, then require ordinary confirmed Quit. Synthetic provider only; no native picker, lost write, Force Quit, tunnel, installed-profile or descendant-cleanup qualification",
   readDiscard:
     "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, original handoff consumed by one same-profile/package successor; requires production handoff support for acknowledged never-reserved NOT_DISPATCHED history",
-  readAccount:
-    "E2E_JOURNEY_RETIRED:account-refresh-diagnostics-observer: The packaged read-account journey depended on the removed Settings Diagnostics same-revision refresh observer",
-  readAccountLimits,
-  chatTwoTurn:
-    "Explicit Dev --candidate-root --chat-two-turn: attested normal main.cjs/real Go; synthetic settings.tasks before startup; existing normal workspace setup; React Prepare/Inspect/Confirm/Send, useful incremental text before controlled terminal, retained result, explicit ACK + independently read Go settle/release, same conversation second Send/result with retained first; one ordinary Quit, separate journey/terminal evidence, quarantine every failed or unconfirmed profile",
-  chatTwoTurnLimits: conversationLimits,
-  chatTyped:
-    "Explicit Dev --chat-two-turn --chat-typed: normal main/Go and synthetic tasks/account/site; actual React Check account -> retained safe preview IDs -> First message -> Use this account and send -> same exact two-turn barriers/results/ACK/settlement/follow/Quit; independent Computer zero grants/participants at all observed stages, no workspace creation, selection, verification or read admission; known retained inspect/start IPC probes and changed-prompt refusal without new Send",
-  chatTypedLimits: typedConversationLimits,
-  chatHistoryReopen:
-    "Explicit Dev --chat-two-turn --chat-history-reopen: original two-turn journey, confirmed ordinary Quit and handoff, reattest same source/build/profile, one successor, React Load saved answers and read both original result IDs/bytes, unchanged successor journal and provider ledger, second confirmed clean Quit",
-  chatHistoryLimits: historyLimits,
   editSnapshot:
-    "Explicit packaged --reopen --read-discard --edit-snapshot: existing disposable UTF-8 canary, normal configuration write grant/Verify, preload Prepare, independently read raw bytes/count/SHA-256, retained root/profile/current generation and unchanged Chat/participants, exact Cancel, restore read grant/Verify, then original read-discard/account journey",
+    "Explicit packaged --reopen --read-discard --edit-snapshot: existing disposable UTF-8 canary, normal configuration write grant/Verify, preload Prepare, independently read raw bytes/count/SHA-256, retained root/profile/current generation and unchanged Chat/participants, exact Cancel, restore read grant/Verify, then the original read-discard journey",
   editSnapshotLimits: snapshotLimits,
-  settingsEditMutation:
-    "Explicit packaged --reopen --settings-edit-mutation: normal workspace/write/Verify, actual React Prepare/Old/New/Apply once, independent raw bytes and owner-v2 journal/key/context/generation/hash, known same-op duplicate refused, original pending result retained through clean Quit and same-package/profile reopen, exact UI/preload Observe then actual React Record result delivery once, confirmed notice removal/pending null/revision+1, with no extra effect or provider Send; Go owns the edit, pending/Offer/ACK and the settings write",
-  settingsEditMutationLimits: mutationLimits,
   readDiscardLimits: [
     "Settings replies do not instrument executor origin. Source-only self-tests and a package built from ff2d84d4d2fb85bfc2fe9696696c0a90ddb1162e can still exercise TypeScript listings; Go acceptance requires Lead's new integrated package and exact production-source mapping of all three Settings commands to the Go owner executor",
     "Settings approval revision/expiry may advance while generation and approval semantics stay fixed. Retained participant map and Chat journal prove no retained admission/ChatTurn change; no independent transient execution/admission counter exists",
@@ -225,14 +151,9 @@ function selection(args) {
     mode: "--check",
     reopen: false,
     readDiscard: false,
-    readAccount: false,
     editSnapshot: false,
-    settingsEditMutation: false,
     windowCloseReopen: false,
     settingsIdleDelay: false,
-    chatTwoTurn: false,
-    chatTyped: false,
-    chatHistoryReopen: false,
     dependencyRoot: path.join(root, "node_modules"),
   };
   const options = new Map([
@@ -267,48 +188,10 @@ function selection(args) {
       result.settingsIdleDelay = true;
       continue;
     }
-    if (argument === "--chat-typed") {
-      assert.equal(seen.has("chatTyped"), false, "CHAT_TYPED_REPEATED");
-      seen.add("chatTyped");
-      result.chatTyped = true;
-      continue;
-    }
-    if (argument === "--chat-history-reopen") {
-      assert.equal(
-        seen.has("chatHistoryReopen"),
-        false,
-        "CHAT_HISTORY_REOPEN_REPEATED",
-      );
-      seen.add("chatHistoryReopen");
-      result.chatHistoryReopen = true;
-      continue;
-    }
-    if (argument === "--chat-two-turn") {
-      assert.equal(seen.has("chatTwoTurn"), false, "CHAT_TWO_TURN_REPEATED");
-      seen.add("chatTwoTurn");
-      result.chatTwoTurn = true;
-      continue;
-    }
-    if (argument === "--settings-edit-mutation") {
-      assert.equal(
-        seen.has("settingsEditMutation"),
-        false,
-        "SETTINGS_EDIT_MUTATION_REPEATED",
-      );
-      seen.add("settingsEditMutation");
-      result.settingsEditMutation = true;
-      continue;
-    }
     if (argument === "--edit-snapshot") {
       assert.equal(seen.has("editSnapshot"), false, "EDIT_SNAPSHOT_REPEATED");
       seen.add("editSnapshot");
       result.editSnapshot = true;
-      continue;
-    }
-    if (argument === "--read-account") {
-      assert.equal(seen.has("readAccount"), false, "READ_ACCOUNT_REPEATED");
-      seen.add("readAccount");
-      result.readAccount = true;
       continue;
     }
     if (argument === "--read-discard") {
@@ -347,37 +230,14 @@ function selection(args) {
     assert.equal(
       Boolean(
         result.reopen ||
-        result.chatTwoTurn ||
-        result.chatHistoryReopen ||
-        result.chatTyped ||
         result.settingsIdleDelay ||
         result.readDiscard ||
-        result.readAccount ||
-        result.editSnapshot ||
-        result.settingsEditMutation,
+        result.editSnapshot,
       ),
       false,
       "WINDOW_REOPEN_EXCLUDES_OTHER_JOURNEYS",
     );
-  if (result.chatHistoryReopen)
-    assert.equal(result.chatTwoTurn, true, "CHAT_HISTORY_REQUIRES_TWO_TURN");
-  if (result.chatTyped)
-    assert.equal(result.chatTwoTurn, true, "CHAT_TYPED_REQUIRES_TWO_TURN");
-  if (result.chatTwoTurn) {
-    assert.ok(
-      result.candidateRoot && !result.packaged,
-      "CHAT_TWO_TURN_REQUIRES_DEV",
-    );
-    assert.equal(
-      result.reopen ||
-        result.readDiscard ||
-        result.readAccount ||
-        result.editSnapshot ||
-        result.settingsEditMutation,
-      false,
-      "CHAT_TWO_TURN_EXCLUDES_OTHER_JOURNEYS",
-    );
-  }
+
   if (result.packaged) {
     assert.ok(
       result.artifactMetadata && hex64.test(result.artifactSHA ?? ""),
@@ -388,47 +248,19 @@ function selection(args) {
     assert.equal(result.artifactMetadata, undefined, "PACKAGE_OPTION_WITH_DEV");
     assert.equal(result.artifactSHA, undefined, "PACKAGE_OPTION_WITH_DEV");
   }
-  if (result.settingsEditMutation) {
-    assert.equal(
-      Boolean(result.packaged),
-      true,
-      "SETTINGS_EDIT_MUTATION_REQUIRES_PACKAGE",
-    );
-    assert.equal(result.reopen, true, "SETTINGS_EDIT_MUTATION_REQUIRES_REOPEN");
-    assert.equal(
-      result.readDiscard || result.readAccount || result.editSnapshot,
-      false,
-      "SETTINGS_EDIT_MUTATION_EXCLUDES_READ_MODES",
-    );
-  }
+
   if (result.settingsIdleDelay) {
     assert.ok(
       result.packaged && result.reopen,
       "SETTINGS_IDLE_DELAY_REQUIRES_PACKAGED_REOPEN",
     );
     assert.equal(
-      result.readDiscard ||
-        result.readAccount ||
-        result.editSnapshot ||
-        result.settingsEditMutation ||
-        result.chatTwoTurn,
+      result.readDiscard || result.editSnapshot,
       false,
       "SETTINGS_IDLE_DELAY_EXCLUDES_OTHER_JOURNEYS",
     );
   }
-  if (result.readAccount) {
-    assert.equal(
-      Boolean(result.packaged),
-      true,
-      "READ_ACCOUNT_REQUIRES_PACKAGE",
-    );
-    assert.equal(result.reopen, true, "READ_ACCOUNT_REQUIRES_REOPEN");
-    assert.equal(
-      result.readDiscard,
-      true,
-      "READ_ACCOUNT_REQUIRES_READ_DISCARD",
-    );
-  }
+
   if (result.editSnapshot) {
     assert.equal(
       Boolean(result.packaged),
@@ -572,43 +404,6 @@ async function attest(selected) {
     assert.equal(source.commit, selected.sourceSHA, "DEV_SOURCE_PIN_MISMATCH");
     assert.equal(source.treeDigest, identity.sourceTreeDigest);
   }
-  // Keep the fixed manifest/startup checks intact. The new mode also records
-  // exact packaged source inputs for Lead's production-composition audit; an
-  // older package lacking an account/UI contract cannot qualify this journey.
-  let readAccountInputs;
-  if (selected.readAccount) {
-    readAccountInputs = [
-      "apps/desktop/boot/run.ts",
-      "apps/desktop/chatgpt/route.ts",
-      "apps/desktop/chatgpt/surface/physical.ts",
-      "apps/desktop/chatgpt/scripts.ts",
-      "apps/desktop/renderer/chat/readonly/page.tsx",
-      "apps/desktop/renderer/chat/readonly/preview.tsx",
-      "apps/desktop/renderer/chat/readonly/account.tsx",
-      "apps/desktop/renderer/chat/readonly/model.ts",
-      "apps/desktop/renderer/chat/readonly/words.ts",
-      "apps/desktop/renderer/chat/readonly/prepare.ts",
-      "apps/desktop/renderer/chat/readonly/discard.ts",
-      "apps/desktop/renderer/chat/readonly/inspect.ts",
-      "apps/desktop/renderer/chat/readonly/approve.ts",
-      "apps/desktop/renderer/chat/readonly/send.ts",
-
-      "apps/desktop/renderer/window/controller.ts",
-      "apps/desktop/renderer/window/configure.ts",
-      "apps/desktop/renderer/computer/connection/clock.ts",
-      "apps/desktop/chat/account/verification.ts",
-      "apps/desktop/bridge/chat/readonly.ts",
-    ].map((inputPath) => {
-      const input = ledger.find(
-        (entry) => entry.kind === "source" && entry.path === inputPath,
-      );
-      assert.ok(
-        input?.exact === true,
-        `READ_ACCOUNT_SOURCE_CONTRACT_MISSING:${inputPath}`,
-      );
-      return input;
-    });
-  }
   let editSnapshotInputs;
   if (selected.editSnapshot) {
     editSnapshotInputs = [
@@ -631,138 +426,7 @@ async function attest(selected) {
       return input;
     });
   }
-  let mutationInputs;
-  if (selected.settingsEditMutation) {
-    // This witness names the Go delivery cutover. An older sealed package must
-    // not receive that claim from a newer harness with the same visible buttons.
-    const source = sourceIdentity(root);
-    assert.equal(source.dirty, false, "MUTATION_HARNESS_SOURCE_NOT_EXACT");
-    assert.equal(
-      source.commit,
-      selected.sourceSHA,
-      "MUTATION_HARNESS_SOURCE_MISMATCH",
-    );
-    mutationInputs = [
-      "apps/desktop/boot/run.ts",
-      "apps/desktop/configuration/computer/folder.ts",
-      "apps/desktop/configuration/product.ts",
-      "apps/desktop/configuration/settings/rules.ts",
-      "apps/desktop/renderer/command/dispatch/run.ts",
-      "apps/desktop/renderer/window/controller.ts",
-      "apps/desktop/renderer/window/configure.ts",
-      "apps/desktop/renderer/computer/connection/clock.ts",
-      "apps/desktop/renderer/shell/shell.tsx",
-      "apps/desktop/core/host.ts",
-      "apps/desktop/core/bridges.ts",
-      "apps/desktop/core/session.ts",
-      "apps/desktop/core/authority.ts",
-      "apps/desktop/bridge/client.ts",
-      "apps/desktop/bridge/pending.ts",
-      "apps/desktop/bridge/ending.ts",
-      "apps/desktop/bridge/spawn.ts",
-    ].map((inputPath) => {
-      const input = ledger.find(
-        (entry) => entry.kind === "source" && entry.path === inputPath,
-      );
-      assert.ok(
-        input?.exact === true,
-        `MUTATION_SOURCE_CONTRACT_MISSING:${inputPath}`,
-      );
-      return input;
-    });
-  }
-  let conversationInputs;
-  if (selected.chatTwoTurn) {
-    conversationInputs = [
-      "apps/desktop/boot/run.ts",
-      "apps/desktop/chat/readonly.ts",
-      "apps/desktop/chatgpt/route.ts",
-      "apps/desktop/chatgpt/surface/physical.ts",
-      "apps/desktop/chatgpt/scripts.ts",
-      "apps/desktop/renderer/chat/readonly/page.tsx",
-      "apps/desktop/renderer/chat/readonly/preview.tsx",
-      "apps/desktop/renderer/chat/readonly/account.tsx",
-      "apps/desktop/renderer/chat/readonly/model.ts",
-      "apps/desktop/renderer/chat/readonly/words.ts",
-      "apps/desktop/renderer/chat/readonly/prepare.ts",
-      "apps/desktop/renderer/chat/readonly/discard.ts",
-      "apps/desktop/renderer/chat/readonly/inspect.ts",
-      "apps/desktop/renderer/chat/readonly/approve.ts",
-      "apps/desktop/renderer/chat/readonly/send.ts",
-
-      "apps/desktop/renderer/chat/conversation/active.tsx",
-      "apps/desktop/renderer/chat/conversation/reading.tsx",
-      "apps/desktop/renderer/chat/conversation/turn.tsx",
-      "apps/desktop/renderer/chat/conversation/model.ts",
-      "apps/desktop/renderer/chat/conversation/words.ts",
-      "apps/desktop/renderer/chat/conversation/act.ts",
-      "apps/desktop/renderer/chat/conversation/observe.ts",
-      "apps/desktop/renderer/chat/conversation/acknowledge.ts",
-      "apps/desktop/renderer/chat/conversation/follow.ts",
-      "apps/desktop/renderer/chat/conversation/state.ts",
-      "apps/desktop/renderer/window/controller.ts",
-      "apps/desktop/renderer/window/configure.ts",
-      "apps/desktop/renderer/chat/conversation/adopt.ts",
-      "apps/desktop/renderer/chat/readonly/adopt.ts",
-      "apps/desktop/renderer/computer/connection/clock.ts",
-      "apps/desktop/ipc/configuration/conversation.ts",
-      "apps/desktop/chat/startup/startup.ts",
-      "apps/desktop/chat/startup/model.ts",
-      "apps/desktop/browser/chat.ts",
-      "apps/desktop/physical/chatgpt.ts",
-      "apps/desktop/chatgpt/scripts/physical/page.ts",
-      "apps/desktop/chat/history/projection.ts",
-      "apps/desktop/bridge/chat/conversation.ts",
-      ...(selected.chatTyped
-        ? [
-            // Type-only renderer/contract/ is erased, not a runtime input.
-            // The exact whole-source tree check above still binds its bytes.
-            "apps/desktop/renderer/chat/direct/direct.tsx",
-            "apps/desktop/renderer/chat/direct/model.ts",
-            "apps/desktop/renderer/chat/direct/inspect.ts",
-            "apps/desktop/renderer/chat/direct/start.ts",
-            "apps/desktop/renderer/chat/direct/words.ts",
-            "apps/desktop/renderer/chat/conversation/draft.ts",
-            "apps/desktop/renderer/shell/shell.tsx",
-            "apps/desktop/renderer/shell/sheets.tsx",
-            "apps/desktop/ipc/configuration/contract.ts",
-            "apps/desktop/chat/account/confirmation.ts",
-            "apps/desktop/chat/account/observation.ts",
-            "apps/desktop/chatgpt/observation/account.ts",
-            "apps/desktop/bridge/chat/chat.ts",
-          ]
-        : []),
-      ...(selected.chatHistoryReopen
-        ? [
-            "apps/desktop/renderer/chat/history/saved.tsx",
-            "apps/desktop/renderer/chat/history/history.tsx",
-            "apps/desktop/renderer/chat/history/model.ts",
-            "apps/desktop/renderer/chat/history/list.ts",
-            "apps/desktop/renderer/chat/history/read.ts",
-            "apps/desktop/ipc/chat/history.ts",
-            "apps/desktop/chat/history/history.ts",
-            "apps/desktop/bridge/chat/history.ts",
-            "apps/desktop/core/host.ts",
-            "apps/desktop/core/bridges.ts",
-            "apps/desktop/core/session.ts",
-            "apps/desktop/preload.ts",
-          ]
-        : []),
-    ].map((inputPath) => {
-      const input = ledger.find(
-        (entry) => entry.kind === "source" && entry.path === inputPath,
-      );
-      assert.ok(
-        input?.exact === true,
-        `CHAT_TWO_TURN_SOURCE_CONTRACT_MISSING:${inputPath}`,
-      );
-      return input;
-    });
-  }
   return {
-    ...(selected.chatTwoTurn ? { conversationInputs } : {}),
-    ...(selected.settingsEditMutation ? { mutationInputs } : {}),
-    ...(selected.readAccount ? { readAccountInputs } : {}),
     ...(selected.editSnapshot ? { editSnapshotInputs } : {}),
     appRoot,
     identity,
@@ -1142,11 +806,7 @@ async function native(selected, inputs, report, save) {
   // The basic packaged restart uses the current independent fresh-session
   // contract. Legacy handoff witnesses retain their original strict behavior.
   const freshReopen =
-    selected.reopen &&
-    !selected.readDiscard &&
-    !selected.settingsEditMutation &&
-    !selected.settingsIdleDelay &&
-    !selected.chatHistoryReopen;
+    selected.reopen && !selected.readDiscard && !selected.settingsIdleDelay;
   const freshContext = freshReopen || selected.windowCloseReopen;
   // Explicit dependency location uses installed bytes; never install or link.
   assert.equal(
@@ -1210,10 +870,7 @@ async function native(selected, inputs, report, save) {
   // /private/tmp is refused by Go's writable-ancestor policy.
   for (const directory of [home, appData])
     await fs.mkdir(directory, { mode: 0o700 });
-  const hasWorkspace =
-    selected.readDiscard ||
-    selected.settingsEditMutation ||
-    (selected.chatTwoTurn && !selected.chatTyped);
+  const hasWorkspace = selected.readDiscard;
   let workspaceRoot, workspacePhysical;
   if (hasWorkspace) {
     workspaceRoot = path.join(temporary, "read-workspace");
@@ -1258,43 +915,6 @@ async function native(selected, inputs, report, save) {
       limits: contract.readDiscardLimits,
     };
   }
-  let script;
-  if (selected.chatTwoTurn) {
-    // Fresh private Dev only, before app startup. Every field besides tasks is
-    // the existing normal default; authority still comes from normal commands.
-    const seedRoot = path.join(
-      harnessDesktopIdentity("dev", appData).userData,
-      "farol-state",
-    );
-    await fs.mkdir(seedRoot, { recursive: true, mode: 0o700 });
-    await fs.chmod(path.dirname(seedRoot), 0o700);
-    const seeded = conversationSeed(randomUUID());
-    await fs.writeFile(
-      path.join(seedRoot, "config.json"),
-      JSON.stringify(seeded) + "\n",
-      { mode: 0o600, flag: "wx" },
-    );
-    if (selected.chatTyped) typedComputerSettingsWitness(seeded);
-    script = selected.chatTyped
-      ? typedConversationScript()
-      : conversationScript(path.basename(workspaceRoot));
-    report.chatTwoTurn = {
-      limits: selected.chatTyped ? typedConversationLimits : conversationLimits,
-      ...(selected.chatTyped
-        ? { origin: "typed", computerObservations: [], computerReadChecks: 0 }
-        : {}),
-      seed: { path: path.join(seedRoot, "config.json"), tasks: seeded.tasks },
-      journeyPassed: false,
-      sourceBinding: {
-        sourceCommit: inputs.identity.sourceCommit,
-        productionMainSHA: inputs.mainSHA,
-        inputs: inputs.conversationInputs,
-        goArtifact: inputs.core,
-        scope:
-          "Whole exact source/build attestation covers Go; Go source is not a TypeScript input-ledger entry",
-      },
-    };
-  }
   const proof = randomUUID();
   await fs.writeFile(path.join(temporary, ".farol-e2e-root"), proof, {
     mode: 0o600,
@@ -1307,31 +927,7 @@ async function native(selected, inputs, report, save) {
     { mode: 0o700, flag: "wx" },
   );
   let site;
-  const accountSession =
-    selected.readAccount || selected.chatTwoTurn
-      ? {
-          user: { id: "startup-synthetic-user" },
-          account: { id: "startup-synthetic-account" },
-          expires: new Date(Date.now() + 60 * 60_000).toISOString(),
-        }
-      : undefined;
-  let accountGets = 0;
-  const ledgerWitness = (ledger) => {
-    if (selected.chatTwoTurn) {
-      const last = report.chatTwoTurn.observations?.at(-1);
-      conversationLedgerWitness(
-        ledger,
-        script,
-        last?.ledger.acceptedSends ?? 0,
-        accountSession,
-        last?.ledger.accountGets ?? 0,
-      );
-      return;
-    }
-    zeroSends(ledger);
-    if (selected.readAccount)
-      accountLedgerWitness(ledger, accountGets, accountSession);
-  };
+
   let application;
   let child;
   let exited;
@@ -1379,150 +975,10 @@ async function native(selected, inputs, report, save) {
           report.readDiscard.access.value.participants,
           "READ_REOPEN_PARTICIPANTS_CHANGED",
         );
-    } else if (
-      selected.settingsEditMutation &&
-      report.settingsEditMutation?.pending
-    ) {
-      mutationProfileWitness(profile.value);
-      assert.deepEqual(profile, report.settingsEditMutation.retained.profile);
-      assert.equal(access.value.profileId, profile.value.profileId);
-      assert.equal(access.value.computerId, computerId);
-      assert.equal(
-        access.value.generation,
-        String(report.settingsEditMutation.pending.computerGeneration),
-      );
-      assert.deepEqual(
-        access.value.participants,
-        {},
-        "MUTATION_CREATED_PARTICIPANT",
-      );
     } else zeroAuthority(profile.value, access.value, computerId);
-    if (selected.chatTyped) {
-      const configuration = await document(
-        path.join(stateRoot, "config.json"),
-        256 * 1024,
-      );
-      typedComputerSettingsWitness(configuration.value);
-      report.snapshots.push({
-        launch: launch.ordinal,
-        label: `${label}-typed-zero-workspaces`,
-        configuration,
-      });
-    }
-    ledgerWitness(site.driver.snapshot());
+
+    zeroSends(site.driver.snapshot());
     await save();
-  };
-  const observeTypedComputer = async (label, retain = true) => {
-    assert.equal(selected.chatTyped, true, "TYPED_OBSERVER_OUTSIDE_TYPED_MODE");
-    const physical = {
-      coreRoot: await physicalDirectory(path.join(stateRoot, "go-core")),
-      computerRoot: await physicalDirectory(
-        path.join(stateRoot, "go-core/computer"),
-      ),
-    };
-    assert.deepEqual(
-      physical.coreRoot,
-      report.launches[0].physical.coreRoot,
-      "TYPED_CORE_ROOT_CHANGED",
-    );
-    const configuration = await document(
-      path.join(stateRoot, "config.json"),
-      256 * 1024,
-    );
-    const profile = await document(
-      path.join(stateRoot, "go-core/profile.json"),
-      4096,
-    );
-    const access = await document(
-      path.join(stateRoot, "go-core/computer/computer-access.json"),
-      1024 * 1024,
-    );
-    typedComputerSettingsWitness(configuration.value);
-    zeroAuthority(
-      profile.value,
-      access.value,
-      configuration.value.computer.computerId,
-    );
-    assert.deepEqual(
-      profile,
-      report.launches[0].goProfile,
-      "TYPED_GO_PROFILE_CROSSED",
-    );
-    const first = report.chatTwoTurn.computerObservations[0];
-    if (first) {
-      assert.deepEqual(physical, first.physical, "TYPED_COMPUTER_ROOT_CHANGED");
-      assert.deepEqual(access, first.access, "TYPED_COMPUTER_ACCESS_CHANGED");
-      assert.deepEqual(
-        configuration.value.computer,
-        first.configuration.value.computer,
-        "TYPED_COMPUTER_SETTINGS_CHANGED",
-      );
-      assert.deepEqual(
-        configuration.value.setup.computer,
-        first.configuration.value.setup.computer,
-        "TYPED_COMPUTER_SETUP_CHANGED",
-      );
-    }
-    const observation = {
-      launch: launch.ordinal,
-      label,
-      physical,
-      configuration,
-      profile,
-      access,
-    };
-    report.chatTwoTurn.computerReadChecks++;
-    if (retain) {
-      report.chatTwoTurn.computerObservations.push(observation);
-      await save();
-    }
-    return observation;
-  };
-  const retainedTypedState = async () => {
-    const { physical, configuration, profile, access } =
-      await observeTypedComputer("retained-ipc-probe", false);
-    const journal = await document(
-      path.join(stateRoot, "go-core/chat/chat-lifecycle.json"),
-      1024 * 1024,
-    );
-    return { physical, configuration, profile, access, journal };
-  };
-  const runChatJourney = async ({ window, configured, workspace, hidden }) => {
-    await runConversationJourney({
-      window,
-      workspace,
-      configured,
-      hidden,
-      driver: site.driver,
-      script,
-      session: accountSession,
-      active,
-      typed: selected.chatTyped,
-      authority: observeTypedComputer,
-      retained: retainedTypedState,
-      report: report.chatTwoTurn,
-      save,
-      journal: async (ui, acknowledged) => {
-        const observed = await document(
-          path.join(stateRoot, "go-core/chat/chat-lifecycle.json"),
-          1024 * 1024,
-        );
-        const witness = conversationJournalWitness(
-          observed.value,
-          launch.readyJournal.value,
-          ui,
-          acknowledged,
-        );
-        report.journals.push({
-          launch: launch.ordinal,
-          label: `chat-${ui.turnId}-${acknowledged === null ? "early" : acknowledged ? "ack" : "result"}`,
-          journal: observed,
-          witness,
-        });
-        await save();
-        return witness;
-      },
-    });
   };
   const captureJournal = async (label, previous, retired = false) => {
     const coreRoot = await physicalDirectory(path.join(stateRoot, "go-core"));
@@ -1580,12 +1036,6 @@ async function native(selected, inputs, report, save) {
         report.readDiscard.binding,
       );
       if (!report.readDiscard.binding) report.readDiscard.binding = binding;
-    } else if (selected.chatHistoryReopen && launch.ordinal === 1 && retired) {
-      historyRetirementWitness(
-        journal.value,
-        launch.readyJournal.value,
-        historyOriginals(report.chatTwoTurn),
-      );
     } else
       journalWitness(
         journal.value,
@@ -1712,24 +1162,7 @@ async function native(selected, inputs, report, save) {
       "DUPLICATE_CLOSE_FORBIDDEN",
     );
     launch.cleanup.closeRequested = true;
-    // A failed observation must never prevent the one ordinary cleanup Quit.
-    // Keep its failure and quarantine after observing the child's terminal.
-    let typedAuthorityError;
-    if (selected.chatTyped) {
-      try {
-        await observeTypedComputer("before-ordinary-quit");
-      } catch (error) {
-        typedAuthorityError = error;
-        launch.cleanup.typedAuthorityError = String(error);
-      }
-    }
-    if (selected.chatTwoTurn) {
-      // These are host observation boundaries, not stderr emission timestamps.
-      launch.browserFailuresObservedBeforeCleanup = structuredClone(
-        launch.browserFailures ?? [],
-      );
-      launch.cleanupRequestedObservedMillis = performance.now();
-    }
+
     launch.status = "quit-requested";
     await save();
     try {
@@ -1741,34 +1174,7 @@ async function native(selected, inputs, report, save) {
       const quit = await document(path.join(stateRoot, "last-quit.json"), 8192);
       launch.quitReceipt = quit;
       if (launch.ordinal === 1) report.quitReceipt = quit;
-      if (selected.chatTwoTurn && launch.ordinal === 1) {
-        launch.terminalLedger = site.driver.snapshot();
-        report.chatTwoTurn.quit = {
-          receipt: quit,
-          cleanup: { ...launch.cleanup },
-          ledger: launch.terminalLedger,
-        };
-        await save();
-        report.chatTwoTurn.quit.journal = await document(
-          path.join(stateRoot, "go-core/chat/chat-lifecycle.json"),
-          1024 * 1024,
-        );
-        const terminal = conversationQuitWitness(
-          quit.value,
-          launch.runMarker.value,
-          launch.cleanup,
-        );
-        report.chatTwoTurn.quit.status = terminal;
-        // Persist the ordinary receipt before any closure assertion. Journey
-        // success never upgrades an unconfirmed Go handoff to clean retirement.
-        await save();
-        if (terminal === "quit-go-core-unconfirmed") {
-          launch.status = terminal;
-          throw new Error(
-            "CHAT_TWO_TURN_QUIT_GO_CORE_UNCONFIRMED_PROFILE_QUARANTINED",
-          );
-        }
-      }
+
       quitWitness(
         quit.value,
         launch.runMarker.value,
@@ -1780,14 +1186,9 @@ async function native(selected, inputs, report, save) {
       });
       launch.cleanup.runMarkerRemoved = true;
       launch.terminalLedger = site.driver.snapshot();
-      ledgerWitness(launch.terminalLedger);
-      if (selected.chatTyped)
-        await observeTypedComputer("confirmed-quit-zero-authority");
-      if (
-        selected.reopen ||
-        selected.chatHistoryReopen ||
-        selected.windowCloseReopen
-      ) {
+      zeroSends(launch.terminalLedger);
+
+      if (selected.reopen || selected.windowCloseReopen) {
         await captureJournal(
           "confirmed-quit",
           launch.ordinal === 2
@@ -1798,30 +1199,10 @@ async function native(selected, inputs, report, save) {
         if (!freshContext) await captureHandoff();
       }
       cleanLaunchClosure(launch.cleanup);
-      if (typedAuthorityError) throw typedAuthorityError;
-      if (
-        selected.settingsEditMutation &&
-        report.settingsEditMutation?.retained
-      ) {
-        report.settingsEditMutation.terminals ??= [];
-        report.settingsEditMutation.terminals.push(
-          await terminalMutationWitness({
-            stateRoot,
-            workspaceRoot,
-            regular,
-            document,
-            physicalDirectory,
-            report: report.settingsEditMutation,
-            cleanup: launch.cleanup,
-            acknowledged: launch.ordinal === 2,
-          }),
-        );
-        await save();
-      }
+
       launch.status = statusAfterObservedQuit(launch);
     } catch (error) {
-      if (launch.status !== "quit-go-core-unconfirmed")
-        launch.status = "failed-or-unknown";
+      launch.status = "failed-or-unknown";
       launch.error = String(error);
       throw error;
     } finally {
@@ -1832,29 +1213,22 @@ async function native(selected, inputs, report, save) {
     const { startControlledChatGptSite } =
       await import("./fixtures/chatgpt-controlled-site.mjs");
     site = await startControlledChatGptSite({
-      ...(selected.readAccount || selected.chatTwoTurn
-        ? { account: accountSession }
-        : {}),
-      conversationId: selected.chatTwoTurn
-        ? conversationId
-        : "startup-no-send-conversation",
+      conversationId: "startup-no-send-conversation",
       selection: {
-        model: selected.chatTwoTurn ? "Test model" : "Startup fixture",
+        model: "Startup fixture",
         effort: "Light",
         connector: null,
       },
-      turns: selected.chatTwoTurn
-        ? script
-        : [
-            {
-              userId: "startup-user",
-              replyId: "startup-reply",
-              prompt: "No startup Send is authorized",
-              segments: [
-                { id: "startup-segment", text: "Unreleased startup canary" },
-              ],
-            },
+      turns: [
+        {
+          userId: "startup-user",
+          replyId: "startup-reply",
+          prompt: "No startup Send is authorized",
+          segments: [
+            { id: "startup-segment", text: "Unreleased startup canary" },
           ],
+        },
+      ],
     });
     report.fixture = {
       origin: site.origin,
@@ -1914,7 +1288,7 @@ async function native(selected, inputs, report, save) {
       child = application.process();
       launch.pid = child.pid;
       const launched = launch;
-      if (selected.chatTwoTurn || selected.settingsIdleDelay) {
+      if (selected.settingsIdleDelay) {
         const diagnostics = browserFailureCollector();
         launched.browserFailures = diagnostics.failures;
         child.stderr.on("data", (chunk) => diagnostics.ingest(chunk));
@@ -1931,7 +1305,7 @@ async function native(selected, inputs, report, save) {
       const bootstrap = await ready(window, active);
       if (freshContext) launch.historyContext = bootstrap.chatHistoryContext;
       const settings =
-        (hasWorkspace || selected.chatTyped) && ordinal === 2
+        hasWorkspace && ordinal === 2
           ? bootstrap.configuration.settings
           : unconfigured(bootstrap);
       const paths = await bounded(
@@ -1949,22 +1323,7 @@ async function native(selected, inputs, report, save) {
         "PROFILE_ESCAPED_DISPOSABLE_APP_DATA",
       );
       assert.equal(paths.sessionData, paths.userData);
-      if (selected.chatTwoTurn) {
-        assert.equal(
-          bootstrap.chatgptPartition,
-          harnessDesktopIdentity("dev", "/").chatGptPartition,
-          "CHAT_TWO_TURN_DEV_PARTITION_REQUIRED",
-        );
-        assert.deepEqual(
-          settings.tasks,
-          syntheticTaskPolicy,
-          "CHAT_TWO_TURN_SEED_NOT_LOADED",
-        );
-        assert.equal(
-          paths.userData,
-          harnessDesktopIdentity("dev", appData).userData,
-        );
-      }
+
       assert.equal(
         paths.name,
         harnessDesktopIdentity(selected.packaged ? "preview" : "dev", "/")
@@ -2092,8 +1451,7 @@ async function native(selected, inputs, report, save) {
     let window = first.window;
     const { settings, hidden } = first;
     await hidden();
-    if (selected.reopen || selected.chatTwoTurn)
-      await captureJournal("fresh-ready");
+    if (selected.reopen) await captureJournal("fresh-ready");
     await capture("fresh-ready", settings.computer.computerId);
     // Ordinary preload/configuration IPC, one bounded mutation of disposable
     // settings. A Computer-generation change exercises withdrawal/publication
@@ -2242,48 +1600,15 @@ async function native(selected, inputs, report, save) {
         "window-reopen-zero-authority",
         settings.computer.computerId,
       );
-      ledgerWitness(site.driver.snapshot());
+      zeroSends(site.driver.snapshot());
       lifetime.after = after;
       lifetime.status = "passed-hidden-close-reopen-same-go-generation";
       await save();
     }
-    if (selected.chatTyped) {
-      await observeTypedComputer("settings-ui-before-typed-chat");
-      const configure = async (command) => {
-        active();
-        await hidden();
-        const reply = await bounded(
-          window.evaluate(
-            (command) => window.farol.configure(command),
-            command,
-          ),
-          20000,
-          "TYPED_CONFIGURATION_OUTCOME_UNKNOWN",
-        );
-        assert.equal(reply.ok, true, "TYPED_CONFIGURATION_FAILED");
-        ledgerWitness(site.driver.snapshot());
-        await observeTypedComputer(`after-${command.kind}`);
-        return reply;
-      };
-      await configure({ kind: "chatgpt.open-browser" });
-      const readiness = await configure({ kind: "chatgpt.verify" });
-      assert.equal(readiness.evidence?.kind, "chatgpt.readiness");
-      assert.equal(readiness.evidence.state, "authenticated");
-      await runChatJourney({
-        window,
-        configured: readiness.snapshot.settings,
-        hidden,
-      });
-      savedSettings = await document(
-        path.join(stateRoot, "config.json"),
-        256 * 1024,
-      );
-      launch.settings = savedSettings;
-      report.settingsSHA = savedSettings.sha256;
-    }
+
     workspaceJourney: if (hasWorkspace) {
       // Only normal preload commands. No expected witness data is injected into
-      // the production adapter. Send belongs only to the explicit new journey.
+      // the production adapter.
       const configure = async (command) => {
         active();
         await hidden();
@@ -2295,7 +1620,7 @@ async function native(selected, inputs, report, save) {
           20000,
           "READ_CONFIGURATION_OUTCOME_UNKNOWN",
         );
-        ledgerWitness(site.driver.snapshot());
+        zeroSends(site.driver.snapshot());
         await hidden();
         report.readDiscard.commands ??= [];
         report.readDiscard.commands.push({ command, reply });
@@ -2385,109 +1710,12 @@ async function native(selected, inputs, report, save) {
         // ready/read/Discard/retirement protections remain unchanged.
         journalWitness(chat.value, profile.value.profileId, physical.chatRoot);
         observed.counters = witness(observed, previous);
-        ledgerWitness(site.driver.snapshot());
+        zeroSends(site.driver.snapshot());
         await save();
         return observed;
       };
       let settingsCurrent = added.snapshot.settings;
-      if (selected.settingsEditMutation) {
-        const mutationReport = (report.settingsEditMutation = {
-          sourceBinding: {
-            packageSourceCommit: inputs.identity.sourceCommit,
-            productionMainSHA: inputs.mainSHA,
-            core: inputs.core,
-            inputs: inputs.mutationInputs,
-            goSourceBinding: {
-              sourceCommit: inputs.identity.sourceCommit,
-              sourceTreeDigest: inputs.identity.sourceTreeDigest,
-              core: inputs.core,
-              scope:
-                "Whole committed source tree and sealed Go artifact; Go files are not TS input-ledger entries",
-              reviewedPaths: [
-                "apps/engine/boot/container/computer.go",
-                "apps/engine/boot/container/authority.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/edit.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/execute.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/observation.go",
-                "apps/engine/modules/computer/app/services/operation/registry.go",
-                "apps/engine/modules/computer/inbound/rpc/settings/change.go",
-                "apps/engine/modules/computer/app/services/settings/command.go",
-                "apps/engine/modules/computer/app/services/settings/input.go",
-                "apps/engine/modules/computer/domain/request/input.go",
-                "apps/engine/modules/computer/app/services/settings/watch.go",
-                "apps/engine/modules/computer/app/services/settings/reread.go",
-                "apps/engine/modules/computer/app/services/settings/quiesce.go",
-                "apps/engine/modules/computer/app/services/settings/settled.go",
-                "apps/engine/modules/computer/app/services/settings/next.go",
-                "apps/engine/modules/computer/app/services/settings/publish.go",
-                "apps/engine/modules/computer/app/services/settings/store.go",
-                "apps/engine/modules/computer/app/services/settings/revision.go",
-                "apps/engine/modules/computer/app/services/settings/publication.go",
-                "apps/engine/modules/computer/app/services/settings/verification.go",
-                "apps/engine/modules/computer/app/services/settings/enable.go",
-                "apps/engine/modules/computer/app/services/settings/owe.go",
-                "apps/engine/modules/computer/app/services/settings/held.go",
-                "apps/engine/modules/computer/inbound/rpc/folder/server.go",
-                "apps/engine/modules/computer/inbound/rpc/folder/apply.go",
-                "apps/engine/modules/computer/inbound/rpc/folder/observe.go",
-                "apps/engine/modules/computer/app/services/settings/slot.go",
-                "apps/engine/modules/computer/domain/slot/mapping.go",
-                "apps/engine/modules/computer/app/services/folder/edit.go",
-                "apps/engine/modules/computer/app/services/folder/preview.go",
-                "apps/engine/modules/computer/app/services/folder/prepare.go",
-                "apps/engine/modules/computer/app/services/folder/cancel.go",
-                "apps/engine/modules/computer/app/services/folder/apply.go",
-                "apps/engine/modules/computer/app/services/folder/observe.go",
-                "apps/engine/modules/computer/app/services/folder/observation.go",
-                "apps/engine/modules/computer/app/services/folder/acknowledge.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/bound.go",
-                "apps/engine/modules/computer/domain/mutation/outcome.go",
-                "apps/engine/modules/computer/app/services/mutation/settings.go",
-                "apps/engine/boot/boot.go",
-                "apps/engine/boot/container/serve.go",
-                "apps/engine/boot/container/chat.go",
-                "apps/engine/boot/container/storage.go",
-                "apps/engine/boot/container/settings.go",
-                "apps/engine/modules/chat/app/services/handoff/retirement.go",
-                "pkg/lifetime/lifetime.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/owner.go",
-                "apps/engine/modules/computer/app/capabilities/delivery/capability.go",
-                "apps/engine/modules/computer/infra/repos/mutation/codec.go",
-                "apps/engine/modules/computer/infra/filesystem/digest.go",
-              ],
-            },
-            witnessSourceSHA: report.mutationWitnessSourceSHA,
-          },
-        });
-        settingsCurrent = await applyMutationJourney({
-          settings: settingsCurrent,
-          window,
-          workspaceId,
-          configure,
-          hidden,
-          active,
-          ledger: () => ledgerWitness(site.driver.snapshot()),
-          save,
-          report: mutationReport,
-          buildId: selected.buildId,
-          goProfile: launch.goProfile,
-          launchPhysical: launch.physical,
-          workspacePhysical,
-          stateRoot,
-          workspaceRoot,
-          regular,
-          document,
-          physicalDirectory,
-        });
-        savedSettings = await document(
-          path.join(stateRoot, "config.json"),
-          256 * 1024,
-        );
-        assert.deepEqual(savedSettings.value, settingsCurrent);
-        report.settingsSHA = savedSettings.sha256;
-        launch.settings = savedSettings;
-        break workspaceJourney;
-      }
+
       for (const command of [
         folderGuide(settingsCurrent, selected.buildId, workspaceId),
         { kind: "computer.list-workspace", workspaceId, relativePath: "." },
@@ -2669,82 +1897,16 @@ async function native(selected, inputs, report, save) {
         selected.buildId,
       );
       report.readDiscard.settings = configured;
-      if (selected.chatTwoTurn) {
-        assert.equal(
-          workspace.label,
-          path.basename(workspaceRoot),
-          "CHAT_FIXTURE_WORKSPACE_LABEL_CROSSED",
-        );
-        await runChatJourney({ window, workspace, configured, hidden });
-        savedSettings = await document(
-          path.join(stateRoot, "config.json"),
-          256 * 1024,
-        );
-        launch.settings = savedSettings;
-        report.settingsSHA = savedSettings.sha256;
-        break workspaceJourney;
-      }
-      let originalUi;
-      const forbiddenUi = selected.readAccount
-        ? [accountSession.user.id, accountSession.account.id]
-        : [];
-      if (selected.readAccount) {
-        report.readAccount = {
-          limits: readAccountLimits,
-          observations: [],
-          commands: [],
-          sourceBinding: {
-            packageSourceCommit: inputs.identity.sourceCommit,
-            inputs: inputs.readAccountInputs,
-          },
-        };
-        report.readAccount.initialDiagnostics = await refreshAccountUi(
-          window,
-          configured.revision,
-        );
-        await window
-          .getByRole("button", { name: "Home", exact: true })
-          .click({ timeout: 5000 });
-        await window
-          .locator("[data-home-view]")
-          .waitFor({ state: "visible", timeout: 5000 });
-        await hidden();
-        const section = window.locator(
-          'section[aria-label="Read-only file preview"]',
-        );
-        report.readAccount.beforeSelection = await readAccountUi(window);
-        // The wrapping label includes the select's option text. Match the
-        // unique combobox inside the exact preview section, not that full text.
-        await section
-          .getByRole("combobox")
-          .selectOption(workspaceId, { timeout: 5000 });
-        await accountUiAction(window, "Choose file…", "Discard preview");
-        await hidden();
-        originalUi = accountUiWitness(
-          await readAccountUi(window),
-          workspace,
-          "prepared",
-          undefined,
-          forbiddenUi,
-        );
-        assert.equal(
-          originalUi.revision,
-          configured.revision,
-          "ACCOUNT_UI_CONFIGURATION_CROSSED",
-        );
-        launch.readPreview = originalUi.preview;
-        report.readAccount.originalUi = originalUi;
-        ledgerWitness(site.driver.snapshot());
-      } else {
-        const prepared = await configure({
-          kind: "chatgpt.prepare-readonly-task",
-          workspaceId,
-        });
-        assert.equal(prepared.ok, true, "READ_PREVIEW_FAILED");
-        retainedApprovedSettings(prepared.snapshot.settings, configured);
-        previewWitness(prepared.evidence, workspace);
-        launch.readPreview = prepared.evidence;
-      }
+
+      const prepared = await configure({
+        kind: "chatgpt.prepare-readonly-task",
+        workspaceId,
+      });
+      assert.equal(prepared.ok, true, "READ_PREVIEW_FAILED");
+      retainedApprovedSettings(prepared.snapshot.settings, configured);
+      previewWitness(prepared.evidence, workspace);
+      launch.readPreview = prepared.evidence;
+
       const previewJournal = await captureJournal("read-preview");
       await capture("read-preview-approved", settings.computer.computerId);
       const legacyPath = path.join(
@@ -2758,215 +1920,42 @@ async function native(selected, inputs, report, save) {
         "prepared",
       );
       report.readDiscard.legacyPrepared = legacyPrepared;
-      if (selected.readAccount) {
-        const observeAccount = async (label, phase) => {
-          active();
-          await hidden();
-          const ui = await readAccountUi(window);
-          accountUiWitness(ui, workspace, phase, originalUi, forbiddenUi);
-          const journal = await captureJournal(label);
-          assert.deepEqual(
-            journal,
-            previewJournal,
-            "ACCOUNT_CHAT_TURN_MUTATED",
-          );
-          assert.deepEqual(
-            await document(legacyPath, 65536),
-            legacyPrepared,
-            "ACCOUNT_LEGACY_TURN_MUTATED",
-          );
-          const configuration = await document(
-            path.join(stateRoot, "config.json"),
-            256 * 1024,
-          );
-          retainedApprovedSettings(configuration.value, configured);
-          await capture(label, settings.computer.computerId);
-          const ledger = site.driver.snapshot();
-          ledgerWitness(ledger);
-          report.readAccount.observations.push({
-            label,
-            phase,
-            ui,
-            journal,
-            configuration,
-            ledger,
-          });
-          await save();
-        };
-        const gets = (expected) => {
-          accountLedgerWitness(
-            site.driver.snapshot(),
-            expected,
-            accountSession,
-          );
-          accountGets = expected;
-        };
-        const remount = async (label, phase) => {
-          await window
-            .locator('section[aria-label="Selected file metadata"]')
-            .getByRole("button", { name: "Open ChatGPT", exact: true })
-            .click({ timeout: 5000 });
-          await window
-            .locator('section[aria-label="Read-only file preview"]')
-            .waitFor({ state: "detached", timeout: 5000 });
-          await hidden();
-          ledgerWitness(site.driver.snapshot());
-          await window
-            .getByRole("button", { name: "Home", exact: true })
-            .click({ timeout: 5000 });
-          await window
-            .locator("[data-home-view]")
-            .waitFor({ state: "visible", timeout: 5000 });
-          await window
-            .locator('section[aria-label="Read-only file preview"]')
-            .getByRole("button", { name: "Discard preview", exact: true })
-            .waitFor({ state: "visible", timeout: 5000 });
-          await observeAccount(label, phase);
-        };
-        await observeAccount(
-          "react-preview-before-inspect-zero-get",
-          "prepared",
-        );
-        await accountUiAction(
-          window,
-          "Inspect current account",
-          "Use this account",
-        );
-        gets(1);
-        await observeAccount("react-explicit-inspect-one-get", "observed");
-        // Exact UI success and independent zero-Send/one-GET/journal observations
-        // above are prerequisites. Unknown/refused first results never get here.
-        const inspected = await configure({
-          kind: "chatgpt.inspect-readonly-account",
-          operationId: originalUi.preview.operationId,
-        });
-        const confirmationId = accountReplyWitness(
-          inspected,
-          configured,
-          originalUi,
-          "observed",
-        );
-        report.readAccount.commands.push({
-          kind: "known-original-duplicate-inspect",
-          reply: inspected,
-        });
-        await observeAccount(
-          "duplicate-inspect-no-get-no-turn-change",
-          "observed",
-        );
-        await remount(
-          "observed-chatgpt-home-remount-no-implicit-effects",
-          "observed",
-        );
-        const diagnostics = await refreshAccountUi(window, originalUi.revision);
-        const refreshed = await ready(window, active);
-        retainedApprovedSettings(refreshed.configuration.settings, configured);
-        assert.ok(
-          diagnostics.includes(
-            `Configuration revision: ${originalUi.revision}.`,
-          ),
-        );
-        await window
-          .getByRole("button", { name: "Home", exact: true })
-          .click({ timeout: 5000 });
-        await window
-          .locator("[data-home-view]")
-          .waitFor({ state: "visible", timeout: 5000 });
-        await observeAccount(
-          "observed-same-revision-refresh-retained",
-          "observed",
-        );
-        await accountUiAction(window, "Use this account", "approved");
-        gets(2);
-        await observeAccount(
-          "react-explicit-account-confirmed-two-gets",
-          "approved",
-        );
-        // Reuse the exact original operation + confirmation. No replacement key,
-        // reinspection or reapproval is authorized after unknown/refused work.
-        const approved = await configure({
-          kind: "chatgpt.approve-readonly-account",
-          operationId: originalUi.preview.operationId,
-          confirmationId,
-        });
-        accountReplyWitness(
-          approved,
-          configured,
-          originalUi,
-          "approved",
-          confirmationId,
-        );
-        report.readAccount.commands.push({
-          kind: "known-original-duplicate-confirm",
-          reply: approved,
-        });
-        await observeAccount(
-          "duplicate-confirm-no-get-no-turn-change",
-          "approved",
-        );
-        await remount(
-          "approved-chatgpt-home-remount-no-implicit-effects",
-          "approved",
-        );
-        report.readAccount.confirmationId = confirmationId;
-      } else {
-        const repeated = await configure({
-          kind: "chatgpt.prepare-readonly-task",
-          workspaceId,
-        });
-        assert.equal(repeated.ok, true, "READ_DUPLICATE_PREPARE_FAILED");
-        assert.deepEqual(
-          repeated.evidence,
-          launch.readPreview,
-          "READ_DUPLICATE_PREVIEW_CHANGED",
-        );
-        retainedApprovedSettings(repeated.snapshot.settings, configured);
-        assert.deepEqual(
-          await captureJournal("duplicate-read-preview"),
-          previewJournal,
-          "READ_DUPLICATE_ADMISSION_WRITES",
-        );
-        assert.deepEqual(
-          await document(legacyPath, 65536),
-          legacyPrepared,
-          "READ_DUPLICATE_LEGACY_PREPARE_WRITES",
-        );
-        await capture(
-          "duplicate-read-preview-approved",
-          settings.computer.computerId,
-        );
-      }
+
+      const repeated = await configure({
+        kind: "chatgpt.prepare-readonly-task",
+        workspaceId,
+      });
+      assert.equal(repeated.ok, true, "READ_DUPLICATE_PREPARE_FAILED");
+      assert.deepEqual(
+        repeated.evidence,
+        launch.readPreview,
+        "READ_DUPLICATE_PREVIEW_CHANGED",
+      );
+      retainedApprovedSettings(repeated.snapshot.settings, configured);
+      assert.deepEqual(
+        await captureJournal("duplicate-read-preview"),
+        previewJournal,
+        "READ_DUPLICATE_ADMISSION_WRITES",
+      );
+      assert.deepEqual(
+        await document(legacyPath, 65536),
+        legacyPrepared,
+        "READ_DUPLICATE_LEGACY_PREPARE_WRITES",
+      );
+      await capture(
+        "duplicate-read-preview-approved",
+        settings.computer.computerId,
+      );
+
       const operationId = launch.readPreview.operationId;
-      if (selected.readAccount) {
-        await accountUiAction(window, "Discard preview", "discarded");
-        const ui = await readAccountUi(window);
-        assert.equal(ui.operationId, null, "ACCOUNT_DISCARD_PREVIEW_RETAINED");
-        assert.equal(
-          ui.buttons.some((button) =>
-            [
-              "Discard preview",
-              "Use this account",
-              "Inspect current account",
-            ].includes(button.name),
-          ),
-          false,
-          "ACCOUNT_DISCARD_CONTROLS_RETAINED",
-        );
-        assert.ok(
-          ui.text.includes("The exact preview was discarded."),
-          "ACCOUNT_DISCARD_UI_UNCONFIRMED",
-        );
-        await hidden();
-        ledgerWitness(site.driver.snapshot());
-        report.readAccount.discardUi = ui;
-      } else {
-        const discarded = await configure({
-          kind: "chatgpt.cancel-readonly-task",
-          operationId,
-        });
-        assert.equal(discarded.ok, true, "READ_DISCARD_NOT_CONFIRMED");
-        retainedApprovedSettings(discarded.snapshot.settings, configured);
-      }
+
+      const discarded = await configure({
+        kind: "chatgpt.cancel-readonly-task",
+        operationId,
+      });
+      assert.equal(discarded.ok, true, "READ_DISCARD_NOT_CONFIRMED");
+      retainedApprovedSettings(discarded.snapshot.settings, configured);
+
       launch.readDiscarded = true;
       const discardedJournal = await captureJournal(
         "explicit-discard-cancel-ack",
@@ -3014,31 +2003,16 @@ async function native(selected, inputs, report, save) {
     await hidden();
     active();
     await close();
-    if (selected.chatTwoTurn) {
-      report.chatTwoTurn.quit.status = launch.status;
-      await save();
-    } else
-      await capture(
-        selected.settingsEditMutation
-          ? "confirmed-quit-mutation-result-unacknowledged"
-          : selected.readDiscard
-            ? "confirmed-quit-read-discard"
-            : "confirmed-quit-zero-authority",
-        settings.computer.computerId,
-      );
-    if (selected.reopen || selected.chatHistoryReopen) {
+    await capture(
+      selected.readDiscard
+        ? "confirmed-quit-read-discard"
+        : "confirmed-quit-zero-authority",
+      settings.computer.computerId,
+    );
+    if (selected.reopen) {
       // Only this straight-line success path can launch the one successor.
       // No relaunch is reachable from catch/finally or an unknown receipt.
-      if (selected.chatHistoryReopen) {
-        permitCleanReopen(report.launches[0]);
-        assert.equal(report.chatTwoTurn.journeyPassed, true);
-        ledgerWitness(report.launches[0].terminalLedger);
-        historyRetirementWitness(
-          report.launches[0].retiredJournal.value,
-          report.launches[0].readyJournal.value,
-          historyOriginals(report.chatTwoTurn),
-        );
-      } else permitReopen(report.launches[0], freshReopen);
+      permitReopen(report.launches[0], freshReopen);
       active();
       const reattested = await attest(selected);
       assert.deepEqual(reattested, inputs, "ARTIFACT_CHANGED_BEFORE_REOPEN");
@@ -3090,280 +2064,108 @@ async function native(selected, inputs, report, save) {
       );
       if (!freshReopen)
         await captureHandoff(report.launches[0].terminalHandoff);
-      if (selected.chatHistoryReopen) {
+
+      if (selected.readDiscard) {
         retainedApprovedSettings(reopened.settings, savedSettings.value);
-        if (selected.chatTyped)
-          await observeTypedComputer("successor-ready-zero-authority");
-        const successor = launch;
-        const originals = historyOriginals(report.chatTwoTurn);
-        const bootstrap = await bounded(
-          reopened.window.evaluate(() => window.farol.bootstrap()),
-          5000,
-          "HISTORY_BOOTSTRAP_UNKNOWN",
+        approvedSettingsWitness(
+          reopened.settings,
+          workspaceRoot,
+          workspacePhysical,
+          selected.buildId,
         );
-        assert.deepEqual(bootstrap.chatHistoryContext, {
-          profileId: successor.readyJournal.value.scope.ProfileID,
-          backendGeneration:
-            successor.readyJournal.value.scope.BackendGeneration,
-        });
-        const retainedConfig = await document(
-          path.join(stateRoot, "config.json"),
-          256 * 1024,
-        );
-        const providerBefore = site.driver.snapshot();
-        const history = (report.historyReopen = {
-          limits: historyLimits,
-          originals,
-          context: bootstrap.chatHistoryContext,
-          passed: false,
-        });
-        const unchanged = async () => {
-          if (selected.chatTyped)
-            await observeTypedComputer("history-read-zero-authority");
-          ledgerWitness(site.driver.snapshot());
-          assert.deepEqual(
-            site.driver.snapshot(),
-            providerBefore,
-            "HISTORY_PROVIDER_ACTIVITY",
-          );
-          assert.deepEqual(
-            await document(
-              path.join(stateRoot, "go-core/chat/chat-lifecycle.json"),
-              1024 * 1024,
-            ),
-            successor.readyJournal,
-            "HISTORY_MUTATED_SUCCESSOR_JOURNAL",
-          );
-          assert.deepEqual(
-            await document(path.join(stateRoot, "config.json"), 256 * 1024),
-            retainedConfig,
-            "HISTORY_MUTATED_CONFIGURATION",
-          );
-          if (!selected.chatTyped) {
-            assert.equal(
-              (
-                await regular(path.join(workspaceRoot, readCanary.relativePath))
-              ).toString("utf8"),
-              readCanary.text,
-            );
-            assert.deepEqual(
-              await physicalDirectory(workspaceRoot),
-              workspacePhysical,
-            );
-          }
-        };
-        await unchanged();
-        await runHistoryReadJourney({
-          window: reopened.window,
-          originals,
-          hidden: reopened.hidden,
-          active,
-          unchanged,
-          report: history,
-          save,
-        });
-        await reopened.hidden();
-        active();
-        await close();
-        history.quit = {
-          status: launch.status,
-          receipt: launch.quitReceipt,
-          cleanup: { ...launch.cleanup },
-        };
         assert.deepEqual(
-          site.driver.snapshot(),
-          providerBefore,
-          "HISTORY_QUIT_PROVIDER_ACTIVITY",
+          await physicalDirectory(workspaceRoot),
+          workspacePhysical,
+          "READ_REOPEN_WORKSPACE_PHYSICAL_CHANGED",
         );
-        await save();
-      } else {
-        if (selected.settingsEditMutation) {
-          assert.deepEqual(
-            reopened.settings,
-            savedSettings.value,
-            "MUTATION_PENDING_NOT_RETAINED_ON_REOPEN",
-          );
-          const configure = async (command) => {
-            active();
-            await reopened.hidden();
-            const reply = await bounded(
-              reopened.window.evaluate(
-                (command) => window.farol.configure(command),
-                command,
-              ),
-              20000,
-              "MUTATION_REOPEN_COMMAND_OUTCOME_UNKNOWN",
-            );
-            ledgerWitness(site.driver.snapshot());
-            await reopened.hidden();
-            return reply;
-          };
-          const acknowledged = await reopenMutationJourney({
-            window: reopened.window,
-            configure,
-            hidden: reopened.hidden,
-            active,
-            ledger: () => ledgerWitness(site.driver.snapshot()),
-            save,
-            report: report.settingsEditMutation,
-            stateRoot,
-            workspaceRoot,
-            regular,
-            document,
-            physicalDirectory,
-          });
-          savedSettings = await document(
-            path.join(stateRoot, "config.json"),
-            256 * 1024,
-          );
-          assert.deepEqual(savedSettings.value, acknowledged);
-          await reopened.window
-            .getByRole("button", { name: "Home", exact: true })
-            .click({ timeout: 5000 });
-        } else if (selected.readDiscard) {
-          retainedApprovedSettings(reopened.settings, savedSettings.value);
-          approvedSettingsWitness(
-            reopened.settings,
-            workspaceRoot,
-            workspacePhysical,
-            selected.buildId,
-          );
-          assert.deepEqual(
-            await physicalDirectory(workspaceRoot),
-            workspacePhysical,
-            "READ_REOPEN_WORKSPACE_PHYSICAL_CHANGED",
-          );
-          assert.equal(
-            (
-              await regular(path.join(workspaceRoot, readCanary.relativePath))
-            ).toString("utf8"),
-            readCanary.text,
-          );
-          assert.deepEqual(
-            await document(
-              path.join(
-                stateRoot,
-                "chatgpt-task-journal/chatgpt-task-journal.json",
-              ),
-              65536,
+        assert.equal(
+          (
+            await regular(path.join(workspaceRoot, readCanary.relativePath))
+          ).toString("utf8"),
+          readCanary.text,
+        );
+        assert.deepEqual(
+          await document(
+            path.join(
+              stateRoot,
+              "chatgpt-task-journal/chatgpt-task-journal.json",
             ),
-            report.readDiscard.legacyDiscarded,
-            "READ_REOPEN_LEGACY_JOURNAL_CHANGED",
-          );
-          // This journey opened Browser in a configured profile. Use ordinary
-          // navigation instead of assuming its retained surface is fresh Home.
-          await reopened.window
-            .getByRole("button", { name: "Home", exact: true })
-            .click({ timeout: 5000 });
-        } else {
-          retainedSettings(reopened.settings, savedSettings.value);
-          // Incomplete Setup starts on Welcome even when openAtLaunch is Home.
-          // Navigate explicitly before asserting the retained Home state.
-          await reopened.window
-            .getByRole("button", { name: "Home", exact: true })
-            .click({ timeout: 5000 });
-        }
-        await reopened.window
-          .locator("[data-home-view]")
-          .waitFor({ state: "visible", timeout: 5000 });
+            65536,
+          ),
+          report.readDiscard.legacyDiscarded,
+          "READ_REOPEN_LEGACY_JOURNAL_CHANGED",
+        );
+        // This journey opened Browser in a configured profile. Use ordinary
+        // navigation instead of assuming its retained surface is fresh Home.
         await reopened.window
           .getByRole("button", { name: "Home", exact: true })
-          .waitFor({ state: "visible", timeout: 5000 });
-        await reopened.window.waitForFunction(
-          () =>
-            document.querySelector(".desktop")?.dataset.theme === "graphite",
-          undefined,
-          { timeout: 5000 },
-        );
-        launch.appearance = await bounded(
-          reopened.window.evaluate(() => {
-            const saved = JSON.parse(
-              localStorage.getItem("farol.appearance.v1") ?? "null",
-            );
-            return {
-              persistedTheme: saved?.theme,
-              renderedTheme: document.querySelector(".desktop")?.dataset.theme,
-            };
-          }),
-          3000,
-          "REOPEN_APPEARANCE_UNKNOWN",
-        );
-        assert.deepEqual(launch.appearance, {
-          persistedTheme: "graphite",
-          renderedTheme: "graphite",
-        });
-        if (selected.readAccount) {
-          const ui = await readAccountUi(reopened.window);
-          assert.equal(
-            ui.operationId,
-            null,
-            "ACCOUNT_REOPEN_PREVIEW_RESURRECTED",
-          );
-          assert.equal(
-            ui.text.includes(report.readAccount.originalUi.preview.operationId),
-            false,
-            "ACCOUNT_REOPEN_ORIGINAL_RECEIPT_RESURRECTED",
-          );
-          assert.equal(
-            ui.buttons.some((button) =>
-              [
-                "Inspect current account",
-                "Use this account",
-                "Discard preview",
-              ].includes(button.name),
-            ),
-            false,
-            "ACCOUNT_REOPEN_CONTROLS_RESURRECTED",
-          );
-          ledgerWitness(site.driver.snapshot());
-          report.readAccount.reopenUi = ui;
-        }
-        const reopenedSettings = await document(
-          path.join(stateRoot, "config.json"),
-          256 * 1024,
-        );
-        if (selected.settingsEditMutation)
-          assert.deepEqual(reopenedSettings, savedSettings);
-        else if (selected.readDiscard)
-          retainedApprovedSettings(reopenedSettings, savedSettings);
-        else retainedSettings(reopenedSettings.value, savedSettings.value);
-        launch.settings = reopenedSettings;
-        await capture(
-          selected.settingsEditMutation
-            ? "reopen-mutation-result-observed-and-go-acknowledged"
-            : selected.readDiscard
-              ? "reopen-ready-retained-approval"
-              : "reopen-ready-zero-authority",
-          settings.computer.computerId,
-        );
-        await reopened.hidden();
-        active();
-        await close();
-        await capture(
-          selected.settingsEditMutation
-            ? "reopen-confirmed-quit-mutation-result-acknowledged"
-            : selected.readDiscard
-              ? "reopen-confirmed-quit-retained-approval"
-              : "reopen-confirmed-quit-zero-authority",
-          settings.computer.computerId,
-        );
+          .click({ timeout: 5000 });
+      } else {
+        retainedSettings(reopened.settings, savedSettings.value);
+        // Incomplete Setup starts on Welcome even when openAtLaunch is Home.
+        // Navigate explicitly before asserting the retained Home state.
+        await reopened.window
+          .getByRole("button", { name: "Home", exact: true })
+          .click({ timeout: 5000 });
       }
+      await reopened.window
+        .locator("[data-home-view]")
+        .waitFor({ state: "visible", timeout: 5000 });
+      await reopened.window
+        .getByRole("button", { name: "Home", exact: true })
+        .waitFor({ state: "visible", timeout: 5000 });
+      await reopened.window.waitForFunction(
+        () => document.querySelector(".desktop")?.dataset.theme === "graphite",
+        undefined,
+        { timeout: 5000 },
+      );
+      launch.appearance = await bounded(
+        reopened.window.evaluate(() => {
+          const saved = JSON.parse(
+            localStorage.getItem("farol.appearance.v1") ?? "null",
+          );
+          return {
+            persistedTheme: saved?.theme,
+            renderedTheme: document.querySelector(".desktop")?.dataset.theme,
+          };
+        }),
+        3000,
+        "REOPEN_APPEARANCE_UNKNOWN",
+      );
+      assert.deepEqual(launch.appearance, {
+        persistedTheme: "graphite",
+        renderedTheme: "graphite",
+      });
+
+      const reopenedSettings = await document(
+        path.join(stateRoot, "config.json"),
+        256 * 1024,
+      );
+      if (selected.readDiscard)
+        retainedApprovedSettings(reopenedSettings, savedSettings);
+      else retainedSettings(reopenedSettings.value, savedSettings.value);
+      launch.settings = reopenedSettings;
+      await capture(
+        selected.readDiscard
+          ? "reopen-ready-retained-approval"
+          : "reopen-ready-zero-authority",
+        settings.computer.computerId,
+      );
+      await reopened.hidden();
+      active();
+      await close();
+      await capture(
+        selected.readDiscard
+          ? "reopen-confirmed-quit-retained-approval"
+          : "reopen-confirmed-quit-zero-authority",
+        settings.computer.computerId,
+      );
     }
     report.scenarioPassed = true;
   } catch (error) {
     if (launch) {
-      if (selected.chatTwoTurn) {
-        launch.journeyFailedObservedMillis = performance.now();
-        launch.browserFailuresObservedAtJourneyFailure = structuredClone(
-          launch.browserFailures ?? [],
-        );
-      }
       launch.journeyError = String(error);
-      if (
-        !["confirmed-clean-quit", "quit-go-core-unconfirmed"].includes(
-          launch.status,
-        )
-      )
+      if (launch.status !== "confirmed-clean-quit")
         launch.status = "failed-or-unknown";
     }
     throw error;
@@ -3384,7 +2186,7 @@ async function native(selected, inputs, report, save) {
     if (site) {
       report.ledger = site.driver.snapshot();
       try {
-        ledgerWitness(report.ledger);
+        zeroSends(report.ledger);
       } catch (error) {
         report.cleanup.ledgerError = String(error);
       }
@@ -3398,22 +2200,11 @@ async function native(selected, inputs, report, save) {
     process.off("SIGINT", cancel);
     process.off("SIGTERM", cancel);
     try {
-      assertProfileDisposalEligible(
-        report,
-        selected.reopen || selected.chatHistoryReopen ? 2 : 1,
-      );
+      assertProfileDisposalEligible(report, selected.reopen ? 2 : 1);
       await fs.rm(temporary, { recursive: true });
       report.cleanup.temporaryRemoved = true;
     } catch (error) {
       report.cleanup.retainedReason = String(error);
-      if (selected.chatTwoTurn) {
-        report.chatTwoTurn.quarantine = {
-          path: temporary,
-          reason: String(error),
-          action:
-            "Preserve in place. Lead must inspect the original receipt/process state; no automatic replay, relaunch, retry Quit or force-kill.",
-        };
-      }
     }
     await save();
   }
@@ -3754,9 +2545,7 @@ function selfTest() {
   reject(() =>
     selection(["--window-close-reopen", "--window-close-reopen", ...args]),
   );
-  reject(() =>
-    selection(["--window-close-reopen", "--chat-two-turn", ...args]),
-  );
+
   reject(() => selection(["--window-close-reopen", "--reopen", ...args]));
   pass(() =>
     assert.equal(selection(["--run-native", ...args]).mode, "--run-native"),
@@ -3808,12 +2597,7 @@ function selfTest() {
       true,
     ),
   );
-  for (const extra of [
-    [],
-    ["--read-discard"],
-    ["--settings-edit-mutation"],
-    ["--settings-idle-delay"],
-  ]) {
+  for (const extra of [[], ["--read-discard"], ["--settings-idle-delay"]]) {
     reject(() =>
       selection([
         "--settings-idle-delay",
@@ -4134,29 +2918,6 @@ function selfTest() {
   );
   readWitnessSelfTest(pass, reject);
   settingsWitnessSelfTest(pass, reject, readCanary.relativePath);
-  readAccountSelfTest(pass, reject);
-  const accountArgs = [
-    "--read-account",
-    "--read-discard",
-    "--reopen",
-    ...packageArgs,
-  ];
-  pass(() => assert.equal(selection(accountArgs).readAccount, true));
-  pass(() => assert.equal(selection(args).readAccount, false));
-  pass(() =>
-    assert.equal(
-      selection(["--run-native", ...accountArgs]).mode,
-      "--run-native",
-    ),
-  );
-  for (const invalid of [
-    ["--read-account", ...packageArgs],
-    ["--read-account", "--reopen", ...packageArgs],
-    ["--read-account", "--read-discard", ...packageArgs],
-    ["--read-account", "--read-discard", "--reopen", ...args],
-    ["--read-account", ...accountArgs],
-  ])
-    reject(() => selection(invalid));
   pass(() =>
     assert.equal(
       selection(["--read-discard", "--reopen", ...packageArgs]).readDiscard,
@@ -4178,12 +2939,6 @@ function selfTest() {
     ...packageArgs,
   ];
   pass(() => assert.equal(selection(snapshotArgs).editSnapshot, true));
-  pass(() =>
-    assert.equal(
-      selection(["--edit-snapshot", ...accountArgs]).readAccount,
-      true,
-    ),
-  );
   pass(() => assert.equal(selection(args).editSnapshot, false));
   pass(() =>
     assert.equal(
@@ -4199,182 +2954,30 @@ function selfTest() {
     ["--edit-snapshot", ...snapshotArgs],
   ])
     reject(() => selection(invalid));
-  const mutationChecksStart = checks;
-  mutationWitnessSelfTest(pass, reject);
-  const mutationArgs = ["--settings-edit-mutation", "--reopen", ...packageArgs];
-  pass(() => assert.equal(selection(mutationArgs).settingsEditMutation, true));
-  pass(() =>
-    assert.equal(
-      selection(["--run-native", ...mutationArgs]).mode,
-      "--run-native",
-    ),
-  );
-  pass(() => assert.equal(selection(args).settingsEditMutation, false));
-  for (const invalid of [
-    ["--settings-edit-mutation", ...packageArgs],
-    ["--settings-edit-mutation", "--reopen", ...args],
-    ["--settings-edit-mutation", ...mutationArgs],
-    ["--read-discard", ...mutationArgs],
-    ["--read-account", ...mutationArgs],
-    ["--edit-snapshot", ...mutationArgs],
-  ])
-    reject(() => selection(invalid));
-  // Existing closure self-tests already reject unknown child, drain, marker,
-  // handoff and provider terminal states. They gate this mode unchanged.
-  const conversationChecksStart = checks;
-  pass(() =>
-    assert.equal(selection(["--chat-two-turn", ...args]).chatTwoTurn, true),
-  );
-  for (const flag of [
-    "--reopen",
-    "--read-discard",
-    "--read-account",
-    "--edit-snapshot",
-    "--settings-edit-mutation",
-    "--chat-two-turn",
-  ])
-    reject(() => selection(["--chat-two-turn", flag, ...args]));
-  reject(() => selection(["--chat-two-turn", ...packageArgs]));
-  conversationWitnessSelfTest(pass, reject);
-  pass(() =>
-    assert.equal(
-      selection(["--chat-two-turn", "--chat-history-reopen", ...args])
-        .chatHistoryReopen,
-      true,
-    ),
-  );
-  for (const invalid of [
-    ["--chat-history-reopen", ...args],
-    [
-      "--chat-two-turn",
-      "--chat-history-reopen",
-      "--chat-history-reopen",
-      ...args,
-    ],
-    ["--chat-two-turn", "--chat-history-reopen", "--reopen", ...args],
-    ["--chat-two-turn", "--chat-history-reopen", ...packageArgs],
-  ])
-    reject(() => selection(invalid));
-  historyWitnessSelfTest(pass, reject);
-  const typedChecksStart = checks;
-  for (const mode of ["--check", "--run-native"])
-    for (const history of [[], ["--chat-history-reopen"]])
-      pass(() => {
-        const selected = selection([
-          mode,
-          "--chat-two-turn",
-          "--chat-typed",
-          ...history,
-          ...args,
-        ]);
-        assert.equal(selected.chatTyped, true);
-        assert.equal(selected.chatHistoryReopen, history.length === 1);
-        assert.equal(selected.mode, mode);
-      });
-  for (const invalid of [
-    ["--chat-typed", ...args],
-    ["--chat-typed", "--chat-history-reopen", ...args],
-    ["--chat-two-turn", "--chat-typed", "--chat-typed", ...args],
-    ["--chat-two-turn", "--chat-typed", ...packageArgs],
-    ...[
-      "--reopen",
-      "--read-discard",
-      "--read-account",
-      "--edit-snapshot",
-      "--settings-edit-mutation",
-    ].map((flag) => ["--chat-two-turn", "--chat-typed", flag, ...args]),
-  ])
-    reject(() => selection(invalid));
-  pass(() =>
-    assert.equal(selection(["--chat-two-turn", ...args]).chatTyped, false),
-  );
-  typedConversationWitnessSelfTest(pass, reject);
-  const typedSettings = conversationSeed(
-    "12345678-1234-4234-8234-123456789012",
-  );
-  typedSettings.computer.computerId = profile.computerId;
-  pass(() => {
-    typedComputerSettingsWitness(typedSettings);
-    zeroAuthority(profile, access, typedSettings.computer.computerId);
-  });
-  for (const [key, value] of [
-    ["approval", { workspaces: [] }],
-    ["participants", { fabricated: {} }],
-    ["revision", "1"],
-    ["generation", "1"],
-    ["seenApproval", true],
-  ])
-    reject(() => {
-      typedComputerSettingsWitness(typedSettings);
-      zeroAuthority(
-        profile,
-        { ...access, [key]: value },
-        typedSettings.computer.computerId,
-      );
-    });
   process.stdout.write(
-    `Go startup harness browser-free contract checks: ${checks} passed (${mutationChecksStart - snapshotChecksStart} edit-snapshot, ${conversationChecksStart - mutationChecksStart} settings-edit-mutation, ${typedChecksStart - conversationChecksStart} chat-two-turn/history, ${checks - typedChecksStart} chat-typed); native NOT RUN\n`,
+    `Go startup harness browser-free contract checks: ${checks} passed (${checks - snapshotChecksStart} edit-snapshot); native NOT RUN\n`,
   );
 }
 
 async function main(args) {
   const selected = selection(args);
-  if (
-    selected.mode === "--run-native" &&
-    (selected.readAccount || selected.settingsEditMutation)
-  ) {
-    reportRetiredJourney(
-      selected.readAccount
-        ? "go-core-read-account-settings-edit-observer"
-        : "go-core-settings-edit-mutation-observer",
-      "The selected native mode requires the removed Settings Diagnostics observer.",
-    );
-    return;
-  }
   const report = {
     contract,
     scenario: selected.windowCloseReopen
       ? contract.windowCloseReopen
       : selected.settingsIdleDelay
         ? contract.settingsIdleDelay
-        : selected.chatHistoryReopen
-          ? `${selected.chatTyped ? `${contract.chatTyped}; ` : ""}${contract.chatHistoryReopen}`
-          : selected.chatTyped
-            ? contract.chatTyped
-            : selected.chatTwoTurn
-              ? contract.chatTwoTurn
-              : selected.settingsEditMutation
-                ? contract.settingsEditMutation
-                : selected.editSnapshot
-                  ? `${contract.editSnapshot}; ${selected.readAccount ? contract.readAccount : contract.readDiscard}`
-                  : selected.readAccount
-                    ? contract.readAccount
-                    : selected.readDiscard
-                      ? contract.readDiscard
-                      : contract.scenario,
-    missingWitnesses: selected.chatHistoryReopen
-      ? [
-          ...historyLimits,
-          ...(selected.chatTyped ? typedConversationLimits : []),
-        ]
-      : selected.chatTyped
-        ? typedConversationLimits
-        : selected.chatTwoTurn
-          ? conversationLimits
-          : selected.settingsEditMutation
-            ? mutationLimits
-            : selected.readAccount
-              ? [...contract.readDiscardLimits, ...readAccountLimits]
-              : selected.readDiscard
-                ? contract.readDiscardLimits
-                : contract.missingWitnesses,
-    isolation: selected.chatTyped
-      ? "Private disposable HOME/AppData, no Computer workspace or picker seam; all test windows hidden/unfocused; independent zero-grant settings/access observations; no hermetic all-paths claim"
-      : selected.readDiscard ||
-          selected.settingsEditMutation ||
-          selected.chatTwoTurn
-        ? "Private disposable workspace/HOME/AppData with existing E2E dialog seams and all windows hidden/unfocused; Settings executor origin requires exact production-source review; no hermetic all-paths claim"
-        : contract.isolation,
+        : selected.editSnapshot
+          ? `${contract.editSnapshot}; ${contract.readDiscard}`
+          : selected.readDiscard
+            ? contract.readDiscard
+            : contract.scenario,
+    missingWitnesses: selected.readDiscard
+      ? contract.readDiscardLimits
+      : contract.missingWitnesses,
+    isolation: selected.readDiscard
+      ? "Private disposable workspace/HOME/AppData with existing E2E dialog seams and all windows hidden/unfocused; Settings executor origin requires exact production-source review; no hermetic all-paths claim"
+      : contract.isolation,
     selection: selected,
     status: "checking",
     nativeRun: false,
@@ -4411,30 +3014,7 @@ async function main(args) {
         new URL("./lib/computer-settings-witness.mjs", import.meta.url),
       ),
     );
-    if (selected.chatHistoryReopen)
-      report.historyWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/chat-history-witness.mjs", import.meta.url),
-        ),
-      );
-    if (selected.chatTwoTurn) {
-      report.conversationWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/read-conversation-witness.mjs", import.meta.url),
-        ),
-      );
-      report.browserFailureWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/browser-failure-witness.mjs", import.meta.url),
-        ),
-      );
-    }
-    if (selected.settingsEditMutation)
-      report.mutationWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/settings-mutation-witness.mjs", import.meta.url),
-        ),
-      );
+
     if (selected.editSnapshot) {
       report.snapshotWitnessSourceSHA = hash(
         await regular(
@@ -4447,23 +3027,12 @@ async function main(args) {
         "React guarded-edit Prepare/Cancel controls absent; actual edit UI remains a higher acceptance gate",
       ];
     }
-    if (selected.readAccount)
-      report.readAccountWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/read-account-ui-witness.mjs", import.meta.url),
-        ),
-      );
+
     report.attestation = await attest(selected);
     if (selected.mode === "--check") report.status = "checked-native-not-run";
     else {
       report.nativeRun = true;
-      let nativeError;
-      try {
-        await native(selected, report.attestation, report, save);
-      } catch (error) {
-        if (!selected.chatTwoTurn) throw error;
-        nativeError = error;
-      }
+      await native(selected, report.attestation, report, save);
       const after = await attest(selected);
       assert.deepEqual(
         after,
@@ -4475,41 +3044,19 @@ async function main(args) {
         report.harnessSource,
         "HARNESS_CHANGED_DURING_NATIVE_RUN",
       );
-      if (nativeError) throw nativeError;
-      report.status = selected.chatHistoryReopen
-        ? selected.chatTyped
-          ? "passed-react-typed-two-turn-zero-computer-clean-reopen-historical-reads-no-additional-send"
-          : "passed-react-two-turn-chat-clean-reopen-historical-reads-no-additional-send"
-        : selected.chatTyped
-          ? "passed-react-typed-two-turn-zero-computer-and-confirmed-ordinary-quit"
-          : selected.chatTwoTurn
-            ? "passed-react-two-turn-controlled-chat-and-confirmed-ordinary-quit"
-            : selected.settingsEditMutation
-              ? "passed-react-go-owner-edit-unacknowledged-quit-reopen-observe-go-ack-zero-send"
-              : selected.editSnapshot
-                ? selected.readAccount
-                  ? "passed-settings-edit-snapshot-and-react-read-account-discard-reopen-synthetic-only"
-                  : "passed-settings-edit-snapshot-and-read-discard-reopen-fixture-only"
-                : selected.readAccount
-                  ? "passed-react-read-account-discard-reopen-synthetic-account-only"
-                  : selected.readDiscard
-                    ? "passed-read-preview-discard-reopen-fixture-readiness-only"
-                    : selected.reopen
-                      ? "passed-reopen-startup-zero-authority-only"
-                      : selected.windowCloseReopen
-                        ? "passed-hidden-window-close-reopen-zero-authority-and-confirmed-quit"
-                        : "passed-fresh-startup-zero-authority-only";
+
+      report.status = selected.editSnapshot
+        ? "passed-settings-edit-snapshot-and-read-discard-reopen-fixture-only"
+        : selected.readDiscard
+          ? "passed-read-preview-discard-reopen-fixture-readiness-only"
+          : selected.reopen
+            ? "passed-reopen-startup-zero-authority-only"
+            : selected.windowCloseReopen
+              ? "passed-hidden-window-close-reopen-zero-authority-and-confirmed-quit"
+              : "passed-fresh-startup-zero-authority-only";
     }
   } catch (error) {
-    report.status =
-      selected.chatTwoTurn &&
-      report.chatTwoTurn?.journeyPassed &&
-      report.chatTwoTurn.quit?.status === "quit-go-core-unconfirmed" &&
-      String(error).includes(
-        "CHAT_TWO_TURN_QUIT_GO_CORE_UNCONFIRMED_PROFILE_QUARANTINED",
-      )
-        ? "partial-two-turn-journey-passed-ordinary-quit-unconfirmed"
-        : "failed-or-unknown";
+    report.status = "failed-or-unknown";
     report.error = String(error?.stack ?? error);
     throw error;
   } finally {
