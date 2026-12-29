@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
@@ -41,6 +40,7 @@ func New(store repo.HandoffStore) (*Service, error) {
 	}
 	return &Service{store: store, guard: guard}, nil
 }
+
 func (s *Service) check(ctx context.Context) error {
 	if s == nil || s.store == nil || ctx == nil {
 		return Invalid
@@ -53,6 +53,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (s *Service) load(ctx context.Context) (*domainhandoff.Head, error) {
 	h, err := s.store.Load(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
@@ -87,6 +88,7 @@ func (s *Service) admit(h *domainhandoff.Head, r domainhandoff.Record) ([32]byte
 	}
 	return want, nil
 }
+
 func (s *Service) publish(ctx context.Context, h *domainhandoff.Head, r domainhandoff.Record) (*domainhandoff.Head, error) {
 	want, err := s.admit(h, r)
 	if err != nil {
@@ -135,34 +137,3 @@ func (Opener) Open(store repo.HandoffStore) (capability.RecoveryHandoff, error) 
 }
 
 var _ capability.RecoveryHandoffs = Opener{}
-
-// CaptureCommand names one publication of the actual origin's retirement.
-type CaptureCommand struct {
-	Binding   domainhandoff.Binding
-	HandoffID string
-	Origin    repo.CleanRetirement
-}
-
-type CaptureResult struct{ Publication domainhandoff.Publication }
-
-// ObserveTerminalCommand is the trusted host's observation of its exact child.
-type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
-
-// ObserveTerminalResult carries the verified head after confirmation.
-type ObserveTerminalResult struct{ Head domainhandoff.Head }
-
-// ConsumeCommand consumes the recorded terminated publication for one successor.
-type ConsumeCommand struct {
-	Publication domainhandoff.Publication
-	Consumption domainhandoff.Consumption
-}
-
-// ConsumeResult pairs proof with the ONLY next scope consumed in durable storage.
-// Existing CleanRetirement cannot inspect NewAfterRetirement's next argument:
-// trusted boot MUST pass this exact Scope to that constructor. Never expose proof
-// through wire DTOs. Lost launch/open/handshake cannot replay Consume.
-type ConsumeResult struct {
-	Scope   journal.Scope
-	Proof   repo.CleanRetirement
-	History *HistoryOrigin
-}

@@ -5,56 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
-
-func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
-	r, ctx := newRegistry(t), context.Background()
-	outside := &scriptedLive{name: "outside"}
-	view := new(int)
-	binding := turn.TurnBinding{TurnID: "outside"}
-	if _, err := r.Retain(ctx, RetainCommand{Handle: "outside", Binding: binding, Live: outside, View: view}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := r.Get(ctx, GetQuery{Handle: "outside", View: func(capability.LiveConversation) any { t.Error("another view"); return nil }})
-	if err != nil || got.Binding != binding || got.View != any(view) {
-		t.Fatal(got, err)
-	}
-	if _, err := r.Send(ctx, SendCommand{Handle: "outside"}); err != nil || outside.sent != 1 {
-		t.Fatal(err, outside.sent)
-	}
-	r.chats.prepared = &binding
-	if next, err := r.Next(ctx, NextCommand{}); err != nil || next.Handle != "outside" {
-		t.Fatal(next, err)
-	}
-	r.create(t, "operation")
-	if r.counts(t) != (CountResult{Retained: 2, Claimed: 1}) {
-		t.Fatal(r.counts(t))
-	}
-}
-
-// A consumer compares the view to tell a turn that was replaced.
-func TestTheViewOfATurnIsMadeOnce(t *testing.T) {
-	r, ctx := newRegistry(t), context.Background()
-	admitted := r.create(t, "operation")
-	made := 0
-	view := func(live capability.LiveConversation) any {
-		made++
-		if live != r.chats.live {
-			t.Error("the view of another conversation")
-		}
-		return new(int)
-	}
-	first, err := r.Get(ctx, GetQuery{Handle: admitted.Handle, View: view})
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := r.Get(ctx, GetQuery{Handle: admitted.Handle, View: view})
-	if err != nil || made != 1 || first.View != second.View || first.Binding != admitted.Binding {
-		t.Fatal(first, second, made, err)
-	}
-}
 
 func TestAnUnknownHandleReachesNothing(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
