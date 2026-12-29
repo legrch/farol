@@ -281,6 +281,7 @@ function startPorts(
     compiledResources: "resources",
     compiledShell: options.compiledShell,
     runtimeEnvironment: options.runtimeEnvironment ?? "preview",
+    buildEnvironment: options.runtimeEnvironment ?? "preview",
     directory: options.directory ?? "/synthetic/repo/_output/build/app",
     executablePath: () => options.executable ?? "/synthetic/Electron",
     realpathSync: (value: string) => value,

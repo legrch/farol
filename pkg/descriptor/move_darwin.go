@@ -13,3 +13,8 @@ func MoveNew(from int, name string, to int, target string) error {
 func RenameNew(dir int, from, to string) error {
 	return MoveNew(dir, from, dir, to)
 }
+
+// Exchange atomically swaps two entries in pinned directories.
+func Exchange(from int, name string, to int, target string) error {
+	return unix.RenameatxNp(from, name, to, target, unix.RENAME_SWAP)
+}

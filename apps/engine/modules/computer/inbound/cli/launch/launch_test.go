@@ -137,3 +137,21 @@ func TestStateComposesOnlyWithADirectory(t *testing.T) {
 		t.Fatal("composition answer lost", err, composed)
 	}
 }
+
+func TestModelHome(t *testing.T) {
+	l := checkedLaunch()
+	l.StateDirectory = "/state"
+	l.AccountHome = "/owner"
+	if l.Arguments(identifier) == nil {
+		t.Fatal("account home without a build")
+	}
+	l.BuildEnvironment = "preview"
+	if err := l.Arguments(identifier); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	l.Model(func(build, home string) { got = build + home })
+	if got != "preview/owner" {
+		t.Fatal(got)
+	}
+}

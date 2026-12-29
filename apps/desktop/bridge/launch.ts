@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import type { Writable } from "node:stream";
 import { BridgeError } from "./errors.ts";
@@ -52,6 +53,7 @@ export interface NativeCoreLaunch {
   // promotion lease.
   readonly stateDirectory: string;
   readonly home: string;
+  readonly buildEnvironment?: "dev" | "preview" | "owner-preview" | undefined;
   readonly ownerId: string;
   // The Computer of the saved settings. Absent on a first run, whose engine
   // takes the profile's or makes one.
@@ -133,6 +135,15 @@ export function nativeArguments(native: NativeCoreLaunch): string[] {
     "--home",
     native.home,
   ];
+  if (native.buildEnvironment !== undefined) {
+    args.push("--build-environment", native.buildEnvironment);
+    // Electron's home can differ from Node's on macOS. Other native
+    // consumers still need the exact home paired with the shell metadata.
+    if (native.buildEnvironment === "preview") {
+      const account = homedir();
+      if (account !== native.home) args.push("--account-home", account);
+    }
+  }
   if (native.hostLifetimeId !== undefined && native.childLaunchId !== undefined)
     args.push(
       "--host-lifetime",

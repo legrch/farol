@@ -9,7 +9,6 @@ import {
   ownerPreviewIdentity,
   assertOwnerPreviewProfileSeparation,
   desktopCodexChildHomes,
-  desktopCodexConfigPath,
   desktopAppDataPath,
   desktopUserDataPath,
   desktopEnvironment,
@@ -54,7 +53,12 @@ function ordinaryBootProfile(
   return { result, calls };
 }
 function isolatedAppData() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "farol-e2e-home-"));
+  const home = fs.mkdtempSync(
+    path.join(
+      process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir(),
+      "farol-e2e-home-",
+    ),
+  );
   const appData = path.join(home, "farol-e2e-app-data");
   fs.mkdirSync(appData, { mode: 0o700 });
   const proof = randomUUID();
@@ -366,28 +370,6 @@ describe("desktop environment identity", () => {
     expect(
       desktopCodexChildHomes("preview", identity, "/Users/owner", undefined),
     ).toEqual({ codexHomePath: undefined, processHomePath: "/Users/owner" });
-  });
-
-  it("keeps model configuration inside the ordinary Dev profile", () => {
-    const build = desktopEnvironment("dev");
-    const identity = desktopIdentity(
-      desktopProfileEnvironment(build, undefined, undefined),
-      appData,
-    );
-    const target = desktopCodexConfigPath(build, identity, "/Users/owner");
-    expect(target).toBe(path.join(identity.codexHome, "config.toml"));
-    expect(target).not.toBe("/Users/owner/.codex/config.toml");
-  });
-
-  it("retains isolated Dev and packaged Preview model configuration targets", () => {
-    const dev = desktopIdentity("dev", appData);
-    const preview = desktopIdentity("preview", appData);
-    expect(desktopCodexConfigPath("dev", dev, "/Users/owner")).toBe(
-      path.join(dev.codexHome, "config.toml"),
-    );
-    expect(desktopCodexConfigPath("preview", preview, "/Users/owner")).toBe(
-      "/Users/owner/.codex/config.toml",
-    );
   });
 
   it("preserves explicit acceptance and ordinary packaged profile selection", () => {
@@ -722,7 +704,12 @@ describe("fresh review profile selection", () => {
 describe("native-layout disposable E2E app-data admission", () => {
   function fixture() {
     const root = fs.realpathSync.native(
-      fs.mkdtempSync(path.join(os.tmpdir(), "farol-e2e-home-")),
+      fs.mkdtempSync(
+        path.join(
+          process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir(),
+          "farol-e2e-home-",
+        ),
+      ),
     );
     isolatedHomes.push(root);
     fs.chmodSync(root, 0o700);

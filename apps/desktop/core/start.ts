@@ -25,6 +25,7 @@ export type GoCoreStartPorts = Readonly<{
   compiledArtifact: DesktopCoreSelection["compiledArtifact"];
   compiledResources: DesktopCoreSelection["compiledResources"];
   compiledShell: DesktopCoreSelection["compiledShell"];
+  buildEnvironment: "dev" | "preview" | "owner-preview";
   runtimeEnvironment: "dev" | "preview" | "owner-preview";
   directory: string;
   executablePath: () => string;
@@ -104,6 +105,7 @@ export function startGoCore(
     artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
+    buildEnvironment: ports.buildEnvironment,
     ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
     settings: ports.settings,
     computerId: ports.computerId,

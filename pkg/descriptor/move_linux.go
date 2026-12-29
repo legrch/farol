@@ -47,3 +47,8 @@ func Unimplemented(err error) error {
 	}
 	return err
 }
+
+// Exchange atomically swaps two entries in pinned directories.
+func Exchange(from int, name string, to int, target string) error {
+	return Rename(from, name, to, target, unix.RENAME_EXCHANGE)
+}

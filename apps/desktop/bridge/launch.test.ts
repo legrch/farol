@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { BridgeError } from "./errors.ts";
@@ -267,4 +268,26 @@ describe("writeShellMetadata", () => {
       code: "shell_metadata_delivery_failed",
     });
   });
+});
+
+describe("model launch facts", () => {
+  it("uses the supplied home alone when both home readers agree", () => {
+    expect(
+      nativeArguments(launch({ buildEnvironment: "preview", home: homedir() })),
+    ).not.toContain("--account-home");
+  });
+  it.each(["dev", "owner-preview", "preview"] as const)(
+    "keeps native home for %s",
+    (buildEnvironment) => {
+      const given = launch({ buildEnvironment, home: "/isolated" });
+      const args = nativeArguments(given);
+      expect(args[args.indexOf("--home") + 1]).toBe("/isolated");
+      expect(args[args.indexOf("--build-environment") + 1]).toBe(
+        buildEnvironment,
+      );
+      if (buildEnvironment === "preview" && homedir() !== given.home)
+        expect(args[args.indexOf("--account-home") + 1]).toBe(homedir());
+      else expect(args).not.toContain("--account-home");
+    },
+  );
 });

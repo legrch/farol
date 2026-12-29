@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -333,6 +334,41 @@ func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 				if stageName(entry.Name()) {
 					t.Fatal("a stage is left:", entry.Name())
 				}
+			}
+		})
+	}
+}
+
+// A kernel without renameat2 is a refusal with no effect, never an unknown
+// outcome. The answer is injected: no such kernel is available to a test.
+type missingRenameFS struct{ *fakeMutationFS }
+
+func (missingRenameFS) swap(int, string, int, string) error {
+	return descriptor.Unimplemented(unix.ENOSYS)
+}
+
+func (missingRenameFS) moveExclusive(int, string, int, string) error {
+	return descriptor.Unimplemented(unix.ENOSYS)
+}
+
+func TestMutationMissingRenameRefusesWithoutEffect(t *testing.T) {
+	hash := payloadHash([]byte("old"))
+	for _, c := range []struct {
+		name, code string
+		op         mutation.Operation
+	}{
+		{"exchange", "WORKSPACE_PATH_REFUSED", mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}},
+		{"exclusive", "WORKSPACE_MUTATION_CONFLICT", mutation.Remove{RelativePath: "note.md", ExpectedSHA256: hash}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, f := fakeMutable()
+			original := f.file("old")
+			f.work.children["note.md"] = original
+			m.fs = missingRenameFS{f}
+			out, err := m.Mutate(context.Background(), fakeRequest(c.op))
+			nativeCode(t, err, c.code)
+			if out != nil || f.work.children["note.md"] != original || string(original.data) != "old" || stageOf(f) != nil {
+				t.Fatal("a missing rename had an effect or left a stage")
 			}
 		})
 	}

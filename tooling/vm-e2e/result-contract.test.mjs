@@ -10,6 +10,7 @@ import { writeResult } from "./driver-runtime.mjs";
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-result-contract-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const context = {
     schema: "farol.vm-e2e.context/1",
     runId: "run-" + "a".repeat(32),
@@ -40,7 +41,6 @@ function fixture(t) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    fs.rmSync(root, { recursive: true, force: true });
   });
   const value = {
     scenario: context.scenario,

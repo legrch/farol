@@ -56,6 +56,7 @@ export type DesktopCoreSelection = Readonly<{
   artifactRoot: string;
   stateRoot: string;
   home: string;
+  buildEnvironment?: "dev" | "preview" | "owner-preview" | undefined;
   /** The settings the engine shows; throws while it shows none. */
   settings: () => ProductSettings;
   /** The Computer this start names; none on a first run. */
@@ -110,6 +111,7 @@ export async function startDesktopGoCore(
   const client = await attested.start(DESKTOP_CORE_STARTUP_TIMEOUT_MS, {
     stateDirectory: selection.stateRoot,
     home: selection.home,
+    buildEnvironment: selection.buildEnvironment,
     ownerId: "owner-desktop",
     ...(computerId === undefined ? {} : { computerId }),
     ...(fresh ? { startupMode: "fresh" as const } : {}),

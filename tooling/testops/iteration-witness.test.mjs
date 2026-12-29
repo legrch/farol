@@ -45,7 +45,7 @@ test("fresh compiler planning executes exactly the affected fixture files and pr
       'import {value} from "./a.test.js"; it("consumer",()=>expect(value+1).toBe(2));\n',
     "tests/unrelated.test.ts": 'it("unrelated",()=>expect(3).toBe(3));\n',
   };
-  let complete = false;
+  let childPending = false;
   try {
     for (const [file, bytes] of Object.entries(files)) {
       const absolute = path.join(root, file);
@@ -137,6 +137,7 @@ test("fresh compiler planning executes exactly the affected fixture files and pr
       ];
       const stdout = fs.openSync(path.join(output, mode + ".stdout.log"), "wx");
       const stderr = fs.openSync(path.join(output, mode + ".stderr.log"), "wx");
+      childPending = true;
       const child = spawn(process.execPath, args, {
         cwd: root,
         env,
@@ -156,6 +157,7 @@ test("fresh compiler planning executes exactly the affected fixture files and pr
         }
       }
       const terminal = await waiting;
+      childPending = !terminal.terminal;
       fs.writeFileSync(
         path.join(output, mode + ".terminal.json"),
         JSON.stringify(terminal),
@@ -199,12 +201,11 @@ test("fresh compiler planning executes exactly the affected fixture files and pr
     );
     assert.equal(reports[0].numTotalTests, 4);
     assert.equal(reports[1].numTotalTests, 3);
-    complete = true;
   } catch (error) {
-    error.message += "; retained owned fixture: " + root;
+    if (childPending) error.message += "; retained owned fixture: " + root;
     throw error;
   } finally {
-    // Failure/unknown evidence and vendor state stay local, never copied as source.
-    if (complete) fs.rmSync(root, { recursive: true });
+    // A child whose end is unknown still owns its fixture.
+    if (!childPending) fs.rmSync(root, { recursive: true });
   }
 });

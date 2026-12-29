@@ -58,11 +58,6 @@ function build(options: Build = {}) {
     options.save ?? (async () => ({ canceled: true, filePath: undefined })),
   );
   const getPath = vi.fn((name: string) => `/native/${name}`);
-  const homedir = vi.fn(() => "/native/os-home");
-  const configPath = vi.fn(
-    (environment: string, _identity: unknown, home: string) =>
-      `${environment}|${home}|config.toml`,
-  );
   const childHomes = vi.fn(
     (
       _environment: string,
@@ -84,12 +79,10 @@ function build(options: Build = {}) {
     env,
     app: fake({ getPath }),
     dialog: fake({ showSaveDialog: save }),
-    os: { homedir },
     window: () => fake<BrowserWindow | null>(state.window),
     buildIdentity: { version: "9.8.7" },
     buildEnvironment: options.environment ?? "dev",
     activeDesktopIdentity: identity,
-    desktopCodexConfigPath: fake(configPath),
     desktopCodexChildHomes: fake(childHomes),
   };
   return {
@@ -97,8 +90,6 @@ function build(options: Build = {}) {
     state,
     save,
     getPath,
-    homedir,
-    configPath,
     childHomes,
     identity,
   };
@@ -176,52 +167,6 @@ describe("selectedSupportExportTarget", () => {
   ])("returns null when the dialog is %s", async (_label, answer) => {
     const run = build({ save: async () => answer });
     await expect(run.host.selectedSupportExportTarget()).resolves.toBeNull();
-  });
-});
-
-describe("farolModelCodexConfigPath", () => {
-  it("uses the absolute E2E override only under E2E", () => {
-    const run = build({
-      env: {
-        FAROL_E2E: "1",
-        FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "/e2e/config.toml",
-      },
-    });
-    expect(run.host.farolModelCodexConfigPath()).toBe("/e2e/config.toml");
-    expect(run.configPath).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["outside E2E", { FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "/e2e/config.toml" }],
-    [
-      "relative",
-      { FAROL_E2E: "1", FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "config.toml" },
-    ],
-    [
-      "NUL-bearing",
-      { FAROL_E2E: "1", FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "/e2e/c\0.toml" },
-    ],
-    ["empty", { FAROL_E2E: "1", FAROL_MODEL_E2E_CODEX_CONFIG_PATH: "" }],
-    ["absent", { FAROL_E2E: "1" }],
-  ])("falls back to the desktop path when the override is %s", (_l, env) => {
-    const run = build({ env, environment: "dev" });
-    expect(run.host.farolModelCodexConfigPath()).toBe(
-      "dev|/native/os-home|config.toml",
-    );
-    expect(run.configPath).toHaveBeenCalledWith(
-      "dev",
-      run.identity,
-      "/native/os-home",
-    );
-  });
-
-  it("hands the build environment and the OS home, not the Electron home, to the resolver", () => {
-    const run = build({ environment: "preview" });
-    expect(run.host.farolModelCodexConfigPath()).toBe(
-      "preview|/native/os-home|config.toml",
-    );
-    expect(run.homedir).toHaveBeenCalledTimes(1);
-    expect(run.getPath).not.toHaveBeenCalled();
   });
 });
 

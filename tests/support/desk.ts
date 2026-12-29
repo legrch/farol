@@ -98,6 +98,19 @@ const prelude = (home: string) => `#!${process.execPath}
   const fs = require("node:fs");
   const home = ${JSON.stringify(home)};
   const [, , command] = process.argv;
+  // The fake client sees the exact endpoint of its engine before any
+  // deliberate crash. Keep identities only, never the launch document.
+  if (command === "init") {
+    const launch = process.argv.join(" ").match(/'--launch-contract' '([^']+)'/u)?.[1];
+    if (launch) {
+      const root = require("node:path").dirname(launch);
+      const identities = [root, launch, root + "/computer.sock"].map(file => {
+        const {dev, ino} = fs.lstatSync(file, {bigint: true});
+        return String(dev) + ":" + String(ino);
+      });
+      fs.appendFileSync(home + "/endpoints", JSON.stringify([root, ...identities]) + "\\n");
+    }
+  }
   fs.appendFileSync(home + "/client.log", JSON.stringify([process.pid, ...process.argv.slice(2)]) + "\\n");
   try {
     const at = JSON.parse(fs.readFileSync(home + "/kill.json", "utf8"));
@@ -167,6 +180,36 @@ export function machine(engine: DeskEngine, parent: string) {
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line) as [number, ...string[]]);
+  function removeEndpoints() {
+    const log = path.join(home, "endpoints");
+    if (!fs.existsSync(log)) return;
+    for (const line of fs.readFileSync(log, "utf8").trim().split("\n")) {
+      const [directory, ...saved] = JSON.parse(line) as [string, ...string[]];
+      const parent = process.platform === "darwin" ? "/private/tmp" : "/tmp";
+      if (
+        path.dirname(directory) !== parent ||
+        !/^farol-mcp-[0-9]+$/u.test(path.basename(directory))
+      )
+        continue;
+      const launch = path.join(directory, "computer-go-launch.json");
+      const socket = path.join(directory, "computer.sock");
+      const owned = [directory, launch, socket].every((file, index) => {
+        const current = fs.lstatSync(file, {
+          bigint: true,
+          throwIfNoEntry: false,
+        });
+        return (
+          current &&
+          !current.isSymbolicLink() &&
+          String(current.dev) + ":" + String(current.ino) === saved[index]
+        );
+      });
+      if (!owned) continue;
+      fs.unlinkSync(launch);
+      fs.unlinkSync(socket);
+      fs.rmdirSync(directory);
+    }
+  }
   return {
     engine,
     paths,
@@ -198,6 +241,7 @@ export function machine(engine: DeskEngine, parent: string) {
     remove: () => {
       for (const pid of calls().map(([one]) => one))
         if (alive(pid) && isClient(client, pid)) process.kill(pid, "SIGKILL");
+      removeEndpoints();
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     },
   };

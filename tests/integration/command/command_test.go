@@ -174,7 +174,9 @@ func applicationUnknownFlag(set, flags string) string {
 	return "flag provided but not defined: -unknown\nUsage of " + set + ":\n  " + flags
 }
 
-const applicationServeFlags = "-child-launch string\n    \texact child launch identity\n" +
+const applicationServeFlags = "-account-home value\n    \taccount home where it differs from the native home\n" +
+	"  -build-environment value\n    \ttrusted desktop build channel\n" +
+	"  -child-launch string\n    \texact child launch identity\n" +
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
 	"  -computer string\n    \ttrusted current Computer identity; empty takes the one the profile or the settings record, else a new one\n" +

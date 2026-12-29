@@ -17,20 +17,6 @@ export function codexChildHomePath(
     : undefined;
 }
 
-// Model configuration follows build authority; Dev and owner Preview stay private.
-export function desktopCodexConfigPath(
-  buildEnvironment: DesktopEnvironment,
-  identity: DesktopIdentity,
-  nativeHome: string,
-): string {
-  return path.join(
-    buildEnvironment !== "preview"
-      ? identity.codexHome
-      : path.join(nativeHome, ".codex"),
-    "config.toml",
-  );
-}
-
 export function desktopCodexChildHomes(
   buildEnvironment: DesktopEnvironment,
   identity: DesktopIdentity,

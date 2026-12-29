@@ -80,6 +80,9 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	previousDrain := flags.Bool("previous-host-drain-confirmed", false, "trusted exact-profile previous host drain witness; never inferred from journal")
 	childLaunch := flags.String("child-launch", "", "exact child launch identity")
 	shellFD := flags.Int("shell-support-fd", 0, "optional inherited trusted Shell metadata descriptor; only 3 is supported")
+	var build, account once
+	flags.Var(&build, "build-environment", "trusted desktop build channel")
+	flags.Var(&account, "account-home", "account home where it differs from the native home")
 	var state once
 	flags.Var(&state, "state-directory", "private state directory, whose native profile this engine opens and makes")
 	var codexReadHost, codexReadTemp F
@@ -91,6 +94,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	// A state directory is what makes a start native, and it names the profile
 	// itself. Given at all, it is one absolute, clean path.
 	native := state.count != 0
+	if !build.optional() || !account.optional() ||
+		!validModel(native, build.value, account.value) {
+		return 2
+	}
 	if native && (state.count != 1 || *id != "" || !profile.ValidPath(state.value)) {
 		return 2
 	}
@@ -123,7 +130,13 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	defer pipe.BrokenPipeIsAnError()()
 	var launch *Launch[R, S]
 	if native {
-		launch = &Launch[R, S]{OwnerID: *owner, ComputerID: *computer, Home: *home, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, CodexRead: codexRead, StateDirectory: state.value}
+		launch = &Launch[R, S]{
+			OwnerID: *owner, ComputerID: *computer, Home: *home,
+			BuildEnvironment: build.value, AccountHome: account.value,
+			StartupMode:    *startupMode,
+			HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain,
+			CodexRead: codexRead, StateDirectory: state.value,
+		}
 		if err := open(launch, dependencies.Identifier, dependencies.Computer); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
@@ -216,7 +229,7 @@ func computerOf(named, directory string, saved func(string) (string, error)) (st
 	return named, nil
 }
 
-// once is a path flag that knows how often it was given, so that a repeated or
+// once is a flag that knows how often it was given, so that a repeated or
 // an empty one is refused rather than taken as the last or as absent.
 type once struct {
 	value string
@@ -229,3 +242,5 @@ func (o *once) Set(value string) error {
 	o.value, o.count = value, o.count+1
 	return nil
 }
+
+func (o once) optional() bool { return o.count == 0 || o.count == 1 && o.value != "" }

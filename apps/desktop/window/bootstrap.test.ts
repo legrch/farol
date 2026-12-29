@@ -33,7 +33,12 @@ afterEach(() => {
 
 function proofFixture() {
   const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), "farol-e2e-home-")),
+    fs.mkdtempSync(
+      path.join(
+        process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir(),
+        "farol-e2e-home-",
+      ),
+    ),
   );
   temporaryRoots.push(root);
   fs.chmodSync(root, 0o700);
