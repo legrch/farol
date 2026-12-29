@@ -4,7 +4,8 @@
 // desktop IPC or any tool.
 //
 // A failure of kind failure.Refused changed nothing. Every other failure leaves
-// the outcome unknown and must not be followed by a second attempt.
+// the outcome unknown and must not be followed by a second attempt, save a
+// withdrawal, which may be asked again.
 package intent
 
 import (
@@ -109,8 +110,9 @@ type WithdrawRequest struct {
 
 type WithdrawResponse struct{}
 
-// Withdraw closes a preview that was never promoted. It has no known refusal of
-// its own: every failure stays unknown.
+// Withdraw closes a preview that was never promoted. A failure says nothing of
+// an earlier withdrawal, so none of them is named a refusal. A repeat with a new
+// operation ID withdraws nothing twice: a known withdrawal is answered as done.
 func (c *Contract) Withdraw(ctx context.Context, request WithdrawRequest) (*WithdrawResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent

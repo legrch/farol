@@ -228,6 +228,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           try {
             held = await core.prepareReadonlyTask({
               operationId,
+              // Go takes back a preview that is not shown, so one that is has to
+              // be named.
+              ...(replaced && { shownId: replaced.operationId }),
               workspaceId: workspace.workspaceId,
               workspaceLabel: workspace.label,
               relativePath,

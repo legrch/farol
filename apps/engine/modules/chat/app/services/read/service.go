@@ -3,10 +3,12 @@
 // preview, records the confirmed account and sends the message, in that order.
 // What may be previewed and for how long is the prepared task's own rule, the
 // read intent is Computer's and the turn is Chat's: each is asked through its
-// port, and none of them is asked twice for the same effect.
+// port, and none of them is asked twice for the same effect. Only the taking
+// back of an intent may be asked again: its owner answers a repeat from its
+// record.
 //
 // A failure of kind failure.Refused sent nothing. One of kind failure.Unknown
-// may have, or left an intent admitted; nothing here repeats it.
+// may have, or left an intent admitted.
 package read
 
 import (
@@ -86,12 +88,10 @@ func (s *Service) release(held *preview) {
 	s.held, s.busy = held, false
 }
 
-// withdraw takes the intent back. It is asked once: a failure is kept, because
-// repeating it could not tell a first withdrawal from a second one.
+// withdraw takes the intent back. After a failure it may be asked again, and
+// the preview is not sent meanwhile: the intent's owner withdraws it once and
+// answers every later question from what it knows.
 func (s *Service) withdraw(ctx context.Context, held *preview) error {
-	if held.kept {
-		return rules.ErrReview
-	}
 	held.kept = true
 	operation, err := s.parts.NewID()
 	if err != nil {

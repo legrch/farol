@@ -71,9 +71,15 @@ func (o *owner) Promote(ctx context.Context, in intentdomain.Promotion, authoriz
 	return &turn{owner: o, live: h, queue: h}, nil
 }
 
-// Withdraw closes the never-dispatched admission.
+// Withdraw closes the never-dispatched admission. It does not wait out another
+// Chat write, which is refused with nothing begun: the caller holds the reader
+// that the write may need.
 func (o *owner) Withdraw(ctx context.Context) error {
-	return o.chat.facade.WithdrawReadIntent(ctx, o.actual)
+	err := o.chat.facade.WithdrawReadIntent(ctx, o.actual)
+	if busy(err) {
+		return intentdomain.Refusal(conversation.BusyCode)
+	}
+	return err
 }
 
 // busyPause and busyBound pace and bound the wait for another Chat write.

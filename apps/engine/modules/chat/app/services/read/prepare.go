@@ -33,6 +33,10 @@ type PrepareResult struct {
 // Prepare admits the intent, reads the file under it, writes the prompt and
 // holds the preview. Whatever stops it after the admission takes the intent back
 // first, and is then a refusal; an intent that was not taken back is unknown.
+//
+// A held preview that the desktop does not show, because the answer that made it
+// was lost, can be discarded by nobody. It is taken back first, and nothing is
+// admitted before that is known.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	held, err := s.take()
 	if err != nil {
@@ -40,7 +44,13 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	}
 	defer func() { s.release(held) }()
 	if held != nil && !held.given {
-		return nil, rules.ErrPending
+		if held.id == cmd.Shown {
+			return nil, rules.ErrPending
+		}
+		if err := s.discard(ctx, held); err != nil {
+			return nil, err
+		}
+		held = nil
 	}
 	receipt, err := s.parts.Intents.Admit(ctx, peer.ReadAdmission{OperationID: cmd.OperationID, Publication: cmd.Publication,
 		SessionID: cmd.SessionID, TaskID: cmd.ID, TurnID: cmd.TurnID, Workspace: cmd.Workspace, Digest: cmd.Digest})

@@ -17,7 +17,12 @@ type WithdrawCommand struct {
 type WithdrawResult struct{}
 
 // Withdraw closes the preview's admission in Chat. A repeated withdrawal of a
-// known one claims nothing.
+// known one claims nothing, and one that Chat began and did not confirm is not
+// begun again: Chat answers the repeat from its record.
+//
+// The caller's context bounds only the wait before the claim. Chat's two writes
+// then end without it, because a caller that left would make a withdrawal that
+// was written unknown.
 func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) (*WithdrawResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
@@ -37,7 +42,13 @@ func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) (*WithdrawR
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
 	}
-	if err = c.owner.Withdraw(ctx); err != nil || ctx.Err() != nil {
+	err = c.owner.Withdraw(context.WithoutCancel(ctx))
+	// A refusal began nothing: the preview may still be withdrawn.
+	var refused intent.Refusal
+	if errors.As(err, &refused) {
+		return nil, refused
+	}
+	if err != nil {
 		s.deps.Root.Poison()
 		return nil, errWithdrawalUnconfirmed
 	}

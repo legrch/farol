@@ -102,16 +102,16 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
-    // The attempt is retained, also a failed one: UI repetition is not a retry.
-    // Only a preview that is known to be untouched may be discarded later.
+    // Only an attempt under way is shared. One that did not end the preview may
+    // be asked again: Go withdraws the intent once and answers a later question
+    // from what it knows.
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
         const answer = await withdrawGoReadonlyAdmission(pending.operationId);
         if (answer.status === "done") {
           if (pendingChatGptReadonlyTask() === pending)
             setPendingChatGptReadonlyTask(null);
-        } else if (answer.code !== "CHATGPT_TASK_REQUIRES_REVIEW")
-          readonlyDiscardAttempts.delete(pending);
+        } else readonlyDiscardAttempts.delete(pending);
         return answer;
       },
     );

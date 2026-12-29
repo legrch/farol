@@ -233,7 +233,7 @@ describe("what Go answers to a discard", () => {
     );
   });
 
-  it("is for review after an unknown answer or a throw, and does not repeat", async () => {
+  it("is for review after an unknown answer or a throw, and asks again", async () => {
     for (const answer of [
       answers("unknown", "CHATGPT_CONVERSATION_REFUSED"),
       async () => Promise.reject(new Error("lost")),
@@ -247,7 +247,7 @@ describe("what Go answers to a discard", () => {
       await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
         review,
       );
-      expect(fake.readonlyTask.discard).toHaveBeenCalledTimes(1);
+      expect(fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
     }
   });
 });
@@ -307,18 +307,25 @@ describe("discardPreparedReadonlyTask", () => {
     expect(s.state.pending).toBe(replacement);
   });
 
-  it("keeps the task and the first attempt after an unknown answer: repetition is not a retry", async () => {
+  it("shares an attempt under way, keeps the task after an unknown answer and asks again", async () => {
     const pending = readonlyTask();
-    const s = live({ pending }, answers("unknown", "lost"));
+    let known = false;
+    const s = live({ pending }, async () =>
+      known
+        ? { status: "done", value: {} }
+        : { status: "unknown", code: "lost" },
+    );
     const first = s.host.discardPreparedReadonlyTask(pending);
     expect(s.host.discardPreparedReadonlyTask(pending)).toBe(first);
-    expect(s.attempts.get(pending)).toBe(first);
     await expect(first).resolves.toEqual(review);
-    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
-      review,
-    );
+    expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(1);
     expect(s.state.pending).toBe(pending);
-    expect(s.events).toEqual([`go.discard ${pending.operationId}`]);
+    known = true;
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
+      done,
+    );
+    expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
+    expect(s.state.pending).toBeNull();
   });
 
   it("asks again after a refusal that is known to have changed nothing", async () => {

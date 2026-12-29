@@ -173,7 +173,7 @@ describe("the Chat of an engine that is gone", () => {
     expect(f.passed).toHaveBeenCalledOnce();
   });
 
-  it("gives an unsent preview up, also where its discard was never answered", async () => {
+  it("gives an unsent preview up, also where no discard of it was confirmed", async () => {
     const f = fixture();
     const pending = f.preview();
     const kept = { status: "kept", code: "CHATGPT_TASK_REQUIRES_REVIEW" };
@@ -181,7 +181,7 @@ describe("the Chat of an engine that is gone", () => {
       await expect(
         f.tasks.discardPreparedReadonlyTask(pending),
       ).resolves.toEqual(kept);
-    expect(f.discard).toHaveBeenCalledOnce();
+    expect(f.discard).toHaveBeenCalledTimes(2);
     f.lostChat.engineReplaced();
     expect(f.chatTask.readonlyTask.get()).toBeNull();
     await expect(f.ask(cancel)).resolves.toEqual({ ok: true, snapshot });

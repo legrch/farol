@@ -1,9 +1,9 @@
 import type { RendererFacade } from "../../contract/facade";
 import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
-import { boundPreview, discardIntention } from "./model";
+import { boundPreview, discardableAgain, discardIntention } from "./model";
 
-/** Discards exactly the bound preview, once. */
+/** Discards exactly the bound preview; again only while that is not confirmed. */
 export async function discard(
   facade: RendererFacade,
   sending: () => void,
@@ -12,7 +12,8 @@ export async function discard(
   const exact = boundPreview(current);
   if (fenced(current) || !exact) return { kind: "skipped" };
   const intention = discardIntention(exact);
-  if (current.intents[intention]) return { kind: "skipped" };
+  const earlier = current.intents[intention];
+  if (earlier && !discardableAgain(earlier)) return { kind: "skipped" };
   sending();
   return submit(() =>
     facade.configure(

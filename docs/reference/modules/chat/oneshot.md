@@ -41,10 +41,16 @@ publication takes the reservation that a start takes, so that neither begins und
 the other, and a refused one has withdrawn nothing.
 
 After a failure whose intent was withdrawn the answer is a refusal with the reason
-of that failure, and another file may be previewed. An intent that could not be
-withdrawn is answered as unknown. Go keeps it and
-prepares no other preview beside it, and the desktop asks nothing more of the
-published folders until the next start.
+of that failure, and another file may be previewed. An intent that is not known to
+be withdrawn is answered as unknown. Go keeps it, never sends it, and admits no
+other intent beside it. The withdrawal may be asked again: Chat withdraws an intent
+once and answers a repeat from its record. A repeated Discard asks for the preview
+that is shown. One that is not shown, because the answer that made it was lost, is
+taken back by the next `prepare` before it admits its own.
+
+A withdrawal that was begun ends without its caller. One that met another Chat
+write began nothing. A journal write whose own outcome is lost stays unknown for
+the life of the engine, and every repeat says so.
 
 ## Read-only Send
 

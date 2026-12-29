@@ -904,7 +904,7 @@ describe("ChatReadonly bounded component", () => {
     expect(h.calls()).toHaveLength(2);
     expect(h.button("Discard preview").disabled).toBe(false);
   });
-  it("fences a well-formed requires-review refusal through remount", async () => {
+  it("lets the file be chosen again after a preparation whose outcome is unknown", async () => {
     const h = await mount();
     vi.mocked(h.f.api.configure).mockResolvedValueOnce({
       ok: false,
@@ -913,9 +913,36 @@ describe("ChatReadonly bounded component", () => {
     });
     await h.select();
     await h.click("Choose file…");
-    await h.render("requires-review");
+    expect(h.host.textContent).toContain(
+      "It is not known whether the file was prepared.",
+    );
+    expect(h.host.textContent).not.toContain("refused");
+    await h.click("Choose file…");
+    expect(h.calls()).toHaveLength(2);
+    expect(h.button("Discard preview").disabled).toBe(false);
+  });
+  it("shows a discard whose outcome is unknown as unknown and asks again until it is confirmed", async () => {
+    const h = await mount();
+    await h.select();
+    await h.click("Choose file…");
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "CHATGPT_TASK_REQUIRES_REVIEW",
+      snapshot: h.configuration,
+    });
+    await h.click("Discard preview");
+    expect(h.host.textContent).toContain(operationId);
+    expect(h.host.textContent).toContain(
+      "It is not known yet whether this preview was discarded.",
+    );
+    expect(h.host.textContent).not.toContain("refused");
     expect(h.button("Choose file…").disabled).toBe(true);
-    expect(h.host.textContent).toContain("current state is unavailable");
+    await h.render("remounted");
+    await h.click("Discard preview");
+    expect(h.calls()).toHaveLength(3);
+    expect(h.calls()[2]).toEqual(h.calls()[1]);
+    expect(h.host.textContent).not.toContain(operationId);
+    expect(h.button("Choose file…").disabled).toBe(true);
   });
   it("does not retry a refused Discard or interpret expiry as confirmed retirement", async () => {
     const h = await mount();

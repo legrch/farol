@@ -13,8 +13,8 @@ type DiscardCommand struct{ ID string }
 type DiscardResult struct{}
 
 // Discard takes the intent back and then forgets the task. A preview that was
-// given to its Send is refused; one whose intent was not taken back stays, and
-// every later discard of it is answered the same.
+// given to its Send is refused; one whose intent is not known to be taken back
+// stays, and a later discard asks for it again.
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
 	held, err := s.take()
 	if err != nil {
