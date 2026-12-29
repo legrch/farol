@@ -651,7 +651,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 
 // A cancellation or withdrawal that lands after the claim is an unknown outcome
 // that closes the root, unless the Chat account policy still refuses before any
-// grant exists.
+// grant exists. A discard is carried out to its end without its caller.
 func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 	type late struct {
 		ctx      context.Context
@@ -688,7 +688,7 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		{"resolve cancelled", true, false, true, resolve, "unknown read_intent_selection_unconfirmed", true},
 		{"resolve withdrawn", true, false, false, resolve, "unknown read_intent_selection_unconfirmed", true},
 		{"promote cancelled", true, true, true, promote, "unknown read_intent_promotion_unconfirmed", true},
-		{"withdraw cancelled", false, false, true, withdraw, "unknown read_intent_withdrawal_unconfirmed", true},
+		{"withdraw cancelled", false, false, true, withdraw, "ok", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
