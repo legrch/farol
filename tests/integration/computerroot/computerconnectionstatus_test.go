@@ -6,18 +6,19 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+
 	"connectrpc.com/connect/v2"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	client "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/check"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -61,8 +62,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	timers := heldCheck(t, owner)
+	owner, timers := heldCheck(t, store, s, statusReady(t))
 	id := "0311add3-b03c-4f89-b916-aea6a0a39242"
 	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
 		t.Fatal("claim", first, err)
@@ -71,7 +71,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
 	}
-	prepared, prompt, err := owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+	prepared, prompt, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
 		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
@@ -129,7 +129,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	}
 	// The owner may repeat the check as often as they like.
 	again := "7f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
-	selection := connectorsvc.ConnectionCheckSelection{
+	selection := client.ConnectionCheckSelection{
 		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
@@ -332,13 +332,12 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	timers := heldCheck(t, owner)
+	owner, timers := heldCheck(t, store, s, statusReady(t))
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
 	}
-	selection := connectorsvc.ConnectionCheckSelection{
+	selection := client.ConnectionCheckSelection{
 		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
@@ -435,8 +434,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	timers := heldCheck(t, owner)
+	owner, timers := heldCheck(t, store, s, statusReady(t))
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("existing proof", err)
@@ -445,7 +443,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
 		t.Fatal("claim", first, err)
 	}
-	if _, _, err = owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+	if _, _, err = owner.Prepare(ctx, id, client.ConnectionCheckSelection{
 		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
@@ -466,7 +464,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	// and maps its classified failure to the outcome the caller sees. The
 	// recorder keeps the owner's own error, so one Send proves both the
 	// classification and the outcome.
-	recorder := &recordSendRecorder{ConnectionCheckOwner: owner}
+	recorder := &recordSendRecorder{Owner: owner}
 	outcome, err := checkMethods(t, recorder)["computer.check.advance"].Handle(ctx, envelope.Request{
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
@@ -508,12 +506,12 @@ func checkMethods(t *testing.T, owner checkrpc.Owner) map[string]envelope.Method
 
 // recordSendRecorder keeps the real owner's RecordSend error for assertion.
 type recordSendRecorder struct {
-	*connectorsvc.ConnectionCheckOwner
+	*checksvc.Owner
 	err error
 }
 
 func (r *recordSendRecorder) RecordSend(ctx context.Context, id string) (check.Entry, error) {
-	e, err := r.ConnectionCheckOwner.RecordSend(ctx, id)
+	e, err := r.Owner.RecordSend(ctx, id)
 	r.err = err
 	return e, err
 }
@@ -564,8 +562,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := connectorsvc.NewConnectionCheckOwner(store, s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	timers := heldCheck(t, owner)
+	owner, timers := heldCheck(t, store, s, statusReady(t))
 	current, err := s.CurrentConnectionCheck(ctx)
 	if err != nil || !current.ProofCurrent {
 		t.Fatal("reopened proof", err)
@@ -574,7 +571,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 	if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
 		t.Fatal("claim", first, err)
 	}
-	prepared, _, err := owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+	prepared, _, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
 		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
@@ -620,14 +617,14 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 		held := -1
 		f.status.onStatus = func() { held = connectorAdmissionHeld(f.s) }
 		before := f.observed()
-		var got connectorsvc.ConnectionCheckBinding
+		var got client.ConnectionCheckBinding
 		err := f.admitted("current connection check", func(ctx context.Context) error {
 			var err error
 			got, err = f.s.CurrentConnectionCheck(ctx)
 			return err
 		})
 		b := f.opened.Endpoint.Binding
-		want := connectorsvc.ConnectionCheckBinding{BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
+		want := client.ConnectionCheckBinding{BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
 			ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: "3", ChallengeDigest: *f.input.ChallengeSha256}
 		if verified {
 			want.ProofCurrent, want.ProofDigest, want.ProofWorkspaceID = true, f.proofDigest(), "work"
@@ -668,7 +665,7 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 			if restore != nil {
 				restore()
 			}
-			if checkClass(err) != row.want || got != (connectorsvc.ConnectionCheckBinding{}) || f.status.reads != row.reads || f.observed() != before {
+			if checkClass(err) != row.want || got != (client.ConnectionCheckBinding{}) || f.status.reads != row.reads || f.observed() != before {
 				t.Fatalf("%+v %s reads=%d, want %s reads=%d", got, checkClass(err), f.status.reads, row.want, row.reads)
 			}
 		})
@@ -1230,9 +1227,8 @@ func TestASettlementRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = store.Close() })
-		probe := &verifiedProbeStore{ConnectionCheckStore: store}
-		owner := connectorsvc.NewConnectionCheckOwner(probe, f.s, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-		timers := heldCheck(t, owner)
+		probe := &verifiedProbeStore{Store: store}
+		owner, timers := heldCheck(t, probe, f.s, statusReady(t))
 		ctx := context.Background()
 		id := "0311add3-b03c-4f89-b916-aea6a0a39245"
 		if _, first, err := owner.Claim(ctx, id, strings.Repeat("a", 64)); err != nil || !first {
@@ -1242,7 +1238,7 @@ func TestASettlementRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		prepared, _, err := owner.Prepare(ctx, id, connectorsvc.ConnectionCheckSelection{
+		prepared, _, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
 			Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 			WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 			ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),

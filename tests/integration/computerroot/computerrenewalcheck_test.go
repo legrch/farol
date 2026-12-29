@@ -11,10 +11,8 @@ import (
 	"testing"
 	"time"
 
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
@@ -26,6 +24,24 @@ func (f checkReadyFixture) Current(context.Context) *document.Object { return f.
 func (checkReadyFixture) Serving(context.Context) bool               { return true }
 func (checkReadyFixture) Unconfirmed(context.Context) bool           { return false }
 func (checkReadyFixture) Claimed(string) (bool, error)               { return false, nil }
+
+func (checkReadyFixture) Fence() *check.FenceRecovery {
+	return &check.FenceRecovery{Status: "reconciled"}
+}
+func (checkReadyFixture) Attach(_ context.Context, scope check.AppScope, admit func() bool) check.AttachmentRecord {
+	if !admit() || scope.WorkspaceID == nil || *scope.WorkspaceID != "work" {
+		return check.AttachmentChanged
+	}
+	return check.AttachmentRecorded
+}
+
+func statusReady(t *testing.T) checkReadyFixture {
+	t.Helper()
+	digest := sha256.Sum256([]byte("visible-challenge"))
+	ready := newCheckReadyFixture(t, hex.EncodeToString(digest[:]))
+	ready.document = ready.document.With("connectors.secureMcp.chatgptApp.name", "Farol")
+	return ready
+}
 
 func newCheckReadyFixture(t *testing.T, challenge string) checkReadyFixture {
 	t.Helper()
@@ -86,10 +102,7 @@ func TestACheckClaimedPastTheApprovalRenewsOnlyStandingAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = attempts.Close() })
-			owner := connectorsvc.NewConnectionCheckOwner(attempts, s, connectorinfra.Digest{},
-				connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-			ready := newCheckReadyFixture(t, challenge)
-			owner.Judges(connectorsvc.CheckReadiness{Records: ready, Process: ready, Claims: ready, BuildID: "build"})
+			owner, _ := heldCheck(t, attempts, s, newCheckReadyFixture(t, challenge))
 
 			store.clock.now = store.approval.ExpiresAt.Add(time.Millisecond)
 			row.change(s, store)

@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -70,7 +71,7 @@ type fakeOwner struct {
 	claimedID  string
 	claimedFP  string
 	preparedID string
-	prepared   connectorsvc.ConnectionCheckSelection
+	prepared   client.ConnectionCheckSelection
 	steps      []step
 }
 
@@ -84,7 +85,7 @@ func (o *fakeOwner) Claim(_ context.Context, id, fingerprint string) (domain.Ent
 	return o.c.entry, !o.c.notFirst, o.c.err
 }
 
-func (o *fakeOwner) Prepare(_ context.Context, id string, selected connectorsvc.ConnectionCheckSelection) (domain.Entry, string, error) {
+func (o *fakeOwner) Prepare(_ context.Context, id string, selected client.ConnectionCheckSelection) (domain.Entry, string, error) {
 	o.preparedID, o.prepared = id, selected
 	return o.c.entry, o.c.prompt, o.c.err
 }
@@ -104,9 +105,9 @@ func (o *fakeOwner) RefuseBeforeDispatch(_ context.Context, id string) (domain.E
 	return o.c.entry, o.c.err
 }
 
-func (o *fakeOwner) Observe(_ context.Context, id string) (connectorsvc.Observation, error) {
+func (o *fakeOwner) Observe(_ context.Context, id string) (checksvc.Observation, error) {
 	o.steps = append(o.steps, step{name: "observe", id: id})
-	return connectorsvc.Observation{Entry: o.c.entry, Settling: o.c.settling, Attachment: o.c.record}, o.c.err
+	return checksvc.Observation{Entry: o.c.entry, Settling: o.c.settling, Attachment: o.c.record}, o.c.err
 }
 
 // procedures are what boot opens.
@@ -230,11 +231,11 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	}
 }
 
-// A nil *ConnectionCheckOwner (boot holds one until composition assigns it)
+// A nil *checksvc.Owner (boot holds one until composition assigns it)
 // must not become a non-nil Owner: its methods would refuse the check, not
 // report the store unavailable.
 func TestForOwnerKeepsANilConcreteOwnerAbsent(t *testing.T) {
-	var unset *connectorsvc.ConnectionCheckOwner
+	var unset *checksvc.Owner
 	var viaInterface Owner = unset
 	if viaInterface == nil {
 		t.Fatal("fixture: a typed nil pointer is a non-nil interface")
@@ -257,11 +258,11 @@ func TestForOwnerKeepsANilConcreteOwnerAbsent(t *testing.T) {
 }
 
 func TestForOwnerServesAnAssignedConcreteOwner(t *testing.T) {
-	owner := connectorsvc.NewConnectionCheckOwner(nil, nil, nil, connectorsvc.ConnectionCheckScope{})
+	owner := checksvc.Disabled()
 	if ForOwner(owner).owner == nil {
 		t.Fatal("an assigned owner was dropped")
 	}
-	// An unconfigured owner refuses every operation as a check, not as an
+	// A disabled owner refuses every operation as a check, not as an
 	// unavailable store: the server reached it.
 	out, err := methodsOf(t, ForOwner(owner))["computer.check.observe"].Handle(context.Background(),
 		envelope.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})

@@ -26,3 +26,19 @@ func TestTheResumeIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatal(answer)
 	}
 }
+
+func TestResumeStartIntents(t *testing.T) {
+	for _, test := range []struct {
+		repair, resume bool
+		want           connector.StartIntent
+	}{
+		{false, false, connector.StartByOwner},
+		{true, false, connector.RepairByOwner},
+		{false, true, connector.ResumeAtLaunch},
+		{true, true, connector.RepairAtLaunch},
+	} {
+		if got := resumeIntent(test.repair, test.resume); got != test.want {
+			t.Errorf("%+v: intent %d", test, got)
+		}
+	}
+}

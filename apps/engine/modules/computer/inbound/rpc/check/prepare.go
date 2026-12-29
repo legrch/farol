@@ -3,7 +3,7 @@ package check
 import (
 	"context"
 
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -25,7 +25,7 @@ func (s *Server) Prepare(ctx context.Context, in *computerv1.CheckPrepareRequest
 	if !s.ready() {
 		return nil, workspacect.StoreUnavailable()
 	}
-	entry, prompt, err := s.owner.Prepare(ctx, in.GetOperationId(), connectorsvc.ConnectionCheckSelection{
+	entry, prompt, err := s.owner.Prepare(ctx, in.GetOperationId(), client.ConnectionCheckSelection{
 		Mode: domain.Mode(in.GetMode()), AppName: in.GetAppName(), Model: in.GetModel(),
 		TunnelID: in.GetTunnelId(), WorkspaceID: in.GetWorkspaceId(),
 		Challenge: in.GetChallenge(), ChallengeDigest: in.GetChallengeDigest(),

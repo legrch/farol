@@ -107,7 +107,8 @@ func (w *world) service() *Service {
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
 		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
-		Held:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
+		Root:    func() (string, bool) { return "root", true },
+		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {
@@ -620,9 +621,9 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 		held   bool
 		run    func(*testing.T, *Service, Transport) Outcome
 	}{
-		"a start at its reservation":    {"hold", false, start(StartCommand{Repair: true})},
-		"a start at its slot":           {"claim", false, start(StartCommand{Repair: true})},
-		"a held start":                  {"held", true, start(StartCommand{Repair: true, Held: true})},
+		"a start at its reservation":    {"hold", false, start(StartCommand{Intent: connector.RepairByOwner})},
+		"a start at its slot":           {"claim", false, start(StartCommand{Intent: connector.RepairByOwner})},
+		"a held start":                  {"held", true, start(StartCommand{Intent: connector.RepairWithKey})},
 		"a recovery at its first look":  {"held", false, recover},
 		"a recovery at its reservation": {"hold", false, recover},
 		"a recovery at its slot":        {"claim", false, recover},
@@ -662,7 +663,7 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 			}
 			clear(w.hooks)
 			w.reserved, w.claimed = false, false
-			if later := run(t, s, StartCommand{Repair: true}); later.Status != Done {
+			if later := run(t, s, StartCommand{Intent: connector.RepairByOwner}); later.Status != Done {
 				t.Fatal("a later start is not admitted", later.Status, later.Code)
 			}
 		})
@@ -678,7 +679,7 @@ func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	outcome := run(t, s, StartCommand{Repair: true})
+	outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner})
 	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStart) ||
 		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())

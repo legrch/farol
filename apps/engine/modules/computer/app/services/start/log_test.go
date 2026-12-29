@@ -49,8 +49,9 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 			t.Run(kind+" "+fails, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					w, s := newWorld(t, "stopped")
-					repair := kind == capability.LogRepair
-					if repair {
+					intent := connector.StartByOwner
+					if kind == capability.LogRepair {
+						intent = connector.RepairByOwner
 						w, s = connected(t)
 					}
 					var stopped <-chan Outcome
@@ -59,7 +60,7 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 						stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
 						synctest.Wait()
 					}
-					started := run(t, s, StartCommand{Repair: repair})
+					started := run(t, s, StartCommand{Intent: intent})
 					outcome := <-stopped
 					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == Done) != (fails == "") {
 						t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
@@ -147,8 +148,8 @@ func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 		source  string
 	}{
 		{StartCommand{}, capability.LogOwner},
-		{StartCommand{Resume: true}, capability.LogFarol},
-		{StartCommand{Change: true}, capability.LogFarol},
+		{StartCommand{Intent: connector.ResumeAtLaunch}, capability.LogFarol},
+		{StartCommand{Intent: connector.StartAfterChange}, capability.LogFarol},
 	} {
 		w, s := newWorld(t, "stopped")
 		if outcome := run(t, s, row.command); outcome.Status != Done {

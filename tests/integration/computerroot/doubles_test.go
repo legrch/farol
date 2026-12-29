@@ -16,7 +16,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,6 +25,7 @@ import (
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -454,20 +455,28 @@ func (c *checkTimers) Ticker(time.Duration) (<-chan time.Time, func()) {
 }
 
 // heldCheck composes owner over the real slot and closes it with the test.
-func heldCheck(t *testing.T, owner *connectorsvc.ConnectionCheckOwner) *checkTimers {
+func heldCheck(t *testing.T, store checksvc.Store, native computercapability.ConnectionCheckNative, ready checkReadyFixture) (*checksvc.Owner, *checkTimers) {
 	t.Helper()
 	timers := &checkTimers{}
-	owner.Holds(&admission.Slot{}, timers)
+	slot := new(admission.Slot)
+	owner, err := checksvc.New(checksvc.Dependencies{
+		Store: store, Native: native, Digester: connectorinfra.Digest{},
+		Scope: checksvc.Scope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
+		Slot:  slot, Timers: timers, Readiness: checksvc.Readiness{Records: ready, Process: ready, Claims: ready, Recovered: ready, Attachments: ready, BuildID: "build"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		if err := owner.Close(context.Background()); err != nil {
 			t.Error(err)
 		}
 	})
-	return timers
+	return owner, timers
 }
 
 // ended fires one timer of the check id's settlement and waits for its end.
-func ended(t *testing.T, owner *connectorsvc.ConnectionCheckOwner, id string, timer chan time.Time) check.Entry {
+func ended(t *testing.T, owner *checksvc.Owner, id string, timer chan time.Time) check.Entry {
 	t.Helper()
 	timer <- time.Time{}
 	for deadline := time.Now().Add(5 * time.Second); ; runtime.Gosched() {
@@ -486,7 +495,7 @@ func ended(t *testing.T, owner *connectorsvc.ConnectionCheckOwner, id string, ti
 
 // receiptNow asks the native owner itself whether the armed check id has its
 // receipt now. It publishes nothing.
-func receiptNow(t *testing.T, owner *connectorsvc.ConnectionCheckOwner, native computercapability.ConnectionCheckNative, id string) bool {
+func receiptNow(t *testing.T, owner *checksvc.Owner, native computercapability.ConnectionCheckNative, id string) bool {
 	t.Helper()
 	seen, err := owner.Observe(context.Background(), id)
 	if err != nil || seen.Entry.Scope == nil {

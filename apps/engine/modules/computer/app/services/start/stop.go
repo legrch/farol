@@ -451,6 +451,16 @@ func (s *Service) settle(ctx context.Context) error {
 	}
 }
 
+// lockFree requires a known host before probing its client lock. Without
+// that evidence the session must retain the endpoint.
+func (s *Service) lockFree() bool {
+	if s.deps.Root == nil || s.deps.Held == nil {
+		return false
+	}
+	root, known := s.deps.Root()
+	return known && !s.deps.Held(root)
+}
+
 // ordered runs the halt; the caller has the turn. until bounds the waiting for
 // the start and the members, and a halt whose until ended before the
 // confirmation is not confirmed. Everything else gets a context nothing ends
@@ -478,7 +488,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *connector.St
 		} else {
 			// The client's lock says whether the endpoint's files still have a
 			// reader, and the halt's own end does not hang on the answer.
-			session.ClientGone = !s.deps.Tunnel.State().Unresolved && s.deps.Held != nil && !s.deps.Held()
+			session.ClientGone = !s.deps.Tunnel.State().Unresolved && s.lockFree()
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)

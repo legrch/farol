@@ -45,11 +45,28 @@ func silent(code connector.Refusal) capability.ConnectionAnswer {
 
 // Start runs one start or repair.
 func (s Connection) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
-	result, err := s.Owner.Start(ctx, StartCommand{Repair: asked.Repair, Held: asked.Held, Change: asked.Change})
+	result, err := s.Owner.Start(ctx, StartCommand{Intent: connectionIntent(asked)})
 	if err != nil {
 		return silent(connector.RefusedUnknown)
 	}
 	return answered(result.Outcome)
+}
+
+func connectionIntent(asked capability.ConnectionStart) connector.StartIntent {
+	switch {
+	case asked.Held && asked.Repair:
+		return connector.RepairWithKey
+	case asked.Held:
+		return connector.StartWithKey
+	case asked.Change && asked.Repair:
+		return connector.RepairAfterChange
+	case asked.Change:
+		return connector.StartAfterChange
+	case asked.Repair:
+		return connector.RepairByOwner
+	default:
+		return connector.StartByOwner
+	}
 }
 
 // Stop is the ordinary Stop.

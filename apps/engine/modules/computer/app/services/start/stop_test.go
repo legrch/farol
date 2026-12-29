@@ -202,7 +202,7 @@ func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 			if !slices.Equal(w.calls()[len(w.calls())-2:], []string{"closing", "begin-stop"}) {
 				t.Error("the stop went past the start under way", w.calls())
 			}
-			during = run(t, s, StartCommand{Repair: true})
+			during = run(t, s, StartCommand{Intent: connector.RepairByOwner})
 		}
 		started := run(t, s, StartCommand{})
 		outcome := <-stopped
@@ -211,7 +211,7 @@ func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 			t.Fatal(started.Status, started.Code, during.Code, outcome.Status, outcome.Code, w.calls())
 		}
 		clear(w.hooks)
-		if later := run(t, s, StartCommand{Repair: true}); later.Status != Done {
+		if later := run(t, s, StartCommand{Intent: connector.RepairByOwner}); later.Status != Done {
 			t.Fatal("a start after the Stop", later.Status, later.Code)
 		}
 	})
@@ -401,7 +401,7 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 		s.turn.lock()
 		go func() {
 			defer close(done)
-			repaired = run(t, s, StartCommand{Repair: true})
+			repaired = run(t, s, StartCommand{Intent: connector.RepairByOwner})
 		}()
 		synctest.Wait()
 		stopped := stopAside(t, s, context.Background(), StopCommand{Owner: true})
@@ -558,6 +558,36 @@ func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
 	}
 }
 
+func TestHaltProbesOnlyAKnownHostWithAResolvedTunnel(t *testing.T) {
+	for _, test := range []struct {
+		known, unresolved, probed bool
+	}{
+		{false, false, false},
+		{true, true, false},
+		{true, false, true},
+	} {
+		w, s := newWorld(t, "ready")
+		w.fresh, w.unresolved = true, test.unresolved
+		asked, probed := false, false
+		s.deps.Root = func() (string, bool) {
+			asked = true
+			return "root", test.known
+		}
+		s.deps.Held = func(root string) bool {
+			probed = true
+			if root != "root" {
+				t.Fatalf("unexpected root %q", root)
+			}
+			return false
+		}
+		_, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision))
+		if end != haltConfirmed || asked == test.unresolved || probed != test.probed ||
+			len(w.orders) != 1 || w.orders[0].ClientGone != test.probed {
+			t.Fatalf("%+v: asked=%v probed=%v end=%v orders=%v", test, asked, probed, end, w.orders)
+		}
+	}
+}
+
 // The close is told that the endpoint has no reader left only when the members
 // have left and the tunnel's owner has proven its client gone.
 func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
@@ -679,7 +709,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 
 	w, s = newWorld(t, "ready")
 	w.running, w.answers["tunnel-stop"] = true, "held"
-	if outcome := run(t, s, StartCommand{Repair: true}); outcome.Status != Unknown || outcome.Code != earlier {
+	if outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner}); outcome.Status != Unknown || outcome.Code != earlier {
 		t.Fatal("a repair", outcome.Status, outcome.Code, w.calls())
 	}
 
@@ -770,12 +800,12 @@ func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
 		w, s := newWorld(t, "ready")
 		w.running, w.fresh = true, fresh
 		w.answers["wait-stop"] = "fail"
-		repair := run(t, s, StartCommand{Repair: true})
+		repair := run(t, s, StartCommand{Intent: connector.RepairByOwner})
 		if repair.Code != string(connector.RefusedStopUnconfirmed) || w.running || w.binding != nil {
 			t.Fatal(fresh, repair.Code, w.calls())
 		}
 		clear(w.answers)
-		for _, command := range []StartCommand{{}, {Resume: true}} {
+		for _, command := range []StartCommand{{}, {Intent: connector.ResumeAtLaunch}} {
 			w.events = nil
 			next := run(t, w.service(), command)
 			if next.Status != Refused || next.Code != string(connector.RefusedStopUnconfirmed) ||
@@ -784,7 +814,7 @@ func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
 			}
 		}
 		w.events = nil
-		if again := run(t, s, StartCommand{Repair: true}); again.Status != Done || !w.called("confirm-stop") {
+		if again := run(t, s, StartCommand{Intent: connector.RepairByOwner}); again.Status != Done || !w.called("confirm-stop") {
 			t.Fatal(fresh, again.Status, again.Code, w.calls())
 		}
 	}

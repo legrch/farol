@@ -10,7 +10,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -23,11 +24,11 @@ import (
 // adapter only decodes the request and shapes the outcome.
 type Owner interface {
 	Claim(ctx context.Context, id, fingerprint string) (domain.Entry, bool, error)
-	Prepare(ctx context.Context, id string, selected connectorsvc.ConnectionCheckSelection) (domain.Entry, string, error)
+	Prepare(ctx context.Context, id string, selected client.ConnectionCheckSelection) (domain.Entry, string, error)
 	Arm(ctx context.Context, id string) (domain.Entry, error)
 	RecordSend(ctx context.Context, id string) (domain.Entry, error)
 	RefuseBeforeDispatch(ctx context.Context, id string) (domain.Entry, error)
-	Observe(ctx context.Context, id string) (connectorsvc.Observation, error)
+	Observe(ctx context.Context, id string) (checksvc.Observation, error)
 }
 
 // Server holds the one owner of the checks.
@@ -39,10 +40,10 @@ func New(owner Owner) *Server { return &Server{owner} }
 
 // ForOwner returns the server over the concrete owner that boot holds, which is
 // a nil pointer until composition assigns it. Storing a nil
-// *ConnectionCheckOwner in the Owner interface would make the interface non-nil
+// *checksvc.Owner in the Owner interface would make the interface non-nil
 // and send the request to a nil owner, so a nil pointer becomes a nil interface
 // here and keeps the store-unavailable outcome.
-func ForOwner(owner *connectorsvc.ConnectionCheckOwner) *Server {
+func ForOwner(owner *checksvc.Owner) *Server {
 	if owner == nil {
 		return New(nil)
 	}

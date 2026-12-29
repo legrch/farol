@@ -12,7 +12,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 

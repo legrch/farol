@@ -15,6 +15,7 @@ import (
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
@@ -25,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -75,8 +77,8 @@ type ComputerIngress struct {
 	store accessrepo.Held
 	// continuity is the same Store's record of folder changes.
 	continuity          computerrepo.ContinuityCustody
-	stopOwner           *connectorsvc.OriginalStopOwner
-	checkOwner          *connectorsvc.ConnectionCheckOwner
+	stopOwner           *stopsvc.Owner
+	checkOwner          *checksvc.Owner
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
 	clock               computerport.Clock
@@ -109,8 +111,8 @@ type computerArea struct {
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
 	connectors assembly.Lazy[*Connector]
-	stops      assembly.Once[*connectorsvc.OriginalStopOwner]
-	checks     assembly.Once[*connectorsvc.ConnectionCheckOwner]
+	stops      assembly.Once[*stopsvc.Owner]
+	checks     assembly.Once[*checksvc.Owner]
 }
 
 // readPolicies reads the file policies over HOME and the running image; the
@@ -156,29 +158,21 @@ func (a *computerArea) connector() (*Connector, error) {
 // stopOwner is the root-selected Go owner over the native boot reader. No
 // renderer can construct a Stop admission; an unqualified empty host lifetime
 // fails closed.
-func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
-	return a.stops.Get(func() *connectorsvc.OriginalStopOwner {
-		return connectorsvc.NewOriginalStopOwner(
+func (a *computerArea) stopOwner() *stopsvc.Owner {
+	return a.stops.Get(func() *stopsvc.Owner {
+		return stopsvc.New(
 			a.owned.store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.connector.Service},
-			connectorsvc.StopScope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
+			stopsvc.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
 		)
 	})
 }
 
-// checkOwner is the one Go owner for the explicitly clicked connection check.
-// It shares the existing Access Store lifetime lock and native connector
-// instance; no startup/browser Send is performed by composition.
-func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
-	return a.checks.Get(func() *connectorsvc.ConnectionCheckOwner {
-		return connectorsvc.NewConnectionCheckOwner(
-			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Service}, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{
-				ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
-				ComputerID: a.launch.ComputerID,
-			},
-		)
-	})
+// A launch without settings cannot check a connection. Only startConnection
+// supplies a live owner, before either the peer or the RPC routes are bound.
+func (a *computerArea) checkOwner() *checksvc.Owner {
+	return a.checks.Get(checksvc.Disabled)
 }
 
 // connection is what the checks' owner says of its connection, as Chat asks it.

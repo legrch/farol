@@ -149,7 +149,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 		return a.end(connector.RefusedRecovery)
 	}
 	a.from, a.observed = &original.Binding, current
-	return a.start(false, false)
+	return a.start(connector.RecoverAfterLoss)
 }
 
 // steady is the document over which a transport may be supervised: nothing

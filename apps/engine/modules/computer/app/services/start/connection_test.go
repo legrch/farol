@@ -67,3 +67,21 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatalf("%+v", none)
 	}
 }
+
+func TestConnectionStartIntents(t *testing.T) {
+	for _, test := range []struct {
+		asked capability.ConnectionStart
+		want  connector.StartIntent
+	}{
+		{capability.ConnectionStart{}, connector.StartByOwner},
+		{capability.ConnectionStart{Repair: true}, connector.RepairByOwner},
+		{capability.ConnectionStart{Held: true}, connector.StartWithKey},
+		{capability.ConnectionStart{Held: true, Repair: true}, connector.RepairWithKey},
+		{capability.ConnectionStart{Change: true}, connector.StartAfterChange},
+		{capability.ConnectionStart{Change: true, Repair: true}, connector.RepairAfterChange},
+	} {
+		if got := connectionIntent(test.asked); got != test.want {
+			t.Errorf("%+v: intent %d, want %d", test.asked, got, test.want)
+		}
+	}
+}
