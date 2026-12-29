@@ -18,7 +18,7 @@ export type ApplicationMenuActions = Readonly<{
 }>;
 
 /** Everything the application menu template is decided from. */
-export type ApplicationMenuInput = Readonly<{
+type ApplicationMenuInput = Readonly<{
   /** `process.platform`: macOS gets the app menu, others a File menu. */
   platform: NodeJS.Platform;
   /** The identity's display name: Farol, Farol Dev or Farol Preview. */

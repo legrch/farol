@@ -5,7 +5,7 @@
 // Electron's graceful teardown beside the single terminal owner. Once the
 // terminal started or the exit began, every further before-quit is prevented.
 
-export type BeforeQuitPorts = Readonly<{
+type BeforeQuitPorts = Readonly<{
   drain: Readonly<{
     onBeforeQuit(event: Readonly<{ preventDefault(): void }>): void;
   }>;

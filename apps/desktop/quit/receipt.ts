@@ -49,7 +49,7 @@ export type QuitReceiptInput = Readonly<{
   unconfirmed: readonly string[];
 }>;
 
-export type QuitReceiptParse =
+type QuitReceiptParse =
   | Readonly<{ ok: true; receipt: QuitReceipt }>
   | Readonly<{
       ok: false;

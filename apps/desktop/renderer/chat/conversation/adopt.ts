@@ -12,7 +12,7 @@ import type { Begin } from "../../kit/steps";
 import { adoptReadConversation } from "./state";
 
 /** The five commands whose replies feed the read-only conversation view. */
-export type ReadConversationCommand = Extract<
+type ReadConversationCommand = Extract<
   ProductConfigurationCommand,
   {
     kind:
@@ -25,7 +25,7 @@ export type ReadConversationCommand = Extract<
 >;
 
 /** The input `adoptReadConversation` takes; this module only builds it. */
-export type ReadConversationInput = Readonly<{
+type ReadConversationInput = Readonly<{
   action: "start" | "typed-start" | "progress" | "ack" | "follow";
   sessionId?: string;
   operationId: string;

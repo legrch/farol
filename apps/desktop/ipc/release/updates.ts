@@ -39,7 +39,7 @@ export const UpdatesIntentSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("automatic"), enabled: z.boolean() }),
 ]);
-export type UpdatesIntent = z.infer<typeof UpdatesIntentSchema>;
+type UpdatesIntent = z.infer<typeof UpdatesIntentSchema>;
 export const UpdatesCommandSchema = z.strictObject({
   sequence: z.number().int().positive(),
   intent: UpdatesIntentSchema,

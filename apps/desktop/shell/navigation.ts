@@ -82,7 +82,7 @@ type SectionNavigationTarget = Pick<
 >;
 
 /** The two publications the renderer's shell listens to. */
-export function shellPublisher(host: SurfaceNavigationPorts) {
+function shellPublisher(host: SurfaceNavigationPorts) {
   const { state } = host;
 
   function publishLayout(): void {
@@ -208,7 +208,7 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
 
   return { currentSurfaceLayout, applyLayout };
 }
-export type SurfaceLayout = ReturnType<typeof surfaceLayout>;
+type SurfaceLayout = ReturnType<typeof surfaceLayout>;
 
 /** Native focus for the surface the layout leaves in front. */
 export function surfaceFocus(
@@ -257,7 +257,7 @@ export function surfaceFocus(
 
   return { focusForLayout, focusForLayoutAfterRendererCommit };
 }
-export type SurfaceFocus = ReturnType<typeof surfaceFocus>;
+type SurfaceFocus = ReturnType<typeof surfaceFocus>;
 
 /** Native commands, shortcuts and the renderer's layout report. */
 export function shellCommands(

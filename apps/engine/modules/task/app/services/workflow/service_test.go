@@ -48,9 +48,6 @@ func (f *scripted) Cancel(context.Context, capability.WorkflowTarget) (wf.Record
 func (f *scripted) Deliver(context.Context, capability.WorkflowTarget) (wf.Record, error) {
 	panic("unexpected delivery")
 }
-func (f *scripted) Followup(context.Context, wf.Followup) (wf.Record, error) {
-	panic("unexpected followup")
-}
 
 // documents is the infrastructure's syntax check.
 type documents = workflowrt.JSONOutputs

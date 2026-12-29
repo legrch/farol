@@ -312,7 +312,7 @@ export function desktopStartupFailureCode(error: unknown): string {
   return SAFE_FAILURE_CODE.test(message) ? message : "DESKTOP_STARTUP_FAILED";
 }
 
-export function desktopStartupFailureReport(
+function desktopStartupFailureReport(
   error: unknown,
   environment: DesktopEnvironment,
 ): string {

@@ -22,7 +22,7 @@ import { closedOverlayPatch, type Layout } from "./layout";
  * the first of them, as main selects. Null while the shown one stays, as a chat
  * the owner closed here does: its page says how the close ended.
  */
-export function selectionAfter(
+function selectionAfter(
   state: WindowSnapshot,
   tasks: WindowSnapshot["tasks"],
 ): string | null {
@@ -43,7 +43,7 @@ function mainSelects(tasks: WindowSnapshot["tasks"]): string {
  * History travel that lands on a chat the tasks no longer hold, shown as the one
  * main selects and kept so in that entry.
  */
-export function withoutGoneTask(
+function withoutGoneTask(
   history: History,
   tasks: WindowSnapshot["tasks"],
 ): History {
@@ -90,7 +90,7 @@ export function travelPatch(
   };
 }
 
-export type VisitPorts = Readonly<{
+type VisitPorts = Readonly<{
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;
   disposed: () => boolean;

@@ -4,7 +4,7 @@ import {
 } from "./attested.ts";
 import { BridgeError } from "../bridge/errors.ts";
 
-export interface ShellSupportPin {
+interface ShellSupportPin {
   readonly path: string;
   readonly sha256: string;
 }
@@ -179,7 +179,7 @@ function pins(
   return Object.freeze(result);
 }
 
-export interface ShellGitRuntimeResources {
+interface ShellGitRuntimeResources {
   readonly git: ShellSupportPin;
   readonly files: readonly ShellSupportPin[];
   readonly directories: readonly Readonly<{

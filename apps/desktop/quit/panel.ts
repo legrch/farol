@@ -30,7 +30,7 @@ const idleTimer: DeadlineClock["after"] = (callback, ms) => {
   return () => clearTimeout(timer);
 };
 
-export const QUIT_PROGRESS_DELAY_MS = 1_500;
+const QUIT_PROGRESS_DELAY_MS = 1_500;
 export const QUIT_PANEL_SIZE = { width: 380, height: 270 } as const;
 const SIZE = QUIT_PANEL_SIZE;
 /** The button is a link to this address; the window intercepts it. */
@@ -72,7 +72,7 @@ export function quitProgressDocument(view: QuitProgressView): string {
   ].join("");
 }
 
-export type QuitProgressWindowOptions = Readonly<{
+type QuitProgressWindowOptions = Readonly<{
   delayMs?: number;
   /** Runs once when the owner presses Force Quit. Must not throw or block. */
   onForce?: () => void;
@@ -83,7 +83,7 @@ export type QuitProgressWindowOptions = Readonly<{
   now?: () => number;
 }>;
 
-export type QuitProgressWindow = Readonly<{
+type QuitProgressWindow = Readonly<{
   observe(stage: QuitProgressStage): void;
   dispose(): void;
 }>;

@@ -78,7 +78,7 @@ export type QuitStage =
   | Readonly<{ stage: "exit-requested" }>;
 
 /** Must not throw or block; every call is isolated anyway. */
-export type QuitStageObserver = (stage: QuitStage) => void;
+type QuitStageObserver = (stage: QuitStage) => void;
 
 function emit(observer: QuitStageObserver | undefined, stage: QuitStage) {
   if (!observer) return;
@@ -257,7 +257,7 @@ export type QuitDrainPorts = Readonly<{
   quit(): void;
 }>;
 
-export type QuitDrainState = "idle" | "draining" | "done";
+type QuitDrainState = "idle" | "draining" | "done";
 
 export type QuitDrain = Readonly<{
   // The host's before-quit hook: prevents the first quit, drains, then lets

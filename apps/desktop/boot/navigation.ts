@@ -10,7 +10,7 @@ import type { TaskStep } from "./tasks";
 
 // Surface navigation over the shell's cells; see apps/desktop/shell/navigation.
 
-export type NavigationStepPorts = Pick<
+type NavigationStepPorts = Pick<
   SurfaceNavigationPorts,
   "attachTaskView" | "requestSettings"
 >;

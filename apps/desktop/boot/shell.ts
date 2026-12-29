@@ -13,7 +13,7 @@ import type { DesktopBase } from "./base";
 // The profile refusal, the startup marker, the application's names and the
 // window chrome: what stands before any owner that can hold state.
 
-export type ShellStepPorts = Pick<
+type ShellStepPorts = Pick<
   ShellChromePorts,
   | "brandImage"
   | "closed"

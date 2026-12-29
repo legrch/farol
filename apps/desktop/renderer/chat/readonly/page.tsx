@@ -22,7 +22,7 @@ import {
   sendSentence,
 } from "./words";
 
-export type ChatReadonlyProps = Readonly<{
+type ChatReadonlyProps = Readonly<{
   snapshot: WindowSnapshot;
   facade: RendererFacade;
 }>;

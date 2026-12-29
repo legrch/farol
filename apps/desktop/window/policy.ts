@@ -1,8 +1,7 @@
 import type { PreviewWindowMode } from "./placement";
 
-export type WindowAllClosedAction = "keep-running" | "quit";
-export type PresentationAction =
-  "show-and-focus" | "show-inactive" | "remain-hidden";
+type WindowAllClosedAction = "keep-running" | "quit";
+type PresentationAction = "show-and-focus" | "show-inactive" | "remain-hidden";
 export type WindowOpenOutcome = "opened" | "failed";
 
 type WindowOpenOptions = Readonly<{

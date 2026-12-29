@@ -13,7 +13,7 @@ import type { ConnectorRuntimeLifecycleObservation } from "../connector/remote";
 // up mutable host state, never change admission, recovery or drain results,
 // and a closed output cannot replace the original lifetime outcome.
 
-export type CoreReportPorts = Readonly<{
+type CoreReportPorts = Readonly<{
   runtimeEnvironment: string;
   buildIdentity: Readonly<{ buildId: string }>;
   // The live operations projection, read at each report: main may replace it.

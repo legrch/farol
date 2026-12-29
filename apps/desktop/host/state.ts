@@ -145,7 +145,7 @@ export function connectorCells() {
  * The one main window, whether it has been presented, and whether startup opened
  * it, which stays true when the owner closes it.
  */
-export function windowCells() {
+function windowCells() {
   return {
     window: createCell<BrowserWindow | null>(null),
     presentationReady: createCell(false),
@@ -154,7 +154,7 @@ export function windowCells() {
 }
 
 /** The local runtime as the shell reports it. */
-export function runtimeCells() {
+function runtimeCells() {
   return {
     ready: createCell<RuntimeReady | null>(null),
     state: createCell<"starting" | "ready">("starting"),
@@ -185,7 +185,7 @@ export function surfaceCells(selectedTaskId: string) {
 }
 
 /** The task page views and what the window's surfaces still wait for. */
-export function viewCollections() {
+function viewCollections() {
   return {
     taskViews: new Map<string, WebContentsView>(),
     taskViewKinds: new Map<string, "runtime" | "chatgpt">(),
@@ -208,7 +208,7 @@ export function chatHostCells() {
 }
 
 /** The owners startup builds once and Quit or a command reads later. */
-export function desktopCells() {
+function desktopCells() {
   return {
     goCore: createCell<DesktopGoCore | null>(null),
     configuration: createCell<ProductConfigurationService | null>(null),
@@ -216,7 +216,7 @@ export function desktopCells() {
 }
 
 /** The owner's pending workspace choice and edit. */
-export function workspaceCells() {
+function workspaceCells() {
   return {
     edit: createCell<PreviewedEdit | null>(null),
   };

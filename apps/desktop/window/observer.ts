@@ -3,8 +3,7 @@ export const E2E_WINDOW_LIFETIME_PREFIX = "FAROL_E2E_WINDOW_LIFETIME:";
 
 type WindowEvent = "show" | "focus" | "closed";
 type TerminalEvent = "node-exit" | "app-quit";
-export type E2EWindowLifetimeEvent =
-  "armed" | "created" | WindowEvent | TerminalEvent;
+type E2EWindowLifetimeEvent = "armed" | "created" | WindowEvent | TerminalEvent;
 
 export interface WindowPort {
   readonly id: number;

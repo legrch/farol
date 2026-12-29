@@ -38,7 +38,7 @@ import type { StepSeen } from "./read";
 import { unconfirmedElsewhere, unknownOwner } from "./unknown";
 
 /** The words of an entity for its step. */
-export type StepWords = Readonly<{
+type StepWords = Readonly<{
   /** What the step is called in a sentence. */
   label: string;
   success: string;

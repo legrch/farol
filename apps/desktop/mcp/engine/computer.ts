@@ -39,13 +39,10 @@ export type ComputerInstruction =
   | ComputerInstructionRead
   | ComputerInstructionMissing
   | ComputerInstructionUnavailable;
-export type ComputerCatalogue = Omit<
-  ComputerCatalogueResponse,
-  "workspaces"
-> & {
+type ComputerCatalogue = Omit<ComputerCatalogueResponse, "workspaces"> & {
   readonly workspaces: readonly ComputerCatalogueEntry[];
 };
-export type ComputerBootstrap = Omit<
+type ComputerBootstrap = Omit<
   ComputerBootstrapResponse,
   "complete" | "instructions"
 > & {
@@ -58,15 +55,14 @@ type Refusal =
   | ComputerReadRefusal
   | ComputerListRefusal
   | ComputerSearchRefusal;
-export type ComputerList = Omit<ComputerListResponse, "entries"> & {
+type ComputerList = Omit<ComputerListResponse, "entries"> & {
   readonly entries: readonly string[];
 };
-export type ComputerSearch = Omit<ComputerSearchResponse, "matches"> & {
+type ComputerSearch = Omit<ComputerSearchResponse, "matches"> & {
   readonly matches: readonly ComputerSearchMatch[];
 };
-export type ComputerRead = ComputerReadResponse &
-  Readonly<{ byteOrderMark?: true }>;
-export type ComputerResult<T> =
+type ComputerRead = ComputerReadResponse & Readonly<{ byteOrderMark?: true }>;
+type ComputerResult<T> =
   | Readonly<{ status: "ok"; requestId: string; context: Context; data: T }>
   | Readonly<{
       status: "refused";
@@ -296,7 +292,7 @@ function searchPath(value: string, root: boolean): boolean {
 }
 
 // Shared wire decoding only; permission and search execution remain in Go.
-export function parseComputerSearchMatches(
+function parseComputerSearchMatches(
   value: unknown,
   scope: string,
 ): readonly ComputerSearchMatch[] {

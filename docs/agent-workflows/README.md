@@ -59,12 +59,9 @@ unknown and refused. Only a known matching receipt sets `CancelRequested`.
 Cancellation requires the same exact-dispatch guard and is requested rather
 than terminal until Task observation confirms
 interruption. Pause/resume means changing caller-owned activation policy; it
-does not restore provider authority. Explicit `Follow` uses supported exact
-Continue/Resume with a separately retained operation ID and a fresh upstream
-Task route, after the original result has a known correlated parent ACK.
-An existing follow-up request is refused with original evidence; its new message
-is never silently acknowledged against an unverified old receipt. `ReadFollowup`
-is the explicit observation-only path. Follow never changes the finite plan's original output dispatch.
+does not restore provider authority. A follow-up of a finished Task is a command
+to the Task module, not to the plan: it never changes the plan's original output
+dispatch.
 
 ## Composition boundary
 

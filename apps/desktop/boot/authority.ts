@@ -18,7 +18,7 @@ import type { DesktopBase } from "./base";
 // Computer's authority or to hold it. Everything in `later` is built after this
 // step and read only when a push or a call runs.
 
-export type AuthorityStepPorts = Readonly<{
+type AuthorityStepPorts = Readonly<{
   desktopAdmission: () => Pick<
     DesktopAdmission,
     "quitInProgress" | "installedUpdateAdmission" | "configurationRequests"

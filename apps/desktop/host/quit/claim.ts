@@ -29,7 +29,7 @@ export type ClaimPorts = Readonly<{
   installedUpdates: { stopTimer(): void };
 }>;
 
-export type ClaimStep = Readonly<{ name: string; run(): void }>;
+type ClaimStep = Readonly<{ name: string; run(): void }>;
 
 export function quitClaim(ports: ClaimPorts): readonly ClaimStep[] {
   return [

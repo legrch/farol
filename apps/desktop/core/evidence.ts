@@ -17,7 +17,7 @@ import type {
 // The support report without a core: the executable a launch would start,
 // rechecked as a launch rechecks it, and run once. It opens no profile.
 
-export type SupportWithoutCorePorts = Readonly<{
+type SupportWithoutCorePorts = Readonly<{
   compiledArtifact: unknown;
   compiledResources: unknown;
   build: BuildIdentity;
