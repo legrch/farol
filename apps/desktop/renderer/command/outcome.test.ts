@@ -88,7 +88,6 @@ it("distinguishes a settings write with failed readback from a refusal without e
     "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CHATGPT_CONVERSATION_UNCONFIRMED",
     "SETTINGS_SAVED_ACCESS_UNPROVEN",
-    "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   ]) {
     const result = classifyConfigurationResponse({
       settled: "fulfilled",

@@ -189,7 +189,8 @@ const failures = [
   ["CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED", "refused"],
   ["CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE", "refused"],
   ["CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED", "refused"],
-  ["CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN", "unknown"],
+  // The saved settings keep the pending verification and hold what depends on it.
+  ["CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN", "refused"],
   ["CONNECTOR_APP_VERIFICATION_STATE_CHANGED", "refused"],
   ["CONNECTOR_POLLING_EXPIRED", "refused"],
   ["CHATGPT_APP_SELECTION_MISSING", "refused"],

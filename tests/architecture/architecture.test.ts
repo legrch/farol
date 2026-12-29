@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -72,4 +74,63 @@ describe("the executable architecture boundary", () => {
       expect(result.stdout).toContain(code);
     });
   }
+
+  describe("an entity of the main process and its composition", () => {
+    const entity = "chat/account/current.ts";
+    function checked(file: string, source: string): string {
+      const root = mkdtempSync(path.join(os.tmpdir(), "farol-architecture-"));
+      try {
+        for (const [name, text] of [
+          [
+            "core/host.ts",
+            "export class DesktopGoCore {}\nexport class Other {}\n",
+          ],
+          [file, source],
+        ] as const) {
+          const target = path.join(root, "apps/desktop", name);
+          mkdirSync(path.dirname(target), { recursive: true });
+          writeFileSync(target, text);
+        }
+        const result = check(root);
+        expect(result.stdout, result.stderr).not.toBe("");
+        return result.stdout;
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+
+    it("admits the one type that a listed entity names", () => {
+      expect(
+        checked(
+          entity,
+          'import type { DesktopGoCore } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+        ),
+      ).not.toContain("ARCH_ENTITY_COMPOSITION");
+    });
+
+    it.each([
+      [
+        "a runtime import of a listed entity",
+        entity,
+        'import { DesktopGoCore } from "../../core/host";\nexport const held = DesktopGoCore;\n',
+      ],
+      [
+        "another type of a listed entity",
+        entity,
+        'import type { Other } from "../../core/host";\nexport type Held = Other;\n',
+      ],
+      [
+        "a second edge beside the listed type",
+        entity,
+        'import type { DesktopGoCore } from "../../core/host";\nexport { Other } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+      ],
+      [
+        "an entity that is not listed",
+        "chat/account/unlisted.ts",
+        'import type { DesktopGoCore } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+      ],
+    ])("rejects %s", (_name, file, source) => {
+      expect(checked(file, source)).toContain("ARCH_ENTITY_COMPOSITION");
+    });
+  });
 });
