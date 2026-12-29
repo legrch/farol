@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { Json, Outcome } from "../bridge/wire";
 import { OperationsBuffer, type Labels, type Counters } from "./buffer";
@@ -14,6 +15,7 @@ export type OperationsLink = Readonly<{
 // Losing a log call that records something ends the client (bridge/client.ts), so
 // each gets as long as the client allows anything.
 const callMs = 30000;
+const flushReceipt = z.object({ saved: z.boolean(), drained: z.boolean() });
 // How soon a request that was not taken is asked again while a caller waits.
 const retakeMs = 25;
 
@@ -181,7 +183,7 @@ export class OperationsWriter {
       )
         return false;
     }
-    if (!this.link()) return !closing || this.buffer.failures() === before;
+    if (!this.link()) return this.buffer.failures() === before;
     let sent: Counters | undefined;
     const outcome = await this.ask(
       "operation.log.flush",
@@ -196,10 +198,8 @@ export class OperationsWriter {
       until,
     );
     if (outcome?.status !== "ok") return false;
-    const answer = outcome.data as unknown as {
-      saved: boolean;
-      drained: boolean;
-    };
+    const answer = flushReceipt.safeParse(outcome.data).data;
+    if (!answer) return false;
     if (sent && answer.saved) this.buffer.confirm(sent);
     return answer.saved && answer.drained && this.buffer.failures() === before;
   }

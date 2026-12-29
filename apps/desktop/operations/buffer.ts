@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { Outcome } from "../bridge/wire";
 import type { OperationEntry } from "../ipc/operations/row";
 import type { OperationRejection } from "../ipc/operations/snapshot";
@@ -13,6 +14,10 @@ import {
 
 export type Labels = readonly { workspaceId: string; label: string }[];
 export type Counters = ReturnType<typeof emptyCounters>;
+const receipt = z.object({
+  entries: z.array(z.enum(["kept", "refused", "unknown"])),
+  saved: z.boolean(),
+});
 const batchEntries = 64;
 // How many name changes wait to be told.
 const waitingNames = 64;
@@ -80,7 +85,7 @@ export class OperationsBuffer implements OperationsRecorder {
   rows = 0;
   private pendingBytes = 0;
   private inFlight = 0;
-  // Batches the log owner could not write; it has counted what they held.
+  // The log owner counts the entries it refused or could not write.
   private unkept = 0;
   currentLabels: Labels | undefined;
   private labelRefreshSequence = 0;
@@ -359,20 +364,20 @@ export class OperationsBuffer implements OperationsRecorder {
     sent: Counters | undefined,
     outcome: Outcome | undefined,
   ): void {
-    if (outcome?.status !== "ok") {
+    const answer =
+      outcome?.status === "ok"
+        ? receipt.safeParse(outcome.data).data
+        : undefined;
+    if (!answer || answer.entries.length !== count) {
       this.counters.writeFailures++;
       // Counts alone lose no event, and marking them unsent would ask again at
       // once, for ever. The next record or flush takes them.
       if (count) this.lost(count);
       return;
     }
-    const answer = outcome.data as unknown as {
-      entries: string[];
-      saved: boolean;
-    };
     if (sent && answer.saved) this.confirm(sent);
     // No busy retry on a failed disk: the next record or flush publishes it.
-    if (answer.entries.includes("unknown")) this.unkept++;
+    if (answer.entries.some((entry) => entry !== "kept")) this.unkept++;
     else if (sent && !answer.saved) this.counters.writeFailures++;
   }
   private rejected(kind: string, path = "(root)"): void {

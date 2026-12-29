@@ -348,7 +348,7 @@ describe("closing a route's window", () => {
 
 // The embedded ChatGPT page as the owner meets it: opened through the surface
 // factory, over native doubles that emit what Electron emits.
-function embeddedPage() {
+function embeddedPage(loading?: Promise<void>) {
   const states: string[] = [];
   const surfaces: ReturnType<typeof surface>[] = [];
   let online: "up" | "down" | "stalled" | "redirect-refused" = "up";
@@ -396,6 +396,7 @@ function embeddedPage() {
           throw new Error("ERR_INTERNET_DISCONNECTED");
         }
         move(target);
+        if (loading) await loading;
       }),
       hide: vi.fn(),
       reveal: vi.fn(() => {
@@ -442,6 +443,48 @@ function embeddedPage() {
 }
 
 const CONVERSATION = "https://chatgpt.com/c/abcdefgh-1234";
+
+it.each(["before", "after"] as const)(
+  "keeps a preload hidden when the page finishes %s the opening promise",
+  async (timing) => {
+    let release!: () => void;
+    const h = embeddedPage(new Promise<void>((resolve) => (release = resolve)));
+    const preload = h.route.preload();
+    const page = h.page();
+    if (timing === "after") {
+      release();
+      await preload;
+    }
+    h.states.length = 0;
+    page.webContents.emit("did-finish-load");
+    await vi.waitFor(() => expect(h.states).toContain("loaded"));
+    expect(page.reveal).not.toHaveBeenCalled();
+    release();
+    await expect(preload).resolves.toEqual({ status: "opened" });
+    expect(page.reveal).not.toHaveBeenCalled();
+    expect(page.focus).not.toHaveBeenCalled();
+    await expect(h.route.open()).resolves.toEqual({ status: "opened" });
+    expect(page.reveal).toHaveBeenCalled();
+    expect(page.focus).toHaveBeenCalled();
+  },
+);
+
+it("promotes a preload on explicit open while the load is pending", async () => {
+  let release!: () => void;
+  const h = embeddedPage(new Promise<void>((resolve) => (release = resolve)));
+  const preload = h.route.preload();
+  const page = h.page();
+  expect(page.reveal).not.toHaveBeenCalled();
+  const opened = h.route.open();
+  expect(page.reveal).toHaveBeenCalledOnce();
+  page.webContents.emit("did-finish-load");
+  await vi.waitFor(() => expect(page.reveal).toHaveBeenCalledTimes(2));
+  release();
+  await expect(preload).resolves.toEqual({ status: "opened" });
+  await expect(opened).resolves.toEqual({ status: "opened" });
+  expect(h.surfaces).toHaveLength(1);
+  expect(page.loadURL).toHaveBeenCalledOnce();
+});
 
 describe("the embedded page when something goes wrong", () => {
   it("has no page to show after a failed load or a crash", async () => {

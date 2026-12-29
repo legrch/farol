@@ -15,6 +15,11 @@ type AccessPorts = Readonly<{
 
 /** Visible opens and hidden preloads share one in-progress window load. */
 export class SurfaceAccess {
+  // The page can finish loading after the opening promise has settled.
+  private visible = true;
+
+  wantsReveal = (): boolean => this.visible;
+
   constructor(
     private readonly live: LiveRoute,
     private readonly ports: AccessPorts,
@@ -22,6 +27,7 @@ export class SurfaceAccess {
 
   async open(): Promise<ChatGptOpenResult> {
     if (this.ports.updateAdmitted()) return { status: "unreachable" };
+    this.visible = true;
     if (this.ports.opening()) {
       // Owner navigation exposes the retained browser immediately while its
       // original preload completes. Protected submission surfaces still wait.
@@ -93,6 +99,7 @@ export class SurfaceAccess {
     const retained = this.live.surface();
     if (retained && !retained.isDestroyed())
       return { status: this.live.loaded() ? "opened" : "unreachable" };
+    this.visible = false;
     const opening = this.ports.openRouteWindow(false);
     this.ports.setOpening(opening);
     try {
