@@ -73,7 +73,8 @@ type Consumption struct {
 	AttemptID                  string
 }
 
-// Record contains no credentials, provider content, clock or PID. Origin
+// Record is the untrusted v1 storage projection. Field order determines its digest.
+// It contains no credentials, provider content, clock or PID. Origin
 // provenance is established by Capture(actual CleanRetirement), never journal
 // replay. A persisted tag alone is not an origin proof.
 type Record struct {

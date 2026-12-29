@@ -5,17 +5,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-// RecordValidator lends the canonical handoff record rules to the recovery
-// selections and the handoff store, which take them as their ports instead of
-// importing this service. It holds no state.
+// RecordValidator supplies the checks to recovery ports.
 type RecordValidator struct{}
 
-// Validate applies ValidateRecord unchanged.
-func (RecordValidator) Validate(r handoff.Record) error { return ValidateRecord(r) }
+// Validate checks the stored projection.
+func (RecordValidator) Validate(r handoff.Record) error { return r.Validate() }
 
-// ValidateTransition applies ValidateTransition unchanged.
+// ValidateTransition checks adjacent steps for recovery.
 func (RecordValidator) ValidateTransition(previous *handoff.Record, previousDigest [32]byte, next handoff.Record) error {
-	return ValidateTransition(previous, previousDigest, next)
+	return next.ValidateTransition(previous, previousDigest)
 }
 
 var (

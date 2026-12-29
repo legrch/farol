@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +64,7 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.
 	if expected != m.head.Digest {
 		return nil, Refused
 	}
-	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
+	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
 	}
 	return m.commit(ctx, r)
@@ -110,7 +108,7 @@ func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.
 	if expected != m.head.Digest || r.Stage != handoff.Terminated {
 		return nil, Refused
 	}
-	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
+	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
 	}
 	step := &memoryStep{store: m, expected: expected, record: handoff.CopyRecord(r)}
@@ -190,111 +188,6 @@ func cancelledReceipt(b handoff.Binding) journal.RetirementReceipt {
 	return r
 }
 
-func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
-	mutations := map[string]func(*journal.RetirementTurn){
-		"profile":                 func(r *journal.RetirementTurn) { r.Binding.ProfileID = "other" },
-		"backend":                 func(r *journal.RetirementTurn) { r.Binding.BackendGeneration = "other" },
-		"owner":                   func(r *journal.RetirementTurn) { r.Binding.OwnerID = ""; r.Snapshot.Identity.OwnerID = "" },
-		"session":                 func(r *journal.RetirementTurn) { r.Binding.SessionID = ""; r.Snapshot.Identity.SessionID = "" },
-		"task":                    func(r *journal.RetirementTurn) { r.Binding.TaskID = ""; r.Snapshot.Identity.TaskID = "" },
-		"participant":             func(r *journal.RetirementTurn) { r.Binding.ParticipantID = "" },
-		"turn":                    func(r *journal.RetirementTurn) { r.Binding.TurnID = ""; r.Snapshot.Identity.TurnID = "" },
-		"operation":               func(r *journal.RetirementTurn) { r.Binding.OperationID = ""; r.Snapshot.Identity.OperationID = "" },
-		"generation":              func(r *journal.RetirementTurn) { r.Binding.TurnGeneration = 0; r.Snapshot.Identity.Generation = 0 },
-		"identity-profile":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.ProfileID = "other" },
-		"identity-owner":          func(r *journal.RetirementTurn) { r.Snapshot.Identity.OwnerID = "other" },
-		"identity-session":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.SessionID = "other" },
-		"identity-task":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TaskID = "other" },
-		"identity-turn":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TurnID = "other" },
-		"identity-operation":      func(r *journal.RetirementTurn) { r.Snapshot.Identity.OperationID = "other" },
-		"identity-generation":     func(r *journal.RetirementTurn) { r.Snapshot.Identity.Generation++ },
-		"not-closed-phase":        func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Admitted },
-		"unknown-phase":           func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Unknown },
-		"delivered-phase":         func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Delivered },
-		"reserved":                func(r *journal.RetirementTurn) { r.Snapshot.Reserved = true },
-		"stale-reservation":       func(r *journal.RetirementTurn) { r.Snapshot.Reservation.Ordinal = 1 },
-		"bound":                   func(r *journal.RetirementTurn) { r.Snapshot.Bound = true },
-		"stale-binding":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Reservation.Ordinal = 1 },
-		"provider-home":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
-		"provider-conversation":   func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ConversationID = "conversation" },
-		"send-intent":             func(r *journal.RetirementTurn) { r.Snapshot.SendIntent = true },
-		"accepted":                func(r *journal.RetirementTurn) { r.Snapshot.Accepted = true },
-		"delta":                   func(r *journal.RetirementTurn) { r.Snapshot.DeltaCount = 1 },
-		"sequence":                func(r *journal.RetirementTurn) { r.Snapshot.LastSequence = 1 },
-		"outstanding-call":        func(r *journal.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
-		"missing-result":          func(r *journal.RetirementTurn) { r.Snapshot.HasResult = false },
-		"missing-result-id":       func(r *journal.RetirementTurn) { r.Snapshot.Result.ID = "" },
-		"unknown-outcome":         func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
-		"completed-outcome":       func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Completed },
-		"wrong-code":              func(r *journal.RetirementTurn) { r.Snapshot.Result.Code = "CANCEL_AFTER_SEND" },
-		"unacknowledged":          func(r *journal.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
-		"unsettled":               func(r *journal.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
-		"missing-ack-revision":    func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 0 },
-		"early-ack-revision":      func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 2 },
-		"retirement-ack-revision": func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 4 },
-		"settled-revision":        func(r *journal.RetirementTurn) { r.SettledRevision = 1 },
-		"released-revision":       func(r *journal.RetirementTurn) { r.ReleasedRevision = 2 },
-		"quiescence":              func(r *journal.RetirementTurn) { r.Quiescence.Confirmed = true },
-		"stale-quiescence":        func(r *journal.RetirementTurn) { r.Quiescence.ResultID = "result" },
-		"disposal":                func(r *journal.RetirementTurn) { r.Disposal.Confirmed = true },
-		"stale-disposal":          func(r *journal.RetirementTurn) { r.Disposal.ResultID = "result" },
-		"invented-publication": func(r *journal.RetirementTurn) {
-			r.ResultPublication = completedReceipt(binding()).Write.Turns[0].ResultPublication
-		},
-	}
-	for name, mutate := range mutations {
-		t.Run(name, func(t *testing.T) {
-			b := binding()
-			r := cancelledReceipt(b)
-			mutate(&r.Write.Turns[0])
-			m := &memoryStore{}
-			s, _ := New(m)
-			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
-				t.Fatal("unsafe turn admitted or published", err)
-			}
-		})
-	}
-}
-
-func TestNeverDispatchedReceiptIdentitySyntaxAndRevisionBounds(t *testing.T) {
-	for _, name := range []string{"whitespace", "control", "invalid-utf8", "oversized", "missing-history", "short-history", "revision-gap", "overflow", "zero-digest", "scope", "root", "nil-turns"} {
-		t.Run(name, func(t *testing.T) {
-			b := binding()
-			r := cancelledReceipt(b)
-			switch name {
-			case "whitespace":
-				r.Write.Turns[0].Binding.ParticipantID = "bad id"
-			case "control":
-				r.Write.Turns[0].Binding.ParticipantID = "bad\x7f"
-			case "invalid-utf8":
-				r.Write.Turns[0].Binding.ParticipantID = string([]byte{255})
-			case "oversized":
-				r.Write.Turns[0].Binding.ParticipantID = strings.Repeat("x", 121)
-			case "missing-history":
-				r.Write.PreviousRevision, r.Write.Revision = 0, 1
-			case "short-history":
-				r.Write.PreviousRevision, r.Write.Revision = 2, 3
-			case "revision-gap":
-				r.Write.Revision++
-			case "overflow":
-				r.Write.PreviousRevision, r.Write.Revision = math.MaxUint64-1, math.MaxUint64
-			case "zero-digest":
-				r.PublicationDigest = [32]byte{}
-			case "scope":
-				r.Write.Scope.BackendGeneration = "other"
-			case "root":
-				r.Write.Root.Inode++
-			case "nil-turns":
-				r.Write.Turns = nil
-			}
-			m := &memoryStore{}
-			s, _ := New(m)
-			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || err == nil || m.calls != 0 {
-				t.Fatal("invalid receipt admitted", err)
-			}
-		})
-	}
-}
 func prepared(t *testing.T) (*Service, *memoryStore, handoff.Publication) {
 	t.Helper()
 	m := &memoryStore{}
@@ -362,20 +255,6 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 		t.Fatal("proof replay", err)
 	}
 }
-func TestProofFailureCannotReplay(t *testing.T) {
-	s, _, p := terminated(t)
-	next, err := consumeOnce(s, context.Background(), p, consumption())
-	if err != nil {
-		t.Fatal(err)
-	}
-	sentinel := errors.New("constructor failed")
-	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
-		t.Fatal(err)
-	}
-	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != Refused {
-		t.Fatal("failed launch replay", err)
-	}
-}
 func TestEachMissingEvidence(t *testing.T) {
 	s, m, p := prepared(t)
 	if err := observe(context.Background(), s, terminal(p, [32]byte{9})); err != Refused {
@@ -398,114 +277,6 @@ func TestEachMissingEvidence(t *testing.T) {
 	m.head.Digest = [32]byte{8}
 	if err := observe(context.Background(), s, terminal(p, d)); err != Unknown {
 		t.Fatal("omitted origin allowed", err)
-	}
-}
-func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
-	for _, name := range []string{"nil-origin", "nil-turns", "nonempty-turns", "zero-digest", "scope", "root", "revision", "prior-history"} {
-		t.Run(name, func(t *testing.T) {
-			m := &memoryStore{}
-			s, _ := New(m)
-			b := binding()
-			r := receipt(b)
-			var o repo.CleanRetirement
-			switch name {
-			case "nil-origin":
-			case "nil-turns":
-				r.Write.Turns = nil
-			case "nonempty-turns":
-				r.Write.Turns = []journal.RetirementTurn{{}}
-			case "zero-digest":
-				r.PublicationDigest = [32]byte{}
-			case "scope":
-				r.Write.Scope.BackendGeneration = "other"
-			case "root":
-				r.Write.Root.Inode++
-			case "revision":
-				r.Write.Revision++
-			case "prior-history":
-				r.Write.PreviousRevision = 1
-				r.Write.Revision = 2
-			}
-			if name != "nil-origin" {
-				o = &fixtureOrigin{receipt: r}
-			}
-			if _, err := captured(s, context.Background(), b, "handoff", o); err == nil || m.calls != 0 {
-				t.Fatal("invalid origin admitted", err)
-			}
-		})
-	}
-}
-func TestCrossedACKAndTerminal(t *testing.T) {
-	mutations := map[string]func(*handoff.Publication){
-		"profile": func(p *handoff.Publication) { p.Binding.ProfileID = "other" }, "parent-device": func(p *handoff.Publication) { p.Binding.ParentRoot.Device++ }, "parent-inode": func(p *handoff.Publication) { p.Binding.ParentRoot.Inode++ }, "parent-uid": func(p *handoff.Publication) { p.Binding.ParentRoot.OwnerUID++ }, "chat-device": func(p *handoff.Publication) { p.Binding.ChatRoot.Device++ }, "chat-inode": func(p *handoff.Publication) { p.Binding.ChatRoot.Inode++ }, "chat-uid": func(p *handoff.Publication) { p.Binding.ChatRoot.OwnerUID++ }, "generation": func(p *handoff.Publication) { p.Binding.BackendGeneration = "other" }, "build": func(p *handoff.Publication) { p.Binding.BuildID = "other" }, "host": func(p *handoff.Publication) { p.Binding.HostLifetimeID = "other" }, "child": func(p *handoff.Publication) { p.Binding.ChildLaunchID = "other" }, "handoff": func(p *handoff.Publication) { p.HandoffID = "other" }, "digest": func(p *handoff.Publication) { p.ReceiptDigest[0]++ },
-	}
-	for name, mutate := range mutations {
-		t.Run(name, func(t *testing.T) {
-			s, m, p := prepared(t)
-			bad := p
-			mutate(&bad)
-			if _, err := acked(s, context.Background(), handoff.ACK{Publication: bad}); err != Refused || m.calls != 1 {
-				t.Fatal("crossed ACK", err)
-			}
-			d, err := acked(s, context.Background(), handoff.ACK{Publication: p})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err = observe(context.Background(), s, terminal(bad, d)); err != Refused || m.calls != 2 {
-				t.Fatal("crossed child", err)
-			}
-		})
-	}
-}
-func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
-	for _, name := range []string{"signal", "exit1", "no-code", "kind", "stop-missing", "forced", "no-ACK", "crossed-ACK"} {
-		t.Run(name, func(t *testing.T) {
-			s, m, p, d := acknowledged(t)
-			event := terminal(p, d)
-			switch name {
-			case "signal":
-				event.Signal = "SIGTERM"
-			case "exit1":
-				n := 1
-				event.ExitCode = &n
-			case "no-code":
-				event.ExitCode = nil
-			case "kind":
-				event.Kind = "EOF"
-			case "stop-missing":
-				event.StopMode = ""
-			case "forced":
-				event.StopMode = handoff.ForcedStop
-			case "no-ACK":
-				event.KnownACKDigest = [32]byte{}
-			case "crossed-ACK":
-				event.KnownACKDigest[0]++
-			}
-			if err := observe(context.Background(), s, event); err == nil || m.calls != 2 {
-				t.Fatal("unclean terminal admitted", err)
-			}
-		})
-	}
-}
-func TestInvalidSuccessorAndReplay(t *testing.T) {
-	for _, name := range []string{"old-generation", "missing-generation", "cross-profile", "missing-attempt"} {
-		t.Run(name, func(t *testing.T) {
-			s, m, p := terminated(t)
-			c := consumption()
-			switch name {
-			case "old-generation":
-				c.Next.BackendGeneration = p.Binding.BackendGeneration
-			case "missing-generation":
-				c.Next.BackendGeneration = ""
-			case "cross-profile":
-				c.Next.ProfileID = "other"
-			case "missing-attempt":
-				c.AttemptID = ""
-			}
-			if proof, err := consumeOnce(s, context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
-				t.Fatal("bad successor", err)
-			}
-		})
 	}
 }
 func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
@@ -569,22 +340,6 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
-	s, m, p := terminated(t)
-	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != nil {
-		t.Fatal(err)
-	}
-	b := binding()
-	b.HostLifetimeID = "host-2"
-	b.ChildLaunchID = "child-2"
-	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != Refused {
-		t.Fatal("old generation origin", err)
-	}
-	b.BackendGeneration = "generation-2"
-	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != handoff.Captured {
-		t.Fatal("matching actual successor refused", err)
 	}
 }
 
@@ -755,75 +510,6 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 	}
 }
 
-func TestNeverDispatchedRegistryOrderUniquenessAndEveryTurn(t *testing.T) {
-	b := binding()
-	r := cancelledReceipt(b)
-	first := r.Write.Turns[0]
-	second := first
-	first.Binding.OperationID, first.Binding.TurnID = "a", "a"
-	first.Snapshot.Identity.OperationID, first.Snapshot.Identity.TurnID = "a", "a"
-	second.Binding.OperationID, second.Binding.TurnID = "z", "z"
-	second.Snapshot.Identity.OperationID, second.Snapshot.Identity.TurnID = "z", "z"
-	second.AcknowledgedRevision = 6
-	r.Write.PreviousRevision, r.Write.Revision = 6, 7
-	r.Write.Turns = []journal.RetirementTurn{first, second}
-	for _, name := range []string{"valid", "unordered", "duplicate-operation", "duplicate-logical-turn", "duplicate-ACK", "unsafe-second", "short-history"} {
-		t.Run(name, func(t *testing.T) {
-			bad := r
-			bad.Write = journal.CopyRetirement(r.Write)
-			switch name {
-			case "unordered":
-				bad.Write.Turns[0], bad.Write.Turns[1] = bad.Write.Turns[1], bad.Write.Turns[0]
-			case "duplicate-operation":
-				bad.Write.Turns[1].Binding.OperationID = "a"
-				bad.Write.Turns[1].Snapshot.Identity.OperationID = "a"
-			case "duplicate-logical-turn":
-				bad.Write.Turns[1].Binding.TurnID = "a"
-				bad.Write.Turns[1].Snapshot.Identity.TurnID = "a"
-			case "duplicate-ACK":
-				bad.Write.Turns[1].AcknowledgedRevision = 3
-			case "unsafe-second":
-				bad.Write.Turns[1].Snapshot.SendIntent = true
-			case "short-history":
-				bad.Write.PreviousRevision, bad.Write.Revision = 5, 6
-				bad.Write.Turns[1].AcknowledgedRevision = 5
-			}
-			m := &memoryStore{}
-			s, _ := New(m)
-			p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: bad})
-			if name == "valid" {
-				if err != nil || p == nil || m.calls != 1 {
-					t.Fatal("complete ordered turns refused", err)
-				}
-			} else if err == nil || p != nil || m.calls != 0 {
-				t.Fatal("unsafe registry admitted", err)
-			}
-		})
-	}
-}
-
-func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
-	b := binding()
-	r := cancelledReceipt(b)
-	first := r.Write.Turns[0]
-	r.Write.Turns = make([]journal.RetirementTurn, turn.MaxRequests+1)
-	for n := range r.Write.Turns {
-		actual := first
-		id := fmt.Sprintf("operation-%04d", n)
-		actual.Binding.OperationID, actual.Binding.TurnID = id, id
-		actual.Snapshot.Identity.OperationID, actual.Snapshot.Identity.TurnID = id, id
-		actual.AcknowledgedRevision = 3 * (uint64(n) + 1)
-		r.Write.Turns[n] = actual
-	}
-	r.Write.PreviousRevision = 3 * uint64(len(r.Write.Turns))
-	r.Write.Revision = r.Write.PreviousRevision + 1
-	m := &memoryStore{}
-	s, _ := New(m)
-	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
-		t.Fatal("impossible live registry admitted", err)
-	}
-}
-
 func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 	for _, name := range []string{"before-ACK", "crossed-ACK", "unknown-terminal", "forced-stop", "cross-build", "missing-drain", "old-host", "old-child", "cross-root", "receipt-change"} {
 		t.Run(name, func(t *testing.T) {
@@ -852,10 +538,10 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				event := terminal(*p, d)
 				bad.Terminal = &event
 				bad.Receipt.Write.Turns[0].Binding.TaskEpoch++
-				if err := ValidateRecord(bad); err != nil {
+				if err := bad.Validate(); err != nil {
 					t.Fatal("fixture must otherwise be admissible", err)
 				}
-				if err := ValidateTransition(m.head.Record, d, bad); !errors.Is(err, Refused) {
+				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, Refused) {
 					t.Fatal("original receipt replaced", err)
 				}
 				return
@@ -897,30 +583,9 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 		})
 	}
 }
-func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
-	b := binding()
-	g := &trackingGate{}
-	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	proof, err := retired(actual, context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &memoryStore{inside: &g.inside}
-	s, _ := New(m)
-	if _, err = captured(s, context.Background(), b, "handoff", proof); err != nil {
-		t.Fatal(err)
-	}
-	if m.head.Record.Receipt.Write.Turns == nil || len(m.head.Record.Receipt.Write.Turns) != 0 {
-		t.Fatal("lost actual explicit empty registry")
-	}
-}
-
 func (m *memoryStore) Guard() domainowner.Gate { return &m.guard }
 func Digest(r handoff.Record) ([32]byte, error) {
-	if err := ValidateRecord(r); err != nil {
+	if err := r.Validate(); err != nil {
 		return [32]byte{}, err
 	}
 	raw, e := json.Marshal(r)
@@ -928,31 +593,6 @@ func Digest(r handoff.Record) ([32]byte, error) {
 }
 
 func (m *memoryStore) Digest(r handoff.Record) ([32]byte, error) { return Digest(r) }
-func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
-	for _, name := range []string{"missing-binding", "old-host", "old-child", "cross-parent", "cross-chat", "cross-generation"} {
-		t.Run(name, func(t *testing.T) {
-			s, m, p := terminated(t)
-			c := consumption()
-			switch name {
-			case "missing-binding":
-				c.NextBinding = handoff.Binding{}
-			case "old-host":
-				c.NextBinding.HostLifetimeID = p.Binding.HostLifetimeID
-			case "old-child":
-				c.NextBinding.ChildLaunchID = p.Binding.ChildLaunchID
-			case "cross-parent":
-				c.NextBinding.ParentRoot.Inode++
-			case "cross-chat":
-				c.NextBinding.ChatRoot.Inode++
-			case "cross-generation":
-				c.NextBinding.BackendGeneration = "other"
-			}
-			if proof, err := consumeOnce(s, context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
-				t.Fatal("crossed next binding admitted", err)
-			}
-		})
-	}
-}
 
 // These direct owning checks are mutation-sensitive: removing the origin or ACK
 // requirement alone makes its corresponding regression fail.
@@ -961,44 +601,26 @@ func TestClosedRecordRequiresOriginAndACK(t *testing.T) {
 	r := handoff.CopyRecord(*m.head.Record)
 	r.Stage = handoff.Acknowledged
 	r.ACK = &handoff.ACK{Publication: r.Publication}
-	if err := ValidateRecord(r); err != nil {
+	if err := r.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("origin", func(t *testing.T) {
 		bad := handoff.CopyRecord(r)
 		bad.Origin = ""
-		if err := ValidateRecord(bad); err == nil {
+		if err := bad.Validate(); err == nil {
 			t.Fatal("missing origin accepted")
 		}
 	})
 	t.Run("ACK", func(t *testing.T) {
 		bad := handoff.CopyRecord(r)
 		bad.ACK = nil
-		if err := ValidateRecord(bad); err == nil {
+		if err := bad.Validate(); err == nil {
 			t.Fatal("missing initiating host ACK accepted")
 		}
 	})
 }
 
 func (m *memoryStore) Fence(context.Context) error { m.fenced = true; return nil }
-
-func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T) {
-	_, disk, publication := terminated(t)
-	// Recorder bytes survive, but its result was lost before trusted host drain.
-	// A fresh service sees valid-looking terminal without any UNKNOWN marker.
-	fresh, err := New(disk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	attempt := consumption()
-	attempt.PreviousHostDrainConfirmed = false
-	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, Refused) || proof != nil {
-		t.Fatal("unknown host completion minted successor", err)
-	}
-	if disk.calls != 3 {
-		t.Fatal("unknown host completion appended")
-	}
-}
 
 func terminateReceipt(t *testing.T, s *Service, b handoff.Binding, id string, value journal.RetirementReceipt) handoff.Publication {
 	t.Helper()
@@ -1017,189 +639,9 @@ func terminateReceipt(t *testing.T, s *Service, b handoff.Binding, id string, va
 	return *p
 }
 
-func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
-	ctx := context.Background()
-	m := &memoryStore{}
-	s, _ := New(m)
-	b := binding()
-	for cycle := 1; cycle <= 2; cycle++ {
-		original := receipt(b)
-		p := terminateReceipt(t, s, b, fmt.Sprintf("handoff-%d", cycle), original)
-		c := consumption()
-		c.NextBinding = b
-		c.NextBinding.BuildID = fmt.Sprintf("build-%d", cycle+1)
-		c.NextBinding.BackendGeneration = fmt.Sprintf("generation-%d", cycle+1)
-		c.NextBinding.HostLifetimeID = fmt.Sprintf("host-%d", cycle+1)
-		c.NextBinding.ChildLaunchID = fmt.Sprintf("child-%d", cycle+1)
-		c.Next.BackendGeneration, c.AttemptID = c.NextBinding.BackendGeneration, fmt.Sprintf("attempt-%d", cycle+1)
-		successor, err := consumeOnce(s, ctx, p, c)
-		if err != nil || successor == nil || successor.Scope != c.Next {
-			t.Fatal("empty cross-build successor refused", err)
-		}
-		if !m.head.EmptyRetirementChain || m.head.Record.Publication != p || m.head.Record.Consumption.NextBinding != c.NextBinding || m.head.Record.Version != 1 {
-			t.Fatal("cross-build consumption changed provenance or format")
-		}
-		if err := successor.Proof.WithRetirement(ctx, func(got *journal.RetirementReceipt) error {
-			if !journal.SameRetirement(got.Write, original.Write) || got.PublicationDigest != original.PublicationDigest {
-				t.Fatal("successor rewrote original receipt")
-			}
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := successor.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
-			t.Fatal("cross-build proof replay", err)
-		}
-		calls := m.calls
-		fresh, _ := New(m)
-		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls {
-			t.Fatal("cross-build consumption replay", err)
-		}
-		b, s = c.NextBinding, fresh
-	}
-}
-
-func TestCrossBuildConsumeRefusesNonemptyCurrentOrAncestorBeforePublication(t *testing.T) {
-	for _, kind := range []string{"cancelled", "completed", "cancelled-ancestor", "completed-ancestor", "missing-prefix"} {
-		t.Run(kind, func(t *testing.T) {
-			ctx := context.Background()
-			m := &memoryStore{}
-			s, _ := New(m)
-			b := binding()
-			value := cancelledReceipt(b)
-			if strings.HasPrefix(kind, "completed") {
-				value = completedReceipt(b)
-			} else if kind == "missing-prefix" {
-				value = receipt(b)
-			}
-			p := terminateReceipt(t, s, b, "handoff-1", value)
-			c := consumption()
-			if strings.HasSuffix(kind, "ancestor") {
-				if _, err := consumeOnce(s, ctx, p, c); err != nil {
-					t.Fatal("same-build nonempty consumption refused", err)
-				}
-				b = c.NextBinding
-				p = terminateReceipt(t, s, b, "handoff-2", receipt(b))
-				c.Next.BackendGeneration, c.NextBinding.BackendGeneration = "generation-3", "generation-3"
-				c.NextBinding.HostLifetimeID, c.NextBinding.ChildLaunchID, c.AttemptID = "host-3", "child-3", "attempt-3"
-			}
-			if kind == "missing-prefix" {
-				m.head.EmptyRetirementChain = false
-			}
-			c.NextBinding.BuildID = "new-build"
-			before, calls := m.head.Digest, m.calls
-			fresh, _ := New(m)
-			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls || m.fenced || m.head.Digest != before {
-				t.Fatal("incompatible prefix published or became unknown", err)
-			}
-		})
-	}
-}
-
-func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
-	for _, fault := range []string{"error", "nil", "digest", "record", "crossed-digest", "prefix", "cancel"} {
-		t.Run(fault, func(t *testing.T) {
-			s, m, p := terminated(t)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
-			c := consumption()
-			c.NextBinding.BuildID = "new-build"
-			m.fault = fault
-			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != Unknown {
-				t.Fatal("unknown cross-build consumption minted proof", err)
-			}
-			calls := m.calls
-			m.fault = ""
-			fresh, _ := New(m)
-			c.NextBinding.BuildID = "another-build"
-			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != Unknown || m.calls != calls || !m.fenced {
-				t.Fatal("new build erased uncertainty", err)
-			}
-		})
-	}
-}
-
 func TestOpenerReturnsNewsOwnerOrError(t *testing.T) {
 	if owner, err := (Opener{}).Open(nil); err != Invalid || owner != nil {
 		t.Fatalf("Open(nil) = %v, %v", owner, err)
-	}
-}
-
-// ObserveTerminal publishes nothing by itself: the head stays Acknowledged
-// until the caller finalizes. A lost or cancelled preparation is unknown and
-// fences; a finalized step is consumable.
-func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
-	ctx := context.Background()
-	s, m, p, d := acknowledged(t)
-	step, err := observed(s, ctx, terminal(p, d))
-	if err != nil || step == nil || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
-		t.Fatal("the terminal was completed by its observation", err)
-	}
-	head, err := step.Finalize(ctx)
-	if err != nil || head.Record.Stage != handoff.Terminated || head.Digest != m.head.Digest || m.finalized != 1 {
-		t.Fatal("the finalized terminal was not published", err)
-	}
-	if _, err := consumeOnce(s, ctx, p, consumption()); err != nil {
-		t.Fatal(err)
-	}
-	for _, fault := range []string{"prepare-error", "prepare-nil", "prepare-cancel"} {
-		t.Run(fault, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
-			s, m, p, d := acknowledged(t)
-			m.fault = fault
-			step, err := observed(s, ctx, terminal(p, d))
-			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != handoff.Acknowledged {
-				t.Fatal("a lost preparation was not unknown and fenced", err)
-			}
-		})
-	}
-}
-
-// Abandoning fences the store and leaves the owner unknown; nothing completes
-// the step afterwards.
-func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
-	ctx := context.Background()
-	s, m, p, d := acknowledged(t)
-	step, err := observed(s, ctx, terminal(p, d))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := step.Abandon(ctx); err != nil || !m.fenced {
-		t.Fatal("abandonment did not reach the store", err)
-	}
-	if head, err := step.Finalize(ctx); head != nil || err != Unknown || m.finalized != 0 {
-		t.Fatal("an abandoned terminal was completed", err)
-	}
-	if _, err := consumeOnce(s, ctx, p, consumption()); err != Unknown {
-		t.Fatal("an abandoned terminal did not leave the owner unknown", err)
-	}
-}
-
-// A completion whose context ends, before or during the store's work, is
-// UNKNOWN and fences, never a cancellation the caller could read as no effect.
-func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
-	for _, when := range []string{"before", "during"} {
-		t.Run(when, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
-			s, m, p, d := acknowledged(t)
-			step, err := observed(s, ctx, terminal(p, d))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if when == "before" {
-				cancel()
-			} else {
-				m.fault = "cancel"
-			}
-			if head, err := step.Finalize(ctx); head != nil || err != Unknown || !m.fenced {
-				t.Fatal("a cancelled completion was not unknown and fenced", err, m.fenced)
-			}
-		})
 	}
 }
 

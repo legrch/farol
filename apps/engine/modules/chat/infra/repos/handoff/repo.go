@@ -40,16 +40,16 @@ type Root struct {
 type Roots struct {
 	ProfileID    string
 	Parent, Chat Root
-	// Rules judge every record the store reads or writes. Opening refuses
-	// roots without them.
-	Rules capability.HandoffRules
 }
 
 // RootsOf maps a qualified profile and its Chat directory: the profile root is
 // the parent, and both directories have the owner that was qualified for Chat.
 func RootsOf(binding profile.Binding, chat profile.Root, rules capability.HandoffRules) Roots {
+	// Existing launchers require a configured recovery policy before opening.
+	if rules == nil {
+		return Roots{}
+	}
 	return Roots{
-		Rules:     rules,
 		ProfileID: binding.ProfileID,
 		Parent:    Root{Path: binding.Root, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
 		Chat:      Root{Path: chat.Path, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
@@ -138,7 +138,7 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	return &Repository{owner: &owner{roots: roots, disk: d}}, nil
 }
 func (s *owner) encode(r handoff.Record) ([]byte, error) {
-	if s.roots.Rules.Validate(r) != nil {
+	if r.Validate() != nil {
 		return nil, fail(Invalid, false)
 	}
 	retirement, err := json.Marshal(r.Receipt.Write)
@@ -284,7 +284,7 @@ func (r *Repository) Load(ctx context.Context) (*handoff.Head, error) {
 
 // follows reports whether r may be the step after the validated prefix.
 func (s *owner) follows(head *handoff.Head, history []handoff.Record, r handoff.Record) bool {
-	return s.bound(r) && s.roots.Rules.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
+	return s.bound(r) && r.ValidateTransition(head.Record, head.Digest) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
 }
 
 // after is the head of record r, encoded as raw, following head.

@@ -52,7 +52,7 @@ type ChatServices struct {
 func Chat(services ChatServices) invocation.Group {
 	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
 	history := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
-	reads := readrpc.Mapping{Facts: taskrpc.Facts, Policy: turnrpc.Policy, Started: turnrpc.Started}
+	reads := readrpc.Mapping{Prepare: taskrpc.PrepareRead, Submit: taskrpc.SubmitRead, Configure: turnrpc.ConfigureRead, Started: turnrpc.Started}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)

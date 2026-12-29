@@ -47,12 +47,16 @@ func (o *owned) Submit(_ context.Context, cmd service.SubmitCommand) (*service.S
 }
 
 var mapping = Mapping{
-	Facts: func(in *chatv1.TaskFacts) task.Facts { return task.Facts{Build: in.GetBuildId()} },
-	Policy: func(policy *chatv1.TurnModelPolicy, _ []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error) {
-		if len(policy.GetHarnesses()) == 0 {
-			return domainselection.TaskPolicy{}, nil, errors.New("no harness")
+	Prepare: func(in *chatv1.TaskFacts, cmd *service.PrepareCommand) {
+		cmd.Facts = task.Facts{Build: in.GetBuildId()}
+	},
+	Submit: func(in *chatv1.TaskFacts, cmd *service.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
+	Configure: func(in *chatv1.ReadSubmit, cmd *service.SubmitCommand) error {
+		if len(in.GetPolicy().GetHarnesses()) == 0 {
+			return errors.New("no harness")
 		}
-		return domainselection.TaskPolicy{DefaultHarness: policy.GetDefaultHarness()}, nil, nil
+		cmd.Policy = domainselection.TaskPolicy{DefaultHarness: in.GetPolicy().GetDefaultHarness()}
+		return nil
 	},
 	Started: func(turn *chatv1.TurnHandle, c domainselection.Capture) *chatv1.TurnStarted {
 		s := c.Selection

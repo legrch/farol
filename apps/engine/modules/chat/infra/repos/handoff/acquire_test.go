@@ -50,7 +50,7 @@ func closedInspectionNativeFixture(t *testing.T) (Roots, domainjournal.Scope) {
 		}
 		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
-	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	r := historyRecord(nativeBinding(roots), "empty-origin")
 	d := &memoryDisk{}
 	a := historyCycle(t, d, r, historyNextBinding(r.Publication.Binding, 2))
@@ -610,7 +610,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, doma
 		}
 		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
-	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	b := nativeBinding(roots)
 	scope := domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	chatRoot := lifecyclerepo.Root{Path: chat, ProfileID: b.ProfileID, Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode, OwnerUID: b.ChatRoot.OwnerUID}

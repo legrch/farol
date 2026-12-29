@@ -80,7 +80,10 @@ func archived(ctx context.Context, in recoverydomain.PreparedEmptyInput, rules c
 		}
 		records[index-1] = handoffrepo.ArchivedRecord{Attempt: attempt, Commit: string(committed)}
 	}
-	roots := handoffrepo.Roots{Rules: rules, ProfileID: in.Original.Profile.ProfileID, Parent: handoffrepo.Root{Path: in.Original.Profile.Root, Identity: selected.Current.ParentRoot}, Chat: handoffrepo.Root{Path: archive.Path, Identity: selected.Current.ChatRoot}}
+	roots := handoffrepo.Roots{ProfileID: in.Original.Profile.ProfileID, Parent: handoffrepo.Root{Path: in.Original.Profile.Root, Identity: selected.Current.ParentRoot}, Chat: handoffrepo.Root{Path: archive.Path, Identity: selected.Current.ChatRoot}}
+	if rules == nil {
+		roots = handoffrepo.Roots{}
+	}
 	if err := handoffrepo.ValidateArchivedEmptyRecords(ctx, roots, selected.Current, selected.HeadDigest, records); err != nil {
 		return nil, err
 	}

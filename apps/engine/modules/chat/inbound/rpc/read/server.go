@@ -13,7 +13,6 @@ import (
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -32,10 +31,9 @@ type Owner interface {
 // Mapping is how the adapters beside this one spell what they own. Composition
 // supplies it.
 type Mapping struct {
-	// Facts is what the owner judges a task by.
-	Facts func(*chatv1.TaskFacts) task.Facts
-	// Policy is the configured models as the model policy takes them.
-	Policy func(*chatv1.TurnModelPolicy, []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error)
+	Prepare   func(*chatv1.TaskFacts, *service.PrepareCommand)
+	Submit    func(*chatv1.TaskFacts, *service.SubmitCommand)
+	Configure func(*chatv1.ReadSubmit, *service.SubmitCommand) error
 	// Started is a turn and the model it was made for, as a start answers them.
 	Started func(*chatv1.TurnHandle, domainselection.Capture) *chatv1.TurnStarted
 }

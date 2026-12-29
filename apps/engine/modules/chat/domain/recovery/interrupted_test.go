@@ -25,7 +25,7 @@ func interruptedFixture() (domainrecovery.InterruptedRetirementSelection, domain
 	d := sha256.Sum256([]byte("canonical empty retired lifecycle fixture"))
 	p := domainhandoff.Publication{Binding: b, HandoffID: "original-handoff", ReceiptDigest: d}
 	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Acknowledged, Origin: domainhandoff.LiveOwner, Publication: p, Receipt: journal.RetirementReceipt{Write: w, PublicationDigest: d}, ACK: &domainhandoff.ACK{Publication: p}}
-	if err := handoff.ValidateRecord(r); err != nil {
+	if err := r.Validate(); err != nil {
 		panic(err)
 	}
 	raw, err := json.Marshal(r)
@@ -319,7 +319,7 @@ func TestSelectRequiresCanonicalOwnerAndCopiesValidatorInput(t *testing.T) {
 	}
 	before := domainhandoff.CopyRecord(*o.Head.Record)
 	validator := validatorFunc(func(r domainhandoff.Record) error {
-		if err := handoff.ValidateRecord(r); err != nil {
+		if err := r.Validate(); err != nil {
 			return err
 		}
 		r.ACK.Publication.HandoffID = "changed"

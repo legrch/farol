@@ -41,7 +41,7 @@ func (r *Repository) historyInput(ctx context.Context, a repo.HistoryAnchor, own
 
 // historyScan runs under the repository IO mutex and retains only bounded key
 // projections in addition to the scanner's replay projections and one receipt.
-// ValidateRecord already closes completed versus never-dispatched evidence.
+// Record.Validate already closes completed versus never-dispatched evidence.
 // Selection adds no weaker completion policy and reads no result payload file.
 func (s *owner) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID string, selectTurn func(repo.HistoryMatch, uint32)) (uint32, error) {
 	if err := s.check(ctx); err != nil {
@@ -84,7 +84,7 @@ func (s *owner) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID s
 }
 
 // HistoryPage returns independent value projections in immutable consumed-chain
-// order, then the operation order already required by ValidateRecord.
+// order, then the operation order already required by Record.Validate.
 func (r *Repository) HistoryPage(ctx context.Context, a repo.HistoryAnchor, ownerID string, offset uint32) (*repo.HistoryPage, error) {
 	if err := r.historyInput(ctx, a, ownerID); err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func (r *Repository) HistoryTail(ctx context.Context, a repo.HistoryAnchor, owne
 			match = &m
 			return
 		}
-		// ValidateRecord already rejects conflicting revision/turn evidence.
+		// Record.Validate already rejects conflicting revision/turn evidence.
 		// Keep selection itself closed if equal releases ever reach this seam.
 		if m.Turn.ReleasedRevision == match.Turn.ReleasedRevision {
 			ambiguous = true

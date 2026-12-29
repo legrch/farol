@@ -135,22 +135,17 @@ func recordFixture() handoff.Record {
 	return handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner, Publication: handoff.Publication{Binding: b, HandoffID: "handoff-1", ReceiptDigest: receipt.PublicationDigest}, Receipt: receipt}
 }
 
-// canonicalRules are the handoff owner's real record rules, as the composition
-// root gives them to the store.
-var canonicalRules = policy.RecordValidator{}
-
-// encode and decode are the store's codec under those rules.
 func encode(r handoff.Record) ([]byte, error) {
-	return (&owner{roots: Roots{Rules: canonicalRules}}).encode(r)
+	return (&owner{}).encode(r)
 }
 
 func decode(raw []byte) (handoff.Record, error) {
-	return (&owner{roots: Roots{Rules: canonicalRules}}).decode(raw)
+	return (&owner{}).decode(raw)
 }
 
 func repoFixture(d *memoryDisk) *Repository {
 	b := recordFixture().Publication.Binding
-	return &Repository{owner: &owner{roots: Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
+	return &Repository{owner: &owner{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
 func nextRecord(t *testing.T, r handoff.Record) handoff.Record {
 	t.Helper()
@@ -251,7 +246,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	d := &memoryDisk{}
 	repo := repoFixture(d)
 	b := r.Publication.Binding
-	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := journal.CopyRetirement(r.Receipt.Write)
 	head := &handoff.Head{}
 	for step := 0; step < 4; step++ {
@@ -340,7 +335,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	repositoryRoundtrip(t, r, true)
 	d := &memoryDisk{}
 	repo := repoFixture(d)
-	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	if _, err := repo.Digest(oversized); !errors.Is(err, Invalid) {
 		t.Fatal("oversize digest admitted", err)
 	}
@@ -511,7 +506,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 				r.Consumption.NextBinding.ChildLaunchID = "child-1"
 			}
 			// Adjacent identities are distinct; the bounded historical chain must veto.
-			if err := policy.ValidateRecord(r); err != nil {
+			if err := r.Validate(); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := repo.Publish(ctx, head.Digest, r); got != nil || !errors.Is(err, Refused) {
@@ -888,8 +883,8 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 
 func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 	roots := RootsOf(profile.Binding{ProfileID: "profile", Root: "/p", Device: 1, Inode: 2},
-		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501}, canonicalRules)
-	want := Roots{ProfileID: "profile", Rules: canonicalRules,
+		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501}, policy.RecordValidator{})
+	want := Roots{ProfileID: "profile",
 		Parent: Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}},
 		Chat:   Root{Path: "/p/chat", Identity: journal.Root{Device: 3, Inode: 4, OwnerUID: 501}}}
 	if roots != want {
@@ -972,4 +967,20 @@ func TestHandoffRecordGoldenBytes(t *testing.T) {
 			t.Error(name, "record written today no longer reads", err)
 		}
 	}
+}
+
+func TestAdjacencyRequiresCaptureFirst(t *testing.T) {
+	store := repoFixture(&memoryDisk{})
+
+	first := recordFixture()
+	ack := nextRecord(t, first)
+	if !store.owner.follows(&handoff.Head{}, nil, first) || store.owner.follows(&handoff.Head{}, nil, ack) {
+		t.Fatal("only capture can start the chain")
+	}
+}
+
+func withoutRules(r Roots) Roots {
+	return RootsOf(
+		profile.Binding{Root: r.Parent.Path, ProfileID: r.ProfileID, Device: r.Parent.Identity.Device, Inode: r.Parent.Identity.Inode},
+		profile.Root{Path: r.Chat.Path, ProfileID: r.ProfileID, Device: r.Chat.Identity.Device, Inode: r.Chat.Identity.Inode, OwnerUID: r.Chat.Identity.OwnerUID}, nil)
 }

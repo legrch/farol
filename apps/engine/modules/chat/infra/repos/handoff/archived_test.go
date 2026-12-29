@@ -8,7 +8,7 @@ import (
 )
 
 func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
-	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding", "rules"} {
+	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding", "rules", "profile"} {
 		t.Run(kind, func(t *testing.T) {
 			d := &memoryDisk{}
 			r := recordFixture()
@@ -38,7 +38,10 @@ func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
 			}
 			roots := repoFixture(d).owner.roots
 			if kind == "rules" {
-				roots.Rules = nil
+				roots = withoutRules(roots)
+			}
+			if kind == "profile" {
+				roots.ProfileID = ""
 			}
 			err := ValidateArchivedEmptyRecords(context.Background(), roots, selected, head, records)
 			if (kind == "valid") != (err == nil) || d.fenced || d.calls != 0 {

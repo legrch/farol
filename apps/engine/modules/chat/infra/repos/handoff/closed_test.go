@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -41,7 +40,7 @@ func TestClosedInspectionPureHandoffEntireEmptyConsumedChain(t *testing.T) {
 		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("diagnostic became origin proof")
 		}
-		if got.Head == nil || got.Head.Record == nil || !got.Head.EmptyRetirementChain || got.Head.Digest != got.HeadDigest || policy.ValidateRecord(*got.Head.Record) != nil {
+		if got.Head == nil || got.Head.Record == nil || !got.Head.EmptyRetirementChain || got.Head.Digest != got.HeadDigest || got.Head.Record.Validate() != nil {
 			t.Fatal("missing exact validated internal head")
 		}
 		canonical, err := encode(*got.Head.Record)

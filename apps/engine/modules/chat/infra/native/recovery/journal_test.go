@@ -15,7 +15,7 @@ import (
 
 func TestHandoffRootsBindTheSelectedParentAndChat(t *testing.T) {
 	roots := handoffRoots(recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, recovery.RecoveryRoot{Path: "/p/chat", Device: 1, Inode: 4, OwnerUID: 501}, handoffpolicy.RecordValidator{})
-	want := handoffrepo.Roots{Rules: handoffpolicy.RecordValidator{}, ProfileID: "p1", Parent: handoffrepo.Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}, Chat: handoffrepo.Root{Path: "/p/chat", Identity: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}}
+	want := handoffrepo.Roots{ProfileID: "p1", Parent: handoffrepo.Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}, Chat: handoffrepo.Root{Path: "/p/chat", Identity: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}}
 	if roots != want {
 		t.Fatalf("roots = %+v", roots)
 	}

@@ -8,7 +8,7 @@ import (
 
 func TestRecordValidatorAppliesTheRecordRules(t *testing.T) {
 	for _, record := range []handoff.Record{{}, {Version: 1}, {Version: 1, Stage: handoff.Acknowledged}} {
-		want := ValidateRecord(record)
+		want := record.Validate()
 		if want == nil {
 			t.Fatalf("fixture %+v must be refused", record)
 		}
@@ -21,7 +21,7 @@ func TestRecordValidatorAppliesTheRecordRules(t *testing.T) {
 func TestRecordValidatorAppliesTheTransitionRules(t *testing.T) {
 	var digest [32]byte
 	for _, next := range []handoff.Record{{}, {Version: 1, Stage: handoff.Acknowledged}} {
-		want := ValidateTransition(nil, digest, next)
+		want := next.ValidateTransition(nil, digest)
 		if want == nil {
 			t.Fatalf("fixture %+v must be refused", next)
 		}

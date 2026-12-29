@@ -28,8 +28,10 @@ var _ repo.RecoveryJournals = Journals{}
 
 // handoffRoots binds the selected parent and the Chat root of a handoff store.
 func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot, rules capability.HandoffRules) handoffrepo.Roots {
+	if rules == nil {
+		return handoffrepo.Roots{}
+	}
 	return handoffrepo.Roots{
-		Rules:     rules,
 		ProfileID: p.ProfileID,
 		Parent:    handoffrepo.Root{Path: p.Root, Identity: journal.Root{Device: p.Device, Inode: p.Inode, OwnerUID: chat.OwnerUID}},
 		Chat:      handoffrepo.Root{Path: chat.Path, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},

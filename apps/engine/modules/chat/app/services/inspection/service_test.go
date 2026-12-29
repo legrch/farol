@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -239,7 +238,7 @@ func (h *harness) Validate(r handoff.Record) error {
 	if err := h.fail["validate"]; err != nil {
 		return err
 	}
-	return chathandoff.ValidateRecord(r)
+	return r.Validate()
 }
 
 // Computer peer: each inspection holds its claim across visit.

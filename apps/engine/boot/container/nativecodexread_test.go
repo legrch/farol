@@ -493,7 +493,7 @@ func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }
 
 func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error) {
-	if err := chathandoff.ValidateRecord(record); err != nil {
+	if err := record.Validate(); err != nil {
 		return [32]byte{}, err
 	}
 	raw, err := json.Marshal(record)
@@ -512,7 +512,7 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
 	}
-	if err := chathandoff.ValidateTransition(s.head.Record, expected, record); err != nil {
+	if err := record.ValidateTransition(s.head.Record, expected); err != nil {
 		return nil, err
 	}
 	digest, err := s.Digest(record)

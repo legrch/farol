@@ -186,241 +186,6 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 	return nil
 }
 
-// AdmitCommand is one new turn's route correlation and intent digest.
-type AdmitCommand struct {
-	Binding turn.TurnBinding
-	Digest  string
-}
-
-// AdmitResult is the live handle only this owner mints.
-type AdmitResult struct{ Admission *Handle }
-
-func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
-	h, err := s.admit(ctx, cmd.Binding, cmd.Digest, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &AdmitResult{Admission: h}, nil
-}
-
-func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
-	if s == nil || ctx == nil {
-		return nil, Invalid
-	}
-	if !validBinding(binding) || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
-		return nil, Mismatch
-	}
-	s.deps.Gate.Lock()
-	if err := s.available(ctx); err != nil {
-		s.deps.Gate.Unlock()
-		return nil, err
-	}
-	if existing := s.handles[binding.OperationID]; existing != nil {
-		defer s.deps.Gate.Unlock()
-		if conversation != nil {
-			if !existing.replays(binding, digest, conversation) {
-				return nil, turn.Conflict
-			}
-			return existing, nil
-		}
-		if existing.fixed != binding || existing.digest != digest || existing.closed {
-			return nil, turn.Conflict
-		}
-		return existing, nil
-	}
-	if conversation != nil && conversation.previous != nil && !conversation.previous.followable() {
-		s.deps.Gate.Unlock()
-		return nil, turn.Conflict
-	}
-	if conversation != nil && conversation.retained != nil && conversation.previous == nil {
-		if _, exists := s.providerOwners[conversation.target.ConversationID]; exists {
-			s.deps.Gate.Unlock()
-			return nil, turn.Conflict
-		}
-	}
-	candidate := s.queue.Clone()
-	after, err := candidate.Admit(identity(binding), digest)
-	if err != nil {
-		s.deps.Gate.Unlock()
-		return nil, err
-	}
-	h := &Handle{owner: s, fixed: binding, digest: digest}
-	if conversation != nil {
-		h.conversation, h.target, h.prompt = conversation, conversation.target, conversation.input.Prompt
-		h.sendAuthorization = conversation.sendAuthorization
-		conversation.input.Prompt = ""
-		conversation.handle = h
-		h.unqueued = Busy
-		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
-		h.frames, err = stream.New(streamScope(binding), stream.DefaultLimits())
-		if err != nil {
-			s.deps.Gate.Unlock()
-			return nil, err
-		}
-	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: binding, Kind: "admit", After: after, IntentDigest: digest})
-	s.deps.Gate.Unlock()
-	if err := s.commit(ctx, m, true); err != nil {
-		return nil, err
-	}
-	return h, nil
-}
-
-// Action describes closed, content-free transitions. Browser dispatch, result
-// retention and cancellation have separate owning methods. Apply persists
-// metadata outside the gate; it cannot execute native/browser/tool effects.
-type Action string
-
-const (
-	Enqueue         Action = "enqueue"
-	Accept          Action = "accept"
-	AwaitOwner      Action = "await-owner"
-	Resume          Action = "resume"
-	Delta           Action = "delta"
-	RequestComputer Action = "request-computer"
-	ResolveComputer Action = "resolve-computer"
-	Acknowledge     Action = "acknowledge"
-	Settle          Action = "settle"
-	SettlePrepared  Action = "settle-prepared"
-	Release         Action = "release"
-)
-
-type Change struct {
-	Action           Action
-	Binding          turn.Binding
-	Reservation      turn.Reservation
-	Sequence         uint64
-	CallID, ResultID string
-	Quiescence       turn.QuiescenceEvidence
-	Disposal         turn.DisposalEvidence
-}
-
-// ApplyCommand names the admitted turn and its one closed transition.
-type ApplyCommand struct {
-	Admission *Handle
-	Change    Change
-}
-
-// ApplyResult is the turn as its committed journal entry left it.
-type ApplyResult struct{ Turn turn.Snapshot }
-
-func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
-	view, err := s.transition(ctx, cmd.Admission, cmd.Change)
-	if err != nil {
-		return nil, err
-	}
-	return &ApplyResult{Turn: *view}, nil
-}
-
-func (s *Service) transition(ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := apply(q, h.fixed, change)
-		return repo.JournalEntry{Binding: h.fixed, Kind: string(change.Action), Before: before, After: after, CallID: change.CallID, Quiescence: change.Quiescence, Disposal: change.Disposal, Closed: h.closed}, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.commit(ctx, m, true); err != nil {
-		return nil, err
-	}
-	view := m.entry.After
-	return &view, nil
-}
-
-// CancelCommand names the admitted turn and the result its cancellation takes.
-// Only tests cancel here: they write the entries that a stored journal can hold.
-type CancelCommand struct {
-	Admission *Handle
-	ResultID  string
-}
-
-type CancelResult struct{ Turn turn.Snapshot }
-
-// Cancel withdraws membership under Gate before journal IO. If it overtakes a
-// pending write/effect, it fences that write and leaves the owner unresolved;
-// no second journal writer, compensating effect or optimistic absence is started.
-func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
-	h, resultID := cmd.Admission, cmd.ResultID
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := q.Cancel(identity(h.fixed), resultID)
-		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.commit(ctx, m, true); err != nil {
-		return nil, err
-	}
-	return &CancelResult{Turn: m.entry.After}, nil
-}
-
-// FinishCommand is the terminal result of one bound turn and its delivery bytes.
-type FinishCommand struct {
-	Admission *Handle
-	Binding   turn.Binding
-	Result    turn.Result
-	Payload   []byte
-}
-
-type FinishResult struct{ Turn turn.Snapshot }
-
-// Finish retains the actual delivery bytes while current membership is withdrawn,
-// then commits terminal metadata. A matching known retention reply is mandatory;
-// byte storage is not a journal field and is never persisted by this owner.
-func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult, error) {
-	view, err := s.finish(ctx, cmd.Admission, cmd.Binding, cmd.Result, cmd.Payload, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &FinishResult{Turn: *view}, nil
-}
-
-// A conversation terminal is derived only from Observe's private staged state.
-// The public generic Finish cannot fabricate a completed conversation envelope.
-func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, result turn.Result, payload []byte, observed *output.State) (*turn.Snapshot, error) {
-	if s == nil || s.deps.Results == nil {
-		return nil, Unavailable
-	}
-	if len(payload) > s.deps.ResultBytesLimit {
-		return nil, Invalid
-	}
-	var metadata conversation.Retained
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		if before.HasResult {
-			return repo.JournalEntry{}, turn.Transition
-		}
-		if binding.Reservation.Identity != identity(h.fixed) {
-			return repo.JournalEntry{}, Mismatch
-		}
-		if h.conversation != nil {
-			if observed == nil || observed.Text() != string(payload) {
-				return repo.JournalEntry{}, Invalid
-			}
-			metadata = retainedConversation(h, *observed)
-			if !metadata.Valid(result, payload) {
-				return repo.JournalEntry{}, Invalid
-			}
-		}
-		after, err := q.Finish(binding, result)
-		return repo.JournalEntry{Binding: h.fixed, Kind: "finish", Before: before, After: after, Closed: true}, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.effectCurrent(ctx, m); err != nil {
-		return nil, err
-	}
-	bytes := append([]byte(nil), payload...)
-	if err := s.retainResult(ctx, m, store.RetainRequest{Binding: h.fixed, Result: result, Payload: bytes, Conversation: metadata}); err != nil {
-		return nil, err
-	}
-	if err := s.commit(ctx, m, true); err != nil {
-		return nil, err
-	}
-	view := m.entry.After
-	return &view, nil
-}
-
 type mutation struct {
 	retained       *store.RetainReceipt
 	readWithdrawal bool
@@ -677,3 +442,40 @@ func validBinding(b turn.TurnBinding) bool {
 	}
 	return b.TurnGeneration > 0
 }
+
+// AdmitCommand is one new turn's route correlation and intent digest.
+type AdmitCommand struct {
+	Binding turn.TurnBinding
+	Digest  string
+}
+
+// AdmitResult is the live handle only this owner mints.
+type AdmitResult struct{ Admission *Handle }
+
+// ApplyCommand names the admitted turn and its one closed transition.
+type ApplyCommand struct {
+	Admission *Handle
+	Change    Change
+}
+
+// ApplyResult is the turn as its committed journal entry left it.
+type ApplyResult struct{ Turn turn.Snapshot }
+
+// CancelCommand names the admitted turn and the result its cancellation takes.
+// Only tests cancel here: they write the entries that a stored journal can hold.
+type CancelCommand struct {
+	Admission *Handle
+	ResultID  string
+}
+
+type CancelResult struct{ Turn turn.Snapshot }
+
+// FinishCommand is the terminal result of one bound turn and its delivery bytes.
+type FinishCommand struct {
+	Admission *Handle
+	Binding   turn.Binding
+	Result    turn.Result
+	Payload   []byte
+}
+
+type FinishResult struct{ Turn turn.Snapshot }

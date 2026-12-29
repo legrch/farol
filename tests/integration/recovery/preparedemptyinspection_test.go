@@ -94,7 +94,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 	publication := handoff.Publication{Binding: binding, HandoffID: original.Selection.OperationID, ReceiptDigest: receipt.PublicationDigest}
 	record := handoff.Record{Version: 1, Stage: handoff.Acknowledged, Origin: handoff.LiveOwner, Publication: publication, Receipt: receipt, ACK: &handoff.ACK{Publication: publication}}
 	raw, err := json.Marshal(record)
-	if err != nil || policy.ValidateRecord(record) != nil {
+	if err != nil || record.Validate() != nil {
 		t.Fatal("invalid pure ACK fixture", err)
 	}
 	head := &handoff.Head{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
