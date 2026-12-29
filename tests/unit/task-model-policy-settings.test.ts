@@ -2,13 +2,17 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../support/settings";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  RuledConfigurationService as ProductConfigurationService,
+  stopSettingsCores,
+} from "../support/rules";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";
 import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
 afterEach(async () => {
+  await stopSettingsCores();
   for (const root of roots.splice(0))
     await fs.rm(root, { recursive: true, force: true });
 });

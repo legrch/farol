@@ -18,6 +18,7 @@ import {
 import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
+  stopSettingsCores,
 } from "../support/rules";
 import type { SetupSignIn } from "../../apps/desktop/configuration/settings/input";
 import {
@@ -355,6 +356,7 @@ describe("workspace stopped publication revision", () => {
 });
 
 afterEach(async () => {
+  await stopSettingsCores();
   await Promise.all(
     roots
       .splice(0)

@@ -49,39 +49,36 @@ test("fixture probe runs the full check matrix against its own loopback fixture"
   assert.equal(second.ok, true);
 });
 
-test("fixture probe bundles self-contained and runs under plain node from an empty cwd", () => {
+test("fixture probe bundles self-contained and runs under plain node from an empty cwd", (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "fixture-probe-bundle-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "fixture-probe-run-"));
-  try {
-    const manifest = bundleProbe(out);
-    const bundlePath = path.join(out, BUNDLE_FILE);
-    const source = fs.readFileSync(bundlePath, "utf8");
-    assert.ok(
-      !/from\s+"\.\//u.test(source),
-      "no relative imports remain in the bundle",
-    );
-    const runtime = manifest.node?.path;
-    assert.ok(runtime && fs.existsSync(runtime));
-    const resultDir = path.join(cwd, "results");
-    const run = spawnSync(runtime, [bundlePath], {
-      cwd,
-      encoding: "utf8",
-      timeout: 60000,
-      env: { ...process.env, VM_E2E_RESULT_DIR: resultDir },
-    });
-    assert.equal(run.status, 0, `probe exited cleanly: ${run.stderr}`);
-    const result = JSON.parse(
-      fs.readFileSync(path.join(resultDir, "result.json"), "utf8"),
-    );
-    assert.equal(result.scenario, "vm-e2e-fixture-probe");
-    assert.equal(result.status, "PASS");
-    assert.equal(result.ok, true);
-    assert.deepEqual(
-      fs.readdirSync(resultDir).filter((name) => name.endsWith(".tmp")),
-      [],
-    );
-  } finally {
-    fs.rmSync(out, { recursive: true, force: true });
-    fs.rmSync(cwd, { recursive: true, force: true });
-  }
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const manifest = bundleProbe(out);
+  const bundlePath = path.join(out, BUNDLE_FILE);
+  const source = fs.readFileSync(bundlePath, "utf8");
+  assert.ok(
+    !/from\s+"\.\//u.test(source),
+    "no relative imports remain in the bundle",
+  );
+  const runtime = manifest.node?.path;
+  assert.ok(runtime && fs.existsSync(runtime));
+  const resultDir = path.join(cwd, "results");
+  const run = spawnSync(runtime, [bundlePath], {
+    cwd,
+    encoding: "utf8",
+    timeout: 60000,
+    env: { ...process.env, VM_E2E_RESULT_DIR: resultDir },
+  });
+  assert.equal(run.status, 0, `probe exited cleanly: ${run.stderr}`);
+  const result = JSON.parse(
+    fs.readFileSync(path.join(resultDir, "result.json"), "utf8"),
+  );
+  assert.equal(result.scenario, "vm-e2e-fixture-probe");
+  assert.equal(result.status, "PASS");
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    fs.readdirSync(resultDir).filter((name) => name.endsWith(".tmp")),
+    [],
+  );
 });

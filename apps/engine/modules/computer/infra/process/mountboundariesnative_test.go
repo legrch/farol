@@ -38,7 +38,17 @@ func nativeMountBoundaryCase(t *testing.T, filesystem string, write bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("retained synthetic fixture: %s", base)
+	// Later cleanups detach the images first. An unconfirmed mount or
+	// child outcome retains its evidence.
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("retained synthetic base: %s", base)
+			return
+		}
+		if err := os.RemoveAll(base); err != nil {
+			t.Error(err)
+		}
+	})
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -48,7 +58,15 @@ func nativeMountBoundaryCase(t *testing.T, filesystem string, write bool) {
 	root := filepath.Join(base, "workspace")
 	scratch, err := os.MkdirTemp("/private/tmp", "farol-mount-scratch-")
 	must(err)
-	t.Logf("retained synthetic scratch: %s", scratch)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("retained synthetic scratch: %s", scratch)
+			return
+		}
+		if err := os.RemoveAll(scratch); err != nil {
+			t.Error(err)
+		}
+	})
 	known, late := filepath.Join(root, "blocked"), filepath.Join(root, "late")
 	for _, path := range []string{root, known, late} {
 		must(os.Mkdir(path, 0700))

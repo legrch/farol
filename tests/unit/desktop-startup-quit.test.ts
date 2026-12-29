@@ -270,8 +270,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers();
-  // The Quit trace may still be writing its last line.
-  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  for (const cells of fixtures.splice(0))
+    await cells.quit.trace.get()?.flushed();
+  await rm(root, { recursive: true, force: true });
 });
 
 // Lets real filesystem work finish without moving the fake clock.
@@ -500,6 +501,8 @@ function realWindow(
   };
 }
 
+const fixtures: ReturnType<typeof hostCells>[] = [];
+
 function fixture(
   options: Readonly<{
     core?: Promise<unknown>;
@@ -557,6 +560,7 @@ function fixture(
   };
   host.state.core = options.core ?? Promise.resolve(core);
   const cells = hostCells("");
+  fixtures.push(cells);
   const statePaths = () =>
     new Proxy({} as Record<string, string>, {
       get: (_, key) => (key === "state" ? root : path.join(root, String(key))),

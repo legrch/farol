@@ -17,6 +17,7 @@ const contracts = JSON.parse(
 
 async function exercise(t, entry, badHTTP = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-entry-synthetic-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const contextFile = path.join(root, "context.json");
   const selected = contracts.entries[entry];
   fs.writeFileSync(
@@ -48,7 +49,6 @@ async function exercise(t, entry, badHTTP = false) {
       if (saved[i] === undefined) delete process.env[key];
       else process.env[key] = saved[i];
     }
-    fs.rmSync(root, { recursive: true, force: true });
   });
   let handler;
   let stopped = false;

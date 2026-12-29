@@ -26,7 +26,11 @@ import {
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support/commands";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
-import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
+import {
+  goCoreExecutable,
+  RuledConfigurationService,
+  stopSettingsCores,
+} from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 import { supportHostFacts } from "../../apps/desktop/configuration/support/facts";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
@@ -43,6 +47,7 @@ const stores: OperationsStore[] = [];
 
 afterEach(async () => {
   for (const store of stores.splice(0)) await store.shutdown(5000);
+  await stopSettingsCores();
   await Promise.all(
     roots
       .splice(0)

@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../support/settings";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  RuledConfigurationService as ProductConfigurationService,
+  stopSettingsCores,
+} from "../support/rules";
 import { writeSettings, profileParent } from "../support/settings";
 import {
   ApprovedProductWorkspaceSchema,
@@ -31,6 +34,7 @@ async function fixture() {
 }
 
 afterEach(async () => {
+  await stopSettingsCores();
   for (const root of roots.splice(0))
     await fs.rm(root, { recursive: true, force: true });
 });
