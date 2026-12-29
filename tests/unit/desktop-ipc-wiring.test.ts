@@ -61,7 +61,6 @@ describe("IPC table wiring in main", () => {
       "ipcMain",
       "desktopAdmission: done.desktopAdmission",
       "operationsStore: done.operationsStore",
-      "runSelfTestCommand",
       "bootstrap",
       "configureProduct: later.configureProduct",
       "configurationFailure: base.configurationFailure",

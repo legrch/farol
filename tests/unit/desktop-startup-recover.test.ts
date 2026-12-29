@@ -39,8 +39,6 @@ function setup({
       },
       recovery: {
         task: set("task.publish"),
-        deepTests: set("deeptests.publish"),
-        deepTestsReady: set("deeptests.ready"),
       },
       view: { window: { get: () => null } },
       signIn: {},
@@ -50,8 +48,8 @@ function setup({
   };
   const done = {
     operationLedger: {
-      recover: async (deep: boolean, fresh: boolean) => {
-        step(`ledger.recover deep=${deep} fresh=${fresh}`);
+      recover: async (fresh: boolean) => {
+        step(`ledger.recover fresh=${fresh}`);
         return { status: "done", value: [{ result: {} }] };
       },
     },
@@ -83,12 +81,8 @@ function setup({
 const records = [
   "custody.settle",
   "proceed",
-  "ledger.recover deep=false fresh=true",
+  "ledger.recover fresh=true",
   "task.publish",
-  "proceed",
-  "ledger.recover deep=true fresh=true",
-  "deeptests.publish",
-  "deeptests.ready",
   "proceed",
   "prepared.recover",
   "proceed",
@@ -114,8 +108,8 @@ describe("startup recovery", () => {
     // The later engine's own reads stand in for the two of the first.
     const reads = {
       ledger: {
-        recover: async (deep: boolean) => {
-          log.push(`later.ledger deep=${deep}`);
+        recover: async () => {
+          log.push("later.ledger");
           return { status: "done" as const, value: [] };
         },
       },
@@ -140,12 +134,8 @@ describe("startup recovery", () => {
     expect(log).toEqual([
       "custody.settle",
       "proceed",
-      "later.ledger deep=false",
+      "later.ledger",
       "task.publish",
-      "proceed",
-      "later.ledger deep=true",
-      "deeptests.publish",
-      "deeptests.ready",
       "proceed",
       "prepared.recover",
       "proceed",
@@ -159,8 +149,7 @@ describe("startup recovery", () => {
   // another one may be there.
   it.each([
     ["custody.settle", []],
-    ["ledger.recover deep=false fresh=true", []],
-    ["ledger.recover deep=true fresh=true", ["task.publish"]],
+    ["ledger.recover fresh=true", []],
   ])("publishes nothing after it was given up on at %s", async (at, before) => {
     const { log, args } = setup();
     const [base, done, admission, configuration, proceed] = args;

@@ -61,8 +61,6 @@ describe("connector supervisor wiring in main", () => {
     for (const [name, expression] of Object.entries({
       quitInProgress: "desktopAdmission.quitInProgress",
       connectorTaskAdmission: 'desktopAdmission.occupied("connector-task")',
-      connectorTaskAdmissionPurpose:
-        "desktopAdmission.connectorTaskAdmissionPurpose",
     }))
       expect(flat).toContain(`${name}: () => ${expression},`);
     expect(body).toContain("\n    buildId: buildIdentity.buildId,\n");
@@ -99,39 +97,27 @@ describe("connector supervisor wiring in main", () => {
       .slice(begin, source.indexOf("\n  }\n", begin) + 4)
       .replace(/\s+/g, " ");
     const lent = await lentTo("assembleConnector");
-    // Each cell is a getter, read afresh at every use across each await.
-    for (const name of [
-      "configuration",
-      "desktopGoCore",
-      "chatGptRoute",
-      "window",
-      "selectedTaskId",
-    ] as const) {
-      expect(body).toContain(`${name}: ports.${name},`);
-      expect(lent).toContain(lends(name));
-    }
+    // The one cell it reads through a getter, at every use.
+    expect(body).toContain("configuration: ports.configuration,");
+    expect(lent).toContain(lends("configuration"));
     expect(body).toContain("secureMcpConnectorRuntime: state.runtime.get,");
     // Each `const` owner is shared by reference, never copied.
-    for (const name of ["desktopAdmission", "buildIdentity"])
-      expect(body).toContain(` ${name},`);
-    expect(body).toContain(" liveTaskRoutes: ports.liveTaskRoutes(),");
-    expect(lent).toContain(" liveTaskRoutes: () => done.liveTaskRoutes,");
-    for (const name of ["connectorConnection", "currentConnectionStatus"])
-      expect(body).toContain(` ${name}: supervisor.${name},`);
+    expect(body).toContain(" desktopAdmission,");
     expect(source).toContain("let connectorCheckCache");
-    // Every caller reaches the check through the one lazily built instance.
-    // The configuration dispatch holds the explicit check's call; the
-    // configuration assembly lends it the accessor.
+    expect(source).toContain("let connectorPingCache");
+    // Every caller reaches each through the one lazily built instance. The
+    // configuration dispatch holds Ping's call; the configuration assembly
+    // lends it the accessor.
     expect(await readFile(dispatchSource, "utf8")).toContain(
-      "connectorCheck().testConnectionCommand(",
+      "connectorPing().ping()",
     );
     const configuration = await readFile(configurationAssemblySource, "utf8");
     expect(configuration).toContain(
       "connector.check().checkSecureMcpAttachment(",
     );
-    expect(configuration).toContain("connectorCheck: () => connector.check(),");
+    expect(configuration).toContain("connectorPing: () => connector.ping(),");
     expect(everyStep() + source).not.toMatch(
-      /\n *(?:async )?function (?:testConnectionCommand|checkSecureMcpAttachment)\(/,
+      /\n *(?:async )?function (?:ping|checkSecureMcpAttachment)\(/,
     );
   });
 

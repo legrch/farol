@@ -56,9 +56,8 @@ describe("configuration dispatch wiring in main", () => {
 
   it("lends each configuration accessor late, read at the moment a command arrives", async () => {
     const { body } = await factoryBody();
-    expect(body).toContain("connectorCheck: () => connector.check(),");
+    expect(body).toContain("connectorPing: () => connector.ping(),");
     for (const name of [
-      "configurationDeep",
       "configurationComputer",
       "configurationChatgpt",
       "configurationSupport",

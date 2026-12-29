@@ -127,17 +127,9 @@ describe("ChatGPT session wiring in main", () => {
       expect(recovery).toContain(
         ` ${setter}: (${value}) => { current(); cells.recovery.${member}.set(${value}); },`,
       );
-    // Go recovers both kinds of journal, each told how this start began.
-    for (const deep of [false, true])
-      expect(recovery).toContain(
-        `recoveredOperations(reads.ledger, ${deep}, freshStartup)`,
-      );
+    // Go recovers the journal, told how this start began.
     expect(recovery).toContain(
-      "publishDeepTests(deepTests, { setTests: cells.recovery.deepTests.set, setReady: cells.recovery.deepTestsReady.set, });",
-    );
-    const publisher = await readFile(recoverSource, "utf8");
-    expect(publisher.replace(/\s+/g, " ")).toContain(
-      "if (recovery.ready) ports.setTests(recovery.tests); ports.setReady(recovery.ready);",
+      "recoveredOperations(reads.ledger, freshStartup)",
     );
     // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
