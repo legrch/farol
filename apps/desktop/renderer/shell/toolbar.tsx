@@ -2,7 +2,6 @@ import type { RefObject } from "react";
 import { engineDown } from "../../ipc/shell/runtime";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import type { useFullCheck } from "../computer/check/full";
 import { ConnectionTestButton } from "../computer/check/probe";
 import type { ActivityFilter } from "../computer/activity/model";
 import { Icon } from "../kit/icon";
@@ -17,7 +16,6 @@ export function Toolbar({
   compact,
   filter,
   heading,
-  fullCheck,
 }: Readonly<{
   snapshot: WindowSnapshot;
   facade: RendererFacade;
@@ -26,7 +24,6 @@ export function Toolbar({
   filter: ActivityFilter;
   /** The heading of the activity page, which takes the focus. */
   heading: RefObject<HTMLHeadingElement | null>;
-  fullCheck: ReturnType<typeof useFullCheck>;
 }>) {
   const destination = snapshot.destination;
   const settings = destination.area === "settings";
@@ -119,14 +116,7 @@ export function Toolbar({
       </button>
       {destination.area === "chatgpt" &&
         !snapshot.setupSignInReturn &&
-        !down && (
-          <ConnectionTestButton
-            facade={facade}
-            toolbar
-            manualFeedback={fullCheck.said}
-            manualStep={fullCheck.step}
-          />
-        )}
+        !down && <ConnectionTestButton facade={facade} toolbar />}
       {destination.area === "chatgpt" && destination.taskId && !down && (
         <button
           aria-label="Chat options"

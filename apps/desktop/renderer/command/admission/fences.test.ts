@@ -51,10 +51,10 @@ it("counts neither an export, a read value nor a test's own attempt", () => {
   const settled = over(
     lost("settings:support.export:"),
     { ...lost("settings:computer.rename:"), savedValueRead: true },
-    lost("deep-test:run:11111111-1111-4111-8111-111111111111"),
+    lost("connection-test:run:11111111-1111-4111-8111-111111111111"),
   );
   expect(dependencyFences(settled, "computer").unknown).toBe(false);
   expect(fencingIntents(settled).map((intent) => intent.id)).toEqual([
-    "deep-test:run:11111111-1111-4111-8111-111111111111",
+    "connection-test:run:11111111-1111-4111-8111-111111111111",
   ]);
 });

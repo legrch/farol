@@ -699,7 +699,6 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
       "task test:core:native",
       "task test:witness-inputs",
       "task test:e2e:chatgpt-startup-readiness",
-      `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
       "git diff --check",
       "status=$(git status --porcelain=v1)",
       'test -z "$status"',

@@ -106,91 +106,7 @@ describe("closed renderer destinations", () => {
       ).toBeTruthy();
     }
   });
-  it("hides the native ChatGPT view for both test surfaces and never starts a deep test on open", async () => {
-    const h = await mount({
-      page: "general",
-      shell: true,
-      value: readySettings(true),
-      signIn: "authenticated",
-    });
-    await act(async () => h.c.navigate({ area: "chatgpt" }));
-    const selfTest = vi.spyOn(h.c, "selfTest");
-    vi.mocked(h.f.api.configure).mockClear();
-    const arrow = h.host.querySelector<HTMLButtonElement>(
-      '[aria-label="More checks"]',
-    )!;
-    await act(async () => arrow.click());
-    expect(h.c.getSnapshot().overlay).toBe("connection-tests");
-    expect(h.host.querySelector('dialog[aria-label="Checks"]')).toBeTruthy();
-    expect(vi.mocked(h.f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
-    expect(selfTest).not.toHaveBeenCalled();
-    await h.click("Previous check results");
-    expect(h.c.getSnapshot().overlay).toBe("deep-test");
-    const dialog = h.host.querySelector(
-      'dialog[aria-label="Previous check results"]',
-    )!;
-    expect(dialog).toBeTruthy();
-    expect(vi.mocked(h.f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
-    expect(selfTest).not.toHaveBeenCalled();
-    expect(dialog.textContent).toContain("Previous local results");
-    expect(dialog.querySelector("textarea")).toBeNull();
-    expect(dialog.querySelector("select")).toBeNull();
-    // Opening asks for the retained results and starts no check.
-    expect(
-      new Set(
-        vi
-          .mocked(h.f.api.configure)
-          .mock.calls.map(([command]) => command.kind),
-      ),
-    ).toEqual(new Set(["chatgpt.deep-test-status"]));
-    await act(async () =>
-      dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
-    );
-    expect(h.c.getSnapshot().overlay).toBe("none");
-    expect(vi.mocked(h.f.api.layout).mock.calls.at(-1)?.[5]).toBe("none");
-    expect(document.activeElement).toBe(arrow);
-  });
-  it("allows a fresh read after a Deep test status reply is lost", async () => {
-    const h = await mount({
-      page: "general",
-      shell: true,
-      value: readySettings(true),
-      signIn: "authenticated",
-    });
-    await act(async () => h.c.navigate({ area: "chatgpt" }));
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    vi.mocked(h.f.api.configure).mockClear();
-    h.reply(async () => {
-      throw new Error("scripted lost status reply");
-    });
-    const reads = () =>
-      vi
-        .mocked(h.f.api.configure)
-        .mock.calls.filter(
-          ([command]) => command.kind === "chatgpt.deep-test-status",
-        ).length;
-    await h.click("Previous check results");
-    expect(h.host.textContent).toContain("Close this and open it again.");
-    const first = reads();
-    const sheet = h.host.querySelector(
-      'dialog[aria-label="Previous check results"]',
-    )!;
-    await act(async () =>
-      sheet.dispatchEvent(new Event("cancel", { cancelable: true })),
-    );
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    await h.click("Previous check results");
-    expect(reads()).toBeGreaterThan(first);
-  });
-  it("dispatches one new Deep test only from the explicit run click", async () => {
+  it("sends one Ping for a double click and says it was sent", async () => {
     const h = await mount({
       page: "general",
       shell: true,
@@ -199,27 +115,24 @@ describe("closed renderer destinations", () => {
     });
     await act(async () => h.c.navigate({ area: "chatgpt" }));
     vi.mocked(h.f.api.configure).mockClear();
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    expect(h.f.api.configure).not.toHaveBeenCalled();
-    const button = h.button("Full check")!;
+    h.reply(() => ({ ok: true, snapshot: h.c.getSnapshot().configuration }));
+    const button = h.button("Ping")!;
     await act(async () => {
       button.click();
       button.click();
     });
-    expect(h.c.getSnapshot().overlay).toBe("none");
+    expect(h.host.textContent).toContain(
+      "Sent. Look at the answer in ChatGPT.",
+    );
     expect(
       vi
         .mocked(h.f.api.configure)
         .mock.calls.filter(
-          ([command]) => command.kind === "chatgpt.run-deep-test",
+          ([command]) => command.kind === "connector.test-connection",
         ),
     ).toHaveLength(1);
   });
-  it("shows the original local unknown by explicit read only, without a workspace picker", async () => {
+  it("keeps a lost Ping reply unknown without sending again", async () => {
     const h = await mount({
       page: "general",
       shell: true,
@@ -227,139 +140,19 @@ describe("closed renderer destinations", () => {
       signIn: "authenticated",
     });
     await act(async () => h.c.navigate({ area: "chatgpt" }));
-    const selection = {
-      operationId,
-      workspaceId,
-      computerGeneration: "1",
-      planVersion: "1",
-    };
-    const read = vi.spyOn(h.c, "selfTest").mockResolvedValue({
-      ok: true,
-      kind: "history",
-      history: { markers: [], records: [], unresolved: [selection] },
-    });
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    await h.click("Previous check results");
-    expect(read).not.toHaveBeenCalled();
-    expect(h.host.querySelector("dialog select")).toBeNull();
-    await h.click("Previous local results");
-    expect(read).toHaveBeenCalledExactlyOnceWith({
-      kind: "history",
-      workspaceId,
-    });
-    expect(h.host.textContent).toContain(
-      "Test 1: could not confirm how it ended.",
-    );
-    expect(h.host.textContent).not.toContain(operationId);
-    expect(
-      read.mock.calls.every(
-        ([command]) => (command as { kind: string }).kind !== "start",
-      ),
-    ).toBe(true);
-  });
-  it.each([
-    [
-      "failed_before_submit",
-      "CHATGPT_COMPOSER_DRAFT_PRESENT",
-      "Full check was not sent",
-    ],
-    [
-      "outcome_unknown",
-      "CHATGPT_TASK_ERROR",
-      "Could not confirm whether the Full check was sent",
-    ],
-    ["send_requested", null, "Full check sent. View ChatGPT."],
-  ] as const)(
-    "keeps %s feedback visible after the overlay closes",
-    async (state, code, text) => {
-      const h = await mount({
-        page: "general",
-        shell: true,
-        value: readySettings(true),
-        signIn: "authenticated",
-      });
-      await act(async () => h.c.navigate({ area: "chatgpt" }));
-      h.reply((command) => ({
-        ok: true,
-        snapshot: h.c.getSnapshot().configuration,
-        evidence:
-          command.kind === "chatgpt.run-deep-test"
-            ? {
-                kind: "chatgpt.deep-test-result",
-                operationId: command.operationId,
-                state,
-                code,
-              }
-            : undefined,
-      }));
-      await act(async () =>
-        h.host
-          .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-          .click(),
-      );
-      await h.click("Full check");
-      expect(h.c.getSnapshot().overlay).toBe("none");
-      expect(h.host.textContent).toContain(text);
-      expect(
-        vi
-          .mocked(h.f.api.configure)
-          .mock.calls.filter(
-            ([command]) => command.kind === "chatgpt.run-deep-test",
-          ),
-      ).toHaveLength(1);
-    },
-  );
-  it("shows an unconfirmed result if the facade promise rejects after closing", async () => {
-    const h = await mount({
-      page: "general",
-      shell: true,
-      value: readySettings(true),
-      signIn: "authenticated",
-    });
-    await act(async () => h.c.navigate({ area: "chatgpt" }));
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    const send = vi
-      .spyOn(h.c, "configure")
-      .mockRejectedValueOnce(Error("lost"));
-    await h.click("Full check");
-    expect(h.host.textContent).toContain(
-      "Could not confirm whether the Full check was sent",
-    );
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-  it("keeps a lost IPC reply unknown after the menu closes without resending", async () => {
-    const h = await mount({
-      page: "general",
-      shell: true,
-      value: readySettings(true),
-      signIn: "authenticated",
-    });
-    await act(async () => h.c.navigate({ area: "chatgpt" }));
+    vi.mocked(h.f.api.configure).mockClear();
     h.reply(async () => {
       throw Error("lost transport reply");
     });
-    await act(async () =>
-      h.host
-        .querySelector<HTMLButtonElement>('[aria-label="More checks"]')!
-        .click(),
-    );
-    await h.click("Full check");
+    await h.click("Ping");
     expect(h.host.textContent).toContain(
-      "Could not confirm whether the Full check was sent",
+      "Not known whether the message was sent.",
     );
     expect(
       vi
         .mocked(h.f.api.configure)
         .mock.calls.filter(
-          ([command]) => command.kind === "chatgpt.run-deep-test",
+          ([command]) => command.kind === "connector.test-connection",
         ),
     ).toHaveLength(1);
   });

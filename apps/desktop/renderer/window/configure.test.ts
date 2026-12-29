@@ -326,85 +326,10 @@ describe("configurationIntent", () => {
       code: null,
     }));
 
-  it("carries a Ping's step notes, only from its own check evidence", () => {
-    const steps = {
-      temporary: "temporary",
-      model: "instant",
-      personalization: "unavailable",
-    } as const;
-    const evidence = {
-      kind: "connector.connection-check",
-      operationId: op,
-      receiptSha256: "a".repeat(64),
-      retained: false,
-      steps,
-    };
-    expect(
-      intentOf(
-        { kind: "connector.test-connection", operationId: op, taskId: "t" },
-        answeredResult({ evidence }),
-      ),
-    ).toEqual({
-      id: "i",
-      state: "applied",
-      code: null,
-      connectionCheck: { steps },
-    });
-    expect(
-      intentOf(
-        { kind: "connector.test-connection", operationId: op, taskId: "t" },
-        answeredResult({ evidence: { ...evidence, steps: undefined } }),
-      ),
-    ).toEqual({ id: "i", state: "applied", code: null });
-  });
-
   it("carries the refusal error code", () =>
     expect(
       intentOf({ kind: "chatgpt.verify" }, answeredResult({}, false)),
     ).toEqual({ id: "i", state: "refused", code: "SETTINGS_INPUT_INVALID" }));
-
-  it("carries a deep test's own code and its unknown effect", () =>
-    expect(
-      intentOf(
-        { kind: "chatgpt.run-deep-test", operationId: op, taskId: "t" },
-        answeredResult({
-          evidence: {
-            kind: "chatgpt.deep-test-result",
-            operationId: op,
-            state: "outcome_unknown",
-            code: "CHATGPT_SEND_UNKNOWN",
-          },
-        }),
-      ),
-    ).toMatchObject({
-      id: "i",
-      code: "CHATGPT_SEND_UNKNOWN",
-      deepTestRetained: true,
-    }));
-
-  it("carries which earlier task's result was read", () =>
-    expect(
-      intentOf(
-        { kind: "chatgpt.recover-task-result" },
-        answeredResult({
-          evidence: {
-            kind: "chatgpt.task-recovery",
-            operationId: op,
-            taskKind: "readonly",
-            state: "outcome_unknown",
-            code: null,
-            deltaCount: 0,
-            observedCharacters: 0,
-            attachmentCount: 0,
-            totalBytes: 0,
-            stagingCleanup: null,
-            conversationContinuity: "not_observed",
-            redelivered: true,
-            deliveryAckRequired: true,
-          },
-        }),
-      ),
-    ).toMatchObject({ retainedTask: op }));
 
   it("carries the connector setup receipt", () =>
     expect(

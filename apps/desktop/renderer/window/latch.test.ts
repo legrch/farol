@@ -65,7 +65,7 @@ describe("pending latch", () => {
   });
   it("records the check order only for a settings intention", () => {
     expect(ordersSetupCheck("settings:x:")).toBe(true);
-    expect(ordersSetupCheck("deep-test:run:1")).toBe(false);
+    expect(ordersSetupCheck("connection-test:run:1")).toBe(false);
     const base = state({ setupCheckOrder: { a: 1 } });
     expect(pendingPatch(base, "settings:x:", 2).setupCheckOrder).toEqual({
       a: 1,

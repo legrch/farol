@@ -2,7 +2,6 @@ import { useRef, useState, type CSSProperties } from "react";
 import { shellGeometry } from "../../ipc/shell/geometry";
 import { useRenderer } from "./services";
 import type { ActivityFilter } from "../computer/activity/model";
-import { useFullCheck } from "../computer/check/full";
 import { useSetupIntents } from "../command/feedback/feedback";
 import { sidebarWidth } from "./sidebar";
 import {
@@ -24,7 +23,6 @@ export function Shell() {
   // The setup page tells of them; the sidebar's count reads them.
   const [setupInputsChanged, setSetupInputsChanged] = useState(false);
   const retained = useSetupIntents(facade, snapshot);
-  const fullCheck = useFullCheck(facade, snapshot);
   const frame = useKeptFocus();
   const compactWindow = useCompactWindow(facade);
   const expanded = snapshot.sidebar === "full" && !compactWindow;
@@ -53,7 +51,6 @@ export function Shell() {
         compact={compactWindow}
         filter={activityFilter}
         heading={activityHeading}
-        fullCheck={fullCheck}
       />
       <Rail
         snapshot={snapshot}
@@ -73,7 +70,6 @@ export function Shell() {
       <Sheets
         snapshot={snapshot}
         facade={facade}
-        fullCheck={fullCheck}
         filter={activityFilter}
         onFilter={setActivityFilter}
         heading={activityHeading}

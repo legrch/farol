@@ -40,19 +40,6 @@ export type Intent = IntentOutcome &
       ProductConfigurationEvidence,
       { kind: "chatgpt.readiness" }
     >;
-    /** A Full check's result is retained until the window acknowledges it. */
-    deepTestRetained?: true;
-    /** The earlier ChatGPT task whose unread result was just read. */
-    retainedTask?: string;
-    /** What an explicit Ping did at each best-effort step; never a grant. */
-    connectionCheck?: Readonly<{
-      steps: NonNullable<
-        Extract<
-          ProductConfigurationEvidence,
-          { kind: "connector.connection-check" }
-        >["steps"]
-      >;
-    }>;
     connectorAttempt?: Readonly<{
       method: "computer.connector.open";
       requestId: string;

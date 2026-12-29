@@ -39,10 +39,7 @@ it("keeps task attention and routes the same task without activating or retrying
   });
   expect(h.f.api.task).not.toHaveBeenCalled();
 });
-it.each([
-  ["connection-test:run", "Ping did not go through"],
-  ["deep-test:run", "An action could not finish"],
-])(
+it.each([["connection-test:run", "Ping did not go through"]])(
   "drops a refused %s attempt once a later one is applied",
   async (kind, row) => {
     const attempt = (n: number, state: "applied" | "refused") => {
@@ -126,12 +123,12 @@ it("says what stopped a refused Ping instead of sending to Setup", async () => {
   const h = await mount({
     ...working(),
     intents: {
-      [id]: { id, state: "refused", code: "CONNECTION_CHECK_BLOCKED" },
+      [id]: { id, state: "refused", code: "CHATGPT_COMPOSER_DRAFT_PRESENT" },
     },
   });
   expect(h.host.textContent).toContain("Ping did not go through");
   expect(h.host.textContent).toContain(
-    "Farol's check record refused this ping.",
+    "Nothing was sent: the composer already has text.",
   );
   expect(h.host.textContent).not.toContain("Review setup");
   const row = [...h.host.querySelectorAll("button")].find((button) =>
@@ -176,7 +173,7 @@ it("keeps recorded unknown history out of Home without clearing it", async () =>
 
 // Nothing was sent and the work ends by itself; the Ping button says it where
 // it was pressed.
-it.each(["CHATGPT_TASK_IN_PROGRESS", "CONNECTION_CHECK_PENDING"])(
+it.each(["CHATGPT_TASK_IN_PROGRESS"])(
   "keeps no row for a Ping refused as busy: %s",
   async (code) => {
     const id = "connection-test:run:11111111-1111-4111-8111-111111111111";
@@ -203,21 +200,6 @@ it.each([
   ["settings:connector.stop:", "Disconnecting", "setup"],
   ["settings:computer.remove-workspace:app", "Removing a workspace", "setup"],
   ["settings:support.export:", "Exporting the support file", "activity"],
-  [
-    "deep-test:run:11111111-1111-4111-8111-111111111111",
-    "The Full check",
-    "activity",
-  ],
-  [
-    "deep-test:status:11111111-1111-4111-8111-111111111111",
-    "Reading the Full check results",
-    "activity",
-  ],
-  [
-    "deep-test:ack:11111111-1111-4111-8111-111111111111",
-    "Confirming the Full check result",
-    "activity",
-  ],
 ])("names the refused action of %s", async (id, name, area) => {
   const h = await mount({
     ...working(),

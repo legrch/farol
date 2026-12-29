@@ -13,12 +13,10 @@ import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";
 import { returnToSetup } from "../chat/session/back";
-import { deepTestUnconfirmedPatch } from "../computer/check/adopt";
 import {
   acknowledgeDelivery,
   observeDelivery,
 } from "../computer/folder/deliver";
-import { askSelfTest } from "../computer/selftest/ask";
 import { sendTask } from "../task/work/send";
 import { createOwners } from "./owners";
 
@@ -86,18 +84,11 @@ export class WindowController implements RendererFacade {
   refreshReadback(): Promise<NativeRefreshResult> {
     return this.owners.writes.refresh();
   }
-  selfTest(command: unknown): Promise<unknown> {
-    return askSelfTest(this.owners.window, command);
-  }
   configure(
     command: ProductConfigurationCommand,
     intention: string,
   ): Promise<Intent> {
     return this.owners.configure(command, intention);
-  }
-  markDeepTestUnconfirmed(operationId: string): void {
-    const state = this.getSnapshot();
-    this.store.patch(deepTestUnconfirmedPatch(state, operationId) ?? {});
   }
   task(command: ProductTaskCommand, intention: string): Promise<Intent> {
     const { window, dispatcher, readback, session } = this.owners;

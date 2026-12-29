@@ -193,18 +193,3 @@
     display: none;
   }
 }
-.sheet.connection-tests-menu {
-  inset: 54px 16px auto auto;
-  margin: 0;
-  width: min(240px, calc(100vw - 32px));
-}
-.connection-tests-menu .sheet-content {
-  padding: 12px;
-}
-.connection-tests-menu .section-heading h2 {
-  font-size: 0.875rem;
-}
-.connection-tests-menu .sheet-content > button {
-  width: 100%;
-  text-align: left;
-}

@@ -34,11 +34,6 @@ it("says why Farol no longer restarts the connection", async () => {
     "Your setup is saved. The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.",
   );
 });
-it("does not mount the deep test or read its history from Home", async () => {
-  const h = await mount(working());
-  expect(h.host.querySelector(".home-self-test")).toBeNull();
-  expect(h.selfTest).not.toHaveBeenCalled();
-});
 it("keeps a completed setup connected without a fresh sign-in check", async () => {
   const value = working();
   const h = await mount({

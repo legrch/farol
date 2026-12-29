@@ -205,7 +205,7 @@ export function createSignIn(ports: SignInPorts): SignIn {
     if (
       result.state === "applied" &&
       result.code === null &&
-      (appCheck || /^(?:connection-test|deep-test):run:/u.test(key)) &&
+      (appCheck || key.startsWith("connection-test:run:")) &&
       ports.snapshot().signInObservation?.state === "signed_out"
     )
       invalidate();

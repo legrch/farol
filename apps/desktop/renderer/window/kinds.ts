@@ -12,11 +12,6 @@ import {
   type SurfacePorts,
 } from "../chat/session/adopt";
 import type { SignIn } from "../chat/session/observation";
-import {
-  recoverTask,
-  runDeepTest,
-  testConnection,
-} from "../computer/check/adopt";
 import { saveAndConnect, stop } from "../computer/connection/adopt";
 import {
   acknowledgeEdit,
@@ -66,9 +61,6 @@ export function createKinds(ports: KindPorts): Kinds {
     "chatgpt.verify": verify(ports.signin),
     "connector.save-and-connect": saveAndConnect,
     "connector.stop": stop,
-    "connector.test-connection": testConnection,
-    "chatgpt.run-deep-test": runDeepTest,
-    "chatgpt.recover-task-result": recoverTask,
     "computer.add-workspace": addFolder,
     "computer.prepare-workspace-edit": prepareEdit(ports.edits),
     "computer.apply-workspace-edit": applyEdit(ports.edits),

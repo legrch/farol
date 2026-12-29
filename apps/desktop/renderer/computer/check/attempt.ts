@@ -4,15 +4,10 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 
 // A test records each attempt under its own operation id, so the next attempt
 // does not replace the last one. Other ids name the subject the action is on.
-const separateAttempt = /^(connection-test:run|deep-test:run):/u;
+const separateAttempt = /^(connection-test:run):/u;
 
-const ownCustody =
-  /^(?:deep-test:(?:status|run|ack)|connection-test:run):[0-9a-f-]{36}$/u;
-/**
- * These commands retain their own original-attempt custody. Explicit
- * connection checks publish attachment only after Go verification through
- * the existing writer.
- */
+const ownCustody = /^connection-test:run:[0-9a-f-]{36}$/u;
+/** A Ping keeps its own attempt and holds no other command. */
 export function keepsOwnAttempt(key: string): boolean {
   return ownCustody.test(key);
 }

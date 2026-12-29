@@ -24,23 +24,18 @@ it("titles the page and keeps the chat's controls to the ChatGPT page", async ()
           compact={false}
           filter="all"
           heading={createRef<HTMLHeadingElement>()}
-          fullCheck={{
-            intent: undefined,
-            run: vi.fn(),
-            said: "Full check sent. View ChatGPT.",
-            step: undefined,
-          }}
         />,
       ),
     );
   c.navigate({ area: "home" });
   await render();
   expect(host.querySelector("strong")!.textContent).toBe("Home");
-  expect(host.querySelector('[aria-label="More checks"]')).toBeNull();
+  expect(host.querySelector(".connection-test-control")).toBeNull();
   c.navigate({ area: "chatgpt" });
   await render();
-  expect(host.querySelector('[aria-label="More checks"]')).not.toBeNull();
-  expect(host.textContent).toContain("Full check sent. View ChatGPT.");
+  expect(
+    host.querySelector(".connection-test-control button")?.textContent,
+  ).toBe("Ping");
   await act(async () => root.unmount());
   c.dispose();
 });

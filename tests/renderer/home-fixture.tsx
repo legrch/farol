@@ -1,7 +1,7 @@
 // A mounted Home over a real controller, for the tests beside its cards.
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { Home } from "../../apps/desktop/renderer/pages/homepage/home";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
@@ -55,12 +55,9 @@ export const event = (id: string, at: number): ActivityEntry => ({
   operation: null,
   code: null,
 });
-export async function mount(
-  initial: Partial<WindowSnapshot> = {},
-  selfTest = vi.fn(async () => undefined),
-) {
+export async function mount(initial: Partial<WindowSnapshot> = {}) {
   const f = fixture();
-  const c = new WindowController({ ...f.api, selfTest });
+  const c = new WindowController(f.api);
   await c.start();
   let patch = initial;
   const host = document.createElement("div");
@@ -87,7 +84,6 @@ export async function mount(
     f,
     c,
     host,
-    selfTest,
     set: async (value: Partial<WindowSnapshot>) => {
       patch = value;
       await render();

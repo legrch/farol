@@ -17,16 +17,14 @@ const answered = (refusal: Intent, ...later: Intent[]) =>
   );
 
 it("answers a refused test by a later one of the same kind that passed", () => {
-  const refusal = of(`deep-test:run:${first}`, "refused");
-  const next = `deep-test:run:${second}`;
+  const refusal = of(`connection-test:run:${first}`, "refused");
+  const next = `connection-test:run:${second}`;
   expect(answered(refusal, of(next, "applied"))).toBe(true);
   expect(answered(refusal, of(next, "refused"))).toBe(false);
   expect(answered(refusal, of(next, "applied", { cancelled: true }))).toBe(
     false,
   );
-  expect(
-    answered(refusal, of(`connection-test:run:${second}`, "applied")),
-  ).toBe(false);
+  expect(answered(refusal, of(`observe:${second}`, "applied"))).toBe(false);
   expect(
     answered(
       of("settings:connector.start:", "refused"),
@@ -36,8 +34,7 @@ it("answers a refused test by a later one of the same kind that passed", () => {
 });
 
 it("leaves the custody of a test with its own attempt", () => {
-  expect(keepsOwnAttempt(`deep-test:status:${first}`)).toBe(true);
   expect(keepsOwnAttempt(`connection-test:run:${first}`)).toBe(true);
-  expect(keepsOwnAttempt("deep-test:run:")).toBe(false);
+  expect(keepsOwnAttempt("connection-test:run:")).toBe(false);
   expect(keepsOwnAttempt(`observe:${first}`)).toBe(false);
 });

@@ -1,9 +1,6 @@
-import { useRef, type RefObject } from "react";
+import type { RefObject } from "react";
 import { Activity } from "../computer/activity/activity";
 import type { ActivityFilter } from "../computer/activity/model";
-import { DeepTestPrompt } from "../computer/check/deep";
-import type { useFullCheck } from "../computer/check/full";
-import { FullCheckMenu } from "../computer/check/menu";
 import { RetiredReplies } from "../chat/archive/retired";
 import { SavedAnswers } from "../chat/history/saved";
 import { PanelBoundary } from "../kit/boundary";
@@ -20,7 +17,6 @@ import { Search } from "./search";
 type SheetsProps = Readonly<{
   snapshot: WindowSnapshot;
   facade: RendererFacade;
-  fullCheck: ReturnType<typeof useFullCheck>;
   filter: ActivityFilter;
   onFilter(filter: ActivityFilter): void;
   heading: RefObject<HTMLHeadingElement | null>;
@@ -32,43 +28,8 @@ export function Sheets(props: SheetsProps) {
   return <Sheet key={props.snapshot.overlay} {...props} />;
 }
 
-function Sheet({
-  snapshot,
-  facade,
-  fullCheck,
-  filter,
-  onFilter,
-  heading,
-}: SheetsProps) {
-  const first = useRef<HTMLButtonElement>(null);
+function Sheet({ snapshot, facade, filter, onFilter, heading }: SheetsProps) {
   switch (snapshot.overlay) {
-    case "connection-tests":
-      return (
-        <Overlay
-          title="Checks"
-          className="connection-tests-menu"
-          initialFocus={first}
-          onClose={() => facade.overlay("none")}
-        >
-          <FullCheckMenu
-            snapshot={snapshot}
-            facade={facade}
-            intent={fullCheck.intent}
-            run={fullCheck.run}
-            first={first}
-          />
-        </Overlay>
-      );
-    case "deep-test":
-      return (
-        <Overlay
-          title="Previous check results"
-          className="deep-test-sheet"
-          onClose={() => facade.overlay("none")}
-        >
-          <DeepTestPrompt snapshot={snapshot} facade={facade} />
-        </Overlay>
-      );
     case "chat-conversations":
       return (
         <Overlay

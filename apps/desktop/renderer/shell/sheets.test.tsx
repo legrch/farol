@@ -27,12 +27,6 @@ it("opens one sheet, and a new one where another replaces it", async () => {
         <Sheets
           snapshot={{ ...c.getSnapshot(), overlay }}
           facade={c}
-          fullCheck={{
-            intent: undefined,
-            run: vi.fn(),
-            said: "",
-            step: undefined,
-          }}
           filter="all"
           onFilter={vi.fn()}
           heading={createRef<HTMLHeadingElement>()}
@@ -41,10 +35,10 @@ it("opens one sheet, and a new one where another replaces it", async () => {
     );
   await render("none");
   expect(host.querySelector("dialog")).toBeNull();
-  await render("connection-tests");
+  await render("search");
   const checks = host.querySelector("dialog")!;
-  expect(checks.getAttribute("aria-label")).toBe("Checks");
-  await render("deep-test");
+  expect(checks.getAttribute("aria-label")).not.toBeNull();
+  await render("unresolved-actions");
   expect(host.querySelectorAll("dialog")).toHaveLength(1);
   expect(host.querySelector("dialog")).not.toBe(checks);
   await act(async () => root.unmount());

@@ -16,23 +16,7 @@ export const openHoles: Record<string, string> = {
     "AUTHORITY_STOP_UNFINISHED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART WORKSPACE_LIMIT_REACHED WORKSPACE_NOT_FOUND WORKSPACE_PATH_EXCLUDED WORKSPACE_PATH_REFUSED",
   "general | activity | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | chatgpt | chatgpt.ack-deep-test":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | chatgpt | chatgpt.deep-test-status":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | chatgpt | connector.test-connection":
-    "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | connection-tests | chatgpt.ack-deep-test":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | connection-tests | chatgpt.deep-test-status":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | connection-tests | connector.test-connection":
-    "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | deep-test | chatgpt.ack-deep-test":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | deep-test | chatgpt.deep-test-status":
-    "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  "general | deep-test | connector.test-connection":
     "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | settings/general | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
@@ -76,6 +60,7 @@ export const openHoles: Record<string, string> = {
 // Commands nothing here sends: nothing is shown to be judged for them.
 export const unsent: string[] = [
   // No control of the window sends these.
+  "chatgpt.recover-task-result",
   "chatgpt.reset-conversation",
   "chatgpt.verification-return",
   "computer.apply-workspace-edit",
@@ -106,7 +91,6 @@ export const unsent: string[] = [
   "chatgpt.observe-readonly-conversation",
   "chatgpt.observe-sign-in",
   "chatgpt.prepare-readonly-task",
-  "chatgpt.recover-task-result",
   "chatgpt.sign-in-return",
   "chatgpt.start-conversation",
   "chatgpt.submit-readonly-task",

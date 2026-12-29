@@ -177,7 +177,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Run the hermetic hidden Electron e2e lanes",
-        run: "task test:e2e:chatgpt-startup-readiness\n/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tests/e2e/deep-test-ipc-order.e2e.mjs\n",
+        run: "task test:e2e:chatgpt-startup-readiness\n",
       },
       {
         name: "Show the failed native cases",
