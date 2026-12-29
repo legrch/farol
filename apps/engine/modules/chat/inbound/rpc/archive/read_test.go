@@ -37,7 +37,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			}
 		})
 	}
-	raw, err := os.ReadFile("../../../../../../../api/desktop/v1/fixtures/chat-archive.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/desktop/chat-archive.json")
 	if err != nil {
 		t.Fatal(err)
 	}

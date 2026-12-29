@@ -6,7 +6,7 @@ import {
 } from "../../apps/desktop/bridge/wire.ts";
 
 const source = JSON.parse(
-  fs.readFileSync("api/desktop/v1/fixtures/browser-observation.json", "utf8"),
+  fs.readFileSync("tests/fixtures/desktop/browser-observation.json", "utf8"),
 );
 // Shared Go/TypeScript boundary fixture; no browser/provider or admission proof.
 describe("canonical browser wire", () => {
@@ -61,7 +61,7 @@ describe("canonical browser wire", () => {
 describe("canonical account snapshot wire", () => {
   const account = JSON.parse(
     fs.readFileSync(
-      "api/desktop/v1/fixtures/browser-account-observation.json",
+      "tests/fixtures/desktop/browser-account-observation.json",
       "utf8",
     ),
   );

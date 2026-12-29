@@ -9,7 +9,7 @@ import (
 )
 
 func TestArchiveWireRejectsPromotedProofsInBothResponseShapes(t *testing.T) {
-	raw, err := os.ReadFile("../../../../../../../api/desktop/v1/fixtures/chat-archive.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/desktop/chat-archive.json")
 	if err != nil || wire.Validate("ChatArchiveReply", raw) != nil {
 		t.Fatal("invalid synthetic archive fixture", err)
 	}

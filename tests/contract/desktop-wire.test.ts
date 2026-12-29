@@ -884,10 +884,7 @@ it("refuses independently varied fixed wire limits before generating either peer
 describe("recovery archive observations", () => {
   const stored = JSON.parse(
     readFileSync(
-      new URL(
-        "../../api/desktop/v1/fixtures/chat-archive.json",
-        import.meta.url,
-      ),
+      new URL("../fixtures/desktop/chat-archive.json", import.meta.url),
       "utf8",
     ),
   );

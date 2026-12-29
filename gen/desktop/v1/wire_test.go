@@ -99,7 +99,7 @@ func TestConnectorEditDeclaredArrayLimitDoesNotWidenOtherArrays(t *testing.T) {
 
 func browserObservationFixture(t *testing.T) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/browser-observation.json")
+	raw, err := os.ReadFile("../../../tests/fixtures/desktop/browser-observation.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestBrowserWireRejectsBoundaryCorruption(t *testing.T) {
 }
 
 func TestBrowserAccountObservationSharedFixture(t *testing.T) {
-	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/browser-account-observation.json")
+	raw, err := os.ReadFile("../../../tests/fixtures/desktop/browser-account-observation.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestBrowserAccountObservationSharedFixture(t *testing.T) {
 }
 
 func TestChatStartSharedWireFixture(t *testing.T) {
-	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/chat-start.json")
+	raw, err := os.ReadFile("../../../tests/fixtures/desktop/chat-start.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestChatStartSharedWireFixture(t *testing.T) {
 
 func historyFixture(t *testing.T) ChatHistoryResult {
 	t.Helper()
-	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/chat-history.json")
+	raw, err := os.ReadFile("../../../tests/fixtures/desktop/chat-history.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestHistoryWireClosedIdentityAndBounds(t *testing.T) {
 // One valid example of every handoff shape, read by both peers.
 func handoffFixture(t *testing.T) map[string]map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/task-handoff.json")
+	raw, err := os.ReadFile("../../../tests/fixtures/desktop/task-handoff.json")
 	if err != nil {
 		t.Fatal(err)
 	}

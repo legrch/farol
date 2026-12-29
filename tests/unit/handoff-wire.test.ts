@@ -8,7 +8,7 @@ import {
 
 // The examples the Go peer validates too. No provider or native qualification.
 const fixture = JSON.parse(
-  fs.readFileSync("api/desktop/v1/fixtures/task-handoff.json", "utf8"),
+  fs.readFileSync("tests/fixtures/desktop/task-handoff.json", "utf8"),
 ) as Record<string, Record<string, unknown>>;
 
 it("admits every handoff example and no other field", () => {

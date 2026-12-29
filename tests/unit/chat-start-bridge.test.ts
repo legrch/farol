@@ -14,7 +14,7 @@ import {
 // Shared wire values only. The injected peer is not Go/provider qualification.
 const fixture = JSON.parse(
   readFileSync(
-    new URL("../../api/desktop/v1/fixtures/chat-start.json", import.meta.url),
+    new URL("../fixtures/desktop/chat-start.json", import.meta.url),
     "utf8",
   ),
 ) as { input: ChatStart; output: ChatStarted };
