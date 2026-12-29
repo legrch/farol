@@ -88,6 +88,10 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Turn, erro
 	return Turn{before, intent}, nil
 }
 
+// Pending is the turn of an operation that the journal still holds open. It was
+// prepared when it was recorded.
+func Pending(recorded Task, intent Intent) Turn { return Turn{recorded, intent} }
+
 func (t Turn) Prepared() (Task, Intent) { return t.prepared, t.intent }
 
 // CheckReceipt runs while the progress recorder is sealed. A receipt cannot

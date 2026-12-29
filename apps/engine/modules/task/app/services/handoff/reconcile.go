@@ -29,7 +29,11 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 		if err != nil || receipt.State == task.Uncertain {
 			return err
 		}
-		return route.Finish(context.WithoutCancel(ctx), op.Intent.OperationID, receipt, after(before.Task, op.Intent, receipt))
+		next, err := task.Pending(before.Task, op.Intent).Apply(receipt)
+		if err != nil {
+			return err
+		}
+		return route.Finish(context.WithoutCancel(ctx), op.Intent.OperationID, receipt, next)
 	})
 	if err != nil {
 		return nil, err
@@ -97,23 +101,4 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 		return unknown, false, err
 	}
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: seen.Lifecycle, Result: seen.Result}, false, nil
-}
-
-// after is the task once the operation is settled. The journal checks every step
-// of it again.
-func after(t task.Task, i task.Intent, r task.Receipt) task.Task {
-	switch {
-	case r.State == task.Rejected && i.Action == task.Create:
-		t.Lifecycle = task.Refused
-	case r.State == task.Rejected || i.Action == task.Message:
-	case i.Action == task.Cancel:
-		t.CancelRequested = true
-	default:
-		t.Reference, t.Lifecycle, t.Result = r.Reference, r.Lifecycle, r.Result
-		t.DispatchID, t.DeliveryDispatchID, t.CancelRequested = i.OperationID, "", false
-	}
-	if t.Admission.State == task.AdmissionActive && (t.Lifecycle.Terminal() || t.Lifecycle == task.Refused) {
-		t.Admission.State = task.AdmissionClosed
-	}
-	return t
 }
