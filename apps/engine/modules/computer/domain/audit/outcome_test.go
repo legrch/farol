@@ -204,3 +204,31 @@ func TestAStatedOutcomeYieldsToAnUncertainCode(t *testing.T) {
 		}
 	}
 }
+
+// The client's polling state is about its polls and says nothing about the
+// action that reports it.
+func TestAPollingStateIsNoOutcomeOfTheAction(t *testing.T) {
+	for _, state := range []string{"recent", "stale", "no_success", "unknown", "?"} {
+		value := `{"ok":true,"evidence":{"kind":"connector.polling","state":"` + state + `"}}`
+		if got := answered("connector.save-and-connect", []byte(value), false); got != (verdict{done, ""}) {
+			t.Error(state, got)
+		}
+	}
+	value := `{"ok":false,"code":"CONNECTION_CHECK_OUTCOME_UNKNOWN","evidence":{"kind":"connector.polling","state":"recent"}}`
+	if got := answered("connector.save-and-connect", []byte(value), false); got != (verdict{unknown, "CONNECTION_CHECK_OUTCOME_UNKNOWN"}) {
+		t.Error(value, got)
+	}
+}
+
+// A connection check is now an ordinary action: its answer says how it ended.
+func TestAConnectionCheckEndsAsAnyActionDoes(t *testing.T) {
+	for value, want := range map[string]verdict{
+		`{"ok":true}`: {done, ""},
+		`{"ok":false,"code":"CONNECTION_CHECK_OUTCOME_UNKNOWN"}`:     {unknown, "CONNECTION_CHECK_OUTCOME_UNKNOWN"},
+		`{"ok":false,"code":"CONNECTION_CHECK_RUNTIME_NOT_RUNNING"}`: {refused, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"},
+	} {
+		if got := answered("connector.test-connection", []byte(value), false); got != want {
+			t.Error(value, got, want)
+		}
+	}
+}

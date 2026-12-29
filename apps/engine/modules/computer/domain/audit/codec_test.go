@@ -159,3 +159,14 @@ func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A journal of an earlier build holds actions that nothing writes any more.
+func TestTheActionsOfTheFullCheckAreStillRead(t *testing.T) {
+	for _, kind := range []string{"chatgpt.run-deep-test", "chatgpt.deep-test-status", "chatgpt.ack-deep-test"} {
+		in := valid()
+		in["kind"] = kind
+		if got, ok := stored(t, in); !ok || got.Kind != kind {
+			t.Error(kind, got, ok)
+		}
+	}
+}

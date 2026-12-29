@@ -156,7 +156,7 @@ func closed(value any) string {
 	switch text {
 	// Words the owner compares that are not codes of the vocabulary.
 	case "", "ENOENT", "EACCES", "EPERM", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "AbortError", "ABORT_ERR",
-		"chatgpt.deep-test-result", "completed", "confirmed", "exited", "failed_before_submit", "not_authenticated",
+		"chatgpt.deep-test-result", "completed", "confirmed", "connector.polling", "exited", "failed_before_submit", "not_authenticated",
 		"outcome_unknown", "requested", "running", "send_requested", "submitted", "terminal", "unverified":
 		return text
 	}
