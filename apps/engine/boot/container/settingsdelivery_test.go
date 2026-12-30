@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -14,13 +16,13 @@ import (
 const deliveryOperation = "00000000-0000-4000-8000-000000000003"
 
 type deliveryStoreFixture struct {
-	value        delivery.Snapshot
+	value        deliverydomain.Snapshot
 	reads, saves int
 	saveFault    string
-	beforeSave   func(delivery.Change)
+	beforeSave   func(deliverydomain.Change)
 }
 
-func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
+func copyDeliverySnapshot(v deliverydomain.Snapshot) deliverydomain.Snapshot {
 	if v.Pending != nil {
 		p := *v.Pending
 		v.Pending = &p
@@ -28,28 +30,28 @@ func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
 	return v
 }
 
-func (s *deliveryStoreFixture) Load(context.Context) (delivery.Snapshot, error) {
+func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, error) {
 	s.reads++
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Change) (delivery.SaveResult, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return delivery.SaveResult{Publication: delivery.NotWritten}, nil
+		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return delivery.SaveResult{Publication: delivery.PublicationUnknown}, errors.New("lost publication")
+		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.SaveResult{Publication: delivery.Committed, Readback: &copy}, nil
+	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -60,9 +62,9 @@ type deliveryRoot struct {
 }
 
 func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
-	edits := make([]delivery.TextEdit, len(in.Edits))
+	edits := make([]state.TextEdit, len(in.Edits))
 	for i, edit := range in.Edits {
-		edits[i] = delivery.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
+		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
 	}
 	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
 		Publication: mapping.PublicationFromWire(in.Publication),
@@ -100,9 +102,9 @@ type deliveryLoadFault struct {
 	err error
 }
 
-func (s deliveryLoadFault) Load(context.Context) (delivery.Snapshot, error) {
+func (s deliveryLoadFault) Load(context.Context) (deliverydomain.Snapshot, error) {
 	s.reads++
-	return delivery.Snapshot{}, s.err
+	return deliverydomain.Snapshot{}, s.err
 }
 
 // withDeliveryStore recomposes a runtime's still unused delivery owner over a

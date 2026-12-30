@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
 func TestDeliveryACKRefusals(t *testing.T) {
 	t.Run("before-initialization", func(t *testing.T) {
 		f := deliveryUnder(t)
-		if err := f.ack("receipt", retained(f.identity)); !errors.Is(err, ErrInvalid) || f.store.loads != 0 {
+		if err := f.ack("receipt", retained(f.identity)); !errors.Is(err, errInvalid) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)
 		}
 	})
@@ -30,7 +32,9 @@ func TestDeliveryACKRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.store.saveHook = func(context.Context, Change) (SaveResult, error) { return SaveResult{Publication: NotWritten}, nil }
+		f.store.saveHook = func(context.Context, delivery.Change) (SaveResult, error) {
+			return SaveResult{Publication: delivery.NotWritten}, nil
+		}
 		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, errNotWritten) {
 			t.Fatal(err)
 		}

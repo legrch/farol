@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Folders is the one guarded edit of the folder commands through the delivery
@@ -22,7 +23,7 @@ var _ capability.FolderEdits = Folders{}
 
 // Mutations is the sole mutation owner of a launch, which composes the delivery
 // of its edits over a store.
-type Mutations interface {
+type mutationOwner interface {
 	Delivery(repo.DeliveryStore) (*Capability, error)
 }
 
@@ -33,7 +34,7 @@ type Mutations interface {
 // absent has no edit, and the commands refuse it before anything is saved.
 func NewFolders[M interface {
 	comparable
-	Mutations
+	mutationOwner
 }](mutations M, store repo.DeliveryStore, publication capability.FolderPublication) (Folders, error) {
 	var none M
 	if mutations == none {
@@ -109,7 +110,7 @@ func (e Folders) Apply(ctx context.Context, edit capability.FolderEdit) (*capabi
 	}
 	result, err := e.Delivery.Apply(ctx, ApplyCommand{OperationID: edit.OperationID, Publication: publication,
 		WorkspaceID: edit.WorkspaceID, Operation: Edit{RelativePath: edit.RelativePath, ExpectedSHA256: edit.BeforeSHA256,
-			Edits: []TextEdit{{OldText: edit.OldText, NewText: edit.NewText}}}})
+			Edits: []state.TextEdit{{OldText: edit.OldText, NewText: edit.NewText}}}})
 	if err != nil {
 		return nil, proven(ctx, err)
 	}

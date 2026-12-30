@@ -18,7 +18,7 @@ func TestDeliveryRetirementObservesRetainedPending(t *testing.T) {
 				f.outcomes.out = completed(pending)
 			}
 			err := f.freeze()
-			if known && err != nil || !known && !errors.Is(err, ErrEffectUnsettled) {
+			if known && err != nil || !known && !errors.Is(err, errEffectUnsettled) {
 				t.Fatal(err)
 			}
 			if f.outcomes.observes != 1 || f.outcomes.executes != 0 || f.store.saves != 0 {
@@ -41,14 +41,14 @@ func TestDeliveryFreezeRefusesEveryCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	loads, saves := f.store.loads, f.store.saves
-	if _, err := f.apply("two"); !errors.Is(err, ErrEffectUnsettled) {
+	if _, err := f.apply("two"); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("apply", err)
 	}
-	if _, err := f.observe(out.Offer.Pending); !errors.Is(err, ErrEffectUnsettled) {
+	if _, err := f.observe(out.Offer.Pending); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("observe", err)
 	}
 	// ACK answers invalid, not unsettled, once frozen.
-	if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, ErrInvalid) {
+	if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, errInvalid) {
 		t.Fatal("ack", err)
 	}
 	if f.store.loads != loads || f.store.saves != saves || f.outcomes.executes != 1 {
@@ -68,10 +68,10 @@ func TestDeliveryFailedFreezeStaysFrozen(t *testing.T) {
 	if err := f.freeze(); !errors.Is(err, lost) {
 		t.Fatal(err)
 	}
-	if _, err := f.apply("one"); !errors.Is(err, ErrEffectUnsettled) {
+	if _, err := f.apply("one"); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("apply after failed freeze", err)
 	}
-	if _, err := f.observe(retained(f.identity)); !errors.Is(err, ErrEffectUnsettled) {
+	if _, err := f.observe(retained(f.identity)); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("observe after failed freeze", err)
 	}
 	if f.store.loads != 1 {

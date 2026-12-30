@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -132,7 +131,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
-	if out, err := absent.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
+	if out, err := absent.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("delivery", out, err)
 	}
 }
@@ -208,7 +207,7 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	if scratch.Service == nil || scratch.Repository == nil || scratch.Engines != nil || scratch.Identity.OwnerID != "" {
 		t.Fatal("rootless scratch", scratch)
 	}
-	if out, err := owner.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
+	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
 }

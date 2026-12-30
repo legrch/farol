@@ -16,11 +16,11 @@ func (d *Capability) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen || d.owner == nil {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	receipt := d.receipts[cmd.ReceiptID]
 	if receipt == nil || receipt.Binding() != cmd.Pending {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	if err := d.owner.ack(ctx, receipt); err != nil {
 		return nil, err

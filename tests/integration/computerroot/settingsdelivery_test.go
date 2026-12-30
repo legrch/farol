@@ -9,6 +9,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -18,13 +20,13 @@ import (
 const deliveryOperation = "00000000-0000-4000-8000-000000000003"
 
 type deliveryStoreFixture struct {
-	value        delivery.Snapshot
+	value        deliverydomain.Snapshot
 	reads, saves int
 	saveFault    string
-	beforeSave   func(delivery.Change)
+	beforeSave   func(deliverydomain.Change)
 }
 
-func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
+func copyDeliverySnapshot(v deliverydomain.Snapshot) deliverydomain.Snapshot {
 	if v.Pending != nil {
 		p := *v.Pending
 		v.Pending = &p
@@ -32,28 +34,28 @@ func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
 	return v
 }
 
-func (s *deliveryStoreFixture) Load(context.Context) (delivery.Snapshot, error) {
+func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, error) {
 	s.reads++
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Change) (delivery.SaveResult, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return delivery.SaveResult{Publication: delivery.NotWritten}, nil
+		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return delivery.SaveResult{Publication: delivery.PublicationUnknown}, errors.New("lost publication")
+		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.SaveResult{Publication: delivery.Committed, Readback: &copy}, nil
+	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -64,9 +66,9 @@ type deliveryRoot struct {
 }
 
 func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
-	edits := make([]delivery.TextEdit, len(in.Edits))
+	edits := make([]state.TextEdit, len(in.Edits))
 	for i, edit := range in.Edits {
-		edits[i] = delivery.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
+		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
 	}
 	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
 		Publication: mapping.PublicationFromWire(in.Publication),
@@ -114,7 +116,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
 	m.computer.known().Approval = a.approval.Clone()
-	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
+	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := composeDelivery(m, store)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +127,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	s, store, j, n, in := deliveryFixture(t)
 	ctx := context.Background()
-	store.beforeSave = func(c delivery.Change) {
+	store.beforeSave = func(c deliverydomain.Change) {
 		if c.Next != nil && (n.calls != 0 || j.admits != 0) {
 			t.Fatal("effect preceded durable pending")
 		}
@@ -162,7 +164,7 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	}
 	// The desktop forgets an operation once its ACK is confirmed; this owner
 	// stays the fence for a replayed Apply, observation or ACK.
-	if _, err = s.apply(ctx, deliveryOperation, in); !errors.Is(err, delivery.ErrConsumed) {
+	if _, err = s.apply(ctx, deliveryOperation, in); err == nil || err.Error() != "settings_delivery_attempt_consumed" {
 		t.Fatalf("Apply after ACK: %v", err)
 	}
 	replayed, err := s.observe(ctx, out.Pending)
@@ -288,7 +290,7 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 		"computer":  {rootless, store},
 		"store":     {s.mutations, nil},
 	} {
-		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || !errors.Is(err, delivery.ErrInvalid) {
+		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 			t.Fatalf("%s: %v %v", name, owner, err)
 		}
 	}
@@ -305,7 +307,7 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 		s, store, j, n, in := deliveryFixture(t)
 		pending := deliveryPendingFixture(store, in)
 		store.value.Pending = &pending
-		if err := s.freeze(context.Background()); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		if err := s.freeze(context.Background()); err == nil || err.Error() != "settings_delivery_effect_unsettled" {
 			t.Fatal("unobserved pending retired", err)
 		}
 		if store.reads == 0 || store.saves != 0 || n.calls != 0 || j.admits != 0 {
@@ -338,7 +340,7 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 		pending := deliveryPendingFixture(store, in)
 		pending.OperationID = "00000000-0000-4000-8000-000000000006"
 		store.value.Pending = &pending
-		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		if _, err := s.apply(context.Background(), deliveryOperation, in); err == nil || err.Error() != "settings_delivery_effect_unsettled" {
 			t.Fatal("a second edit over an unsettled pending", err)
 		}
 		if store.saves != 0 || n.calls != 0 || j.admits != 0 {

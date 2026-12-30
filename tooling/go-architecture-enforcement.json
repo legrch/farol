@@ -455,72 +455,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Change"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Committed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses Durable"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses EffectReceipt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrConsumed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrEffectUnsettled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrInvalid"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Failure"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses MemoryOnly"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Mutations"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses NotWritten"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses PublicationUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Snapshot"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses TextEdit"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

@@ -23,10 +23,10 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen {
-		return nil, ErrEffectUnsettled
+		return nil, errEffectUnsettled
 	}
 	if _, exists := d.publications[cmd.OperationID]; exists || len(d.publications) >= maxAttempts {
-		return nil, ErrConsumed
+		return nil, errConsumed
 	}
 	if err := d.initialize(ctx); err != nil {
 		// Only a failed or cut off read leaves the owner unattempted.
@@ -37,7 +37,7 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	}
 	generation, err := strconv.ParseUint(cmd.Publication.Generation, 10, 64)
 	if err != nil {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	// Reserve before asking the owner of the attempts; a refused original Apply cannot be
 	// silently repaired by another payload with the same operation identity.
