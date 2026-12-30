@@ -3,6 +3,8 @@
 package handoff_test
 
 import (
+	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -234,5 +236,65 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	}
 	m.result(made, "create-1", "saved answer")
 	m.refused("task.handoff.create", m.creating("another"), "create-2", "TASK_CAPABILITY_UNAVAILABLE")
+	m.reached(1, 1, 0, 0)
+}
+
+// A fresh journal reader has no provider client. Its first read, the loss of the
+// listener and a different listener at the same path all use one live grant.
+func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "saved answer")
+	m.is(made, "create-1", "completed")
+	m.rights = "see"
+	m.replace("retired")
+	connections := m.codex.connections()
+	check := func() {
+		t.Helper()
+		rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+		if len(rows) != 1 || rows[0].TaskId != made.TaskId {
+			t.Fatalf("list %+v", rows)
+		}
+		if status := m.is(made, "create-1", "completed"); status.Capabilities != (wire.TaskCapabilities{}) {
+			t.Fatal(status)
+		}
+		m.result(made, "create-1", "saved answer")
+		for method, body := range map[string]any{
+			"task.handoff.create":      m.creating("another"),
+			"task.handoff.message":     following(made, "create-1", "correction"),
+			"task.handoff.continue":    following(made, "create-1", "next"),
+			"task.handoff.stop":        stopping(made, "create-1"),
+			"task.codex.selected.read": wire.Empty{},
+		} {
+			operation := ""
+			if method != "task.codex.selected.read" {
+				operation = m.next("forbidden")
+			}
+			out := m.chat.call(method, body, operation)
+			if slices.Contains(m.served, method) || out.Status == "ok" || out.Status == "unknown" || out.Data != nil {
+				t.Fatal("journal reader served", method, out)
+			}
+		}
+		if m.codex.connections() != connections {
+			t.Fatal("a journal read opened a provider connection")
+		}
+	}
+	check()
+	// Keep the old inode allocated so the replacement cannot reuse it.
+	must(t, os.Rename(m.socket, m.socket+".old"))
+	must(t, m.codex.listener.Close())
+	m.codex.disconnect()
+	check()
+	replacement := new(appServer)
+	serve(t, m.socket, replacement)
+	check()
+	if replacement.connections() != 0 {
+		t.Fatal("a journal read reached the replacement")
+	}
+	m.disconnect()
+	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": false})
+	m.connect()
+	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
 	m.reached(1, 1, 0, 0)
 }

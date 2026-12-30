@@ -311,6 +311,7 @@ func (e *engine) Current(context.Context) (*capability.HandoffGrant, error) {
 	}
 	grant := e.grant
 	grant.Authority = approval{e, grant.Selection}
+	grant.RecheckJournal = grant.Authority.Recheck
 	return &grant, nil
 }
 func (e *engine) Head(context.Context, task.Root) (string, error) {

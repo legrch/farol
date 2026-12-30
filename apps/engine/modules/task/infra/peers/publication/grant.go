@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -40,10 +41,17 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
+	origin := g.Publication.Origin()
+	if origin == (codex.ProfileOrigin{}) {
+		return nil, task.ErrUnavailable
+	}
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
 		snapshot, _, err := g.Publication.Current(ctx, g.HostID, root.Path)
 		if err != nil {
 			return codexclient.AuthoritySnapshot{}, err
+		}
+		if g.Publication.Origin() != origin {
+			return codexclient.AuthoritySnapshot{}, task.ErrIdentity
 		}
 		return snapshot.WithScratchIdentity(root.Device, root.Inode), nil
 	}
@@ -55,14 +63,13 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
 		return nil, task.ErrUnavailable
 	}
-	selection, construct := codexclient.ProfileCurrent(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier, Now: g.Now})
-	authority, err := construct()
+	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier, Now: g.Now})
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
 	g.Retained.retain(snapshot, g.Now())
 	return &capability.HandoffGrant{
-		ComputerGeneration: snapshot.ComputerGeneration, Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
+		ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
 		See: g.See, Control: g.Control, Capabilities: proven(snapshot),
 	}, nil

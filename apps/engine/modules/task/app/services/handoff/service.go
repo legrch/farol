@@ -107,7 +107,14 @@ func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error)
 
 // disclose rechecks the publication and the live slot after the read.
 func (s *Service) disclose(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
-	if err := grant.Authority.Recheck(ctx, grant.Selection.Binding()); err != nil {
+	recheck := grant.Authority.Recheck
+	if !grant.Control {
+		recheck = grant.RecheckJournal
+		if recheck == nil {
+			return task.ErrUnavailable
+		}
+	}
+	if err := recheck(ctx, grant.Selection.Binding()); err != nil {
 		return err
 	}
 	control, err := s.checkProject(ctx, grant)

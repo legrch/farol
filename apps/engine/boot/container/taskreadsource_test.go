@@ -31,6 +31,10 @@ func (v *taskReadVerifier) Verify(ctx context.Context, s codexclient.Selection) 
 	return v.pipe.Verify(ctx, s)
 }
 
+func (v *taskReadVerifier) VerifyJournal(ctx context.Context, s codexclient.Selection) error {
+	return v.Verify(ctx, s)
+}
+
 type taskReadSourceFixture struct {
 	publication  *taskPublicationFixture
 	input        PublishedCodexReadSource

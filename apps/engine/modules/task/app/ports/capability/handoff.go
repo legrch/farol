@@ -31,7 +31,9 @@ type HandoffGrant struct {
 	Origin             codex.ProfileOrigin
 	Selection          client.ProfileSelection
 	// Authority rechecks exactly this read against the live publication.
-	Authority               client.ProfileAuthority
+	Authority client.ProfileAuthority
+	// RecheckJournal proves visibility only. It cannot authorize provider access.
+	RecheckJournal          func(context.Context, task.Binding) error
 	Sandbox, ApprovalPolicy string
 	ExpiresAt               time.Time
 	// See and Control are separate rights. A route that names no right gives

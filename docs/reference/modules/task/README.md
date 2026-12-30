@@ -15,13 +15,12 @@
 - [Process peer](infra/peers/process.md)
 - [Workflow runtime](infra/workflow.md)
 
-The optional trusted desktop launch pair `codexRead: { hostId: "codex",
-trustedTemp }` reaches Go through `--codex-read-host` and `--codex-read-temp`.
-Go validates the atomic pair and reuses the existing selected-thread reader,
-authority and cleanup owner. Normal Electron startup leaves it unselected, so
-this adapter wiring does not activate or qualify a Task tool. Native host,
-account, packaged/installed advertisement and one-shot live-read acceptance
-remain separate gates; saved source metadata does not select this route.
+The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
+`--codex-read-host` and `--codex-read-temp`. Go validates the pair together.
+The ordinary native launch enables [handoff](handoff.md) journal reads for
+authorized connector participants. Only controllers can refresh or settle a
+turn. The separate provider history tool stays off. Owner list and stop use
+the host pipe. Packaged, installed and live acceptance remain separate gates.
 
 The pure configured-model decision is selected through Go on the desktop's
 Task setup path; see the model-policy contract above. It opens no Task or

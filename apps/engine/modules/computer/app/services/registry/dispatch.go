@@ -159,7 +159,7 @@ func (a *attempt) task(ctx context.Context) *document.Object {
 		}
 		verdict := a.tasked(ctx, a.tool, a.id, input)
 		if a.input.Flag("includeResult") && verdict.Status == "ok" {
-			verdict.Data = a.withResult(ctx, verdict.Data)
+			verdict = a.withResult(ctx, verdict)
 		}
 		return a.answer(a.id, true, verdict)
 	default:
@@ -167,13 +167,14 @@ func (a *attempt) task(ctx context.Context) *document.Object {
 	}
 }
 
-// withResult is a status with the text of its current turn. A text that cannot
-// be read is named beside the status, which still holds.
-func (a *attempt) withResult(ctx context.Context, status *document.Object) *document.Object {
-	missing := func(state, code string) *document.Object {
-		return status.With("resultUnavailable", document.New(pair("status", state), pair("code", code)))
+// A missing text leaves the status intact. Losing access to the task
+// withholds the entire answer, including the earlier row.
+func (a *attempt) withResult(ctx context.Context, status response.Verdict) response.Verdict {
+	missing := func(state, code string) response.Verdict {
+		status.Data = status.Data.With("resultUnavailable", document.New(pair("status", state), pair("code", code)))
+		return status
 	}
-	turn := status.Text("row.dispatchId")
+	turn := status.Data.Text("row.dispatchId")
 	if turn == "" {
 		return missing("refused", "TASK_STATE_REFUSED")
 	}
@@ -182,11 +183,16 @@ func (a *attempt) withResult(ctx context.Context, status *document.Object) *docu
 		return missing("unavailable", response.TaskUnread)
 	}
 	tool := catalogue.Tool{Method: catalogue.TaskResult, Asks: catalogue.TaskResultAsk, Answers: catalogue.TaskResultAnswer, Kind: catalogue.Read}
-	verdict := a.tasked(ctx, tool, id, document.New(pair("taskId", a.input.Text("taskId")), pair("dispatchId", turn)))
-	if verdict.Status != "ok" {
-		return missing(verdict.Status, verdict.Code)
+	result := a.tasked(ctx, tool, id, document.New(pair("taskId", a.input.Text("taskId")), pair("dispatchId", turn)))
+	switch result.Code {
+	case "TASK_UNAVAILABLE", "TASK_IDENTITY_MISMATCH", "TASK_NOT_FOUND", "TASK_CAPABILITY_UNAVAILABLE", "connector_member_left":
+		return response.Verdict{Status: result.Status, Code: result.Code}
 	}
-	return status.With("result", verdict.Data)
+	if result.Status != "ok" {
+		return missing(result.Status, result.Code)
+	}
+	status.Data = status.Data.With("result", result.Data)
+	return status
 }
 
 func (a *attempt) tasked(ctx context.Context, tool catalogue.Tool, id string, input *document.Object) response.Verdict {

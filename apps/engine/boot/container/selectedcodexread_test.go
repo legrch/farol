@@ -329,9 +329,10 @@ type handoffRun struct {
 	// opening, when set, answers instead of the one profile.
 	opening error
 	// rights are the launch's; nil is both.
-	launch      *tasklaunch.Read
-	rights      *tasklaunch.HandoffRights
-	commandsOff bool
+	launch           *tasklaunch.Read
+	rights           *tasklaunch.HandoffRights
+	commandsOff      bool
+	withoutMutations bool
 }
 
 // composeHandoff composes the read and the handoff through the task area, over
@@ -341,12 +342,6 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	h := &handoffRun{events: &runEvents{}}
 	_, f, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		p := f.publication
-		deps, _, _ := chatMutationDependencies()
-		var err error
-		s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
-		if err != nil {
-			t.Fatal(err)
-		}
 		s.root.processes = func(context.Context, computercapability.Execution, processdomain.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 			t.Fatal("a read ran a command")
 			return nil, nil, task.ErrUnavailable
@@ -381,6 +376,14 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		})
 		if prepare != nil {
 			prepare(h)
+		}
+		if !h.withoutMutations {
+			deps, _, _ := chatMutationDependencies()
+			var err error
+			s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		p.approval.Commands = authority.WorkspaceCommands
 		p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
@@ -440,6 +443,22 @@ func ended(t *testing.T, done <-chan error) error {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the run did not end its read and handoff")
 		return nil
+	}
+}
+
+func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
+	h := composeHandoff(t, func(h *handoffRun) { h.withoutMutations = true })
+	body, err := json.Marshal(wire.TaskHandoffCreate{ProjectId: "saved-project", ExpectedRevision: "0000000000000000000000000000000000000000",
+		Message: "goal", DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.endpoint.methods["task.handoff.create"].Handle(context.Background(), envelope.Request{OperationID: "operation-1", Body: body})
+	if err != nil || out.Status != "unavailable" || out.Code != task.ErrUnavailable.Error() || h.openings.Load() != 0 {
+		t.Fatal("a create went past a slot that may not write", out, err, h.openings.Load())
+	}
+	if listed := h.list(); listed.Status != "ok" || h.openings.Load() != 1 {
+		t.Fatal("the slot did not answer a read", listed)
 	}
 }
 

@@ -150,6 +150,7 @@ type approved struct {
 func (a *approved) Current(context.Context) (*capability.HandoffGrant, error) {
 	grant := a.grant
 	grant.Authority = a
+	grant.RecheckJournal = grant.Authority.Recheck
 	return &grant, nil
 }
 func (a *approved) Resolve(context.Context, task.Selection) (task.Binding, error) {

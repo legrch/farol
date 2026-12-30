@@ -31,6 +31,36 @@ type verified struct{ err error }
 
 func (v *verified) Verify(context.Context, codexclient.Selection) error { return v.err }
 
+func (v *verified) VerifyJournal(context.Context, codexclient.Selection) error { return v.err }
+
+func TestJournalRecheckKeepsTheOriginalOwnerAndBinding(t *testing.T) {
+	ctx := context.Background()
+	source, carried := granting("on-request")
+	g, _, verifier := grants(source)
+	grant, err := g.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := grant.Selection.Binding()
+	if err := grant.RecheckJournal(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	verifier.err = task.ErrIdentity
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("ignored physical mismatch", err)
+	}
+	verifier.err = nil
+	source.identity.OwnerID = "another"
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("changed owner", err)
+	}
+	source.identity.OwnerID = "owner"
+	carried.Codex.Selection.Binding.Model = "another"
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("changed publication", err)
+	}
+}
+
 // granting is a publication an owner approved, with the given policy.
 func granting(policy string) (*scripted, *Selection) {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}

@@ -250,6 +250,16 @@ func (a *SelectionAuthority) Resolve(ctx context.Context, req task.Selection) (t
 // Success proves only these current reads; Root/client final dispatch fences
 // remain required across subsequent awaits. There is no provider operation here.
 func (a *SelectionAuthority) Recheck(ctx context.Context, binding task.Binding) error {
+	return a.recheck(ctx, binding, false)
+}
+
+// RecheckJournal guards disclosure of stored work only. A missing physical
+// verifier refuses the read. A failed provider check never selects this path.
+func (a *SelectionAuthority) RecheckJournal(ctx context.Context, binding task.Binding) error {
+	return a.recheck(ctx, binding, true)
+}
+
+func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, journal bool) error {
 	if err := a.usable(ctx); err != nil {
 		return err
 	}
@@ -259,7 +269,17 @@ func (a *SelectionAuthority) Recheck(ctx context.Context, binding task.Binding) 
 	if err := a.read(ctx); err != nil {
 		return err
 	}
-	err := a.verify.Verify(ctx, a.selected.Selection)
+	verify := a.verify.Verify
+	if journal {
+		physical, ok := a.verify.(interface {
+			VerifyJournal(context.Context, Selection) error
+		})
+		if !ok {
+			return task.ErrUnavailable
+		}
+		verify = physical.VerifyJournal
+	}
+	err := verify(ctx, a.selected.Selection)
 	if denied := a.usable(ctx); denied != nil {
 		return denied
 	}
