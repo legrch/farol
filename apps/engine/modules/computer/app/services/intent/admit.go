@@ -42,8 +42,12 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	if s.deps.Root.Withdrawing() {
 		return nil, Refused(s.deps.Unavailable())
 	}
-	if err := s.deps.Claim(cmd.OperationID); err != nil {
+	allowed, err := s.deps.ClaimAdmission(cmd.OperationID)
+	if err != nil {
 		return nil, err
+	}
+	if !allowed {
+		return nil, Refused(s.deps.Unavailable())
 	}
 	// A withdrawal that does not wait for this admission may have come since the
 	// checks: nothing was sent yet.

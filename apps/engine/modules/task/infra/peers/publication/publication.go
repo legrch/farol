@@ -57,14 +57,21 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 	}
 	named := false
 	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
-		if carried := Selected(held.Carried); carried.Codex != nil {
-			selected := carried.Codex.Selection.Binding
-			selected.HostID = hostID
-			named = selected.Same(binding)
+		current := Selected(held.Carried).Codex
+		if err := readable(held, current); err != nil {
+			return err
 		}
+		selected := current.Selection.Binding
+		selected.HostID = hostID
+		named = selected.Same(binding)
 		return nil
 	})
 	return err == nil && named
+}
+
+func readable(held publicationct.Current, selected *codexclient.AuthoritySnapshot) error {
+	return task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
+		Selected: selected != nil, Fence: held.Fence, Revision: held.Revision})
 }
 
 // Current copies the selection and the exact read in ONE visit of the
@@ -90,8 +97,7 @@ func (p Publication) current(ctx context.Context, hostID, scratch string, includ
 		if includeJournal && carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
 			selected = carried.Journal
 		}
-		if err := task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
-			Selected: selected != nil, Fence: held.Fence, Revision: held.Revision}); err != nil {
+		if err := readable(held, selected); err != nil {
 			return err
 		}
 		snapshot, read = *selected, copied(carried.Read)

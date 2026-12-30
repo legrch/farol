@@ -72,9 +72,10 @@ func (d *Documents) Amend(ctx context.Context, saved *document.Object, measured 
 		return false, nil
 	}
 	facts := documentFacts(saved, d.Now(), measured)
-	out, err := d.Root.Amend(ctx, AmendCommand{Publication: *served, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
+	amendment := Amendment{Root: d.Root, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
 		return d.Tasks.Carry(ctx, facts, approval)
-	}})
+	}}
+	out, err := amendment.Amend(ctx, AmendCommand{Publication: *served})
 	if err != nil {
 		return false, err
 	}

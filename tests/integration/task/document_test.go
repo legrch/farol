@@ -293,12 +293,12 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// reader is one Settings read of a receipt: each call is a check it makes
 	// while its native IO runs.
 	reader := func(receipt wire.ComputerAuthorityPublication) func() error {
-		held, err := ingress.root.Lease(ctx, publication.LeaseQuery{Publication: mapping.PublicationFromWire(receipt)})
+		held, err := (publication.Folders{Root: ingress.root}).Lease(ctx, mapping.PublicationFromWire(receipt))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return func() error {
-			return held.Lease.WithCurrent(ctx, func(*authority.Approval) error { return nil })
+			return held.WithCurrent(ctx, func(*authority.Approval) error { return nil })
 		}
 	}
 	read := reader(*first)

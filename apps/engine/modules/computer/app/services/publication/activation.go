@@ -30,13 +30,17 @@ func (s *Service) current(fence uint64) bool {
 func (s *Service) bar() {
 	s.fence.Lock()
 	defer s.fence.Unlock()
+	s.state.Lock()
+	defer s.state.Unlock()
 	s.activation.Bar()
+	s.admissionBarred = true
 }
 
 // published ends the bar for a publication that started after it. The caller
-// holds the fence gate.
+// holds the fence and state gates.
 func (s *Service) published(fence uint64) {
 	s.activation.Published(fence)
+	s.admissionBarred = s.activation.Withdrawing
 }
 
 // admission returns an admission that is current only while its exact

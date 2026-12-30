@@ -24,17 +24,18 @@ type Session[A comparable] struct {
 	Slot func(A) *Renewals
 }
 
-// HoldPublication runs fn while the root's effects gate is held, so connector
-// publication IO is serialized with the root's host admission paths.
-func (s Session[A]) HoldPublication(fn func() error) error {
-	_, err := s.Publications.HoldEffects(context.Background(), HoldEffectsCommand{Run: fn})
-	return err
-}
-
 // SettingsCurrent refuses a publication without current Settings authority.
 func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Publication) error {
-	_, err := s.Authority(ctx, publication)
-	return err
+	if _, err := s.Authority(ctx, publication); err != nil {
+		return err
+	}
+	// A historical lease alone cannot authorize a refresh.
+	return Borrow(s.Publications).WithCurrent(ctx, func(held Current) error {
+		if !held.matches(publication) || ctx.Err() != nil {
+			return s.Publications.unavailable()
+		}
+		return nil
+	})
 }
 
 // WithApproval inspects the approval behind the current Settings publication
@@ -56,7 +57,8 @@ func (s Session[A]) RefreshApproval(ctx context.Context) error {
 // AttachRenewal makes the started slot's renewal the root's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)
-	_, _ = For(s.Publications, held.Built).AttachRenewal(context.Background(), AttachRenewalCommand{Attached: func() { held.Renewal = held.Built }})
+	bound := renewing{s: s.Publications, renewal: held.Built, slot: held}
+	_, _ = bound.AttachRenewal(context.Background(), AttachRenewalCommand{})
 }
 
 // DetachRenewal forgets the root renewal scope when it is the closing slot's
@@ -65,7 +67,7 @@ func (s Session[A]) DetachRenewal(attachment A) {
 	var none A
 	if attachment != none {
 		held := s.Slot(attachment)
-		_ = s.Publications.detachRenewal(func() *Renewal { return held.Renewal })
+		s.Publications.detachRenewal(held)
 	}
 }
 

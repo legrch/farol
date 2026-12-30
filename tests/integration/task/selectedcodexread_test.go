@@ -366,9 +366,10 @@ func TestSelectedCodexReadWireHoldsWhenProofsJoinThePublication(t *testing.T) {
 			facts := p.sourceFacts(t, &source, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"})
 			facts.Controls = &settings.Controls{ExecutableSHA256: source.ExecutableSHA256,
 				Message: proof(codexclient.MessageSchemaKind), Interrupt: proof(codexclient.InterruptSchemaKind)}
-			amended, err := s.root.root.Amend(context.Background(), publication.AmendCommand{Publication: s.root.known().Publication, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
+			amendment := publication.Amendment{Root: s.root.root, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
 				return container.TaskCarrier(s.root.peer.ProfileId, s.root.taskCurrentSource).Carry(ctx, facts, approval)
-			}})
+			}}
+			amended, err := amendment.Amend(context.Background(), publication.AmendCommand{Publication: s.root.known().Publication})
 			if held := s.root.task().Codex; err != nil || !amended.Amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
 				t.Fatal("the publication was not amended with its proofs", amended, err, held)
 			}

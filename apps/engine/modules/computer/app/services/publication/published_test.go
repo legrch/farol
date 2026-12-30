@@ -22,6 +22,7 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 	cancel()
 	for name, change := range map[string]func(*leasing) (context.Context, uint64){
 		"another generation": func(*leasing) (context.Context, uint64) { return ctx, 4 },
+		"withdrawing":        func(h *leasing) (context.Context, uint64) { h.svc.bar(); return ctx, 3 },
 		"withdrawn": func(h *leasing) (context.Context, uint64) {
 			if _, err := h.svc.Withdraw(ctx, WithdrawCommand{}); err != nil {
 				t.Fatal(err)

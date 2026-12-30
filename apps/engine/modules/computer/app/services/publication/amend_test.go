@@ -20,9 +20,14 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := h.svc.knownCopy()
-	selected := func(context.Context, authority.Approval) (any, error) { return &selection{name: "amended"}, nil }
+	selected := func(context.Context, authority.Approval) (any, error) {
+		if mutexHeld(&h.state) || mutexHeld(&h.fence) {
+			t.Fatal("selection ran under a root gate")
+		}
+		return &selection{name: "amended"}, nil
+	}
 	amend := func(publication wire.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
-		got, err := h.svc.Amend(context.Background(), AmendCommand{Publication: publication, Select: sel})
+		got, err := (Amendment{Root: h.svc, Select: sel}).Amend(context.Background(), AmendCommand{Publication: publication})
 		if err != nil {
 			return false, err
 		}

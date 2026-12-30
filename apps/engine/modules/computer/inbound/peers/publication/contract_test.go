@@ -53,7 +53,7 @@ func published(t *testing.T) (*app.Service, *Contract) {
 	fixture.SetRevision(3)
 	fixture.SetActive(true)
 	fixture.SetKnown(&app.Known{Publication: wire.Publication{Fence: "3"}, Task: "carried"})
-	return service, New(service)
+	return service, New(app.Borrow(service))
 }
 
 func current(t *testing.T, c *Contract) Current {
@@ -81,7 +81,7 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 
 func TestIdentityCarriesTheBackendContextAndOwner(t *testing.T) {
 	identity := authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
-	c := New(root(t, func() authority.PublicationIdentity { return identity }))
+	c := New(app.Borrow(root(t, func() authority.PublicationIdentity { return identity })))
 	want := Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	if got, ok := c.Identity(context.Background()); !ok || got != want {
 		t.Fatal(got, ok)
@@ -137,13 +137,13 @@ type broken struct {
 	failed error
 }
 
-func (o broken) WithCurrent(_ context.Context, q app.WithCurrentQuery) (*app.WithCurrentResult, error) {
+func (o broken) WithCurrent(_ context.Context, inspect func(app.Current) error) error {
 	for range o.calls {
-		if err := q.Inspect(app.Current{}); err != nil && !o.ignore {
-			return nil, err
+		if err := inspect(app.Current{}); err != nil && !o.ignore {
+			return err
 		}
 	}
-	return &app.WithCurrentResult{}, o.failed
+	return o.failed
 }
 
 func (o broken) Identity(context.Context, app.IdentityQuery) (*app.IdentityResult, error) {
@@ -180,7 +180,7 @@ func TestAbsentOwnerAndInspectionAreRefused(t *testing.T) {
 	ctx := context.Background()
 	var typed *app.Service
 	var missing *Contract
-	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
+	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(app.Borrow(typed)), "no contract": missing} {
 		if err := c.WithCurrent(ctx, func(Current) error { t.Fatal(name, "inspected"); return nil }); err != ErrUnavailable {
 			t.Fatal(name, err)
 		}
@@ -214,7 +214,7 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	fixture := app.FixtureOf(service)
 	fixture.SetRevision(3)
 	fixture.SetKnown(&app.Known{Publication: wire.Publication{Fence: "3"}, Task: "carried"})
-	c := New(service)
+	c := New(app.Borrow(service))
 	if current(t, c).Withdrawing {
 		t.Fatal("no withdrawal was asked")
 	}
