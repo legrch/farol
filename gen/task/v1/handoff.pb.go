@@ -1730,9 +1730,11 @@ type HandoffOwnedRow struct {
 	CancelRequested   bool    `protobuf:"varint,6,opt,name=cancel_requested,json=cancelRequested,proto3" json:"cancel_requested,omitempty"`
 	Folder            string  `protobuf:"bytes,7,opt,name=folder,proto3" json:"folder,omitempty"`
 	// Both in UTC, and absent where the time is not known.
-	StartedAt     *string `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
-	SeenAt        *string `protobuf:"bytes,9,opt,name=seen_at,json=seenAt,proto3,oneof" json:"seen_at,omitempty"`
-	CanStop       bool    `protobuf:"varint,10,opt,name=can_stop,json=canStop,proto3" json:"can_stop,omitempty"`
+	StartedAt     *string         `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
+	SeenAt        *string         `protobuf:"bytes,9,opt,name=seen_at,json=seenAt,proto3,oneof" json:"seen_at,omitempty"`
+	CanStop       bool            `protobuf:"varint,10,opt,name=can_stop,json=canStop,proto3" json:"can_stop,omitempty"`
+	Release       *HandoffRelease `protobuf:"bytes,11,opt,name=release,proto3" json:"release,omitempty"`
+	ReleasedAt    *string         `protobuf:"bytes,12,opt,name=released_at,json=releasedAt,proto3,oneof" json:"released_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1835,6 +1837,132 @@ func (x *HandoffOwnedRow) GetCanStop() bool {
 		return x.CanStop
 	}
 	return false
+}
+
+func (x *HandoffOwnedRow) GetRelease() *HandoffRelease {
+	if x != nil {
+		return x.Release
+	}
+	return nil
+}
+
+func (x *HandoffOwnedRow) GetReleasedAt() string {
+	if x != nil && x.ReleasedAt != nil {
+		return *x.ReleasedAt
+	}
+	return ""
+}
+
+type HandoffRelease struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Binding       string                 `protobuf:"bytes,3,opt,name=binding,proto3" json:"binding,omitempty"`
+	Revision      uint64                 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HandoffRelease) Reset() {
+	*x = HandoffRelease{}
+	mi := &file_task_v1_handoff_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandoffRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandoffRelease) ProtoMessage() {}
+
+func (x *HandoffRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_task_v1_handoff_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandoffRelease.ProtoReflect.Descriptor instead.
+func (*HandoffRelease) Descriptor() ([]byte, []int) {
+	return file_task_v1_handoff_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *HandoffRelease) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *HandoffRelease) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *HandoffRelease) GetBinding() string {
+	if x != nil {
+		return x.Binding
+	}
+	return ""
+}
+
+func (x *HandoffRelease) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type HandoffReleased struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReleasedAt    string                 `protobuf:"bytes,1,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HandoffReleased) Reset() {
+	*x = HandoffReleased{}
+	mi := &file_task_v1_handoff_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandoffReleased) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandoffReleased) ProtoMessage() {}
+
+func (x *HandoffReleased) ProtoReflect() protoreflect.Message {
+	mi := &file_task_v1_handoff_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandoffReleased.ProtoReflect.Descriptor instead.
+func (*HandoffReleased) Descriptor() ([]byte, []int) {
+	return file_task_v1_handoff_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *HandoffReleased) GetReleasedAt() string {
+	if x != nil {
+		return x.ReleasedAt
+	}
+	return ""
 }
 
 var File_task_v1_handoff_proto protoreflect.FileDescriptor
@@ -1992,7 +2120,7 @@ const file_task_v1_handoff_proto_rawDesc = "" +
 	"\x05ended\x18\x04 \x01(\bR\x05ended\"\x19\n" +
 	"\x17HandoffOwnedListRequest\"F\n" +
 	"\x10HandoffOwnedList\x122\n" +
-	"\x04rows\x18\x01 \x03(\v2\x1e.farol.task.v1.HandoffOwnedRowR\x04rows\"\xaf\x03\n" +
+	"\x04rows\x18\x01 \x03(\v2\x1e.farol.task.v1.HandoffOwnedRowR\x04rows\"\x9e\x04\n" +
 	"\x0fHandoffOwnedRow\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12$\n" +
 	"\vdispatch_id\x18\x02 \x01(\tH\x00R\n" +
@@ -2006,14 +2134,26 @@ const file_task_v1_handoff_proto_rawDesc = "" +
 	"started_at\x18\b \x01(\tH\x03R\tstartedAt\x88\x01\x01\x12\x1c\n" +
 	"\aseen_at\x18\t \x01(\tH\x04R\x06seenAt\x88\x01\x01\x12\x19\n" +
 	"\bcan_stop\x18\n" +
-	" \x01(\bR\acanStopB\x0e\n" +
+	" \x01(\bR\acanStop\x127\n" +
+	"\arelease\x18\v \x01(\v2\x1d.farol.task.v1.HandoffReleaseR\arelease\x12$\n" +
+	"\vreleased_at\x18\f \x01(\tH\x05R\n" +
+	"releasedAt\x88\x01\x01B\x0e\n" +
 	"\f_dispatch_idB\n" +
 	"\n" +
 	"\b_pendingB\x15\n" +
 	"\x13_reported_lifecycleB\r\n" +
 	"\v_started_atB\n" +
 	"\n" +
-	"\b_seen_at2\xa1\a\n" +
+	"\b_seen_atB\x0e\n" +
+	"\f_released_at\"\x82\x01\n" +
+	"\x0eHandoffRelease\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
+	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x18\n" +
+	"\abinding\x18\x03 \x01(\tR\abinding\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\"2\n" +
+	"\x0fHandoffReleased\x12\x1f\n" +
+	"\vreleased_at\x18\x01 \x01(\tR\n" +
+	"releasedAt2\xa1\a\n" +
 	"\x0eHandoffService\x12p\n" +
 	"\tCatalogue\x12&.farol.task.v1.HandoffCatalogueRequest\x1a\x1f.farol.task.v1.HandoffCatalogue\"\x1a\xca\xf3\x18\x16task.handoff.catalogue\x12\\\n" +
 	"\x04List\x12!.farol.task.v1.HandoffListRequest\x1a\x1a.farol.task.v1.HandoffList\"\x15\xca\xf3\x18\x11task.handoff.list\x12d\n" +
@@ -2023,9 +2163,10 @@ const file_task_v1_handoff_proto_rawDesc = "" +
 	"\x06Create\x12\x1c.farol.task.v1.HandoffCreate\x1a\x1e.farol.task.v1.HandoffMutation\"\x17\xca\xf3\x18\x13task.handoff.create\x12a\n" +
 	"\aMessage\x12\x1c.farol.task.v1.HandoffFollow\x1a\x1e.farol.task.v1.HandoffMutation\"\x18\xca\xf3\x18\x14task.handoff.message\x12c\n" +
 	"\bContinue\x12\x1c.farol.task.v1.HandoffFollow\x1a\x1e.farol.task.v1.HandoffMutation\"\x19\xca\xf3\x18\x15task.handoff.continue\x12X\n" +
-	"\x04Stop\x12\x1a.farol.task.v1.HandoffStop\x1a\x1d.farol.task.v1.HandoffStopped\"\x15\xca\xf3\x18\x11task.handoff.stop2\xcc\x01\n" +
+	"\x04Stop\x12\x1a.farol.task.v1.HandoffStop\x1a\x1d.farol.task.v1.HandoffStopped\"\x15\xca\xf3\x18\x11task.handoff.stop2\xae\x02\n" +
 	"\fOwnerService\x12d\n" +
-	"\x04List\x12&.farol.task.v1.HandoffOwnedListRequest\x1a\x1f.farol.task.v1.HandoffOwnedList\"\x13\xca\xf3\x18\x0ftask.owner.list\x12V\n" +
+	"\x04List\x12&.farol.task.v1.HandoffOwnedListRequest\x1a\x1f.farol.task.v1.HandoffOwnedList\"\x13\xca\xf3\x18\x0ftask.owner.list\x12`\n" +
+	"\aRelease\x12\x1d.farol.task.v1.HandoffRelease\x1a\x1e.farol.task.v1.HandoffReleased\"\x16\xca\xf3\x18\x12task.owner.release\x12V\n" +
 	"\x04Stop\x12\x1a.farol.task.v1.HandoffStop\x1a\x1d.farol.task.v1.HandoffStopped\"\x13\xca\xf3\x18\x0ftask.owner.stopB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
 
 var (
@@ -2040,7 +2181,7 @@ func file_task_v1_handoff_proto_rawDescGZIP() []byte {
 	return file_task_v1_handoff_proto_rawDescData
 }
 
-var file_task_v1_handoff_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_task_v1_handoff_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_task_v1_handoff_proto_goTypes = []any{
 	(*HandoffCatalogueRequest)(nil), // 0: farol.task.v1.HandoffCatalogueRequest
 	(*HandoffCatalogue)(nil),        // 1: farol.task.v1.HandoffCatalogue
@@ -2069,6 +2210,8 @@ var file_task_v1_handoff_proto_goTypes = []any{
 	(*HandoffOwnedListRequest)(nil), // 24: farol.task.v1.HandoffOwnedListRequest
 	(*HandoffOwnedList)(nil),        // 25: farol.task.v1.HandoffOwnedList
 	(*HandoffOwnedRow)(nil),         // 26: farol.task.v1.HandoffOwnedRow
+	(*HandoffRelease)(nil),          // 27: farol.task.v1.HandoffRelease
+	(*HandoffReleased)(nil),         // 28: farol.task.v1.HandoffReleased
 }
 var file_task_v1_handoff_proto_depIdxs = []int32{
 	2,  // 0: farol.task.v1.HandoffCatalogue.projects:type_name -> farol.task.v1.HandoffProject
@@ -2086,33 +2229,36 @@ var file_task_v1_handoff_proto_depIdxs = []int32{
 	18, // 12: farol.task.v1.HandoffMutation.receipt:type_name -> farol.task.v1.HandoffReceipt
 	18, // 13: farol.task.v1.HandoffStopped.receipt:type_name -> farol.task.v1.HandoffReceipt
 	26, // 14: farol.task.v1.HandoffOwnedList.rows:type_name -> farol.task.v1.HandoffOwnedRow
-	0,  // 15: farol.task.v1.HandoffService.Catalogue:input_type -> farol.task.v1.HandoffCatalogueRequest
-	4,  // 16: farol.task.v1.HandoffService.List:input_type -> farol.task.v1.HandoffListRequest
-	7,  // 17: farol.task.v1.HandoffService.Status:input_type -> farol.task.v1.HandoffStatusRequest
-	14, // 18: farol.task.v1.HandoffService.Result:input_type -> farol.task.v1.HandoffResultRequest
-	16, // 19: farol.task.v1.HandoffService.Operation:input_type -> farol.task.v1.HandoffOperationRequest
-	19, // 20: farol.task.v1.HandoffService.Create:input_type -> farol.task.v1.HandoffCreate
-	20, // 21: farol.task.v1.HandoffService.Message:input_type -> farol.task.v1.HandoffFollow
-	20, // 22: farol.task.v1.HandoffService.Continue:input_type -> farol.task.v1.HandoffFollow
-	21, // 23: farol.task.v1.HandoffService.Stop:input_type -> farol.task.v1.HandoffStop
-	24, // 24: farol.task.v1.OwnerService.List:input_type -> farol.task.v1.HandoffOwnedListRequest
-	21, // 25: farol.task.v1.OwnerService.Stop:input_type -> farol.task.v1.HandoffStop
-	1,  // 26: farol.task.v1.HandoffService.Catalogue:output_type -> farol.task.v1.HandoffCatalogue
-	5,  // 27: farol.task.v1.HandoffService.List:output_type -> farol.task.v1.HandoffList
-	8,  // 28: farol.task.v1.HandoffService.Status:output_type -> farol.task.v1.HandoffStatus
-	15, // 29: farol.task.v1.HandoffService.Result:output_type -> farol.task.v1.HandoffResult
-	17, // 30: farol.task.v1.HandoffService.Operation:output_type -> farol.task.v1.HandoffOperation
-	22, // 31: farol.task.v1.HandoffService.Create:output_type -> farol.task.v1.HandoffMutation
-	22, // 32: farol.task.v1.HandoffService.Message:output_type -> farol.task.v1.HandoffMutation
-	22, // 33: farol.task.v1.HandoffService.Continue:output_type -> farol.task.v1.HandoffMutation
-	23, // 34: farol.task.v1.HandoffService.Stop:output_type -> farol.task.v1.HandoffStopped
-	25, // 35: farol.task.v1.OwnerService.List:output_type -> farol.task.v1.HandoffOwnedList
-	23, // 36: farol.task.v1.OwnerService.Stop:output_type -> farol.task.v1.HandoffStopped
-	26, // [26:37] is the sub-list for method output_type
-	15, // [15:26] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	27, // 15: farol.task.v1.HandoffOwnedRow.release:type_name -> farol.task.v1.HandoffRelease
+	0,  // 16: farol.task.v1.HandoffService.Catalogue:input_type -> farol.task.v1.HandoffCatalogueRequest
+	4,  // 17: farol.task.v1.HandoffService.List:input_type -> farol.task.v1.HandoffListRequest
+	7,  // 18: farol.task.v1.HandoffService.Status:input_type -> farol.task.v1.HandoffStatusRequest
+	14, // 19: farol.task.v1.HandoffService.Result:input_type -> farol.task.v1.HandoffResultRequest
+	16, // 20: farol.task.v1.HandoffService.Operation:input_type -> farol.task.v1.HandoffOperationRequest
+	19, // 21: farol.task.v1.HandoffService.Create:input_type -> farol.task.v1.HandoffCreate
+	20, // 22: farol.task.v1.HandoffService.Message:input_type -> farol.task.v1.HandoffFollow
+	20, // 23: farol.task.v1.HandoffService.Continue:input_type -> farol.task.v1.HandoffFollow
+	21, // 24: farol.task.v1.HandoffService.Stop:input_type -> farol.task.v1.HandoffStop
+	24, // 25: farol.task.v1.OwnerService.List:input_type -> farol.task.v1.HandoffOwnedListRequest
+	27, // 26: farol.task.v1.OwnerService.Release:input_type -> farol.task.v1.HandoffRelease
+	21, // 27: farol.task.v1.OwnerService.Stop:input_type -> farol.task.v1.HandoffStop
+	1,  // 28: farol.task.v1.HandoffService.Catalogue:output_type -> farol.task.v1.HandoffCatalogue
+	5,  // 29: farol.task.v1.HandoffService.List:output_type -> farol.task.v1.HandoffList
+	8,  // 30: farol.task.v1.HandoffService.Status:output_type -> farol.task.v1.HandoffStatus
+	15, // 31: farol.task.v1.HandoffService.Result:output_type -> farol.task.v1.HandoffResult
+	17, // 32: farol.task.v1.HandoffService.Operation:output_type -> farol.task.v1.HandoffOperation
+	22, // 33: farol.task.v1.HandoffService.Create:output_type -> farol.task.v1.HandoffMutation
+	22, // 34: farol.task.v1.HandoffService.Message:output_type -> farol.task.v1.HandoffMutation
+	22, // 35: farol.task.v1.HandoffService.Continue:output_type -> farol.task.v1.HandoffMutation
+	23, // 36: farol.task.v1.HandoffService.Stop:output_type -> farol.task.v1.HandoffStopped
+	25, // 37: farol.task.v1.OwnerService.List:output_type -> farol.task.v1.HandoffOwnedList
+	28, // 38: farol.task.v1.OwnerService.Release:output_type -> farol.task.v1.HandoffReleased
+	23, // 39: farol.task.v1.OwnerService.Stop:output_type -> farol.task.v1.HandoffStopped
+	28, // [28:40] is the sub-list for method output_type
+	16, // [16:28] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_task_v1_handoff_proto_init() }
@@ -2137,7 +2283,7 @@ func file_task_v1_handoff_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_task_v1_handoff_proto_rawDesc), len(file_task_v1_handoff_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -182,11 +182,7 @@ func scope(grant *capability.HandoffGrant, a task.AdmissionBinding) capability.H
 // was just seen. The caller holds the lifetime's turnstile.
 func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error) {
 	if before.Pending != "" {
-		running := false
-		settled, err := s.settle(ctx, grant, before, func(ctx context.Context, turn capability.HandoffTurn, op *repo.Operation) (receipt task.Receipt, err error) {
-			receipt, running, err = learn(ctx, turn, grant.Selection.Binding(), op)
-			return receipt, err
-		})
+		settled, running, err := s.settle(ctx, grant, before)
 		if err != nil {
 			return before, false, nil
 		}
@@ -292,24 +288,49 @@ func (s *Service) allowed(ctx context.Context, grant *capability.HandoffGrant, f
 	return nil
 }
 
-// notStarted is the code of a create that asked for no turn.
-const notStarted = "TASK_TURN_NOT_STARTED"
+// No turn can be requested before its thread is durable. Claim the original
+// operation before checking the journal again, without opening a provider.
+func (s *Service) rejectUnstarted(ctx context.Context, before repo.Snapshot) error {
+	if before.Task.Admission.Binding.OwnerID != s.d.Origin.OwnerID {
+		return task.ErrNotFound
+	}
+	done, err := s.d.Lifetime.Claim(before.Pending, owner)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.d.Journal.RejectUnstarted(ctx, before)
+}
 
-// verdict says what became of a pending operation. An uncertain receipt leaves it
-// pending.
-type verdict func(context.Context, capability.HandoffTurn, *repo.Operation) (task.Receipt, error)
-
-// settle stores the verdict on the pending operation of a task and reads the task
-// again. Nothing is sent: the turn comes over the reading client. The caller
-// holds the lifetime's turnstile.
-func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot, decide verdict) (*repo.Snapshot, error) {
+// settle stores progress and the verdict under the lifetime's turnstile.
+// A read can reconnect. A failed journal write must never be repeated.
+func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (*repo.Snapshot, bool, error) {
 	op, err := s.operation(ctx, grant, before.Pending)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	if op.Intent.Action == task.Create && op.Lineage == (task.Reference{}) {
+		if err := s.rejectUnstarted(ctx, *before); err != nil {
+			return nil, false, err
+		}
+		now, err := s.find(ctx, grant, before.Task.ID)
+		return now, false, err
 	}
 	var storeErr error
+	var running bool
 	err = s.d.Lifetime.Read(ctx, scope(grant, op.Intent.Admission), func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
-		receipt, err := decide(ctx, turn, op)
+		record := func(at task.Reference) error {
+			storeErr = route.Progress(context.WithoutCancel(ctx), op.Intent.OperationID, at)
+			if storeErr == nil {
+				op.Lineage = at
+			}
+			return storeErr
+		}
+		receipt, seenRunning, err := learn(ctx, turn, grant.Selection.Binding(), op, record)
+		if storeErr != nil {
+			return nil
+		}
+		running = seenRunning
 		if err != nil || receipt.State == task.Uncertain {
 			return err
 		}
@@ -321,17 +342,18 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 		return nil
 	})
 	if storeErr != nil {
-		return nil, storeErr
+		return nil, false, storeErr
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.find(ctx, grant, before.Task.ID)
+	now, err := s.find(ctx, grant, before.Task.ID)
+	return now, running, err
 }
 
 // learn reads what became of a lost answer. Running says that a message or a stop
 // stays unknown because its turn was just seen to run.
-func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation) (receipt task.Receipt, running bool, err error) {
+func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation, record func(task.Reference) error) (receipt task.Receipt, running bool, err error) {
 	unknown := task.Receipt{State: task.Uncertain}
 	i, at := op.Intent, op.Lineage
 	if i.Action == task.Message || i.Action == task.Cancel {
@@ -373,9 +395,6 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 	if !at.Complete(task.Codex) {
 		if i.Action == task.Continue {
 			at = i.Expected
-		} else if at.ThreadID == "" {
-			// A turn is asked for only in a recorded thread.
-			return task.Receipt{State: task.Rejected, Code: notStarted}, false, nil
 		}
 		// An operation is sent once, so its ID names one message for good.
 		started, found, err := turn.NewTurn(ctx, binding, at, i.OperationID)
@@ -383,6 +402,13 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			return unknown, false, err
 		}
 		at.TurnID = started
+		if !at.Complete(task.Codex) {
+			return unknown, false, task.ErrIdentity
+		}
+		// The start is proved even if the separate observation fails.
+		if err := record(at); err != nil {
+			return unknown, false, err
+		}
 	}
 	seen, err := look(ctx, turn, binding, at)
 	if err != nil {
@@ -670,6 +696,7 @@ type calls interface {
 // ownedTasks are the operations of one lifetime for its owner.
 type ownedTasks interface {
 	List(context.Context) ([]OwnedRow, error)
+	Release(context.Context, ReleaseCommand) (*ReleaseResult, error)
 	Stop(context.Context, OwnerStop) (*StopResult, error)
 }
 
@@ -986,14 +1013,20 @@ func (s *Service) idle(ctx context.Context, grant *capability.HandoffGrant) erro
 	folder := grant.Selection.Binding().Writer
 	for _, found := range stored {
 		t := found.Snapshot.Task
-		if !t.Occupies(folder, found.Snapshot.Pending) {
+		if !t.Occupies(folder, found.Snapshot.Pending, found.ReleasedAt != 0) {
+			continue
+		}
+		if found.Unstarted {
+			if err := s.rejectUnstarted(ctx, found.Snapshot); err != nil {
+				return task.ErrBusy
+			}
 			continue
 		}
 		if !s.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
 			return task.ErrBusy
 		}
 		// It may have ended since anybody looked.
-		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending) {
+		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
 			return task.ErrBusy
 		}
 	}

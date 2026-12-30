@@ -62,7 +62,7 @@ type codex struct {
 	// stale names a prior turn acknowledged in place of an unidentifiable launch.
 	stale string
 	// down answers no read, and costs a client that asks its one connection.
-	down bool
+	down, observeFails bool
 	// hang holds a read of a turn until its context ends, when set.
 	hang chan struct{}
 	// seen runs once a turn was read, before anything of it is stored.
@@ -207,7 +207,7 @@ func (c *codexClient) Observe(ctx context.Context, binding task.Binding, at task
 		c.hang <- struct{}{}
 		<-ctx.Done()
 	}
-	if !c.connected(ctx) {
+	if c.observeFails || !c.connected(ctx) {
 		return clientport.Observation{}, task.ErrUnknown
 	}
 	if c.seen != nil {

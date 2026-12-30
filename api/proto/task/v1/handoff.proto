@@ -60,6 +60,10 @@ service OwnerService {
   rpc List(HandoffOwnedListRequest) returns (HandoffOwnedList) {
     option (farol.method.v1.outer_name) = "task.owner.list";
   }
+  // Releases the folder of an unresolved start without settling it.
+  rpc Release(HandoffRelease) returns (HandoffReleased) {
+    option (farol.method.v1.outer_name) = "task.owner.release";
+  }
   // Stops the turn at work.
   rpc Stop(HandoffStop) returns (HandoffStopped) {
     option (farol.method.v1.outer_name) = "task.owner.stop";
@@ -272,4 +276,17 @@ message HandoffOwnedRow {
   optional string started_at = 8;
   optional string seen_at = 9;
   bool can_stop = 10;
+  HandoffRelease release = 11;
+  optional string released_at = 12;
+}
+
+message HandoffRelease {
+  string task_id = 1;
+  string operation_id = 2;
+  string binding = 3;
+  uint64 revision = 4;
+}
+
+message HandoffReleased {
+  string released_at = 1;
 }

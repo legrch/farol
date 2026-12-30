@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("farol", {
     ipcRenderer.invoke(channels.chatHistory, request) as Promise<unknown>,
   retiredReplies: (request: unknown) =>
     ipcRenderer.invoke(channels.retiredReplies, request) as Promise<unknown>,
+  agents: (request: unknown) =>
+    ipcRenderer.invoke(channels.agents, request) as Promise<unknown>,
   task: (command: unknown) =>
     ipcRenderer.invoke(channels.task, command) as Promise<unknown>,
   setNavigationShortcuts: (shortcuts: unknown) =>

@@ -48,7 +48,7 @@ function registerCreateTool(
       "coding_task_create",
       {
         title: "Start a coding task",
-        description: `Start one agent only when coding_project_list reports capabilities.create. Commands must be on. Use the listed projectId and set expectedRevision to the listed revision. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. A read-only agent cannot write. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). One active or unconfirmed task per project. Only a known receipt with a turn confirms a start. ${unknownRule}`,
+        description: `Start one agent only when coding_project_list reports capabilities.create. Commands must be on. Use the listed projectId and set expectedRevision to the listed revision. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. A read-only agent cannot write. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). The owner can release the folder for another agent even if the earlier agent is still running. Only a known receipt with a turn confirms a start. ${unknownRule}`,
         inputSchema: z.strictObject({
           operationId,
           projectId: id,

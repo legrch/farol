@@ -147,6 +147,7 @@
     "task.handoff.continue": "effect",
     "task.handoff.stop": "effect",
     "task.owner.list": "read",
+    "task.owner.release": "effect",
     "task.owner.stop": "effect"
   },
   "ordered": [
@@ -3305,7 +3306,24 @@
         "folder": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
         "startedAt": { "type": "utc", "optional": true },
         "seenAt": { "type": "utc", "optional": true },
-        "canStop": { "type": "boolean" }
+        "canStop": { "type": "boolean" },
+        "release": { "type": "TaskHandoffRelease", "optional": true },
+        "releasedAt": { "type": "utc", "optional": true }
+      }
+    },
+    "TaskHandoffRelease": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "operationId": { "type": "id" },
+        "binding": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "revision": { "type": "decimal" }
+      }
+    },
+    "TaskHandoffReleased": {
+      "type": "object",
+      "fields": {
+        "releasedAt": { "type": "utc" }
       }
     },
     "TaskHandoffOwnedList": {

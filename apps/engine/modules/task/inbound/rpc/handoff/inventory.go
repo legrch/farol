@@ -26,8 +26,12 @@ func (o *Owner) List(ctx context.Context, _ *taskv1.HandoffOwnedListRequest) (*t
 func inventory(rows []handoffsvc.OwnedRow) *taskv1.HandoffOwnedList {
 	out := &taskv1.HandoffOwnedList{}
 	for _, r := range rows {
-		out.Rows = append(out.Rows, &taskv1.HandoffOwnedRow{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Lifecycle: string(r.Lifecycle), Pending: optional(string(r.Pending)),
-			ReportedLifecycle: optional(string(r.Reported)), CancelRequested: r.CancelRequested, Folder: text(r.Folder), StartedAt: utc(r.StartedAt), SeenAt: utc(r.SeenAt), CanStop: r.CanStop})
+		row := &taskv1.HandoffOwnedRow{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Lifecycle: string(r.Lifecycle), Pending: optional(string(r.Pending)),
+			ReportedLifecycle: optional(string(r.Reported)), CancelRequested: r.CancelRequested, Folder: text(r.Folder), StartedAt: utc(r.StartedAt), SeenAt: utc(r.SeenAt), CanStop: r.CanStop, ReleasedAt: utc(r.ReleasedAt)}
+		if target := r.Release; target.OperationID != "" {
+			row.Release = &taskv1.HandoffRelease{TaskId: target.TaskID, OperationId: target.OperationID, Binding: target.Binding, Revision: target.Revision}
+		}
+		out.Rows = append(out.Rows, row)
 	}
 	return out
 }
@@ -37,5 +41,9 @@ func utc(millis uint64) *string {
 	if millis == 0 {
 		return nil
 	}
-	return optional(time.UnixMilli(int64(millis)).UTC().Format("2006-01-02T15:04:05.000Z"))
+	return optional(timestamp(millis))
+}
+
+func timestamp(millis uint64) string {
+	return time.UnixMilli(int64(millis)).UTC().Format("2006-01-02T15:04:05.000Z")
 }

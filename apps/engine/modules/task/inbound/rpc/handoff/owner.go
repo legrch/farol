@@ -14,6 +14,7 @@ import (
 // Owned are the operations of the owner.
 type Owned interface {
 	List(context.Context) ([]handoffsvc.OwnedRow, error)
+	Release(context.Context, handoffsvc.ReleaseCommand) (*handoffsvc.ReleaseResult, error)
 	Stop(context.Context, handoffsvc.OwnerStop) (*handoffsvc.StopResult, error)
 }
 
@@ -29,11 +30,12 @@ func (o *Owner) Register(server *connect.Server) {
 }
 
 // OwnerMethods are for the host pipe and no other: the connector serves a closed
-// list of names that has neither.
+// list of names that has none of them.
 func OwnerMethods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"task.owner.list": inventorying.Read(refusal).Shared(),
 		// Codex may take its time over an interrupt, and the pipe goes on.
-		"task.owner.stop": stopping.Effect(refusal).Beside(),
+		"task.owner.release": releasing.Effect(refusal).Beside(),
+		"task.owner.stop":    stopping.Effect(refusal).Beside(),
 	})
 }

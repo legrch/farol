@@ -630,6 +630,13 @@ func (h *Handoff) Claim(operationID string, caller capability.HandoffCaller) (fu
 	}, nil
 }
 
+func (h *Handoff) Claimed(operationID string) bool {
+	s := h.profile
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	return s.callers[operationID] != nil
+}
+
 func (h *Handoff) Hold(ctx context.Context) (func(), error) {
 	s := h.profile
 	if err := s.available(ctx); err != nil {

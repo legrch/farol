@@ -191,6 +191,7 @@ describe("IPC table registration", () => {
       `handle:${channels.configuration}`,
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
+      `handle:${channels.agents}`,
       `handle:${channels.task}`,
       `handle:${channels.navigationShortcuts}`,
       `handle:${channels.browserHistory}`,
@@ -275,6 +276,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.readRetiredRepliesView,
     },
     {
+      channel: channels.agents,
+      args: [{ kind: "list" }],
+      answer: null,
+      untouched: (h) => h.calls.runProductTaskCommand,
+    },
+    {
       channel: channels.task,
       args: [{}],
       answer: { failure: "TASKS_UNAVAILABLE" },
@@ -306,7 +313,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the twelve product channels the contract names", () => {
+  it("covers exactly the product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness().registered.map((entry) => entry.channel),
     );
@@ -433,6 +440,22 @@ describe("product channels route to their ports for the owned window", () => {
     await expect(
       attached.invoke(channels.bootstrap, attached.trusted(), true),
     ).resolves.toEqual({ schema: 3, settled: true });
+  });
+
+  it("only the open owner window reaches agent actions", () => {
+    const h = harness();
+    const ask = vi.fn(() => "answer");
+    h.state.desktopGoCore = { agents: { ask } };
+    expect(h.invoke(channels.agents, h.trusted(), { kind: "list" })).toBe(
+      "answer",
+    );
+    h.state.closed = true;
+    expect(h.invoke(channels.agents, h.trusted(), { kind: "list" })).toBeNull();
+    h.state.closed = false;
+    expect(
+      h.invoke(channels.agents, h.untrusted(), { kind: "list" }),
+    ).toBeNull();
+    expect(ask).toHaveBeenCalledExactlyOnceWith({ kind: "list" });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

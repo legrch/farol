@@ -218,7 +218,7 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
+			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.release", "task.owner.stop"}) {
 				t.Fatal("host pipe", names)
 			}
 			for method := range h.endpoint.methods {
@@ -469,7 +469,7 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
-func TestOrdinaryHandoffOffersOnlyReads(t *testing.T) {
+func TestOrdinaryHandoffOffersReadsAndCreate(t *testing.T) {
 	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -478,12 +478,12 @@ func TestOrdinaryHandoffOffersOnlyReads(t *testing.T) {
 	if _, ok := h.endpoint.methods[selectedCodexReadMethod]; ok {
 		t.Fatal("exposed unrelated provider history")
 	}
-	for _, action := range []string{"catalogue", "list", "status", "operation", "result"} {
+	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
 			t.Fatal(action)
 		}
 	}
-	for _, action := range []string{"create", "message", "continue", "stop"} {
+	for _, action := range []string{"message", "continue", "stop", "release"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
 			t.Fatal(action)
 		}

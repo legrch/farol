@@ -1,4 +1,5 @@
 // What a page may ask of the window.
+import type { AskAgents } from "../../ipc/task/agents";
 import type {
   ProductConfigurationSnapshot,
   ProductConfigurationCommand,
@@ -45,6 +46,7 @@ export interface RendererFacade {
     command: ProductConfigurationCommand,
     intention: string,
   ): Promise<Intent>;
+  readonly agents?: AskAgents;
   task(command: ProductTaskCommand, intention: string): Promise<Intent>;
   observeWorkspaceEdit(operationId: string): Promise<Intent>;
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;

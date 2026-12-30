@@ -123,7 +123,7 @@ func Handoff(tasks *handoffapp.Connector) invocation.Group {
 func HandoffOwner(owned *handoffapp.Desktop) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
-		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceStopProcedure},
+		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(owned != nil, func() map[string]envelope.Method { return handoffrpc.OwnerMethods(opened) })}
 		},

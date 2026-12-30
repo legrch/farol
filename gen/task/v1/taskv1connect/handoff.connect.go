@@ -46,6 +46,8 @@ const (
 	HandoffServiceStopProcedure = "/farol.task.v1.HandoffService/Stop"
 	// OwnerServiceListProcedure is the procedure name of the OwnerService's List RPC.
 	OwnerServiceListProcedure = "/farol.task.v1.OwnerService/List"
+	// OwnerServiceReleaseProcedure is the procedure name of the OwnerService's Release RPC.
+	OwnerServiceReleaseProcedure = "/farol.task.v1.OwnerService/Release"
 	// OwnerServiceStopProcedure is the procedure name of the OwnerService's Stop RPC.
 	OwnerServiceStopProcedure = "/farol.task.v1.OwnerService/Stop"
 )
@@ -416,6 +418,13 @@ var (
 			Procedure:  OwnerServiceListProcedure,
 		}
 	})
+	ownerServiceReleaseSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_task_v1_handoff_proto.Services().ByName("OwnerService").Methods().ByName("Release"),
+			Procedure:  OwnerServiceReleaseProcedure,
+		}
+	})
 	ownerServiceStopSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -429,6 +438,8 @@ var (
 type OwnerServiceClient interface {
 	// Answers the tasks that no Chat turn started.
 	List(context.Context, *v1.HandoffOwnedListRequest) (*v1.HandoffOwnedList, error)
+	// Releases the folder of an unresolved start without settling it.
+	Release(context.Context, *v1.HandoffRelease) (*v1.HandoffReleased, error)
 	// Stops the turn at work.
 	Stop(context.Context, *v1.HandoffStop) (*v1.HandoffStopped, error)
 }
@@ -443,6 +454,8 @@ func NewOwnerServiceClient(client *connect.Client) OwnerServiceClient {
 type OwnerServiceHandler interface {
 	// Answers the tasks that no Chat turn started.
 	List(context.Context, *v1.HandoffOwnedListRequest) (*v1.HandoffOwnedList, error)
+	// Releases the folder of an unresolved start without settling it.
+	Release(context.Context, *v1.HandoffRelease) (*v1.HandoffReleased, error)
 	// Stops the turn at work.
 	Stop(context.Context, *v1.HandoffStop) (*v1.HandoffStopped, error)
 }
@@ -453,6 +466,7 @@ func RegisterOwnerServiceHandler(server *connect.Server, svc OwnerServiceHandler
 	adapter := ownerServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: ownerServiceListSpec(), Handler: adapter.list},
+		connect.Method{Spec: ownerServiceReleaseSpec(), Handler: adapter.release},
 		connect.Method{Spec: ownerServiceStopSpec(), Handler: adapter.stop},
 	)
 }
@@ -462,6 +476,10 @@ type UnimplementedOwnerServiceHandler struct{}
 
 func (UnimplementedOwnerServiceHandler) List(context.Context, *v1.HandoffOwnedListRequest) (*v1.HandoffOwnedList, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.task.v1.OwnerService.List is not implemented")
+}
+
+func (UnimplementedOwnerServiceHandler) Release(context.Context, *v1.HandoffRelease) (*v1.HandoffReleased, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.task.v1.OwnerService.Release is not implemented")
 }
 
 func (UnimplementedOwnerServiceHandler) Stop(context.Context, *v1.HandoffStop) (*v1.HandoffStopped, error) {
@@ -475,6 +493,14 @@ type ownerServiceClient struct {
 func (c *ownerServiceClient) List(ctx context.Context, req *v1.HandoffOwnedListRequest) (*v1.HandoffOwnedList, error) {
 	var res v1.HandoffOwnedList
 	if err := c.client.CallUnary(ctx, ownerServiceListSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *ownerServiceClient) Release(ctx context.Context, req *v1.HandoffRelease) (*v1.HandoffReleased, error) {
+	var res v1.HandoffReleased
+	if err := c.client.CallUnary(ctx, ownerServiceReleaseSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -496,6 +522,18 @@ func (h ownerServiceHandler) list(ctx context.Context, _ connect.Spec, stream co
 		return err
 	}
 	res, err := h.svc.List(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h ownerServiceHandler) release(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.HandoffRelease
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Release(ctx, &req)
 	if err != nil {
 		return err
 	}

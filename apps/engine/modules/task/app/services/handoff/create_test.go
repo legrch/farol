@@ -431,3 +431,56 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestUnstartedCreateAfterGrantChange(t *testing.T) {
+	for _, path := range []string{"collect", "create", "status"} {
+		t.Run(path, func(t *testing.T) {
+			ctx := t.Context()
+			e := start(t)
+			e.codex.lost = "start"
+			out, err := For(e.Service, allowed).Create(ctx, creating("lost"))
+			if err != nil || out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err)
+			}
+			e.codex.lost = ""
+			e.stop()
+			g := e.grant
+			if path != "status" {
+				next := g.Selection.(selection)
+				next.binding.Model = "another"
+				g.Selection = next
+			}
+			e = e.run(g)
+			release, err := e.d.Lifetime.Claim("lost", owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := For(e.Service, allowed).Create(ctx, creating("busy")); !errors.Is(err, task.ErrBusy) {
+				t.Fatal("settled a claimed operation", err)
+			}
+			release()
+			switch path {
+			case "collect":
+				e.published = task.ErrUnavailable
+				if unfinished(t, e) {
+					t.Fatal("kept polling an unstarted create")
+				}
+				e.published = nil
+			case "status":
+				if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused {
+					t.Fatal(s)
+				}
+			}
+			e.onHead = func() {
+				if len(e.clients) != 0 {
+					t.Error("opened a provider to settle an unstarted create")
+				}
+			}
+			e.created("other")
+			op, err := e.store.Lookup(ctx, "lost")
+			if err != nil || !op.Settled || op.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotStarted}) || e.codex.sent() != 2 {
+				t.Fatal(op, err, e.codex.sent())
+			}
+		})
+	}
+}

@@ -129,9 +129,12 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 }
 
 // Occupies says that a worker of the task writes to the folder, or may: it runs,
-// or an operation of it is pending. A worker writes below its folder too, so a
-// folder inside another one is occupied with it.
-func (t Task) Occupies(folder Root, pending string) bool {
+// or an operation is pending without an owner release. A worker writes
+// below its folder too, so a folder inside another is occupied with it.
+func (t Task) Occupies(folder Root, pending string, released bool) bool {
+	if released && pending != "" && t.Lifecycle != Running {
+		return false
+	}
 	return overlap(t.Binding.Writer.Path, folder.Path) && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
 }
 

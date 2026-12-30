@@ -204,6 +204,12 @@ func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
 	return &fixtureOwner{f: f, id: id}, nil
 }
 func (f *fixture) Unreadable() bool { return f.unreadable }
+func (f *fixture) RejectUnstarted(context.Context, repo.Snapshot) error {
+	return task.ErrUnavailable
+}
+func (f *fixture) Release(context.Context, string, task.Release, uint64) (uint64, error) {
+	return 0, task.ErrUnavailable
+}
 func (f *fixture) List(context.Context) ([]repo.ProfileTask, error) {
 	return nil, task.ErrUnavailable
 }
@@ -1456,6 +1462,9 @@ func TestClaimHoldsAnOperationForOneCall(t *testing.T) {
 		t.Fatal("claimed twice", err)
 	}
 	f.claim(t, "other")()
+	if !f.handoff.Claimed("operation") || f.handoff.Claimed("other") {
+		t.Fatal("claim of the wrong operation")
+	}
 	release()
 	f.claim(t, "operation")()
 	for name, refused := range map[string]func() (func(), error){

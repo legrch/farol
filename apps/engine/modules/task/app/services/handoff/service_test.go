@@ -332,7 +332,7 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused || s.Row.Pending != "" {
 			t.Fatal(s)
 		}
-		if again, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: notStarted}) || e.codex.sent() != 2 {
+		if again, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotStarted}) || e.codex.sent() != 2 {
 			t.Fatal("the refused create ran", again, err)
 		}
 	}

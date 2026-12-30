@@ -12,6 +12,7 @@ import {
   useSetupIntents,
 } from "../../command/feedback/feedback";
 import { writtenRefusal } from "../../command/feedback/words";
+import { Agents } from "./agents";
 import { NeedsAttention } from "./attention";
 import { HeldCard } from "./held";
 import { connectionUnderWay } from "./facts";
@@ -163,6 +164,9 @@ export function Home({ snapshot, facade }: Props) {
         />
       ) : null}
       {attention && <NeedsAttention attention={attention} facade={facade} />}
+      {facade.agents &&
+        snapshot.status === "current" &&
+        snapshot.runtime === "ready" && <Agents ask={facade.agents} />}
       {view.recent && <RecentActivity rows={view.recent} facade={facade} />}
       {checkResult && (
         <p role="status" className="home-check-result">

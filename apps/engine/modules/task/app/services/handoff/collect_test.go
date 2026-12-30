@@ -335,3 +335,37 @@ func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
 		t.Fatal("unexpected dispatch or connection", e.codex.sent(), len(e.clients))
 	}
 }
+
+func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
+	e := start(t)
+	first, second := "first", "second"
+	if e.taskID(first) > e.taskID(second) {
+		first, second = second, first
+	}
+	e.codex.lost = "thread"
+	if _, err := For(e.Service, allowed).Create(t.Context(), creating(first)); err != nil {
+		t.Fatal(err)
+	}
+	o := e.owner(&ownerWay{e: e})
+	rows, err := o.List(t.Context())
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	if _, err := o.Release(t.Context(), ReleaseCommand{Target: rows[0].Release}); err != nil {
+		t.Fatal(err)
+	}
+	e.codex.lost = ""
+	e.created(second)
+	e.codex.end(second, task.Completed, "answer")
+	look, err := e.Collect(t.Context(), CollectCommand{})
+	if err != nil || !look.Unfinished || look.Last != e.taskID(first) {
+		t.Fatal(look, err)
+	}
+	if next, err := e.Collect(t.Context(), CollectCommand{After: look.Last}); err != nil || !next.Unfinished {
+		t.Fatal(next, err)
+	}
+	op, err := e.store.Lookup(t.Context(), second)
+	if err != nil || op.Receipt.Result != "answer" {
+		t.Fatal(op, err)
+	}
+}

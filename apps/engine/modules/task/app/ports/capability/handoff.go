@@ -98,6 +98,8 @@ type HandoffLifetime interface {
 	// Claim takes an operation for one call and keeps its caller for the check
 	// before the provider is written to. It refuses with ErrHandoffHeld.
 	Claim(operationID string, caller HandoffCaller) (release func(), err error)
+	// Claimed reports an operation still held by a caller.
+	Claimed(operationID string) bool
 	// Hold lets one change or observation in at a time, so that what was read
 	// from the journal still holds when the next intent is stored.
 	Hold(context.Context) (release func(), err error)

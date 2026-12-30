@@ -1,0 +1,65 @@
+package task
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Keep the release for repeated replies. Only an unproved start still
+// waives occupancy, even while the receipt remains uncertain.
+func (op filesystemOperation) waivedAt() uint64 {
+	if op.Lineage.Complete(task.Codex) {
+		return 0
+	}
+	return op.Released.At
+}
+
+// The window echoes an opaque fingerprint of both exact bindings. It need
+// not receive provider settings, physical identities or admission details.
+func (op filesystemOperation) target(revision uint64) task.Release {
+	i := op.Intent
+	encoded, _ := json.Marshal(struct {
+		Binding   task.Binding
+		Admission task.AdmissionBinding
+	}{i.Binding, i.Admission})
+	return task.Release{TaskID: i.TaskID, OperationID: i.OperationID, Binding: filesystemHash(encoded), Revision: revision}
+}
+
+func (j *Filesystem) Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var recorded uint64
+	err := j.update(ctx, func(image *filesystemImage) (bool, error) {
+		op, found := image.Operations[target.OperationID]
+		if !found || op.Intent.Parent != (task.Parent{}) || op.Intent.Admission.OwnerID != owner {
+			return false, task.ErrNotFound
+		}
+		if op.target(target.Revision) != target {
+			return false, task.ErrIdentity
+		}
+		if op.Released.At != 0 {
+			if target.Revision != op.Released.Revision {
+				return false, task.ErrConflict
+			}
+			recorded = op.Released.At
+			return false, nil
+		}
+		if target.Revision != image.Revision {
+			return false, task.ErrConflict
+		}
+		row := image.Tasks[target.TaskID]
+		if op.Settled || row.Pending != target.OperationID || !row.Task.Releasable(op.Intent.Action, op.Lineage) {
+			return false, task.ErrState
+		}
+		op.Released = task.Released{Revision: target.Revision, At: at}
+		image.Operations[target.OperationID] = op
+		recorded = at
+		return true, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return recorded, nil
+}
