@@ -7,8 +7,9 @@ does not register these scripts in `test:unit`, `test:integration` or `test:fast
 See [testing scopes](testing.md) for the commands that are implemented.
 
 The external Go connector switch has additional tests outside this historical
-E2E inventory. `tests/unit/go-computer-mcp.test.ts` uses the MCP SDK in memory;
-connector client/host/launch/verification unit files use bounded offline fixtures.
+E2E inventory. The files of `tests/integration/computer` run `farol computer-mcp`
+against a scripted engine, and connector client and host unit files use bounded
+offline fixtures.
 `go test -race -p 1 -run '^TestNativeConnectorSocket' ./pkg/socket`
 uses real disposable Darwin sockets and files and needs the exclusive native
 lane. It does not launch Electron, a child backend or a provider. Existing E2E
@@ -16,12 +17,11 @@ scripts that construct `computer-launch.json` select the legacy adapter; they do
 not prove the normal desktop `computer-go-launch.json` path. That path still
 needs measured package, normal Dev and genuine external-client evidence.
 
-`tests/integration/go-connector-launch.test.ts` covers the production protected
-launch loader using real disposable files, path substitution and one bounded
-`mkfifo` child. It requires the same native lane and does not establish normal
-application startup. Cloud also runs it on Linux with `/tmp` standing in for the
-loader's `/private/tmp`, which is no evidence about the macOS path. Authoring or compiling this suite is not native execution
-evidence.
+The tests of `apps/engine/modules/computer/infra/connector` cover the protected
+launch loader using real disposable files, and
+`tests/integration/go-connector-launch.test.ts` shows that the built command
+refuses the launch file of the removed first route. Neither establishes normal
+application startup.
 
 `go-computer-mcp.e2e.mjs` consumes an independently pinned schema-4 candidate:
 
@@ -104,13 +104,10 @@ Connector mutations have separate lower-layer evidence:
   those owners. It covers strict request identity and bounds, write/edit receipt
   mapping, duplicates, closed slots, current read authority and original retained
   provenance after reconnect.
-- `apps/desktop/mcp/engine/connector.test.ts` uses injected streams to check required
-  effect IDs, same-stream duplicate suppression, exact outcome correlation and
-  unknown transport outcomes. It does not execute a native socket or mutation.
-- `apps/desktop/mcp/engine/change.test.ts`, `connector-mutation-wire.test.ts` and the
-  mutation cases in `go-computer-mcp.test.ts` check the generated field limits,
-  current/original identities, content-free outcomes, handshake advertisement
-  and existing MCP fence/drain with injected clients and in-memory SDK transport.
+- The tests of `apps/engine/modules/computer/infra/connector`,
+  `app/services/dispatch` and `app/services/registry` check required effect IDs,
+  duplicate suppression, exact outcome correlation, unknown transport outcomes
+  and content-free outcomes with fixtures.
 
 These selectors neither run native effects nor qualify the external mutation
 route, clean retirement, installed recovery or a live ChatGPT connector.
