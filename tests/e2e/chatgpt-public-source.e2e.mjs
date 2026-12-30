@@ -954,7 +954,7 @@ try {
         name: "record-exact-production-source",
         setup(context) {
           context.onLoad(
-            { filter: /\/apps\/.*\.ts$|\/src\/.*\.ts$/ },
+            { filter: /\/(?:apps|src)\/.*\.ts$|\/tests\/support\/probe\.ts$/ },
             async ({ path: file }) => {
               const bytes = await fs.readFile(file);
               report.sources.push({
@@ -974,13 +974,14 @@ try {
   });
   // A driver file the filter misses would leave the digest unchanged.
   const recorded = new Set(report.sources.map((source) => source.path));
-  for (const name of [
-    "scripts",
-    "scripts/public/markdown",
-    "scripts/public/turn",
-    "scripts/physical/page",
+  for (const file of [
+    "tests/support/probe.ts",
+    "apps/desktop/chatgpt/scripts/selectors.ts",
+    "apps/desktop/chatgpt/scripts/public/markdown.ts",
+    "apps/desktop/chatgpt/scripts/public/turn.ts",
+    "apps/desktop/chatgpt/scripts/physical/page.ts",
   ])
-    assert.ok(recorded.has(`apps/desktop/chatgpt/${name}.ts`), name);
+    assert.ok(recorded.has(file), file);
   report.sources.push({
     path: "tests/e2e/chatgpt-public-source.e2e.mjs",
     sha256: hash(await fs.readFile(filename)),
