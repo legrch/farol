@@ -8,8 +8,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { ConnectorMutationBridge } from "../../apps/desktop/mcp/engine/change";
-import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import {
   build,
@@ -22,6 +20,10 @@ import {
   type DeskEngine,
   type Machine,
 } from "../support/desk";
+import {
+  computerMcp,
+  type ComputerMcp,
+} from "../fixtures/computer-mcp-process";
 import type { Point } from "../support/engine-link";
 import { confirmedGuide, folderGuide } from "../e2e/lib/folder-guide";
 
@@ -45,10 +47,6 @@ vi.mock("node:child_process", async (original) => {
     },
   };
 });
-// The engine makes every connector's root in the machine's own directory for it.
-vi.mock("../../apps/desktop/mcp/engine/parent", async (original) =>
-  process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
-);
 vi.mock("../../apps/desktop/host/startup/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,
@@ -817,12 +815,20 @@ it.each(["before the next engine", "as the next engine opens"])(
   60_000,
 );
 
-// What ChatGPT asks of the Mac goes over the connector's own socket. The engine
-// is killed at parts of the time that one such call takes.
+// What ChatGPT asks of the Mac goes through the Computer MCP process over the
+// connector's own socket. The engine is killed at parts of the time that one such
+// call takes.
+const member = (cleanup: (() => unknown)[], mac: Machine) =>
+  computerMcp(
+    cleanup,
+    [path.join(engine.directory, "farol-backend"), "computer-mcp"],
+    mac.launchFile(),
+  );
 const calls: Record<
   string,
   Readonly<{
     ask: (
+      chat: ComputerMcp,
       desk: Desk,
       mac: Machine,
       operation: string,
@@ -832,45 +838,25 @@ const calls: Record<
   }>
 > = {
   edit: {
-    ask: async (desk, mac, operation) => {
-      const app = await desk.member();
-      const bridge = new ConnectorMutationBridge(
-        app.stream,
-        app.opened,
-        app.stream.verifiedContext,
-      );
-      return bridge.edit(
-        {
-          workspaceId: folder(desk),
-          relativePath: "note.md",
-          expectedSHA256: createHash("sha256").update(note(mac)).digest("hex"),
-          edits: [{ oldText: "two\n", newText: "one\ntwo\n" }],
-        } as never,
-        operation,
-        app.call(),
-      );
-    },
+    ask: (chat, desk, mac, operationId) =>
+      chat.call("computer_workspace_edit", {
+        operationId,
+        workspaceId: folder(desk),
+        relativePath: "note.md",
+        expectedSha256: createHash("sha256").update(note(mac)).digest("hex"),
+        edits: [{ oldText: "two\n", newText: "one\ntwo\n" }],
+      }),
     times: (mac) => note(mac).split("one\n").length - 2,
   },
   command: {
-    ask: async (desk, _, operation) => {
-      const app = await desk.member();
-      const bridge = new ConnectorProcessBridge(
-        app.stream,
-        app.opened,
-        app.stream.verifiedContext,
-      );
-      return bridge.start(
-        {
-          workspaceId: folder(desk),
-          relativeCwd: ".",
-          command: "echo run >>runs",
-          write: true,
-        } as never,
-        operation,
-        app.call(),
-      );
-    },
+    ask: (chat, desk, _, operationId) =>
+      chat.call("computer_shell_start", {
+        operationId,
+        workspaceId: folder(desk),
+        relativeCwd: ".",
+        command: "echo run >>runs",
+        write: true,
+      }),
     times: (mac) => {
       const file = path.join(mac.at("one"), "runs");
       return fs.existsSync(file)
@@ -914,10 +900,12 @@ it.for(Object.entries(calls))(
             expect(one.core().connection.seen?.running).toBe(true);
           },
         });
+        const cleanup: (() => unknown)[] = [];
         try {
           const operation = randomUUID();
+          const chat = await member(cleanup, mac);
           setTimeout(() => desk.link.kill(), ms);
-          const first = await call.ask(desk, mac, operation).then(
+          const first = await call.ask(chat, desk, mac, operation).then(
             ({ status }) => status,
             () => "unknown",
           );
@@ -931,10 +919,11 @@ it.for(Object.entries(calls))(
           if (first === "refused")
             expect(times, "an answer of refused").toBe(0);
           // The same operation again is no second one, and a new one is done.
-          await call.ask(desk, mac, operation).catch(() => undefined);
+          const again = await member(cleanup, mac);
+          await call.ask(again, desk, mac, operation).catch(() => undefined);
           expect(call.times(mac), "the same once more").toBeLessThanOrEqual(1);
           const had = call.times(mac);
-          const next = await call.ask(desk, mac, randomUUID());
+          const next = await call.ask(again, desk, mac, randomUUID());
           expect(next, "the next").toMatchObject({ status: "ok" });
           await waitFor("the next to be done", () => call.times(mac) > had);
           expect(await desk.quit(), "a clean Quit").toBe(true);
@@ -943,6 +932,7 @@ it.for(Object.entries(calls))(
             `${ms} ms: ${error instanceof Error ? error.message : String(error)}`,
           );
         } finally {
+          for (const close of cleanup.reverse()) await close();
           await desk.crash().catch(() => undefined);
           mac.remove();
         }

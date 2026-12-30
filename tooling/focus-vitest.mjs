@@ -164,9 +164,7 @@ export function focusRuns(args, files) {
       left.push({
         file,
         why: entry.prerequisite,
-        ...(entry.includedSuite
-          ? { only: entry.includedSuite }
-          : { tests: entry.excludedTests }),
+        tests: entry.excludedTests,
       });
       runs.push({
         files: [file],
@@ -192,12 +190,10 @@ export function focusRuns(args, files) {
 }
 
 export function describeLeftOut(left) {
-  return left.map(({ file, why, tests, only }) => {
+  return left.map(({ file, why, tests }) => {
     const what = tests
       ? `${file}: the cases ${tests.map((name) => JSON.stringify(name)).join(", ")}`
-      : only
-        ? `${file}: all but the suite ${JSON.stringify(only)}`
-        : file;
+      : file;
     return `left out on Linux: ${what} (${why})`;
   });
 }

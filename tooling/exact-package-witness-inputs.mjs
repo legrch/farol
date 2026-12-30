@@ -16,6 +16,7 @@ export const EXACT_PACKAGE_WITNESSES = Object.freeze([
       "tests/engine/authority.ts",
       "tests/fixtures/ordinary-git-environment.mjs",
       "tests/support/connect.ts",
+      "tests/support/launch.ts",
       "tests/support/settings.ts",
     ]),
   }),

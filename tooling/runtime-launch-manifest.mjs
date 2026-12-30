@@ -283,13 +283,13 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       owner: "tooling/go-core-artifact.mjs",
       mode: "executable",
     },
-    ...["main.cjs", "computer-mcp.cjs"].map((key) => ({
-      key,
+    {
+      key: "main.cjs",
       ledger: "build",
       kind: "electron-script",
       owner: "tooling/build-contract.mjs",
       mode: "data",
-    })),
+    },
     {
       key: NATIVE_SAFE_OPEN_HELPER.output,
       ledger: "build",

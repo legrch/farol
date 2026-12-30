@@ -43,46 +43,89 @@ func (Entry) Load(file string) (client.MemberLaunch, error) {
 	return launch, nil
 }
 
+// load reads in steps, so that each recheck answers for what may have changed
+// since the step before it.
 func load(file string, user uint32) (client.MemberLaunch, bool) {
 	none := client.MemberLaunch{}
-	if !canonical(file) || filepath.Base(file) != launchName || !qualifiedParent() {
+	held, ok := openLaunch(file, user)
+	if !ok {
 		return none, false
+	}
+	defer held.close()
+	data, ok := held.read()
+	if !ok {
+		return none, false
+	}
+	return held.admit(data)
+}
+
+// heldLaunch is a launch file held open, with what was seen of it and of its
+// root before anything was read.
+type heldLaunch struct {
+	name, root string
+	user       uint32
+	// The number is kept: File.Fd may change the descriptor's blocking mode.
+	fd                 int
+	file               *os.File
+	before, beforeRoot unix.Stat_t
+}
+
+// openLaunch checks the root and the file and holds the file open. A refused
+// file is left closed.
+func openLaunch(file string, user uint32) (*heldLaunch, bool) {
+	if !canonical(file) || filepath.Base(file) != launchName || !qualifiedParent() {
+		return nil, false
 	}
 	root := filepath.Dir(file)
 	beforeRoot, ok := privateRoot(root, user)
 	if !ok {
-		return none, false
+		return nil, false
 	}
-	var before, held, after, entry unix.Stat_t
+	var before, held unix.Stat_t
 	if unix.Lstat(file, &before) != nil || !privateFile(&before, user) {
-		return none, false
+		return nil, false
 	}
 	fd, err := unix.Open(file, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return none, false
+		return nil, false
 	}
 	opened := os.NewFile(uintptr(fd), launchName)
-	defer opened.Close()
 	if unix.Fstat(fd, &held) != nil || !privateFile(&held, user) || !unchanged(&before, &held) {
-		return none, false
+		opened.Close()
+		return nil, false
 	}
+	return &heldLaunch{name: file, root: root, user: user, fd: fd, file: opened, before: before, beforeRoot: beforeRoot}, true
+}
+
+// read returns the bytes of a file that stayed, while they were read, the one
+// that was opened and the one under its name.
+func (h *heldLaunch) read() ([]byte, bool) {
+	var after, entry unix.Stat_t
 	// One byte over the bound shows a file that grew.
-	data, err := limit.Read(io.LimitReader(opened, launchBytes+1), launchBytes+1)
-	if err != nil || int64(len(data)) != int64(before.Size) || unix.Fstat(fd, &after) != nil || !unchanged(&before, &after) ||
-		unix.Lstat(file, &entry) != nil || !unchanged(&before, &entry) {
-		return none, false
+	data, err := limit.Read(io.LimitReader(h.file, launchBytes+1), launchBytes+1)
+	if err != nil || int64(len(data)) != int64(h.before.Size) || unix.Fstat(h.fd, &after) != nil || !unchanged(&h.before, &after) ||
+		unix.Lstat(h.name, &entry) != nil || !unchanged(&h.before, &entry) {
+		return nil, false
 	}
-	if afterRoot, ok := privateRoot(root, user); !ok || afterRoot.Dev != beforeRoot.Dev || afterRoot.Ino != beforeRoot.Ino {
+	return data, true
+}
+
+// admit looks at the root for the last time and gives what the bytes say.
+func (h *heldLaunch) admit(data []byte) (client.MemberLaunch, bool) {
+	none := client.MemberLaunch{}
+	if afterRoot, ok := privateRoot(h.root, h.user); !ok || afterRoot.Dev != h.beforeRoot.Dev || afterRoot.Ino != h.beforeRoot.Ino {
 		return none, false
 	}
 	launch, ok := parse(data)
-	if !ok || filepath.Dir(launch.Opened.Endpoint.SocketPath) != root {
+	if !ok || filepath.Dir(launch.Opened.Endpoint.SocketPath) != h.root {
 		return none, false
 	}
 	digest := sha256.Sum256(data)
 	launch.SHA256 = hex.EncodeToString(digest[:])
 	return launch, true
 }
+
+func (h *heldLaunch) close() { h.file.Close() }
 
 // parse admits the closed shape of a launch file: exactly these three fields,
 // no key twice, and an endpoint of a root the engine makes.

@@ -27,8 +27,8 @@ import (
 
 // TestWhatALongRunLeavesBehind is a measurement, not a check: it runs only where
 // a number of operations is named. The engine lives for all of them, the
-// bundled Computer MCP process asks them as ChatGPT would, and the connector is
-// stopped and started between.
+// Computer MCP process of the same binary asks them as ChatGPT would, and the
+// connector is stopped and started between.
 //
 //	go test ./tests/engine -run LongRun -v -timeout=18m -args -soak=20000
 var (
@@ -37,7 +37,8 @@ var (
 )
 
 // soakProbe is added to the engine's build by an overlay, for this run alone: on
-// SIGUSR2 it writes what only the process itself can tell. It is in no product
+// SIGUSR2 it writes what only the process itself can tell, of the engine and of
+// its computer-mcp command alike. It is in no product
 // binary, nor is the other change of that overlay.
 const soakProbe = `package main
 
@@ -67,6 +68,9 @@ func init() {
 			var memory runtime.MemStats
 			runtime.ReadMemStats(&memory)
 			base := directory + "/engine-" + strconv.Itoa(n)
+			if len(os.Args) > 1 && os.Args[1] == "computer-mcp" {
+				base = directory + "/mcp-" + strconv.Itoa(os.Getpid())
+			}
 			for suffix, profile := range map[string]struct {
 				name  string
 				debug int
@@ -135,17 +139,16 @@ type model struct {
 	asked   int
 }
 
-// speaks starts the bundled process on the launch file the newest client was
-// given, and greets it as an MCP client does.
-func speaks(t *testing.T, fx *fixture, node, bundle string) *model {
+// speaks starts the MCP process on the launch file the newest client was given,
+// and greets it as an MCP client does.
+func speaks(t *testing.T, fx *fixture) *model {
 	t.Helper()
 	contracts := fx.contracts(t)
-	probe, err := filepath.Abs(filepath.Join("testdata", "soak-probe.cjs"))
-	must(t, err)
 	m := &model{lines: make(chan []byte, 16), exited: make(chan struct{})}
-	m.command = exec.Command(node, "--expose-gc", "--require", probe, bundle, "--launch-contract", contracts[len(contracts)-1])
+	m.command = exec.Command(binary, "computer-mcp", "--launch-contract", contracts[len(contracts)-1])
 	m.command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + fx.home, "FAROL_SOAK_PROBE=" + probes}
 	m.command.Stderr = os.Stderr
+	var err error
 	m.input, err = m.command.StdinPipe()
 	must(t, err)
 	output, err := m.command.StdoutPipe()
@@ -222,12 +225,10 @@ func (a toolAnswer) text(name string) string {
 
 // long is the whole run.
 type long struct {
-	t      *testing.T
-	e      *engine
-	fx     *fixture
-	model  *model
-	node   string
-	bundle string
+	t     *testing.T
+	e     *engine
+	fx    *fixture
+	model *model
 
 	operations, starts, sessions int
 	// outcomes counts each tool's answers, and said keeps one of each.
@@ -423,7 +424,7 @@ func (l *long) restarts(client tunnel) {
 	}
 	l.time("start", from)
 	from = time.Now()
-	l.model = speaks(l.t, l.fx, l.node, l.bundle)
+	l.model = speaks(l.t, l.fx)
 	l.time("mcp", from)
 }
 
@@ -556,9 +557,9 @@ func (l *long) checkpoint(done int) {
 	fds, kinds := descriptors(pid)
 	mcpFDs, _ := descriptors(mcp)
 	running, zombies := children(pid)
-	t.Logf("SOAK %d | engine heap KB %d objects %d stacks KB %d goroutines %d rss KB %d fds %d children %d zombies %d | mcp heap KB %d external KB %d rss KB %d handles %d fds %d | read ms %.1f command ms %.1f | sessions %d",
+	t.Logf("SOAK %d | engine heap KB %d objects %d stacks KB %d goroutines %d rss KB %d fds %d children %d zombies %d | mcp heap KB %d objects %d stacks KB %d goroutines %d rss KB %d fds %d | read ms %.1f command ms %.1f | sessions %d",
 		done, own["heap"]/1024, own["objects"], own["stacks"]/1024, own["goroutines"], resident(pid), fds, running, zombies,
-		theirs["heap"]/1024, theirs["external"]/1024, resident(mcp), theirs["handles"], mcpFDs, median(reads), median(commands), l.sessions)
+		theirs["heap"]/1024, theirs["objects"], theirs["stacks"]/1024, theirs["goroutines"], resident(mcp), mcpFDs, median(reads), median(commands), l.sessions)
 	held := stored(l.fx)
 	var line []string
 	for _, name := range slices.Sorted(maps.Keys(held)) {
@@ -619,17 +620,8 @@ func TestWhatALongRunLeavesBehind(t *testing.T) {
 	if *soakOperations < 0 || *soakSession <= 0 {
 		t.Fatal("-soak and -soak-session are numbers of operations above zero")
 	}
-	node, err := exec.LookPath("node")
-	must(t, err)
-	bundle := filepath.Join(probes, "computer-mcp.cjs")
-	built := exec.Command(node, filepath.Join("tests", "engine", "testdata", "soak-mcp.mjs"), bundle)
-	built.Dir = filepath.Join("..", "..")
-	if out, err := built.CombinedOutput(); err != nil {
-		t.Fatalf("bundle the MCP process: %v\n%s", err, out)
-	}
-
 	fx := newFixture(t)
-	l := &long{t: t, fx: fx, node: node, bundle: bundle, outcomes: map[string]int{}, said: map[string]string{}, spent: map[string]time.Duration{}}
+	l := &long{t: t, fx: fx, outcomes: map[string]int{}, said: map[string]string{}, spent: map[string]time.Duration{}}
 	fx.write(t, "workspace/notes/small.txt", "a needle in a small file\n")
 	fx.write(t, "workspace/notes/large.txt", strings.Repeat("a line of a large file\n", 20_000))
 	for n := range l.content {
@@ -647,7 +639,7 @@ func TestWhatALongRunLeavesBehind(t *testing.T) {
 	l.e.push(client, false)
 	l.e.choose(client)
 	l.e.connects("connect")
-	l.model = speaks(t, fx, node, bundle)
+	l.model = speaks(t, fx)
 
 	// Also of a run that failed: what was held when it did is the question.
 	defer l.profiled()

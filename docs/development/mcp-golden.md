@@ -1,10 +1,9 @@
 # Computer MCP golden transcripts
 
-The runner bundles `apps/desktop/mcp/main.ts` to record the reference behaviour
-in `tests/fixtures/mcp-golden/`. It can compare the same transcripts against
-`farol computer-mcp`, the Go server the tunnel client uses. All data is
-synthetic. A script answers on the engine socket, so these transcripts cover
-the server protocol only. They do not exercise a live engine, tunnel or app.
+The golden files in `tests/fixtures/mcp-golden/` hold `farol computer-mcp`, the
+server the tunnel client uses, as built from this tree. All data is synthetic. A
+script answers on the engine socket, so these transcripts cover the server
+protocol only. They do not exercise a live engine, tunnel or app.
 
 The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 `tests/fixtures/mcp-golden-harness.ts` (process, socket, record) and
@@ -15,24 +14,14 @@ The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 ```sh
 npx vitest run tests/integration/computer/mcp-golden.test.ts
 
-# The engine's own server, built from this tree. The hosted tests run it too.
-npx vitest run tests/integration/computer/mcp-golden-engine.test.ts
-
-# Another server: a JSON array, the command (an absolute path) and its first
-# arguments. The runner appends --launch-contract <file>.
-FAROL_MCP_GOLDEN_SERVER='["/path/to/farol","computer-mcp"]' \
-  npx vitest run tests/integration/computer/mcp-golden.test.ts
-
-# Write the files again, from the JavaScript server only. Read the diff: it is
-# the change of behaviour.
+# Write the files again. Read the diff: it is the change of behaviour.
 FAROL_MCP_GOLDEN_UPDATE=1 npx vitest run tests/integration/computer/mcp-golden.test.ts
 ```
 
 Nothing writes a file without `FAROL_MCP_GOLDEN_UPDATE=1`. Run the whole file:
 its last test fails for a golden file that no scenario compares.
 
-The connector root is made under `/private/tmp` (on Linux `/tmp`, which only the
-bundle built here accepts as the parent). The server gets
+The connector root is made under `/private/tmp` (on Linux `/tmp`). The server gets
 `PATH=/usr/bin:/bin` and no other environment.
 
 ## Format

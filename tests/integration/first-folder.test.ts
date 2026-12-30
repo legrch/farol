@@ -27,10 +27,6 @@ vi.mock("node:child_process", async (original) => {
     },
   };
 });
-// The engine makes every connector's root in the machine's own directory for it.
-vi.mock("../../apps/desktop/mcp/engine/parent", async (original) =>
-  process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
-);
 vi.mock("../../apps/desktop/host/startup/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,

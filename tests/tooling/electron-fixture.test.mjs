@@ -1,9 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import {
-  linuxConnectorParent,
-  linuxElectron,
-} from "../support/linux-app/layout.mjs";
+import { linuxElectron } from "../support/linux-app/layout.mjs";
 import {
   cancellable,
   displayEnvironment,
@@ -83,23 +80,6 @@ describe("hidden Electron fixture support", () => {
       path: "electron",
       external: true,
     });
-  });
-
-  it("puts the connector's root in Linux's shared temporary directory", async () => {
-    let load;
-    linuxConnectorParent("/r").setup({
-      onLoad: (_options, callback) => {
-        load = callback;
-      },
-    });
-    const { connectorParent } = await import(
-      "data:text/javascript," +
-        encodeURIComponent(
-          load({ path: "/r/apps/desktop/mcp/engine/parent.ts" }).contents,
-        )
-    );
-    expect(connectorParent).toBe("/tmp");
-    expect(load({ path: "/other/mcp/engine/parent.ts" })).toBeUndefined();
   });
 
   it.each(["SIGINT", "SIGTERM"])("stops the owned child on %s", (signal) => {

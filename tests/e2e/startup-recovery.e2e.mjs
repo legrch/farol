@@ -14,11 +14,7 @@ import { constants as fsConstants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import {
-  linuxConnectorParent,
-  linuxLock,
-  testedApp,
-} from "../support/linux-app/layout.mjs";
+import { linuxLock, testedApp } from "../support/linux-app/layout.mjs";
 import { displayEnvironment } from "../support/electron.mjs";
 import "../support/linuxlock.mjs";
 import { parseRecoveryArguments } from "./fixtures/startup-recovery-arguments.ts";
@@ -342,7 +338,7 @@ try {
       platform: "node",
       format: "cjs",
       logLevel: "silent",
-      plugins: linux ? [linuxLock(root), linuxConnectorParent(root)] : [],
+      plugins: linux ? [linuxLock(root)] : [],
     });
     const { seedRecoveryProfile, prepareRecoverySettings } = createRequire(
       import.meta.url,

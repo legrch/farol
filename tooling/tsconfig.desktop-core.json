@@ -5,7 +5,6 @@
   },
   "include": [
     "../apps/desktop/bridge/**/*.ts",
-    "../apps/desktop/mcp/**/*.ts",
     "../apps/desktop/resources/**/*.ts"
   ],
   "exclude": ["../node_modules"]

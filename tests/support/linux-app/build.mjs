@@ -25,12 +25,7 @@ import { GEIST_RESOURCES } from "../../../tooling/font-contract.mjs";
 import { NATIVE_SAFE_OPEN_HELPER } from "../../../tooling/native-helper-contract.mjs";
 import { WITNESS_HARNESS_ENTRIES } from "../../../tooling/exact-package-witness-inputs.mjs";
 import { sourceIdentity } from "../../../tooling/source-identity.mjs";
-import {
-  LINUX_APP,
-  linuxConnectorParent,
-  linuxElectron,
-  linuxLock,
-} from "./layout.mjs";
+import { LINUX_APP, linuxElectron, linuxLock } from "./layout.mjs";
 
 const repository = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -73,7 +68,7 @@ export async function buildLinuxApp(root = repository) {
     },
     format: "cjs",
     platform: "node",
-    plugins: [linuxLock(root), linuxConnectorParent(root)],
+    plugins: [linuxLock(root)],
     target: "node24",
   };
   const bundle = async (options) => {
@@ -97,11 +92,6 @@ export async function buildLinuxApp(root = repository) {
       ...extra,
     });
 
-  await bundle({
-    ...node,
-    entryPoints: ["apps/desktop/mcp/main.ts"],
-    outfile: at("computer-mcp.cjs"),
-  });
   await bundle({
     ...node,
     entryPoints: ["apps/desktop/preload.ts"],

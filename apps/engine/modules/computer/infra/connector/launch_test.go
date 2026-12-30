@@ -3,6 +3,8 @@
 package connector
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,12 +120,85 @@ func TestLoadRefusesTheFilesystem(t *testing.T) {
 	}
 }
 
+func opening(t *testing.T, file string) *heldLaunch {
+	t.Helper()
+	held, ok := openLaunch(file, uint32(os.Getuid()))
+	if !ok {
+		t.Fatal("the fixture itself is refused")
+	}
+	t.Cleanup(held.close)
+	return held
+}
+
+// aside renames the root away and makes another private directory in its place.
+func aside(t *testing.T, root string) (moved string) {
+	t.Helper()
+	moved = root + "-aside"
+	must(t, os.Rename(root, moved))
+	t.Cleanup(func() { must(t, os.RemoveAll(moved)) })
+	must(t, os.Mkdir(root, 0o700))
+	must(t, os.Chmod(root, 0o700))
+	return moved
+}
+
+// The same bytes under the same name are not the file that was opened.
+func TestReadRefusesAFileReplacedAfterOpening(t *testing.T) {
+	for name, substitute := range map[string]func(t *testing.T, file, content string){
+		"the file": func(t *testing.T, file, content string) {
+			other := file + ".other"
+			must(t, os.WriteFile(other, []byte(content), 0o600))
+			must(t, os.Rename(other, file))
+		},
+		// The opened file itself is untouched: only its name can tell.
+		"the folder above it": func(t *testing.T, file, content string) {
+			aside(t, filepath.Dir(file))
+			must(t, os.WriteFile(file, []byte(content), 0o600))
+		},
+	} {
+		file, content := published(t)
+		held := opening(t, file)
+		substitute(t, file, content)
+		if data, ok := held.read(); ok || data != nil {
+			t.Error("accepted", name)
+		}
+	}
+}
+
+// The file is the one that was read, in another directory under the root's name.
+func TestAdmitRefusesAReplacedRoot(t *testing.T) {
+	file, _ := published(t)
+	held := opening(t, file)
+	data, ok := held.read()
+	if !ok {
+		t.Fatal("not read")
+	}
+	var before, after unix.Stat_t
+	must(t, unix.Lstat(file, &before))
+	moved := aside(t, filepath.Dir(file))
+	must(t, os.Rename(filepath.Join(moved, launchName), file))
+	must(t, unix.Lstat(file, &after))
+	if before.Ino != after.Ino {
+		t.Fatal("fixture: another file")
+	}
+	launch, ok := held.admit(data)
+	if ok || launch.SHA256 != "" || launch.LifecycleRoot != "" || launch.Opened.Endpoint.Token != "" {
+		t.Error("accepted")
+	}
+}
+
 // The largest admitted file is accepted, so the bound above is the refusal.
 func TestLoadAcceptsTheLargestFile(t *testing.T) {
 	file, content := published(t)
 	must(t, os.WriteFile(file, []byte(content+strings.Repeat(" ", launchBytes-len(content))), 0o600))
-	if _, err := (Entry{}).Load(file); err != nil {
+	launch, err := Entry{}.Load(file)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The digest is of the bytes on disk, whitespace included.
+	data, err := os.ReadFile(file)
+	must(t, err)
+	if want := sha256.Sum256(data); launch.SHA256 != hex.EncodeToString(want[:]) {
+		t.Error("digest", launch.SHA256)
 	}
 }
 

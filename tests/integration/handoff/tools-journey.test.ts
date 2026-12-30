@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-  bundleComputerMcp,
+  buildComputerMcp,
   computerMcp,
   connectorRoot,
   type ComputerMcp,
@@ -12,14 +12,14 @@ import {
   type HandoffEngine,
 } from "../../fixtures/handoff-engine.ts";
 
-// A whole journey as ChatGPT makes it: an MCP client over stdio, the bundled
-// Computer MCP process of the package, its real socket client and framing, and a
+// A whole journey as ChatGPT makes it: an MCP client over stdio, the engine's
+// Computer MCP process, its real socket client and framing, and a
 // scripted engine. No Go engine, Codex, tunnel or app.
-let built: Awaited<ReturnType<typeof bundleComputerMcp>>;
+let built: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
-  built = await bundleComputerMcp();
-}, 60_000);
-afterAll(() => built.remove());
+  built = await buildComputerMcp();
+}, 300_000);
+afterAll(() => built?.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -30,7 +30,7 @@ const connector = (options: Parameters<typeof startHandoffEngine>[3] = {}) =>
   connectorRoot(cleanup, (socketPath, binding, token) =>
     startHandoffEngine(socketPath, binding, token, options),
   );
-const adapter = (launch: string) => computerMcp(cleanup, built.bundle, launch);
+const adapter = (launch: string) => computerMcp(cleanup, built.command, launch);
 
 const goal =
   "PRIVATE goal: fix the test in src only; run it; report what changed";

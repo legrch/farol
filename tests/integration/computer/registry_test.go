@@ -20,8 +20,7 @@ import (
 	"github.com/legrch/netgex/command"
 )
 
-// goServer is the Go server with the two tools that bundle.mjs gives the
-// JavaScript one.
+// goServer is the Go server with the two tools of the recorded transcripts.
 func goServer() command.Command {
 	service, err := dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
 	if err != nil {

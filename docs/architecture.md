@@ -20,8 +20,7 @@ and the remaining cutover limits there.
 `apps/desktop` owns the Electron main/preload host adapters; the ChatGPT page
 adapter remains under `apps/desktop/chatgpt`. The tunnel client runs the Computer MCP server as
 the engine's own command, `farol computer-mcp`, which needs neither Electron nor
-JavaScript. The golden transcript tests use the JavaScript server under
-`apps/desktop/mcp` as a reference. The tunnel client has no fallback to it.
+JavaScript. There is no other Computer MCP server.
 
 Farol starts no runtime child. The local runtime step of startup
 (`apps/desktop/runtime/start.ts`) rechecks the installed execution resources and

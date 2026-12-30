@@ -75,12 +75,10 @@ describe("owned product branding and immutable legacy packages", () => {
       path.join(os.tmpdir(), "farol-brand-entries-"),
     );
     try {
-      for (const entry of BUILD_ENTRIES)
+      for (const entry of new Set([...BUILD_ENTRIES, ...LEGACY_BUILD_ENTRIES]))
         await fs.writeFile(path.join(root, entry), entry);
       const full = await snapshotBuildEntries(root);
-      const legacy = Object.fromEntries(
-        LEGACY_BUILD_ENTRIES.map((entry) => [entry, full[entry]]),
-      );
+      const legacy = await snapshotBuildEntries(root, LEGACY_BUILD_ENTRIES);
       await verifyBuildEntries(root, legacy, LEGACY_BUILD_ENTRIES);
       await verifyBuildEntries(root, full);
       await expect(verifyBuildEntries(root, legacy)).rejects.toThrow(
