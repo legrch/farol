@@ -26,8 +26,15 @@ type StopResult struct {
 	Receipt          task.Receipt
 }
 
+// OwnerStop names the turn to stop. OperationID is a new one for every press.
+type OwnerStop struct {
+	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is that of StopCommand.
+	DeadlineMillis string
+}
+
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
-func (call Call) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
+func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
 	s := call.s
 	if _, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID}, s.stop); err != nil {
 		return nil, err
@@ -52,32 +59,6 @@ func (call Call) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
 	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
 }
 
-// stop admits a stop of a turn that is known and runs. A message or an earlier
-// stop whose outcome is unknown does not hold it back once the turn is seen to
-// run: once this stop is stored that one is never known, and never sent again. A
-// stop that is refused before leaves it to be learned. Without an unknown one no
-// observation is needed, for Codex itself looks at the turn.
-func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
-	found, err := s.find(ctx, grant, effect.TaskID)
-	if err != nil {
-		return none, err
-	}
-	observed := false
-	if found.Pending != "" {
-		if found, observed, err = s.refresh(ctx, grant, found); err != nil {
-			return none, task.ErrUnavailable // Nothing of this stop is stored.
-		}
-	}
-	if err := s.allowed(ctx, grant, found, effect); err != nil {
-		return none, err
-	}
-	if found.Pending != "" && !observed {
-		return none, task.ErrUnavailable
-	}
-	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
-	return scope(grant, found.Task.Admission.Binding), nil
-}
-
 // Stop ends work, so it may still be sent while the run retires.
 func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) {
 	return changed(ctx, c, d.DeadlineMillis, task.Cancel, func(ctx context.Context, calls calls) (*StopResult, error) {
@@ -91,7 +72,7 @@ func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error
 // that nothing of this stop is stored or sent only when it is neither
 // task.ErrUnknown nor capability.ErrHandoffHeld: without a way, or with a task that
 // cannot be stopped.
-func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
+func (o *ownerCalls) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 	if !task.ID(c.OperationID) || !task.ID(c.TaskID) || !task.ID(c.DispatchID) {
 		return nil, task.ErrInvalid
 	}
@@ -128,17 +109,36 @@ func (d *Desktop) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 	return own(d.run, true, func(owned ownedTasks) (*StopResult, error) { return owned.Stop(bounded, c) })
 }
 
-// OwnerStop names the turn to stop. OperationID is a new one for every press.
-type OwnerStop struct {
-	OperationID, TaskID, DispatchID string
-	// DeadlineMillis is that of StopCommand.
-	DeadlineMillis string
+// stop admits a stop of a turn that is known and runs. A message or an earlier
+// stop whose outcome is unknown does not hold it back once the turn is seen to
+// run: once this stop is stored that one is never known, and never sent again. A
+// stop that is refused before leaves it to be learned. Without an unknown one no
+// observation is needed, for Codex itself looks at the turn.
+func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+	found, err := s.find(ctx, grant, effect.TaskID)
+	if err != nil {
+		return none, err
+	}
+	observed := false
+	if found.Pending != "" {
+		if found, observed, err = s.refresh(ctx, grant, found); err != nil {
+			return none, task.ErrUnavailable // Nothing of this stop is stored.
+		}
+	}
+	if err := s.allowed(ctx, grant, found, effect); err != nil {
+		return none, err
+	}
+	if found.Pending != "" && !observed {
+		return none, task.ErrUnavailable
+	}
+	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
+	return scope(grant, found.Task.Admission.Binding), nil
 }
 
-func (o *Owner) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
+func (o *ownerCalls) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
 	s := &Service{d: o.d, project: over.project}
 	s.d.Grants = over
-	return For(s, owner).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	return forCaller(s, owner).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
 }
 
 // unproven says that a stop may have failed for what its way proves beyond Codex
@@ -157,7 +157,7 @@ func unproven(err error) bool {
 }
 
 // stored says that the journal has this stop, or cannot say that it has not.
-func (o *Owner) stored(ctx context.Context, c OwnerStop) bool {
+func (o *ownerCalls) stored(ctx context.Context, c OwnerStop) bool {
 	op, err := o.d.Journal.Lookup(context.WithoutCancel(ctx), c.OperationID)
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == c.TaskID
 }

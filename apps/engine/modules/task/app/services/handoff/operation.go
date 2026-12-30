@@ -21,7 +21,7 @@ type OperationResult struct {
 
 // Operation is how a caller learns what became of an answer it never got. It asks
 // no provider. Collection or a foreground observation may settle the outcome.
-func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
+func (call oneCall) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
 	if err != nil {

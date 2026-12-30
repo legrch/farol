@@ -20,7 +20,7 @@ type ResultResult struct {
 	Text               string
 }
 
-func (call Call) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
+func (call oneCall) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
