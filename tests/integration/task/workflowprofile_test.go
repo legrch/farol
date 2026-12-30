@@ -39,8 +39,8 @@ import (
 // composed tests read as one plan and one report per round.
 type WorkflowProfile struct{ *profile.Workflow }
 
-func (p *TaskProfile) captureWorkflow(ctx context.Context, in profile.CaptureCommand) (*WorkflowProfile, error) {
-	w, err := p.NewWorkflow(ctx, in)
+func (p *TaskProfile) captureWorkflow(ctx context.Context, composer capability.WorkflowComposer, in profile.CaptureCommand) (*WorkflowProfile, error) {
+	w, err := p.NewWorkflow(ctx, composer, in)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	b := f.input.Selection.Binding
 	composer := &workflowProfileComposer{selection: capability.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 	x := &workflowProfileFixture{taskProfileTestFixture: f, store: store, root: root, composer: composer, delivery: delivery, selected: selected, chosen: f.scope(epoch)}
-	x.workflow, err = f.profile.captureWorkflow(context.Background(), x.inputForWorkflow())
+	x.workflow, err = f.profile.captureWorkflow(context.Background(), x.composer, x.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 
 func (f *workflowProfileFixture) inputForWorkflow() profile.CaptureCommand {
 	b := f.chosen
-	return profile.CaptureCommand{Scope: []task.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1, Composer: f.composer}
+	return profile.CaptureCommand{Scope: []task.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1}
 }
 
 func workflowProfilePlan() wf.Plan {
@@ -236,6 +236,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 		t.Run(change, func(t *testing.T) {
 			f := workflowProfileSetup(t, false, 1)
 			input := f.inputForWorkflow()
+			var composer capability.WorkflowComposer = f.composer
 			switch change {
 			case "memory-journal":
 				f.profile.journal.Journal = f.task.store
@@ -256,7 +257,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 				}
 				input.ChatHandle = other.HandleId
 			case "nil-composer":
-				input.Composer = nil
+				composer = nil
 			case "invalid-capacity":
 				input.Capacity = 0
 			case "closed":
@@ -264,7 +265,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 					t.Fatal(err)
 				}
 			}
-			if _, err := f.profile.captureWorkflow(context.Background(), input); err == nil {
+			if _, err := f.profile.captureWorkflow(context.Background(), composer, input); err == nil {
 				t.Fatal("substituted association accepted")
 			}
 			if f.task.pipe.launches.Load() != 0 || f.profile.retained().Tasks != 1 || f.profile.retained().Routes != 1 || f.delivery.calls.Load() != 0 {
@@ -310,7 +311,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 				if err := f.chat.end(f.parent); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow()); err == nil {
+				if _, err := f.profile.captureWorkflow(ctx, f.composer, f.inputForWorkflow()); err == nil {
 					t.Fatal("closed original parent selected")
 				}
 				return
@@ -399,7 +400,7 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	}
 	f.selected, f.chosen = f.selectTurn(t, 2), f.scope(2)
 	input := f.inputForWorkflow()
-	current, err := f.profile.captureWorkflow(ctx, input)
+	current, err := f.profile.captureWorkflow(ctx, f.composer, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +447,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 		t.Fatal(err)
 	}
 	in := f.inputForWorkflow()
-	w, err := p.captureWorkflow(ctx, in)
+	w, err := p.captureWorkflow(ctx, f.composer, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -794,7 +795,7 @@ func workflowProfilePairSetup(t *testing.T, log *workflowProfileParents, change 
 	}
 	b := f.input.Selection.Binding
 	x := &workflowProfilePair{taskProfileTestFixture: f, composer: &workflowProfileComposer{selection: capability.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}}
-	x.workflow, err = f.profile.captureWorkflow(context.Background(), profile.CaptureCommand{Scope: []task.CurrentBinding{second.Scope, f.input.Scope}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1, Composer: x.composer})
+	x.workflow, err = f.profile.captureWorkflow(context.Background(), x.composer, profile.CaptureCommand{Scope: []task.CurrentBinding{second.Scope, f.input.Scope}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -872,7 +873,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 	next.PreviousHandle = &f.parent.ID
 	f.input.ChatHandle = f.chat.start(t, "next-parent", next).ID
 	f.selected, f.chosen = f.selectTurn(t, 2), f.scope(2)
-	current, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow())
+	current, err := f.profile.captureWorkflow(ctx, f.composer, f.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)
 	}

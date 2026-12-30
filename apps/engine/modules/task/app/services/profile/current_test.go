@@ -22,7 +22,7 @@ func TestCurrentBuildsAuthorityOnlyForAnAcceptedSelection(t *testing.T) {
 	if err != nil || built != 1 {
 		t.Fatal(out, err)
 	}
-	if source, ok := f.turns(t)[out.HandleID].Turn.Authority.(*Source); !ok || source.parent == nil {
+	if source, ok := f.selector.turns[out.HandleID].turn.Authority.(*Source); !ok || source.parent == nil {
 		t.Fatal("current selection lost its parent join")
 	}
 	broken := errors.New("broken")

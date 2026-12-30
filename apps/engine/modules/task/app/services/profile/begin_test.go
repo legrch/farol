@@ -19,9 +19,9 @@ func TestBeginCreatesIndependentScopeAfterTheSelectedGrant(t *testing.T) {
 		t.Fatal(out, err, f.calls)
 	}
 	want := task.CurrentBinding{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1, ParticipantID: "id-3", TurnID: "id-4"}
-	got := f.turns(t)["handle-1"]
-	if got.Turn.Scope != want || got.Route != repo.SelectedJournal(f.routes[0]) {
-		t.Fatal(got.Turn.Scope)
+	got := f.selector.turns["handle-1"]
+	if got.turn.Scope != want || got.route != repo.SelectedJournal(f.routes[0]) {
+		t.Fatal(got.turn.Scope)
 	}
 }
 

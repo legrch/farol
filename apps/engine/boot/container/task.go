@@ -242,8 +242,9 @@ func (p *TaskProfile) Close(ctx context.Context) error {
 
 // NewWorkflow captures a workflow over turns this profile already selected. No
 // production code calls it, and nativeRuntime neither exposes nor activates it.
-func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
+func (p *TaskProfile) NewWorkflow(ctx context.Context, composer capability.WorkflowComposer, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
 	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
+		Composer: composer,
 		Chats: parentpeer.Entries(func(handle string) (parentpeer.Entry, error) {
 			h, err := p.chat.Get(handle)
 			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
