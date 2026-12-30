@@ -3,15 +3,8 @@
 design-lab/desktop-shell-2026-10/
 docs/archive/coordinator-20261010/frozen/
 docs/archive/distribution-20261010/originals/
-# Exact independent oracle bytes also enter the pinned physical-tree digest.
-apps/engine/modules/release/infra/native/identity/testdata/oracle.json
 # Native-managed nested checkouts are independent candidates, not this source.
 /.claude/worktrees/
-# One step per line: a table for people and two languages, not formatted source.
-tests/fixtures/release-updater-cases.json
-tests/fixtures/release-selection-cases.json
-# Recorded by a Go test, byte for byte: one value or one row per line.
-tests/fixtures/release-update-wire.json
 # Recorded from TypeScript by its test: one row per line.
 tests/fixtures/tunnel-health.json
 # Recorded by a TypeScript test and replayed by Go: one row per line.

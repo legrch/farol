@@ -22,7 +22,7 @@ import {
   type OperationWorkspaceLabels,
 } from "../../apps/desktop/operations/target";
 import { afterEach, expect, it, vi } from "vitest";
-import { recordableOperationCodes } from "../../apps/desktop/ipc/operations/codes";
+import { mappedOperationCodes } from "../../apps/desktop/ipc/operations/outcomes";
 import {
   createTotalOperationsRecorder,
   type OperationMetadata,
@@ -1094,7 +1094,7 @@ it.each(hostileText)(
   },
 );
 
-it.each(recordableOperationCodes)(
+it.each(mappedOperationCodes)(
   "preserves the exact approved code %s at both recorder methods",
   (code) => {
     const record = vi.fn();

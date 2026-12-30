@@ -1,6 +1,6 @@
 import { historicalKinds, historicalCodes } from "./historical.ts";
 import { z } from "zod";
-import { recordableOperationCodes } from "./codes.ts";
+import { mappedOperationCodes } from "./outcomes.ts";
 import { operationKinds } from "./kinds.ts";
 import { NativeRefusalReasonSchema } from "./refusal.ts";
 
@@ -104,7 +104,7 @@ const OperationEntryV1Schema = z.strictObject({
   source: z.enum([...operationSources, "Updater"]),
   kind: z.enum([...operationKinds, ...historicalKinds]),
   outcome: OperationOutcomeSchema,
-  code: z.enum([...recordableOperationCodes, ...historicalCodes]).nullable(),
+  code: z.enum([...mappedOperationCodes, ...historicalCodes]).nullable(),
   durationMs: OperationDurationSchema,
   lifecycle: z
     .strictObject({
