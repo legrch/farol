@@ -528,7 +528,7 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != Frozen {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != errFrozen {
 		t.Fatal("frozen owner permitted Follow", err)
 	}
 	sentinel := errors.New("inspect failure")

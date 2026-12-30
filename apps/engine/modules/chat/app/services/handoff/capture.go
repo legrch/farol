@@ -69,6 +69,6 @@ type publisher struct {
 	origin  repo.CleanRetirement
 }
 
-func From(s *Service, origin repo.CleanRetirement) publisher {
+func publisherFrom(s *Service, origin repo.CleanRetirement) publisher {
 	return publisher{s, origin}
 }

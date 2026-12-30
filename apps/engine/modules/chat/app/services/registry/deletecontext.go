@@ -27,8 +27,8 @@ func (s *Service) DeleteContext(ctx context.Context, cmd DeleteContextCommand) (
 	return &DeleteContextResult{Deleted: s.parts.Contexts.Delete(ctx, cmd.ID) == nil}, nil
 }
 
-// ErrRetained: the context of a task that is still here is not removed.
-var ErrRetained = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
+// errRetained: the context of a task that is still here is not removed.
+var errRetained = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
 
 func (s *Service) gone(id string) error {
 	s.parts.Gate.Lock()
@@ -37,7 +37,7 @@ func (s *Service) gone(id string) error {
 		return ErrUnavailable
 	}
 	if _, held := s.state.Tab(id); held {
-		return ErrRetained
+		return errRetained
 	}
 	return nil
 }

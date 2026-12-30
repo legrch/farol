@@ -34,7 +34,7 @@ func (o Owner) Continue(ctx context.Context, witness capability.HistoryPredecess
 	reader := capability.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}
 	if v.CurrentScope != reader || !v.Binding.Named() || !opaque.Valid(v.ResultID) ||
 		!input.Resumes(v.Binding, v.Requested, v.Observed, v.Evidence) {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	r.view = v
 	target := input.After(v.ProviderConversationID, v.ProviderUserTurnID, v.ProviderReplyID)
@@ -82,7 +82,7 @@ func (c *retainedSendCurrent) inspect(ctx context.Context, callback func() error
 	err = c.retained.witness.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
 		calls++
 		if calls != 1 || v != c.retained.view {
-			callbackErr = Mismatch
+			callbackErr = errMismatch
 			return callbackErr
 		}
 		callbackErr = callback()
@@ -157,7 +157,7 @@ func (r *continuation) current(ctx context.Context) error {
 		return err
 	}
 	if v != r.view {
-		return Mismatch
+		return errMismatch
 	}
 	return nil
 }

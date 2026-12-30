@@ -19,7 +19,7 @@ func (s *Service) FreezeAdmissions(ctx context.Context, _ FreezeAdmissionsComman
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return nil, Cancelled
+		return nil, errCancelled
 	}
 	s.frozen = true
 	if s.unknown {

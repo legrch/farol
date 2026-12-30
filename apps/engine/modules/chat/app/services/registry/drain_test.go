@@ -47,7 +47,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 			return err
 		},
 	} {
-		refused(t, call(), ErrDraining)
+		refused(t, call(), errDraining)
 		if w.disk.saves != saves || w.lease.count != holds {
 			t.Fatal(name, w.disk.saves, w.lease.count)
 		}
@@ -62,7 +62,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	// It is not reversible: opening again only answers the state.
 	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	_, err := w.s.Admit(background, AdmitCommand{})
-	refused(t, err, ErrDraining)
+	refused(t, err, errDraining)
 }
 
 func TestDrainAnswersOnlyWhenTheRunningSaveHasEnded(t *testing.T) {

@@ -73,16 +73,16 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 		return Invalid
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	s := h.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	if s.handles[h.fixed.OperationID] != h {
-		return Mismatch
+		return errMismatch
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
@@ -103,7 +103,7 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 		return err
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	return nil
 }

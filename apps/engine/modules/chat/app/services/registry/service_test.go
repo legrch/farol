@@ -407,11 +407,11 @@ func TestTheRefusalsKeepTheirCodesAndCertainty(t *testing.T) {
 		kind failure.Kind
 	}{
 		{ErrUnavailable, "TASK_STATE_UNAVAILABLE", failure.Refused},
-		{ErrUnready, "TASK_STATE_UNAVAILABLE", failure.Unavailable},
-		{ErrExcluded, "TASK_ROUTE_UNAVAILABLE", failure.Refused},
+		{errUnready, "TASK_STATE_UNAVAILABLE", failure.Unavailable},
+		{errExcluded, "TASK_ROUTE_UNAVAILABLE", failure.Refused},
 		{errIdentity, "TASK_IDENTITY_INVALID", failure.Refused},
-		{ErrDraining, "TASK_OPERATION_IN_PROGRESS", failure.Refused},
-		{ErrUnconfirmed, "TASK_STATE_UNCONFIRMED", failure.Unknown},
+		{errDraining, "TASK_OPERATION_IN_PROGRESS", failure.Refused},
+		{errUnconfirmed, "TASK_STATE_UNCONFIRMED", failure.Unknown},
 	} {
 		if c.err.Code() != c.code || failure.Of(c.err) != c.kind {
 			t.Fatal(c.code, c.err.Code(), failure.Of(c.err))
@@ -546,9 +546,9 @@ func answers() []answer {
 		{name: "not saved", save: unsaved, want: ErrUnavailable},
 		{name: "unknown, reads back new", save: unknown, written: true},
 		{name: "unknown, reads back old", save: unknown, want: ErrUnavailable},
-		{name: "unknown, reads back other", save: unknown, reading: other, want: ErrUnconfirmed, fenced: true},
-		{name: "unknown, unreadable", save: unknown, reading: unreadable, want: ErrUnconfirmed, fenced: true},
-		{name: "unclassified, reads back other", save: errors.New("disk"), reading: other, want: ErrUnconfirmed, fenced: true},
+		{name: "unknown, reads back other", save: unknown, reading: other, want: errUnconfirmed, fenced: true},
+		{name: "unknown, unreadable", save: unknown, reading: unreadable, want: errUnconfirmed, fenced: true},
+		{name: "unclassified, reads back other", save: errors.New("disk"), reading: other, want: errUnconfirmed, fenced: true},
 		{name: "both, reads back new", save: errors.Join(unsaved, unknown), written: true},
 	}
 }
@@ -557,7 +557,7 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 	// A file that was there cannot be absent without the save being unknown.
 	gone := answer{name: "unknown, file gone", save: unknown, reading: func() (conversation.Stored, bool, error) {
 		return conversation.Stored{}, false, nil
-	}, want: ErrUnconfirmed, fenced: true}
+	}, want: errUnconfirmed, fenced: true}
 	for _, change := range kinds() {
 		for _, say := range append(answers(), gone) {
 			if say.name == gone.name && change.name == "admit" {
@@ -662,7 +662,7 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	before := w.read()
 	w.disk.unsynced = true
 	_, err := w.s.Admit(background, AdmitCommand{})
-	refused(t, err, ErrUnconfirmed)
+	refused(t, err, errUnconfirmed)
 	if after := w.read(); after.Revision != before.Revision || len(after.Tasks) != 1 || len(w.disk.held().Tasks) != 2 {
 		t.Fatalf("%+v %+v", after, w.disk.held())
 	}
@@ -676,7 +676,7 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	// save its reconciliation, or confirm what it read.
 	next := New(w.parts())
 	_, err = next.Open(background, OpenCommand{})
-	refused(t, err, ErrUnconfirmed)
+	refused(t, err, errUnconfirmed)
 	_, err = next.Read(background, ReadQuery{})
 	refused(t, err, ErrUnavailable)
 	if w.disk.owned {

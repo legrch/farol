@@ -53,7 +53,7 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return Mismatch
+		return errMismatch
 	}
 	if h.observing {
 		s.deps.Gate.Unlock()
@@ -76,7 +76,7 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
 		if !c.member() {
-			return Mismatch
+			return errMismatch
 		}
 		frames := h.frames.Clone()
 		if err := h.responses(frames).Failed(h.output, view.Result.Code); err != nil {
@@ -101,7 +101,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return Mismatch
+		return errMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return err
@@ -125,7 +125,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 		return err
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func (c *Conversation) Result(ctx context.Context) (*conversation.Result, error)
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	member := c.member()
 	s.deps.Gate.Unlock()
 	if !member {
-		return Mismatch
+		return errMismatch
 	}
 	view, err := h.transition(ctx, change{Action: actionAcknowledge, ResultID: resultID})
 	if err != nil {
@@ -197,7 +197,7 @@ func (c *Conversation) Events(ctx context.Context, after uint64) ([]stream.Frame
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
@@ -216,7 +216,7 @@ func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (s
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return "", Mismatch
+		return "", errMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return "", err

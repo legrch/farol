@@ -465,7 +465,7 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != Mismatch {
+	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != errMismatch {
 		t.Fatalf("changed Send=%v", err)
 	}
 	if len(b.sent) != 0 || len(b.verifies) != 0 {

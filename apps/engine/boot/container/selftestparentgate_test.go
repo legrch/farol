@@ -432,7 +432,7 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 		t.Fatal("retirement of a journal without a root", err)
 	}
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
-	if _, err := chatlifecycle.For(chat).Admit(ctx, binding, strings.Repeat("a", 64)); err != chatlifecycle.Frozen {
+	if _, err := chatlifecycle.For(chat).Admit(ctx, binding, strings.Repeat("a", 64)); err != chatlifecycle.Code("CHAT_LIFECYCLE_FROZEN") {
 		t.Fatal("admissions stayed open", err)
 	}
 }

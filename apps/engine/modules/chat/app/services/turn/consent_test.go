@@ -419,7 +419,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				next.Selection.AccountID = strings.Repeat("d", 64)
 				next.Resolution.Resolved = next.Selection
 				follow, err := f.follow(ctx, h, next)
-				if follow != nil || !errors.Is(err, lifecycle.Mismatch) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
+				if follow != nil || !errors.Is(err, lifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
 					t.Fatal("Follow accepted a changed requested account", follow, err)
 				}
 				return

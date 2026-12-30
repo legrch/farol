@@ -22,7 +22,7 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 	}
 	defer done()
 	if s.parts.Contexts == nil {
-		return nil, ErrUnready
+		return nil, errUnready
 	}
 	select {
 	case s.contexts.recovering <- struct{}{}:
@@ -37,7 +37,7 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 	}
 	for _, id := range tasks {
 		// What the file now holds is unknown, and no later change is taken.
-		if err := s.show(ctx, id, found); errors.Is(err, ErrUnconfirmed) {
+		if err := s.show(ctx, id, found); errors.Is(err, errUnconfirmed) {
 			return nil, err
 		}
 		if ctx.Err() != nil {

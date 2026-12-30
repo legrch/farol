@@ -119,10 +119,10 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 		t.Fatal("synthesized or erased actual witness", got)
 	}
 	expectCurrent(t, h, false)
-	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, errFrozen) {
 		t.Fatal("retired admission", err)
 	}
-	if _, err := retired(s, context.Background()); !errors.Is(err, Frozen) || j.retireCalls != 1 {
+	if _, err := retired(s, context.Background()); !errors.Is(err, errFrozen) || j.retireCalls != 1 {
 		t.Fatal("retirement replay", err)
 	}
 	r.Write.Turns[0].Binding.TaskEpoch++
@@ -155,7 +155,7 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 			if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 				t.Fatal("incomplete owner retired", proof, err)
 			}
-			if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+			if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, errFrozen) {
 				t.Fatal("preflight thawed admission", err)
 			}
 		})
@@ -513,7 +513,7 @@ func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
 			}}
 			latest, err := followOn(s, ctx, previous, secondFollowInput())
 			s.deps.Gate = gate
-			if latest == nil || err != Frozen {
+			if latest == nil || err != errFrozen {
 				t.Fatal("the second Follow was not left unqueued", latest, err)
 			}
 			before := j.count()
@@ -539,7 +539,7 @@ func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
 			for _, c := range []struct {
 				stranded *Conversation
 				refusal  error
-			}{{replaced, Unavailable}, {latest, Frozen}} {
+			}{{replaced, Unavailable}, {latest, errFrozen}} {
 				h := c.stranded.handle
 				n := slices.IndexFunc(turns, func(item journal.RetirementTurn) bool { return item.Binding == h.fixed })
 				outcome := turn.Result{ID: h.fixed.OperationID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}
@@ -655,7 +655,7 @@ func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
 			}
 		}
 	}}
-	if _, err := followOn(s, ctx, previous, in); !asked || err != Frozen {
+	if _, err := followOn(s, ctx, previous, in); !asked || err != errFrozen {
 		t.Fatal(asked, err)
 	}
 }

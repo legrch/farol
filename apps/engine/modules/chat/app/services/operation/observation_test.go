@@ -1,4 +1,4 @@
-package operation_test
+package operation
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -48,7 +47,7 @@ func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T)
 	}
 	must(t, kept.Save(background, legacy, nil))
 	d.clock.at = signedOut.Updated.Add(time.Minute)
-	got, err := s.Recover(background, service.RecoverCommand{})
+	got, err := s.Recover(background, RecoverCommand{})
 	must(t, err)
 	if !got.Outstanding || got.Record.Phase != operation.Retained || calls != 1 || latest != signedOut {
 		t.Fatal(got, calls, latest)
@@ -73,12 +72,12 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := retainedTask(t)
-			var s *service.Service
+			var s *Service
 			calls := 0
 			d.save = func(ctx context.Context, seen peer.Observation) error {
 				calls++
 				// Reentry would deadlock under the ledger gate.
-				held, err := s.Read(ctx, service.ReadQuery{})
+				held, err := s.Read(ctx, ReadQuery{})
 				must(t, err)
 				if held.Record.Phase != operation.Retained || seen.State != "completed" || seen.Partition != "partition" || !seen.Updated.Equal(held.Record.Updated) {
 					t.Fatal(held, seen)
@@ -86,7 +85,7 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 				return test.err
 			}
 			s, _ = d.process()
-			got, err := s.Recover(background, service.RecoverCommand{Partition: "partition"})
+			got, err := s.Recover(background, RecoverCommand{Partition: "partition"})
 			must(t, err)
 			if got.ObservationUnknown != (test.kind == failure.Unknown) || !got.Outstanding || got.Record.ID != one || calls != 1 {
 				t.Fatal(got, calls)
@@ -96,7 +95,7 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 			if !errors.As(err, &f) || f.Kind() != test.kind || f.Code() != test.code || calls != test.calls {
 				t.Fatal(err, calls)
 			}
-			held, err := s.Read(background, service.ReadQuery{})
+			held, err := s.Read(background, ReadQuery{})
 			must(t, err)
 			if held.Record != got.Record {
 				t.Fatal(held)
@@ -121,7 +120,7 @@ func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
 		return nil
 	}
 	s, _ := d.process()
-	got, err := s.Recover(background, service.RecoverCommand{})
+	got, err := s.Recover(background, RecoverCommand{})
 	must(t, err)
 	if !got.Outstanding || !got.ObservationUnknown || got.Record.Result.State != operation.OutcomeUnknown {
 		t.Fatal(got)
@@ -150,7 +149,7 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 			return nil
 		}
 		s, _ := d.process()
-		got, err := s.Recover(background, service.RecoverCommand{})
+		got, err := s.Recover(background, RecoverCommand{})
 		must(t, err)
 		if !got.Outstanding || got.Record.HasResult || got.Record.ID != one || d.file() != c.Content {
 			t.Fatal(got)
@@ -163,9 +162,9 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		d := retainedTask(t)
-		var s *service.Service
+		var s *Service
 		d.save = func(ctx context.Context, _ peer.Observation) error {
-			_, err := s.Dismiss(ctx, service.DismissCommand{})
+			_, err := s.Dismiss(ctx, DismissCommand{})
 			must(t, err)
 			if replace {
 				must(t, prepare(s, other))
@@ -176,7 +175,7 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 			return nil
 		}
 		s, _ = d.process()
-		got, err := s.Recover(background, service.RecoverCommand{})
+		got, err := s.Recover(background, RecoverCommand{})
 		must(t, err)
 		if got.Outstanding || got.Record != (operation.Record{}) || got.ObservationUnknown != replace {
 			t.Error(replace, got)
@@ -192,12 +191,12 @@ func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
 		return nil
 	}
 	s, kept := d.process()
-	got, err := s.Recover(background, service.RecoverCommand{})
-	if got != nil || !errors.Is(err, service.ErrUnconfirmed) {
+	got, err := s.Recover(background, RecoverCommand{})
+	if got != nil || !errors.Is(err, errUnconfirmed) {
 		t.Fatal(got, err)
 	}
 	kept.loaded = nil
-	if err := acknowledge(s, one); !errors.Is(err, service.ErrUnavailable) {
+	if err := acknowledge(s, one); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -238,11 +237,11 @@ func TestAWrongKeyDoesNotPublish(t *testing.T) {
 
 func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	d := retainedTask(t)
-	var s *service.Service
+	var s *Service
 	replace := false
 	d.save = func(ctx context.Context, _ peer.Observation) error {
 		if replace {
-			_, err := s.Dismiss(ctx, service.DismissCommand{})
+			_, err := s.Dismiss(ctx, DismissCommand{})
 			must(t, err)
 			must(t, prepare(s, other))
 			must(t, intent(s, other))
@@ -255,7 +254,7 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	if err := acknowledge(s, one); !errors.Is(err, operation.ErrNotFound) {
 		t.Fatal(err)
 	}
-	held, err := s.Read(background, service.ReadQuery{})
+	held, err := s.Read(background, ReadQuery{})
 	must(t, err)
 	if held.Record.ID != other || held.Record.Phase != operation.Retained {
 		t.Fatal(held)
@@ -277,7 +276,7 @@ func TestRefusalAtStartupCanBeSettledByDelivery(t *testing.T) {
 	if calls != 2 {
 		t.Fatal(calls)
 	}
-	got, err := s.Read(background, service.ReadQuery{})
+	got, err := s.Read(background, ReadQuery{})
 	must(t, err)
 	if got.Record.Phase != operation.Acknowledged {
 		t.Fatal(got.Record)

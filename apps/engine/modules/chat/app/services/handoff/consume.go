@@ -71,7 +71,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journ
 		return Refused
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return domainhandoff.Cancelled
 	}
 	// Even a failed constructor/callback consumes this in-memory one-shot proof.
 	p.used = true
@@ -81,7 +81,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journ
 		return err
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return domainhandoff.Cancelled
 	}
 	return nil
 }

@@ -53,7 +53,7 @@ func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service,
 		return nil, Invalid
 	}
 	if ctx.Err() != nil {
-		return nil, Cancelled
+		return nil, errCancelled
 	}
 	if (deps.Browser != nil && (deps.Results == nil || deps.Codec == nil)) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
 		return nil, Invalid
@@ -67,7 +67,7 @@ func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service,
 		return nil, Unsettled
 	}
 	if ctx.Err() != nil {
-		return nil, Cancelled
+		return nil, errCancelled
 	}
 	return &Service{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*Handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]turn.TurnBinding)}, nil
 }

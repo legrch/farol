@@ -86,7 +86,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	j.hook = func(repo.JournalWrite) { cancel() }
-	if _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); !errors.Is(err, Cancelled) {
+	if _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); !errors.Is(err, errCancelled) {
 		t.Fatal(err)
 	}
 	expectUnavailable(t, h)

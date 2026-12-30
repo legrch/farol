@@ -110,7 +110,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || freshRecord.Retirement != nil || len(freshRecord.Writes) != 0 || len(freshRecord.Incarnations) != 2 {
 		t.Fatal("history restored as live state", freshRecord, err)
 	}
-	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, app.Mismatch) {
+	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, app.Code("CHAT_LIFECYCLE_MISMATCH")) {
 		t.Fatal("old incarnation admitted", err)
 	}
 	b := binding()

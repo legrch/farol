@@ -136,12 +136,12 @@ func TestReadIntentConfirmRefusalsWriteNothing(t *testing.T) {
 		ctx     context.Context
 		want    error
 	}{
-		"caller left": {func(*Service) {}, cancelled, Cancelled},
+		"caller left": {func(*Service) {}, cancelled, errCancelled},
 		"frozen": {func(s *Service) {
 			if err := freezeOn(s, context.Background()); err != nil {
 				t.Fatal(err)
 			}
-		}, context.Background(), Frozen},
+		}, context.Background(), errFrozen},
 		"writer busy": {func(s *Service) { s.pending = &mutation{} }, context.Background(), Busy},
 	} {
 		s, _, j, _ := conversationOwner(t)

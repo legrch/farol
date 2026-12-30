@@ -2,6 +2,8 @@ package handoff
 
 import (
 	"context"
+
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 func (s *Service) check(ctx context.Context) error {
@@ -12,7 +14,7 @@ func (s *Service) check(ctx context.Context) error {
 		return Unknown
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return domainhandoff.Cancelled
 	}
 	return nil
 }

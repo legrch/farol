@@ -57,7 +57,7 @@ type restart struct{ ran, writable bool }
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
 	if parts.SaveObservation == nil || parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts, doubted: map[string]bool{}}, nil
 }
@@ -90,14 +90,14 @@ func (s *Service) apply(ctx context.Context, id string, c change) (answer operat
 		return none, false, ErrUnavailable
 	// In the same hold as the save that raised the doubt: nothing comes between.
 	case c.intent && s.doubted[id]:
-		return none, false, ErrUnconfirmed
+		return none, false, errUnconfirmed
 	}
 	next, wrote, err := s.step(ctx, c)
 	// A record that was only read is not yet one that survives a crash.
 	if err == nil && !wrote && s.parts.Records.Persist(context.WithoutCancel(ctx)) != nil {
-		err = ErrUnconfirmed
+		err = errUnconfirmed
 	}
-	if c.intent && errors.Is(err, ErrUnconfirmed) {
+	if c.intent && errors.Is(err, errUnconfirmed) {
 		s.doubted[id] = true
 	}
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 		if errors.Is(err, repo.ErrOperationUnsaved) && !errors.Is(err, repo.ErrOperationUnknown) {
 			return none, false, unsaved(err)
 		}
-		return none, false, ErrUnconfirmed
+		return none, false, errUnconfirmed
 	}
 	return next, true, nil
 }
@@ -153,11 +153,11 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 func (s *Service) exclude(ctx context.Context) (client.Hold, error) {
 	held, busy, err := s.parts.Lease.Acquire(ctx)
 	if err != nil || busy {
-		return nil, ErrExcluded
+		return nil, errExcluded
 	}
 	if held.Verify() != nil {
 		s.release(held)
-		return nil, ErrExcluded
+		return nil, errExcluded
 	}
 	return held, nil
 }

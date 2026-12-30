@@ -1,4 +1,4 @@
-package operation_test
+package operation
 
 import (
 	"errors"
@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -17,7 +16,7 @@ func TestIntentIsDoneAfterItsSave(t *testing.T) {
 	s, kept := d.opened()
 	must(t, prepare(s, one))
 	kept.calls = nil
-	result, err := s.Intent(background, service.IntentCommand{ID: one})
+	result, err := s.Intent(background, IntentCommand{ID: one})
 	must(t, err)
 	if !result.Granted || result.Record.Phase != "dispatch_intent" || !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
 		t.Fatal(result, d.file())
@@ -36,10 +35,10 @@ func TestAStoredIntentIsGrantedOnce(t *testing.T) {
 		second, _ := d.opened()
 		must(t, prepare(first, one))
 		for i, c := range []struct {
-			process *service.Service
+			process *Service
 			granted bool
 		}{{first, true}, {first, false}, {first, false}, {second, false}} {
-			result, err := c.process.Intent(background, service.IntentCommand{ID: one})
+			result, err := c.process.Intent(background, IntentCommand{ID: one})
 			must(t, err)
 			if result.Granted != c.granted || result.Record.Phase != operation.Intended {
 				t.Fatal(i, result)
@@ -48,7 +47,7 @@ func TestAStoredIntentIsGrantedOnce(t *testing.T) {
 		// A restart finds no intent to grant: it is retained as unknown.
 		restarted, _ := d.process()
 		recovered(t, restarted)
-		if result, err := restarted.Intent(background, service.IntentCommand{ID: one}); result != nil || !errors.Is(err, operation.ErrTransition) {
+		if result, err := restarted.Intent(background, IntentCommand{ID: one}); result != nil || !errors.Is(err, operation.ErrTransition) {
 			t.Fatal(result, err)
 		}
 	}
@@ -62,8 +61,8 @@ func TestAnUnprovenIntentNeverAllowsASend(t *testing.T) {
 		s, kept := d.opened()
 		must(t, prepare(s, one))
 		kept.saved = landsUnknown
-		result, err := s.Intent(background, service.IntentCommand{ID: one})
-		if result != nil || !errors.Is(err, service.ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+		result, err := s.Intent(background, IntentCommand{ID: one})
+		if result != nil || !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Fatal(result, err)
 		}
 		if !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
@@ -71,8 +70,8 @@ func TestAnUnprovenIntentNeverAllowsASend(t *testing.T) {
 		}
 		kept.saved = nil
 		for range 2 {
-			result, err := s.Intent(background, service.IntentCommand{ID: one})
-			if result != nil || !errors.Is(err, service.ErrUnconfirmed) {
+			result, err := s.Intent(background, IntentCommand{ID: one})
+			if result != nil || !errors.Is(err, errUnconfirmed) {
 				t.Fatal(result, err)
 			}
 		}
@@ -94,11 +93,11 @@ func TestAnUnsyncedRepeatIsDoubted(t *testing.T) {
 	must(t, prepare(s, one))
 	must(t, intent(s, one))
 	kept.persist = func() error { return repo.ErrOperationUnknown }
-	if err := intent(s, one); !errors.Is(err, service.ErrUnconfirmed) {
+	if err := intent(s, one); !errors.Is(err, errUnconfirmed) {
 		t.Fatal(err)
 	}
 	kept.persist = nil
-	if err := intent(s, one); !errors.Is(err, service.ErrUnconfirmed) {
+	if err := intent(s, one); !errors.Is(err, errUnconfirmed) {
 		t.Fatal(err)
 	}
 }
@@ -109,7 +108,7 @@ func TestARefusedIntentCanBeAskedAgain(t *testing.T) {
 	s, kept := d.opened()
 	must(t, prepare(s, one))
 	kept.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
-	if err := intent(s, one); !errors.Is(err, service.ErrUnavailable) {
+	if err := intent(s, one); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	kept.saved = nil
@@ -124,7 +123,7 @@ func TestEveryDoubtIsKept(t *testing.T) {
 	for _, id := range []string{one, other} {
 		must(t, prepare(s, id))
 		kept.saved = landsUnknown
-		if err := intent(s, id); !errors.Is(err, service.ErrUnconfirmed) {
+		if err := intent(s, id); !errors.Is(err, errUnconfirmed) {
 			t.Fatal(err)
 		}
 		kept.saved = nil
@@ -133,8 +132,8 @@ func TestEveryDoubtIsKept(t *testing.T) {
 	}
 	for _, id := range []string{one, other} {
 		must(t, prepare(s, id))
-		result, err := s.Intent(background, service.IntentCommand{ID: id})
-		if result != nil || !errors.Is(err, service.ErrUnconfirmed) {
+		result, err := s.Intent(background, IntentCommand{ID: id})
+		if result != nil || !errors.Is(err, errUnconfirmed) {
 			t.Fatal(id, result, err)
 		}
 		must(t, discard(s, id))

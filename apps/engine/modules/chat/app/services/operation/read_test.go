@@ -1,4 +1,4 @@
-package operation_test
+package operation
 
 import (
 	"context"
@@ -6,25 +6,24 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 func TestReadAnswersWhatIsStored(t *testing.T) {
 	d := profile(t)
 	s, kept := d.process()
-	result, err := s.Read(background, service.ReadQuery{})
+	result, err := s.Read(background, ReadQuery{})
 	must(t, err)
 	if result.Found || result.Record != (operation.Record{}) {
 		t.Fatal(result)
 	}
 	gone, cancel := context.WithCancel(background)
 	cancel()
-	if _, err := s.Read(gone, service.ReadQuery{}); !errors.Is(err, service.ErrUnavailable) {
+	if _, err := s.Read(gone, ReadQuery{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	kept.loaded = func() error { return repo.ErrOperationUnsafe }
-	if _, err := s.Read(background, service.ReadQuery{}); !errors.Is(err, service.ErrUnsafe) {
+	if _, err := s.Read(background, ReadQuery{}); !errors.Is(err, errUnsafe) {
 		t.Fatal(err)
 	}
 }

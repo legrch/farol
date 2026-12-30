@@ -47,7 +47,7 @@ func TestCancelledObservationLeavesAnotherWriterAndCursorAlone(t *testing.T) {
 	}
 	err := c.Observe(ctx, 100)
 	w.finish()
-	if err != Cancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
+	if err != errCancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
 		t.Fatalf("Observe=%v unknown=%v cursor=%d", err, s.unknown, c.handle.sourceSequence)
 	}
 	b.observeHook = nil
@@ -356,7 +356,7 @@ func observationCannotPublishToAReplacementHandle(t *testing.T) {
 		replacement := *c.handle
 		s.handles[replacement.fixed.OperationID] = &replacement
 	}
-	if err := c.Observe(context.Background(), 100); err != Mismatch {
+	if err := c.Observe(context.Background(), 100); err != errMismatch {
 		t.Fatal(err)
 	}
 	if s.unknown || c.handle.sourceSequence != 0 || j.count() != writes {

@@ -127,7 +127,7 @@ func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, previous := range map[string]capability.LiveConversation{"none": nil, "foreign": foreignLive{}, "absent": Live{}, "another owner's": theirs} {
-		if live, err := NewConversations(s).Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, Invalid) && !errors.Is(err, Mismatch) || len(j.writes) != 0 {
+		if live, err := NewConversations(s).Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, Invalid) && !errors.Is(err, errMismatch) || len(j.writes) != 0 {
 			t.Fatal(name, live, err)
 		}
 	}

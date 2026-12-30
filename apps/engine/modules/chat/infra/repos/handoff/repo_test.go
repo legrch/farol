@@ -9,6 +9,7 @@ import (
 	"math"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -896,7 +897,9 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *policy.Service, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
-	out, err := policy.From(s, origin).Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id})
+	retirement := policy.NewRetirement(policy.RetirementDependencies{Gate: &sync.Mutex{}, Owner: s, Binding: binding,
+		Freeze: func(context.Context) (repoport.CleanRetirement, error) { return origin, nil }})
+	out, err := retirement.Prepare(ctx, policy.PrepareCommand{HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}

@@ -27,13 +27,13 @@ func apply(q *turn.Queue, fixed turn.TurnBinding, c change) (turn.Snapshot, erro
 		return turn.Snapshot{}, Invalid
 	}
 	if c.Binding != (turn.Binding{}) && c.Binding.Reservation.Identity != i {
-		return turn.Snapshot{}, Mismatch
+		return turn.Snapshot{}, errMismatch
 	}
 	if c.Quiescence != (turn.QuiescenceEvidence{}) && c.Quiescence.Binding.Reservation.Identity != i {
-		return turn.Snapshot{}, Mismatch
+		return turn.Snapshot{}, errMismatch
 	}
 	if c.Reservation != (turn.Reservation{}) && c.Reservation.Identity != i {
-		return turn.Snapshot{}, Mismatch
+		return turn.Snapshot{}, errMismatch
 	}
 	switch c.Action {
 	case actionEnqueue:

@@ -32,7 +32,7 @@ func (s *Service) Dismiss(ctx context.Context, _ DismissCommand) (*DismissResult
 	}})
 	// A record that was only read is not yet one that survives a crash.
 	if err == nil && !wrote && record.ID != "" && s.parts.Records.Persist(context.WithoutCancel(ctx)) != nil {
-		err = ErrUnconfirmed
+		err = errUnconfirmed
 	}
 	if err != nil {
 		return nil, err

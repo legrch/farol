@@ -314,7 +314,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	expectCurrent(t, h, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := applyOn(s, ctx, h, change{Action: actionDelta, Binding: binding, Sequence: 2}); !errors.Is(err, Cancelled) {
+	if _, err := applyOn(s, ctx, h, change{Action: actionDelta, Binding: binding, Sequence: 2}); !errors.Is(err, errCancelled) {
 		t.Fatal(err)
 	}
 	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, Invalid) {
@@ -353,7 +353,7 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s, err := New(ctx, scope, Dependencies{Gate: gate.New(), Journal: j}); s != nil || !errors.Is(err, Cancelled) || j.opened {
+	if s, err := New(ctx, scope, Dependencies{Gate: gate.New(), Journal: j}); s != nil || !errors.Is(err, errCancelled) || j.opened {
 		t.Fatal(s, err)
 	}
 	s, err := New(context.Background(), scope, Dependencies{Gate: gate.New(), Journal: j})

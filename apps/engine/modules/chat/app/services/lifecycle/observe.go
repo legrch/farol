@@ -28,7 +28,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return Mismatch
+		return errMismatch
 	}
 	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
@@ -66,7 +66,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	s.deps.Gate.Lock()
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return Mismatch
+		return errMismatch
 	}
 	current, snapshotErr := s.queue.Snapshot(h.fixed.Identity())
 	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
@@ -76,7 +76,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	if ctx.Err() != nil {
 		s.deps.Gate.Unlock()
-		return Cancelled
+		return errCancelled
 	}
 	// The event was only read, so another writer or a turn that moved under the
 	// read leaves nothing uncertain.
@@ -115,11 +115,11 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		}
 	case browser.Quiescent:
 		if !before.HasResult || !state.Names(event.UserTurnID, event.ReplyID) {
-			err = Mismatch
+			err = errMismatch
 		}
 	case browser.Refused, browser.OutcomeUnknown:
 		if !state.Ends(event.UserTurnID, event.ReplyID) {
-			err = Mismatch
+			err = errMismatch
 			break
 		}
 		code := "PROVIDER_REFUSED"
@@ -185,7 +185,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	// The event is written by now, so another writer's pending entry does not
 	// keep it from being published.
 	if !c.member() {
-		return Mismatch
+		return errMismatch
 	}
 	if s.unknown || ctx.Err() != nil || s.retiring || s.retired != nil {
 		s.unknown = true

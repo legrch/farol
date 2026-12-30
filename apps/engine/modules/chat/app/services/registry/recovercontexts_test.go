@@ -115,7 +115,7 @@ func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
 		Shown: map[string]conversation.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
 	saves := w.disk.saves
 	w.disk.unsynced = true
-	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnconfirmed) || w.disk.saves != saves+1 {
+	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, errUnconfirmed) || w.disk.saves != saves+1 {
 		t.Fatal(err, w.disk.saves-saves)
 	}
 }
@@ -137,7 +137,7 @@ func TestARecoveryThatCannotBeAskedIsRefused(t *testing.T) {
 	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
 		t.Fatal(err)
 	}
-	if _, err := opened(t).s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnready) {
+	if _, err := opened(t).s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, errUnready) {
 		t.Fatal(err)
 	}
 }

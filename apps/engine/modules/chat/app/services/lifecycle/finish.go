@@ -25,7 +25,7 @@ func (h *Handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 			return repo.JournalEntry{}, turn.Transition
 		}
 		if binding.Reservation.Identity != h.fixed.Identity() {
-			return repo.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, errMismatch
 		}
 		if h.conversation != nil {
 			if observed == nil || observed.Text() != string(payload) {

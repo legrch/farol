@@ -26,11 +26,11 @@ func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (
 	}
 	h := s.handles[binding.Lease.Identity.OperationID]
 	if h == nil {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.closed || !view.Bound || browserBinding(view.Binding) != binding {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	return &PreparedOwnerResult{Binding: h.fixed}, nil
 }
