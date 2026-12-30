@@ -4,15 +4,15 @@ import (
 	"context"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 )
 
 type recovery struct {
 	fence *app.RecoverResult
 }
 
-func (r *recovery) Concluded(app.ConcludedQuery) app.ConcludedResult {
-	return app.ConcludedResult{Fence: r.fence}
+func (r *recovery) Concluded(context.Context, app.ConcludedQuery) (*app.ConcludedResult, error) {
+	return &app.ConcludedResult{Fence: r.fence}, nil
 }
 
 func TestTheConclusionIsToldOnceThereIsOne(t *testing.T) {
@@ -22,7 +22,7 @@ func TestTheConclusionIsToldOnceThereIsOne(t *testing.T) {
 	if err != nil || *got != (ConclusionResponse{}) {
 		t.Fatal(got, err)
 	}
-	owner.fence = &app.RecoverResult{Status: app.FenceKept, Code: "C", Held: true}
+	owner.fence = &app.RecoverResult{Status: "kept", Code: "C", Held: true}
 	got, err = c.Conclusion(context.Background(), ConclusionRequest{})
 	if err != nil || *got != (ConclusionResponse{Concluded: true, Status: "kept", Code: "C", Held: true}) {
 		t.Fatal(got, err)

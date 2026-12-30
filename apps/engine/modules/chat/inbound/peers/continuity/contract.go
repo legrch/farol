@@ -4,12 +4,12 @@ package continuity
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 )
 
 // owner is what this contract asks of the recovery of one launch.
 type owner interface {
-	Concluded(app.ConcludedQuery) app.ConcludedResult
+	Concluded(context.Context, app.ConcludedQuery) (*app.ConcludedResult, error)
 }
 
 // Contract is the context of one launch.
@@ -29,8 +29,12 @@ type ConclusionResponse struct {
 }
 
 // Conclusion answers without waiting for a recovery under way.
-func (c *Contract) Conclusion(_ context.Context, _ ConclusionRequest) (*ConclusionResponse, error) {
-	fence := c.owner.Concluded(app.ConcludedQuery{}).Fence
+func (c *Contract) Conclusion(ctx context.Context, _ ConclusionRequest) (*ConclusionResponse, error) {
+	concluded, err := c.owner.Concluded(ctx, app.ConcludedQuery{})
+	if err != nil {
+		return nil, err
+	}
+	fence := concluded.Fence
 	if fence == nil {
 		return &ConclusionResponse{}, nil
 	}

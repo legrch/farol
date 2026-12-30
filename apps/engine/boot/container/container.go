@@ -5,6 +5,7 @@ import (
 
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
@@ -121,7 +122,7 @@ type owners struct {
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	reads                    *chatread.Service
-	contexts                 *chatsession.Recovery
+	contexts                 *continuity.Service
 	launch                   launchOwners
 	connectionOwners
 }

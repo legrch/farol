@@ -9,6 +9,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
+const (
+	MaxSnapshotBytes = 1 << 20
+	Invalid          = "TASK_CURRENT_SOURCE_INVALID"
+	Unavailable      = "TASK_CURRENT_SOURCE_UNAVAILABLE"
+	Available        = "available"
+	Absent           = "absent"
+)
+
 type Service struct {
 	decoder  client.TaskCurrentSettingsDecoder
 	resolver capability.TaskSourceModelResolver

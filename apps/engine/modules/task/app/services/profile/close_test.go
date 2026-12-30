@@ -125,3 +125,25 @@ func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 		t.Fatal(err, dispatch, f.events)
 	}
 }
+
+func TestCloseRetiresTheClientsOfAHandoff(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.handoff.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Close(context.Background(), CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 1 || f.routes[0].fenced.Load() != 1 {
+		t.Fatal("close missed a client or a route")
+	}
+	if _, err := f.handoff.Hold(context.Background()); err != task.ErrUnavailable {
+		t.Fatal("a closed lifetime lets a change in", err)
+	}
+	if handoff, err := NewHandoff(nil, nil); handoff != nil || err == nil {
+		t.Fatal("handoff without a lifetime")
+	}
+}

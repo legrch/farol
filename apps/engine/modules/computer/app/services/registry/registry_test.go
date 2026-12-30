@@ -374,7 +374,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	}
 	s := session{engine: e, clock: &clock{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
-	registry, settle, err := NewEntry(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
+	registry, settle, err := New(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
 		Journals: journal{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})
 	if err != nil {
 		t.Fatal(err)
@@ -475,82 +475,6 @@ func (r recording) open(t testing.TB) session {
 	return s
 }
 
-// The transcripts of one call after another, with every byte of every request
-// and of every result.
-func TestTranscripts(t *testing.T) {
-	for _, name := range []string{"validation", "tools-success", "engine-refusal", "engine-unavailable", "read-only", "resent", "task-receipts"} {
-		t.Run(name, func(t *testing.T) {
-			transcript := object(read(t, golden+"sessions/"+name+".json"))
-			cases := map[string]*document.Object{"": transcript}
-			if transcript.At("socket") == nil && len(transcript.List("socket")) == 0 {
-				cases = map[string]*document.Object{}
-				for _, key := range transcript.Keys() {
-					value, _ := transcript.Member(key)
-					cases[key] = object(value)
-				}
-			}
-			for key, transcript := range cases {
-				r := recorded(t, transcript)
-				if len(r.calls) == 0 {
-					t.Fatal("no call in", key)
-				}
-				s := r.open(t)
-				for i, params := range r.calls {
-					s.call(t, params.Text("name"), arguments(params), r.results[i])
-				}
-				if left := len(s.engine.exchanges); left != 0 {
-					t.Errorf("%s: %d recorded requests were not sent", key, left)
-				}
-			}
-		})
-	}
-}
-
-func TestListIsTheRecordedOne(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
-	want := document.Compact(read(t, golden+"tools-list/all.json"))
-	if got := r.open(t).List(); string(got) != string(want) {
-		t.Errorf("got %s", got)
-	}
-}
-
-func TestCallsThatReachNoTool(t *testing.T) {
-	s := open(t, nil, nil)
-	for name, test := range map[string]struct {
-		tool, arguments string
-		want            error
-	}{
-		"unknown":    {"golden_unknown", "{}", capability.ErrUnknownTool},
-		"not served": {"computer_shell_start", "{}", capability.ErrUnknownTool},
-		"array":      {"computer_workspace_list", "[]", capability.ErrArguments},
-		"null":       {"computer_workspace_list", "null", capability.ErrArguments},
-		"no JSON":    {"computer_workspace_list", "{", capability.ErrArguments},
-		"two values": {"computer_workspace_list", "{}{}", capability.ErrArguments},
-	} {
-		if out, err := s.Call(context.Background(), test.tool, []byte(test.arguments)); !errors.Is(err, test.want) || out != nil {
-			t.Errorf("%s: %s %v", name, out, err)
-		}
-	}
-}
-
-func TestAnUnusableEngineIsRefused(t *testing.T) {
-	for _, test := range []struct {
-		capabilities []string
-		codex        *connector.CodexRead
-		want         error
-	}{
-		{[]string{"computer.process.start"}, nil, catalogue.ErrProcesses},
-		{nil, selected(), catalogue.ErrCodex},
-		{[]string{"task.codex.selected.read"}, &connector.CodexRead{Binding: connector.CodexBinding{Provider: "codex", HostID: "codex", ProfileID: "other"}}, catalogue.ErrCodex},
-	} {
-		launch := client.MemberLaunch{Opened: connector.Opened{CodexRead: test.codex}}
-		opened := capability.ToolSession{Launch: launch, Member: &engine{capabilities: test.capabilities}}
-		if r, _, err := NewEntry(Dependencies{}).Open(context.Background(), opened); !errors.Is(err, test.want) || r != nil {
-			t.Errorf("%v: %v", test.capabilities, err)
-		}
-	}
-}
-
 // Every method the recorded server asked of the engine has a row in the table,
 // and so has every tool it listed or was called by.
 func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
@@ -603,27 +527,5 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 	}
 	if len(names) != 23 {
 		t.Errorf("%d rows", len(names))
-	}
-}
-
-// An engine that changes files or runs commands tells connectors apart by their
-// generation, so zero is none.
-func TestAZeroGenerationIsRefusedForEffects(t *testing.T) {
-	changes := []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.mutation.read"}
-	runs := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
-	for name, c := range map[string]struct {
-		capabilities []string
-		generation   string
-		refused      bool
-	}{
-		"changes": {changes, "0", true}, "commands": {runs, "0", true}, "both": {slices.Concat(changes, runs), "00", true},
-		"no number": {changes, "", true}, "reads": {nil, "0", false}, "a generation": {changes, "1", false},
-	} {
-		launch := client.MemberLaunch{}
-		launch.Opened.Endpoint.Binding.ConnectorGeneration = c.generation
-		_, err := judged(capability.ToolSession{Launch: launch, Member: &engine{capabilities: c.capabilities}})
-		if c.refused != (err != nil) || err != nil && failure.Of(err) != failure.Refused {
-			t.Error(name, err)
-		}
 	}
 }

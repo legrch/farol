@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -144,7 +145,7 @@ func (a Models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capabil
 	out := capability.TaskSourceModelResolution{Status: string(resolved.Status)}
 	if resolved.Selection != nil {
 		x := resolved.Selection
-		out.Selection = &capability.TaskSourceModelSelection{Harness: x.Harness, ModelAlias: x.ModelAlias, Model: x.Model, ConfigSHA256: resolved.ConfigSHA256}
+		out.Selection = &source.Selection{Harness: x.Harness, ModelAlias: x.ModelAlias, Model: x.Model, ConfigSHA256: resolved.ConfigSHA256}
 		if x.Effort != nil {
 			value := *x.Effort
 			out.Selection.Effort = &value

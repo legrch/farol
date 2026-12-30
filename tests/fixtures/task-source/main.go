@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	policyapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	policycontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
@@ -31,7 +32,7 @@ func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (
 	mapped := capability.TaskSourceModelResolution{Status: out.Status}
 	if out.Selection != nil {
 		s := out.Selection
-		mapped.Selection = &capability.TaskSourceModelSelection{Harness: s.Harness, ModelAlias: s.ModelAlias, Model: s.Model, Effort: s.Effort, ConfigSHA256: out.ConfigSHA256}
+		mapped.Selection = &source.Selection{Harness: s.Harness, ModelAlias: s.ModelAlias, Model: s.Model, Effort: s.Effort, ConfigSHA256: out.ConfigSHA256}
 	}
 	return mapped, nil
 }

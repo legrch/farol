@@ -9,12 +9,14 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -128,6 +130,7 @@ func TestNeverDispatchedReceiptIdentitySyntaxAndRevisionBounds(t *testing.T) {
 		})
 	}
 }
+
 func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 	for _, name := range []string{"nil-origin", "nil-turns", "nonempty-turns", "zero-digest", "scope", "root", "revision", "prior-history"} {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +166,7 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 		})
 	}
 }
+
 func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
 	s, m, p := terminated(t)
 	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != nil {
@@ -550,5 +554,143 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	}
 	if b.sends != 2 || len(results.records) != 2 {
 		t.Fatal("handoff executed replacement work")
+	}
+}
+
+func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
+	for _, name := range []string{"read", "multiple", "queued-cancel"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			b := binding()
+			g := &trackingGate{}
+			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
+			deps := lifecycle.Dependencies{Gate: g, Journal: j}
+			if name == "queued-cancel" {
+				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
+				deps.Codec, deps.IntentDigests, deps.ResultBytesLimit = codec.Lifecycle{}, intent.SHA256{}, lifecycle.OutputBytesLimit
+			}
+			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixed := cancelledReceipt(b).Write.Turns[0].Binding
+			ids := []string{"operation"}
+			if name == "multiple" {
+				ids = []string{"operation-z", "operation-a"}
+			}
+			var handles []capability.BoundTurn
+			for _, id := range ids {
+				fixed.OperationID, fixed.TurnID = id, id
+				if name == "queued-cancel" {
+					i := domainconversation.Input{Binding: fixed, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "fixture"}
+					c, err := createOn(actual, ctx, i)
+					if err != nil {
+						t.Fatal(err)
+					}
+					handles = append(handles, c.AdmissionOwner())
+					continue
+				}
+				h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := withdrawOn(actual, ctx, h); err != nil {
+					t.Fatal(err)
+				}
+				handles = append(handles, h)
+			}
+			origin, err := retired(actual, ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "queued-cancel" && (len(j.writes) != 4 || j.writes[1].Entry.Kind != "enqueue" || j.writes[2].Entry.Kind != "cancel") {
+				t.Fatal("the queued turn was not cancelled before handoff")
+			}
+			for _, h := range handles {
+				if err := h.WithCurrent(ctx, func(c *capability.CurrentTurn) error {
+					if c != nil {
+						t.Fatal("closed read remained current")
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m := &memoryStore{inside: &g.inside}
+			s, _ := New(m)
+			p, err := captured(s, ctx, b, "handoff", origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := m.head.Record.Receipt.Write
+			if len(w.Turns) != len(ids) || w.PreviousRevision != uint64(len(j.writes)) {
+				t.Fatal("actual turns/history lost")
+			}
+			for _, retired := range w.Turns {
+				entry := j.writes[retired.AcknowledgedRevision-1].Entry
+				if entry.Kind != "acknowledge" || !entry.Closed || entry.Binding != retired.Binding || entry.After != retired.Snapshot {
+					t.Fatal("ACK revision is not exact original transition")
+				}
+			}
+			d, err := acked(s, ctx, handoff.ACK{Publication: *p})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Terminal and host drain are explicit fixtures, not process evidence.
+			if err := observe(ctx, s, terminal(*p, d)); err != nil {
+				t.Fatal(err)
+			}
+			next, err := consumeOnce(s, ctx, *p, consumption())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := next.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+				if !journal.SameRetirement(r.Write, w) {
+					t.Fatal("consumed proof lost original receipt")
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
+				t.Fatal("proof replay", err)
+			}
+			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, Refused) {
+				t.Fatal("consumption replay", err)
+			}
+		})
+	}
+}
+
+func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
+	for _, revision := range []uint64{2, 3} {
+		t.Run(map[uint64]string{2: "cancel", 3: "ACK"}[revision], func(t *testing.T) {
+			ctx := context.Background()
+			b := binding()
+			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}, failRevision: revision}
+			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, err := admitOn(actual, ctx, cancelledReceipt(b).Write.Turns[0].Binding, strings.Repeat("a", 64))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := withdrawOn(actual, ctx, h); err == nil {
+				t.Fatal("unknown withdrawal succeeded")
+			}
+			origin, err := retired(actual, ctx)
+			if origin != nil || !errors.Is(err, lifecycle.Unsettled) {
+				t.Fatal("unknown minted origin", err)
+			}
+			m := &memoryStore{}
+			s, _ := New(m)
+			if p, err := captured(s, ctx, b, "handoff", origin); p != nil || err == nil || m.calls != 0 {
+				t.Fatal("unknown origin captured", err)
+			}
+			if uint64(len(j.writes)) != revision {
+				t.Fatal("unknown journal retried")
+			}
+		})
 	}
 }

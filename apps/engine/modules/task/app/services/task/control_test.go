@@ -569,3 +569,120 @@ func TestControlRefusesInvalidCommandsBeforeAnyEffect(t *testing.T) {
 		t.Fatalf("refused control had effects: calls %d->%d ops %d->%d", calls, p.calls, ops, len(j.ops))
 	}
 }
+
+func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
+	s, _, _, f, _ := setup(task.Claude)
+	create(t, s, task.Claude)
+	for _, action := range []task.Action{task.Message, task.Cancel, task.Continue} {
+		_, err := s.Control(ctx, ControlCommand{"control-" + string(action), "task-1", "follow-up", action})
+		if err == nil {
+			t.Fatal(action)
+		}
+	}
+	if f.calls != 1 {
+		t.Fatal(f.calls)
+	}
+	_, err := s.Control(ctx, ControlCommand{"resume", "task-1", "follow-up", task.Resume})
+	if !errors.Is(err, task.ErrState) {
+		t.Fatal(err)
+	}
+}
+
+func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
+	for _, p := range []task.Provider{task.Codex, task.Claude} {
+		t.Run(string(p), func(t *testing.T) {
+			s, j, _, f, _ := setup(p)
+			create(t, s, p)
+			complete(t, s)
+			action := task.Continue
+			if p == task.Claude {
+				action = task.Resume
+			}
+			f.receipt.Reference = reference(p, "turn-2")
+			r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next message", action})
+			if err != nil || r.Receipt.State != task.Known {
+				t.Fatalf("%+v %v", r, err)
+			}
+			snapshot, _ := j.Read(ctx, "task-1")
+			if snapshot.Task.Reference != reference(p, "turn-2") || snapshot.Task.DispatchID != "follow-up" || snapshot.Task.Result != "" {
+				t.Fatal(snapshot)
+			}
+			// Repeat the earlier create/result receipt after a later turn: historical proof.
+			create(t, s, p)
+			if f.calls != 2 {
+				t.Fatal(f.calls)
+			}
+		})
+	}
+	for _, ref := range []task.Reference{{ThreadID: "foreign", TurnID: "turn-2"}, {ThreadID: "thread", TurnID: "turn-1"}} {
+		s, _, _, f, _ := setup(task.Codex)
+		create(t, s, task.Codex)
+		complete(t, s)
+		f.receipt.Reference = ref
+		r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next", task.Continue})
+		if err != nil || r.Receipt.State != task.Uncertain {
+			t.Fatalf("%+v %v", r, err)
+		}
+		_, err = s.Control(ctx, ControlCommand{"new-key", "task-1", "next", task.Continue})
+		if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
+			t.Fatal(err, f.calls)
+		}
+	}
+}
+
+func TestCancelAcknowledgementIsNotTerminal(t *testing.T) {
+	s, _, _, f, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	f.receipt.CancelRequested = true
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	if err != nil || !r.Receipt.CancelRequested {
+		t.Fatal(r, err)
+	}
+	f.observation.Lifecycle = task.Running
+	f.observation.Result = ""
+	status, err := s.Status(ctx, StatusQuery{"task-1"})
+	if err != nil || status.Task.Lifecycle != task.Running || !status.Task.CancelRequested {
+		t.Fatal(status, err)
+	}
+	f.observation.Lifecycle = task.Interrupted
+	result, err := s.Result(ctx, ResultQuery{"task-1"})
+	if err != nil || result.Lifecycle != task.Interrupted || !result.Retained {
+		t.Fatal(result, err)
+	}
+}
+
+func TestMessageMustAcknowledgeExactActiveTurn(t *testing.T) {
+	s, _, _, f, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	f.receipt.Reference.TurnID = "foreign"
+	r, err := s.Control(ctx, ControlCommand{"steer", "task-1", "adjust task", task.Message})
+	if err != nil || r.Receipt.State != task.Uncertain {
+		t.Fatal(r, err)
+	}
+	_, err = s.Control(ctx, ControlCommand{"another-steer", "task-1", "adjust task", task.Message})
+	if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
+		t.Fatal(err, f.calls)
+	}
+}
+
+func TestCancelReceiptCannotPretendTerminalProof(t *testing.T) {
+	s, _, _, f, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	f.receipt.CancelRequested = true
+	f.receipt.Lifecycle = task.Interrupted
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	if err != nil || r.Receipt.State != task.Uncertain {
+		t.Fatal(r, err)
+	}
+}
+
+func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
+	s, _, _, f, _ := setup(task.Claude)
+	create(t, s, task.Claude)
+	f.caps.Cancel = true
+	f.receipt.CancelRequested = true
+	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	if err != nil || r.Receipt.State != task.Known || r.Receipt.Reference.InvocationID != "create-1" {
+		t.Fatal(r, err)
+	}
+}

@@ -201,7 +201,7 @@ have it 30 more for the sentinel, so the desktop gives them 75 and loses one tha
 is late alone. It asks again, as a new call, for one that Go had no room to run. A
 late recovery is unknown until its answer comes: the desktop then reads the tasks
 again, and until then counts them as unsaved, so that Quit
-waits for it within its deadline. `recover` asks `app/services/session` for the saved contexts,
+waits for it within its deadline. `recover` asks `app/services/continuity` for the saved contexts,
 writes each task's context that changed and answers
 the state; a context that cannot be read is shown blocked. A save of unknown
 outcome ends it as unknown. A refusal gives no tasks and says nothing of the
@@ -347,7 +347,7 @@ again from the same calls.
 
 Earlier versions compacted these conversations for a Codex host. Nothing starts
 a compaction, asks for a summary or reads a page of one any more. What they left
-is met by `app/services/session` at two events only: a start (`Continuity.Restore`)
+is met by `app/services/continuity` at two events only: a start (`Continuity.Restore`)
 and the close of the task (`Continuity.Delete`). Each step of the session is
 durable before the next, and the calls about one task run one at a time.
 
@@ -379,7 +379,7 @@ when the turn is known to be over: a summary is kept, or nothing was sent. A kep
 was judged against its original history when it was stored. A
 record that cannot be read concludes nothing: the attempt and the fence stay.
 
-`Recover` is what a start makes of the store for the fence: every summary past
+`reconcile` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
 fence that cannot be reconciled is held by a sentinel record. A context with no
 session record and no summary request is no unreadable store: its first
@@ -388,12 +388,12 @@ session is stored blocked by its completed turn is removed instead of fenced,
 and only once every task, attempt and session was read. After the fence follows
 the store, the start, unless the close cut it off, writes what it concluded to `summary-fence-recovery.json`
 in the state directory, for diagnostics only; a write that fails decides
-nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
+nothing. `shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
 The engine runs this itself; a host only asks for it, without arguments.
 `inbound/rpc/registry` serves `task.context.recover` and `task.context.delete`.
-The tab registry applies the recovered summaries directly. `app/services/session` asks the launch root once per
+The tab registry applies the recovered summaries directly. `app/services/continuity` asks the launch root once per
 engine whether a record stands in the fence, one it cannot list counting as
 standing. Where none does, the store is not opened, read or changed. Where one
 does, `Continuity.Restore` runs as above with the registry's task IDs, saying

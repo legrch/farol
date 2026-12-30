@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )

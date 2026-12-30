@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
@@ -175,7 +175,7 @@ func original(binding session.Binding, request session.Request) session.Original
 func start(t *testing.T, c *chat.Continuity, tasks ...string) *chat.RestoreResult {
 	t.Helper()
 	result, err := c.Restore(ctx, chat.RestoreCommand{Tasks: tasks, Loaded: true, ModelID: binding.ModelID})
-	if err != nil || result.Fence.Status != chat.FenceReconciled {
+	if err != nil || result.Fence.Status != "reconciled" {
 		t.Fatal(result, err)
 	}
 	return result
