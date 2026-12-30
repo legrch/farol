@@ -197,8 +197,7 @@ func code(err error) string {
 		return err.Error()
 	}
 	switch name := known.Code(); {
-	case strings.HasSuffix(name, "_UNAVAILABLE"), strings.HasSuffix(name, "_UNCONFIRMED") &&
-		name != "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED":
+	case strings.HasSuffix(name, "_UNAVAILABLE"), strings.HasSuffix(name, "_UNCONFIRMED"):
 		return "IO"
 	case name == "EXECUTION_FENCE_RECORD_INVALID":
 		return "INVALID"
