@@ -974,14 +974,14 @@ try {
   });
   // A driver file the filter misses would leave the digest unchanged.
   const recorded = new Set(report.sources.map((source) => source.path));
-  for (const file of [
-    "tests/support/probe.ts",
-    "apps/desktop/chatgpt/scripts/selectors.ts",
-    "apps/desktop/chatgpt/scripts/public/markdown.ts",
-    "apps/desktop/chatgpt/scripts/public/turn.ts",
-    "apps/desktop/chatgpt/scripts/physical/page.ts",
+  assert.ok(recorded.has("tests/support/probe.ts"), "probe");
+  for (const name of [
+    "scripts/selectors",
+    "scripts/public/markdown",
+    "scripts/public/turn",
+    "scripts/physical/page",
   ])
-    assert.ok(recorded.has(file), file);
+    assert.ok(recorded.has(`apps/desktop/chatgpt/${name}.ts`), name);
   report.sources.push({
     path: "tests/e2e/chatgpt-public-source.e2e.mjs",
     sha256: hash(await fs.readFile(filename)),
