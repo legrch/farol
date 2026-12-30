@@ -10,7 +10,6 @@ export const actionNames: Readonly<Record<string, string>> = {
   "computer.keep-settings": "Using the saved settings",
   "computer.remove-workspace": "Removing a workspace",
   "computer.rename": "Renaming a workspace",
-  "connector.check-attachment": "Checking the ChatGPT app",
   "connector.check-health": "Checking the connection",
   "connector.discover-client": "Finding the connection helper",
   "connector.repair": "Repairing the connection",
@@ -18,7 +17,5 @@ export const actionNames: Readonly<Record<string, string>> = {
   "connector.select-chatgpt-app": "Choosing the ChatGPT app",
   "connector.start": "Connecting",
   "connector.stop": "Disconnecting",
-  "connector.verify-app": "Checking the ChatGPT app",
-  "connector.verify-separate-app": "Checking the ChatGPT app",
   "support.export": "Exporting the support file",
 };

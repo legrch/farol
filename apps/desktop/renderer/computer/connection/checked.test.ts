@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
-import { checkedTime, previousAppCheck } from "./checked";
+import { checkedTime } from "./checked";
 
 const of = (settings: ReturnType<typeof readySettings>) =>
   ({
@@ -21,23 +21,4 @@ it("says when the connection was checked, or that the time is unknown", () => {
   settings.connectors.secureMcp.runtime = null;
   expect(checkedTime(of(settings))).toBe("time unavailable");
   expect(checkedTime(unread)).toBe("time unavailable");
-});
-
-it("tells a verification of these settings from an earlier one", () => {
-  const settings = readySettings(true);
-  const connector = settings.connectors.secureMcp;
-  connector.lastVerifiedAttachment = connector.attachment;
-  const when = new Date(connector.attachment!.verifiedAt).toLocaleString();
-  expect(previousAppCheck(of(settings))).toEqual({
-    when,
-    currentSettings: true,
-  });
-  connector.generation += 1;
-  expect(previousAppCheck(of(settings))).toEqual({
-    when,
-    currentSettings: false,
-  });
-  connector.lastVerifiedAttachment = null;
-  expect(previousAppCheck(of(settings))).toBeNull();
-  expect(previousAppCheck(unread)).toBeNull();
 });

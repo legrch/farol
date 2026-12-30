@@ -70,11 +70,6 @@ export function browserPresentationDue(
     booting ||
     !browserPresentationAllowed(state) ||
     state.destination.area !== "chatgpt" ||
-    (state.destination.connectionCheckReturn === true &&
-      [
-        "settings:connector.verify-app:",
-        "settings:connector.verify-separate-app:",
-      ].some((id) => state.intents[id]?.state === "pending")) ||
     state.route === "loaded" ||
     state.destination.taskId !== "" ||
     state.intents["settings:chatgpt.present-browser:"] ||

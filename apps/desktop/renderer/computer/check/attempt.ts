@@ -1,10 +1,10 @@
-// The receipts of the tests, each under its own attempt.
+// The receipts of the Pings, each under its own attempt.
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
-// A test records each attempt under its own operation id, so the next attempt
+// A Ping records each attempt under its own operation id, so the next attempt
 // does not replace the last one. Other ids name the subject the action is on.
-const separateAttempt = /^(connection-test:run):/u;
+const attempt = /^(connection-test:run):/u;
 
 const ownCustody = /^connection-test:run:[0-9a-f-]{36}$/u;
 /** A Ping keeps its own attempt and holds no other command. */
@@ -17,7 +17,7 @@ export function refusalAnswered(
   intent: Intent,
   intents: WindowSnapshot["intents"],
 ): boolean {
-  const action = separateAttempt.exec(intent.id)?.[1];
+  const action = attempt.exec(intent.id)?.[1];
   if (!action) return false;
   const keys = Object.keys(intents);
   return keys.slice(keys.indexOf(intent.id) + 1).some((key) => {

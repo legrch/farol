@@ -25,6 +25,7 @@ const readiness = {
   unavailable: null,
   outcomeUnknown: false,
 };
+const { verified: _, ...connected } = readiness;
 export function settings(revision = 1) {
   return structuredClone(
     ProductSettingsSchema.parse({
@@ -44,7 +45,7 @@ export function settings(revision = 1) {
       setup: {
         chatgpt: readiness,
         computer: readiness,
-        connect: readiness,
+        connect: connected,
         hosts: readiness,
         verify: readiness,
       },

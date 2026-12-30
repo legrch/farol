@@ -4,7 +4,6 @@ import { signInPresentation } from "./presentation";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";
-import { connectorVerificationInFlight } from "../../computer/connection/verifying";
 
 export const signInStep: StepCheck = (
   snapshot,
@@ -28,8 +27,6 @@ export const signInStep: StepCheck = (
       failures: [],
     };
   const unread = observation?.state === "unknown";
-  const browserCheckRunning =
-    unread && connectorVerificationInFlight(snapshot, local);
   const seen = readStep(snapshot, inputsChanged, local, {
     step: "signin",
     commands: ["chatgpt.verify", "chatgpt.open-sign-in"],
@@ -38,7 +35,7 @@ export const signInStep: StepCheck = (
     checked: Boolean(
       snapshot.setupSignInCheck || settings?.setup.chatgpt.verified,
     ),
-    reading: observation?.pending === true || browserCheckRunning,
+    reading: observation?.pending === true,
     undone: signedOut,
     unread,
   });
@@ -54,9 +51,6 @@ export const signInStep: StepCheck = (
       : null,
     unread:
       "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session.",
-    reading: browserCheckRunning
-      ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-      : null,
     refused: pageNotReady ? SIGN_IN_PAGE_NOT_READY : null,
     failed:
       "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol.",

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { selectApp } from "./select";
+import { readySettings } from "../../../../../tests/renderer/setup-fixture";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { keepChoice, selectApp } from "./select";
 
 const chosen = {
   appName: "Farol",
@@ -31,10 +33,50 @@ describe("saving the app's name", () => {
   it.each([
     ["an invalid name", { nameValid: false }, false],
     ["no tunnel", { tunnelId: null }, false],
-    ["a test under way", {}, true],
+    ["a save under way", {}, true],
   ])("sends nothing with %s", async (_case, change, busy) => {
     const p = port(busy);
     await selectApp(p, { ...chosen, ...change });
     expect(p.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("keeping the shown name before a test", () => {
+  const window_ = (state: "applied" | "refused", moved = false) => {
+    const settings = readySettings(true);
+    const destination = { area: "setup", setupStep: "attachment" };
+    let latest = {
+      destination,
+      configuration: { status: "ready", settings },
+    } as unknown as WindowSnapshot;
+    const p = {
+      busy: { current: false },
+      saving: vi.fn(),
+      snapshot: () => latest,
+      run: vi.fn(async () => {
+        if (moved)
+          latest = { ...latest, destination: { ...destination } } as never;
+        return { id: "i", state, code: null };
+      }),
+    };
+    return p;
+  };
+
+  it("sends nothing for the name that is saved already", async () => {
+    const p = window_("applied");
+    expect(await keepChoice(p, chosen)).toBe(true);
+    expect(p.run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["saved", "applied", false, true],
+    ["refused", "refused", false, false],
+    ["saved after he left the page", "applied", true, false],
+  ] as const)("another name %s", async (_case, state, moved, goes) => {
+    const p = window_(state, moved);
+    expect(await keepChoice(p, { ...chosen, appName: "Another" })).toBe(goes);
+    expect(p.run).toHaveBeenCalledOnce();
+    expect(p.saving.mock.calls).toEqual([[true], [false]]);
+    expect(p.busy.current).toBe(false);
   });
 });

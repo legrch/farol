@@ -30,12 +30,7 @@ const tunnelId = "synthetic-tunnel";
 
 function document(at: number, fence: boolean, runtime = false) {
   const value = readySettings();
-  // Go withdraws the challenge with the runtime it was given to.
-  if (!runtime)
-    Object.assign(value.connectors.secureMcp, {
-      runtime: null,
-      challenge: null,
-    });
+  if (!runtime) value.connectors.secureMcp.runtime = null;
   else value.connectors.secureMcp.runtime!.connectorGeneration = generation;
   value.connectors.secureMcp.generation = generation;
   value.revision = at;
@@ -82,13 +77,6 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
   );
 
   it.each([
-    [
-      "a pending app check of the same document",
-      (value: ReturnType<typeof document>) => {
-        value.connectors.secureMcp.appVerificationPending = true;
-        value.setup.hosts.outcomeUnknown = true;
-      },
-    ],
     [
       "a saved runtime",
       (value: ReturnType<typeof document>) => {

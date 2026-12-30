@@ -109,9 +109,9 @@ it("keeps a refused action whose setup step does not pass, or has none", async (
   const settings = (
     value.configuration as { settings: ReturnType<typeof readySettings> }
   ).settings;
-  settings.connectors.secureMcp.attachment = null;
+  settings.connectors.secureMcp.confirmed = null;
   for (const intents of [
-    refused("settings:connector.verify-app:"),
+    refused("settings:connector.test-connection:"),
     refused("settings:support.export:"),
   ]) {
     const h = await mount({ ...value, intents });

@@ -4,52 +4,39 @@ import { expect, it, vi } from "vitest";
 import type { RendererFacade } from "../../contract/facade";
 import type { Actions } from "../../command/dispatch/actions";
 import type { CheckPage } from "./model";
-import { VerifySection } from "./verify";
+import { TestSection } from "./section";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-type Does = NonNullable<CheckPage["gate"]["action"]>["does"];
+type Does = NonNullable<CheckPage["gate"]["action"]>;
 
 it("sends the notice's action where it belongs", () => {
   const facade = { navigate: vi.fn() } as unknown as RendererFacade;
   const actions = {
-    refresh: vi.fn(async () => null),
+    refresh: vi.fn(async () => undefined),
     run: vi.fn(async () => null),
   };
-  const onRefresh = vi.fn();
   const host = document.createElement("div");
   const root = createRoot(host);
-  const click = (does: Partial<Does>, waiting = false) => {
+  const click = (does: Partial<Does>) => {
     const page = {
-      confirmation: { waiting },
-      gate: {
-        failures: [],
-        action: { does, label: "Act", disabled: false },
-      },
+      gate: { failures: [], action: { label: "Act", ...does } },
       earlier: null,
-      below: { kind: "ready", note: null },
+      passed: null,
     } as unknown as CheckPage;
     act(() =>
       root.render(
-        <VerifySection
+        <TestSection
           page={page}
           facade={facade}
           actions={actions as unknown as Actions}
           message=""
-          told={null}
-          probe={null}
           action={null}
-          onRefresh={onRefresh}
-          onReview={vi.fn()}
-          onPrepare={() => false}
         />,
       ),
     );
     act(() => host.querySelector("button")!.click());
   };
-  click({ kind: "refresh" }, true);
-  expect(onRefresh).toHaveBeenCalledTimes(1);
-  expect(actions.refresh).not.toHaveBeenCalled();
   click({ kind: "refresh" });
   expect(actions.refresh).toHaveBeenCalledTimes(1);
   click({ kind: "keep" });

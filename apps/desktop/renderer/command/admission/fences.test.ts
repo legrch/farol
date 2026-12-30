@@ -40,7 +40,7 @@ it("holds only what leans on the same thing, and names what holds", () => {
   const held = over(lost("settings:model.rollback:"));
   const holds = vi.fn();
   const fences = (target: "computer" | "model") =>
-    dependencyFences(held, target, [], false, false, false, holds).unknown;
+    dependencyFences(held, target, [], false, false, holds).unknown;
   expect(fences("computer")).toBe(false);
   expect(holds).not.toHaveBeenCalled();
   expect(fences("model")).toBe(true);

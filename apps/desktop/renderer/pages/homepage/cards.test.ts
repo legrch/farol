@@ -61,7 +61,6 @@ it("shows the connection's status with its mark, title and text", () => {
         workspaces: 1,
         noun: "workspace",
       },
-      verification: null,
       review: null,
     },
   });

@@ -366,43 +366,26 @@ it.each(["SETUP_INCOMPLETE", "SETTINGS_WRITE_FAILED", "unknown"])(
 );
 
 describe("Goal17 explicit ChatGPT presentation", () => {
-  it("reads the current confirmation after an overlapping refresh supersedes the completed check", async () => {
+  it("shows a confirmation the engine wrote by itself at the settings change", async () => {
     const f = fixture();
     const data = bootstrap();
     data.configuration.settings = readySettings();
-    const verified = readySettings(true);
-    verified.revision = data.configuration.settings.revision + 1;
     let current = data.configuration;
     vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
       ...data,
       configuration: current,
     }));
-    const reply = deferred<unknown>();
-    vi.mocked(f.api.configure).mockImplementation((command) =>
-      command.kind === "connector.verify-app"
-        ? reply.promise
-        : Promise.resolve({ ok: true, snapshot: current }),
-    );
     const c = new WindowController(f.api);
     await c.start();
-    const attempt = c.configure(
-      { kind: "connector.verify-app" },
-      `settings:connector.verify-app:${"a".repeat(64)}`,
-    );
-    await c.refresh();
-    current = { status: "ready", settings: verified };
-    reply.resolve({ ok: true, snapshot: current });
-    expect((await attempt).state).toBe("applied");
+    expect(computerSetup(c.getSnapshot()).externalAccessVerified).toBe(false);
+    const confirmed = readySettings(true);
+    confirmed.revision = current.settings.revision + 1;
+    current = { status: "ready", settings: confirmed };
+    f.emit("configuration", current);
     await vi.waitFor(() =>
       expect(computerSetup(c.getSnapshot()).externalAccessVerified).toBe(true),
     );
-    expect(
-      vi
-        .mocked(f.api.configure)
-        .mock.calls.filter(
-          ([command]) => command.kind === "connector.verify-app",
-        ),
-    ).toHaveLength(1);
+    expect(f.api.configure).not.toHaveBeenCalled();
     c.dispose();
   });
   it("routes history shortcut events through the same back and forward navigation", async () => {
@@ -1240,7 +1223,7 @@ it("opens completed Setup on Home twice while live checks change without grantin
   const data = bootstrap();
   data.configuration.settings.setup.journey.dismissed = true;
   data.configuration.settings.general.openAtLaunch = "home";
-  data.configuration.settings.connectors.secureMcp.attachment = null;
+  data.configuration.settings.connectors.secureMcp.confirmed = null;
   for (const state of ["ready", "unreachable"] as const) {
     const saved = structuredClone(data);
     if (saved.configuration.settings.connectors.secureMcp.runtime)
@@ -1257,20 +1240,14 @@ it("opens completed Setup on Home twice while live checks change without grantin
   }
   expect(f.api.configure).not.toHaveBeenCalled();
 });
-it("a verified attachment without finished Setup still opens Welcome", async () => {
+it("a confirmed app without finished Setup still opens Welcome", async () => {
   const f = fixture();
   const data = bootstrap();
   data.configuration.settings.general.openAtLaunch = "home";
-  data.configuration.settings.connectors.secureMcp.lastVerifiedAttachment = {
+  data.configuration.settings.connectors.secureMcp.confirmed = {
     tunnelId: "fixture-tunnel",
-    workspaceId: null,
     connectorGeneration: 1,
-    runtimeGeneration: "a".repeat(64),
-    computerGeneration: 1,
-    buildId: "3".repeat(64),
-    challengeSha256: "b".repeat(64),
-    receiptSha256: "c".repeat(64),
-    verifiedAt: "2026-10-02T20:00:00.000Z",
+    confirmedAt: "2026-10-02T20:00:00.000Z",
   };
   vi.mocked(f.api.bootstrap).mockResolvedValue(data);
   const c = new WindowController(f.api);
@@ -4720,85 +4697,6 @@ describe("automatic Setup sign-in after the owner login flow", () => {
   );
 });
 
-it("rechecks sign-in after a challenge-scoped connector check outlasts the passive-read budget", async () => {
-  vi.useFakeTimers();
-  const f = fixture();
-  const data = bootstrap();
-  data.configuration.settings = readySettings();
-  vi.mocked(f.api.bootstrap).mockResolvedValue(data);
-  const pending = deferred<unknown>();
-  let checking = false;
-  let after = false;
-  let readsAfter = 0;
-  let sends = 0;
-  vi.mocked(f.api.configure).mockImplementation(async (command) => {
-    if (command.kind === "chatgpt.observe-sign-in") {
-      const status =
-        checking || (after && ++readsAfter === 1) ? "unknown" : "authenticated";
-      const reply = signInReply(command, status, {
-        status: "ready",
-        settings: data.configuration.settings,
-      });
-      return {
-        ...reply,
-        evidence: {
-          ...reply.evidence,
-          binding: {
-            documentGeneration: checking || after ? 2 : 1,
-            sequence: 3,
-          },
-        },
-      };
-    }
-    if (command.kind === "chatgpt.verify")
-      return {
-        ok: true,
-        snapshot: data.configuration,
-        evidence: {
-          kind: "chatgpt.readiness",
-          state: "authenticated",
-          code: null,
-        },
-      };
-    if (command.kind === "connector.verify-app") {
-      sends++;
-      checking = true;
-      f.emit("route", { state: "loading" });
-      f.emit("route", { state: "loaded" });
-      await pending.promise;
-      checking = false;
-      after = true;
-      return { ok: true, snapshot: data.configuration };
-    }
-    throw Error("unexpected effect");
-  });
-  const c = new WindowController(f.api);
-  try {
-    await c.start();
-    f.emit("route", { state: "loaded" });
-    await vi.advanceTimersByTimeAsync(0);
-    const check = c.configure(
-      { kind: "connector.verify-app" },
-      `settings:connector.verify-app:${"a".repeat(64)}`,
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sends).toBe(1);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(c.getSnapshot().signInObservation?.state).toBe("unknown");
-    pending.resolve(undefined);
-    await vi.advanceTimersByTimeAsync(0);
-    await check;
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(c.getSnapshot().signInObservation?.state).toBe("authenticated");
-    expect(setupChecklist(c.getSnapshot()).entries[0]?.state).toBe("verified");
-    expect(readsAfter).toBeGreaterThanOrEqual(2);
-    expect(sends).toBe(1);
-  } finally {
-    c.dispose();
-    vi.useRealTimers();
-  }
-});
-
 it.each([false, true])(
   "reconsiders login after the actual return command settles, retaining unknown=%s",
   async (unknown) => {
@@ -4860,98 +4758,6 @@ it.each([false, true])(
   },
 );
 
-it("renews sign-in on the final Setup step after a connector check navigates its browser", async () => {
-  const f = fixture();
-  let checking = false;
-  let finish!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  let documentGeneration = 1,
-    checks = 0,
-    sends = 0,
-    attached = false;
-  const current = () => ({
-    status: "ready" as const,
-    settings: readySettings(attached),
-  });
-  vi.mocked(f.api.bootstrap).mockResolvedValue({
-    ...bootstrap(),
-    configuration: current(),
-  });
-  vi.mocked(f.api.configure).mockImplementation(async (command) => {
-    if (command.kind === "chatgpt.observe-sign-in") {
-      const reply = signInReply(
-        command,
-        checking ? "unknown" : "authenticated",
-      );
-      return {
-        ...reply,
-        evidence: {
-          ...reply.evidence,
-          binding: { documentGeneration, sequence: documentGeneration + 1 },
-        },
-      };
-    }
-    if (command.kind === "chatgpt.verify") {
-      checks++;
-      return {
-        ok: true,
-        snapshot: current(),
-        evidence: {
-          kind: "chatgpt.readiness",
-          state: "authenticated",
-          code: null,
-        },
-      };
-    }
-    if (command.kind === "connector.verify-app") {
-      sends++;
-      checking = true;
-      documentGeneration++;
-      f.emit("route", { state: "loading" });
-      f.emit("route", { state: "loaded" });
-      await pending;
-      checking = false;
-      attached = true;
-      return { ok: true, snapshot: current() };
-    }
-    return { ok: true, snapshot: current() };
-  });
-  const c = new WindowController(f.api);
-  await c.start();
-  try {
-    f.emit("route", { state: "loaded" });
-    c.navigate({ area: "setup", setupStep: "signin" });
-    await vi.waitFor(() =>
-      expect(setupChecklist(c.getSnapshot()).entries[0]?.state).toBe(
-        "verified",
-      ),
-    );
-    expect(checks).toBe(1);
-    c.navigate({ area: "chatgpt", connectionCheckReturn: true });
-    const check = c.configure(
-      { kind: "connector.verify-app" },
-      "settings:connector.verify-app:",
-    );
-    c.navigate({ area: "setup", setupStep: "attachment" });
-    await vi.waitFor(() => expect(sends).toBe(1));
-    await vi.waitFor(() =>
-      expect(c.getSnapshot().signInObservation?.state).toBe("unknown"),
-    );
-    finish();
-    await check;
-    await vi.waitFor(() =>
-      expect(setupChecklist(c.getSnapshot()).ready).toBe(true),
-    );
-    expect(checks).toBe(2);
-    expect(sends).toBe(1);
-    expect(c.getSnapshot().destination.setupStep).toBe("attachment");
-  } finally {
-    c.dispose();
-  }
-});
-
 it.each(
   [false, true].flatMap((sameBuild) =>
     [1, 4].map((unknownReads) => [sameBuild, unknownReads] as const),
@@ -5011,7 +4817,7 @@ it.each(
         vi
           .mocked(f.api.configure)
           .mock.calls.some(
-            ([command]) => command.kind === "connector.verify-app",
+            ([command]) => command.kind === "connector.test-connection",
           ),
       ).toBe(false);
     } finally {
@@ -5267,8 +5073,6 @@ it.each(["unknown", "signed_out"] as const)(
     const f = fixture();
     const data = bootstrap();
     data.configuration.settings = readySettings();
-    data.configuration.settings.setup.connect.outcomeUnknown = true;
-    data.configuration.settings.connectors.secureMcp.appVerificationPending = true;
     vi.mocked(f.api.bootstrap).mockResolvedValue(data);
     vi.mocked(f.api.configure).mockImplementation(async (command) => {
       if (command.kind === "chatgpt.observe-sign-in")
@@ -5295,9 +5099,6 @@ it.each(["unknown", "signed_out"] as const)(
       f.emit("route", { state: "loaded" });
       await vi.advanceTimersByTimeAsync(40_000);
       expect(f.api.configure).toHaveBeenCalledTimes(perDocument * 2);
-      expect(c.getSnapshot().configuration).toMatchObject({
-        settings: { setup: { connect: { outcomeUnknown: true } } },
-      });
       expect(f.api.task).not.toHaveBeenCalled();
       c.dispose();
       await vi.advanceTimersByTimeAsync(20_000);

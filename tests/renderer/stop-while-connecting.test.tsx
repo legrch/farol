@@ -245,9 +245,8 @@ describe("Stop while connecting", () => {
     expect(h.sent()).toHaveLength(2);
   });
 
-  it("stops the repair of a new test from the attachment page", async () => {
+  it("stops a repair under way from the attachment page", async () => {
     const value = readySettings();
-    value.connectors.secureMcp.challenge = null;
     const h = await mount({ step: "attachment", value });
     const answer = deferred<unknown>();
     const sent: string[] = [];
@@ -258,7 +257,12 @@ describe("Stop while connecting", () => {
         : { ok: true, snapshot: h.configuration() };
     });
     expect(h.button("Cancel")).toBeUndefined();
-    await h.click("Prepare new test");
+    await act(async () => {
+      void h.c.configure(
+        { kind: "connector.repair" },
+        "settings:connector.repair:",
+      );
+    });
     await h.click("Cancel");
     await act(async () =>
       answer.resolve({

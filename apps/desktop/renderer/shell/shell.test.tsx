@@ -1898,26 +1898,25 @@ it("does not reopen completed Setup when the saved connection is offline", async
   expect(setup.querySelector(".setup-count")).toBeNull();
   expect(setup.getAttribute("title")).toBe("Setup · Open page");
 });
-it("keeps the tunnel Connected while a challenge-scoped connection test is in flight", async () => {
+it("keeps the tunnel Connected while a Ping is under way", async () => {
   const data = completedBootstrap();
   data.configuration.settings = readySettings();
   const { host, c, f } = await mount(data);
   const wait = deferred<unknown>();
   vi.mocked(f.api.configure).mockImplementation((command) =>
-    command.kind === "connector.verify-app"
+    command.kind === "connector.test-connection"
       ? wait.promise
       : Promise.resolve({ ok: true, snapshot: data.configuration }),
   );
   let pending!: ReturnType<typeof c.configure>;
   await act(async () => {
     pending = c.configure(
-      { kind: "connector.verify-app" },
-      `settings:connector.verify-app:${"a".repeat(64)}`,
+      { kind: "connector.test-connection", operationId: crypto.randomUUID() },
+      "connection-test:run:one",
     );
   });
   const setup = host.querySelector('.rail [aria-label="Setup"]')!;
   expect(setup.querySelector(".setup-count")).toBeNull();
-  expect(setup.getAttribute("title")).toBe("Setup · Open page");
   expect(
     host.querySelector('.rail-connection[data-connected="true"]'),
   ).toBeTruthy();
@@ -2009,7 +2008,7 @@ it.each([false, true])(
       setupStep: "signin",
     });
     expect(host.querySelector(".sign-in-context")).toBeNull();
-    // A separately requested attachment check keeps its own return destination.
+    // A test of the app keeps its own return destination.
     await act(async () =>
       c.navigate({ area: "chatgpt", connectionCheckReturn: true }),
     );
@@ -2072,31 +2071,6 @@ it("retains the permanent ChatGPT rail and browser layout while Computer is unre
   await act(async () => c.travel(-1));
   expect(c.getSnapshot().destination.area).toBe("chatgpt");
   expect(f.api.configure).toHaveBeenCalledTimes(1);
-});
-
-it("shows a connected local tunnel separately from an uncertain app check", async () => {
-  const data = completedBootstrap();
-  const settings = readySettings();
-  settings.setup.connect.outcomeUnknown = true;
-  settings.connectors.secureMcp.appVerificationPending = true;
-  settings.setup.journey.dismissed = true;
-  data.configuration.settings = settings;
-  const h = await mount(data);
-  expect(h.host.querySelector(".rail-connection")?.textContent).toBe(
-    "Connected",
-  );
-  expect(
-    h.host.querySelector('.rail-connection[data-connected="true"]'),
-  ).toBeTruthy();
-  expect(h.host.textContent).not.toContain(
-    "Connected — ChatGPT can reach this Mac",
-  );
-  expect(h.host.querySelector(".notification-count")).toBeNull();
-  expect(
-    vi
-      .mocked(h.f.api.configure)
-      .mock.calls.some(([command]) => command.kind === "connector.verify-app"),
-  ).toBe(false);
 });
 
 it("keeps a live workspace chooser out of attention until its result is unknown", async () => {

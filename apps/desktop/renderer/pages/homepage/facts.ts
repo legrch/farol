@@ -7,7 +7,6 @@ import { engineDown } from "../../../ipc/shell/runtime";
 import { unknownOwner } from "../../checkpoint/unknown";
 import { connectionPresentation } from "../../computer/connection/model";
 import { computerSetup } from "../../computer/connection/ready";
-import { connectorVerificationInFlight } from "../../computer/connection/verifying";
 import { setupChecklist } from "../setup/checklist";
 import { setupStepCheck } from "../setup/gate";
 import type { Step } from "./kinds";
@@ -111,7 +110,7 @@ export function readFacts(
 ) {
   const checklist = setupChecklist(snapshot, false, local);
   const computer = computerSetup(snapshot);
-  const connection = connectionPresentation(snapshot, local);
+  const connection = connectionPresentation(snapshot);
   // One unconfirmed action holds every step; only its own step can end it.
   const owner = unknownOwner(snapshot, local);
   const first = firstStep(checklist, computer, connection, owner);
@@ -128,7 +127,6 @@ export function readFacts(
   // lost sign-in action is named first.
   const signedOut =
     checklist.completed && owner !== "signin" && signedOutPage(snapshot);
-  const appChecking = connectorVerificationInFlight(snapshot, local);
   const restoring =
     snapshot.status === "starting" || snapshot.runtime === "starting";
   // Farol settles its own saved file mark; nothing is wrong while it looks.
@@ -148,8 +146,7 @@ export function readFacts(
     restoring ||
     checking ||
     // A check brings no stopped connection back, so it does not stand over one.
-    (!connection.notConnected &&
-      (snapshot.connectionChecking === true || appChecking)) ||
+    (!connection.notConnected && snapshot.connectionChecking === true) ||
     (checklist.completed && connectionPending);
   const progress =
     !down &&
@@ -164,7 +161,6 @@ export function readFacts(
     working,
     problem,
     signedOut,
-    appChecking,
     restoring,
     checkingFolders,
     down,

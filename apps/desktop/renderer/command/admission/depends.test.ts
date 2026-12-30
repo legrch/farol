@@ -7,8 +7,8 @@ import {
 } from "./depends";
 
 it.each([
-  ["connector.test-connection", "attachment"],
-  ["connector.select-chatgpt-app", "attachment"],
+  ["connector.test-connection", "computer"],
+  ["connector.select-chatgpt-app", "computer"],
   ["connector.start", "computer"],
   ["computer.rename", "computer"],
   ["chatgpt.open-browser", "chat"],
@@ -20,10 +20,6 @@ it.each([
 });
 
 it.each([
-  ["settings:connector.verify-app:", "attachment"],
-  [`settings:connector.verify-separate-app:${"a".repeat(64)}`, "attachment"],
-  ["settings:connector.verify-app:other", "shared"],
-  ["settings:connector.check-attachment:", "shared"],
   ["settings:model.rollback:", "model"],
   ["settings:chatgpt.present-browser:", "chat"],
   ["settings:chatgpt.verify:", "shared"],

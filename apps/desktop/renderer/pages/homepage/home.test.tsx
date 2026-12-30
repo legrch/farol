@@ -68,21 +68,6 @@ const failedTask = () => ({
     { ...task(), provider: "chatgpt" as const, lifecycle: "failed" as const },
   ],
 });
-const appCheck: ActivityEntry = {
-  id: "app-check",
-  at: 10,
-  kind: "connector.verify-app",
-  outcome: "pending",
-  source: "Setup",
-  phase: "pending",
-  inFlight: true,
-  label: "ChatGPT app check",
-  code: null,
-  taskId: "task-1",
-  turnId: "task-1",
-  generation: 1,
-  operation: null,
-};
 
 type Row = Readonly<{
   name: string;
@@ -101,9 +86,7 @@ type Row = Readonly<{
 
 const disconnect = (value: ProductSettings) => {
   value.connectors.secureMcp.runtime = null;
-  value.connectors.secureMcp.attachment = null;
-  value.connectors.secureMcp.challenge = null;
-  value.setup.connect.verified = null;
+  value.connectors.secureMcp.confirmed = null;
 };
 const uncheck = (value: ProductSettings) => {
   delete value.computer.workspaces[0]!.accessCheck;
@@ -122,15 +105,12 @@ const rows: readonly Row[] = [
     rail: "calm",
   },
   {
-    name: "the app is not verified again after a restart",
+    name: "the app is not asked to confirm again after a restart",
     settings: (value) => {
-      const connector = value.connectors.secureMcp;
-      connector.lastVerifiedAttachment = connector.attachment;
-      connector.attachment = null;
-      value.setup.connect.verified = null;
+      value.connectors.secureMcp.runtime!.runtimeGeneration = "e".repeat(64);
     },
     title: "Connected",
-    says: /Your ChatGPT setup is saved/u,
+    says: /ChatGPT can reach this Mac/u,
     offers: [],
     rail: "calm",
   },
@@ -220,16 +200,6 @@ const rows: readonly Row[] = [
     title: "Connected",
     never: /workspace needs attention/u,
     offers: [["general update", "unresolved-actions"]],
-    rail: "calm",
-  },
-  {
-    name: "an app check with no answer",
-    snapshot: () => ({
-      intents: intents("settings:connector.verify-app:", "unknown"),
-    }),
-    title: "Connected",
-    never: /workspace needs attention/u,
-    offers: [["Checking the ChatGPT app", "unresolved-actions"]],
     rail: "calm",
   },
   {
@@ -420,13 +390,6 @@ const rows: readonly Row[] = [
       ["general update", "unresolved-actions"],
     ],
     rail: "attention",
-  },
-  {
-    name: "the app check running",
-    snapshot: () => ({ activity: [appCheck], setupSignInCheck: null }),
-    title: "Checking ChatGPT connection…",
-    offers: [["View check", "chatgpt"]],
-    rail: "calm",
   },
   {
     name: "the connection coming back after a start",
@@ -697,8 +660,8 @@ describe("a check and the sign-in page", () => {
       const h = await read();
       await act(async () => {
         await h.c.configure(
-          { kind: "connector.verify-app" },
-          "settings:connector.verify-app:",
+          { ...command, operationId: operationId.replace(/1$/u, "3") },
+          key.replace(operationId, operationId.replace(/1$/u, "3")),
         );
       });
       await vi.waitFor(() => expect(h.seen()).toBe("authenticated"));
@@ -765,7 +728,7 @@ describe("a page signed out after setup", () => {
 
   // A finished setup does not read the page on its own. An action refused
   // because the page is signed out makes the window look, until it is not.
-  it("is read after a refused app check and leaves Home once signed in", async () => {
+  it("is read after a refused Ping and leaves Home once signed in", async () => {
     const settings = readySettings(true);
     settings.setup.journey = { currentStep: "connect", dismissed: true };
     const configuration = { status: "ready" as const, settings };
@@ -791,21 +754,26 @@ describe("a page signed out after setup", () => {
         </Services>,
       ),
     );
+    // The rows of their own; the refused Ping's note stays beside them.
     const attention = () =>
-      h.host.querySelector(".home-attention")?.textContent ?? "";
+      [...h.host.querySelectorAll(".home-attention .home-row-label")]
+        .map((row) => row.firstChild?.textContent)
+        .join("|");
     expect(sent()).toEqual([]);
     await act(async () => {
+      const operationId = "00000000-0000-4000-8000-000000000009";
       await h.c.configure(
-        { kind: "connector.verify-app" },
-        "settings:connector.verify-app:",
+        { kind: "connector.test-connection", operationId },
+        `connection-test:run:${operationId}`,
       );
     });
-    // The check shows the ChatGPT page; the owner comes back to Home.
     await act(async () => h.c.navigate({ area: "home" }));
     await vi.waitFor(() =>
       expect(attention()).toContain("ChatGPT is signed out"),
     );
-    expect(attention()).toContain("ChatGPT was signed out.");
+    expect(h.host.textContent).toContain(
+      "Nothing was sent: ChatGPT is signed out.",
+    );
     page = "authenticated";
     await act(async () => h.f.emit("route", { state: "loaded" }));
     await vi.waitFor(() =>

@@ -3,7 +3,6 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
 import { fencesNothing } from "./export";
 import { conflicts, intentDependency, type Dependency } from "./depends";
-import { setupCompletionChecks } from "../../checkpoint/completion";
 import { connectorRuntimeUncertain } from "../../../ipc/configuration/uncertainty";
 import {
   attemptOutgrown,
@@ -23,7 +22,6 @@ export function dependencyFences(
   snapshot: WindowSnapshot,
   target: Dependency,
   local: readonly Intent[] = [],
-  observingAttachment = false,
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
@@ -34,12 +32,6 @@ export function dependencyFences(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings
       : null;
-  const attachmentConfirmed = setupCompletionChecks(settings, {
-    buildId: snapshot.buildId ?? "",
-    current: snapshot.status === "current" && snapshot.runtime === "ready",
-    signInObservation: snapshot.signInObservation ?? null,
-    signInCheck: snapshot.setupSignInCheck ?? null,
-  }).attachment;
   let pending = false;
   let unknown = Boolean(
     settings &&
@@ -52,9 +44,6 @@ export function dependencyFences(
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
       (!recovering && connectorRuntimeUncertain(settings)) ||
-      (target === "attachment" &&
-        !observingAttachment &&
-        settings.setup.connect.outcomeUnknown) ||
       settings.setup.hosts.outcomeUnknown ||
       settings.setup.verify.outcomeUnknown ||
       settings.connectors.secureMcp.runtime?.state === "outcome_unknown" ||
@@ -72,30 +61,11 @@ export function dependencyFences(
       holds?.(intent);
     }
     if (intent.state !== "pending" && intent.state !== "unknown") return;
-    // SETTINGS_WRITE_FAILED was fenced above. External Send uncertainty alone
-    // is not an unrelated Settings write uncertainty.
+    // SETTINGS_WRITE_FAILED was fenced above. A lost Ping is not an unrelated
+    // Settings write uncertainty.
     if (key === intent.id && keepsOwnAttempt(key)) return;
-    let source =
+    const source =
       key === intent.id && retained ? intentDependency(intent.id) : "shared";
-    if (
-      source === "attachment" &&
-      intent.state === "unknown" &&
-      !(
-        (settings?.connectors.secureMcp.appVerificationPending === true ||
-          attachmentConfirmed) &&
-        intent.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
-      )
-    )
-      source = "shared";
-    // A matching current receipt qualifies today's fact without rewriting the
-    // earlier Send's history. Readback may inspect that fact, never replay Send.
-    if (
-      source === "attachment" &&
-      intent.state === "unknown" &&
-      intent.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN" &&
-      (observingAttachment || attachmentConfirmed)
-    )
-      return;
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";

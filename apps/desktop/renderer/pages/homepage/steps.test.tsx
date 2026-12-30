@@ -35,7 +35,7 @@ it("marks done/current/pending steps and continues at the first unfinished step"
   const value = working();
   const settings = readySettings(true);
   settings.connectors.secureMcp.runtime = null;
-  settings.connectors.secureMcp.attachment = null;
+  settings.connectors.secureMcp.confirmed = null;
   const h = await mount({
     ...value,
     configuration: { status: "ready", settings },

@@ -38,7 +38,6 @@ describe("sign-in hooks", () => {
     ["chatgpt.open-sign-in", setupOther, false],
     ["chatgpt.open-browser", chatgpt, false],
     ["chatgpt.verify", setupSignIn, false],
-    ["connector.verify-app", setupSignIn, false],
   ] as const)(
     "%s from %j starts an attempt: %s",
     (kind, destination, expected) =>
@@ -55,8 +54,6 @@ describe("sign-in hooks", () => {
     ["chatgpt.open-sign-in", setupSignIn, true],
     ["chatgpt.open-browser", setupSignIn, true],
     ["chatgpt.open-browser", chatgpt, false],
-    ["connector.verify-app", setupSignIn, true],
-    ["connector.verify-separate-app", setupOther, false],
   ] as const)(
     "%s from %j records a return: %s",
     (kind, destination, expected) => {

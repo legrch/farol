@@ -31,7 +31,7 @@ type StepRules = Readonly<{
   /** An early refusal may leave the previous check current. */
   confirms?: (intent: Intent) => boolean;
   /** Whose uncertain results hold it. */
-  fence: "chat" | "computer" | "attachment";
+  fence: "chat" | "computer";
   /** Whether the saved settings hold a check of it, current or not. */
   checked: boolean;
   /** Whether it is confirmed only while the connection runs. */
@@ -82,7 +82,6 @@ export function readStep(
     snapshot,
     rules.fence,
     local,
-    false,
     false,
     marked,
     (intent) => holding.push(intent),

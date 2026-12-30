@@ -107,9 +107,7 @@ type State = Readonly<{
 /** Nothing saved to give back: the owner disconnected, or never connected. */
 const nothingSaved = (value: ProductSettings) => {
   value.connectors.secureMcp.runtime = null;
-  value.connectors.secureMcp.attachment = null;
-  value.connectors.secureMcp.challenge = null;
-  value.setup.connect.verified = null;
+  value.connectors.secureMcp.confirmed = null;
 };
 
 const attention = {
@@ -322,7 +320,7 @@ const states: readonly State[] = [
 const appCheck: ActivityEntry = {
   id: "app-check",
   at: 10,
-  kind: "connector.verify-app",
+  kind: "connector.test-connection",
   outcome: "pending",
   source: "Setup",
   phase: "pending",

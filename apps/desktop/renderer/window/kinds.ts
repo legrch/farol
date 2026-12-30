@@ -56,8 +56,6 @@ export function createKinds(ports: KindPorts): Kinds {
     "chatgpt.present-browser": () => ({ instead: ports.presentBrowser }),
     "chatgpt.open-sign-in": surface,
     "chatgpt.open-browser": surface,
-    "connector.verify-app": surface,
-    "connector.verify-separate-app": surface,
     "chatgpt.verify": verify(ports.signin),
     "connector.save-and-connect": saveAndConnect,
     "connector.stop": stop,

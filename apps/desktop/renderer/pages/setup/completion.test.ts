@@ -55,11 +55,9 @@ describe("setup completion rearming", () => {
 });
 
 describe("the command that completes setup", () => {
-  const sha = "a".repeat(64);
   it.each([
     ["settings:chatgpt.verify:", true],
     ["settings:chatgpt.verify:x", false],
-    [`settings:connector.verify-separate-app:${sha}`, true],
     ["settings:connector.start:", false],
   ])("completesSetupKey(%s) is %s", (key, expected) =>
     expect(completesSetupKey(key)).toBe(expected),

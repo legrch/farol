@@ -22,7 +22,7 @@ export function Rail({
 }>) {
   const destination = snapshot.destination;
   const settings = destination.area === "settings";
-  const connection = connectionPresentation(snapshot, retained);
+  const connection = connectionPresentation(snapshot);
   const count = setupCount(
     snapshot,
     setupChecklist(snapshot, inputsChanged, retained),

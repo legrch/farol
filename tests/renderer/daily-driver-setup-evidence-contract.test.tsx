@@ -17,15 +17,16 @@ describe("current Setup evidence", () => {
     expect(h.button("Test in ChatGPT")?.disabled).toBe(false);
     expect(h.host.textContent).not.toContain("Everything works");
   });
-  it("withdraws completion when attachment belongs to another build or generation", async () => {
-    for (const mismatch of ["build", "generation"]) {
+  it("withdraws completion when the confirmation is of another tunnel or key", async () => {
+    for (const mismatch of ["tunnel", "key"]) {
       const value = readySettings(true);
-      if (mismatch === "build")
-        value.connectors.secureMcp.attachment!.buildId = "f".repeat(64);
-      else value.connectors.secureMcp.attachment!.computerGeneration++;
+      if (mismatch === "tunnel")
+        value.connectors.secureMcp.confirmed!.tunnelId = "another-tunnel";
+      else value.connectors.secureMcp.confirmed!.connectorGeneration++;
       const h = await mount({ step: "attachment", value });
       expect(h.button("Start using Farol")).toBeUndefined();
-      expect(h.button("Test in ChatGPT")?.disabled).toBe(true);
+      expect(h.host.textContent).not.toContain("ChatGPT used Farol");
+      expect(h.button("Test in ChatGPT")?.disabled).toBe(false);
     }
   });
   it("never reports file access from an empty workspace catalogue", async () => {
@@ -45,7 +46,6 @@ describe("current Setup evidence", () => {
     value.setup.connect.outcomeUnknown = true;
     await h.publish(value);
     expect(h.button("Start using Farol")).toBeUndefined();
-    expect(h.button("Test in ChatGPT")?.disabled).toBe(true);
     expect(h.host.textContent).not.toContain("Everything works");
   });
 });

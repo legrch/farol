@@ -10,8 +10,7 @@ export function onlyFileMark(
   local: readonly Intent[] = [],
 ) {
   const fences = (settling: boolean) =>
-    dependencyFences(snapshot, "computer", local, false, false, settling)
-      .unknown;
+    dependencyFences(snapshot, "computer", local, false, settling).unknown;
   return fences(false) && !fences(true);
 }
 

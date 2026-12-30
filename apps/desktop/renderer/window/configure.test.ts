@@ -250,7 +250,6 @@ describe("what is admitted", () => {
     { kind: "chatgpt.open-sign-in" },
     { kind: "chatgpt.open-browser" },
     { kind: "chatgpt.verify" },
-    { kind: "connector.verify-app" },
     { kind: "connector.check-health" },
     { kind: "chatgpt.cancel-readonly-task", operationId: op },
     guide,

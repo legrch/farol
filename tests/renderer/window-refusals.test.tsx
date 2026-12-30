@@ -193,7 +193,7 @@ const fixtures: readonly (readonly [
     () =>
       changed((value) => {
         value.connectors.secureMcp.runtime = null;
-        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.confirmed = null;
       }),
     "authenticated",
     "as-stored",
@@ -202,7 +202,7 @@ const fixtures: readonly (readonly [
     () =>
       changed((value) => {
         value.connectors.secureMcp.runtime = null;
-        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.confirmed = null;
       }),
     "authenticated",
   ],
@@ -230,7 +230,7 @@ const fixtures: readonly (readonly [
     () =>
       finished((value) => {
         value.connectors.secureMcp.runtime = null;
-        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.confirmed = null;
       }),
     "authenticated",
   ],
@@ -238,7 +238,7 @@ const fixtures: readonly (readonly [
     () =>
       changed((value) => {
         value.connectors.secureMcp.runtime = null;
-        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.confirmed = null;
         value.connectors.secureMcp.tunnelClient = null;
       }),
     "authenticated",

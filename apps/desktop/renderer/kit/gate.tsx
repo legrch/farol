@@ -17,7 +17,6 @@ export function GateNotice({
   shown = true,
   className,
   state,
-  awaiting,
   children,
 }: {
   facade: RendererFacade;
@@ -27,7 +26,6 @@ export function GateNotice({
   shown?: boolean;
   className: string;
   state?: string;
-  awaiting?: boolean | undefined;
   children: ReactNode;
 }) {
   const [mine] = useState(() => new Set<string>());
@@ -50,7 +48,6 @@ export function GateNotice({
       className={className}
       role={news ? "alert" : "status"}
       data-result-state={state}
-      data-confirmation-pending={awaiting}
     >
       {children}
     </div>

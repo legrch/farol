@@ -34,8 +34,6 @@ describe("the table of kinds", () => {
   it.each([
     ["chatgpt.open-sign-in", true],
     ["chatgpt.open-browser", true],
-    ["connector.verify-app", true],
-    ["connector.verify-separate-app", true],
     ["chatgpt.verify", false],
     ["chatgpt.present-browser", false],
     ["connector.test-connection", false],
