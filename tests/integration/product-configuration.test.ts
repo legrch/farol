@@ -5,7 +5,6 @@ import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -88,138 +87,7 @@ describe("workspace stopped publication revision", () => {
     return { store, service, original };
   }
 
-  it("retains an uncertain app Send across independent session and runtime renewal", async () => {
-    const { store, service, original } = await connected();
-    const identity = {
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration: original.settings.computer.generation,
-      buildId: "c".repeat(64),
-    };
-    expect(
-      (
-        await service.recordSecureMcpChallenge({
-          ...identity,
-          challenge: "00000000-0000-4000-8000-000000000099",
-        })
-      ).ok,
-    ).toBe(true);
-    expect(
-      (
-        await service.connectorRecord("recordPending", {
-          runtimeGeneration: identity.runtimeGeneration,
-        })
-      ).ok,
-    ).toBe(true);
-    expect((await service.connectorRecord("beginCredential", {})).ok).toBe(
-      false,
-    );
-    expect((await service.recordSecureMcpStopped()).ok).toBe(true);
-    expect(
-      (
-        await service.recordSecureMcpRuntime({
-          ...identity,
-          state: "ready",
-          runtimeGeneration: "d".repeat(64),
-        })
-      ).ok,
-    ).toBe(true);
-    const reopened = new ProductConfigurationService(store, dependencies());
-    await reopened.initialize();
-    const after = reopened.snapshot();
-    if (after.status !== "ready") throw Error("settings missing");
-    expect(after.settings.setup.connect.outcomeUnknown).toBe(true);
-    expect(after.settings.connectors.secureMcp.appVerificationPending).toBe(
-      true,
-    );
-    expect(after.settings.connectors.secureMcp.runtime?.state).toBe("ready");
-    expect(after.settings.connectors.secureMcp.attachment).toBeNull();
-    expect(
-      (
-        await reopened.selectSecureMcpChatGptApp({
-          name: "Farol Dev",
-          tunnelId: "synthetic",
-          connectorGeneration: after.settings.connectors.secureMcp.generation,
-        })
-      ).ok,
-    ).toBe(false);
-  });
-
-  it("separates only the intact legacy app-pending record without clearing its UNKNOWN", async () => {
-    const { store, service, original } = await connected();
-    const identity = {
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration: original.settings.computer.generation,
-      buildId: "c".repeat(64),
-    };
-    await service.recordSecureMcpChallenge({
-      ...identity,
-      challenge: "00000000-0000-4000-8000-000000000099",
-    });
-    await service.connectorRecord("recordPending", {
-      runtimeGeneration: identity.runtimeGeneration,
-    });
-    const saved = await store.loadExisting();
-    if (!saved) throw Error("settings missing");
-    delete saved.connectors.secureMcp.appVerificationPending;
-    await service.seed(saved);
-    const reopened = new ProductConfigurationService(store, dependencies());
-    await reopened.initialize();
-    const after = reopened.snapshot();
-    if (after.status !== "ready") throw Error("settings missing");
-    expect(after.settings.setup.connect.outcomeUnknown).toBe(true);
-    expect(after.settings.connectors.secureMcp.appVerificationPending).toBe(
-      true,
-    );
-    expect((await reopened.recordSecureMcpStopped()).ok).toBe(true);
-  });
-
-  it("persists explicit empty-catalogue attachment without granting file access", async () => {
-    const { store, service, original } = await connected();
-    expect(original.settings.computer.workspaces).toEqual([]);
-    const challenge = "00000000-0000-4000-8000-000000000099";
-    const identity = {
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration: original.settings.computer.generation,
-      buildId: "c".repeat(64),
-    };
-    expect(
-      (await service.recordSecureMcpChallenge({ ...identity, challenge })).ok,
-    ).toBe(true);
-    const input = {
-      ...identity,
-      workspaceId: null,
-      challengeSha256: createHash("sha256").update(challenge).digest("hex"),
-      receiptSha256: "e".repeat(64),
-    };
-    expect(
-      await service.connectorRecord("attach", {
-        ...input,
-        computerGeneration: input.computerGeneration + 1,
-      }),
-    ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    expect(
-      await service.connectorRecord("attach", {
-        ...input,
-        challengeSha256: "f".repeat(64),
-      }),
-    ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    expect(await service.connectorRecord("attach", input)).toMatchObject({
-      ok: true,
-    });
-    const saved = await store.loadExisting();
-    expect(saved?.computer.workspaces).toEqual([]);
-    expect(saved?.setup.computer.verified).toBeNull();
-    expect(saved?.setup.connect.verified?.workspaceId).toBeNull();
-    expect(saved?.connectors.secureMcp.attachment).toMatchObject({
-      workspaceId: null,
-      receiptSha256: input.receiptSha256,
-    });
-    expect(saved?.connectors.secureMcp.lastVerifiedAttachment).toEqual(
-      saved?.connectors.secureMcp.attachment,
-    );
-  });
-
-  it("withdraws app proof when the name changes while preserving the working tunnel", async () => {
+  it("ends the app confirmation when the app name changes, keeping the tunnel", async () => {
     const { service, store, original } = await connected();
     const connector = original.settings.connectors.secureMcp;
     const binding = {
@@ -228,33 +96,20 @@ describe("workspace stopped publication revision", () => {
       connectorGeneration: connector.generation,
     };
     expect((await service.selectSecureMcpChatGptApp(binding)).ok).toBe(true);
-    const identity = {
-      runtimeGeneration: connector.runtime!.runtimeGeneration,
-      computerGeneration: original.settings.computer.generation,
-      buildId: connector.runtime!.buildId,
+    const selected = service.snapshot();
+    if (selected.status !== "ready") throw Error("settings missing");
+    const confirmed = {
+      tunnelId: connector.tunnelId!,
+      connectorGeneration: connector.generation,
+      confirmedAt: "2026-09-16T10:00:00.000Z",
     };
-    const challenge = "00000000-0000-4000-8000-000000000099";
-    expect(
-      (await service.recordSecureMcpChallenge({ ...identity, challenge })).ok,
-    ).toBe(true);
-    expect(
-      (
-        await service.connectorRecord("attach", {
-          ...identity,
-          workspaceId: null,
-          challengeSha256: createHash("sha256").update(challenge).digest("hex"),
-          receiptSha256: "e".repeat(64),
-        })
-      ).ok,
-    ).toBe(true);
-    const before = service.snapshot();
-    if (before.status !== "ready") throw Error("settings missing");
-    expect(before.settings.connectors.secureMcp.attachment).not.toBeNull();
+    selected.settings.connectors.secureMcp.confirmed = confirmed;
+    await service.seed(selected.settings);
     expect((await service.selectSecureMcpChatGptApp(binding)).ok).toBe(true);
     const unchanged = service.snapshot();
     if (unchanged.status !== "ready") throw Error("settings missing");
-    expect(unchanged.settings.connectors.secureMcp.attachment).toEqual(
-      before.settings.connectors.secureMcp.attachment,
+    expect(unchanged.settings.connectors.secureMcp.confirmed).toEqual(
+      confirmed,
     );
     expect(
       (
@@ -266,10 +121,7 @@ describe("workspace stopped publication revision", () => {
     ).toBe(true);
     const after = await store.loadExisting();
     expect(after?.connectors.secureMcp.chatgptApp?.name).toBe("Farol Dev");
-    expect(after?.connectors.secureMcp.attachment).toBeNull();
-    expect(after?.connectors.secureMcp.lastVerifiedAttachment).toBeNull();
-    expect(after?.setup.connect.verified).toBeNull();
-    expect(after?.setup.connect.reachable).toBe("unknown");
+    expect(after?.connectors.secureMcp.confirmed).toBeNull();
     expect(after?.connectors.secureMcp.runtime).toEqual(connector.runtime);
     expect(after?.connectors.secureMcp.generation).toBe(connector.generation);
     expect(after?.connectors.secureMcp.credential).toBe("stored");
@@ -442,10 +294,10 @@ async function setupCompletionFixture(appName = "Farol") {
     protocol: "secure-mcp",
     verifiedAt,
   };
-  for (const step of ["chatgpt", "computer", "connect"] as const) {
+  for (const step of ["chatgpt", "computer"] as const)
     settings.setup[step].verified = { ...witness };
+  for (const step of ["chatgpt", "computer", "connect"] as const)
     settings.setup[step].reachable = "reachable";
-  }
   Object.assign(settings.connectors.secureMcp, {
     tunnelId: "synthetic-tunnel",
     credential: "stored",
@@ -469,23 +321,16 @@ async function setupCompletionFixture(appName = "Farol") {
       buildId,
       observedAt: verifiedAt,
     },
-    attachment: {
+    confirmed: {
       tunnelId: "synthetic-tunnel",
-      workspaceId,
       connectorGeneration: 1,
-      computerGeneration: 1,
-      runtimeGeneration,
-      buildId,
-      challengeSha256: "c".repeat(64),
-      receiptSha256: "d".repeat(64),
-      verifiedAt,
+      confirmedAt: verifiedAt,
     },
   });
-  settings.connectors.secureMcp.lastVerifiedAttachment =
-    settings.connectors.secureMcp.attachment;
   const context: SetupCompletionContext = {
     buildId,
     current: true,
+    connectionRuntime: "running",
     signInObservation: {
       buildId,
       state: "authenticated",
@@ -702,362 +547,6 @@ describe("launch drift withdrawal", () => {
     expect(after.settings.computer.workspaces[0]!.rootIdentity).toEqual(
       rootIdentity,
     );
-  });
-});
-
-describe("legacy live-only attachment capture at launch", () => {
-  // A resume-eligible profile saved by an older build: the live attachment is
-  // valid but `lastVerifiedAttachment` was never written.
-  async function liveOnlyProfile(
-    options: { missingWorkspace?: boolean; shell?: boolean } = {},
-  ) {
-    const workspaceRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(profileParent(), "farol-legacy-workspace-")),
-    );
-    roots.push(workspaceRoot);
-    const measured = await fs.lstat(workspaceRoot, { bigint: true });
-    const rootIdentity = {
-      device: String(measured.dev),
-      inode: String(measured.ino),
-    };
-    const root = await stateRoot();
-    const store = new ProductSettingsStore({ root });
-    const service = new ProductConfigurationService(store, dependencies());
-    await service.initialize();
-    const added = await service.addReadonlyWorkspace({
-      root: workspaceRoot,
-      label: "Project",
-      rootIdentity,
-    });
-    const workspaceId = approval(added.snapshot).workspaces[0]!.workspaceId;
-    // A second folder that is gone: launch drift withdrawal will commit for it.
-    if (options.missingWorkspace)
-      expect(
-        (
-          await service.addReadonlyWorkspace({
-            root: path.join(workspaceRoot, "gone"),
-            label: "Gone",
-            rootIdentity: { device: "1", inode: "9" },
-          })
-        ).ok,
-      ).toBe(true);
-    const verification = {
-      profile: "computer.local.read/1",
-      runtimeGeneration: "runtime-1",
-      buildId: "c".repeat(64),
-      protocol: "readonly-workspace/1",
-    };
-    // Two intact folders with Shell evidence: a new build must re-verify both.
-    const identities = new Map([[workspaceId, rootIdentity]]);
-    if (options.shell) {
-      const secondRoot = await fs.realpath(
-        await fs.mkdtemp(path.join(profileParent(), "farol-legacy-second-")),
-      );
-      roots.push(secondRoot);
-      const secondMeasured = await fs.lstat(secondRoot, { bigint: true });
-      const secondIdentity = {
-        device: String(secondMeasured.dev),
-        inode: String(secondMeasured.ino),
-      };
-      const second = await service.addReadonlyWorkspace({
-        root: secondRoot,
-        label: "Second",
-        rootIdentity: secondIdentity,
-      });
-      const secondId = approval(second.snapshot).workspaces[1]!.workspaceId;
-      identities.set(secondId, secondIdentity);
-      await service.updateComputerFilePolicy("approved-roots-v1");
-      await service.updateComputerCommands("workspace");
-      for (const [id, identity] of [
-        ...identities,
-        [workspaceId, rootIdentity],
-      ] as const)
-        expect(
-          (
-            await service.recordComputerVerification(id, verification, {
-              rootIdentity: identity,
-            })
-          ).ok,
-        ).toBe(true);
-    }
-    await service.recordSecureMcpTunnelClient({
-      executablePath: "/opt/homebrew/bin/tunnel-client",
-      executableSha256: "a".repeat(64),
-      version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
-      protocol: "openai-tunnel-client/v1",
-    });
-    await service.connectorRecord("selectTunnel", { tunnelId: "tunnel_farol" });
-    await service.connectorRecord("recordCredential", { credential: "stored" });
-    if (!options.shell)
-      expect(
-        (
-          await service.recordComputerVerification(workspaceId, verification, {
-            rootIdentity,
-          })
-        ).ok,
-      ).toBe(true);
-    const computerGeneration = approval(service.snapshot()).generation;
-    expect(
-      (
-        await service.recordSecureMcpRuntime({
-          state: "ready",
-          runtimeGeneration: "b".repeat(64),
-          computerGeneration,
-          buildId: "c".repeat(64),
-        })
-      ).ok,
-    ).toBe(true);
-    const challenge = "00000000-0000-4000-8000-000000000097";
-    await service.recordSecureMcpChallenge({
-      challenge,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-    });
-    expect(
-      (
-        await service.connectorRecord("attach", {
-          workspaceId,
-          runtimeGeneration: "b".repeat(64),
-          computerGeneration,
-          buildId: "c".repeat(64),
-          challengeSha256: createHash("sha256").update(challenge).digest("hex"),
-          receiptSha256: "e".repeat(64),
-        })
-      ).ok,
-    ).toBe(true);
-    const saved = service.snapshot();
-    if (saved.status !== "ready") throw new Error("settings missing");
-    saved.settings.connectors.secureMcp.lastVerifiedAttachment = null;
-    await service.seed(saved.settings);
-    return { root, store, workspaceRoot, verification, identities };
-  }
-
-  function secureMcp(snapshot: ProductConfigurationSnapshot) {
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    return snapshot.settings.connectors.secureMcp;
-  }
-
-  // The launch's writes over the real settings owner: the drift gate, then the
-  // first write of a resumed start, which clears the live attachment. Whether
-  // it resumes is Go's to decide (tests/integration/resume).
-  async function launch(service: ProductConfigurationService) {
-    await launchFolders(service.core!);
-    expect((await service.recordSecureMcpStopped()).ok).toBe(true);
-  }
-
-  // As startup does: load, then capture once the core is attached.
-  async function started(service: ProductConfigurationService) {
-    await service.initialize();
-    await service.captureLiveAttachment();
-  }
-
-  // The first capture attempt fails once.
-  async function unsavedCapture(root: string) {
-    let failNext = true;
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    service.intercept = async (kind, send) => {
-      if (kind !== "capture" || !failNext) return send();
-      failNext = false;
-      return { status: "refused", code: "SETTINGS_WRITE_FAILED" };
-    };
-    await started(service);
-    expect(failNext).toBe(false);
-    expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
-    return service;
-  }
-
-  it("keeps the proof when startup resume clears the live attachment after an unsaved capture", async () => {
-    const { root } = await liveOnlyProfile();
-    const unsaved = await unsavedCapture(root);
-    const live = secureMcp(unsaved.snapshot()).attachment;
-
-    await launch(unsaved);
-
-    expect(secureMcp(unsaved.snapshot()).attachment).toBeNull();
-    expect(secureMcp(unsaved.snapshot()).lastVerifiedAttachment).toEqual(live);
-  });
-
-  it("keeps the live attachment as the last verified one when launch drift withdrawal clears it first", async () => {
-    const { root } = await liveOnlyProfile({ missingWorkspace: true });
-    const unsaved = await unsavedCapture(root);
-    const live = secureMcp(unsaved.snapshot()).attachment;
-    expect(live).not.toBeNull();
-
-    await launchFolders(unsaved.core!);
-
-    const after = secureMcp(unsaved.snapshot());
-    expect(after.runtime).toBeNull();
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toEqual(live);
-    const next = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await started(next);
-    expect(secureMcp(next.snapshot()).lastVerifiedAttachment).toEqual(live);
-  });
-
-  it("keeps the live attachment as the last verified one when the credential reconcile clears it", async () => {
-    const { root } = await liveOnlyProfile();
-    const unsaved = await unsavedCapture(root);
-    const live = secureMcp(unsaved.snapshot()).attachment;
-
-    expect(
-      (
-        await unsaved.connectorRecord("recordCredential", {
-          credential: "missing",
-        })
-      ).ok,
-    ).toBe(true);
-
-    const after = secureMcp(unsaved.snapshot());
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toEqual(live);
-  });
-
-  it("leaves an already saved last verified attachment untouched when a write clears the live one", async () => {
-    const { root } = await liveOnlyProfile();
-    const saved = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await started(saved);
-    const kept = secureMcp(saved.snapshot()).lastVerifiedAttachment;
-    expect(kept).not.toBeNull();
-
-    expect(
-      (
-        await saved.connectorRecord("recordCredential", {
-          credential: "missing",
-        })
-      ).ok,
-    ).toBe(true);
-
-    const after = secureMcp(saved.snapshot());
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toEqual(kept);
-  });
-
-  it("captures nothing from a live attachment that is not a verified proof", async () => {
-    const { root, store } = await liveOnlyProfile();
-    const loaded = await store.loadExisting();
-    if (loaded === null) throw new Error("settings missing");
-    loaded.setup.connect.verified = null;
-    writeSettings(root, loaded);
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await started(service);
-    expect(secureMcp(service.snapshot()).attachment).not.toBeNull();
-    expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
-
-    expect(
-      (
-        await service.connectorRecord("recordCredential", {
-          credential: "missing",
-        })
-      ).ok,
-    ).toBe(true);
-
-    const after = secureMcp(service.snapshot());
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toBeNull();
-  });
-
-  it("does not carry a proof across an app change", async () => {
-    const { root } = await liveOnlyProfile();
-    const unsaved = await unsavedCapture(root);
-    const connector = secureMcp(unsaved.snapshot());
-    expect(connector.attachment).not.toBeNull();
-
-    expect(
-      (
-        await unsaved.selectSecureMcpChatGptApp({
-          name: "Farol",
-          tunnelId: connector.tunnelId!,
-          connectorGeneration: connector.generation,
-        })
-      ).ok,
-    ).toBe(true);
-
-    const after = secureMcp(unsaved.snapshot());
-    expect(after.chatgptApp?.name).toBe("Farol");
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toBeNull();
-  });
-
-  it("accepts its own verification refresh when the guard keeps the proof on a new build", async () => {
-    const { root, verification, identities } = await liveOnlyProfile({
-      shell: true,
-    });
-    const unsaved = await unsavedCapture(root);
-    const live = secureMcp(unsaved.snapshot()).attachment;
-    expect(live).not.toBeNull();
-    const buildId = "d".repeat(64);
-
-    for (const [id, rootIdentity] of identities)
-      expect(
-        (
-          await unsaved.recordComputerVerification(
-            id,
-            { ...verification, buildId },
-            {
-              rootIdentity,
-              expectedGeneration: approval(unsaved.snapshot()).generation,
-            },
-          )
-        ).ok,
-      ).toBe(true);
-    await launch(unsaved);
-
-    const after = secureMcp(unsaved.snapshot());
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toEqual(live);
-  });
-
-  it("resumes normally once the capture is saved", async () => {
-    const { root } = await liveOnlyProfile();
-    const saved = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await started(saved);
-    expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
-
-    await launch(saved);
-
-    expect(secureMcp(saved.snapshot()).attachment).toBeNull();
-    expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
-  });
-
-  it("leaves the file as it is when there is no core, for the next start", async () => {
-    const { root, store } = await liveOnlyProfile();
-    const before = await store.loadExisting();
-    const blind = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await blind.initialize();
-    await blind.stopCore();
-    expect(await blind.captureLiveAttachment()).toMatchObject({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
-    expect(await store.loadExisting()).toEqual(before);
-
-    const next = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await started(next);
-    const after = secureMcp(next.snapshot());
-    expect(after.lastVerifiedAttachment).toEqual(after.attachment);
-    expect(after.lastVerifiedAttachment).not.toBeNull();
   });
 });
 
@@ -2214,7 +1703,7 @@ describe("Farol product configuration", () => {
     });
   });
 
-  it("keeps a real saved Finish across lost live receipts, step review and restart", async () => {
+  it("keeps a real saved Finish across a stopped connector, step review and restart", async () => {
     const { root, service, context } = await setupCompletionFixture();
     expect(
       await service.setSetupJourney(
@@ -2240,7 +1729,7 @@ describe("Farol product configuration", () => {
       currentStep: "computer",
       dismissed: true,
     });
-    expect(saved.settings.connectors.secureMcp.attachment).toBeNull();
+    expect(saved.settings.connectors.secureMcp.confirmed).not.toBeNull();
     expect(setupCompletionAllowed(saved.settings, context)).toBe(false);
     const snapshot = setupRendererSnapshot(saved.settings, context);
     const checklist = setupChecklist(snapshot);
@@ -2309,8 +1798,8 @@ describe("Farol product configuration", () => {
         if (state === "stale") connector.runtime!.buildId = "4".repeat(64);
         if (state === "unknown") connector.runtime!.state = "outcome_unknown";
       } else {
-        if (state === "missing") connector.attachment = null;
-        if (state === "stale") connector.attachment!.buildId = "4".repeat(64);
+        if (state === "missing") connector.confirmed = null;
+        if (state === "stale") connector.confirmed!.connectorGeneration = 2;
         if (state === "unknown") settings.setup.connect.outcomeUnknown = true;
       }
       const service = setupService(store);
@@ -2543,7 +2032,7 @@ describe("Farol product configuration", () => {
             tunnelClient: null,
             credential: "missing",
             runtime: null,
-            attachment: null,
+            confirmed: null,
           },
         },
       },
@@ -2556,9 +2045,6 @@ describe("Farol product configuration", () => {
     if (!approved.ok || approved.snapshot.status !== "ready") {
       throw new Error("workspace approval failed");
     }
-    const workspaceId =
-      approved.snapshot.settings.computer.workspaces[0]?.workspaceId;
-    if (!workspaceId) throw new Error("workspace missing");
     const computerGeneration = approved.snapshot.settings.computer.generation;
 
     await service.recordSecureMcpTunnelClient({
@@ -2575,138 +2061,23 @@ describe("Farol product configuration", () => {
       computerGeneration,
       buildId: "c".repeat(64),
     });
-    const challenge = "00000000-0000-4000-8000-000000000099";
-    const challengeSha256 = createHash("sha256")
-      .update(challenge)
-      .digest("hex");
-    const challenged = await service.recordSecureMcpChallenge({
-      challenge,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-    });
-    expect(challenged).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          connectors: {
-            secureMcp: {
-              challenge: {
-                value: challenge,
-                challengeSha256,
-                runtimeGeneration: "b".repeat(64),
-                computerGeneration,
-                buildId: "c".repeat(64),
-                preparedAt: "2026-09-16T10:00:00.000Z",
-              },
+    const ready = service.snapshot();
+    expect(ready).toMatchObject({
+      status: "ready",
+      settings: {
+        connectors: {
+          secureMcp: {
+            generation: 4,
+            profile: "farol",
+            tunnelId: "tunnel_farol",
+            credential: "stored",
+            runtime: {
+              state: "ready",
+              runtimeGeneration: "b".repeat(64),
+              computerGeneration,
+              buildId: "c".repeat(64),
             },
-          },
-        },
-      },
-    });
-    expect(
-      (
-        await service.connectorRecord("recordPending", {
-          runtimeGeneration: "b".repeat(64),
-        })
-      ).ok,
-    ).toBe(true);
-    const wrongChallenge = await service.connectorRecord("attach", {
-      workspaceId,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-      challengeSha256: "d".repeat(64),
-      receiptSha256: "e".repeat(64),
-    });
-    expect(wrongChallenge).toMatchObject({
-      ok: false,
-      error: "SETTINGS_INPUT_INVALID",
-    });
-    const wrongWorkspace = await service.connectorRecord("attach", {
-      workspaceId: "00000000-0000-4000-8000-000000000999",
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-      challengeSha256,
-      receiptSha256: "e".repeat(64),
-    });
-    expect(wrongWorkspace).toMatchObject({
-      ok: false,
-      error: "SETTINGS_INPUT_INVALID",
-    });
-    expect(
-      await service.connectorRecord("attach", {
-        workspaceId: null,
-        runtimeGeneration: "b".repeat(64),
-        computerGeneration,
-        buildId: "c".repeat(64),
-        challengeSha256,
-        receiptSha256: "e".repeat(64),
-      }),
-    ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    const attached = await service.connectorRecord("attach", {
-      workspaceId,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-      challengeSha256,
-      receiptSha256: "e".repeat(64),
-    });
-
-    expect(attached).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          connectors: {
-            secureMcp: {
-              generation: 4,
-              profile: "farol",
-              tunnelId: "tunnel_farol",
-              credential: "stored",
-              runtime: {
-                state: "ready",
-                runtimeGeneration: "b".repeat(64),
-                computerGeneration,
-                buildId: "c".repeat(64),
-              },
-              attachment: {
-                workspaceId,
-                runtimeGeneration: "b".repeat(64),
-                computerGeneration,
-                buildId: "c".repeat(64),
-                challengeSha256,
-                receiptSha256: "e".repeat(64),
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-              lastVerifiedAttachment: {
-                workspaceId,
-                runtimeGeneration: "b".repeat(64),
-                computerGeneration,
-                buildId: "c".repeat(64),
-              },
-              challenge: null,
-            },
-          },
-          setup: {
-            connect: {
-              configured: true,
-              reachable: "reachable",
-              outcomeUnknown: false,
-              needsAction: null,
-              unavailable: null,
-              verified: {
-                profile: "farol",
-                configRevision: 4,
-                workspaceId,
-                runtimeGeneration: "b".repeat(64),
-                buildId: "c".repeat(64),
-                protocol: "openai-tunnel-client/v1",
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-            },
+            confirmed: null,
           },
         },
       },
@@ -2717,37 +2088,13 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(attached.snapshot);
+    expect(restarted.snapshot()).toEqual(ready);
 
     const saved = await fs.readFile(path.join(root, "config.json"), "utf8");
     expect(saved).not.toMatch(/api[-_ ]?key|secret|bearer/iu);
-
-    const previousProfile = service.snapshot();
-    if (previousProfile.status !== "ready")
-      throw new Error("FIXTURE_NOT_READY");
-    previousProfile.settings.connectors.secureMcp.lastVerifiedAttachment = null;
-    writeSettings(root, previousProfile.settings);
-    const migrated = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await migrated.initialize();
-    expect((await migrated.captureLiveAttachment()).ok).toBe(true);
-    const migratedSnapshot = migrated.snapshot();
-    expect(migratedSnapshot).toMatchObject({
-      status: "ready",
-      settings: {
-        connectors: {
-          secureMcp: {
-            lastVerifiedAttachment:
-              previousProfile.settings.connectors.secureMcp.attachment,
-          },
-        },
-      },
-    });
   });
 
-  it("invalidates connector runtime and attachment when Computer authority changes", async () => {
+  it("withdraws the connector runtime, not the app confirmation, when Computer authority changes", async () => {
     const root = await stateRoot();
     const service = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
@@ -2761,9 +2108,6 @@ describe("Farol product configuration", () => {
     if (!approved.ok || approved.snapshot.status !== "ready") {
       throw new Error("workspace approval failed");
     }
-    const workspaceId =
-      approved.snapshot.settings.computer.workspaces[0]?.workspaceId;
-    if (!workspaceId) throw new Error("workspace missing");
     const computerGeneration = approved.snapshot.settings.computer.generation;
     await service.recordSecureMcpTunnelClient({
       executablePath: "/opt/homebrew/bin/tunnel-client",
@@ -2779,24 +2123,15 @@ describe("Farol product configuration", () => {
       computerGeneration,
       buildId: "c".repeat(64),
     });
-    const authorityChallenge = "00000000-0000-4000-8000-000000000098";
-    const authorityChallengeSha256 = createHash("sha256")
-      .update(authorityChallenge)
-      .digest("hex");
-    await service.recordSecureMcpChallenge({
-      challenge: authorityChallenge,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-    });
-    await service.connectorRecord("attach", {
-      workspaceId,
-      runtimeGeneration: "b".repeat(64),
-      computerGeneration,
-      buildId: "c".repeat(64),
-      challengeSha256: authorityChallengeSha256,
-      receiptSha256: "e".repeat(64),
-    });
+    const running = service.snapshot();
+    if (running.status !== "ready") throw new Error("settings missing");
+    const confirmed = {
+      tunnelId: "tunnel_farol",
+      connectorGeneration: running.settings.connectors.secureMcp.generation,
+      confirmedAt: "2026-09-16T10:00:00.000Z",
+    };
+    running.settings.connectors.secureMcp.confirmed = confirmed;
+    await service.seed(running.settings);
 
     const changed = await service.renameComputer("Owner Mac");
 
@@ -2811,14 +2146,14 @@ describe("Farol product configuration", () => {
               generation: 5,
               credential: "stored",
               runtime: null,
-              attachment: null,
+              // The tunnel and the key stay, so it moves with the generation.
+              confirmed: { ...confirmed, connectorGeneration: 5 },
             },
           },
           setup: {
             connect: {
               configured: true,
               reachable: "unknown",
-              verified: null,
               needsAction:
                 "Restart the connector after changing Computer authority.",
               outcomeUnknown: false,
@@ -2849,9 +2184,6 @@ describe("Farol product configuration", () => {
       if (!approved.ok || approved.snapshot.status !== "ready") {
         throw new Error("workspace approval failed");
       }
-      const workspaceId =
-        approved.snapshot.settings.computer.workspaces[0]?.workspaceId;
-      if (!workspaceId) throw new Error("workspace missing");
       const computerGeneration = approved.snapshot.settings.computer.generation;
       await service.recordSecureMcpTunnelClient({
         executablePath: "/opt/homebrew/bin/tunnel-client",
@@ -2871,24 +2203,15 @@ describe("Farol product configuration", () => {
         computerGeneration,
         buildId: "c".repeat(64),
       });
-      const stopChallenge = "00000000-0000-4000-8000-000000000097";
-      const stopChallengeSha256 = createHash("sha256")
-        .update(stopChallenge)
-        .digest("hex");
-      await service.recordSecureMcpChallenge({
-        challenge: stopChallenge,
-        runtimeGeneration: "b".repeat(64),
-        computerGeneration,
-        buildId: "c".repeat(64),
-      });
-      await service.connectorRecord("attach", {
-        workspaceId,
-        runtimeGeneration: "b".repeat(64),
-        computerGeneration,
-        buildId: "c".repeat(64),
-        challengeSha256: stopChallengeSha256,
-        receiptSha256: "e".repeat(64),
-      });
+      const running = service.snapshot();
+      if (running.status !== "ready") throw new Error("settings missing");
+      const confirmed = {
+        tunnelId: "tunnel_farol",
+        connectorGeneration: running.settings.connectors.secureMcp.generation,
+        confirmedAt: "2026-09-16T10:00:00.000Z",
+      };
+      running.settings.connectors.secureMcp.confirmed = confirmed;
+      await service.seed(running.settings);
 
       if (refusal === undefined) {
         const updateDrain = await service.recordSecureMcpStopped(
@@ -2906,13 +2229,11 @@ describe("Farol product configuration", () => {
                     state: "unreachable",
                     runtimeGeneration: "b".repeat(64),
                   },
-                  challenge: null,
-                  attachment: null,
+                  confirmed,
                 },
               },
               setup: {
                 connect: {
-                  verified: null,
                   reachable: "unknown",
                   unavailable: "CONNECTOR_UPDATE_DRAINED",
                   outcomeUnknown: false,
@@ -2950,8 +2271,7 @@ describe("Farol product configuration", () => {
             connectors: {
               secureMcp: {
                 runtime: null,
-                attachment: null,
-                lastVerifiedAttachment: { workspaceId },
+                confirmed,
               },
             },
             setup: { connect: { unavailable: refusal } },
@@ -2966,21 +2286,13 @@ describe("Farol product configuration", () => {
             connectors: {
               secureMcp: {
                 runtime: null,
-                challenge: null,
-                attachment: null,
-                lastVerifiedAttachment: {
-                  workspaceId,
-                  runtimeGeneration: "b".repeat(64),
-                  computerGeneration,
-                  buildId: "c".repeat(64),
-                },
+                confirmed,
               },
             },
             setup: {
               connect: {
                 configured: true,
                 reachable: "unknown",
-                verified: null,
                 needsAction:
                   refusal === undefined
                     ? "Start the connector and check readiness."
@@ -4169,11 +3481,6 @@ describe("Farol product configuration", () => {
     ).toBe(true);
     expect(
       ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.check-attachment",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
         ...save,
         tunnelId: "not valid whitespace",
       }).success,
@@ -4205,16 +3512,6 @@ describe("Farol product configuration", () => {
         runtimeKey: "must-not-escape",
       }).success,
     ).toBe(false);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "connector.attachment",
-        runtimeGeneration: "b".repeat(64),
-        computerGeneration: 7,
-        workspaceId: "00000000-0000-4000-8000-000000000001",
-        challengeSha256: "c".repeat(64),
-        receiptSha256: "d".repeat(64),
-      }).success,
-    ).toBe(true);
   });
 });
 

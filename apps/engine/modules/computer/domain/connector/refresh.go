@@ -41,24 +41,21 @@ func (r Refresh) Own() bool {
 		return false
 	}
 	if delta == 0 {
-		return current.Generation == prior.Generation && same(current.Runtime, prior.Runtime) &&
-			same(current.Challenge, prior.Challenge) && sameAttachment(current.Attachment, prior.Attachment)
+		return current.Generation == prior.Generation && same(current.Runtime, prior.Runtime)
 	}
 	moved := uint64(0)
 	if prior.Runtime != nil {
 		moved = 1
 	}
 	connect := after.Connect
-	// A drained runtime, which holds no live proof, moves with the generation.
+	// A drained runtime moves with the generation.
 	if current.Runtime != nil && prior.Runtime != nil && prior.Runtime.State == RuntimeUnreachable && drained(before) {
 		owed := *prior.Runtime
 		owed.ComputerGeneration = after.Computer.Generation
-		return current.Generation == prior.Generation && same(current.Runtime, &owed) &&
-			current.Challenge == nil && current.Attachment == nil && sameReadiness(connect, before.Connect)
+		return current.Generation == prior.Generation && same(current.Runtime, &owed) && sameReadiness(connect, before.Connect)
 	}
-	return current.Generation == prior.Generation+moved && current.Runtime == nil &&
-		current.Challenge == nil && current.Attachment == nil && connect.Configured &&
-		connect.Reachable == ReachabilityUnknown && connect.Verified == nil && connect.Unavailable == nil
+	return current.Generation == prior.Generation+moved && current.Runtime == nil && connect.Configured &&
+		connect.Reachable == ReachabilityUnknown && connect.Unavailable == nil
 }
 
 // checked reports that the folder carries this build's check of the identity
@@ -77,16 +74,14 @@ func checked(computer Computer, workspaceID, buildID string) bool {
 // sameSelection compares everything the owner chose for the connector.
 func sameSelection(a, b Connector) bool {
 	return a.Profile == b.Profile && same(a.TunnelID, b.TunnelID) && same(a.TunnelClient, b.TunnelClient) &&
-		a.Credential == b.Credential && same(a.ChatGPTApp, b.ChatGPTApp) &&
-		same(a.AppVerificationPending, b.AppVerificationPending)
+		a.Credential == b.Credential && same(a.ChatGPTApp, b.ChatGPTApp)
 }
 
-// proofKept: the last verified proof is unchanged, except that the settings
-// owner may move a live-only attachment into it.
+// proofKept: the confirmation is unchanged, except that it moves with the
+// connector generation.
 func proofKept(prior, current Connector) bool {
-	return sameAttachment(current.LastVerifiedAttachment, prior.LastVerifiedAttachment) ||
-		prior.LastVerifiedAttachment == nil && prior.Attachment != nil && current.Attachment == nil &&
-			sameAttachment(current.LastVerifiedAttachment, prior.Attachment)
+	kept := carried(prior, Connector{Generation: current.Generation})
+	return same(current.Confirmation, kept.Confirmation)
 }
 
 // sameGrants compares two Computer sections without what a folder check renews:

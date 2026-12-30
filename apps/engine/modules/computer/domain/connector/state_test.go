@@ -34,20 +34,13 @@ type recordRow struct {
 // deliberate is Go's own answer for every place where it differs from the
 // desktop on purpose. The row keeps the desktop's answer and the TypeScript
 // test holds the same names: do not "repair" Go to agree with it.
-var deliberate = map[string]any{
-	// Beside a pending app check the flag reads as that check alone, so a key
-	// change fenced over one would not read as uncertain.
-	"pending-check-blocks-a-key-change": map[string]any{"refusal": string(RefusedUnknown)},
-	// The mark would make an unknown key change read as the app check alone.
-	"unknown-outcome-blocks-an-app-check": map[string]any{"refusal": string(RefusedUnknown)},
-}
+var deliberate = map[string]any{}
 
 // recordOperations names every operation of the table and so every rule that
 // has rows. A new operation in TypeScript fails here until Go replays it.
 var recordOperations = []string{
-	"apply", "attach", "beginCredential", "capture", "clearPending", "completeCredential",
-	"invalidate", "observeRuntime", "prepareChallenge", "publishStop", "recordCredential",
-	"recordPending", "releaseCredential", "retain", "selectApp", "selectClient", "selectTunnel",
+	"apply", "beginCredential", "completeCredential", "invalidate", "observeRuntime", "publishStop",
+	"recordCredential", "releaseCredential", "selectApp", "selectClient", "selectTunnel",
 }
 
 // decodeExact refuses a field the Go values do not carry, so a new fact on the

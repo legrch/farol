@@ -66,14 +66,14 @@ describe("model.rollback", () => {
   });
   it.each([
     new Error("lost"),
-    { status: "unknown", code: "MODEL_CONFIG_ROLLBACK_FAILED" },
+    { status: "unknown", code: "MODEL_CONFIG_ROLLBACK_UNKNOWN" },
     { status: "done" },
   ])("never repeats a lost or uncertain write", async (reply) => {
     const test = scene(reply);
     expect(await test.run()).toEqual({
       ok: false,
       snapshot,
-      error: "MODEL_CONFIG_ROLLBACK_FAILED",
+      error: "MODEL_CONFIG_ROLLBACK_UNKNOWN",
     });
     expect(test.rollback).toHaveBeenCalledOnce();
   });

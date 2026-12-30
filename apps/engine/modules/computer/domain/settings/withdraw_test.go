@@ -11,7 +11,7 @@ func TestWithdrawNeverDropsAnUnknownConnectorState(t *testing.T) {
 	observed := []Observation{{WorkspaceID: "work", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: state.Step.Verified}}
 	for _, connector := range []Connector{
 		{Runtime: RuntimeUnknown},
-		{Runtime: RuntimeUnknown, ConnectUnknown: true, AppPending: true},
+		{Runtime: RuntimeUnknown, ConnectUnknown: true},
 		{Runtime: RuntimeReady, ConnectUnknown: true},
 		{Runtime: RuntimeUnreachable, ConnectUnknown: true},
 	} {

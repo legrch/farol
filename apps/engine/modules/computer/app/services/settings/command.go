@@ -27,6 +27,6 @@ func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordRes
 // of the authority belongs to its owner, and the records of the key, the connector
 // and the edits to theirs.
 var recordable = map[string]bool{
-	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
+	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
 	"selectClient": true, "selectApp": true,
 }

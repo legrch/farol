@@ -156,7 +156,6 @@ export async function startOwners(
           capture: captureChatStartupProfile,
         }),
       );
-      return configuration.captureLiveAttachment();
     },
   });
   proceed();

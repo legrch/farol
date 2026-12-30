@@ -35,7 +35,6 @@ export function computerPauseReason(
     kept,
     false,
     false,
-    false,
     (intent) => holding.push(intent),
   );
   if (feedback.unretained || fences.unknown) {

@@ -74,57 +74,17 @@ type Runtime struct {
 	ObservedAt          string `json:"observedAt"`
 }
 
-// ChallengeRequest is a new one-time challenge for a ready runtime.
-type ChallengeRequest struct {
-	Challenge          string `json:"challenge"`
-	RuntimeGeneration  string `json:"runtimeGeneration"`
-	ComputerGeneration uint64 `json:"computerGeneration"`
-	BuildID            string `json:"buildId"`
-}
-
-// Challenge is a saved, unanswered challenge.
-type Challenge struct {
-	Value              string `json:"value"`
-	ChallengeSHA256    string `json:"challengeSha256"`
-	RuntimeGeneration  string `json:"runtimeGeneration"`
-	ComputerGeneration uint64 `json:"computerGeneration"`
-	BuildID            string `json:"buildId"`
-	PreparedAt         string `json:"preparedAt"`
-}
-
-// AttachmentProof is the answered challenge. A nil WorkspaceID states that no
-// folder is configured.
-type AttachmentProof struct {
-	WorkspaceID        *string `json:"workspaceId"`
-	RuntimeGeneration  string  `json:"runtimeGeneration"`
-	ComputerGeneration uint64  `json:"computerGeneration"`
-	BuildID            string  `json:"buildId"`
-	ChallengeSHA256    string  `json:"challengeSha256"`
-	ReceiptSHA256      string  `json:"receiptSha256"`
-}
-
-// Attachment is a saved proof under its tunnel and connector generation.
-type Attachment struct {
-	AttachmentProof
-	TunnelID            string `json:"tunnelId"`
-	ConnectorGeneration uint64 `json:"connectorGeneration"`
-	VerifiedAt          string `json:"verifiedAt"`
-}
-
-// Connector is the saved connector record. AppVerificationPending is absent in
-// older settings, which is not the same document as false.
+// Connector is the saved connector record. Confirmation is nil unless ChatGPT
+// called Farol over this tunnel with this key.
 type Connector struct {
-	Generation             uint64        `json:"generation"`
-	Profile                string        `json:"profile"`
-	TunnelID               *string       `json:"tunnelId"`
-	TunnelClient           *TunnelClient `json:"tunnelClient"`
-	Credential             Credential    `json:"credential"`
-	ChatGPTApp             *AppSelection `json:"chatgptApp,omitempty"`
-	AppVerificationPending *bool         `json:"appVerificationPending,omitempty"`
-	Runtime                *Runtime      `json:"runtime"`
-	Challenge              *Challenge    `json:"challenge"`
-	Attachment             *Attachment   `json:"attachment"`
-	LastVerifiedAttachment *Attachment   `json:"lastVerifiedAttachment"`
+	Generation   uint64        `json:"generation"`
+	Profile      string        `json:"profile"`
+	TunnelID     *string       `json:"tunnelId"`
+	TunnelClient *TunnelClient `json:"tunnelClient"`
+	Credential   Credential    `json:"credential"`
+	ChatGPTApp   *AppSelection `json:"chatgptApp,omitempty"`
+	Runtime      *Runtime      `json:"runtime"`
+	Confirmation *Confirmation `json:"confirmed"`
 }
 
 // Verification is one saved setup step verification.
@@ -140,15 +100,14 @@ type Verification struct {
 
 // Readiness is the Connect setup step.
 type Readiness struct {
-	Visited        bool          `json:"visited"`
-	Skipped        bool          `json:"skipped"`
-	Configured     bool          `json:"configured"`
-	Reachable      Reachability  `json:"reachable"`
-	Verified       *Verification `json:"verified"`
-	NeedsAction    *string       `json:"needsAction"`
-	Unavailable    *string       `json:"unavailable"`
-	OutcomeUnknown bool          `json:"outcomeUnknown"`
-	Recovery       string        `json:"recovery,omitempty"`
+	Visited        bool         `json:"visited"`
+	Skipped        bool         `json:"skipped"`
+	Configured     bool         `json:"configured"`
+	Reachable      Reachability `json:"reachable"`
+	NeedsAction    *string      `json:"needsAction"`
+	Unavailable    *string      `json:"unavailable"`
+	OutcomeUnknown bool         `json:"outcomeUnknown"`
+	Recovery       string       `json:"recovery,omitempty"`
 }
 
 // RootIdentity is the folder the owner approved, by device and inode.

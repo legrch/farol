@@ -1,6 +1,6 @@
 /** Codes whose effect may already have happened; never replayed. */
 export const unknownCodes = [
-  "MODEL_CONFIG_ROLLBACK_FAILED",
+  "MODEL_CONFIG_ROLLBACK_UNKNOWN",
   "cancel_after_dispatch",
   "provider_outcome_unknown",
   "provider_stream_ended_without_terminal",
@@ -479,7 +479,6 @@ export const unknownCodes = [
   "EXECUTION_FENCE_UNVERIFIED_SHELL",
   "EXECUTION_FENCE_UNCONFIRMED",
   "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED",
-  "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
   // The host of an engine without a desktop.
   "RUN_END_UNCONFIRMED",
   "RUN_ANSWER_INVALID",

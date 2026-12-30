@@ -23,7 +23,6 @@ function twoFolders() {
 }
 function quiet(value = twoFolders()) {
   value.connectors.secureMcp.runtime = null;
-  value.connectors.secureMcp.challenge = null;
   return value;
 }
 async function folders(
@@ -1271,7 +1270,6 @@ describe("Setup Folders page after a folder is removed from a connected Mac", ()
             (w) => w.workspaceId !== command.workspaceId,
           );
           s.connectors.secureMcp.runtime = null;
-          s.connectors.secureMcp.challenge = null;
         });
       if (command.kind === "computer.guide-folder")
         return {
@@ -1341,7 +1339,6 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       const settings = structuredClone(h.configuration().settings);
       settings.revision += 1;
       settings.connectors.secureMcp.runtime = null;
-      settings.connectors.secureMcp.challenge = null;
       return { status: "ready" as const, settings };
     };
     let saved = h.configuration();
@@ -1389,7 +1386,6 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
         const settings = structuredClone(saved.settings);
         settings.revision += 1;
         settings.connectors.secureMcp.runtime = null;
-        settings.connectors.secureMcp.challenge = null;
         saved = { status: "ready" as const, settings };
         return failedGuide(command, saved);
       }
@@ -1422,7 +1418,6 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
           const settings = structuredClone(saved.settings);
           settings.revision += 1;
           settings.connectors.secureMcp.runtime = null;
-          settings.connectors.secureMcp.challenge = null;
           saved = { status: "ready" as const, settings };
         }
         if (command.kind !== "computer.guide-folder")

@@ -27,6 +27,7 @@ const cleared = {
 } as const;
 const cancel = {
   kind: "cancelled",
+  task,
   ticket: "one",
   result: "cancelled",
 } as const;
@@ -88,14 +89,15 @@ describe("reports still owed", () => {
   );
 
   it.each([
-    ["idle", [running, address]],
+    ["idle", [address]],
     ["outcome_unknown", [address]],
     [null, []],
   ] as const)("takes over a task with lifecycle %s", (lifecycle, expected) => {
     const box = createOutbox();
     for (const report of [running, cancel, failed, address])
       box.owe("a", report, false);
-    box.lose("a");
+    box.handedOver();
+    expect(box.cancellations()).toEqual([]);
     box.lose("b");
     box.takeOver(new Map(lifecycle === null ? [] : [["a", lifecycle]]), 3, 10);
     expect(box.shownSteps).toBe(8);

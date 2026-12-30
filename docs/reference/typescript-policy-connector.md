@@ -12,13 +12,6 @@ installed app. See also [What a shipped launch reaches](reachable.md).
 - An _adapter_ asks Go, shows a native dialog, reads the page or maps a code. It
   stays.
 
-## Rules that exist on both sides
-
-One binding rule exists on both sides. `separateAppVerificationScopeCurrent`
-tells the window whether to offer the separate check; Go judges for itself before
-anything is sent. `tests/fixtures/app-scope-cases.json` is replayed by both sides, so that
-they cannot drift apart.
-
 ## Configuration
 
 | File                                                                  | What it decides                                                                   | Reached                                                                                | Go                                                                | What becomes of it                                  |
@@ -44,15 +37,13 @@ interrupted run. A build without a core skips the probe and shows
 
 ## Connector
 
-| File                                                                                | What it decides                                                                          | Reached | Go                                                                                            | What becomes of it                                                                                          |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `verify.ts`                                                                         | The order of the app verification, the owner's consent to a separate check, one Send     | Yes     | Whether it may begin and go on, its scope and text, the claim, its withdrawal, the attachment | Go judges the settings alone; the consent, the page and the desktop's own readiness stay                    |
-| `check.ts`, `connection.ts`                                                         | The explicit check: the page before a Send, and how long a receipt is awaited            | Yes     | The causes, the folder, the challenge, the claim, the phases, the receipt                     | The page steps stay                                                                                         |
-| `wait.ts`                                                                           | The attachment that still stands; the bounded wait for a receipt                         | Yes     | `CurrentAttachment`                                                                           | The copy is asked for the explicit check and for a check that already stands; the wait stays until Go waits |
-| `remote.ts`                                                                         | Keeps Go's last word on the tunnel; what an answer that was lost leaves unknown          | Yes     | The tunnel                                                                                    | Adapter                                                                                                     |
-| `supervisor.ts`, `status.ts`, `projection.ts`, `capture.ts`, `ports.ts`             | Whether an observation still belongs to the connection it was made of, and what is shown | Yes     | The state and its health                                                                      | Changed by an open branch; judged after it lands                                                            |
-| `command.ts`, `launch.ts`                                                           | Nothing: save, start and stop are asked of Go                                            | Yes     | Yes                                                                                           | Adapter; changed by an open branch                                                                          |
-| `attempt.ts`, `proof.ts`, `setup.ts`, `lifetime.ts`, `unrecorded.ts`, `assembly.ts` | The consent dialog, retained replies, names of log lines                                 | Yes     | No                                                                                            | Adapter and composition                                                                                     |
+| File                                                                    | What it decides                                                                                                    | Reached | Go                                                                                 | What becomes of it                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------- | ---------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `ping.ts`                                                               | Opens an ordinary chat with the selected app, protects drafts and sends `farol test` at most once per operation ID | Yes     | Records a successful status call on the connector socket independently of the Send | Page adapter                                     |
+| `remote.ts`                                                             | Keeps Go's last word on the tunnel; what an answer that was lost leaves unknown                                    | Yes     | The tunnel                                                                         | Adapter                                          |
+| `supervisor.ts`, `status.ts`, `projection.ts`, `capture.ts`, `ports.ts` | Whether an observation still belongs to the connection it was made of, and what is shown                           | Yes     | The state and its health                                                           | Changed by an open branch; judged after it lands |
+| `command.ts`, `launch.ts`                                               | Nothing: save, start and stop are asked of Go                                                                      | Yes     | Yes                                                                                | Adapter; changed by an open branch               |
+| `setup.ts`, `lifetime.ts`, `unrecorded.ts`, `assembly.ts`               | Retained replies and names of log lines                                                                            | Yes     | No                                                                                 | Adapter and composition                          |
 
 ## Host
 

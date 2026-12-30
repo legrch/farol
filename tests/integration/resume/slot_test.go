@@ -7,12 +7,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -36,20 +34,6 @@ func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 	}
 }
 
-// read is the settings document as custody reads it first in each command.
-type read struct {
-	capability.ConnectorRecords
-	during func()
-}
-
-func (r *read) Current(context.Context) *document.Object {
-	if during := r.during; during != nil {
-		r.during = nil
-		during()
-	}
-	return nil
-}
-
 // checked is one check or verification over the real slot. run takes it through
 // its whole claim with during inside, and answers the code it was refused with.
 type checked struct {
@@ -57,31 +41,11 @@ type checked struct {
 	run           func(during func()) string
 }
 
-// checks are the real owners of the checks and verifications over one slot.
+// checks are the real owners of the verifications over one slot.
 func checks(t *testing.T, slot *admission.Slot) []checked {
 	t.Helper()
 	ctx := context.Background()
-	custody := func(during func()) (*custodyapp.Service, *read) {
-		records := &read{during: during}
-		return custodyapp.New(custodyapp.Dependencies{Records: records, Slot: slot}), records
-	}
 	return []checked{
-		{"the app check's claim", "CHATGPT_TASK_IN_PROGRESS", func(during func()) string {
-			service, _ := custody(during)
-			result, err := service.Claim(ctx, custodyapp.ClaimCommand{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return result.Code
-		}},
-		{"the app check's record", "CONNECTOR_ALREADY_RUNNING", func(during func()) string {
-			service, _ := custody(during)
-			result, err := service.Attach(ctx, custodyapp.AttachCommand{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return result.Code
-		}},
 		{"the folder verification", "CONNECTOR_STOP_REQUIRED", func(during func()) string {
 			_, a, _ := checking(t)
 			a.slot = slot
@@ -133,11 +97,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 	around.sending = func() {
 		for _, one := range all {
 			codes[one.name] = one.run(func() {
-				// A refused custody command still reads the document it answers
-				// with; nothing else of a check may run.
-				if !strings.HasPrefix(one.name, "the app check") {
-					t.Fatal(one.name, "ran beside the start")
-				}
+				t.Fatal(one.name, "ran beside the start")
 			})
 		}
 	}
@@ -154,23 +114,31 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 	}
 }
 
-// Right after a Stop ended the checks the settings still name the connector it
-// stops: a check that began then would spend its challenge for nothing.
-func TestNoCheckBeginsUntilAStopHasEnded(t *testing.T) {
+// A Stop blocks a hold across calls. Folder verification takes a single call.
+func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
 	slot := &admission.Slot{}
 	stopped := slot.Stop()
 	slot.EndChecks()
-	for _, one := range checks(t, slot)[:1] {
-		if got := one.run(func() {}); got != one.refused {
-			t.Fatal(one.name, got)
+	if release, ok := slot.Hold(func() {}); ok || release != nil {
+		t.Fatal("a hold began during stop")
+	}
+	verify := func() {
+		t.Helper()
+		for _, one := range checks(t, slot) {
+			ran := false
+			if got := one.run(func() { ran = true }); got == one.refused || !ran {
+				t.Fatal(one.name, got, ran)
+			}
 		}
 	}
+	verify()
 	stopped()
-	for _, one := range checks(t, slot)[:1] {
-		if got := one.run(func() {}); got == one.refused {
-			t.Fatal(one.name, got)
-		}
+	release, ok := slot.Hold(func() {})
+	if !ok {
+		t.Fatal("a hold was refused after stop")
 	}
+	release()
+	verify()
 }
 
 func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {

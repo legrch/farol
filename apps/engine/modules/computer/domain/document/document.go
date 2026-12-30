@@ -18,7 +18,7 @@ func Parse(value any) (*Object, error) {
 	if !ok {
 		return nil, ErrShape
 	}
-	return out.(*Object), nil
+	return retired(out.(*Object)), nil
 }
 
 // Read reads the file's text.
@@ -47,8 +47,7 @@ func emptyHosts() any {
 func emptyConnector() *Object {
 	return New(
 		Pair{"generation", 1.0}, Pair{"profile", "farol"}, Pair{"tunnelId", nil}, Pair{"tunnelClient", nil},
-		Pair{"credential", "missing"}, Pair{"runtime", nil}, Pair{"challenge", nil}, Pair{"attachment", nil},
-		Pair{"lastVerifiedAttachment", nil},
+		Pair{"credential", "missing"}, Pair{"runtime", nil}, Pair{"confirmed", nil},
 	)
 }
 
@@ -65,12 +64,12 @@ func Default(computerID string) (*Object, error) {
 			Pair{"workspaces", []any{}}, Pair{"pendingEdit", nil},
 		)},
 		Pair{"nativeHosts", New(Pair{"generation", 1.0}, Pair{"codex", nil})},
-		Pair{"connectors", New(Pair{"secureMcp", emptyConnector().Without("lastVerifiedAttachment")})},
+		Pair{"connectors", New(Pair{"secureMcp", emptyConnector()})},
 		Pair{"setup", New(
 			Pair{"journey", firstStep()},
 			Pair{"chatgpt", readiness("Sign in to the isolated Farol browser.")},
 			Pair{"computer", readiness("Add a read-only workspace.")},
-			Pair{"connect", readiness("Configure the Farol-only Computer connection.")},
+			Pair{"connect", readiness("Configure the Farol-only Computer connection.").Without("verified")},
 			Pair{"hosts", readiness("Review one scoped native host integration.")},
 			Pair{"verify", readiness("Run each configured capability check.")},
 		)},
@@ -395,6 +394,8 @@ var taskRoute = strict(func(route *Object) bool {
 
 var tunnelID = matching(`^[0-9A-Za-z._:-]{1,160}$`)
 
+// attachment, challenge and appVerificationPending are read from older files
+// only; see retired.
 var attachment = nullable(strict(nil,
 	field{"tunnelId", sized(1, 160)},
 	field{"workspaceId", nullable(identifier)},
@@ -418,28 +419,32 @@ var connector = strict(nil,
 	field{"chatgptApp", optional(nullable(strict(nil,
 		field{"name", matching(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)},
 		field{"tunnelId", tunnelID}, field{"connectorGeneration", positive()})))},
-	field{"appVerificationPending", optional(boolean())},
 	field{"runtime", nullable(strict(nil,
 		field{"state", oneOf("ready", "unreachable", "outcome_unknown")}, field{"connectorGeneration", positive()},
 		field{"runtimeGeneration", digest}, field{"computerGeneration", positive()},
 		field{"buildId", digest}, field{"observedAt", timestamp}))},
-	field{"challenge", otherwise(null, nullable(strict(nil,
+	field{"confirmed", otherwise(null, nullable(strict(nil,
+		field{"tunnelId", tunnelID}, field{"connectorGeneration", positive()}, field{"confirmedAt", timestamp})))},
+	field{"appVerificationPending", optional(boolean())},
+	field{"challenge", optional(nullable(strict(nil,
 		field{"value", identifier}, field{"challengeSha256", digest}, field{"runtimeGeneration", digest},
 		field{"computerGeneration", positive()}, field{"buildId", digest}, field{"preparedAt", timestamp})))},
-	field{"attachment", attachment},
-	field{"lastVerifiedAttachment", otherwise(null, attachment)},
+	field{"attachment", optional(attachment)},
+	field{"lastVerifiedAttachment", optional(attachment)},
 )
 
-func readinessStep(extra ...field) check {
+var witness = nullable(strict(nil,
+	field{"profile", sized(1, 160)}, field{"configRevision", positive()}, field{"workspaceId", nullable(identifier)},
+	field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
+	field{"verifiedAt", timestamp}))
+
+func readinessStep(verified check, extra ...field) check {
 	return strict(nil, append([]field{
 		field{"visited", boolean()},
 		field{"skipped", boolean()},
 		field{"configured", boolean()},
 		field{"reachable", oneOf("unknown", "reachable", "unreachable")},
-		field{"verified", nullable(strict(nil,
-			field{"profile", sized(1, 160)}, field{"configRevision", positive()}, field{"workspaceId", nullable(identifier)},
-			field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
-			field{"verifiedAt", timestamp}))},
+		field{"verified", verified},
 		field{"needsAction", nullable(sized(1, 240))},
 		field{"unavailable", nullable(sized(1, 240))},
 		field{"outcomeUnknown", boolean()},
@@ -447,7 +452,7 @@ func readinessStep(extra ...field) check {
 	}, extra...)...)
 }
 
-var step = readinessStep()
+var step = readinessStep(witness)
 
 var stepID = oneOf("chatgpt", "computer", "connect", "hosts", "verify")
 
@@ -468,9 +473,10 @@ var settings = strict(nil,
 		strict(nil, field{"secureMcp", connector}))},
 	field{"setup", strict(nil,
 		field{"journey", otherwise(firstStep, strict(nil, field{"currentStep", stepID}, field{"dismissed", boolean()}))},
-		field{"chatgpt", readinessStep(field{"observedAt", optional(timestamp)})},
+		field{"chatgpt", readinessStep(witness, field{"observedAt", optional(timestamp)})},
 		field{"computer", step},
-		field{"connect", step},
+		// An older file holds a verification here too; see retired.
+		field{"connect", readinessStep(optional(witness))},
 		field{"hosts", step},
 		field{"verify", step},
 	)},

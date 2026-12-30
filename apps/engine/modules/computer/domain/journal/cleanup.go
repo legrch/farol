@@ -2,8 +2,9 @@ package journal
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 
-// Removal certifies that the verification receipt of a stopped connector was
-// removed and read back absent from the folder that stayed the same one.
+// Removal is what the cleanup acknowledgement of a stop records. A stop removes
+// no file of the connector: the roots and the prior digest are those of builds
+// that certified the removal of a verification receipt.
 type Removal struct {
 	ParentOperationID, EffectID string
 	RootDevice, RootInode       string

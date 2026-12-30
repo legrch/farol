@@ -19,6 +19,7 @@ export function setupChecklist(
       ? snapshot.configuration.settings
       : null;
   const confirmed = setupCompletionChecks(settings, {
+    connectionRuntime: snapshot.connectionRuntime,
     buildId: snapshot.buildId ?? "",
     current: snapshot.status === "current" && snapshot.runtime === "ready",
     signInObservation: snapshot.signInObservation ?? null,
@@ -50,16 +51,6 @@ export function setupChecklist(
       const verified =
         !idle &&
         (allowed ||
-          // A read-only recheck reports its own outcome in Activity. It cannot
-          // revoke a still-current attachment merely by waiting or refusing.
-          (step === "attachment" &&
-            confirmed[step] &&
-            check.state === "refused" &&
-            !inputsChanged &&
-            settings?.connectors.secureMcp.challenge === null &&
-            [...Object.values(snapshot.intents), ...local].some((intent) =>
-              /^settings:connector\.verify-app:[a-f0-9]{64}$/u.test(intent.id),
-            )) ||
           (check.state === "pending" &&
             confirmed[step] &&
             !stepInputsChanged(step, inputsChanged)));

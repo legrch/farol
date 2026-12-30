@@ -475,8 +475,8 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 			return context.Background()
 		}, consumed: true, retired: true},
 		{name: "request guard", setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			challenge, root := strings.Repeat("c", 64), "private/tmp/lifecycle"
-			in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+			root := "private/tmp/lifecycle"
+			in.LifecycleRoot = &root
 			return context.Background()
 		}, consumed: true, retired: true},
 		{name: "reservation", setup: func(s *computerConnector, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {

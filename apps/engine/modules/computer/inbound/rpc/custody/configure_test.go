@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -37,8 +38,14 @@ func TestAKeyIsSavedOnceUnderItsOperation(t *testing.T) {
 }
 
 func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
-	records, file := waiting(t, false)
-	r := over(t, records, noProof{})
+	const waitingTunnel = "tunnel_ui_fixture"
+	records, file := records(t)
+	// Reload the saved generation so it differs from the revision.
+	file.saved = file.saved.With("connectors.secureMcp.generation", uint64(7))
+	if _, err := records.Settings.Initialize(t.Context(), settings.InitializeCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	r := over(t, records)
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }
 	key := marker

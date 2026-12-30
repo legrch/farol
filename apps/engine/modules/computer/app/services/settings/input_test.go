@@ -29,13 +29,8 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 	}{
 		{"rename", `{"name":" Mac "}`, func(c *ChangeCommand) bool { return c.Rule != nil && c.Edit == nil && !c.SkipUnchanged }},
 		{"access", `{"workspaceId":"w","access":"read"}`, func(c *ChangeCommand) bool { return c.SkipUnchanged }},
-		{"capture", `{}`, func(c *ChangeCommand) bool { return c.SkipUnchanged }},
 		{"beginCredential", `{}`, func(c *ChangeCommand) bool { return c.Holds != nil }},
 		{"releaseCredential", `{"generation":1,"revision":2}`, func(c *ChangeCommand) bool { return c.Settle }},
-		{"clearPending", `{}`, func(c *ChangeCommand) bool { return c.Proven && c.Require == nil }},
-		{"attach", `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
-			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
-			func(c *ChangeCommand) bool { return c.Proven && c.Require != nil }},
 		// A signed-in page alone proves nothing over a document with nothing set up.
 		{"journey", `{"currentStep":"verify","dismissed":true,"signIn":` + signedIn + `}`,
 			func(c *ChangeCommand) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},

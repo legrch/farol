@@ -13,7 +13,7 @@ export type Progress = Readonly<{
   title: string;
   detail: string;
   slowDetail: string;
-  action: "view" | "checking" | null;
+  action: "checking" | null;
   /** Farol waits by itself, for as long as ten minutes: nothing is late. */
   waits: boolean;
 }>;
@@ -45,7 +45,6 @@ export type Status = Readonly<{
     | Readonly<{ said: string | undefined }>
     | Readonly<{ summary: string; workspaces: number; noun: string }>;
   checked: string;
-  verification: Readonly<{ name: string; when: string }> | null;
   check: Readonly<{ disabled: boolean }> | null;
   review: Readonly<{ label: string; step: Step }> | null;
 }>;

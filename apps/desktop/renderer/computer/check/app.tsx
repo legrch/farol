@@ -1,4 +1,3 @@
-import type { Ref } from "react";
 import { Command } from "../../command/controls/button";
 import { type Actions } from "../../command/dispatch/actions";
 import { SetupWalkthrough } from "../../checkpoint/walkthrough";
@@ -10,8 +9,7 @@ export function AppSection({
   actions,
   tunnelId,
   appName,
-  checking,
-  details,
+  saving,
   onName,
   onSave,
 }: {
@@ -19,8 +17,7 @@ export function AppSection({
   actions: Actions;
   tunnelId: string | null;
   appName: string;
-  checking: boolean;
-  details: Ref<HTMLDListElement>;
+  saving: boolean;
   onName(name: string): void;
   onSave(): void;
 }) {
@@ -47,8 +44,6 @@ export function AppSection({
       </p>
       <dl
         className="setup-app-values"
-        ref={details}
-        tabIndex={-1}
         aria-label="Connection details for this Mac"
       >
         <div>
@@ -66,7 +61,7 @@ export function AppSection({
               value={appName}
               maxLength={64}
               disabled={
-                checking || !actions.allowed("connector.select-chatgpt-app")
+                saving || !actions.allowed("connector.select-chatgpt-app")
               }
               onChange={(event) => onName(event.currentTarget.value)}
             />

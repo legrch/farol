@@ -132,7 +132,6 @@ function fixture(transform: (bytes: Buffer) => Buffer = (bytes) => bytes) {
   const launch: ConnectorLaunch = {
     schema: "farol-go-connector/1",
     lifecycleRoot: path.join(root.path, "synthetic-authority"),
-    challengeSha256: "a".repeat(64),
     opened: {
       endpoint: {
         binding: {

@@ -51,20 +51,11 @@ it("is done by a current check, and by a finished setup until the page is signed
   });
 });
 
-it("waits for a test that uses the page it cannot read", () => {
+it("offers to read a page it cannot read again", () => {
   expect(signInStep(snapshot(page("unknown")))).toMatchObject({
     state: "missing",
     action: { kind: "refresh", label: "Check again" },
   });
-  const testing: Intent = {
-    id: "settings:connector.verify-app:",
-    state: "pending",
-    code: null,
-    inFlight: true,
-  };
-  const waiting = signInStep(snapshot(page("unknown")), false, [testing]);
-  expect(waiting.state).toBe("pending");
-  expect(waiting.cause).toContain("The connection test is using ChatGPT.");
 });
 
 it("leads a page that was not ready to ChatGPT", () => {

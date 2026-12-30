@@ -50,22 +50,22 @@ func TestPublicationRefusesWhatWouldLoseAnUnknownOutcome(t *testing.T) {
 	// An unknown runtime has no live proofs beside it.
 	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true).
 		With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
-	pending := d.With("connectors.secureMcp.appVerificationPending", true).With("setup.connect.outcomeUnknown", true)
+	pending := d.With("setup.connect.outcomeUnknown", true)
 	for name, row := range map[string]struct {
 		before *document.Object
 		change Change
 		write  Write
 		want   error
 	}{
-		"runtime dropped":  {unknown, setting("connectors.secureMcp.runtime", nil), Write{}, ConnectorUnknown},
-		"flag cleared":     {unknown, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, ConnectorUnknown},
-		"made stale":       {unknown, setting("computer.generation", uint64(5)), Write{}, ConnectorUnknown},
-		"send cleared":     {pending, setting("setup.connect.outcomeUnknown", false), Write{}, ConnectorUnknown},
-		"send proven":      {pending, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, nil},
-		"pending kept":     {pending, setting("connectors.secureMcp.runtime", nil), Write{}, nil},
-		"unrelated":        {unknown, setting("general.openAtLaunch", "computer"), Write{}, nil},
-		"not a document":   {d, setting("computer.name", ""), Write{}, InputInvalid},
-		"the rule refused": {d, func(*document.Object) (*document.Object, error) { return nil, FolderMissing }, Write{}, InputInvalid},
+		"runtime dropped":                {unknown, setting("connectors.secureMcp.runtime", nil), Write{}, ConnectorUnknown},
+		"flag cleared":                   {unknown, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, ConnectorUnknown},
+		"made stale":                     {unknown, setting("computer.generation", uint64(5)), Write{}, ConnectorUnknown},
+		"send cleared":                   {pending, setting("setup.connect.outcomeUnknown", false), Write{}, ConnectorUnknown},
+		"send proven":                    {pending, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, nil},
+		"runtime dropped under the flag": {pending, setting("connectors.secureMcp.runtime", nil), Write{}, ConnectorUnknown},
+		"unrelated":                      {unknown, setting("general.openAtLaunch", "computer"), Write{}, nil},
+		"not a document":                 {d, setting("computer.name", ""), Write{}, InputInvalid},
+		"the rule refused":               {d, func(*document.Object) (*document.Object, error) { return nil, FolderMissing }, Write{}, InputInvalid},
 	} {
 		if _, err := Publication(row.before, row.change, row.write); !errors.Is(err, row.want) {
 			t.Error(name, err)
@@ -83,7 +83,7 @@ func TestPublicationCarriesBeforeItWithdraws(t *testing.T) {
 			return d.With("computer.generation", uint64(5)).With("setup.computer.outcomeUnknown", true), nil
 		}, Write{})
 		if err != nil || next.Count("connectors.secureMcp.runtime.computerGeneration") != 5 ||
-			next.Get("connectors.secureMcp.attachment") != nil {
+			next.Get("connectors.secureMcp.confirmed") == nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,19 +92,17 @@ func TestPublicationCarriesBeforeItWithdraws(t *testing.T) {
 func TestUncertain(t *testing.T) {
 	d := rich(t)
 	unknown := d.With("setup.connect.outcomeUnknown", true)
-	if Uncertain(d) || !Uncertain(unknown) || Uncertain(unknown.With("connectors.secureMcp.appVerificationPending", true)) ||
+	if Uncertain(d) || !Uncertain(unknown) ||
 		!Uncertain(d.With("connectors.secureMcp.runtime.state", "outcome_unknown")) {
 		t.Fatal("uncertainty")
 	}
 }
 
-// The settling proof admits one write: the stop of an unknown runtime, with the
-// flag left to a pending app check alone.
+// The settling proof admits one write: the stop of an unknown runtime with its
+// flag.
 func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 	d := rich(t)
-	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true).
-		With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
-	pending := unknown.With("connectors.secureMcp.appVerificationPending", true)
+	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	stopped := func(flag bool, more ...func(*document.Object) *document.Object) Change {
 		return func(d *document.Object) (*document.Object, error) {
 			next := d.With("connectors.secureMcp.runtime", nil).With("setup.connect.outcomeUnknown", flag)
@@ -114,18 +112,12 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 			return next, nil
 		}
 	}
-	answered := func(d *document.Object) *document.Object {
-		return d.With("connectors.secureMcp.appVerificationPending", false)
-	}
 	for name, row := range map[string]struct {
 		before *document.Object
 		change Change
 		want   error
 	}{
 		"the stop":                 {unknown, stopped(false), nil},
-		"beside a pending check":   {pending, stopped(true), nil},
-		"a pending check's flag":   {pending, stopped(false), ConnectorUnknown},
-		"the pending check itself": {pending, stopped(false, answered), ConnectorUnknown},
 		"the flag kept by nothing": {unknown, stopped(true), ConnectorUnknown},
 		"the flag alone":           {unknown, setting("setup.connect.outcomeUnknown", false), ConnectorUnknown},
 		"a runtime put in place":   {unknown, setting("connectors.secureMcp.runtime.state", "ready"), ConnectorUnknown},
@@ -149,7 +141,7 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 // Taking access away is not held by an outcome nobody knows: the same uncertain
 // record moves to the new generation. Giving access stays refused over it.
 func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
-	d := rich(t).With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
+	d := rich(t)
 	runtime := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	// A lost answer of a connector write over a connector that reads ready.
 	sent := d.With("setup.connect.outcomeUnknown", true)
@@ -190,19 +182,18 @@ func TestPublicationKeepsAConnectorNothingStopped(t *testing.T) {
 	ready := rich(t)
 	remove := Ruled(func(s State) (Delta, error) { return Remove(s, docFolder) })
 	for name, before := range map[string]*document.Object{
-		"ready":                 ready,
-		"with an app check due": ready.With("connectors.secureMcp.appVerificationPending", true).With("setup.connect.outcomeUnknown", true),
+		"ready": ready,
 	} {
 		got, err := Publication(before, remove, Write{Unstopped: true})
 		if err != nil || got.Text("connectors.secureMcp.runtime.state") != "outcome_unknown" ||
 			got.Count("connectors.secureMcp.runtime.computerGeneration") != got.Count("computer.generation") ||
 			got.Count("connectors.secureMcp.generation") != before.Count("connectors.secureMcp.generation") ||
-			got.Get("connectors.secureMcp.attachment") != nil || !got.Flag("setup.connect.outcomeUnknown") {
+			!got.Flag("setup.connect.outcomeUnknown") {
 			t.Fatal(name, err, string(document.Compact(got.At("connectors.secureMcp"))))
 		}
 		settled, err := Publication(got, Recorded(connector.Settle), Write{Settling: true})
 		if err != nil || settled.Get("connectors.secureMcp.runtime") != nil ||
-			settled.Flag("setup.connect.outcomeUnknown") != before.Flag("connectors.secureMcp.appVerificationPending") {
+			settled.Flag("setup.connect.outcomeUnknown") {
 			t.Fatal(name, "settled", err)
 		}
 	}

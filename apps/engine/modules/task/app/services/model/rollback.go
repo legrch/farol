@@ -23,6 +23,7 @@ type RollbackResult struct {
 }
 
 const Failed = "MODEL_CONFIG_ROLLBACK_FAILED"
+const Unknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
 func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackResult, error) {
 	select {
@@ -70,4 +71,4 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 }
 
 func refusal(code string) *RollbackResult { return &RollbackResult{Status: "refused", Code: code} }
-func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: Failed} }
+func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: Unknown} }

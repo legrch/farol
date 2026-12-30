@@ -26,16 +26,6 @@ const (
 const (
 	// CustodyServiceConfigureProcedure is the procedure name of the CustodyService's Configure RPC.
 	CustodyServiceConfigureProcedure = "/farol.computer.v1.CustodyService/Configure"
-	// CustodyServiceBeginProcedure is the procedure name of the CustodyService's Begin RPC.
-	CustodyServiceBeginProcedure = "/farol.computer.v1.CustodyService/Begin"
-	// CustodyServiceClaimProcedure is the procedure name of the CustodyService's Claim RPC.
-	CustodyServiceClaimProcedure = "/farol.computer.v1.CustodyService/Claim"
-	// CustodyServiceClearProcedure is the procedure name of the CustodyService's Clear RPC.
-	CustodyServiceClearProcedure = "/farol.computer.v1.CustodyService/Clear"
-	// CustodyServiceAttachProcedure is the procedure name of the CustodyService's Attach RPC.
-	CustodyServiceAttachProcedure = "/farol.computer.v1.CustodyService/Attach"
-	// CustodyServiceConfirmProcedure is the procedure name of the CustodyService's Confirm RPC.
-	CustodyServiceConfirmProcedure = "/farol.computer.v1.CustodyService/Confirm"
 	// CustodyServiceSettleProcedure is the procedure name of the CustodyService's Settle RPC.
 	CustodyServiceSettleProcedure = "/farol.computer.v1.CustodyService/Settle"
 )
@@ -46,41 +36,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Configure"),
 			Procedure:  CustodyServiceConfigureProcedure,
-		}
-	})
-	custodyServiceBeginSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Begin"),
-			Procedure:  CustodyServiceBeginProcedure,
-		}
-	})
-	custodyServiceClaimSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Claim"),
-			Procedure:  CustodyServiceClaimProcedure,
-		}
-	})
-	custodyServiceClearSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Clear"),
-			Procedure:  CustodyServiceClearProcedure,
-		}
-	})
-	custodyServiceAttachSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Attach"),
-			Procedure:  CustodyServiceAttachProcedure,
-		}
-	})
-	custodyServiceConfirmSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_custody_proto.Services().ByName("CustodyService").Methods().ByName("Confirm"),
-			Procedure:  CustodyServiceConfirmProcedure,
 		}
 	})
 	custodyServiceSettleSpec = sync.OnceValue(func() connect.Spec {
@@ -96,17 +51,6 @@ var (
 type CustodyServiceClient interface {
 	// Changes the tunnel, the key or both, or settles a change that failed.
 	Configure(context.Context, *v1.CustodyConfigure) (*v1.CustodyAnswer, error)
-	// Says what a check is over and what it may send. It grants nothing.
-	Begin(context.Context, *v1.CustodyBegin) (*v1.CustodyAnswer, error)
-	// Consumes a challenge before the one Send.
-	Claim(context.Context, *v1.CustodyClaim) (*v1.CustodyAnswer, error)
-	// Reports the page. Only a granted, unsent first attempt can lose its mark.
-	// Done asks for Confirm after the browser admissions are released.
-	Clear(context.Context, *v1.CustodyClear) (*v1.CustodyAnswer, error)
-	// Records the proof of a check.
-	Attach(context.Context, *v1.CustodyAttach) (*v1.CustodyAnswer, error)
-	// Waits for the proof of a claimed check and records it. It sends nothing.
-	Confirm(context.Context, *v1.CustodyConfirm) (*v1.CustodyAnswer, error)
 	// Records at a launch what the key file holds.
 	Settle(context.Context, *v1.CustodySettle) (*v1.CustodyAnswer, error)
 }
@@ -121,17 +65,6 @@ func NewCustodyServiceClient(client *connect.Client) CustodyServiceClient {
 type CustodyServiceHandler interface {
 	// Changes the tunnel, the key or both, or settles a change that failed.
 	Configure(context.Context, *v1.CustodyConfigure) (*v1.CustodyAnswer, error)
-	// Says what a check is over and what it may send. It grants nothing.
-	Begin(context.Context, *v1.CustodyBegin) (*v1.CustodyAnswer, error)
-	// Consumes a challenge before the one Send.
-	Claim(context.Context, *v1.CustodyClaim) (*v1.CustodyAnswer, error)
-	// Reports the page. Only a granted, unsent first attempt can lose its mark.
-	// Done asks for Confirm after the browser admissions are released.
-	Clear(context.Context, *v1.CustodyClear) (*v1.CustodyAnswer, error)
-	// Records the proof of a check.
-	Attach(context.Context, *v1.CustodyAttach) (*v1.CustodyAnswer, error)
-	// Waits for the proof of a claimed check and records it. It sends nothing.
-	Confirm(context.Context, *v1.CustodyConfirm) (*v1.CustodyAnswer, error)
 	// Records at a launch what the key file holds.
 	Settle(context.Context, *v1.CustodySettle) (*v1.CustodyAnswer, error)
 }
@@ -142,11 +75,6 @@ func RegisterCustodyServiceHandler(server *connect.Server, svc CustodyServiceHan
 	adapter := custodyServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: custodyServiceConfigureSpec(), Handler: adapter.configure},
-		connect.Method{Spec: custodyServiceBeginSpec(), Handler: adapter.begin},
-		connect.Method{Spec: custodyServiceClaimSpec(), Handler: adapter.claim},
-		connect.Method{Spec: custodyServiceClearSpec(), Handler: adapter.clear},
-		connect.Method{Spec: custodyServiceAttachSpec(), Handler: adapter.attach},
-		connect.Method{Spec: custodyServiceConfirmSpec(), Handler: adapter.confirm},
 		connect.Method{Spec: custodyServiceSettleSpec(), Handler: adapter.settle},
 	)
 }
@@ -156,26 +84,6 @@ type UnimplementedCustodyServiceHandler struct{}
 
 func (UnimplementedCustodyServiceHandler) Configure(context.Context, *v1.CustodyConfigure) (*v1.CustodyAnswer, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Configure is not implemented")
-}
-
-func (UnimplementedCustodyServiceHandler) Begin(context.Context, *v1.CustodyBegin) (*v1.CustodyAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Begin is not implemented")
-}
-
-func (UnimplementedCustodyServiceHandler) Claim(context.Context, *v1.CustodyClaim) (*v1.CustodyAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Claim is not implemented")
-}
-
-func (UnimplementedCustodyServiceHandler) Clear(context.Context, *v1.CustodyClear) (*v1.CustodyAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Clear is not implemented")
-}
-
-func (UnimplementedCustodyServiceHandler) Attach(context.Context, *v1.CustodyAttach) (*v1.CustodyAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Attach is not implemented")
-}
-
-func (UnimplementedCustodyServiceHandler) Confirm(context.Context, *v1.CustodyConfirm) (*v1.CustodyAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.CustodyService.Confirm is not implemented")
 }
 
 func (UnimplementedCustodyServiceHandler) Settle(context.Context, *v1.CustodySettle) (*v1.CustodyAnswer, error) {
@@ -189,46 +97,6 @@ type custodyServiceClient struct {
 func (c *custodyServiceClient) Configure(ctx context.Context, req *v1.CustodyConfigure) (*v1.CustodyAnswer, error) {
 	var res v1.CustodyAnswer
 	if err := c.client.CallUnary(ctx, custodyServiceConfigureSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *custodyServiceClient) Begin(ctx context.Context, req *v1.CustodyBegin) (*v1.CustodyAnswer, error) {
-	var res v1.CustodyAnswer
-	if err := c.client.CallUnary(ctx, custodyServiceBeginSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *custodyServiceClient) Claim(ctx context.Context, req *v1.CustodyClaim) (*v1.CustodyAnswer, error) {
-	var res v1.CustodyAnswer
-	if err := c.client.CallUnary(ctx, custodyServiceClaimSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *custodyServiceClient) Clear(ctx context.Context, req *v1.CustodyClear) (*v1.CustodyAnswer, error) {
-	var res v1.CustodyAnswer
-	if err := c.client.CallUnary(ctx, custodyServiceClearSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *custodyServiceClient) Attach(ctx context.Context, req *v1.CustodyAttach) (*v1.CustodyAnswer, error) {
-	var res v1.CustodyAnswer
-	if err := c.client.CallUnary(ctx, custodyServiceAttachSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *custodyServiceClient) Confirm(ctx context.Context, req *v1.CustodyConfirm) (*v1.CustodyAnswer, error) {
-	var res v1.CustodyAnswer
-	if err := c.client.CallUnary(ctx, custodyServiceConfirmSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -250,66 +118,6 @@ func (h custodyServiceHandler) configure(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.Configure(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h custodyServiceHandler) begin(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CustodyBegin
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Begin(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h custodyServiceHandler) claim(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CustodyClaim
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Claim(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h custodyServiceHandler) clear(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CustodyClear
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Clear(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h custodyServiceHandler) attach(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CustodyAttach
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Attach(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h custodyServiceHandler) confirm(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CustodyConfirm
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Confirm(ctx, &req)
 	if err != nil {
 		return err
 	}

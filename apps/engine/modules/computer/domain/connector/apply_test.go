@@ -14,10 +14,10 @@ import (
 
 func TestApplyAnswersLikeTheDesktop(t *testing.T) {
 	replay(t, "apply", func(settings Settings, input struct {
-		Next          Settings `json:"next"`
-		ProvenPending bool     `json:"provenPending"`
+		Next   Settings `json:"next"`
+		Proven bool     `json:"provenPending"`
 	}) (Delta, error) {
-		return Apply(settings, input.Next, input.ProvenPending)
+		return Apply(settings, input.Next, input.Proven)
 	})
 }
 
@@ -97,32 +97,6 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 			}, recordNow)
 		})
 	},
-	"PrepareChallenge": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) {
-			return PrepareChallenge(s, ChallengeRequest{
-				Challenge: "next", RuntimeGeneration: "runtime", ComputerGeneration: s.Computer.Generation,
-			}, recordNow)
-		})
-	},
-	"Attach": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) {
-			return Attach(s, AttachmentProof{
-				RuntimeGeneration: "runtime", ComputerGeneration: s.Computer.Generation, ChallengeSHA256: "digest",
-			}, recordNow)
-		})
-	},
-	"RecordPending": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) { return RecordPending(s, "runtime") })
-	},
-	"ClearPending": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) {
-			return ClearPending(s, PendingExpectation{
-				TunnelID: *s.Connector.TunnelID, ConnectorGeneration: s.Connector.Generation,
-				ComputerGeneration: s.Computer.Generation, RuntimeGeneration: "runtime",
-				ChallengeSHA256: "digest",
-			})
-		})
-	},
 	"PublishStop": func(s Settings) []func() (Delta, error) {
 		return []func() (Delta, error){
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopRequested}, recordNow) },
@@ -132,11 +106,8 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 			},
 		}
 	},
-	"Capture": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) { return Capture(s) })
-	},
-	"Retain": func(s Settings) []func() (Delta, error) {
-		return one(func() (Delta, error) { return Retain(s, s), nil })
+	"Confirm": func(s Settings) []func() (Delta, error) {
+		return one(func() (Delta, error) { return Confirm(s, recordNow) })
 	},
 }
 
@@ -145,10 +116,10 @@ func one(call func() (Delta, error)) []func() (Delta, error) { return []func() (
 // unknownProcesses is an unknown runtime under each thing that could make a
 // rule treat it as stale or settled.
 func unknownProcesses() []Settings {
-	tunnel, pending := "tunnel-1", true
+	tunnel := "tunnel-1"
 	var states []Settings
 	for _, flag := range []bool{false, true} {
-		for _, marker := range []*bool{nil, &pending} {
+		for _, confirmation := range []*Confirmation{nil, {TunnelID: tunnel, ConnectorGeneration: 2}} {
 			for _, computer := range []uint64{1, 2} {
 				for _, generation := range []uint64{2, 3} {
 					states = append(states, Settings{
@@ -156,15 +127,12 @@ func unknownProcesses() []Settings {
 						Computer: Computer{Generation: computer},
 						Connector: Connector{
 							Generation: generation, TunnelID: &tunnel, TunnelClient: &TunnelClient{},
-							Credential: CredentialStored, AppVerificationPending: marker,
+							Credential: CredentialStored, Confirmation: confirmation,
 							Runtime: &Runtime{
 								RuntimeObservation: RuntimeObservation{
 									State: RuntimeUnknown, RuntimeGeneration: "runtime", ComputerGeneration: 1,
 								},
 								ConnectorGeneration: 2,
-							},
-							Challenge: &Challenge{
-								ChallengeSHA256: "digest", RuntimeGeneration: "runtime", ComputerGeneration: 1,
 							},
 						},
 						Connect: Readiness{OutcomeUnknown: flag},
@@ -191,9 +159,9 @@ func TestNoExportedRuleDropsAnUnknownProcess(t *testing.T) {
 				if !same(after.Connector.Runtime, state.Connector.Runtime) ||
 					state.Connect.OutcomeUnknown && !after.Connect.OutcomeUnknown ||
 					AdmitStart(after, clear) != error(RefusedUnknown) {
-					t.Errorf("%s over computer %d, connector %d, flag %t, check %t: %+v", name,
+					t.Errorf("%s over computer %d, connector %d, flag %t, confirmed %t: %+v", name,
 						state.Computer.Generation, state.Connector.Generation, state.Connect.OutcomeUnknown,
-						state.Connector.AppPending(), after.Connector.Runtime)
+						state.Connector.Confirmed(), after.Connector.Runtime)
 				}
 			}
 		}
@@ -263,24 +231,17 @@ func TestDeltaWritesAClearedFieldAsNullAndOmitsTheRest(t *testing.T) {
 }
 
 func TestSameReadsValuesThroughEveryPointer(t *testing.T) {
-	folder, again, other, action := "a", "a", "b", "act"
-	readiness := func(workspace, needs *string) Readiness {
-		return Readiness{Verified: &Verification{WorkspaceID: workspace}, NeedsAction: needs}
-	}
-	if !sameReadiness(readiness(&folder, &action), readiness(&again, &action)) ||
-		sameReadiness(readiness(&folder, &action), readiness(&other, &action)) ||
-		sameReadiness(readiness(&folder, &action), readiness(&folder, nil)) ||
-		sameReadiness(readiness(&folder, nil), Readiness{}) {
+	action, again, other := "act", "act", "b"
+	readiness := func(needs *string) Readiness { return Readiness{NeedsAction: needs} }
+	if !sameReadiness(readiness(&action), readiness(&again)) ||
+		sameReadiness(readiness(&action), readiness(&other)) ||
+		sameReadiness(readiness(&action), readiness(nil)) {
 		t.Fatal("readiness is compared by value")
 	}
-	attachment := func(workspace *string, receipt string) *Attachment {
-		return &Attachment{AttachmentProof: AttachmentProof{WorkspaceID: workspace, ReceiptSHA256: receipt}}
-	}
-	if !sameAttachment(attachment(&folder, "r"), attachment(&again, "r")) ||
-		sameAttachment(attachment(&folder, "r"), attachment(&other, "r")) ||
-		sameAttachment(attachment(&folder, "r"), attachment(&folder, "s")) ||
-		sameAttachment(attachment(nil, "r"), nil) {
-		t.Fatal("an attachment is compared by value")
+	confirmation := func(at string) *Confirmation { return &Confirmation{ConfirmedAt: at} }
+	if !same(confirmation("r"), confirmation("r")) || same(confirmation("r"), confirmation("s")) ||
+		same(confirmation("r"), nil) {
+		t.Fatal("a confirmation is compared by value")
 	}
 }
 
@@ -309,43 +270,32 @@ func merged(t *testing.T, settings Settings, delta Delta) Settings {
 }
 
 func TestEveryRemovalIsWritten(t *testing.T) {
-	text, yes, no := "value", true, false
+	text := "value"
 	full := Settings{
 		Revision: 3,
 		Connector: Connector{
 			TunnelID: &text, TunnelClient: &TunnelClient{}, ChatGPTApp: &AppSelection{},
-			AppVerificationPending: &yes, Runtime: &Runtime{}, Challenge: &Challenge{},
-			Attachment: &Attachment{}, LastVerifiedAttachment: &Attachment{},
+			Runtime: &Runtime{}, Confirmation: &Confirmation{},
 		},
-		Connect: Readiness{Verified: &Verification{}, NeedsAction: &text, Unavailable: &text, Recovery: text},
+		Connect: Readiness{NeedsAction: &text, Unavailable: &text, Recovery: text},
 	}
-	unmarked := full
-	unmarked.Connector.AppVerificationPending = &no
-	for name, removal := range map[string]struct {
-		before Settings
-		remove func(*Settings)
-	}{
-		"tunnel":       {full, func(s *Settings) { s.Connector.TunnelID = nil }},
-		"client":       {full, func(s *Settings) { s.Connector.TunnelClient = nil }},
-		"app":          {full, func(s *Settings) { s.Connector.ChatGPTApp = nil }},
-		"true marker":  {full, func(s *Settings) { s.Connector.AppVerificationPending = nil }},
-		"false marker": {unmarked, func(s *Settings) { s.Connector.AppVerificationPending = nil }},
-		"runtime":      {full, func(s *Settings) { s.Connector.Runtime = nil }},
-		"challenge":    {full, func(s *Settings) { s.Connector.Challenge = nil }},
-		"attachment":   {full, func(s *Settings) { s.Connector.Attachment = nil }},
-		"last proof":   {full, func(s *Settings) { s.Connector.LastVerifiedAttachment = nil }},
-		"verified":     {full, func(s *Settings) { s.Connect.Verified = nil }},
-		"needs action": {full, func(s *Settings) { s.Connect.NeedsAction = nil }},
-		"unavailable":  {full, func(s *Settings) { s.Connect.Unavailable = nil }},
-		"recovery":     {full, func(s *Settings) { s.Connect.Recovery = "" }},
+	for name, remove := range map[string]func(*Settings){
+		"tunnel":       func(s *Settings) { s.Connector.TunnelID = nil },
+		"client":       func(s *Settings) { s.Connector.TunnelClient = nil },
+		"app":          func(s *Settings) { s.Connector.ChatGPTApp = nil },
+		"runtime":      func(s *Settings) { s.Connector.Runtime = nil },
+		"confirmation": func(s *Settings) { s.Connector.Confirmation = nil },
+		"needs action": func(s *Settings) { s.Connect.NeedsAction = nil },
+		"unavailable":  func(s *Settings) { s.Connect.Unavailable = nil },
+		"recovery":     func(s *Settings) { s.Connect.Recovery = "" },
 	} {
-		after := removal.before
-		removal.remove(&after)
-		delta := diff(removal.before, after)
+		after := full
+		remove(&after)
+		delta := diff(full, after)
 		if delta.Unchanged() {
 			t.Errorf("%s: a removal reads as unchanged", name)
 		}
-		if got := merged(t, removal.before, delta); !reflect.DeepEqual(got, after) {
+		if got := merged(t, full, delta); !reflect.DeepEqual(got, after) {
 			t.Errorf("%s: written back %+v", name, got.Connector)
 		}
 	}
@@ -371,18 +321,4 @@ func TestInvalidateNamesOnlyWhatIsStale(t *testing.T) {
 	if got := Pending(settings); got.NeedsAction == nil || *got.NeedsAction != "Choose the verified tunnel-client executable." {
 		t.Fatalf("%+v", got)
 	}
-}
-
-func TestCaptureAnswersLikeTheDesktop(t *testing.T) {
-	replay(t, "capture", func(settings Settings, _ none) (Delta, error) {
-		return Capture(settings)
-	})
-}
-
-func TestRetainAnswersLikeTheDesktop(t *testing.T) {
-	replay(t, "retain", func(settings Settings, input struct {
-		After Settings `json:"after"`
-	}) (Delta, error) {
-		return Retain(settings, input.After), nil
-	})
 }

@@ -145,7 +145,6 @@ export function Home({ snapshot, facade }: Props) {
         <ConnectionProgress
           key={card.progress.title}
           progress={card.progress}
-          facade={facade}
         />
       ) : card.kind === "problem" ? (
         <ProblemCard

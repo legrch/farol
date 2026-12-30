@@ -1,3 +1,5 @@
+import type { ConnectionRuntime } from "./status";
+
 type SignInBinding = Readonly<{
   documentGeneration: number;
   sequence: number;
@@ -5,6 +7,7 @@ type SignInBinding = Readonly<{
 export type SetupCompletionContext = Readonly<{
   buildId: string;
   current: boolean;
+  connectionRuntime: ConnectionRuntime | undefined;
   signInObservation: Readonly<{
     buildId: string;
     state: "authenticated" | "signed_out" | "unknown";

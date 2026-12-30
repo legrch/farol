@@ -85,7 +85,6 @@ func inside(path string) bool {
 var (
 	flag      = input.Schema{Kind: input.Flag}
 	digest    = matching(hexdigest.Pattern)
-	challenge = matching("^[!-~]{1,160}$")
 	uuid      = input.Schema{Kind: input.Text, Format: "uuid", Pattern: input.UUID}
 	workspace = bounded(input.Text, 1, 120)
 	id        = ruled(0, idRule, identifier.MatchString)

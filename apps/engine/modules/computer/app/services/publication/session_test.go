@@ -96,8 +96,8 @@ func TestGateHoldsTheEffectsGate(t *testing.T) {
 	}
 }
 
-// The owner refresh follows the attached scope; a slot refresh and its poll
-// name the slot's own, and only the poll is bounded to five seconds.
+// The owner refresh follows the attached scope; a slot's poll names the slot's
+// own, and only the poll is bounded to five seconds.
 func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 	store := &renewalStore{}
 	root, _ := renewalRoot(t, store)
@@ -113,7 +113,6 @@ func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 		bounded bool
 	}{
 		"owner": {func() error { return c.RefreshApproval(ctx) }, "attached", false},
-		"slot":  {func() error { return c.RefreshSlotApproval(ctx, parts) }, "slot", false},
 		"poll":  {func() error { return c.Renew(ctx, parts) }, "slot", true},
 	} {
 		seen = nil

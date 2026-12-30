@@ -44,11 +44,6 @@
     "computer.settings.document.publish": "effect",
     "computer.settings.document.next": "read",
     "computer.custody.configure": "effect",
-    "computer.custody.begin": "read",
-    "computer.custody.claim": "effect",
-    "computer.custody.clear": "effect",
-    "computer.custody.attach": "effect",
-    "computer.custody.confirm": "effect",
     "computer.custody.settle": "effect",
     "computer.folder.discard": "effect",
     "computer.folder.pick": "effect",
@@ -69,7 +64,6 @@
     "chat.history.result": "read",
     "chat.conversation.start": "effect",
     "computer.workspace.list": "read",
-    "computer.connector.verify": "read",
     "computer.connector.verification": "read",
     "computer.workspace.search": "read",
     "computer.workspace.write": "effect",
@@ -79,7 +73,6 @@
     "computer.process.start": "effect",
     "computer.process.read": "read",
     "computer.process.cancel": "effect",
-    "computer.connector.catalogueverify": "read",
     "computer.member.join": "read",
     "computer.member.leave": "read",
     "computer.member.observe": "read",
@@ -1164,60 +1157,6 @@
         }
       }
     },
-    "ComputerCheckPage": {
-      "type": "object",
-      "fields": {
-        "state": {
-          "type": "text",
-          "values": [
-            "failed_before_submit",
-            "not_authenticated",
-            "completed",
-            "receipt_confirmed",
-            "outcome_unknown",
-            "threw",
-            "document",
-            "preflight"
-          ]
-        },
-        "code": {
-          "type": "text",
-          "values": [
-            "CHATGPT_APP_SELECTION_AMBIGUOUS",
-            "CHATGPT_APP_SELECTION_CONFLICT",
-            "CHATGPT_APP_SELECTION_LOST",
-            "CHATGPT_APP_SELECTION_MISSING",
-            "CHATGPT_COMPOSER_DRAFT_PRESENT",
-            "CHATGPT_COMPOSER_UNAVAILABLE",
-            "CHATGPT_INSTANT_MODEL_REQUIRED",
-            "CHATGPT_PAGE_UNREACHABLE",
-            "CHATGPT_ROUTE_UNAVAILABLE",
-            "CHATGPT_SIGN_IN_REQUIRED",
-            "CHATGPT_TASK_IN_PROGRESS",
-            "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-            "CHATGPT_UI_UNRECOGNIZED",
-            "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-            "CONNECTOR_APP_TARGET_REQUIRED"
-          ],
-          "optional": true
-        },
-        "stage": {
-          "type": "text",
-          "values": [
-            "initial-readiness",
-            "binding-invalidated",
-            "temporary-navigation",
-            "temporary-readiness"
-          ],
-          "optional": true
-        },
-        "signedOut": { "type": "boolean", "optional": true },
-        "dispatched": { "type": "boolean", "optional": true },
-        "acknowledged": {
-          "type": "boolean"
-        }
-      }
-    },
     "TaskSourceRoot": {
       "type": "object",
       "fields": {
@@ -1512,7 +1451,8 @@
           "values": [
             "MODEL_CONFIG_SYMLINK",
             "MODEL_CONFIG_MALFORMED",
-            "MODEL_CONFIG_ROLLBACK_FAILED"
+            "MODEL_CONFIG_ROLLBACK_FAILED",
+            "MODEL_CONFIG_ROLLBACK_UNKNOWN"
           ]
         },
         "providerBlockRestored": { "type": "boolean", "optional": true },
@@ -3879,117 +3819,6 @@
         "setup": { "type": "ComputerCustodySetup", "optional": true }
       }
     },
-    "ComputerCustodyScope": {
-      "type": "object",
-      "fields": {
-        "tunnelId": { "type": "string", "maxBytes": 1024 },
-        "connectorGeneration": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "runtimeGeneration": { "type": "text" },
-        "challengeSha256": { "type": "text" },
-        "buildId": { "type": "text" },
-        "workspaceId": { "type": "text", "optional": true },
-        "appName": { "type": "text", "optional": true }
-      }
-    },
-    "ComputerCustodySeparateScope": {
-      "type": "object",
-      "fields": {
-        "tunnelId": { "type": "string", "maxBytes": 1024 },
-        "appName": { "type": "text" },
-        "connectorGeneration": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "runtimeGeneration": { "type": "text" },
-        "challengeSha256": { "type": "text" },
-        "buildId": { "type": "text" },
-        "workspaceId": { "type": "text", "optional": true }
-      }
-    },
-    "ComputerCustodySeparate": {
-      "type": "object",
-      "fields": {
-        "expected": { "type": "ComputerCustodySeparateScope" },
-        "binding": { "type": "ComputerConnectorBinding" }
-      }
-    },
-    "ComputerCustodyBegin": {
-      "type": "object",
-      "fields": {
-        "scope": { "type": "ComputerCustodyScope", "optional": true },
-        "separate": { "type": "ComputerCustodySeparateScope", "optional": true }
-      }
-    },
-    "ComputerCustodyBegun": {
-      "type": "object",
-      "fields": {
-        "scope": { "type": "ComputerCustodyScope" },
-        "prompt": { "type": "string", "minBytes": 1, "maxBytes": 2048 }
-      }
-    },
-    "ComputerCustodyClaim": {
-      "type": "object",
-      "fields": {
-        "scope": {
-          "type": "ComputerCustodyScope"
-        },
-        "separate": {
-          "type": "ComputerCustodySeparate",
-          "optional": true
-        },
-        "attempt": {
-          "type": "id",
-          "optional": true
-        }
-      }
-    },
-    "ComputerCustodyClear": {
-      "type": "object",
-      "fields": {
-        "scope": {
-          "type": "ComputerCustodyScope"
-        },
-        "page": {
-          "type": "ComputerCheckPage"
-        },
-        "claim": {
-          "type": "text",
-          "values": ["none", "done", "refused", "unknown"]
-        },
-        "attempt": {
-          "type": "id",
-          "optional": true
-        }
-      }
-    },
-    "ComputerCustodyWanted": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "text", "optional": true }
-      }
-    },
-    "ComputerCustodyAttach": {
-      "type": "object",
-      "fields": {
-        "wanted": { "type": "ComputerCustodyWanted", "optional": true },
-        "scope": { "type": "ComputerCustodyScope", "optional": true }
-      }
-    },
-    "ComputerCustodyConfirm": {
-      "type": "object",
-      "fields": {
-        "scope": { "type": "ComputerCustodyScope" }
-      }
-    },
-    "ComputerCustodyEvidence": {
-      "type": "object",
-      "fields": {
-        "runtimeGeneration": { "type": "text" },
-        "computerGeneration": { "type": "decimal" },
-        "workspaceId": { "type": "text", "optional": true },
-        "challengeSha256": { "type": "text" },
-        "receiptSha256": { "type": "text" }
-      }
-    },
     "ComputerCustodyAnswer": {
       "type": "object",
       "fields": {
@@ -3997,10 +3826,7 @@
         "code": { "type": "text", "optional": true },
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
-        "stored": { "type": "boolean", "optional": true },
-        "begun": { "type": "ComputerCustodyBegun", "optional": true },
-        "evidence": { "type": "ComputerCustodyEvidence", "optional": true },
-        "withdrawn": { "type": "boolean", "optional": true }
+        "stored": { "type": "boolean", "optional": true }
       }
     },
     "SettingsDocumentAnswer": {
@@ -4789,11 +4615,6 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
         },
-        "challengeSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        },
         "lifecycleRoot": {
           "type": "string",
           "optional": true
@@ -4892,58 +4713,11 @@
         }
       }
     },
-    "ComputerConnectorVerify": {
-      "type": "object",
-      "fields": {
-        "challenge": {
-          "type": "string",
-          "pattern": "^[!-~]{1,160}$"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        }
-      }
-    },
     "ComputerConnectorVerificationQuery": {
       "type": "object",
       "fields": {
         "binding": {
           "type": "ComputerConnectorBinding"
-        },
-        "checkId": {
-          "type": "id",
-          "optional": true
-        }
-      }
-    },
-    "ComputerConnectorVerificationReceipt": {
-      "type": "object",
-      "fields": {
-        "binding": {
-          "type": "ComputerConnectorBinding"
-        },
-        "execution": {
-          "type": "ComputerConnectorExecution"
-        },
-        "challengeSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "callIdSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "entryCount": {
-          "type": "uint32"
-        },
-        "truncated": {
-          "type": "boolean"
         }
       }
     },
@@ -4952,23 +4726,6 @@
       "fields": {
         "binding": {
           "type": "ComputerConnectorBinding"
-        },
-        "checkId": {
-          "type": "id",
-          "optional": true
-        },
-        "receipt": {
-          "type": "ComputerConnectorVerificationReceipt",
-          "optional": true
-        },
-        "receiptSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        },
-        "catalogueReceipt": {
-          "type": "ComputerConnectorCatalogueVerificationReceipt",
-          "optional": true
         }
       }
     },
@@ -5549,40 +5306,6 @@
         "status": {
           "type": "string",
           "values": ["requested", "already_terminal", "unknown"]
-        }
-      }
-    },
-    "ComputerConnectorCatalogueVerify": {
-      "type": "object",
-      "fields": {
-        "challenge": {
-          "type": "string",
-          "pattern": "^[!-~]{1,160}$"
-        },
-        "callId": {
-          "type": "id"
-        }
-      }
-    },
-    "ComputerConnectorCatalogueVerificationReceipt": {
-      "type": "object",
-      "fields": {
-        "binding": {
-          "type": "ComputerConnectorBinding"
-        },
-        "execution": {
-          "type": "ComputerConnectorExecution"
-        },
-        "challengeSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "callIdSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "workspaceCount": {
-          "type": "uint32"
         }
       }
     },
@@ -6448,6 +6171,27 @@
           "type": "TaskRegistryTask",
           "optional": true,
           "description": "The changed task. Absent once it is closed."
+        }
+      }
+    },
+    "TaskRegistryOpen": {
+      "type": "object",
+      "fields": {
+        "cancellations": {
+          "type": "TaskRegistryCancellation[]",
+          "optional": true,
+          "maxItems": 5
+        }
+      }
+    },
+    "TaskRegistryCancellation": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "result": {
+          "type": "string",
+          "values": ["cancelled", "outcome_unknown"]
         }
       }
     },
@@ -7388,6 +7132,7 @@
           "optional": true
         },
         "workspaceId": { "type": "id", "optional": true },
+        "revision": { "type": "decimal", "optional": true },
         "writableByOthers": { "type": "boolean", "optional": true },
         "drift": {
           "type": "text",

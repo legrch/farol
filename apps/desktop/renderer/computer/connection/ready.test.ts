@@ -43,7 +43,6 @@ function configured() {
     verifiedAt: timestamp,
   };
   value.setup.computer.verified = witness;
-  value.setup.connect.verified = witness;
   value.connectors.secureMcp = {
     ...value.connectors.secureMcp,
     tunnelId: "owner-tunnel",
@@ -63,24 +62,10 @@ function configured() {
       buildId,
       observedAt: timestamp,
     },
-    challenge: {
-      value: "33333333-3333-4333-8333-333333333333",
-      challengeSha256: "c".repeat(64),
-      computerGeneration: 1,
-      runtimeGeneration,
-      buildId,
-      preparedAt: timestamp,
-    },
-    attachment: {
+    confirmed: {
       tunnelId: "owner-tunnel",
-      workspaceId,
       connectorGeneration: 1,
-      computerGeneration: 1,
-      runtimeGeneration,
-      buildId,
-      challengeSha256: "c".repeat(64),
-      receiptSha256: "d".repeat(64),
-      verifiedAt: timestamp,
+      confirmedAt: timestamp,
     },
   };
   return ProductSettingsSchema.parse(value);
@@ -112,8 +97,6 @@ describe("current Computer setup projection", () => {
     const workspace = value.computer.workspaces[0]!;
     value.computer.workspaces = [];
     value.setup.computer.verified = null;
-    value.setup.connect.verified!.workspaceId = null;
-    value.connectors.secureMcp.attachment!.workspaceId = null;
     const setup = computerSetup(await snapshot(value));
     expect(setup.ready).toBe(true);
     expect(setup.localConnectionCurrent).toBe(true);
@@ -125,25 +108,17 @@ describe("current Computer setup projection", () => {
     value.computer.workspaces = [workspace];
     expect(computerSetup(await snapshot(value)).ready).toBe(false);
   });
-  it("offers the catalogue challenge and Start for a configured empty workspace selection", async () => {
+  it("offers Start for a configured empty workspace selection", async () => {
     const value = configured();
     value.computer.workspaces = [];
     value.setup.computer.verified = null;
-    value.setup.connect.verified = null;
-    value.connectors.secureMcp.attachment = null;
+    value.connectors.secureMcp.confirmed = null;
     const running = computerSetup(await snapshot(value));
     expect(running.ready).toBe(false);
-    expect(running.externalChallenge).toMatchObject({
-      workspaceId: null,
-      root: null,
-      value: value.connectors.secureMcp.challenge!.value,
-    });
-    expect(running.canCheckAttachment).toBe(true);
+    expect(running.externalAccessVerified).toBe(false);
     value.connectors.secureMcp.runtime = null;
-    value.connectors.secureMcp.challenge = null;
     const stopped = computerSetup(await snapshot(value));
     expect(stopped.canStart).toBe(true);
-    expect(stopped.externalChallenge).toBeNull();
     expect(stopped.workspacesVerified).toBe(false);
   });
   it("external Computer readiness needs no embedded login", async () => {
@@ -167,16 +142,9 @@ describe("current Computer setup projection", () => {
     "folder-missing",
     "unchecked",
     "runtime-build",
-    "runtime-generation",
     "connector-generation",
-    "attachment-workspace",
-    "attachment-tunnel",
-    "witness-build",
-    "witness-generation",
-    "witness-runtime",
-    "witness-workspace",
-    "challenge-hash",
-    "history-only",
+    "confirmed-tunnel",
+    "unconfirmed",
   ])("does not reuse stale or mismatched readiness: %s", async (mismatch) => {
     const value = configured();
     const connector = value.connectors.secureMcp;
@@ -190,30 +158,18 @@ describe("current Computer setup projection", () => {
       value.computer.workspaces[0]!.accessCheck = null;
     if (mismatch === "runtime-build")
       connector.runtime!.buildId = "e".repeat(64);
-    if (mismatch === "runtime-generation")
-      connector.runtime!.runtimeGeneration = "e".repeat(64);
     if (mismatch === "connector-generation") connector.generation++;
-    if (mismatch === "attachment-workspace")
-      connector.attachment!.workspaceId =
-        "44444444-4444-4444-8444-444444444444";
-    if (mismatch === "attachment-tunnel")
-      connector.attachment!.tunnelId = "other-tunnel";
-    if (mismatch === "witness-build")
-      value.setup.connect.verified!.buildId = "e".repeat(64);
-    if (mismatch === "witness-generation")
-      value.setup.connect.verified!.configRevision++;
-    if (mismatch === "witness-runtime")
-      value.setup.connect.verified!.runtimeGeneration = "e".repeat(64);
-    if (mismatch === "witness-workspace")
-      value.setup.connect.verified!.workspaceId =
-        "44444444-4444-4444-8444-444444444444";
-    if (mismatch === "challenge-hash")
-      connector.attachment!.challengeSha256 = "e".repeat(64);
-    if (mismatch === "history-only") {
-      connector.lastVerifiedAttachment = connector.attachment;
-      connector.attachment = null;
-    }
+    if (mismatch === "confirmed-tunnel")
+      connector.confirmed!.tunnelId = "other-tunnel";
+    if (mismatch === "unconfirmed") connector.confirmed = null;
     expect(computerSetup(await snapshot(value)).ready).toBe(false);
+  });
+  it("stays confirmed over another runtime and another build's check", async () => {
+    const value = configured();
+    value.connectors.secureMcp.runtime!.runtimeGeneration = "e".repeat(64);
+    const setup = computerSetup(await snapshot(value));
+    expect(setup.ready).toBe(true);
+    expect(setup.externalAccessVerified).toBe(true);
   });
   it.each(["ready", "unreachable", "outcome_unknown"] as const)(
     "Start always requires a null runtime, including %s",
@@ -228,8 +184,7 @@ describe("current Computer setup projection", () => {
   it("allows explicit Start only after host state records a stopped runtime", async () => {
     const value = configured();
     value.connectors.secureMcp.runtime = null;
-    value.connectors.secureMcp.challenge = null;
-    value.connectors.secureMcp.attachment = null;
+    value.connectors.secureMcp.confirmed = null;
     const setup = computerSetup(await snapshot(value));
     expect(setup.ready).toBe(false);
     expect(setup.canStart).toBe(true);
@@ -397,44 +352,6 @@ describe("current Computer setup projection", () => {
       const setup = computerSetup(next);
       expect(setup.ready).toBe(false);
       expect(setup.canReconnect).toBe(false);
-      expect(setup.externalChallenge).toBeNull();
-    },
-  );
-});
-
-describe("external verification challenge provenance", () => {
-  it("uses the exact verified workspace even when another saved folder comes first", async () => {
-    const value = configured();
-    value.connectors.secureMcp.attachment = null;
-    value.setup.connect.verified = null;
-    const other = structuredClone(value.computer.workspaces[0]!);
-    other.workspaceId = "44444444-4444-4444-8444-444444444444";
-    other.root = "/other/folder";
-    value.computer.workspaces.unshift(other);
-    const setup = computerSetup(await snapshot(value));
-    expect(setup.externalChallenge).toEqual({
-      value: value.connectors.secureMcp.challenge!.value,
-      workspaceId,
-      root: "/approved/project",
-      tunnelId: "owner-tunnel",
-    });
-  });
-  it.each(["build", "runtime", "computer", "connector", "missing-workspace"])(
-    "hides a mismatched challenge instead of selecting another grant: %s",
-    async (mismatch) => {
-      const value = configured();
-      const connector = value.connectors.secureMcp;
-      connector.attachment = null;
-      value.setup.connect.verified = null;
-      if (mismatch === "build") connector.challenge!.buildId = "e".repeat(64);
-      if (mismatch === "runtime")
-        connector.challenge!.runtimeGeneration = "e".repeat(64);
-      if (mismatch === "computer") connector.challenge!.computerGeneration++;
-      if (mismatch === "connector") connector.generation++;
-      if (mismatch === "missing-workspace")
-        value.setup.computer.verified!.workspaceId =
-          "44444444-4444-4444-8444-444444444444";
-      expect(computerSetup(await snapshot(value)).externalChallenge).toBeNull();
     },
   );
 });
@@ -475,7 +392,7 @@ describe("embedded sign-in and external Computer are independent", () => {
         );
         expect(after.ready).toBe(true);
         expect(after.externalAccessVerified).toBe(true);
-        expect(after.canVerifyEmbeddedApp).toBe(before.canVerifyEmbeddedApp);
+        expect(after.embeddedReady).toBe(before.embeddedReady);
         expect(commandAllowed(c.getSnapshot(), "connector.repair")).toBe(true);
       } finally {
         c.dispose();

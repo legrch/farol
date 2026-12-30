@@ -47,12 +47,7 @@ export function signInReturnTarget(
 }
 
 /** Commands that can reveal a native surface, so navigation commits first. */
-type SurfaceCommand = Command<
-  | "chatgpt.open-sign-in"
-  | "chatgpt.open-browser"
-  | "connector.verify-app"
-  | "connector.verify-separate-app"
->;
+type SurfaceCommand = Command<"chatgpt.open-sign-in" | "chatgpt.open-browser">;
 
 export type SurfacePorts = Readonly<{
   snapshot: () => WindowSnapshot;

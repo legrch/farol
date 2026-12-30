@@ -114,16 +114,6 @@ describe("validCallDeadline", () => {
     expect(asks(30_000, { command: "{}" })).toBe(true);
   });
 
-  it("lets Go wait for the proof of a check as long, and no other custody call", () => {
-    const method = "computer.custody.confirm";
-    expect(validCallDeadline(75_000, undefined, method)).toBe(true);
-    expect(validCallDeadline(75_001, undefined, method)).toBe(false);
-    for (const other of ["attach", "claim", "clear", "begin", "configure"])
-      expect(
-        validCallDeadline(30_001, undefined, `computer.custody.${other}`),
-      ).toBe(false);
-  });
-
   it("accepts a positive budget up to thirty seconds", () => {
     expect(validCallDeadline(1, undefined)).toBe(true);
     expect(validCallDeadline(30000, undefined)).toBe(true);

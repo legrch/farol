@@ -29,7 +29,7 @@ export class ModelBridge {
       out.code !== undefined ||
       !validate("TaskModelRolledBack", out.data)
     )
-      throw new Error("MODEL_CONFIG_ROLLBACK_FAILED");
+      throw new Error("MODEL_CONFIG_ROLLBACK_UNKNOWN");
     const receipt = out.data as unknown as TaskModelRolledBack;
     if (
       receipt.status === "done" &&
@@ -41,10 +41,11 @@ export class ModelBridge {
     if (
       receipt.status === "refused" &&
       receipt.code !== undefined &&
+      receipt.code !== "MODEL_CONFIG_ROLLBACK_UNKNOWN" &&
       receipt.providerBlockRestored === undefined &&
       receipt.providerSelectionRestored === undefined
     )
       return receipt;
-    throw new Error("MODEL_CONFIG_ROLLBACK_FAILED");
+    throw new Error("MODEL_CONFIG_ROLLBACK_UNKNOWN");
   }
 }

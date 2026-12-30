@@ -32,14 +32,6 @@ func TestCompleteIsEveryStepOfTheRunningBuild(t *testing.T) {
 	if Complete(d, signedIn(), "") || Complete(d, signedIn(), anotherBuild) {
 		t.Fatal("complete for another build")
 	}
-	// The answered challenge is consumed: none is left where nothing was asked since.
-	if !Complete(d.With("connectors.secureMcp.challenge", nil), signedIn(), runningBuild) {
-		t.Fatal("a consumed challenge")
-	}
-	// A pending app check is the attachment's to say, not an uncertain connector.
-	if !Complete(d.With("connectors.secureMcp.appVerificationPending", true), signedIn(), runningBuild) {
-		t.Fatal("a pending app check without an unknown outcome")
-	}
 	for path, value := range map[string]any{
 		"computer.pendingEdit": document.New(),
 		"computer.generation":  5.0,
@@ -65,29 +57,15 @@ func TestCompleteIsEveryStepOfTheRunningBuild(t *testing.T) {
 		"connectors.secureMcp.runtime.buildId":                anotherBuild,
 		"connectors.secureMcp.runtime.computerGeneration":     3.0,
 		"connectors.secureMcp.runtime.connectorGeneration":    2.0,
-		"connectors.secureMcp.runtime.runtimeGeneration":      anotherBuild,
 		"connectors.secureMcp.chatgptApp":                     nil,
 		"connectors.secureMcp.chatgptApp.tunnelId":            "tunnel_other",
 		"connectors.secureMcp.chatgptApp.connectorGeneration": 2.0,
 
-		"connectors.secureMcp.attachment":                     nil,
-		"connectors.secureMcp.attachment.buildId":             anotherBuild,
-		"connectors.secureMcp.attachment.tunnelId":            "tunnel_other",
-		"connectors.secureMcp.attachment.connectorGeneration": 2.0,
-		"connectors.secureMcp.attachment.computerGeneration":  3.0,
-		"connectors.secureMcp.attachment.runtimeGeneration":   anotherBuild,
-		"connectors.secureMcp.attachment.workspaceId":         nil,
-		"connectors.secureMcp.challenge.challengeSha256":      anotherBuild,
-		"connectors.secureMcp.challenge.buildId":              anotherBuild,
-		"connectors.secureMcp.challenge.computerGeneration":   3.0,
-		"connectors.secureMcp.challenge.runtimeGeneration":    anotherBuild,
+		"connectors.secureMcp.confirmed":                     nil,
+		"connectors.secureMcp.confirmed.tunnelId":            "tunnel_other",
+		"connectors.secureMcp.confirmed.connectorGeneration": 2.0,
 
-		"setup.connect.outcomeUnknown":             true,
-		"setup.connect.verified":                   nil,
-		"setup.connect.verified.buildId":           anotherBuild,
-		"setup.connect.verified.configRevision":    2.0,
-		"setup.connect.verified.runtimeGeneration": anotherBuild,
-		"setup.connect.verified.workspaceId":       nil,
+		"setup.connect.outcomeUnknown": true,
 	} {
 		if Complete(d.With(path, value), signedIn(), runningBuild) {
 			t.Errorf("complete with %s as %v", path, value)

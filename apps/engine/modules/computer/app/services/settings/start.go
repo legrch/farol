@@ -56,13 +56,6 @@ func (r Starts) Runtime(ctx context.Context, observed connector.RuntimeObservati
 	})
 }
 
-// Challenge saves the one-time challenge of a ready runtime.
-func (r Starts) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.PrepareChallenge(s, request, stamp(at))
-	})
-}
-
 // CredentialMissing notes that the key file holds no key.
 func (r Starts) CredentialMissing(ctx context.Context) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {

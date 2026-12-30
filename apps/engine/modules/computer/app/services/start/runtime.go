@@ -18,8 +18,8 @@ func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal c
 	return a.gone(refusal)
 }
 
-// observeClient records what the tunnel reported before publishing a challenge.
-func (a *attempt) observeClient(runtime connector.Attempt, started *client.TunnelStarted, err error, challenge string) Outcome {
+// observeClient records what the tunnel reported.
+func (a *attempt) observeClient(runtime connector.Attempt, started *client.TunnelStarted, err error) Outcome {
 	deps := a.s.deps
 	computer := runtime.ComputerGeneration
 	// A withdrawn start that did not end ready records nothing, however its end
@@ -59,42 +59,17 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 	if outcome.Refusal != "" {
 		return a.gone(outcome.Refusal)
 	}
-	return a.challenge(Evidence{RuntimeGeneration: started.RuntimeGeneration, ComputerGeneration: computer, BuildID: deps.BuildID}, challenge)
-}
-
-// challenge publishes the ready client's challenge. If the publication fails,
-// closure must be confirmed before the failure can be reported as known.
-func (a *attempt) challenge(evidence Evidence, challenge string) Outcome {
-	s, deps := a.s, a.s.deps
-	// The result above is kept, but a withdrawn start publishes no challenge.
-	if !a.permitted() {
-		return a.withdrawn()
-	}
-	challenged := a.note(deps.Records.Challenge(a.kept, connector.ChallengeRequest{
-		Challenge: challenge, RuntimeGeneration: evidence.RuntimeGeneration,
-		ComputerGeneration: evidence.ComputerGeneration, BuildID: evidence.BuildID,
-	}, deps.Now()))
-	if challenged.Status != connector.RecordDone {
-		switch _, end := s.halt(a.ctx, connector.EndedByLoss, &a.seen); end {
-		case haltConfirmed:
-		case haltYielded:
-			return a.withdrawn()
-		default:
-			return a.unknown(end.unconfirmed())
-		}
-		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
-		if withdrawn.Status != connector.RecordDone {
-			return a.unrecorded(challenged)
-		}
-		return a.failed(challenged)
-	}
-	return a.keep(evidence)
+	return a.keep(Evidence{RuntimeGeneration: started.RuntimeGeneration, ComputerGeneration: computer, BuildID: deps.BuildID})
 }
 
 // keep carries the owner's ChatGPT app choice into the restarted generation and
 // answers the ready runtime.
 func (a *attempt) keep(evidence Evidence) Outcome {
 	s := a.s
+	// The result above is kept, but a withdrawn start is not answered as ready.
+	if !a.permitted() {
+		return a.withdrawn()
+	}
 	if held, _, shown := s.held(a.kept); shown {
 		if selection := connector.RestartedApp(held); selection != nil {
 			if !a.permitted() {

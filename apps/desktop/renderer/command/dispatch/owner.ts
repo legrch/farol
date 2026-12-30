@@ -30,33 +30,11 @@ export function useActions(
   }, [configuration]);
   const feedback = useSettingsFeedback(facade);
   const composing = useRef(false);
-  const refreshOwner = useRef({ mounted: true, generation: 0 });
-  useEffect(() => {
-    const owner = refreshOwner.current;
-    owner.mounted = true;
-    return () => {
-      owner.mounted = false;
-      owner.generation++;
-    };
-  }, []);
   // Of the rendered snapshot; a run and a refresh ask of the latest one.
   const allowed: Actions["allowed"] = (...args) =>
     permitted(feedback, snapshot, ...args);
   const actions: Actions = {
-    refresh() {
-      const owner = refreshOwner.current;
-      const generation = ++owner.generation;
-      return refresh({
-        facade,
-        feedback,
-        setupStep,
-        superseded: () => !owner.mounted || owner.generation !== generation,
-        // What the read brought in decides, not what was drawn before it.
-        allowed: (...args) =>
-          permitted(feedback, facade.getSnapshot(), ...args),
-        run: (command, admit) => actions.run(command, admit),
-      });
-    },
+    refresh: () => refresh(facade, setupStep),
     disabled: !allowed("general.update"),
     computerPauseReason: computerPauseReason(snapshot, feedback),
     allowed,

@@ -81,7 +81,7 @@ func narrows(before, after *document.Object) bool {
 }
 
 // carried moves the saved connector runtime with a generation the owner did not
-// choose, without its live proofs: it is what the connector still owes. A new
+// choose: it is what the connector still owes. A new
 // file mark moves whatever is saved; after it only a drained runtime moves,
 // because a ready one the checks made stale is restarted by their caller.
 // Where access is only taken away, an outcome that is not known moves as well:
@@ -99,9 +99,7 @@ func carried(before, after *document.Object, unstopped bool) (*document.Object, 
 		generation == previous || runtime == nil || runtime.Count("computerGeneration") != previous {
 		return after, nil
 	}
-	next := after.With("connectors.secureMcp.runtime.computerGeneration", generation).
-		With("connectors.secureMcp.challenge", nil).
-		With("connectors.secureMcp.attachment", nil)
+	next := after.With("connectors.secureMcp.runtime.computerGeneration", generation)
 	// A Stop that is confirmed later settles an unknown runtime, and no other.
 	lost := unstopped && taken && !Uncertain(after)
 	if runtime.Text("state") != "ready" || connect.Flag("outcomeUnknown") && !lost {
@@ -127,20 +125,6 @@ func stale(d *document.Object) (*document.Object, error) {
 		return nil, err
 	}
 	return recorded(d, connector.Invalidate(held))
-}
-
-// retained keeps the only proof of an older profile: a write that clears a
-// capturable live attachment saves it as the last verified one.
-func retained(before, after *document.Object) (*document.Object, error) {
-	prior, err := record(before)
-	if err != nil {
-		return nil, err
-	}
-	next, err := record(after)
-	if err != nil {
-		return nil, err
-	}
-	return recorded(after, connector.Retain(prior, next))
 }
 
 // waiting is the Agent step a change of its evidence leaves behind.

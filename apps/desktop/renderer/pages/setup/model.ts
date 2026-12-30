@@ -1,6 +1,6 @@
 // What the setup page decides without drawing.
 import { engineDown } from "../../../ipc/shell/runtime";
-import { connectorAppTested } from "../../../ipc/configuration/selected";
+import { connectorConfirmed } from "../../../ipc/configuration/selected";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";
@@ -54,7 +54,7 @@ function shownChecklist(
 ): Checklist {
   const checklist = setupChecklist(snapshot, inputsChanged, local);
   if (checklist.completed) return checklist;
-  const connection = connectionPresentation(snapshot, local);
+  const connection = connectionPresentation(snapshot);
   const said = connection.transportNeedsAttention
     ? ("unavailable" as const)
     : connection.checking
@@ -115,7 +115,7 @@ function finishedRow(
     case "attachment":
       return [
         snapshot.configuration?.status === "ready" &&
-        connectorAppTested(snapshot.configuration.settings.connectors.secureMcp)
+        connectorConfirmed(snapshot.configuration.settings)
           ? "App added and tested in ChatGPT"
           : "App added in ChatGPT",
         "Completed",

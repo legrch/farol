@@ -2,10 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { Intent } from "../contract/intent";
 import { afterSettled } from "./settled";
 
-const verify = `settings:connector.verify-app:${"a".repeat(64)}`;
 it.each([
-  [verify, "applied", ["refresh", "after", "confirm", "back", "complete"]],
-  [verify, "unknown", ["after", "confirm", "back"]],
   [
     "settings:chatgpt.verify:",
     "applied",
@@ -17,7 +14,6 @@ it.each([
   const step = (name: string) => vi.fn(() => void done.push(name));
   afterSettled(
     {
-      refresh: async () => void done.push("refresh"),
       signin: {
         afterCommand: step("after"),
         confirm: step("confirm"),

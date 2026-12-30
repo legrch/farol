@@ -20,7 +20,6 @@
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": [
         "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN",
-        "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
         "Offset",
         "Stream",
         "mutations-leftovers"
@@ -64,7 +63,6 @@
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
       "added": [
         "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN",
-        "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
         "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
       ]
     },
@@ -149,6 +147,10 @@
         "tunnelId",
         "verified"
       ]
+    },
+    {
+      "why": "The type of the one-time check of the connection, removed with it. No record of this store held one.",
+      "gone": ["VerificationChallenge"]
     }
   ],
   "config": [
@@ -168,9 +170,17 @@
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
       "added": ["0123456789abcdef", "Key", "Value"]
+    },
+    {
+      "why": "When ChatGPT first called over the saved tunnel and key. It replaces the one-time check. A release before this one does not read such a file; there is no update that could go back to one.",
+      "added": ["confirmed", "confirmedAt"]
     }
   ],
   "operations-log": [
+    {
+      "why": "An earlier release skips and counts the row with an unconfirmed rollback. It cannot infer a failure or repeat the operation.",
+      "added": ["MODEL_CONFIG_ROLLBACK_UNKNOWN"]
+    },
     {
       "why": "The engine refuses its handshake before it can record the desktop's hub.start result. The host reports the code in its existing startup notice. The previous release skips and counts any row with a code it does not know.",
       "added": [
@@ -856,6 +866,10 @@
         "rename",
         "route"
       ]
+    },
+    {
+      "why": "A field of an argument of Open, the result a surviving page hands over. What is saved is the task's state, which the release reads.",
+      "added": ["Result"]
     }
   ],
   "chat-lifecycle": [
@@ -1181,10 +1195,6 @@
     {
       "why": "A lock in the connector's root, a directory the release does not list.",
       "added": ["client.lock"]
-    },
-    {
-      "why": "A method of the pipe, not a file.",
-      "added": ["computer.custody.claim"]
     },
     {
       "why": "The name of a saved conversation that was set aside and not yet told of. The release reads only the record's own name and leaves this file where it is.",

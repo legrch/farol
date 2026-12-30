@@ -79,7 +79,11 @@ describe("choosing a folder", () => {
       w.move({
         evidence: {
           revision: w.saved().revision,
-          value: { kind: "computer.workspace-selection", workspaceId },
+          value: {
+            kind: "computer.workspace-selection",
+            revision: w.saved().revision,
+            workspaceId,
+          },
         },
       });
       return { state: "applied", code: null };
@@ -143,6 +147,7 @@ describe("choosing a folder", () => {
             revision: w.saved().revision,
             value: {
               kind: "computer.workspace-selection",
+              revision: w.saved().revision,
               workspaceId: secondFolderId,
             },
           },
@@ -246,6 +251,7 @@ describe("choosing a folder", () => {
             revision: w.saved().revision,
             value: {
               kind: "computer.workspace-selection",
+              revision: w.saved().revision,
               workspaceId: pickId,
             },
           },

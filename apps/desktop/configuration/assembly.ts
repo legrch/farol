@@ -85,9 +85,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
-      checkSecureMcpAttachment: (...args) =>
-        connector.check().checkSecureMcpAttachment(...args),
-      verifySecureMcpApp: connector.verifySecureMcpApp,
       observedConnectorHealth: connector.observedConnectorHealth,
       // The retained recovery changed or was dropped: the window re-reads it.
       credentialRecoveryChanged: () => {

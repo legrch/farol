@@ -96,8 +96,8 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 		then  []string
 	}{
 		// The owner's Stop is finished as the owner's own.
-		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", "receipt", release}},
-		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", "receipt", release}},
+		"the owner's":                         {Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", release}},
+		"the owner's over an unknown runtime": {Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", release}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := one.world
@@ -141,7 +141,7 @@ func TestTheOwnersStopOverALeftClientIsRecordedAtOnceAndFinished(t *testing.T) {
 			from := len(w.noted())
 			w.ticks(t, 1)
 			says(t, s, connector.EarlierClosed)
-			w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
+			w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "resume stopped")
 		})
 	}
 }
@@ -367,7 +367,7 @@ func TestNoResumeRunsBesideTheOwedStop(t *testing.T) {
 	from := len(w.noted())
 	w.ticks(t, 1)
 	says(t, s, connector.EarlierClosed)
-	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
+	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "resume stopped")
 }
 
 // A start of Farol's own that met the client, at the launch or later, is owed
@@ -442,7 +442,7 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 			from := len(w.noted())
 			stopBy(t, s, Quit)
 			asked := w.since(from)
-			if slices.Contains(asked, "settle") != one.records || slices.Contains(asked, "receipt") != one.records {
+			if slices.Contains(asked, "settle") != one.records {
 				t.Fatal(asked)
 			}
 		})

@@ -396,12 +396,12 @@ export async function run(input: {
     diagnostics.step("CONNECTOR_CONNECT");
     // Go alone opens a session: it is connected as the owner's Connect does.
     const core = host.operationsLink as unknown as Pick<Client, "request">;
-    const { challenge, launchFile, mcp } = await diagnostics.stage(
+    const { launchFile, mcp } = await diagnostics.stage(
       "go-connector-open",
       BUDGETS.initialize,
       "HOST_OPEN_UNKNOWN",
       async () => {
-        const { challenge } = await connectStandIn(
+        await connectStandIn(
           async (method, body) => {
             const answer = await core.request(method, body, {
               operationId: randomUUID(),
@@ -423,7 +423,7 @@ export async function run(input: {
           commands[0]!,
           path.join(input.artifactRoot, artifact.binary.path),
         );
-        return { challenge, launchFile: mcp.launchFile, mcp };
+        return { launchFile: mcp.launchFile, mcp };
       },
     );
     diagnostics.step("CONNECTOR_LAUNCH");
@@ -639,15 +639,9 @@ export async function run(input: {
       Array.isArray(object(search.data).matches) &&
         (object(search.data).matches as JSONValue[]).length === 1,
     );
+    // ChatGPT's first status call is what proves the connection.
     diagnostics.step("CONNECTOR_VERIFY");
-    const verified = await peer.call("farol_connector_verify", {
-      workspaceId,
-      challenge,
-    });
-    assert.equal(
-      object(object(verified.data).receipt).workspaceId,
-      workspaceId,
-    );
+    await peer.call("computer_connection_status", {});
     diagnostics.step("WORKSPACE_WRITES");
     const createId = randomUUID(),
       target = "round trip.md",

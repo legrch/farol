@@ -388,7 +388,7 @@ function intentId(step: SetupCheckpoint) {
     case "connection":
       return "settings:connector.check-health:synthetic";
     case "attachment":
-      return "settings:connector.verify-app:synthetic";
+      return "settings:connector.select-chatgpt-app:synthetic";
   }
 }
 
@@ -424,9 +424,8 @@ function syntheticSnapshot(
         settings.connectors.secureMcp.runtime = null;
         break;
       case "attachment":
-        settings.setup.connect.verified = null;
         settings.setup.connect.reachable = "unreachable";
-        settings.connectors.secureMcp.attachment = null;
+        settings.connectors.secureMcp.confirmed = null;
         break;
     }
   } else if (
@@ -434,6 +433,7 @@ function syntheticSnapshot(
     state === "pending" ||
     state === "refused"
   ) {
+    if (step === "attachment") settings.connectors.secureMcp.confirmed = null;
     intents = {
       [intentId(step)]: {
         id: intentId(step),
@@ -479,15 +479,16 @@ describe("rendered Setup gate", () => {
 
       await h.renderSetup(snapshot, facade);
 
-      const advance = h.button(
-        step === "attachment"
-          ? state === "success-current"
-            ? "Start using Farol"
-            : "Test in ChatGPT"
-          : "Continue",
-      );
-      expect(advance).toBeTruthy();
-      expect(advance!.disabled).toBe(state !== "success-current");
+      // The app's page always offers its test until ChatGPT has called.
+      if (step === "attachment" && state !== "success-current")
+        expect(h.button("Start using Farol")).toBeUndefined();
+      else {
+        const advance = h.button(
+          step === "attachment" ? "Start using Farol" : "Continue",
+        );
+        expect(advance).toBeTruthy();
+        expect(advance!.disabled).toBe(state !== "success-current");
+      }
 
       const status = h.host.querySelector<HTMLElement>(".setup-gate-status");
       const expected = setupStepCheck(
@@ -507,32 +508,25 @@ describe("rendered Setup gate", () => {
         expect(status?.querySelectorAll("button")).toHaveLength(0);
       } else {
         expect(status?.dataset.resultState).toBe(resultState);
+        const unrun = step === "attachment" && state === "missing";
         expect(status?.textContent).toContain(
-          step === "attachment" && state === "missing"
-            ? "Add the app above, then run the check once."
-            : step === "attachment" && state === "unknown"
-              ? "An earlier action is not confirmed."
-              : expected.cause,
+          unrun ? "Add the app above, then send the test." : expected.cause,
         );
-        expect(status?.querySelectorAll("button")).toHaveLength(
-          step === "attachment" && state === "missing" ? 0 : 1,
-        );
+        expect(status?.querySelectorAll("button")).toHaveLength(unrun ? 0 : 1);
         expect(status?.querySelector("button")?.textContent?.trim()).toBe(
-          step === "attachment" && state === "missing"
-            ? undefined
-            : step === "attachment" && state === "unknown"
-              ? "Refresh status"
-              : expectedAction(state),
+          unrun ? undefined : expectedAction(state),
         );
       }
     },
   );
 
-  const nonConfirmingIds: Record<SetupCheckpoint, string> = {
+  const nonConfirmingIds: Record<
+    Exclude<SetupCheckpoint, "attachment">,
+    string
+  > = {
     signin: "settings:chatgpt.open-sign-in:",
     folders: `settings:computer.remove-workspace:${workspaceId}`,
     connection: "settings:connector.stop:",
-    attachment: "settings:connector.select-chatgpt-app:",
   };
   const afterCheckCases = [
     { name: "refused action", state: "refused", expected: "success" },
@@ -547,7 +541,8 @@ describe("rendered Setup gate", () => {
     },
   ] as const;
   it.each(
-    steps.flatMap((step) =>
+    // The app's page has no check of its own: ChatGPT's call is what it reads.
+    (["signin", "folders", "connection"] as const).flatMap((step) =>
       afterCheckCases.map((testCase) => ({ step, ...testCase })),
     ),
   )("$step handles a newer $name after a confirmed check", async (testCase) => {
@@ -576,15 +571,7 @@ describe("rendered Setup gate", () => {
     }) as unknown as RendererFacade;
     await h.renderSetup(snapshot, facade);
 
-    expect(
-      h.button(
-        step === "attachment"
-          ? expected === "success"
-            ? "Start using Farol"
-            : "Test in ChatGPT"
-          : "Continue",
-      )?.disabled,
-    ).toBe(expected !== "success");
+    expect(h.button("Continue")?.disabled).toBe(expected !== "success");
     const status = h.host.querySelector<HTMLElement>(".setup-gate-status");
     expect(status?.dataset.resultState).toBe(expected);
     const error = h.host.querySelector<HTMLElement>(".setup-action-error");
@@ -616,17 +603,10 @@ describe("rendered Setup gate", () => {
               ([command]) => command.kind !== "chatgpt.observe-sign-in",
             );
         const submissions = effects().length;
-        await h.click(
-          step === "attachment" && expected === "unknown"
-            ? "Refresh status"
-            : "Refresh status",
-        );
+        await h.click("Refresh status");
         expect(effects()).toHaveLength(submissions);
         await h.remount(snapshot, facade);
-        expect(
-          h.button(step === "attachment" ? "Test in ChatGPT" : "Continue")
-            ?.disabled,
-        ).toBe(true);
+        expect(h.button("Continue")?.disabled).toBe(true);
         expect(
           h.host.querySelector<HTMLElement>(".setup-gate-status")?.dataset
             .resultState,
@@ -865,9 +845,7 @@ describe("rendered Setup gate", () => {
         settings.connectors.secureMcp.chatgptApp!.name = "Other";
         // The configuration service withdraws these proofs when it saves a new
         // name. A valid different name alone is no longer a stale binding.
-        settings.connectors.secureMcp.attachment = null;
-        settings.connectors.secureMcp.lastVerifiedAttachment = null;
-        settings.setup.connect.verified = null;
+        settings.connectors.secureMcp.confirmed = null;
         return _snapshot;
       },
     },
@@ -914,15 +892,9 @@ describe("rendered Setup gate", () => {
       await h.renderSetup(mutated, facade);
 
       const allowed = expectedState === "success";
-      expect(
-        h.button(
-          step === "attachment"
-            ? allowed
-              ? "Start using Farol"
-              : "Test in ChatGPT"
-            : "Continue",
-        )?.disabled,
-      ).toBe(!allowed);
+      if (step !== "attachment")
+        expect(h.button("Continue")?.disabled).toBe(!allowed);
+      else expect(!!h.button("Start using Farol")).toBe(allowed);
       expect(
         h.host.querySelector<HTMLElement>(".setup-gate-status")?.dataset
           .resultState,
@@ -1075,128 +1047,6 @@ describe("rendered Setup gate", () => {
   );
 });
 
-describe("independent Setup facts with an uncertain app Send", () => {
-  it.each(["signin", "folders", "connection"] as const)(
-    "%s stays confirmed while attachment remains blocked",
-    async (step) => {
-      const h = await mount({ step });
-      const snapshot = syntheticSnapshot(
-        h.c.getSnapshot(),
-        step,
-        "success-current",
-      );
-      if (snapshot.configuration?.status !== "ready")
-        throw Error("fixture missing");
-      const settings = snapshot.configuration.settings;
-      settings.setup.connect.outcomeUnknown = true;
-      settings.setup.connect.verified = null;
-      settings.connectors.secureMcp.attachment = null;
-      settings.connectors.secureMcp.appVerificationPending = true;
-      const pendingSnapshot = {
-        ...snapshot,
-        intents: {
-          "settings:connector.verify-app:": {
-            id: "settings:connector.verify-app:",
-            state: "unknown",
-            code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-          },
-        },
-      } as WindowSnapshot;
-      expect(setupStepCheck(pendingSnapshot, step).allowed).toBe(true);
-      expect(setupStepCheck(pendingSnapshot, "attachment").state).toBe(
-        "unknown",
-      );
-      const facade = new Proxy(h.c, {
-        get(target, key) {
-          if (key === "getSnapshot") return () => pendingSnapshot;
-          const value = Reflect.get(target, key, target) as unknown;
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      }) as unknown as RendererFacade;
-      await h.renderSetup(pendingSnapshot, facade);
-      expect(h.button("Continue")?.disabled).toBe(false);
-      expect(
-        pendingSnapshot.intents["settings:connector.verify-app:"]?.state,
-      ).toBe("unknown");
-      settings.connectors.secureMcp.runtime!.state = "outcome_unknown";
-      expect(setupStepCheck(pendingSnapshot, step).allowed).toBe(false);
-    },
-  );
-});
-
-it("does not tell a returning user to repeat successful steps for a pending app test", async () => {
-  const value = readySettings();
-  value.setup.connect.outcomeUnknown = true;
-  value.connectors.secureMcp.appVerificationPending = true;
-  const h = await mount({ step: "attachment", value, signIn: "authenticated" });
-  await h.confirmSignIn();
-  expect(setupStepCheck(h.c.getSnapshot(), "connection").allowed).toBe(true);
-  expect(h.host.textContent).not.toContain(
-    "Finish sign-in, workspace and connection checks",
-  );
-  expect(h.button("Test in ChatGPT")?.disabled).toBe(true);
-  expect(h.button("Refresh status")?.disabled).toBe(false);
-  expect(h.button("Prepare new test")).toBeUndefined();
-  const before = vi
-    .mocked(h.f.api.configure)
-    .mock.calls.filter(
-      ([command]) => command.kind === "connector.verify-app",
-    ).length;
-  await h.click("Refresh status");
-  expect(
-    vi
-      .mocked(h.f.api.configure)
-      .mock.calls.filter(
-        ([command]) => command.kind === "connector.verify-app",
-      ),
-  ).toHaveLength(before);
-  const after = h.c.getSnapshot().configuration;
-  expect(
-    after?.status === "ready" && after.settings.setup.connect.outcomeUnknown,
-  ).toBe(true);
-});
-
-it("allows only receipt readback while app Send is unknown, and qualifies matching evidence without erasing history", async () => {
-  const h = await mount({ step: "attachment" });
-  const snapshot = syntheticSnapshot(
-    h.c.getSnapshot(),
-    "attachment",
-    "success-current",
-  );
-  if (snapshot.configuration?.status !== "ready")
-    throw Error("fixture missing");
-  const settings = snapshot.configuration.settings;
-  const id = "settings:connector.verify-app:";
-  const previous = {
-    id,
-    state: "unknown" as const,
-    code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-  };
-  const pending = { ...snapshot, intents: { [id]: previous } };
-  expect(setupStepCheck(pending, "attachment").allowed).toBe(true);
-  expect(commandAllowed(pending, "setup.progress")).toBe(true);
-  expect(pending.intents[id]).toBe(previous);
-  settings.setup.connect.outcomeUnknown = true;
-  settings.connectors.secureMcp.appVerificationPending = true;
-  settings.connectors.secureMcp.attachment = null;
-  expect(setupStepCheck(pending, "attachment").allowed).toBe(false);
-  expect(commandAllowed(pending, "connector.verify-app")).toBe(false);
-  expect(commandAllowed(pending, "connector.check-attachment")).toBe(true);
-  const saveUnknown = {
-    ...pending,
-    intents: {
-      ...pending.intents,
-      "settings:connector.check-attachment:": {
-        id: "settings:connector.check-attachment:",
-        state: "unknown" as const,
-        code: "SETTINGS_WRITE_FAILED",
-      },
-    },
-  };
-  expect(commandAllowed(saveUnknown, "connector.check-attachment")).toBe(false);
-  expect(setupStepCheck(saveUnknown, "attachment").allowed).toBe(false);
-});
-
 it("keeps an unknown Ping separate from settings admission", async () => {
   const h = await mount({ step: "attachment" });
   const snapshot = syntheticSnapshot(
@@ -1224,46 +1074,6 @@ it("keeps an unknown Ping separate from settings admission", async () => {
     ),
   ).toBe(false);
 });
-
-it.each(["", "a".repeat(64)])(
-  "explains a busy connection-test browser for suffix %s without granting completion",
-  async (suffix) => {
-    const h = await mount({
-      step: "attachment",
-      value: readySettings(),
-      signIn: "authenticated",
-    });
-    const original = h.c.getSnapshot();
-    const id = `settings:connector.verify-app:${suffix}`;
-    const snapshot = {
-      ...original,
-      signInObservation: {
-        observationId: crypto.randomUUID(),
-        buildId,
-        counter: 1,
-        pending: false,
-        state: "unknown" as const,
-        binding: null,
-      },
-      intents: {
-        ...original.intents,
-        [id]: {
-          id,
-          state: "pending" as const,
-          code: null,
-          inFlight: true as const,
-        },
-      },
-    };
-    const gate = setupStepCheck(snapshot, "signin");
-    expect(gate.state).toBe("pending");
-    expect(gate.allowed).toBe(false);
-    expect(gate.cause).toContain("automatically");
-    expect(setupStepCheck(snapshot, "folders").allowed).toBe(true);
-    expect(setupStepCheck(snapshot, "connection").allowed).toBe(true);
-    expect(setupStepCheck(snapshot, "attachment").allowed).toBe(false);
-  },
-);
 
 describe("workspace identity refusal takes precedence over stale green UI", () => {
   it.each(["", ":withdrawal"])(
@@ -1421,37 +1231,6 @@ describe("an add that found the folder list full says so", () => {
     expect(result.state).toBe(state);
     expect(result.actionError?.cause ?? result.cause).toBe(
       "Farol can hold 32 folders. Remove one first.",
-    );
-  });
-});
-
-describe("a refused ChatGPT check on the last step", () => {
-  const refusedWith = async (code: string) => {
-    const h = await mount({ step: "attachment" });
-    const snapshot = syntheticSnapshot(
-      h.c.getSnapshot(),
-      "attachment",
-      "success-current",
-    );
-    const id = "settings:connector.verify-app:";
-    return setupStepCheck(
-      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
-      "attachment",
-    );
-  };
-  it("offers ChatGPT itself when it is signed out", async () => {
-    const result = await refusedWith("CHATGPT_SIGN_IN_REQUIRED");
-    expect((result.action ?? result.actionError?.action)?.label).toBe(
-      "Open ChatGPT",
-    );
-  });
-  it("says a general sentence for a code without its own text", async () => {
-    const result = await refusedWith(
-      "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
-    );
-    const cause = result.actionError?.cause ?? result.cause;
-    expect(cause).toBe(
-      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
     );
   });
 });

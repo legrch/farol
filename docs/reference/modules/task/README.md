@@ -111,15 +111,18 @@ and `turnId` it took before its first await and handles all four answers. The re
   of the start selects the first task. The command
   that asks may itself still be refused, and what else a start does with the
   tasks, the context reconcile among it, is not repeated.
-- `open` under another Go core than the one that gave the tasks takes over: every
-  task keeps its page, a route is made only for a task that has none, and that of
-  a task no longer held goes, the selection moving from such a task to the first
-  one held, or to none. Until that open has read the file the last tasks are only
-  shown, and the new core is sent nothing. Then the doubts of the run end, also
-  one that an earlier core's unknown first open left. Of what was owed a
-  conversation address is still sent, and a page's activity unless the file holds
-  the task's outcome as unknown; a command asked of the last core is answered
-  `unavailable`.
+- When a new Go core takes over, the desktop includes any unsent cancellation
+  result in `open`, with the task's `taskId` and `turnId`. A refused or unavailable
+  open leaves the result for a later open. After success or an unknown answer
+  the desktop never sends that result again. Even after success, the old page
+  shows `outcome_unknown` until the desktop restores the routes and adopts the
+  new state. If route creation fails, a later open can rebuild the missing routes
+  without repeating the cancellation.
+- Each retained task keeps its page. The desktop removes routes for tasks that
+  disappeared and moves a lost selection to the first remaining task, if any.
+  At takeover it clears earlier doubts and sends any owed conversation address
+  and activity after the cancellation, skipping activity for a task whose
+  outcome is unknown. A command for the previous core gets `unavailable`.
 - A task's route reports the conversation its page shows and clears it on the
   home page only. A window closed on another page that is no conversation, such
   as a sign-in page, leaves the stored one.
@@ -127,7 +130,9 @@ and `turnId` it took before its first await and handles all four answers. The re
 Whether a task command goes on is Go's (`domain/registry/command.go`,
 `task.registry.steps`). The desktop sends what only it knows: whether it takes
 work, shows fixtures, holds its one task mutation or can write tasks; for a
-create whether the connection is verified and a page can be made; for a close
+create whether a page can be made and the ready settings show ChatGPT as
+configured, reachable and verified with a known outcome
+(`apps/desktop/chat/startup/outcome.ts`). For a close it reports
 whether the task's page is in use or already closing; for a Cancel whether the
 task has a page. Go judges them with the
 tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
@@ -256,9 +261,13 @@ The host names the state directory with the launch flag
 `live-tasks/` and `promotion.lease`. It is given once or not at all, and only
 with a profile root. Constructing the service touches nothing. Only
 `task.registry.open` may create a directory: it takes the ownership of the live
-task file and reads it; a stored `running` task becomes `outcome_unknown`, as does the summary of [an
-earlier version's Agent](#a-task-an-earlier-version-gave-a-native-agent) that
-owes a result, and is saved before it is answered, and a file that needs no save is confirmed. Open is
+task file and reads it. Before recovering running tasks, Go applies a cancellation
+result only when both `taskId` and `turnId` match the stored admission. The result
+can settle even a completed task as `cancelled` or `outcome_unknown`. A stored
+`cancelled` or `outcome_unknown` is final. Any remaining `running` task becomes
+`outcome_unknown`, as does the summary of [an earlier version's Agent](#a-task-an-earlier-version-gave-a-native-agent)
+that owes a result. Go saves the changes before answering or confirms the file
+if nothing changed. Open is
 unavailable without the flag, while another owner has the file, and over a file
 that cannot be read, holds an identity that no frame can carry or cannot be made
 durable. A refused open keeps no ownership and writes nothing, except where its

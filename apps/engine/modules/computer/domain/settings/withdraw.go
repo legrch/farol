@@ -31,9 +31,8 @@ const (
 // Connector is what withdrawal needs to know about the connector record.
 type Connector struct {
 	Runtime Runtime
-	// ConnectUnknown says the connect step holds an unknown outcome, and
-	// AppPending that an app check which may have been sent holds it.
-	ConnectUnknown, AppPending bool
+	// ConnectUnknown says the connect step holds an unknown outcome.
+	ConnectUnknown bool
 }
 
 // Withdraw only reduces authority after folders drifted: their checks, the
@@ -68,7 +67,7 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 	}
 	// Dropping the runtime must not erase what is still unknown about it.
 	if connector.Runtime != NoRuntime &&
-		(connector.Runtime == RuntimeUnknown || connector.ConnectUnknown && !connector.AppPending) {
+		(connector.Runtime == RuntimeUnknown || connector.ConnectUnknown) {
 		return Delta{}, ConnectorUnknown
 	}
 	after := revise(state)

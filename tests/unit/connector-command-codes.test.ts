@@ -21,12 +21,6 @@ const owners = [
 const elsewhere = new Map([
   ["app/services/authority/acquire.go", "the desktop's hold for an update"],
   ["app/services/authority/codex.go", "the owner's choice of a Codex"],
-  ["app/services/custody/begin.go", "whether the ChatGPT app's check goes on"],
-  ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
-  ["app/services/custody/attach.go", "the proof of the ChatGPT app"],
-  ["app/services/custody/clear.go", "the end of the ChatGPT app's claim"],
-  ["app/services/custody/report.go", "how the ChatGPT app's check ended"],
-  ["app/services/custody/confirm.go", "the end of the ChatGPT app's check"],
   ["app/services/connection/admit.go", "whether a health check may begin"],
   ["app/services/connection/client.go", "the choice of a tunnel client"],
   ["app/services/connection/judge.go", "what a health check found"],
@@ -152,7 +146,6 @@ describe("the codes of the connector's commands", () => {
         "CONNECTOR_STOP_UNCONFIRMED",
         "TUNNEL_CLIENT_PROBE_FAILED",
         "SETTINGS_READ_FAILED",
-        "CONNECTOR_ATTACHMENT_INVALID",
       ]),
     );
     expect(all.filter((code) => !known.includes(code))).toEqual([]);

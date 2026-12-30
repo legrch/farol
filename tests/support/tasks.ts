@@ -447,7 +447,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       return task ? { taskId, turnId: task.turnId } : null;
     },
     conversationUrl: (taskId) => registry.held.urls.get(taskId) ?? null,
-    open: async () => {
+    open: async (cancellations = []) => {
       sent.push("open");
       if (dead) return lost();
       if (!opened) {
@@ -455,6 +455,18 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         let reconciled = false;
         draft.tasks = draft.tasks.map((task) => {
           const owing = owes(task.agent);
+          const result = cancellations.find(
+            (item) =>
+              item.taskId === task.taskId && item.turnId === task.turnId,
+          )?.result;
+          if (
+            result &&
+            task.lifecycle !== "outcome_unknown" &&
+            task.lifecycle !== "cancelled"
+          ) {
+            task = { ...task, lifecycle: result };
+            reconciled = true;
+          }
           if (task.lifecycle !== "running" && !owing) return task;
           reconciled = true;
           return {

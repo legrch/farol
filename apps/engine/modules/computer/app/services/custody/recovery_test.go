@@ -170,7 +170,6 @@ func TestAStandingFenceStaysWhereAnythingElseIsUnknown(t *testing.T) {
 		"another generation":     {func(_ *fake, c *ConfigureCommand) { c.Setup.Recovery.Generation++ }, "CONNECTOR_RECOVERY_STALE"},
 		"another revision":       {func(_ *fake, c *ConfigureCommand) { c.Setup.Recovery.Revision-- }, "CONNECTOR_RECOVERY_STALE"},
 		"a key nobody holds":     {func(_ *fake, c *ConfigureCommand) { c.Setup.Recovery.TunnelID = &c.TunnelID }, "CONNECTOR_RECOVERY_STALE"},
-		"a pending app check":    {set("connectors.secureMcp.appVerificationPending", true), "CONNECTOR_RECOVERY_STALE"},
 		"a saved runtime":        {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "ready"))), "CONNECTOR_RECOVERY_STALE"},
 		"an unknown runtime":     {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "outcome_unknown"))), "CONNECTOR_RECOVERY_STALE"},
 		"a running client":       {func(f *fake, _ *ConfigureCommand) { f.running = true }, "CONNECTOR_STOP_REQUIRED"},
@@ -248,10 +247,9 @@ func TestAnAdoptedFenceIsSettledByTheSameKey(t *testing.T) {
 // meanwhile are not this key's to settle, and nothing is written.
 func TestAFenceThatMovedWhileAskedIsNotTakenOver(t *testing.T) {
 	for name, move := range map[string]func(*fake){
-		"revision":     func(f *fake) { f.document = f.document.With("revision", f.document.Count("revision")+1) },
-		"generation":   func(f *fake) { f.document = f.document.With("connectors.secureMcp.generation", uint64(9)) },
-		"an app check": func(f *fake) { f.document = f.document.With("connectors.secureMcp.appVerificationPending", true) },
-		"settled":      func(f *fake) { f.document = f.document.With("setup.connect.outcomeUnknown", false) },
+		"revision":   func(f *fake) { f.document = f.document.With("revision", f.document.Count("revision")+1) },
+		"generation": func(f *fake) { f.document = f.document.With("connectors.secureMcp.generation", uint64(9)) },
+		"settled":    func(f *fake) { f.document = f.document.With("setup.connect.outcomeUnknown", false) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := lost(t)

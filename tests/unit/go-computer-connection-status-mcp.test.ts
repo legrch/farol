@@ -64,33 +64,16 @@ async function connect(options: Partial<GoComputerMcpOptions> = {}) {
   await Promise.all([client.connect(ct), server.connect(st)]);
   return { client, request, statusTool };
 }
-it("does not advertise status merely because verification exists", async () => {
-  const f = await connect({
-    verification: {
-      verify: vi.fn(async () => ({ binding })),
-      verifyCatalogue: vi.fn(async () => ({ binding })),
-    },
-  });
+it("does not advertise status without its observer", async () => {
+  const f = await connect();
   const tools = (await f.client.listTools()).tools;
-  expect(tools.some((x) => x.name === "farol_connector_verify")).toBe(true);
   expect(tools.some((x) => x.name === "computer_connection_status")).toBe(
     false,
   );
 });
-it("registers a read-only status and observes without verification", async () => {
+it("registers a read-only status and observes without a file or command", async () => {
   const observe = vi.fn(async () => ({ binding }));
-  const verify = vi.fn(async () => {
-    throw new Error("must not verify");
-  });
-  const f = await connect({
-    connectionStatus: { observe },
-    verification: {
-      verify,
-      verifyCatalogue: vi.fn(async () => {
-        throw new Error("unexpected catalogue verification");
-      }),
-    },
-  });
+  const f = await connect({ connectionStatus: { observe } });
   const tool = (await f.client.listTools()).tools.find(
     (x) => x.name === "computer_connection_status",
   );
@@ -108,81 +91,32 @@ it("registers a read-only status and observes without verification", async () =>
     context,
     data: {
       connection: "responding",
-      attachment: "not_checked",
       newFileOrCommandTests: false,
       capabilities: { shell: "not_registered", tasks: "not_registered" },
     },
   });
   expect(observe).toHaveBeenCalledTimes(1);
-  expect(verify).not.toHaveBeenCalled();
   expect(f.request).not.toHaveBeenCalled();
 });
-it("keeps cached empty inputs passive while advertising an optional diagnostic UUID", async () => {
-  const observe = vi.fn(async (_checkId?: string) => ({ binding }));
+it("takes no input and returns what Go authorizes", async () => {
+  const observe = vi.fn(async () => ({ binding }));
   const f = await connect({ connectionStatus: { observe } });
   const tools = await f.client.listTools();
   const schema = tools.tools.find(
     (t) => t.name === "computer_connection_status",
   )!.inputSchema;
-  expect(Object.keys(schema.properties ?? {})).toEqual(["checkId"]);
-  expect(schema.required ?? []).not.toContain("checkId");
+  expect(Object.keys(schema.properties ?? {})).toEqual([]);
   expect(schema.additionalProperties).toBe(false);
   const result = await f.client.callTool({
     name: "computer_connection_status",
     arguments: {},
   });
   expect(result.isError).not.toBe(true);
-  expect(observe.mock.calls).toEqual([[undefined]]);
   expect(result.structuredContent).toMatchObject({
     data: { verification: { binding } },
   });
-  expect(
-    (result.structuredContent as { data: { verification: object } }).data
-      .verification,
-  ).not.toHaveProperty("checkId");
   expect(f.request).not.toHaveBeenCalled();
 });
-it("forwards the supplied diagnostic ID exactly, never inventing one for passive reads", async () => {
-  const checkId = "49a0cb44-5c67-4aae-9b56-41db024507d3";
-  // Controlled observation port only; Go/socket original-attempt tests are separate.
-  const observe = vi.fn(async (id?: string) => ({
-    binding,
-    ...(id === checkId ? { checkId: id } : {}),
-  }));
-  const f = await connect({ connectionStatus: { observe } });
-  const checked = await f.client.callTool({
-    name: "computer_connection_status",
-    arguments: { checkId },
-  });
-  expect(checked.structuredContent).toMatchObject({
-    data: { verification: { checkId } },
-  });
-  await f.client.callTool({
-    name: "computer_connection_status",
-    arguments: {},
-  });
-  expect(observe.mock.calls).toEqual([[checkId], [undefined]]);
-  expect(f.request).not.toHaveBeenCalled();
-});
-it.each([
-  { checkId: "new-read" },
-  { checkId: "" },
-  { checkId: null },
-  { checkId: "49a0cb44-5c67-4aae-9b56-41db024507d3", unexpected: true },
-])(
-  "rejects malformed diagnostic input before observation: %j",
-  async (arguments_) => {
-    const observe = vi.fn(async () => ({ binding }));
-    const f = await connect({ connectionStatus: { observe } });
-    const result = await f.client.callTool({
-      name: "computer_connection_status",
-      arguments: arguments_,
-    });
-    expect(result.isError).toBe(true);
-    expect(observe).not.toHaveBeenCalled();
-    expect(f.request).not.toHaveBeenCalled();
-  },
-);
 it("answers Go's fence refusal of an observation with its code", async () => {
   const observe = vi.fn(async () => {
     throw new BridgeError("refused", "COMPUTER_SUMMARY_PHASE_ACTIVE");
@@ -274,49 +208,28 @@ it.each(["before", "during", "stop"])(
     expect(observe).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
   },
 );
-// A closing process answers a call it did not see the end of. A verification
-// may have been recorded by then, so it is not known; a passive check read
-// nothing.
-const cut = {
-  enterHandler: () => () => {},
-  isStopping: async () => false,
-  onOverdue: (late: () => void) => {
-    setImmediate(late);
-    return () => {};
-  },
-  closing: true,
-};
-const checkId = "00000000-0000-4000-8000-000000000001";
-const challenge = "challenge";
-it.each([
-  ["farol_connector_verify", { challenge, workspaceId: "w" }, "unknown"],
-  ["farol_connector_verify_catalogue", { challenge }, "unknown"],
-  ["computer_connection_status", { checkId }, "unknown"],
-  ["computer_connection_status", {}, "unavailable"],
-])("answers a cut %s %j as %s", async (name, args, status) => {
+// A closing process answers a call it did not see the end of. A passive check
+// read nothing.
+it("answers a cut status check as unavailable", async () => {
   const never = () => new Promise<never>(() => {});
   const f = await connect({
-    lifecycle: cut,
-    verification: { verify: never, verifyCatalogue: never },
+    lifecycle: {
+      enterHandler: () => () => {},
+      isStopping: async () => false,
+      onOverdue: (late: () => void) => {
+        setImmediate(late);
+        return () => {};
+      },
+      closing: true,
+    },
     connectionStatus: { observe: never },
   });
-  const result = await f.client.callTool({ name, arguments: args });
+  const result = await f.client.callTool({
+    name: "computer_connection_status",
+    arguments: {},
+  });
   expect(result.structuredContent).toMatchObject({
-    status,
+    status: "unavailable",
     code: "COMPUTER_MCP_STOPPING",
   });
-});
-it("keeps a verification the closing connection lost unknown", async () => {
-  const lost = async (): Promise<never> => {
-    throw new BridgeError("unknown", "connector_unavailable");
-  };
-  const f = await connect({
-    lifecycle: { ...cut, onOverdue: () => () => {} },
-    verification: { verify: lost, verifyCatalogue: lost },
-  });
-  const result = await f.client.callTool({
-    name: "farol_connector_verify_catalogue",
-    arguments: { challenge },
-  });
-  expect(result.structuredContent).toMatchObject({ status: "unknown" });
 });

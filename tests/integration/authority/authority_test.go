@@ -1,7 +1,7 @@
 // The Go owner of a change of the Computer's authority replays what the desktop
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
-// stop journal, the settings and the receipt in the same order, hand the journal
+// stop journal and the settings in the same order, hand the journal
 // the same bytes and leave the same settings. Seven rows were since edited. Six
 // for a stop left unfinished: three have a new answer, three gained a read of
 // the stop journal. One for a drain over a continuity record that cannot be
@@ -40,7 +40,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	receipts "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -91,8 +90,6 @@ func load(t *testing.T, name string) []row {
 
 // bench is one desktop over one folder, with the faults of a row.
 type bench struct {
-	// The receipt calls this case never makes.
-	repo.VerificationReceipt
 	t       *testing.T
 	root    string
 	plan    plan
@@ -426,18 +423,6 @@ func (d *bench) Advance(
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
 
-func (d *bench) Clear(context.Context) error { return d.note("receipt:clear") }
-
-func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
-	if err := d.note("receipt:remove"); err != nil {
-		return journal.Removal{}, err
-	}
-	if d.plan.Removal == "other" {
-		parentID = id("ff")
-	}
-	return journal.Removal{ParentOperationID: parentID, EffectID: effectID, RootDevice: "1", RootInode: "2"}, nil
-}
-
 func open(t *testing.T, given plan, text string) *bench {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
@@ -454,7 +439,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	deps := service.Dependencies{
 		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
 		Connector: over(d, d, tunnel{d: d}, session{d: d}),
-		Receipts:  d, Desktop: d, Now: func() time.Time { return at },
+		Desktop:   d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
 	if given.Unconfigured {
@@ -612,7 +597,6 @@ func TestAuthorityDigestRows(t *testing.T) {
 			CommandDigest, RequestDigest        string
 			Text, SettingsDigest, ConsentDigest string
 			Approval                            map[string]any
-			Raw                                 []byte
 			PriorReceiptDigest                  *string
 			RemovalDigest                       string
 		}
@@ -652,30 +636,12 @@ func TestAuthorityDigestRows(t *testing.T) {
 					t.Errorf("approval %v\nthe desktop %v", got, stated(c.Approval))
 				}
 			case "receipt":
-				root, err := filepath.EvalSymlinks(t.TempDir())
-				must(t, err)
-				must(t, os.Chmod(root, 0o700))
-				file := filepath.Join(root, "connector-verification-receipt.json")
-				if len(c.Raw) != 0 {
-					must(t, os.WriteFile(file, c.Raw, 0o600))
-				}
-				target, err := receipts.Open(root)
-				must(t, err)
-				removal, err := target.Remove(context.Background(), id("01"), id("04"))
-				must(t, err)
-				prior := ""
+				removal := journal.Removal{ParentOperationID: id("01"), EffectID: id("04"), RootDevice: "1", RootInode: "2"}
 				if c.PriorReceiptDigest != nil {
-					prior = *c.PriorReceiptDigest
+					removal.Prior = *c.PriorReceiptDigest
 				}
-				if removal.Prior != prior {
-					t.Error("prior digest", removal.Prior)
-				}
-				removal.RootDevice, removal.RootInode = "1", "2"
 				if got := removal.Digest(); got != c.RemovalDigest {
 					t.Error("removal digest", got)
-				}
-				if _, err := os.Lstat(file); !errors.Is(err, os.ErrNotExist) {
-					t.Error("the receipt is left", err)
 				}
 			default:
 				t.Fatal("unknown row")
@@ -782,7 +748,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Starts.(starts).Service
 		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
-			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
+			Continuity: d, Lifecycle: lifetime, Connector: idle, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes
 		var stopped *start.StopResult

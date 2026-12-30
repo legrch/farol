@@ -33,9 +33,6 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 	refused(t, absent.Withdraw(ctx))
 	refused(t, absent.WithdrawOriginalStop(ctx, "parent"))
 	refused(t, absent.ConfirmOwnerStop(ctx))
-	if proof, err := absent.CurrentVerification(ctx); proof != nil || err == nil {
-		t.Fatal(proof, err)
-	}
 }
 
 // The Service itself never answers a result beside an error.
@@ -56,22 +53,6 @@ func TestRefusedOwnerOperationsAnswerNoResult(t *testing.T) {
 		},
 		"confirm stop": func() (bool, error) {
 			out, err := f.owner.ConfirmOwnerStop(ctx, connector.ConfirmOwnerStopCommand{})
-			return out == nil, err
-		},
-		"challenge": func() (bool, error) {
-			out, err := f.owner.CheckVerificationChallenge(ctx, connector.CheckVerificationChallengeQuery{})
-			return out == nil, err
-		},
-		"begin": func() (bool, error) {
-			out, err := f.owner.BeginVerification(ctx, connector.BeginVerificationCommand{})
-			return out == nil, err
-		},
-		"begin catalogue": func() (bool, error) {
-			out, err := f.owner.BeginCatalogueVerification(ctx, connector.BeginCatalogueVerificationCommand{})
-			return out == nil, err
-		},
-		"record": func() (bool, error) {
-			out, err := f.owner.RecordVerification(ctx, connector.RecordVerificationCommand{})
 			return out == nil, err
 		},
 	}

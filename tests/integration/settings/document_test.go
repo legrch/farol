@@ -1,9 +1,10 @@
 // The Go owner of the settings document replays what the desktop did while it
 // wrote the file itself, as recorded in
-// tests/fixtures/settings-document-cases.json. The recording is frozen: its
-// generator went with that writer. Every call must answer the same code, ask
-// the serving authority the same things in the same order, leave the same bytes
-// in config.json and show the same document.
+// tests/fixtures/settings-document-cases.json. We replayed the remaining calls
+// against 49592c382 before updating the rows for the new connector.
+// Each call must return the recorded code, ask the serving authority the same
+// things in the same order, leave the same bytes in config.json and show
+// the same document.
 //
 // Go differs from it on purpose in three places of the document:
 //
@@ -885,7 +886,8 @@ func TestDocumentRows(t *testing.T) {
 	if seen != listed {
 		t.Fatalf("%d rows differ, %d are listed", seen, listed)
 	}
-	if walked < 2000 {
+	// Count the surviving walk steps that reach the assertions between restarts.
+	if walked != 1982 {
 		t.Fatalf("the walk replayed %d changes", walked)
 	}
 }

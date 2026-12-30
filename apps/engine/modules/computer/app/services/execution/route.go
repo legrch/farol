@@ -143,17 +143,13 @@ func (r *Route) LendRead(ctx context.Context) (time.Time, func(context.Context) 
 }
 
 // Session is the route of the slot whose attachment is A, as the connector
-// session admits a verification on it.
+// session admits a connection observation on it.
 type Session[A any] struct{ Route func(A) *Route }
 
-// AdmitVerification admits the one lease of a verification on the slot's route.
-func (s Session[A]) AdmitVerification(ctx context.Context, attachment A, catalogue bool) (capability.VerificationLease, error) {
-	route := s.Route(attachment)
-	admit := func(ctx context.Context) (*Lease, error) { return route.Admit(ctx, authority.List) }
-	if catalogue {
-		admit = route.AdmitCatalogue
-	}
-	lease, err := admit(ctx)
+// AdmitVerification admits the catalogue lease of an observation on the slot's
+// route.
+func (s Session[A]) AdmitVerification(ctx context.Context, attachment A) (capability.VerificationLease, error) {
+	lease, err := s.Route(attachment).AdmitCatalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

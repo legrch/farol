@@ -55,9 +55,10 @@ publishes it in Go.
 setup's progress, the ChatGPT observation and the choice of the client and the
 app. Every other kind is refused with
 `SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
-of the authority through `computer.authority.change`, the key and the check
-record through [custody](connector.md), a runtime and the challenge of its start
-through the connection. A new kind is refused until this list admits it.
+of the authority through `computer.authority.change`, the key through [custody](connector.md),
+the runtime through the connection service and the confirmation through
+`app/services/settings.Confirmations` after a successful status call on the
+connector socket. A new kind is refused until this list admits it.
 
 The Task route has no kind on the wire. Its one writer is `inbound/peers/route`,
 which saves what the Task module proved; a route that
@@ -547,7 +548,7 @@ Kept as the desktop had it, though a reader of this page would not expect it:
 
 - An ordinary change has no durable fence. Only a credential settlement and the
   delivery and stop writes compare with the file first.
-- A delivery replacement runs only the generation, runtime and attachment rules,
+- A delivery replacement runs only the generation and runtime rules, carrying a current confirmation forward,
   not the other invalidations or the unknown-outcome refusal.
 - The published approval leaves an unstated Git history choice out, so stating
   "no" is a change of the approval although it grants nothing.

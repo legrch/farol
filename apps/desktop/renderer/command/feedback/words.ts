@@ -12,7 +12,6 @@ import {
   workspaceRootChangeRemedy,
   workspaceCheckRefusalReason,
 } from "../../computer/folder/root";
-import { chatGptPreSubmitRemedy } from "../../computer/check/remedy";
 import { STOPPED_BY_OWNER } from "../../computer/connection/cancel";
 import { fencesNothing } from "../admission/export";
 import { unconfirmedStop, STOP_UNCONFIRMED } from "./stop";
@@ -45,14 +44,13 @@ export function writtenRefusal(result: Intent): string | null {
       : null) ??
     (/^computer\./u.test(kind)
       ? workspaceCheckRefusalReason(result.code)
-      : null) ??
-    (/^connector\.(?:verify|test)/u.test(kind)
-      ? chatGptPreSubmitRemedy(result.code)
       : null)
   );
 }
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
+  if (result.code === "MODEL_CONFIG_ROLLBACK_UNKNOWN")
+    return "The outcome of the model settings rollback is unknown. Do not repeat it.";
   if (result.supportFile)
     return (
       `Saved ${result.supportFile.fileName} · ${result.supportFile.bytes} bytes.` +

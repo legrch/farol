@@ -22,9 +22,8 @@ type MemberEntry interface {
 
 // MemberLaunch is one accepted launch file.
 type MemberLaunch struct {
-	Opened          connector.Opened
-	LifecycleRoot   string
-	ChallengeSHA256 string
+	Opened        connector.Opened
+	LifecycleRoot string
 	// SHA256 is the digest of the file's bytes, with which the member joins.
 	SHA256 string
 }

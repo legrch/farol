@@ -95,8 +95,7 @@ describe("Ping", () => {
     const f = build();
     const connector = f.settings.connectors.secureMcp;
     connector.runtime = null;
-    connector.attachment = null;
-    connector.appVerificationPending = true;
+    connector.confirmed = null;
     f.settings.setup.connect.outcomeUnknown = true;
     expect(await f.ping()).toMatchObject({ ok: true });
   });

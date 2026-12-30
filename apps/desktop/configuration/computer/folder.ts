@@ -294,10 +294,18 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     });
     if (!done(added) || !added.answer)
       return ports.configurationFailure(authorityFailure(added));
+    const revision = Number(added.answer.revision);
+    if (
+      !added.answer.workspaceId ||
+      !Number.isSafeInteger(revision) ||
+      revision <= 0
+    )
+      return ports.configurationFailure("SETTINGS_WRITE_FAILED");
     return ok(
       {
         kind: "computer.workspace-selection",
-        workspaceId: added.answer.workspaceId!,
+        workspaceId: added.answer.workspaceId,
+        revision,
       },
       caveatOf(added.code),
     );

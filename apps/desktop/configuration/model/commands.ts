@@ -35,7 +35,7 @@ export function createConfigurationModel(ports: ConfigurationModelPorts) {
         return configurationFailure(
           result.status === "refused" && result.code
             ? result.code
-            : "MODEL_CONFIG_ROLLBACK_FAILED",
+            : "MODEL_CONFIG_ROLLBACK_UNKNOWN",
         );
       return ProductConfigurationResultSchema.parse({
         ok: true,
@@ -47,7 +47,7 @@ export function createConfigurationModel(ports: ConfigurationModelPorts) {
         },
       });
     } catch {
-      return configurationFailure("MODEL_CONFIG_ROLLBACK_FAILED");
+      return configurationFailure("MODEL_CONFIG_ROLLBACK_UNKNOWN");
     }
   }
   return Object.freeze({ configureAdmittedModel });

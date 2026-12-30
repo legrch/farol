@@ -439,9 +439,9 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 			_, _ = endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 		})
 	}
-	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
+	root := "/private/tmp/lifecycle"
 	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64),
-		ChallengeSha256: &challenge, LifecycleRoot: &root}
+		LifecycleRoot: &root}
 	opened, err := s.Open(ctx, "connector-open", in)
 	calls := readers.join(t)
 	if err != nil || opened == nil || opened.CodexRead == nil || opened.LaunchFile == nil || calls == 0 {
@@ -500,7 +500,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		return nil, workspacect.StoreUnavailable()
 	}
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
-		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
+		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		command.RecoveryFrom = &from

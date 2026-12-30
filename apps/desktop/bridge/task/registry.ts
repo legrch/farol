@@ -22,6 +22,7 @@ import {
   type Json,
   type Outcome,
   type TaskContextDeletion,
+  type TaskRegistryCancellation,
   type TaskRegistryChange,
   type TaskRegistryCommand,
   type TaskRegistryDrained,
@@ -161,8 +162,12 @@ export class TaskRegistryBridge {
     return this.held?.urls.get(taskId) ?? null;
   }
 
-  open(): Promise<RegistryAnswer<ProductTasksState>> {
-    return this.afterUnknown(this.whole("task.registry.open", true));
+  open(
+    cancellations?: readonly TaskRegistryCancellation[],
+  ): Promise<RegistryAnswer<ProductTasksState>> {
+    return this.afterUnknown(
+      this.whole("task.registry.open", true, cancellations),
+    );
   }
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
@@ -427,11 +432,14 @@ export class TaskRegistryBridge {
     method:
       "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
+    cancellations?: readonly TaskRegistryCancellation[],
   ): Promise<RegistryAnswer<ProductTasksState>> {
     const answer = await this.send(
       method,
-      "Empty",
-      {},
+      method === "task.registry.open" ? "TaskRegistryOpen" : "Empty",
+      cancellations
+        ? { cancellations: cancellations.map((item) => ({ ...item })) }
+        : {},
       [],
       "TaskRegistryState",
       (data) => {

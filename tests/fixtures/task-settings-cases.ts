@@ -137,7 +137,7 @@ export function currentTaskSettingsFixture(): ProductSettings {
     },
     setup: {
       chatgpt: readiness,
-      connect: readiness,
+      connect: (({ verified: _, ...rest }) => rest)(readiness),
       hosts: readiness,
       verify: readiness,
       computer: {

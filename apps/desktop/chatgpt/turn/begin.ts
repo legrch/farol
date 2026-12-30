@@ -5,7 +5,7 @@ import type {
   TaskScriptDispatchGate,
   TaskScriptRunner,
 } from "../observation/observe";
-import { connectorTimingElapsed, taskDeadline, type TaskProfile } from "./task";
+import { taskDeadline, type TaskProfile } from "./task";
 import { raceDeadline } from "../../host/deadline";
 import { monotonicClock, monotonicNow } from "../clock";
 import type { ChatGptTaskObserver } from "./observer";
@@ -95,7 +95,6 @@ export type Turn = Readonly<{
   deadline: number;
   // The turn asks for a prepared Instant profile.
   instant: boolean;
-  timing: (stage: TimingStage) => void;
   // A Cancel, or a later turn, has ended this one's observation.
   superseded: () => boolean;
   // Called right before an effect on the page, with nothing awaited between.
@@ -109,29 +108,6 @@ export type Turn = Readonly<{
   observeReadiness: () => Promise<ChatGptPageObservation>;
 }>;
 
-type TimingStage = Parameters<
-  NonNullable<ChatGptTaskObserver["onConnectorTiming"]>
->[0]["stage"];
-
-function connectorTiming({ appTarget, observer }: TurnCall) {
-  const start = performance.now();
-  return (stage: TimingStage): void => {
-    if (
-      !appTarget ||
-      !observer.readConnectorReceipt ||
-      !observer.onConnectorTiming
-    )
-      return;
-    const elapsedMs = connectorTimingElapsed(start, performance.now());
-    if (elapsedMs === null) return;
-    try {
-      observer.onConnectorTiming({ stage, elapsedMs });
-    } catch {
-      /* Diagnostics cannot affect the original check. */
-    }
-  };
-}
-
 /** Takes the route and names the turn. The caller owns its `route.leave`. */
 export function beginTurn(
   route: TurnRoute,
@@ -139,8 +115,6 @@ export function beginTurn(
   requiredAppName: string | undefined,
 ): Turn {
   route.occupy();
-  const timing = connectorTiming(call);
-  timing("started");
   const { active, generation } = route.enter(call.local);
   const deadline = taskDeadline(
     monotonicNow(),
@@ -159,7 +133,6 @@ export function beginTurn(
     instant:
       call.profile === "temporary-instant" ||
       call.profile === "connector-instant",
-    timing,
     superseded,
     throwIfCancelled: () => {
       if (superseded()) throw new Error("CHATGPT_TASK_CANCELLED");

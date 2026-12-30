@@ -28,7 +28,6 @@ type StartRecords interface {
 	Withheld(context.Context) bool
 	Stopped(context.Context, connector.Stop, time.Time) connector.Recorded
 	Runtime(context.Context, connector.RuntimeObservation, time.Time) connector.Recorded
-	Challenge(context.Context, connector.ChallengeRequest, time.Time) connector.Recorded
 	CredentialMissing(context.Context) connector.Recorded
 	App(context.Context, connector.AppSelection) connector.Recorded
 	Client(context.Context, connector.ClientSelection, time.Time) connector.Recorded
@@ -100,7 +99,7 @@ type OpenRequest struct {
 	RequestID, OperationID                  string
 	RuntimeID                               string
 	ComputerGeneration, ConnectorGeneration uint64
-	IntentDigest, ChallengeSHA256           string
+	IntentDigest                            string
 	// RecoveryFrom is the closed binding a recovery replaces.
 	RecoveryFrom *wire.Binding
 }

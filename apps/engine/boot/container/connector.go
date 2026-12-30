@@ -132,8 +132,8 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.custody},
 		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: area.admissions},
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
-		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
-		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
+		Earlier: func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
+		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),

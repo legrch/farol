@@ -12,6 +12,27 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
+func TestOpenReceivesTheSurvivingPagesCancelResultOnce(t *testing.T) {
+	directory := private(t)
+	first := serve(t, directory)
+	first.ok("task.registry.open", `{}`, "TaskRegistryState", &wire.TaskRegistryState{})
+	first.admit()
+	first.change("task.registry.observe", first.of(`{"taskId":"t","activity":"running"}`))
+	first.ok("task.registry.cancel", first.of(`{"taskId":"t"}`), "TaskRegistryTicket", &wire.TaskRegistryTicket{})
+	body := first.of(`{"cancellations":[{"taskId":"t","result":"cancelled"}]}`)
+	first.stop()
+	second := serve(t, directory)
+	var state wire.TaskRegistryState
+	second.ok("task.registry.open", body, "TaskRegistryState", &state)
+	if state.Revision != "3" || state.Tasks[0].Lifecycle != "cancelled" {
+		t.Fatal(state)
+	}
+	second.ok("task.registry.open", strings.Replace(body, "cancelled", "outcome_unknown", 1), "TaskRegistryState", &state)
+	if state.Revision != "3" || state.Tasks[0].Lifecycle != "cancelled" {
+		t.Fatal(state)
+	}
+}
+
 func TestOpenAnswersTheWholeState(t *testing.T) {
 	directory := private(t)
 	first := serve(t, directory)

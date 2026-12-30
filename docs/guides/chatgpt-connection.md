@@ -14,27 +14,19 @@ These external screens were checked against current references from 6 November 2
 
 [Watch the illustrated plugin flow](../start/setup.md#6-add-farol-to-chatgpt). It shows the permission choices without changing the default or creating any real credential.
 
-## Verify the attachment
+## Test the connection
 
-In **Setup → Add to ChatGPT**, choose **Test in ChatGPT** once. Farol selects the exact app name saved in Setup for this tunnel, sends one short verification message in a separate ordinary chat using Instant, and checks the matching local receipt. The check verifies approved workspace access without reading file contents. **Back to setup** returns from the embedded check without sending another message.
+In **Setup → Add to ChatGPT**, choose **Test in ChatGPT** once. It is the same plain message as **Ping** in the ChatGPT toolbar: Farol shows the ChatGPT home page, opens a new ordinary chat, selects the app chosen in Setup, types `farol test` and clicks Send once. It does not wait for the answer or judge it, and it never sends again by itself.
 
-Farol checks the exact selection and retains the attempt. If the check becomes uncertain, inspect the original result through [Recovery](recovery.md); do not select another app or repeat the Send. This check is an explicit use of your ChatGPT account, not a navigation step. Do not use a saved request from an earlier build or connection.
+- **Sent. This step completes when ChatGPT calls Farol.** (**Sent. Look at the answer in ChatGPT.** for the toolbar.) The click was made.
+- **Not known whether the message was sent.** Look in ChatGPT before you send again.
+- **Nothing was sent**, with the reason: for example, the composer already holds a draft, or the app could not be selected.
 
 ## Recognize completion
 
-**✓ Everything works** means the retained receipt matches the current build, connection and approved workspace access. A provider answer, app name or successful copy alone does not establish this check. An already current check hides the first-time test button; continue without resending. Choose **Start using Farol** when all four Setup steps have current checks.
+Farol marks the app as connected the first time ChatGPT calls it over this tunnel with this key, and the page then shows **✓ Everything works**. A provider answer or app name alone does not establish this. The confirmation stays over restarts, new versions and folder changes; a changed tunnel, key or chosen app ends it. It grants no access. Choose **Start using Farol** when all four Setup steps pass.
 
 Use [Troubleshooting](troubleshooting.md) for a mismatch and [Recovery](recovery.md) for an unknown result. Review [Workspace access](folder-access.md) before asking ChatGPT to read project files.
-
-## Ping
-
-**Ping** in the ChatGPT toolbar (**Test in ChatGPT** on the Setup page of a finished setup) sends one plain message, as if you typed it yourself. Farol shows the ChatGPT home page, opens a new ordinary chat, selects the app chosen in Setup, types `farol test` and clicks Send once. It does not wait for the answer or judge it, keeps no receipt and does not change the Setup check or the connection status.
-
-- **Sent. Look at the answer in ChatGPT.** The click was made.
-- **Not known whether the message was sent.** Look in ChatGPT before you ping again. Farol never sends again by itself.
-- **Nothing was sent**, with the reason: for example, the composer already holds a draft, or the app could not be selected.
-
-The Activity log keeps the command and its outcome, like any other.
 
 **Activity** shows requests by default. Select **System** to inspect background connection observations or **All** to see both. A terminal process record displays its exit separately from the fact that the observation was recorded; expand the entry for its details.
 

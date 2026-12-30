@@ -6,7 +6,7 @@ it.each([
   ["connection.start", true, true],
   ["connector.repair", true, true],
   ["connection.health", false, false],
-  ["connector.verify-app", true, false],
+  ["connector.test-connection", true, false],
 ])("counts %s under way (%s) as %s", (kind, inFlight, under) => {
   const entry = {
     kind,

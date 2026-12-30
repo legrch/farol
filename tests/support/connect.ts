@@ -144,7 +144,7 @@ export async function restoreLaunch(launchFile: string, bytes: Buffer) {
 export async function connectStandIn(
   call: (method: string, body: Json) => Promise<unknown>,
   input: Readonly<{ root: string; home: string; executable: StandIn }>,
-): Promise<Readonly<{ challenge: string }>> {
+): Promise<void> {
   const { root, home, executable } = input;
   // Go recovers before it lets a connector start. This host opens no registry,
   // so the recovery concludes and answers no state.
@@ -191,10 +191,4 @@ export async function connectStandIn(
   })) as ComputerConnectorConnected;
   if (connected.status !== "done")
     throw new Error(connected.code ?? connected.step);
-  const saved = JSON.parse(
-    Buffer.from(connected.state.document!, "base64").toString("utf8"),
-  ) as {
-    connectors: { secureMcp: { challenge: { value: string } } };
-  };
-  return { challenge: saved.connectors.secureMcp.challenge.value };
 }

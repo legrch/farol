@@ -7,6 +7,29 @@ import (
 	"testing"
 )
 
+func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
+	for _, tc := range []struct {
+		from, want Lifecycle
+		result     CancelResult
+		id, turn   string
+	}{
+		{Running, Cancelled, CancelConfirmed, "task-1", "turn-1"},
+		{Completed, Unknown, CancelUnknown, "task-1", "turn-1"},
+		{Completed, Cancelled, CancelConfirmed, "task-1", "turn-1"},
+		{Unknown, Unknown, CancelConfirmed, "task-1", "turn-1"},
+		{Cancelled, Cancelled, CancelUnknown, "task-1", "turn-1"},
+		{Idle, Idle, CancelConfirmed, "task-1", "old"},
+		{Idle, Idle, CancelConfirmed, "missing", "turn-1"},
+	} {
+		task := owned(1)
+		task.Lifecycle = tc.from
+		got := ok(t)(Registry{}.Restore(Stored{Tasks: []Task{task}}, Cancellation{tc.id, tc.turn, tc.result}))
+		if got.Stored().Tasks[0].Lifecycle != tc.want {
+			t.Fatal(tc, got.Stored())
+		}
+	}
+}
+
 func TestRestoresAStoredStateOnce(t *testing.T) {
 	stored := Stored{Revision: 9, Tasks: []Task{owned(1), owned(2)}}
 	r := ok(t)(Registry{}.Restore(stored))

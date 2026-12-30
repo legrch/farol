@@ -50,9 +50,9 @@ func TestRefusalOrder(t *testing.T) {
 		{"bad block", fixture{text: selection + "# BEGIN FAROL MANAGED BLOCK — do not edit by hand"}, "refused", "MODEL_CONFIG_MALFORMED", "read "},
 		{"link at save", fixture{text: block, save: config.ErrLink}, "refused", "MODEL_CONFIG_SYMLINK", "read save "},
 		{"changed before save", fixture{text: block, save: config.ErrChanged}, "refused", Failed, "read save "},
-		{"lost write", fixture{text: selection + block, save: fault}, "unknown", Failed, "read save "},
-		{"sweep", fixture{text: block, sweep: fault}, "unknown", Failed, "read save sweep backups"},
-		{"backup", fixture{text: selection, backups: fault}, "unknown", Failed, "read save sweep backups"},
+		{"lost write", fixture{text: selection + block, save: fault}, "unknown", Unknown, "read save "},
+		{"sweep", fixture{text: block, sweep: fault}, "unknown", Unknown, "read save sweep backups"},
+		{"backup", fixture{text: selection, backups: fault}, "unknown", Unknown, "read save sweep backups"},
 		{"absent", fixture{}, "done", "", "read sweep backups"},
 		{"both", fixture{text: selection + block}, "done", "", "read save sweep backups"},
 	} {

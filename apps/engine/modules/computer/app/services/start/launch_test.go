@@ -54,7 +54,7 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
 				t.Fatal(step, by, outcome.Status, outcome.Code, w.calls())
 			}
 			recorded := slices.ContainsFunc(w.calls(), func(event string) bool {
-				return event == "client" || event == "challenge" || event == "start" || strings.HasPrefix(event, "runtime")
+				return event == "client" || event == "start" || strings.HasPrefix(event, "runtime")
 			})
 			if recorded {
 				t.Fatal(step, by, "recorded", w.calls())

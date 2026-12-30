@@ -28,11 +28,6 @@ const (
 	ConnectorServiceHealthProcedure = "/farol.computer.v1.ConnectorService/Health"
 	// ConnectorServicePollingProcedure is the procedure name of the ConnectorService's Polling RPC.
 	ConnectorServicePollingProcedure = "/farol.computer.v1.ConnectorService/Polling"
-	// ConnectorServiceVerifyProcedure is the procedure name of the ConnectorService's Verify RPC.
-	ConnectorServiceVerifyProcedure = "/farol.computer.v1.ConnectorService/Verify"
-	// ConnectorServiceVerifyCatalogueProcedure is the procedure name of the ConnectorService's
-	// VerifyCatalogue RPC.
-	ConnectorServiceVerifyCatalogueProcedure = "/farol.computer.v1.ConnectorService/VerifyCatalogue"
 	// ConnectorServiceObserveVerificationProcedure is the procedure name of the ConnectorService's
 	// ObserveVerification RPC.
 	ConnectorServiceObserveVerificationProcedure = "/farol.computer.v1.ConnectorService/ObserveVerification"
@@ -53,20 +48,6 @@ var (
 			Procedure:  ConnectorServicePollingProcedure,
 		}
 	})
-	connectorServiceVerifySpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_connector_proto.Services().ByName("ConnectorService").Methods().ByName("Verify"),
-			Procedure:  ConnectorServiceVerifyProcedure,
-		}
-	})
-	connectorServiceVerifyCatalogueSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_connector_proto.Services().ByName("ConnectorService").Methods().ByName("VerifyCatalogue"),
-			Procedure:  ConnectorServiceVerifyCatalogueProcedure,
-		}
-	})
 	connectorServiceObserveVerificationSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -83,13 +64,8 @@ type ConnectorServiceClient interface {
 	Health(context.Context, *v1.ComputerConnectorHealthRequest) (*v1.ConnectorHealthState, error)
 	// Judges the client's own poll counters.
 	Polling(context.Context, *v1.ConnectorPollingRequest) (*v1.ConnectorPollingState, error)
-	// Answers the slot's challenge over one approved folder. The same challenge is
-	// answered again with the receipt it has, without another look at the folder.
-	Verify(context.Context, *v1.ConnectorVerify) (*v1.ConnectorVerificationState, error)
-	// Answers the slot's challenge where no folder is approved.
-	VerifyCatalogue(context.Context, *v1.ConnectorCatalogueVerify) (*v1.ConnectorVerificationState, error)
-	// Answers what is verified. The slot's own socket thereby acknowledges the
-	// armed status check.
+	// Answers that the connection stands. On the slot's own socket this is ChatGPT
+	// calling Farol, which is recorded as confirmed.
 	ObserveVerification(context.Context, *v1.ConnectorVerificationQuery) (*v1.ConnectorVerificationState, error)
 }
 
@@ -106,13 +82,8 @@ type ConnectorServiceHandler interface {
 	Health(context.Context, *v1.ComputerConnectorHealthRequest) (*v1.ConnectorHealthState, error)
 	// Judges the client's own poll counters.
 	Polling(context.Context, *v1.ConnectorPollingRequest) (*v1.ConnectorPollingState, error)
-	// Answers the slot's challenge over one approved folder. The same challenge is
-	// answered again with the receipt it has, without another look at the folder.
-	Verify(context.Context, *v1.ConnectorVerify) (*v1.ConnectorVerificationState, error)
-	// Answers the slot's challenge where no folder is approved.
-	VerifyCatalogue(context.Context, *v1.ConnectorCatalogueVerify) (*v1.ConnectorVerificationState, error)
-	// Answers what is verified. The slot's own socket thereby acknowledges the
-	// armed status check.
+	// Answers that the connection stands. On the slot's own socket this is ChatGPT
+	// calling Farol, which is recorded as confirmed.
 	ObserveVerification(context.Context, *v1.ConnectorVerificationQuery) (*v1.ConnectorVerificationState, error)
 }
 
@@ -123,8 +94,6 @@ func RegisterConnectorServiceHandler(server *connect.Server, svc ConnectorServic
 	server.Register(
 		connect.Method{Spec: connectorServiceHealthSpec(), Handler: adapter.health},
 		connect.Method{Spec: connectorServicePollingSpec(), Handler: adapter.polling},
-		connect.Method{Spec: connectorServiceVerifySpec(), Handler: adapter.verify},
-		connect.Method{Spec: connectorServiceVerifyCatalogueSpec(), Handler: adapter.verifyCatalogue},
 		connect.Method{Spec: connectorServiceObserveVerificationSpec(), Handler: adapter.observeVerification},
 	)
 }
@@ -138,14 +107,6 @@ func (UnimplementedConnectorServiceHandler) Health(context.Context, *v1.Computer
 
 func (UnimplementedConnectorServiceHandler) Polling(context.Context, *v1.ConnectorPollingRequest) (*v1.ConnectorPollingState, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ConnectorService.Polling is not implemented")
-}
-
-func (UnimplementedConnectorServiceHandler) Verify(context.Context, *v1.ConnectorVerify) (*v1.ConnectorVerificationState, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ConnectorService.Verify is not implemented")
-}
-
-func (UnimplementedConnectorServiceHandler) VerifyCatalogue(context.Context, *v1.ConnectorCatalogueVerify) (*v1.ConnectorVerificationState, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ConnectorService.VerifyCatalogue is not implemented")
 }
 
 func (UnimplementedConnectorServiceHandler) ObserveVerification(context.Context, *v1.ConnectorVerificationQuery) (*v1.ConnectorVerificationState, error) {
@@ -167,22 +128,6 @@ func (c *connectorServiceClient) Health(ctx context.Context, req *v1.ComputerCon
 func (c *connectorServiceClient) Polling(ctx context.Context, req *v1.ConnectorPollingRequest) (*v1.ConnectorPollingState, error) {
 	var res v1.ConnectorPollingState
 	if err := c.client.CallUnary(ctx, connectorServicePollingSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *connectorServiceClient) Verify(ctx context.Context, req *v1.ConnectorVerify) (*v1.ConnectorVerificationState, error) {
-	var res v1.ConnectorVerificationState
-	if err := c.client.CallUnary(ctx, connectorServiceVerifySpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *connectorServiceClient) VerifyCatalogue(ctx context.Context, req *v1.ConnectorCatalogueVerify) (*v1.ConnectorVerificationState, error) {
-	var res v1.ConnectorVerificationState
-	if err := c.client.CallUnary(ctx, connectorServiceVerifyCatalogueSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -216,30 +161,6 @@ func (h connectorServiceHandler) polling(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.Polling(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h connectorServiceHandler) verify(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ConnectorVerify
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Verify(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h connectorServiceHandler) verifyCatalogue(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ConnectorCatalogueVerify
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.VerifyCatalogue(ctx, &req)
 	if err != nil {
 		return err
 	}

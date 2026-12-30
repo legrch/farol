@@ -17,9 +17,11 @@ export const openHoles: Record<string, string> = {
   "general | activity | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | chatgpt | connector.test-connection":
-    "CONNECTOR_APP_VERIFICATION_NOT_READY CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+    "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | settings/general | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+  "general | setup/attachment | connector.test-connection":
+    "CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_POLLING_EXPIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | setup/attachment | onboarding.open-help":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
   "general | setup/connection | chatgpt.present-browser":
@@ -96,9 +98,8 @@ export const unsent: string[] = [
   "chatgpt.submit-readonly-task",
   "computer.ack-workspace-edit",
   "computer.keep-settings",
-  "connector.check-attachment",
   "connector.discover-client",
+  "connector.repair",
   "connector.start",
-  "connector.verify-separate-app",
   "setup.progress",
 ].sort();

@@ -9,7 +9,6 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { bundleComputerMcp } from "../../fixtures/computer-mcp-process.ts";
 import {
   answerData,
-  challenge,
   codexSelection,
   command,
   receipt,
@@ -138,9 +137,6 @@ const startArgs = (operationId: string) => ({
 // One good call of every tool, in an order a model could make them.
 const calls: readonly (readonly [string, Fields])[] = [
   ["computer_connection_status", {}],
-  ["computer_connection_status", { checkId: uuid(1) }],
-  ["farol_connector_verify_catalogue", { challenge }],
-  ["farol_connector_verify", { challenge, workspaceId: "workspace" }],
   ["computer_workspace_catalogue", {}],
   [
     "computer_workspace_bootstrap",
@@ -332,8 +328,6 @@ it("says why it refuses arguments", async () => {
     ...[...new Set(calls.map(([name]) => name))].map(
       (name) => [name, { golden: 1 }] as const,
     ),
-    ["computer_connection_status", { checkId: "x" }],
-    ["farol_connector_verify_catalogue", { challenge: "with space" }],
     ["computer_workspace_list", { workspaceId: "", relativePath: "/absolute" }],
     [
       "computer_workspace_list",
@@ -516,7 +510,7 @@ PROCESS_RESULT_UNAVAILABLE TASK_NOT_FOUND TASK_OPERATION_CONFLICT
 TASK_OPERATION_IN_PROGRESS TASK_PROJECT_BUSY TASK_REVISION_CHANGED
 TASK_STATE_REFUSED TASK_CAPABILITY_UNAVAILABLE TASK_UNAVAILABLE
 selected_codex_read_unavailable COMPUTER_CONNECTION_CHECK_BUSY
-COMPUTER_CONNECTION_CHECK_REFUSED CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH
+COMPUTER_CONNECTION_CHECK_REFUSED
 connector_unavailable response_timeout GOLDEN_UNKNOWN_CODE`.split(/\s+/u);
 
 it("has its words for every code and outcome", async () => {
@@ -557,7 +551,6 @@ it("has its words for every code and outcome", async () => {
       coding_task_operation_read: { operationId: uuid(1) },
       coding_task_message: { ...task, message: "Synthetic." },
       coding_task_stop: task,
-      farol_connector_verify_catalogue: { challenge },
       computer_connection_status: {},
     };
     const said = await s.call(tool, args[tool]);
@@ -591,7 +584,6 @@ it("has its words for every code and outcome", async () => {
     "coding_task_operation_read",
     "coding_task_message",
     "coding_task_stop",
-    "farol_connector_verify_catalogue",
     "computer_connection_status",
   ])
     for (const status of statuses)
@@ -1090,10 +1082,6 @@ it("does not start on a launch it cannot use", async () => {
     [
       "another schema",
       given(rewrite((value) => ({ ...value, schema: "farol-go-connector/2" }))),
-    ],
-    [
-      "a bad challenge digest",
-      given(rewrite((value) => ({ ...value, challengeSha256: "C" }))),
     ],
     [
       "a relative lifecycle root",

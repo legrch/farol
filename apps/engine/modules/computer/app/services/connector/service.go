@@ -35,7 +35,6 @@ type Service struct {
 	binding              authority.Binding
 	phase                phase
 	clock                port.Clock
-	verification         *verificationAttempt
 	publicationConfirmed bool
 	withdrawalConfirmed  bool
 	ownerStopConfirmed   bool

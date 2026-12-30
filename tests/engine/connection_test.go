@@ -990,7 +990,7 @@ func (fx *fixture) cutKeyChange(t *testing.T) *wire.ComputerCustodyRecovery {
 		return strconv.FormatInt(count+1, 10)
 	}
 	connector := under("connectors", "secureMcp")
-	connector["runtime"], connector["challenge"], connector["attachment"] = nil, nil, nil
+	connector["runtime"], connector["confirmed"] = nil, nil
 	under("setup", "connect")["outcomeUnknown"] = true
 	fence := &wire.ComputerCustodyRecovery{Generation: next(connector, "generation"), Revision: next(document, "revision")}
 	raw, err = json.MarshalIndent(document, "", "  ")

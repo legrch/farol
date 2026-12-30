@@ -1,5 +1,4 @@
 import { setupCompletionAllowed } from "../../checkpoint/completion";
-import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import { commandAllowed } from "../../command/admission/allowed";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
@@ -19,6 +18,7 @@ export function setupCompletionKey(
     state.configuration.settings.setup.journey.dismissed ||
     !commandAllowed(state, "setup.progress") ||
     !setupCompletionAllowed(state.configuration.settings, {
+      connectionRuntime: state.connectionRuntime,
       buildId: state.buildId ?? "",
       current: state.status === "current" && state.runtime === "ready",
       signInObservation: state.signInObservation,
@@ -39,7 +39,7 @@ export function setupCompletionProof(state: WindowSnapshot): string | null {
 
 /** An intention whose applied result can complete the guided setup. */
 export function completesSetupKey(key: string): boolean {
-  return key === "settings:chatgpt.verify:" || isConnectorVerifyKey(key);
+  return key === "settings:chatgpt.verify:";
 }
 
 /** Refusals that precede transport may rearm automatic setup completion. */

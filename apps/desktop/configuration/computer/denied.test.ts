@@ -77,7 +77,7 @@ function settingsOf(
       journey: { currentStep: "verify", dismissed: false },
       chatgpt: readiness(),
       computer: readiness(),
-      connect: readiness(),
+      connect: (({ verified: _, ...rest }) => rest)(readiness()),
       hosts: readiness(),
       verify: readiness(),
     },

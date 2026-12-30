@@ -230,7 +230,7 @@ func TestProfileAbsentAndNoLinkFallback(t *testing.T) {
 	if err := os.Symlink(f.path, f.path+created); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, f, "unknown"); got.Code != app.Failed || contents(t, f.path) != provider {
+	if got := run(t, f, "unknown"); got.Code != app.Unknown || contents(t, f.path) != provider {
 		t.Fatal(got)
 	}
 }

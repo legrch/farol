@@ -1,15 +1,8 @@
 // What Farol is doing now about the connection, and that it takes long.
 import { useEffect, useState } from "react";
-import type { RendererFacade } from "../../contract/facade";
 import type { Progress } from "./kinds";
 
-export function ConnectionProgress({
-  progress,
-  facade,
-}: {
-  progress: Progress;
-  facade: RendererFacade;
-}) {
+export function ConnectionProgress({ progress }: { progress: Progress }) {
   const { title, detail, slowDetail, action, waits } = progress;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -31,15 +24,7 @@ export function ConnectionProgress({
         <h2>{displayedTitle}</h2>
         <p>{slow ? slowDetail : detail}</p>
       </div>
-      {action === "view" ? (
-        <button
-          onClick={() => facade.navigate({ area: "chatgpt", taskId: "" })}
-        >
-          View check
-        </button>
-      ) : action === "checking" ? (
-        <button disabled>Checking…</button>
-      ) : null}
+      {action === "checking" && <button disabled>Checking…</button>}
     </section>
   );
 }

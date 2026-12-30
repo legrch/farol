@@ -20,7 +20,7 @@ var order = []string{
 	"unconfirmed", "continuity", "current", "current", "unconfirmed", "current", "admit",
 	"halt", "stop_ack", "current", "current",
 	"current", "current", "settings_intent", "current", "current", "write", "current", "settings_ack",
-	"current", "cleanup_intent", "remove", "cleanup_ack", "prerequisite_complete", "current",
+	"current", "cleanup_intent", "cleanup_ack", "prerequisite_complete", "current",
 	"current", "apply", "current",
 }
 

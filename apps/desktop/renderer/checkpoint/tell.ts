@@ -173,7 +173,7 @@ export function tellStep(seen: StepSeen, words: StepWords): SetupCheckResult {
     commandAllowed(snapshot, "connector.save-and-connect", undefined, local) &&
     // Sign-in has results of its own, which that command does not ask about.
     (rules.fence !== "chat" ||
-      !dependencyFences(snapshot, "chat", local, false, true).unknown);
+      !dependencyFences(snapshot, "chat", local, true).unknown);
   const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
   const unknownCause = all.some(unconfirmedStop)
     ? STOP_UNCONFIRMED

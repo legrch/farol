@@ -21,7 +21,7 @@ export type ActionDispatch =
   | Readonly<{ state: "not-sent" }>
   | Readonly<{ state: "attempted"; result: Intent | null }>;
 export type Actions = {
-  refresh(): Promise<Intent | null>;
+  refresh(): Promise<void>;
   disabled: boolean;
   computerPauseReason: string | null;
   allowed(

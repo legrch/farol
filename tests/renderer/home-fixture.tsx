@@ -97,8 +97,8 @@ export async function mount(initial: Partial<WindowSnapshot> = {}) {
     },
   };
 }
-// Model the ordinary restart boundary: saved onboarding remains, while
-// the old runtime's attachment is deliberately not current authority.
+// Model the ordinary restart boundary: what is saved stays, and the runtime is
+// another one.
 export function restoredSetup() {
   const value: Partial<WindowSnapshot> = {
     ...working(),
@@ -114,14 +114,6 @@ export function restoredSetup() {
     throw Error("fixture settings missing");
   const settings = value.configuration.settings;
   const connector = settings.connectors.secureMcp;
-  connector.lastVerifiedAttachment = connector.attachment;
-  connector.attachment = null;
-  connector.challenge = null;
-  connector.generation += 1;
-  connector.runtime!.connectorGeneration = connector.generation;
   connector.runtime!.runtimeGeneration = "e".repeat(64);
-  connector.chatgptApp!.connectorGeneration = connector.generation;
-  settings.setup.connect.verified = null;
-  settings.setup.connect.needsAction = "Verify the current attachment.";
   return { value, settings, connector };
 }

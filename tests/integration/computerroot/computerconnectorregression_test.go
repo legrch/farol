@@ -481,8 +481,8 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 				s, j, _, _, in = newConnectorFixture(t)
 			}
 			if test.lifecycle {
-				challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-				in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+				root := "/private/tmp/lifecycle"
+				in.LifecycleRoot = &root
 			}
 			publications, withdrawals := j.publications, j.withdrawals
 			p := probeConnectorOpen(s, j)
@@ -572,14 +572,9 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			}
 			return context.Background()
 		}, top},
-		{"lifecycle root without challenge", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			root := "/private/tmp/lifecycle"
-			in.LifecycleRoot = &root
-			return context.Background()
-		}, top},
 		{"relative lifecycle root", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			challenge, root := strings.Repeat("c", 64), "private/tmp/lifecycle"
-			in.ChallengeSha256, in.LifecycleRoot = &challenge, &root
+			root := "private/tmp/lifecycle"
+			in.LifecycleRoot = &root
 			return context.Background()
 		}, top},
 		{"claimed operation", func(t *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {

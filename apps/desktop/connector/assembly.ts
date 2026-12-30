@@ -1,27 +1,18 @@
-import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
-import { randomUUID } from "node:crypto";
+import type { BrowserWindow, PowerMonitor } from "electron";
 import type { ChatGptRoute } from "../chatgpt/route";
-import { confirmSeparateAppVerificationAttempt } from "./attempt";
-import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
-import type {
-  ProductConfigurationResult,
-  SeparateAppVerificationScope,
-} from "../ipc/configuration/contract";
-import { prepareConnectorCheckDocument } from "../browser/readiness";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorCells } from "../host/state";
 import type { OperationsStore } from "../operations/store";
-import { createConnectorCheck } from "./check";
 import { createConnectorPing } from "./ping";
 import { createConnectorCommands } from "./command";
 import { ComputerLifetime } from "./lifetime";
 import { connectorSupervisor } from "./supervisor";
-import { createConnectorVerify } from "./verify";
 
 // The connector host: what the window shows of the one Secure MCP connector,
-// the owner's commands over it, the attachment check and the app verification.
+// the owner's commands over it and the Ping.
 // Supervision is built with the assembly; each of the others is built once, on
 // first use. Main keeps every owner; what it declares after this call arrives
 // as a function.
@@ -38,7 +29,6 @@ export type ConnectorAssemblyPorts = Readonly<{
   powerMonitor: () => Pick<PowerMonitor, "on" | "removeListener">;
   desktopAdmission: DesktopAdmission;
   buildIdentity: Readonly<{ buildId: string }>;
-  runtimeEnvironment: string;
   isolatedE2EHome: string | undefined;
   operationsStore: () => OperationsStore;
   configurationFailure: (
@@ -49,11 +39,6 @@ export type ConnectorAssemblyPorts = Readonly<{
     >["connectorAttempt"],
   ) => ProductConfigurationResult;
   embeddedBrowserEnabled: () => boolean;
-  chatGptTaskAdmissionReady: () => boolean;
-  showMessageBox: (
-    window: BrowserWindow,
-    options: MessageBoxOptions,
-  ) => Promise<Readonly<{ response: number }>>;
 }>;
 
 export function assembleConnector(ports: ConnectorAssemblyPorts) {
@@ -82,12 +67,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     () => ports.desktopGoCore()?.lifetime ?? null,
   );
 
-  function verifySecureMcpApp(
-    separate?: SeparateAppVerificationScope,
-  ): Promise<ProductConfigurationResult> {
-    return connectorVerify().verifySecureMcpApp(separate);
-  }
-
   function connectorCommands() {
     return (connectorCommandsCache ??= createConnectorCommands({
       connection: () => ports.desktopGoCore()?.connection ?? null,
@@ -111,17 +90,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     typeof createConnectorCommands
   > | null = null;
 
-  function connectorCheck() {
-    return (connectorCheckCache ??= createConnectorCheck({
-      configuration: ports.configuration,
-      secureMcpConnectorRuntime: state.runtime.get,
-      desktopAdmission,
-      configurationFailure,
-    }));
-  }
-  let connectorCheckCache: ReturnType<typeof createConnectorCheck> | null =
-    null;
-
   function connectorPing() {
     return (connectorPingCache ??= createConnectorPing({
       configuration: ports.configuration,
@@ -133,38 +101,10 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
   }
   let connectorPingCache: ReturnType<typeof createConnectorPing> | null = null;
 
-  function connectorVerify() {
-    return (connectorVerifyCache ??= createConnectorVerify({
-      configuration: ports.configuration,
-      chatGptRoute: ports.chatGptRoute,
-      secureMcpConnectorRuntime: state.runtime.get,
-      desktopGoCore: ports.desktopGoCore,
-      window: ports.window,
-      desktopAdmission,
-      buildIdentity,
-      runtimeEnvironment: ports.runtimeEnvironment,
-      randomUUID,
-      configurationFailure,
-      embeddedBrowserEnabled,
-      chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
-      showMessageBox: ports.showMessageBox,
-      connectorPing,
-      connectorConnection: supervisor.connectorConnection,
-      currentConnectionStatus: supervisor.currentConnectionStatus,
-      connectorVerificationProof,
-      confirmSeparateAppVerificationAttempt,
-      prepareConnectorCheckDocument,
-    }));
-  }
-  let connectorVerifyCache: ReturnType<typeof createConnectorVerify> | null =
-    null;
-
   return {
     ...supervisor,
     lifetime,
-    verifySecureMcpApp,
     commands: connectorCommands,
-    check: connectorCheck,
     ping: connectorPing,
   };
 }

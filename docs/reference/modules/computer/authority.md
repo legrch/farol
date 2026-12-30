@@ -24,22 +24,22 @@ calls over `api/proto/computer/v1/authority.proto`.
   starts; `Reserve` serves the connector key change.
 - A drain keeps one order: admit the original stop, stop and confirm the
   connector, `stop_ack`, `settings_intent`, the stopped settings (the settings
-  owner's `Stop` turn), `settings_ack`, `cleanup_intent`, remove the
-  verification receipt and read it back, `cleanup_ack`,
+  owner's `Stop` turn), `settings_ack`, `cleanup_intent`, `cleanup_ack` with
+  the digest of the named cleanup (no file is removed),
   `prerequisite_complete`, then the change. Whether the drain is still current is
   asked at the desktop's places.
-- The launch root's one store in `infra/repos/receipt` removes the receipt,
-  the settings and continuity services answer their ports themselves, and the
+- The settings and continuity services answer their ports themselves, and the
   package comment of the service states the lock order.
 
 `tests/fixtures/authority-change-cases.json` holds each path of the desktop's
 former route with its answer, the order of its calls, what the stop journal was
 handed and the digest of the settings; `tests/integration/authority` replays
 them, and kills a drain after every step over the real stop journal. They and the
-receipt rows of `authority-change-digests.json` are not recorded again: the code
-they were recorded from is deleted. Six rows were since edited by hand for a
-stop left unfinished: three have a new answer, three gained a read of the stop
-journal.
+receipt rows of `authority-change-digests.json`, which now pin the cleanup
+digest alone, are not recorded again: the code they were recorded from is
+deleted. Six rows were since edited by hand for a stop left unfinished: three
+have a new answer, three gained a read of the stop journal. The removal of the
+verification receipt was since taken out of the others by hand.
 
 Where Go differs, on purpose:
 
@@ -61,8 +61,6 @@ Where Go differs, on purpose:
   start, so room on the disk alone does not end it.
 - `CONNECTOR_STOP_UNCONFIRMED` is always unknown.
 - An admitted change runs to its end whatever becomes of the caller.
-- The receipt removal refuses with a plain error. The desktop's names for those
-  refusals never reached the window.
 
 ## Taking access away
 
@@ -168,7 +166,7 @@ for the owner; the publication of the saved settings restores the approval.
 | `admission_intent`, `stop_intent`, `stop_ack`  | what it held before the change               | releases it                                          |
 | `settings_intent`                              | that, or the stopped settings: one whole one | releases it                                          |
 | `settings_ack`                                 | the stopped settings                         | releases it                                          |
-| `cleanup_intent`, `cleanup_ack`                | the stopped settings                         | releases it; the verification receipt may be gone    |
+| `cleanup_intent`, `cleanup_ack`                | the stopped settings                         | releases it; the cleanup may be unrecorded           |
 | `unresolved`                                   | as at the phase it was left at               | releases it                                          |
 | `prerequisite_complete`, `refused_before_stop` | the stop is finished; the change may not be  | was never bound: a finished entry restricts no start |
 

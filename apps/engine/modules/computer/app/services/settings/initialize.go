@@ -88,13 +88,6 @@ func (s *Service) initialize(ctx context.Context, command InitializeCommand) Out
 		return s.refused(codeReadFailed)
 	}
 	s.compare()
-	// Older builds used one flag for an external Send and a credential write;
-	// only the exact pending-app record can be separated.
-	if settings.Separable(s.current()) {
-		if outcome := s.commit(ctx, writing{change: settings.Separate}); outcome.Status != Done {
-			return outcome
-		}
-	}
 	// The tunnel client of an earlier run ends with that run. A core that closes
 	// in order ends it before it lets go of the profile's store, which this core
 	// holds, and one that is killed closes the pipe of its anchor, which kills

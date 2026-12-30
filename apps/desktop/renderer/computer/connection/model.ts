@@ -1,14 +1,12 @@
 // What the page "connect this Mac" decides without drawing, and how the window
 // presents the connection.
 import { engineDown } from "../../../ipc/shell/runtime";
-import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 import {
   ConnectorTunnelIdSchema,
   type ProductSettings,
 } from "../../../ipc/configuration/contract";
 import { pendingStarts } from "./cancel";
 import { anyStopUnconfirmed } from "../../command/feedback/stop";
-import { dependencyFences } from "../../command/admission/fences";
 import { recoverableKeyFence } from "./recovery";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -20,7 +18,6 @@ import {
 } from "../../../ipc/computer/tone";
 import { computerSetup } from "./ready";
 import { connectionStep } from "./step";
-import { connectorVerificationInFlight } from "./verifying";
 
 // The fence the key settles, retained by Go or only shown by the settings, read
 // at the moment of sending. Go judges it.
@@ -49,7 +46,7 @@ export function stoppable(
   return (
     anyStopUnconfirmed(current) ||
     resumes ||
-    connectionPresentation(current, local).restoring ||
+    connectionPresentation(current).restoring ||
     pendingStarts(current, local).length > 0 ||
     (current.configuration?.status === "ready" &&
       current.configuration.settings.connectors.secureMcp.runtime !== null)
@@ -241,10 +238,7 @@ export function connectPage({
 }
 
 /** Presentation only. Current work and the last confirmed result stay distinct. */
-export function connectionPresentation(
-  snapshot: WindowSnapshot,
-  local: readonly Intent[] = [],
-) {
+export function connectionPresentation(snapshot: WindowSnapshot) {
   // Without the engine nothing is connected and nothing is being checked.
   if (engineDown(snapshot.engine))
     return {
@@ -254,31 +248,14 @@ export function connectionPresentation(
       text: "Not connected",
       restoring: false,
       notConnected: false,
-      savedSetupReady: false,
       attention: snapshot.engine === "stopped",
       transportNeedsAttention: false,
-      unconfirmedSavedSetup: false,
     };
   const computer = computerSetup(snapshot);
-  const settings =
+  const connector =
     snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings
+      ? snapshot.configuration.settings.connectors.secureMcp
       : null;
-  const connector = settings?.connectors.secureMcp;
-  const previous = connector?.lastVerifiedAttachment ?? connector?.attachment;
-  // Remember onboarding across builds and runtime generations. This is only
-  // presentation of the saved app choice, never current attachment authority.
-  // Changing the app clears this history in the configuration owner.
-  const setupRemembered = Boolean(
-    settings?.setup.journey.dismissed &&
-    connector &&
-    previous &&
-    previous.tunnelId === connector.tunnelId &&
-    selectedConnectorApp(connector) !== null &&
-    !settings.setup.connect.outcomeUnknown &&
-    connector.appVerificationPending !== true,
-  );
-  const verifying = connectorVerificationInFlight(snapshot, local);
   const windowCurrent =
     snapshot.status === "current" && snapshot.runtime === "ready";
   const state = connectionState(
@@ -289,15 +266,12 @@ export function connectionPresentation(
       saved: windowCurrent ? connector?.runtime?.state : undefined,
       current: windowCurrent && computer.facts.runtimeCurrent,
       limited: snapshot.independentSession === true,
-      // The app check of a verified app does not take its light away.
       checking:
         snapshot.status !== "unavailable" &&
         snapshot.status !== "incompatible" &&
         (snapshot.connectionChecking === true ||
           snapshot.status === "starting" ||
-          snapshot.runtime === "starting" ||
-          verifying) &&
-        !(verifying && computer.externalAccessVerified),
+          snapshot.runtime === "starting"),
       transport: snapshot.connectionStatus?.state ?? null,
     }),
   );
@@ -309,12 +283,6 @@ export function connectionPresentation(
   // The green light is the live tunnel runtime. Ping and the ChatGPT test do
   // not turn it on, and sign-in or workspace checks do not turn it off.
   const connected = state === "connected";
-  const setupFactsReady =
-    computer.localConnectionCurrent &&
-    !dependencyFences(snapshot, "computer", local).unknown &&
-    setupRemembered;
-  const savedSetupReady = connected && setupFactsReady;
-  const unconfirmedSavedSetup = false;
   // What stands before every other word about the connection.
   const words =
     state === "connected" || state === "none" ? null : connectionWords[state];
@@ -322,24 +290,18 @@ export function connectionPresentation(
     ? words
     : connected && computer.externalAccessVerified
       ? "Connected — ChatGPT can reach this Mac"
-      : connected && setupRemembered
-        ? "Connected — ChatGPT setup is saved"
-        : connected
-          ? "Connected — tunnel is live"
-          : unconfirmedSavedSetup
-            ? "Connection not confirmed — ChatGPT setup is saved"
-            : computer.localConnectionCurrent
-              ? "Connection available — ChatGPT connection needs a check"
-              : "Not connected yet";
+      : connected
+        ? "Connected — tunnel is live"
+        : computer.localConnectionCurrent
+          ? "Connection available — ChatGPT connection needs a check"
+          : "Not connected yet";
   const text = words
     ? words
     : connected
       ? connectionWords.connected
-      : unconfirmedSavedSetup
-        ? "Connection not confirmed"
-        : computer.localConnectionCurrent
-          ? "Connection available"
-          : "Not connected yet";
+      : computer.localConnectionCurrent
+        ? "Connection available"
+        : "Not connected yet";
   return {
     checking,
     connected,
@@ -347,9 +309,7 @@ export function connectionPresentation(
     notConnected,
     label,
     text,
-    savedSetupReady,
     attention: connectionTone(state) === "attention",
     transportNeedsAttention,
-    unconfirmedSavedSetup,
   };
 }

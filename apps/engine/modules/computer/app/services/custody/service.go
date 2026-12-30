@@ -1,26 +1,19 @@
-// Package custody owns the connector's control plane key: its change behind
-// a fence in the settings document, the single-use claim of an app verification
-// and the recording of its proof. Every answer is done, refused (provably
-// nothing was written or sent) or unknown, and unknown is never retried by
-// itself.
+// Package custody owns the connector's control plane key and its change behind
+// a fence in the settings document. Every answer is done, refused (provably
+// nothing was written) or unknown, and unknown is never retried by itself.
 //
 // A key change first asks the authority's owner for its reservation, which is
 // only tried and never waited for, and keeps it through the change. One gate
 // admits one change of this service at a time. The order of the locks is: that
-// reservation, this gate, then at most one of the settings owner's turn (inside one
-// change of the record) or the connector session's admission (inside one proof
-// read), then mu, then the settings owner's own snapshot lock. Neither the
-// settings owner nor the connector session calls into this service, under
-// their turn or anywhere else; whoever wires them must keep it so. Recovery
-// takes mu alone, so it answers while a change is under way. The wait for the
-// proof of a check holds none of these.
+// reservation, this gate, then the settings owner's turn (inside one change of
+// the record), then mu, then the settings owner's own snapshot lock. The settings
+// owner does not call into this service, under its turn or anywhere else;
+// whoever wires them must keep it so. Recovery takes mu alone, so it answers
+// while a change is under way.
 package custody
 
 import (
-	"time"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -48,16 +41,6 @@ const (
 	codeRequired    = "CONNECTOR_CREDENTIAL_REQUIRED"
 	codeStore       = "CONNECTOR_CREDENTIAL_STORE_FAILED"
 	codeCredential  = "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
-	codeAttempted   = "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED"
-	codeChanged     = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-	codeUnreadable  = "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE"
-	codeUnsettled   = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
-	codeTarget      = "CONNECTOR_APP_TARGET_REQUIRED"
-	codeNotReady    = "CONNECTOR_APP_VERIFICATION_NOT_READY"
-	codeSeparate    = "CONNECTOR_SEPARATE_APP_SCOPE_INVALID"
-	codeInvalid     = "CONNECTOR_ATTACHMENT_INVALID"
-	codeAbsent      = "CONNECTOR_ATTACHMENT_NOT_FOUND"
-	codeChallenge   = "CONNECTOR_CHALLENGE_UNAVAILABLE"
 )
 
 // gate is a lock held by filling it.
@@ -74,34 +57,19 @@ type Outcome struct {
 	Document *document.Object
 }
 
-// Dependencies are the owners around the key and the claim.
+// Dependencies are the owners around the key.
 type Dependencies struct {
 	Authority capability.KeyReservation
 	Records   capability.ConnectorRecords
 	Keys      repo.CredentialFile
-	Claims    repo.VerificationClaims
 	Process   capability.ConnectorProcess
-	Proofs    capability.VerificationProofs
-	// Slot is the connector's one operation, which a claim of a Send and a
-	// record of its proof take for as long as they last; without one nothing is
-	// claimed.
-	Slot capability.CheckSlot
-	// BuildID is the build this process is.
-	BuildID string
-	Now     func() time.Time
-	// Timers bound and pace the wait for the proof of a check.
-	Timers client.Timers
-	// NewID names a separately authorized attempt.
-	NewID func() string
 }
 
-// Service is the one owner of the connector key and the app verification.
+// Service is the one owner of the connector key.
 type Service struct {
 	deps Dependencies
 	// turn admits one command at a time.
 	turn gate
-	// Only the first claim that this process granted may withdraw its own mark.
-	attempt, challenge string
 	// mu guards retained, which Recovery reads beside a command.
 	mu       gate
 	retained *retained

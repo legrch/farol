@@ -169,6 +169,14 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 	// the engine is stuck.
 	plan.Budget = left + 2*time.Second
 	c := newChild("process-"+hex.EncodeToString(raw[:]), plan.Scratch.Path)
+	expected := p.policy.selection.ScratchIdentity
+	c.remove = func(path string) error {
+		current, err := nativeprocess.LiveRootIdentity(path)
+		if err != nil || current != expected {
+			return os.ErrInvalid
+		}
+		return os.RemoveAll(path)
+	}
 	running, err := p.start(bounded, fence.Launch{Plan: plan, Input: p.invocation.Input, Stdout: output{c, false}, Stderr: output{c, true}, Check: func() error {
 		if !clock.Now().Before(request.Deadline) {
 			return context.DeadlineExceeded

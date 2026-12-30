@@ -1001,7 +1001,9 @@ describe("opening", () => {
       label: "Task 2",
     };
 
-    async function engines(how: Readonly<{ unopened?: boolean }> = {}) {
+    async function engines(
+      how: Readonly<{ unopened?: boolean; failRouteOnce?: string }> = {},
+    ) {
       const registry = stored();
       const disk = { full: false, hold: null as Promise<void> | null };
       const engine = () =>
@@ -1020,11 +1022,16 @@ describe("opening", () => {
       const selected: string[] = [];
       // How often the window was laid out for a moved selection.
       const moved = vi.fn();
+      let failing = how.failRouteOnce;
       const owner = createRemoteTaskOwner({
         registry: () => go,
-        createLiveChatGptRoute: (taskId) => ({
-          dispose: () => disposed.push(taskId),
-        }),
+        createLiveChatGptRoute: (taskId) => {
+          if (taskId === failing) {
+            failing = undefined;
+            throw new Error("ROUTE");
+          }
+          return { dispose: () => disposed.push(taskId) };
+        },
         liveTaskRoutes: routes,
         chatGptHomeUrl: () => "https://chatgpt.com/",
         selectedTaskId: () => selected.at(-1) ?? "",
@@ -1054,6 +1061,87 @@ describe("opening", () => {
         ref: (taskId: string) => owner.ref(taskId)!,
       };
     }
+
+    it.each(["cancelled", "outcome_unknown"] as const)(
+      "hands an unsent %s to the next engine once",
+      async (result) => {
+        const h = await engines();
+        const ref = h.ref("task-1");
+        value(await h.owner.observe(ref, { activity: "running" }));
+        const { ticket } = value(await h.owner.cancel(ref));
+        value(await h.owner.observe(ref, { activity: "idle" }));
+        const next = h.successor();
+        await expect(h.owner.cancelled(ticket, result)).resolves.toEqual(
+          unavailable,
+        );
+        const open = vi.spyOn(next, "open");
+        value(await h.owner.open());
+        expect(open.mock.calls[0]).toEqual([[{ ...ref, result }]]);
+        expect(h.lifecycle(ref.taskId)).toBe(result);
+        expect(next.sent).toEqual(["open"]);
+        value(await h.owner.open());
+        expect(next.sent).toEqual(["open", "open"]);
+        expect(open.mock.calls[1]?.length).toBe(0);
+      },
+    );
+
+    it("spends the cancellation once but doubts the old page until routes are restored", async () => {
+      const h = await engines({ failRouteOnce: third.taskId });
+      const ref = h.ref("task-1");
+      value(await h.owner.observe(ref, { activity: "running" }));
+      const { ticket } = value(await h.owner.cancel(ref));
+      // The old client keeps its snapshot when the other core writes the file.
+      vi.spyOn(h.first, "state", "get").mockReturnValue(h.first.state);
+      h.registry.admit({ ...h.registry.get("task-0")!, ...third });
+      const open = vi.spyOn(h.successor(), "open");
+      await expect(h.owner.cancelled(ticket, "cancelled")).resolves.toEqual(
+        unavailable,
+      );
+      expect(h.lifecycle(ref.taskId)).toBe("outcome_unknown");
+      await expect(h.owner.open()).resolves.toEqual(unavailable);
+      expect(h.routes.has(third.taskId)).toBe(false);
+      expect(h.lifecycle(ref.taskId)).toBe("outcome_unknown");
+      value(await h.owner.open());
+      expect(open.mock.calls).toEqual([
+        [[{ ...ref, result: "cancelled" }]],
+        [],
+      ]);
+      expect(h.routes.has(third.taskId)).toBe(true);
+      expect(h.lifecycle(ref.taskId)).toBe("cancelled");
+    });
+
+    it("keeps the result through a refused Open and spends it on a lost answer", async () => {
+      const h = await engines();
+      const ref = h.ref("task-1");
+      value(await h.owner.observe(ref, { activity: "running" }));
+      const { ticket } = value(await h.owner.cancel(ref));
+      const next = h.successor();
+      await h.owner.cancelled(ticket, "cancelled");
+      const open = vi.spyOn(next, "open");
+      h.disk.full = true;
+      expect((await h.owner.open()).status).toBe("refused");
+      h.disk.full = false;
+      next.loseNext();
+      expect((await h.owner.open()).status).toBe("unknown");
+      expect(open.mock.calls[1]).toEqual([[{ ...ref, result: "cancelled" }]]);
+      const last = vi.spyOn(h.successor(), "open");
+      value(await h.owner.open());
+      expect(last.mock.calls).toEqual([[]]);
+      expect(h.lifecycle(ref.taskId)).toBe("cancelled");
+    });
+
+    it("settles the page without replaying activity that preceded its cancel", async () => {
+      const h = await engines();
+      const ref = h.ref("task-1");
+      value(await h.owner.observe(ref, { activity: "running" }));
+      const { ticket } = value(await h.owner.cancel(ref));
+      const next = h.successor();
+      await h.owner.observe(ref, { activity: "running" });
+      await h.owner.cancelled(ticket, "cancelled");
+      value(await h.owner.open());
+      expect(h.lifecycle(ref.taskId)).toBe("cancelled");
+      expect(next.sent).toEqual(["open"]);
+    });
 
     it("keeps the pages and the selection, and saves again", async () => {
       const h = await engines();

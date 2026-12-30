@@ -134,7 +134,7 @@ func compose(t *testing.T) *product {
 		}
 		p.listener.Retire()
 	})
-	data, err := Codec{}.EncodeLaunch(opened(p.listener.Endpoint()), root, strings.Repeat("c", 64))
+	data, err := Codec{}.EncodeLaunch(opened(p.listener.Endpoint()), root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 	endpoint := p.listener.Endpoint()
 	sum := sha256.Sum256(mustRead(t, p.file))
 	if launch.Opened.Endpoint != endpoint || launch.SHA256 != p.digest || launch.SHA256 != hex.EncodeToString(sum[:]) ||
-		launch.ChallengeSHA256 != strings.Repeat("c", 64) || launch.LifecycleRoot == "" {
+		launch.LifecycleRoot == "" {
 		t.Fatal("the launch does not name what was published")
 	}
 	member, err := Entry{Timers: clock.System{}}.Open(ctx, launch.Opened.Endpoint)

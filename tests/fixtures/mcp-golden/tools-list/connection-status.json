@@ -3,58 +3,11 @@
     {
       "name": "computer_connection_status",
       "title": "Check the current Farol connection",
-      "description": "Use for a general Farol test or connection check. No challenge is needed. Observes current Go authorization and its retained attachment proof, without another verification List, workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
+      "description": "Use for a general Farol test or connection check. Observes current Go authorization, without a workspace file read, command or credential change. Registered tools are not proof that their operations were tested. A refusal must not be treated as a healthy connection.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "properties": {
-          "checkId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          }
-        },
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "farol_connector_verify_catalogue",
-      "title": "Verify Farol without workspace access",
-      "description": "Setup verification only when no workspace is configured. Use the exact current owner-visible challenge. Go checks an explicitly empty catalogue without file or command access. A completed attempt returns its original receipt. Never invent a challenge, use as a fallback, or resend after refusal or UNKNOWN. For a general connection test use computer_connection_status.",
-      "inputSchema": {
-        "type": "object",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "properties": {
-          "challenge": { "type": "string", "pattern": "^[!-~]{1,160}$" }
-        },
-        "required": ["challenge"],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "farol_connector_verify",
-      "title": "Verify the current Go Computer connector",
-      "description": "Setup verification only: use the current owner-visible request with its exact challenge and workspace ID. Never invent a challenge or reuse one from a different connection. For a general test, use computer_connection_status if listed, otherwise catalogue; do not guess verification inputs. A matching completed verification returns its original receipt without another List. After refusal or UNKNOWN, do not resend. This grants no authority and proves no write, Shell or provider task.",
-      "inputSchema": {
-        "type": "object",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "properties": {
-          "challenge": { "type": "string", "pattern": "^[!-~]{1,160}$" },
-          "workspaceId": { "type": "string", "minLength": 1, "maxLength": 120 }
-        },
-        "required": ["challenge", "workspaceId"],
+        "properties": {},
         "additionalProperties": false
       },
       "annotations": {

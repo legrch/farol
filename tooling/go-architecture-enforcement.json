@@ -372,13 +372,6 @@
     },
     {
       "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/computer/app/services/connector/verification.go",
-      "detail": "One file for each method: CheckVerificationChallenge, BeginVerification, BeginCatalogueVerification, RecordVerification, CurrentVerification",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when connector/verification.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
       "file": "apps/engine/modules/computer/app/services/start/observe.go",
       "detail": "One file for each method: Observe, Inherit, Launched, Signal",
       "reason": "This file predates the service operation placement check.",

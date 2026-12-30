@@ -1,10 +1,16 @@
 package registry
 
+// Cancellation is the result a surviving page could not deliver to its engine.
+type Cancellation struct {
+	TaskID, TurnID string
+	Result         CancelResult
+}
+
 // Restore takes the stored state into an empty registry, or refuses all of it.
-// A turn that was running when the file was written has an unknown outcome, and
+// A running turn without a matching cancellation has an unknown outcome, and
 // so has an Agent that still owes a result. Reconciling any number of them is one
 // revision step. The order is the file's.
-func (r Registry) Restore(stored Stored) (Registry, error) {
+func (r Registry) Restore(stored Stored, results ...Cancellation) (Registry, error) {
 	if r.revision != 0 || len(r.entries) != 0 {
 		return r, errOccupied
 	}
@@ -13,6 +19,16 @@ func (r Registry) Restore(stored Stored) (Registry, error) {
 	}
 	if len(stored.Tasks) > Capacity {
 		return r, ErrCapacity
+	}
+	pending := make(map[string]Cancellation)
+	for _, result := range results {
+		if result.TaskID == "" || result.TurnID == "" || (result.Result != CancelConfirmed && result.Result != CancelUnknown) {
+			return r, ErrValue
+		}
+		if _, duplicate := pending[result.TaskID]; duplicate {
+			return r, ErrDuplicate
+		}
+		pending[result.TaskID] = result
 	}
 	next := Registry{revision: stored.Revision, entries: make([]entry, 0, len(stored.Tasks))}
 	reconciled := false
@@ -24,7 +40,13 @@ func (r Registry) Restore(stored Stored) (Registry, error) {
 		if taken(next.entries, task) {
 			return r, ErrDuplicate
 		}
-		if task.Lifecycle == Running {
+		// Settle only this admission, before a running turn becomes unknown.
+		// A stored unknown or cancelled outcome is already final.
+		result, found := pending[task.ID]
+		if found && result.TurnID == task.TurnID && task.Lifecycle != Unknown && task.Lifecycle != Cancelled {
+			task.Lifecycle = Lifecycle(result.Result)
+			reconciled = true
+		} else if task.Lifecycle == Running {
 			task.Lifecycle = Unknown
 			reconciled = true
 		}

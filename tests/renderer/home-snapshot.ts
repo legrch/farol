@@ -51,8 +51,7 @@ export function disconnected(): WindowSnapshot {
   });
   if (value.configuration?.status !== "ready") throw Error("no settings");
   value.configuration.settings.connectors.secureMcp.runtime = null;
-  value.configuration.settings.connectors.secureMcp.attachment = null;
-  value.configuration.settings.setup.connect.verified = null;
+  value.configuration.settings.connectors.secureMcp.confirmed = null;
   return value;
 }
 export const view = (

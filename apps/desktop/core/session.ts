@@ -15,7 +15,6 @@ import type {
   CoreRetirementAcknowledged,
   ComputerConnectorBinding,
 } from "../bridge/wire.ts";
-import type { ProductSettings } from "../ipc/configuration/contract";
 import type { OperationsLink } from "../operations/store.ts";
 import type { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { CoreBridges } from "./bridges.ts";
@@ -37,7 +36,6 @@ export class DesktopGoCore extends CoreBridges {
   private readonly coreLifetime: CoreLifetime;
   constructor(
     private readonly client: Client,
-    _settings: () => ProductSettings,
     completeRetirement?: (ack: CoreRetirementAcknowledged) => Promise<void>,
     private readonly hasMutationStorage = false,
     buildId?: string,
@@ -237,16 +235,6 @@ export class DesktopGoCore extends CoreBridges {
     if (this.coreLifetime.closing || !this.connector)
       throw new BridgeError("unavailable", "host_connector_unavailable");
     return this.connector.observePolling(samples);
-  }
-  observeComputerConnectorVerification() {
-    if (this.coreLifetime.closing || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.verification();
-  }
-  expectComputerConnectorStatusCheck(checkId: string) {
-    if (this.coreLifetime.closing || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.expectStatusCheck(checkId);
   }
   settingsMutationProfile(): string {
     if (

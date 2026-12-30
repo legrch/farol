@@ -103,6 +103,7 @@ export type BootPorts = Readonly<{
   >;
   record: (event: unknown) => void;
   refresh: () => Promise<void>;
+  completeSetup: () => void;
 }>;
 
 export type Boot = Readonly<{
@@ -138,7 +139,8 @@ export function createBoot(ports: BootPorts): Boot {
     disposers = [
       api.onConfigurationChanged(() => {
         if (booting) refreshPending = true;
-        else void ports.refresh();
+        // The engine's own writes can be what the last step waited for.
+        else void ports.refresh().then(ports.completeSetup);
       }),
       api.onTasksState((value) => {
         const parsed = ProductTasksStateSchema.safeParse(value);

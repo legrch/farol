@@ -77,7 +77,7 @@ export function createOwners(ports: OwnerPorts) {
   const dispatcher = createDispatch({
     ...window,
     settled: (key, result) =>
-      afterSettled({ refresh, signin, completeSetup }, key, result),
+      afterSettled({ signin, completeSetup }, key, result),
   });
   const session = createSession({
     ...window,
@@ -173,7 +173,7 @@ export function createOwners(ports: OwnerPorts) {
     ...window,
     ...{ order, readback, signin, layout, browser, visits, host },
     ...{ connection, session },
-    ...{ record, refresh },
+    ...{ record, refresh, completeSetup },
   });
   return {
     ...{ store, window, connection, dispatcher, session, layout, signin },

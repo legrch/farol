@@ -22,7 +22,7 @@ func published(t *testing.T) (file, content string) {
 	root := private(t, connectorParent, "farol-mcp-")
 	data, err := Codec{}.EncodeLaunch(opened(domain.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
 		Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
-		"/var/lifecycle", strings.Repeat("c", 64))
+		"/var/lifecycle")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,10 +184,9 @@ func TestLoadRefusesTheContent(t *testing.T) {
 		"unknown field":   replace(`{"schema"`, `{"extra":1,"schema"`),
 		"unknown inside":  replace(`"endpoint":{`, `"endpoint":{"extra":1,`),
 		"duplicate key":   replace(`{"schema"`, `{"schema":"farol-go-connector/1","schema"`),
-		"missing field":   replace(`,"challengeSha256":"`+strings.Repeat("c", 64)+`"`, ""),
-		"renamed field":   replace(`"challengeSha256"`, `"ChallengeSha256"`),
+		"missing field":   replace(`,"lifecycleRoot":"/var/lifecycle"`, ""),
+		"renamed field":   replace(`"lifecycleRoot"`, `"LifecycleRoot"`),
 		"schema":          replace("farol-go-connector/1", "farol-go-connector/2"),
-		"challenge":       replace(strings.Repeat("c", 64), strings.Repeat("C", 64)),
 		"lifecycle":       replace("/var/lifecycle", "var/lifecycle"),
 		"unclean":         replace("/var/lifecycle", "/var/../lifecycle"),
 		"token":           replace(secret, "short"),

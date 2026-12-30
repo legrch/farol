@@ -79,6 +79,7 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("computer.workspace-selection"),
+    revision: z.number().int().positive().safe(),
     workspaceId: IdentifierSchema,
   }),
   z.strictObject({
@@ -124,14 +125,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     runtimeGeneration: Sha256Schema,
     computerGeneration: z.number().int().positive(),
     buildId: Sha256Schema,
-  }),
-  z.strictObject({
-    kind: z.literal("connector.attachment"),
-    runtimeGeneration: Sha256Schema,
-    computerGeneration: z.number().int().positive(),
-    workspaceId: IdentifierSchema.nullable(),
-    challengeSha256: Sha256Schema,
-    receiptSha256: Sha256Schema,
   }),
   z.strictObject({
     kind: z.literal("chatgpt.readiness"),

@@ -32,10 +32,9 @@ func TestEveryRecordIsDecidedByItsRule(t *testing.T) {
 	}
 	// A document with no configured connector refuses every other record.
 	for name, recorded := range map[string]connector.Recorded{
-		"runtime":   out.Runtime(ctx, connector.RuntimeObservation{State: connector.RuntimeReady}, at),
-		"challenge": out.Challenge(ctx, connector.ChallengeRequest{}, at),
-		"app":       out.App(ctx, connector.AppSelection{}),
-		"client":    out.Client(ctx, connector.ClientSelection{}, at),
+		"runtime": out.Runtime(ctx, connector.RuntimeObservation{State: connector.RuntimeReady}, at),
+		"app":     out.App(ctx, connector.AppSelection{}),
+		"client":  out.Client(ctx, connector.ClientSelection{}, at),
 	} {
 		if recorded.Status != connector.RecordRefused || recorded.Code == "" {
 			t.Fatal(name, recorded.Status, recorded.Code)

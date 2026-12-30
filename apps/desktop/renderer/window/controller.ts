@@ -68,8 +68,23 @@ export class WindowController implements RendererFacade {
     this.owners.boot.unsubscribe();
     this.store.forgetListeners();
   }
+  private latestRead?: Promise<NativeRefreshResult>;
+
   async refresh(): Promise<void> {
-    await this.refreshReadback();
+    // A page waiting for settings needs the winning read. Keep native
+    // receipts request-owned for callers that qualify a specific operation.
+    let read = this.refreshReadback();
+    while (true) {
+      const result = await read;
+      if (
+        result.status !== "unqualified" ||
+        result.reason !== "superseded" ||
+        !this.latestRead ||
+        this.latestRead === read
+      )
+        return;
+      read = this.latestRead;
+    }
   }
   async engine(action: EngineAction): Promise<void> {
     // What came of it is what the next bootstrap says.
@@ -82,7 +97,8 @@ export class WindowController implements RendererFacade {
     this.owners.signin.observe();
   }
   refreshReadback(): Promise<NativeRefreshResult> {
-    return this.owners.writes.refresh();
+    this.latestRead = this.owners.writes.refresh();
+    return this.latestRead;
   }
   configure(
     command: ProductConfigurationCommand,

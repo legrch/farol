@@ -85,9 +85,9 @@ type Asked struct {
 // ruled are the kinds a domain rule decides, with what each asks of the write.
 var ruled = map[string]func(*Change){
 	"add": nil, "remove": nil, "exclude": nil, "rename": nil, "check": nil, "bind": nil, "uncertain": nil,
-	"selectClient": nil, "selectTunnel": nil, "recordCredential": nil, "selectApp": nil, "recordPending": nil,
+	"selectClient": nil, "selectTunnel": nil, "recordCredential": nil, "selectApp": nil,
 	"publishStop": nil, "verify": nil,
-	"access": unchanged, "history": unchanged, "commands": unchanged, "policy": unchanged, "capture": unchanged,
+	"access": unchanged, "history": unchanged, "commands": unchanged, "policy": unchanged,
 	"drift": unchanged,
 	// The key is replaced only behind a fence this answer really raised.
 	"beginCredential": func(c *Change) {
@@ -97,11 +97,7 @@ var ruled = map[string]func(*Change){
 		}
 	},
 	"completeCredential": settlement, "releaseCredential": settlement,
-	"observeRuntime": shown, "prepareChallenge": shown,
-	// Go admits only the exact challenge or attempt, so these writes prove what
-	// became of the pending app check.
-	"attach":       func(c *Change) { shown(c); c.Proven = true },
-	"clearPending": func(c *Change) { c.Proven = true },
+	"observeRuntime": shown,
 }
 
 func unchanged(c *Change) { c.SkipUnchanged = true }

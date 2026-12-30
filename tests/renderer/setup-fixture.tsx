@@ -32,7 +32,7 @@ afterEach(async () => {
 export const workspaceId = "22222222-2222-4222-8222-222222222222";
 export const selectionId = "33333333-3333-4333-8333-333333333333";
 export const buildId = "3".repeat(64);
-export function readySettings(attachment = false) {
+export function readySettings(confirmed = false) {
   const value = settings();
   const runtimeGeneration = "a".repeat(64);
   const verifiedAt = "2026-10-02T20:00:00.000Z";
@@ -80,35 +80,19 @@ export function readySettings(attachment = false) {
       buildId,
       observedAt: verifiedAt,
     },
-    challenge: {
-      value: selectionId,
-      challengeSha256: "c".repeat(64),
-      computerGeneration: 1,
-      runtimeGeneration,
-      buildId,
-      preparedAt: verifiedAt,
-    },
   });
-  if (attachment) {
+  if (confirmed) {
     value.connectors.secureMcp.chatgptApp = {
       name: "Farol",
       tunnelId: "synthetic-tunnel",
       connectorGeneration: 1,
     };
-    value.setup.connect.verified = witness;
     value.setup.connect.reachable = "reachable";
-    value.connectors.secureMcp.attachment = {
+    value.connectors.secureMcp.confirmed = {
       tunnelId: "synthetic-tunnel",
-      workspaceId,
       connectorGeneration: 1,
-      computerGeneration: 1,
-      runtimeGeneration,
-      buildId,
-      challengeSha256: "c".repeat(64),
-      receiptSha256: "d".repeat(64),
-      verifiedAt,
+      confirmedAt: verifiedAt,
     };
-    value.connectors.secureMcp.challenge = null;
   }
   return ProductSettingsSchema.parse(value);
 }

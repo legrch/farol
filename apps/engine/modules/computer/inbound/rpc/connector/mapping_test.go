@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"reflect"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -140,36 +139,15 @@ func TestASecondThatIsNoNumberDropsTheRead(t *testing.T) {
 	}
 }
 
-// Every member of a disclosed state reaches the wire, and one it leaves out is
-// left out there.
+// The disclosed binding reaches the wire as the desktop spells it.
 func TestADisclosedStateIsTheWiresOwn(t *testing.T) {
-	binding, check := heldBinding, "check"
-	digest, challenge, call := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
-	e := connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
-	spelled := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"}
-	for _, test := range []struct {
-		state connectorwire.VerificationState
-		want  wireVerificationState
-	}{
-		{connectorwire.VerificationState{Binding: binding}, wireVerificationState{Binding: sessionBinding}},
-		{connectorwire.VerificationState{Binding: binding, CheckID: &check, ReceiptSHA256: &digest,
-			Receipt: &connectorwire.VerificationReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, WorkspaceID: "work", CallIDSHA256: call, EntryCount: 2, Truncated: true}},
-			wireVerificationState{Binding: sessionBinding, CheckId: &check, ReceiptSha256: &digest,
-				Receipt: &wire.ComputerConnectorVerificationReceipt{Binding: sessionBinding, Execution: spelled, ChallengeSha256: challenge, WorkspaceId: "work", CallIdSha256: call, EntryCount: 2, Truncated: true}}},
-		{connectorwire.VerificationState{Binding: binding,
-			CatalogueReceipt: &connectorwire.CatalogueReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, CallIDSHA256: call, WorkspaceCount: 3}},
-			wireVerificationState{Binding: sessionBinding,
-				CatalogueReceipt: &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: sessionBinding, Execution: spelled, ChallengeSha256: challenge, CallIdSha256: call, WorkspaceCount: 3}}},
-	} {
-		answer, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state(test.state))
-		if err != nil {
-			t.Fatal(err)
-		}
-		// The members keep their order too: a peer that spells a receipt again finds
-		// its digest.
-		got, _ := json.Marshal(json.RawMessage(answer))
-		if want, err := json.Marshal(test.want); err != nil || string(got) != string(want) || wire.Validate("ComputerConnectorVerificationState", got) != nil {
-			t.Fatalf("%s\n%s %v", got, want, err)
-		}
+	answer, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state(connectorwire.VerificationState{Binding: heldBinding}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(json.RawMessage(answer))
+	if want, err := json.Marshal(wireVerificationState{Binding: sessionBinding}); err != nil || string(got) != string(want) ||
+		wire.Validate("ComputerConnectorVerificationState", got) != nil {
+		t.Fatalf("%s\n%s %v", got, want, err)
 	}
 }

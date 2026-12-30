@@ -116,7 +116,7 @@ func TestInterruptedStage(t *testing.T) {
 		service := app.New(f)
 		for range 2 {
 			got, err := service.Rollback(t.Context(), app.RollbackCommand{})
-			if err != nil || got.Status != "unknown" || got.Code != app.Failed || got.Block || got.Selection {
+			if err != nil || got.Status != "unknown" || got.Code != app.Unknown || got.Block || got.Selection {
 				t.Fatal(suffix, got, err)
 			}
 			if contents(t, saved) != provider || contents(t, f.path) != "owner" {

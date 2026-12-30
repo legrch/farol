@@ -1,5 +1,5 @@
 import { onboardingFacts } from "../../../ipc/computer/onboarding";
-import { externalConnectorChallengeAllowed } from "./challenge";
+import { connectorConfirmed } from "../../../ipc/configuration/selected";
 import { routeReadiness } from "../../../ipc/computer/readiness";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";
@@ -20,7 +20,6 @@ export function computerSetup(snapshot: WindowSnapshot) {
   const facts = {
     ...saved,
     runtimeCurrent: saved.runtimeCurrent && running,
-    attachmentCurrent: saved.attachmentCurrent && running,
   };
   const connector = settings?.connectors.secureMcp;
   const runtime = connector?.runtime;
@@ -51,40 +50,11 @@ export function computerSetup(snapshot: WindowSnapshot) {
     runtime.buildId === buildId &&
     runtime.computerGeneration === settings?.computer.generation &&
     runtime.connectorGeneration === connector?.generation;
-  const challenge = connector?.challenge;
-  const challengeCurrent =
-    challenge != null &&
-    runtimeIdentityCurrent &&
-    facts.runtimeCurrent &&
-    challenge.buildId === buildId &&
-    challenge.computerGeneration === settings?.computer.generation &&
-    challenge.runtimeGeneration === runtime?.runtimeGeneration;
-  const attachment = connector?.attachment;
-  const witness = settings?.setup.connect.verified;
-  const attachmentCurrent =
-    facts.attachmentCurrent &&
-    witness != null &&
-    witness.buildId === buildId &&
-    witness.configRevision === connector?.generation &&
-    witness.runtimeGeneration === runtime?.runtimeGeneration &&
-    witness.workspaceId === (facts.hasFolder ? workspace?.workspaceId : null) &&
-    (challenge == null ||
-      (challengeCurrent &&
-        attachment?.challengeSha256 === challenge.challengeSha256));
-  const ready = admissible && folderCurrent && attachmentCurrent;
-  const externalChallenge =
-    admissible &&
-    folderCurrent &&
-    challengeCurrent &&
-    externalConnectorChallengeAllowed(facts) &&
-    challenge != null
-      ? {
-          value: challenge.value,
-          workspaceId: workspace?.workspaceId ?? null,
-          root: workspace?.root ?? null,
-          tunnelId: facts.tunnelId,
-        }
-      : null;
+  // What ChatGPT itself showed; it stands over restarts and folder changes.
+  const confirmed =
+    current && settings !== null && connectorConfirmed(settings);
+  const ready =
+    admissible && folderCurrent && facts.runtimeCurrent && confirmed;
   const embedded =
     settings && current
       ? routeReadiness(settings.setup.chatgpt, {
@@ -97,8 +67,7 @@ export function computerSetup(snapshot: WindowSnapshot) {
     workspacesVerified: admissible && fileAccessCurrent,
     localConnectionCurrent:
       admissible && runtimeIdentityCurrent && facts.runtimeCurrent,
-    externalAccessVerified: admissible && attachmentCurrent,
-    externalChallenge,
+    externalAccessVerified: confirmed,
     embeddedChatGPT: signInPresentation(snapshot).label,
     // The saved readiness of the embedded page, which a test needs.
     embeddedReady: embedded === "ready",
@@ -127,24 +96,6 @@ export function computerSetup(snapshot: WindowSnapshot) {
       configured &&
       runtimeIdentityCurrent &&
       (runtime?.state === "ready" || runtime?.state === "unreachable"),
-    canCheckAttachment:
-      admissible &&
-      !facts.outcomeUnknown &&
-      folderCurrent &&
-      facts.runtimeCurrent,
-    canVerifySeparateEmbeddedApp:
-      admissible &&
-      connector?.appVerificationPending === true &&
-      settings?.setup.connect.outcomeUnknown === true &&
-      folderCurrent &&
-      challengeCurrent &&
-      embedded === "ready",
-    // Workspace access is internal. It must not block the optional ChatGPT test.
-    canVerifyEmbeddedApp:
-      admissible &&
-      !facts.outcomeUnknown &&
-      challengeCurrent &&
-      embedded === "ready",
     next: unknown
       ? "Inspect the existing outcome. Do not repeat an unknown action."
       : pending
@@ -160,9 +111,9 @@ export function computerSetup(snapshot: WindowSnapshot) {
                 : !facts.runtimeCurrent
                   ? "Start a stopped connection, or explicitly reconnect a current runtime."
                   : !ready
-                    ? "Attach this tunnel in ChatGPT, use the current challenge once, then check attachment."
+                    ? "Add your app in ChatGPT, then send one test message."
                     : facts.hasFolder
-                      ? "Current folder, connection and attachment checks passed."
+                      ? "Current folder, connection and app checks passed."
                       : "Connection verified. No workspace access is enabled.",
   };
 }

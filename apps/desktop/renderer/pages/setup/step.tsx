@@ -60,7 +60,7 @@ export function Step({
   const notLive =
     setupStep === "connection" &&
     gate?.state === "success" &&
-    connectionPresentation(snapshot, local).transportNeedsAttention;
+    connectionPresentation(snapshot).transportNeedsAttention;
   const stepAction = notLive
     ? ({ kind: "refresh", label: "Refresh status" } as const)
     : gate?.action;

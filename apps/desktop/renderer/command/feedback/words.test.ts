@@ -10,6 +10,12 @@ const intent = (
   code: string | null = null,
 ): Intent => ({ id, state, code });
 
+it("warns against repeating an unconfirmed rollback", () => {
+  const code = "MODEL_CONFIG_ROLLBACK_UNKNOWN";
+  const result = intent("settings:model.rollback:", "unknown", code);
+  expect(actionFeedback(result)).toContain("rollback is unknown");
+});
+
 describe("a connection that was not made", () => {
   const start = "settings:connector.start:";
   it("is not called a change that was not made", () => {

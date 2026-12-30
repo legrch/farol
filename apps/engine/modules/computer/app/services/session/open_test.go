@@ -140,8 +140,8 @@ func (p *openPorts) ValidEndpoint(connector.Endpoint) bool { return !p.invalidEn
 
 func (p *openPorts) ValidOpened(opened connector.Opened) bool { return !p.invalidOpened }
 
-func (p *openPorts) EncodeLaunch(opened connector.Opened, root, challenge string) ([]byte, error) {
-	p.step("encode %s %s %s", opened.Execution.TurnID, root, challenge)
+func (p *openPorts) EncodeLaunch(opened connector.Opened, root string) ([]byte, error) {
+	p.step("encode %s %s", opened.Execution.TurnID, root)
 	p.encoded = []byte(opened.Endpoint.Token + "\n")
 	return p.encoded, p.encodeErr
 }
@@ -330,11 +330,6 @@ func (l *ledgerDouble) ReleaseRecovery() {
 	l.p.calls.add("release recovery")
 }
 
-func challengeOf(b byte) *string {
-	text := strings.Repeat(fmt.Sprintf("%02x", b), 32)
-	return &text
-}
-
 func (h *harness) openCommand(operation string) OpenCommand {
 	return OpenCommand{OperationID: operation, Publication: wire.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
 		ConnectorGeneration: "7", LaunchDigest: "launch"}
@@ -369,13 +364,13 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	h.ports.codexRead = &connector.CodexRead{ThreadID: "thread", TurnID: "turn"}
 	cmd := h.openCommand("open")
 	root := "/profile/lifecycle"
-	cmd.Challenge, cmd.LifecycleRoot = challengeOf(0x0a), &root
+	cmd.LifecycleRoot = &root
 	out, err := h.openWith(cmd)
 	if err != nil {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*",
-		"ceiling*", "route opened id-4*", "start opened runtime*", "encode id-5 /profile/lifecycle "+*cmd.Challenge+"*", "launch 6*", "reconnect*",
+		"ceiling*", "route opened id-4*", "start opened runtime*", "encode id-5 /profile/lifecycle*", "launch 6*", "reconnect*",
 		"attach renewal opened*", "gate free")
 	binding := h.binding
 	launchFile, launchDigest := "launch.json", "launch-digest"
@@ -388,16 +383,15 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	}
 	launch := h.ports.launch
 	policy, ownership := connector.LaunchPolicy(h.ports.approval, true, false)
-	challenge, _ := connector.ParseChallenge(*cmd.Challenge)
 	if launch.Host != (connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
 		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1}) ||
 		launch.Admission.AuthorityID != "id-3" || launch.Admission.ComputerID != "computer" || launch.Admission.ComputerGeneration != 3 ||
 		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{ParticipantID: "id-4", Role: authority.Main, MutationOwnership: ownership}) ||
-		ownership != authority.TaskOwnership || launch.VerificationChallenge != challenge {
+		ownership != authority.TaskOwnership {
 		t.Fatalf("launch %+v", launch)
 	}
 	slot := h.service.current
-	if slot == nil || slot != h.ports.routeSlot || slot.StartupUncertain() || slot.Transport() == nil || slot.ChallengeDigest() != *cmd.Challenge ||
+	if slot == nil || slot != h.ports.routeSlot || slot.StartupUncertain() || slot.Transport() == nil ||
 		slot.Host() != launch.Host || slot.Publication() != cmd.Publication || slot.Attachment().name != "opened" || h.ports.startLifetime != h.lifetime {
 		t.Fatal("slot", slot)
 	}
@@ -444,14 +438,9 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			h.ports.composition.Foreign = true
 			return context.Background()
 		}},
-		"lifecycle root without challenge": {func(_ *harness, cmd *OpenCommand) context.Context {
-			root := "/profile/lifecycle"
-			cmd.LifecycleRoot = &root
-			return context.Background()
-		}},
 		"invalid lifecycle root": {func(h *harness, cmd *OpenCommand) context.Context {
 			root := "relative"
-			cmd.LifecycleRoot, cmd.Challenge, h.ports.invalidRoot = &root, challengeOf(1), true
+			cmd.LifecycleRoot, h.ports.invalidRoot = &root, true
 			return context.Background()
 		}},
 	} {
@@ -497,8 +486,6 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 		{"generation", func(_ *harness, cmd *OpenCommand) { cmd.ConnectorGeneration = "0" }, errUnavailable,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "gate free"}, 1},
 		{"id", func(h *harness, _ *OpenCommand) { h.ports.idErrAt = 3 }, nil,
-			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "guard close", "gate free"}, 1},
-		{"challenge", func(_ *harness, cmd *OpenCommand) { bad := "zz"; cmd.Challenge = &bad }, errUnavailable,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "guard close", "gate free"}, 1},
 		{"owner", func(h *harness, _ *OpenCommand) { h.ports.ownerErr = cause }, cause,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "guard close", "gate free"}, 1},
@@ -549,13 +536,13 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 		}, "start opened runtime*"},
 		{"endpoint shape", func(h *harness, _ *OpenCommand) { h.ports.invalidEndpoint = true }, "start opened runtime*"},
 		{"encode", func(h *harness, cmd *OpenCommand) {
-			cmd.LifecycleRoot, cmd.Challenge, h.ports.encodeErr = &root, challengeOf(2), cause
-		}, "encode id-5 /profile/lifecycle " + *challengeOf(2) + "*"},
+			cmd.LifecycleRoot, h.ports.encodeErr = &root, cause
+		}, "encode id-5 /profile/lifecycle*"},
 		{"launch", func(h *harness, cmd *OpenCommand) {
-			cmd.LifecycleRoot, cmd.Challenge, h.ports.launchErr = &root, challengeOf(2), cause
+			cmd.LifecycleRoot, h.ports.launchErr = &root, cause
 		}, "launch 6*"},
 		{"opened shape", func(h *harness, cmd *OpenCommand) {
-			cmd.LifecycleRoot, cmd.Challenge, h.ports.invalidOpened = &root, challengeOf(2), true
+			cmd.LifecycleRoot, h.ports.invalidOpened = &root, true
 		}, "launch 6*"},
 		{"reconnect", func(h *harness, _ *OpenCommand) { h.ports.participant.reconnectErr = cause }, "reconnect*"},
 		{"store refusal", func(h *harness, _ *OpenCommand) {
@@ -667,7 +654,7 @@ func TestOpenRecoveryRefusalsConsumeExactly(t *testing.T) {
 		}},
 		{name: "invalid lifecycle root", arrange: func(h *harness, cmd *OpenCommand) context.Context {
 			h.ports.invalidRoot = true
-			cmd.LifecycleRoot, cmd.Challenge = &root, challengeOf(3)
+			cmd.LifecycleRoot = &root
 			return context.Background()
 		}, consumed: true},
 		{name: "reservation", arrange: func(h *harness, _ *OpenCommand) context.Context {
@@ -751,13 +738,13 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	h.closeForRecovery()
 	root := "/profile/lifecycle"
 	cmd := h.recoveryCommand()
-	cmd.LifecycleRoot, cmd.Challenge = &root, challengeOf(3)
+	cmd.LifecycleRoot = &root
 	if _, err := h.openWith(cmd); err != nil {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "guard recovered 1 1*",
 		"owner id-4*", "approval 1*", "check 1 runtime*", "publish*", "ceiling*", "route opened id-4*", "approval 1*", "check 2 runtime*", "start opened recovered*",
-		"approval 1*", "check 3 runtime*", "encode id-5 /profile/lifecycle "+*cmd.Challenge+"*", "launch 6*", "reconnect*", "approval 1*", "check 4 runtime*",
+		"approval 1*", "check 3 runtime*", "encode id-5 /profile/lifecycle*", "launch 6*", "reconnect*", "approval 1*", "check 4 runtime*",
 		"attach renewal opened*", "release recovery", "gate free")
 	if closed := h.service.closed; closed == nil || !closed.Consumed {
 		t.Fatal("a recovery Open forgot its origin", closed)
@@ -767,7 +754,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 			h := newHarness(t)
 			h.closeForRecovery()
 			cmd := h.recoveryCommand()
-			cmd.LifecycleRoot, cmd.Challenge = &root, challengeOf(3)
+			cmd.LifecycleRoot = &root
 			cause := errors.New("unsettled")
 			h.ports.checkErr[check] = cause
 			_, err := h.openWith(cmd)

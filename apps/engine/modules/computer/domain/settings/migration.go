@@ -5,32 +5,6 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 // What a load does to settings an older build saved. Each decides from the
 // document alone.
 
-// The only text that tells an older build's pending external Send apart from a
-// credential or runtime effect.
-const legacyPendingApp = "Check the pending ChatGPT connection result before sending another check."
-
-// Separable reports an older build's one outcome-unknown flag that was set for
-// an external Send and nothing else.
-func Separable(d *document.Object) bool {
-	runtime := d.At("connectors.secureMcp.runtime")
-	challenge := d.At("connectors.secureMcp.challenge")
-	return d.Flag("setup.connect.outcomeUnknown") &&
-		!d.Flag("connectors.secureMcp.appVerificationPending") &&
-		d.Text("setup.connect.needsAction") == legacyPendingApp &&
-		runtime.Text("state") == "ready" && challenge != nil &&
-		runtime.Count("connectorGeneration") == d.Count("connectors.secureMcp.generation") &&
-		runtime.Count("computerGeneration") == d.Count("computer.generation") &&
-		challenge.Text("runtimeGeneration") == runtime.Text("runtimeGeneration") &&
-		challenge.Text("buildId") == runtime.Text("buildId") &&
-		challenge.Count("computerGeneration") == runtime.Count("computerGeneration")
-}
-
-// Separate records the pending Send on its own and leaves the older build's
-// instruction and flag as they were.
-func Separate(before *document.Object) (*document.Object, error) {
-	return Revised(before.With("connectors.secureMcp.appVerificationPending", true))
-}
-
 // Revised is the change that saves a document under the next revision, so that
 // the invalidations a write runs are persisted.
 func Revised(before *document.Object) (*document.Object, error) {

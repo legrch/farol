@@ -60,7 +60,6 @@ export async function sendTurn(
       );
       turn.throwIfCancelled();
     }
-    turn.timing("send_requested");
     const last = lastRefusal(turn, target, submitDeadline);
     if (last) return last;
     // The last synchronous step before the Send script leaves this process.
@@ -79,7 +78,6 @@ export async function sendTurn(
     const activation = activationDecision(activated.data);
     if (activation.kind === "activated") {
       seen.phase = "submitted";
-      turn.timing("send_acknowledged");
       await observer.onSendAcknowledged?.();
       return "submitted";
     }

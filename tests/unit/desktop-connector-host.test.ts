@@ -256,7 +256,7 @@ it("withholds a pending health result of a session that ended without replay", a
   ]);
 });
 
-it("reads health, polling and verification over the session Go shows open", async () => {
+it("reads health and polling over the session Go shows open", async () => {
   const shown = { session: { binding, open: true } };
   const { host, request } = observing(shown);
   expect(host.currentBinding).toBe(binding);
@@ -265,7 +265,6 @@ it("reads health, polling and verification over the session Go shows open", asyn
     cycles: "10",
     lastSuccessMillis: "1699999999000",
   });
-  await expect(host.verification()).resolves.toEqual({ binding });
   expect(
     request.mock.calls.map(([method, body]) => [
       method,
@@ -274,7 +273,6 @@ it("reads health, polling and verification over the session Go shows open", asyn
   ).toEqual([
     ["computer.connector.health", binding],
     ["computer.connector.polling", binding],
-    ["computer.connector.verification", binding],
   ]);
 });
 it.each([
@@ -290,12 +288,9 @@ it.each([
   await expect(host.observePolling({})).rejects.toMatchObject({
     code: "connector_polling_unavailable",
   });
-  await expect(host.verification()).rejects.toMatchObject({
-    code: "connector_verification_unavailable",
-  });
   expect(request).not.toHaveBeenCalled();
 });
-it.each(["health", "polling", "verification"] as const)(
+it.each(["health", "polling"] as const)(
   "drops a %s answer of a session that ended while it was read",
   async (kind) => {
     const shown: { session: { binding: typeof binding; open: boolean } } = {
@@ -310,9 +305,7 @@ it.each(["health", "polling", "verification"] as const)(
     const read =
       kind === "health"
         ? host.observeHealth("instance-A", healthSample())
-        : kind === "polling"
-          ? host.observePolling({ cycles: "10" })
-          : host.verification();
+        : host.observePolling({ cycles: "10" });
     await expect(read).rejects.toMatchObject({
       code: `connector_${kind}_unavailable`,
     });

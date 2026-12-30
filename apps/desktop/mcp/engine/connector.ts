@@ -101,8 +101,6 @@ const workspaceMethods = new Set([
   "computer.workspace.catalogue",
   "computer.workspace.bootstrap",
   "computer.workspace.mutation.read",
-  "computer.connector.verify",
-  "computer.connector.catalogueverify",
   "computer.connector.verification",
 ]);
 // This connection's membership of the launch root: its join, its departure and

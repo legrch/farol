@@ -1,5 +1,5 @@
 // Package connector is the typed inbound adapter of the connector's session: the
-// computer.connector.* observations of the one slot and its verification. The
+// computer.connector.* observations of the one slot. The
 // session decides every step. No method opens or closes a slot; the owner of the
 // connector's starts and stops does.
 //
@@ -26,7 +26,6 @@ import (
 type Session interface {
 	Health(context.Context, service.HealthQuery) (*service.HealthResult, error)
 	Polling(context.Context, service.PollingQuery) (*service.PollingResult, error)
-	Verify(context.Context, service.VerifyCommand) (*service.VerifyResult, error)
 	ObserveVerification(context.Context, service.ObserveVerificationQuery) (*service.ObserveVerificationResult, error)
 }
 
@@ -53,10 +52,8 @@ func (s *Server) Register(server *connect.Server) {
 // other calls. The health is numbered on its own.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.connector.health":          judging.Read(refusal).Lane("health"),
-		"computer.connector.polling":         polling.Read(refusal),
-		"computer.connector.verify":          verifying.Read(verificationRefusal),
-		"computer.connector.catalogueverify": cataloguing.Read(verificationRefusal),
-		"computer.connector.verification":    observing.Read(verificationRefusal),
+		"computer.connector.health":       judging.Read(refusal).Lane("health"),
+		"computer.connector.polling":      polling.Read(refusal),
+		"computer.connector.verification": observing.Read(observationRefusal),
 	})
 }

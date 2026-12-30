@@ -28,6 +28,7 @@ const readiness = {
   unavailable: null,
   outcomeUnknown: false,
 };
+const { verified: _, ...connected } = readiness;
 const settings = () =>
   structuredClone(
     ProductSettingsSchema.parse({
@@ -47,7 +48,7 @@ const settings = () =>
       setup: {
         chatgpt: readiness,
         computer: readiness,
-        connect: readiness,
+        connect: connected,
         hosts: readiness,
         verify: readiness,
       },
@@ -88,7 +89,11 @@ function setup({
   // A finished Setup left the proof of one tunnel behind.
   if (dismissed && testedTunnel)
     Object.assign(value.connectors.secureMcp, {
-      lastVerifiedAttachment: { tunnelId: testedTunnel },
+      confirmed: {
+        tunnelId: testedTunnel,
+        connectorGeneration: 1,
+        confirmedAt: "2026-10-02T20:00:00.000Z",
+      },
     });
   value.setup.journey.dismissed = dismissed;
   const snapshot = {
@@ -125,7 +130,7 @@ function setup({
     run,
     runClassified: vi.fn(),
     computerPauseReason: null,
-    refresh: async () => null,
+    refresh: async () => undefined,
     disabled: false,
   } as unknown as Actions;
   const host = document.createElement("div");
@@ -241,8 +246,8 @@ describe("AddToChatGPT", () => {
     expect(host.textContent).not.toContain("was added and tested");
   });
 
-  // Go drops the proof when the app is renamed: no mismatch is left to see.
-  it("says an app without a proof is added, with the test as the step", () => {
+  // The record goes when another app is chosen: no mismatch is left to see.
+  it("says an app ChatGPT never called is added, with the test as the step", () => {
     const { host } = setup({
       dismissed: true,
       appName: "Farol Next",

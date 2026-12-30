@@ -6,13 +6,9 @@ package authority_test
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
@@ -31,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	receipts "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
@@ -50,7 +45,6 @@ var steps = []struct{ point, phase string }{
 	{"settings:write", "settings_intent"},
 	{"settings_ack", "settings_ack"},
 	{"cleanup_intent", "cleanup_intent"},
-	{"receipt:remove", "cleanup_intent"},
 	{"cleanup_ack", "cleanup_ack"},
 	{"prerequisite_complete", ""},
 	{"apply", ""},
@@ -161,19 +155,6 @@ func (w written) SaveConditional(expected, next *document.Object, fence repo.Doc
 	return out
 }
 
-type removed struct {
-	*receipts.File
-	f *fuse
-}
-
-func (r removed) Remove(ctx context.Context, parentID, effectID string) (journal.Removal, error) {
-	out, err := r.File.Remove(ctx, parentID, effectID)
-	if err == nil {
-		r.f.after("receipt:remove")
-	}
-	return out, err
-}
-
 // evidence is the connector owner that retained the close.
 type evidence struct{ running *bench }
 
@@ -224,14 +205,12 @@ func process(
 	configured := owner.New(owner.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
 	_, err = configured.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
-	target, err := receipts.Open(filepath.Join(root, "launch"))
-	must(t, err)
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
 	continuity.service = service.New(service.Dependencies{
 		Records: owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Connector: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
-		Receipts:  removed{target, f}, Desktop: continuity, Now: clock{}.Now,
+		Desktop:   continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
 	})
 	return continuity.service, stops, held
@@ -260,46 +239,6 @@ func run(t *testing.T, s *service.Service, f *fuse, text string) (result *servic
 	return result, false
 }
 
-// receipt is the desktop's recorded verification receipt: its bytes and the
-// digest the desktop took of it.
-func receipt(t *testing.T) (raw []byte, prior string) {
-	t.Helper()
-	text, err := os.ReadFile(fixtures + "authority-change-digests.json")
-	must(t, err)
-	var table struct {
-		Cases []struct {
-			Name               string
-			Raw                []byte
-			PriorReceiptDigest *string
-		}
-	}
-	must(t, json.Unmarshal(text, &table))
-	for _, c := range table.Cases {
-		if c.Name == "receipt:held" {
-			return c.Raw, *c.PriorReceiptDigest
-		}
-	}
-	t.Fatal("no receipt")
-	return nil, ""
-}
-
-const receiptFile = "connector-verification-receipt.json"
-
-// removalOf is what the journal holds of the removal of that receipt from the
-// profile's launch folder.
-func removalOf(t *testing.T, root, prior string) string {
-	t.Helper()
-	info, err := os.Stat(filepath.Join(root, "launch"))
-	must(t, err)
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		t.Fatal("no identity")
-	}
-	return journal.Removal{ParentOperationID: id("01"), EffectID: id("04"), Prior: prior,
-		RootDevice: strconv.FormatUint(uint64(stat.Dev), 10),
-		RootInode:  strconv.FormatUint(uint64(stat.Ino), 10)}.Digest()
-}
-
 func profile(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -307,8 +246,6 @@ func profile(t *testing.T) string {
 	for _, name := range []string{"state", "custody", "launch"} {
 		must(t, os.Mkdir(filepath.Join(root, name), 0o700))
 	}
-	raw, _ := receipt(t)
-	must(t, os.WriteFile(filepath.Join(root, "launch", receiptFile), raw, 0o600))
 	for _, c := range load(t, "authority-change-cases.json") {
 		if c.Name == "document:ready" {
 			must(t, os.WriteFile(filepath.Join(root, "state", "config.json"), []byte(c.Text), 0o600))
@@ -371,16 +308,10 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 				moved && entry.SettingsIntent.NextDigest != now {
 				t.Fatal("settings", moved, now, before)
 			}
-			// The receipt is there until its removal, and the journal holds the
-			// digest of removing that one.
-			_, err = os.Lstat(filepath.Join(root, "launch", receiptFile))
-			if left := at < slices.Index(points, "receipt:remove"); left != (err == nil) ||
-				!left && !errors.Is(err, os.ErrNotExist) {
-				t.Fatal("receipt", left, err)
-			}
-			_, prior := receipt(t)
-			if at >= slices.Index(points, "cleanup_ack") && entry.CleanupAck.Digest != removalOf(t, root, prior) {
-				t.Fatal("removal digest", entry.CleanupAck.Digest)
+			// The journal holds the digest of the cleanup.
+			if want := (journal.Removal{ParentOperationID: id("01"), EffectID: id("04")}).Digest(); at >= slices.Index(points, "cleanup_ack") &&
+				entry.CleanupAck.Digest != want {
+				t.Fatal("cleanup digest", entry.CleanupAck.Digest)
 			}
 			// A lifecycle Stop that nobody confirmed stays on disk; the next
 			// lifetime reads it as unconfirmed and proves nothing of it.

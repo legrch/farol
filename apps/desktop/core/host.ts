@@ -135,7 +135,6 @@ export async function startDesktopGoCore(
     const mutations = client.verifiedProfileMutations;
     host = new DesktopGoCore(
       client,
-      selection.settings,
       (ack) => attested.completeRetirement(ack),
       mutations,
       selection.build.buildId,

@@ -128,7 +128,6 @@ type command struct {
 	Connector struct {
 		Runtime        Runtime `json:"runtime"`
 		ConnectUnknown bool    `json:"connectUnknown"`
-		AppPending     bool    `json:"appPending"`
 	} `json:"connector"`
 }
 
@@ -216,7 +215,7 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 		for _, o := range c.Drifted {
 			observations = append(observations, Observation{WorkspaceID: o.WorkspaceID, Root: o.Root, RootIdentity: o.RootIdentity.value(), AccessCheck: o.Evidence.AccessCheck.value(), Verified: o.Evidence.Verified.value()})
 		}
-		return Withdraw(state, observations, Connector{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown, AppPending: c.Connector.AppPending})
+		return Withdraw(state, observations, Connector{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown})
 	case "load":
 		return settle(state, state), nil
 	}

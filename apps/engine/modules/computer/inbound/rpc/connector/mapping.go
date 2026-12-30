@@ -22,23 +22,9 @@ func bindingMessage(held wire.Binding) *computerv1.ConnectorBinding {
 		RuntimeId: held.RuntimeID, ConnectorGeneration: held.ConnectorGeneration}
 }
 
-func executionMessage(held wire.Execution) *computerv1.ConnectorExecution {
-	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
-		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
-}
-
 // state is a disclosed state, whose limits the session has judged.
 func state(held wire.VerificationState) *computerv1.ConnectorVerificationState {
-	answer := &computerv1.ConnectorVerificationState{Binding: bindingMessage(held.Binding), CheckId: held.CheckID, ReceiptSha256: held.ReceiptSHA256}
-	if r := held.Receipt; r != nil {
-		answer.Receipt = &computerv1.ConnectorVerificationReceipt{Binding: bindingMessage(r.Binding), Execution: executionMessage(r.Execution),
-			ChallengeSha256: r.ChallengeSHA256, WorkspaceId: r.WorkspaceID, CallIdSha256: r.CallIDSHA256, EntryCount: r.EntryCount, Truncated: r.Truncated}
-	}
-	if r := held.CatalogueReceipt; r != nil {
-		answer.CatalogueReceipt = &computerv1.ConnectorCatalogueVerificationReceipt{Binding: bindingMessage(r.Binding), Execution: executionMessage(r.Execution),
-			ChallengeSha256: r.ChallengeSHA256, CallIdSha256: r.CallIDSHA256, WorkspaceCount: r.WorkspaceCount}
-	}
-	return answer
+	return &computerv1.ConnectorVerificationState{Binding: bindingMessage(held.Binding)}
 }
 
 // copied is an optional value that no longer shares the message's.

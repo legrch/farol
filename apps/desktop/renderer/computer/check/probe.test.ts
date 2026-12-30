@@ -26,29 +26,13 @@ async function setup() {
     ...controller.getSnapshot(),
     configuration: { status: "ready", settings },
   };
-  let count = 0;
-  const configure = vi.fn<RendererFacade["configure"]>(async (command, id) => {
-    if (command.kind === "connector.repair") {
-      const next = structuredClone(settings),
-        runtime = next.connectors.secureMcp.runtime!;
-      runtime.state = "ready";
-      runtime.runtimeGeneration = (++count % 2 ? "f" : "a").repeat(64);
-      next.connectors.secureMcp.challenge = {
-        ...readySettings(false).connectors.secureMcp.challenge!,
-        runtimeGeneration: runtime.runtimeGeneration,
-      };
-      next.connectors.secureMcp.challenge!.challengeSha256 = (
-        count % 2 ? "f" : "a"
-      ).repeat(64);
-      next.connectors.secureMcp.attachment = null;
-      next.setup.connect.verified = null;
-      snapshot = {
-        ...snapshot,
-        configuration: { status: "ready", settings: next },
-      };
-    }
-    return { id, state: "applied", code: null };
-  });
+  const configure = vi.fn<RendererFacade["configure"]>(
+    async (_command, id) => ({
+      id,
+      state: "applied",
+      code: null,
+    }),
+  );
   const facade = {
     getSnapshot: () => snapshot,
     configure,
@@ -297,18 +281,9 @@ it("two simultaneous controls admit at most one original check", async () => {
 it("scoped unknown cannot release another writer fence", async () => {
   const h = await setup();
   try {
-    const key = `settings:connector.verify-app:${"c".repeat(64)}`;
-    if (h.snapshot.configuration?.status !== "ready") throw Error("fixture");
-    h.snapshot.configuration.settings.connectors.secureMcp.appVerificationPending = true;
-    h.snapshot.configuration.settings.setup.connect.outcomeUnknown = true;
     h.set({
       ...h.snapshot,
       intents: {
-        [key]: {
-          id: key,
-          state: "unknown",
-          code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-        },
         "unknown-writer": {
           id: "unknown-writer",
           state: "unknown",
@@ -321,7 +296,7 @@ it("scoped unknown cannot release another writer fence", async () => {
     expect(commandAllowed(h.snapshot, "connector.test-connection")).toBe(true);
     expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
     expect(h.configure).toHaveBeenCalledOnce();
-    expect(h.snapshot.intents[key]!.state).toBe("unknown");
+    expect(h.snapshot.intents["unknown-writer"]!.state).toBe("unknown");
   } finally {
     h.cleanup();
   }
@@ -469,3 +444,34 @@ it.each([
     h.cleanup();
   }
 });
+
+it.each([
+  [true, 1],
+  [false, 0],
+])(
+  "sends only once what has to hold before it does: %s",
+  async (holds, sent) => {
+    const h = await setup();
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const before = vi.fn(async () => holds);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(ConnectionTestButton, {
+            facade: h.facade,
+            quiet: true,
+            before,
+          }),
+        ),
+      );
+      await act(async () => host.querySelector("button")!.click());
+      expect(before).toHaveBeenCalledOnce();
+      expect(h.configure).toHaveBeenCalledTimes(sent);
+      expect(host.querySelector('[role="status"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      h.cleanup();
+    }
+  },
+);

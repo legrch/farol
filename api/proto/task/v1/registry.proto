@@ -68,7 +68,17 @@ service RegistryService {
   }
 }
 
-message RegistryOpen {}
+message RegistryOpen {
+  repeated RegistryCancellation cancellations = 1;
+}
+
+// A surviving page's result for a single admission.
+message RegistryCancellation {
+  string task_id = 1;
+  string turn_id = 2;
+  // cancelled or outcome_unknown.
+  string result = 3;
+}
 
 message RegistryRead {}
 

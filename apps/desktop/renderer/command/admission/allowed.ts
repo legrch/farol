@@ -9,7 +9,6 @@ import { isCommand, commandDependency } from "./depends";
 import { STOP_INTENT } from "../feedback/stop";
 import { earlierClientClosed } from "../../computer/connection/earlier";
 import { dependencyFences } from "./fences";
-import { readsAppTest } from "../../computer/check/kinds";
 import { recoverableKeyFence } from "../../computer/connection/recovery";
 
 export function commandAllowed(
@@ -65,7 +64,6 @@ export function commandAllowed(
     snapshot,
     commandDependency(kind),
     local,
-    readsAppTest(kind),
     kind === "connector.save-and-connect" &&
       recoverableKeyFence(snapshot) !== null,
     // The access check settles that mark.

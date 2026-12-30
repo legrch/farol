@@ -67,9 +67,14 @@ func (s Settings) configuration() *document.Object {
 	setup := make([]any, 0, 2*len(steps))
 	for _, step := range steps {
 		at := "setup." + step + "."
+		// The connect step is proven by the confirmation that ChatGPT called.
+		verified := d.Get(at+"verified") != nil
+		if step == "connect" {
+			verified = document.Confirmed(d.At("connectors.secureMcp"))
+		}
 		setup = append(setup, step, object(
 			"visited", d.Flag(at+"visited"), "skipped", d.Flag(at+"skipped"), "configured", d.Flag(at+"configured"),
-			"reachable", d.Text(at+"reachable"), "verified", d.Get(at+"verified") != nil,
+			"reachable", d.Text(at+"reachable"), "verified", verified,
 			"outcomeUnknown", d.Flag(at+"outcomeUnknown")))
 	}
 	return object("status", "ready", "revision", float64(d.Count("revision")),

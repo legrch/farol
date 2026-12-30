@@ -217,13 +217,7 @@ export async function runOwnerPreviewSmoke(repositoryRoot, generation) {
       assert.equal(bootstrap.configuration.status, "ready");
       const connector = bootstrap.configuration.settings.connectors.secureMcp;
       assert.equal(connector.credential, "missing");
-      for (const key of [
-        "tunnelId",
-        "tunnelClient",
-        "runtime",
-        "attachment",
-        "lastVerifiedAttachment",
-      ])
+      for (const key of ["tunnelId", "tunnelClient", "runtime", "confirmed"])
         assert.equal(connector[key], null);
       assert.deepEqual(bootstrap.tasks, []);
       const actual = await deadline(

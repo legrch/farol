@@ -210,11 +210,6 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		if unstopped && outcome.Status == Done && (running || outcome.Code == "") {
 			outcome.Code = codeUnconfirmed
 		}
-		if result.ConnectorStopped {
-			// The proof of a connection that ended says nothing more: as after
-			// a Stop, and nothing reads one that stays.
-			_ = s.deps.Receipts.Clear(ctx)
-		}
 		return outcome
 	}
 	defer announce()()

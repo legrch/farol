@@ -3,18 +3,10 @@ package connector
 import "testing"
 
 func TestPendingReadinessCarriesTheUnknownFlag(t *testing.T) {
-	pending := true
 	tunnel := "tunnel-1"
-	for _, row := range []struct {
-		previous, pending, want bool
-	}{{false, false, false}, {true, false, true}, {false, true, true}, {true, true, true}} {
-		connector := Connector{}
-		if row.pending {
-			connector.AppVerificationPending = &pending
-		}
-		got := pendingReadiness(Readiness{OutcomeUnknown: row.previous}, connector, "")
-		if got.OutcomeUnknown != row.want {
-			t.Errorf("%+v: %v", row, got.OutcomeUnknown)
+	for _, previous := range []bool{false, true} {
+		if got := pendingReadiness(Readiness{OutcomeUnknown: previous}, Connector{}, ""); got.OutcomeUnknown != previous {
+			t.Errorf("%v: %v", previous, got.OutcomeUnknown)
 		}
 	}
 	for _, row := range []struct {
@@ -38,26 +30,20 @@ func TestPendingReadinessCarriesTheUnknownFlag(t *testing.T) {
 	}
 }
 
-func TestAPendingAppCheckIsNotAnUncertainConnector(t *testing.T) {
-	pending := true
+func TestTheFlagAndAnUnknownProcessAreEachUncertain(t *testing.T) {
 	unknown := Settings{Connect: Readiness{OutcomeUnknown: true}}
 	if !unknown.Uncertain() {
 		t.Fatal("the flag alone is uncertain")
 	}
-	unknown.Connector.AppVerificationPending = &pending
-	if unknown.Uncertain() {
-		t.Fatal("a pending app check is not uncertain")
-	}
-	unknown.Connector.Runtime = &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnknown}}
+	unknown = Settings{Connector: Connector{Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnknown}}}}
 	if !unknown.Uncertain() {
-		t.Fatal("an unknown process stays uncertain")
+		t.Fatal("an unknown process is uncertain")
 	}
 }
 
 func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 	const build, runtime = "build", "runtime"
 	tunnel, folder := "tunnel-1", "folder"
-	proof := AttachmentProof{WorkspaceID: &folder, RuntimeGeneration: runtime, ComputerGeneration: 4, BuildID: build, ChallengeSHA256: "asked"}
 	settings := func() Settings {
 		return Settings{
 			Computer: Computer{Generation: 4, Workspaces: []Workspace{{WorkspaceID: folder}},
@@ -66,8 +52,7 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 				ChatGPTApp: &AppSelection{Name: "Farol", TunnelID: tunnel, ConnectorGeneration: 3},
 				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady, RuntimeGeneration: runtime,
 					ComputerGeneration: 4, BuildID: build}, ConnectorGeneration: 3},
-				Attachment: &Attachment{AttachmentProof: proof, TunnelID: tunnel, ConnectorGeneration: 3}},
-			Connect: Readiness{Verified: &Verification{ConfigRevision: 3, WorkspaceID: &folder, RuntimeGeneration: runtime, BuildID: build}},
+				Confirmation: &Confirmation{TunnelID: tunnel, ConnectorGeneration: 3}},
 		}
 	}
 	if s := settings(); !s.Running(build) || !s.Answered(build) || s.Running("other") || s.Answered("other") {
@@ -76,7 +61,6 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 	// No folder at all is a selection of its own.
 	none := settings()
 	none.Computer = Computer{Generation: 4}
-	none.Connector.Attachment.WorkspaceID, none.Connect.Verified.WorkspaceID = nil, nil
 	if !none.Answered(build) {
 		t.Error("an answer without folders")
 	}
@@ -93,11 +77,10 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Settings){
 		"no app chosen":    func(s *Settings) { s.Connector.ChatGPTApp = nil },
-		"no answer":        func(s *Settings) { s.Connector.Attachment = nil },
-		"an unknown check": func(s *Settings) { s.Connect.OutcomeUnknown = true },
-		"asked again": func(s *Settings) {
-			s.Connector.Challenge = &Challenge{ChallengeSHA256: "later", RuntimeGeneration: runtime, ComputerGeneration: 4, BuildID: build}
-		},
+		"no confirmation":  func(s *Settings) { s.Connector.Confirmation = nil },
+		"another tunnel":   func(s *Settings) { s.Connector.Confirmation.TunnelID = "tunnel-2" },
+		"an earlier key":   func(s *Settings) { s.Connector.Confirmation.ConnectorGeneration = 2 },
+		"an unknown write": func(s *Settings) { s.Connect.OutcomeUnknown = true },
 	} {
 		s := settings()
 		if change(&s); !s.Running(build) || s.Answered(build) {

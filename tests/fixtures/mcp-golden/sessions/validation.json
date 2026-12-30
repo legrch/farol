@@ -30,7 +30,7 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "farol_connector_verify_catalogue",
+          "name": "computer_workspace_catalogue",
           "arguments": { "golden": 1 }
         }
       }
@@ -41,7 +41,7 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "farol_connector_verify",
+          "name": "computer_workspace_bootstrap",
           "arguments": { "golden": 1 }
         }
       }
@@ -52,7 +52,7 @@
         "id": 5,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_catalogue",
+          "name": "computer_workspace_list",
           "arguments": { "golden": 1 }
         }
       }
@@ -63,7 +63,7 @@
         "id": 6,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_bootstrap",
+          "name": "computer_workspace_read",
           "arguments": { "golden": 1 }
         }
       }
@@ -74,7 +74,7 @@
         "id": 7,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_list",
+          "name": "computer_workspace_search",
           "arguments": { "golden": 1 }
         }
       }
@@ -85,7 +85,7 @@
         "id": 8,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_read",
+          "name": "computer_workspace_diagnostic_read",
           "arguments": { "golden": 1 }
         }
       }
@@ -96,7 +96,7 @@
         "id": 9,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_search",
+          "name": "computer_workspace_write",
           "arguments": { "golden": 1 }
         }
       }
@@ -107,7 +107,7 @@
         "id": 10,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_diagnostic_read",
+          "name": "computer_workspace_edit",
           "arguments": { "golden": 1 }
         }
       }
@@ -118,7 +118,7 @@
         "id": 11,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_write",
+          "name": "computer_workspace_remove",
           "arguments": { "golden": 1 }
         }
       }
@@ -129,7 +129,7 @@
         "id": 12,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_edit",
+          "name": "computer_mutation_read",
           "arguments": { "golden": 1 }
         }
       }
@@ -140,7 +140,7 @@
         "id": 13,
         "method": "tools/call",
         "params": {
-          "name": "computer_workspace_remove",
+          "name": "computer_shell_start",
           "arguments": { "golden": 1 }
         }
       }
@@ -151,7 +151,7 @@
         "id": 14,
         "method": "tools/call",
         "params": {
-          "name": "computer_mutation_read",
+          "name": "computer_shell_read",
           "arguments": { "golden": 1 }
         }
       }
@@ -162,7 +162,7 @@
         "id": 15,
         "method": "tools/call",
         "params": {
-          "name": "computer_shell_start",
+          "name": "computer_shell_cancel",
           "arguments": { "golden": 1 }
         }
       }
@@ -173,7 +173,7 @@
         "id": 16,
         "method": "tools/call",
         "params": {
-          "name": "computer_shell_read",
+          "name": "codex_selected_thread_read",
           "arguments": { "golden": 1 }
         }
       }
@@ -184,7 +184,7 @@
         "id": 17,
         "method": "tools/call",
         "params": {
-          "name": "computer_shell_cancel",
+          "name": "coding_project_list",
           "arguments": { "golden": 1 }
         }
       }
@@ -194,10 +194,7 @@
         "jsonrpc": "2.0",
         "id": 18,
         "method": "tools/call",
-        "params": {
-          "name": "codex_selected_thread_read",
-          "arguments": { "golden": 1 }
-        }
+        "params": { "name": "coding_task_list", "arguments": { "golden": 1 } }
       }
     },
     {
@@ -205,32 +202,13 @@
         "jsonrpc": "2.0",
         "id": 19,
         "method": "tools/call",
-        "params": {
-          "name": "coding_project_list",
-          "arguments": { "golden": 1 }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 20,
-        "method": "tools/call",
-        "params": { "name": "coding_task_list", "arguments": { "golden": 1 } }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 21,
-        "method": "tools/call",
         "params": { "name": "coding_task_status", "arguments": { "golden": 1 } }
       }
     },
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 22,
+        "id": 20,
         "method": "tools/call",
         "params": {
           "name": "coding_task_operation_read",
@@ -241,7 +219,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 23,
+        "id": 21,
         "method": "tools/call",
         "params": { "name": "coding_task_create", "arguments": { "golden": 1 } }
       }
@@ -249,7 +227,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 24,
+        "id": 22,
         "method": "tools/call",
         "params": {
           "name": "coding_task_message",
@@ -260,7 +238,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 25,
+        "id": 23,
         "method": "tools/call",
         "params": {
           "name": "coding_task_continue",
@@ -271,7 +249,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 26,
+        "id": 24,
         "method": "tools/call",
         "params": { "name": "coding_task_stop", "arguments": { "golden": 1 } }
       }
@@ -279,29 +257,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 27,
-        "method": "tools/call",
-        "params": {
-          "name": "computer_connection_status",
-          "arguments": { "checkId": "x" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 28,
-        "method": "tools/call",
-        "params": {
-          "name": "farol_connector_verify_catalogue",
-          "arguments": { "challenge": "with space" }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 29,
+        "id": 25,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_list",
@@ -312,7 +268,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 30,
+        "id": 26,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_list",
@@ -326,7 +282,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 31,
+        "id": 27,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_search",
@@ -341,7 +297,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 32,
+        "id": 28,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_read",
@@ -357,7 +313,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 33,
+        "id": 29,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_read",
@@ -373,7 +329,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 34,
+        "id": 30,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_diagnostic_read",
@@ -388,7 +344,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 35,
+        "id": 31,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_write",
@@ -405,7 +361,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 36,
+        "id": 32,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_write",
@@ -422,7 +378,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 37,
+        "id": 33,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -439,7 +395,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 38,
+        "id": 34,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -456,7 +412,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 39,
+        "id": 35,
         "method": "tools/call",
         "params": {
           "name": "computer_workspace_edit",
@@ -475,7 +431,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 40,
+        "id": 36,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_start",
@@ -493,7 +449,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 41,
+        "id": 37,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_start",
@@ -510,7 +466,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 42,
+        "id": 38,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_read",
@@ -525,7 +481,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 43,
+        "id": 39,
         "method": "tools/call",
         "params": {
           "name": "computer_shell_cancel",
@@ -540,7 +496,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 44,
+        "id": 40,
         "method": "tools/call",
         "params": {
           "name": "coding_task_list",
@@ -551,7 +507,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 45,
+        "id": 41,
         "method": "tools/call",
         "params": {
           "name": "coding_task_status",
@@ -562,7 +518,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 46,
+        "id": 42,
         "method": "tools/call",
         "params": {
           "name": "coding_task_create",
@@ -578,7 +534,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 47,
+        "id": 43,
         "method": "tools/call",
         "params": { "name": "computer_workspace_list" }
       }
@@ -811,7 +767,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify_catalogue: challenge: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_catalogue: Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -824,7 +780,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify: challenge: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_bootstrap: workspaceId: Invalid input: expected string, received undefined, relativeDirectory: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -837,7 +793,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_catalogue: Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -850,7 +806,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_bootstrap: workspaceId: Invalid input: expected string, received undefined, relativeDirectory: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -863,7 +819,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_search: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, pattern: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -876,7 +832,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_diagnostic_read: requestId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -889,7 +845,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_search: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, pattern: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, content: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -902,7 +858,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_diagnostic_read: requestId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, edits: Invalid input: expected array, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -915,7 +871,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, content: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_remove: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -928,7 +884,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, edits: Invalid input: expected array, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_mutation_read: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -941,7 +897,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_remove: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, expectedSha256: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_shell_start: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativeCwd: Invalid input: expected string, received undefined, command: Invalid input: expected string, received undefined, write: Invalid input: expected boolean, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -954,7 +910,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_mutation_read: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_shell_read: operationId: Invalid input: expected string, received undefined, handle: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -967,7 +923,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_start: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativeCwd: Invalid input: expected string, received undefined, command: Invalid input: expected string, received undefined, write: Invalid input: expected boolean, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_shell_cancel: operationId: Invalid input: expected string, received undefined, handle: Invalid input: expected string, received undefined, cancelOperationId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -980,7 +936,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_read: operationId: Invalid input: expected string, received undefined, handle: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool codex_selected_thread_read: Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -993,7 +949,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_cancel: operationId: Invalid input: expected string, received undefined, handle: Invalid input: expected string, received undefined, cancelOperationId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_project_list: Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1006,7 +962,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool codex_selected_thread_read: Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_list: Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1019,7 +975,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_project_list: Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_status: taskId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1032,7 +988,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_list: Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_operation_read: operationId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1045,7 +1001,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_status: taskId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_create: operationId: Invalid input: expected string, received undefined, projectId: Invalid input: expected string, received undefined, expectedRevision: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1058,7 +1014,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_operation_read: operationId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_message: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1071,7 +1027,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_create: operationId: Invalid input: expected string, received undefined, projectId: Invalid input: expected string, received undefined, expectedRevision: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_continue: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1084,7 +1040,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_message: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool coding_task_stop: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1097,7 +1053,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_continue: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, message: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Too small: expected string to have >=1 characters, relativePath: Expected \".\" or a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters"
           }
         ],
         "isError": true
@@ -1110,7 +1066,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_stop: operationId: Invalid input: expected string, received undefined, taskId: Invalid input: expected string, received undefined, dispatchId: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Too big: expected string to have <=120 characters, relativePath: Expected \".\" or a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters"
           }
         ],
         "isError": true
@@ -1123,7 +1079,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_connection_status: checkId: Invalid UUID"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_search: pattern: Expected at most 4096 bytes of UTF-8 on one line"
           }
         ],
         "isError": true
@@ -1136,7 +1092,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool farol_connector_verify_catalogue: challenge: Invalid string: must match pattern /^[!-~]{1,160}$/u"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: relativePath: Expected a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters, offset: Too small: expected number to be >=0, length: Too small: expected number to be >=4"
           }
         ],
         "isError": true
@@ -1149,7 +1105,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Too small: expected string to have >=1 characters, relativePath: Expected \".\" or a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: offset: Invalid input: expected int, received number, length: Too big: expected number to be <=262144"
           }
         ],
         "isError": true
@@ -1162,7 +1118,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Too big: expected string to have <=120 characters, relativePath: Expected \".\" or a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_diagnostic_read: requestId: Invalid UUID"
           }
         ],
         "isError": true
@@ -1175,7 +1131,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_search: pattern: Expected at most 4096 bytes of UTF-8 on one line"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: operationId: Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit, content: Expected UTF-8 text of at most 256 KiB without NUL"
           }
         ],
         "isError": true
@@ -1188,7 +1144,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: relativePath: Expected a path inside the workspace with / between its parts: no leading, trailing or doubled /, no . or .. part, no backslash or control character, at most 4096 characters, offset: Too small: expected number to be >=0, length: Too small: expected number to be >=4"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: expectedSha256: Invalid string: must match pattern /^[a-f0-9]{64}$/u"
           }
         ],
         "isError": true
@@ -1201,7 +1157,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_read: offset: Invalid input: expected int, received number, length: Too big: expected number to be <=262144"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits.0: oldText must not be empty and must differ from newText"
           }
         ],
         "isError": true
@@ -1214,7 +1170,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_diagnostic_read: requestId: Invalid UUID"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits: Too small: expected array to have >=1 items"
           }
         ],
         "isError": true
@@ -1227,7 +1183,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: operationId: Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit, content: Expected UTF-8 text of at most 256 KiB without NUL"
+            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits: oldText and newText together may take at most 256 KiB"
           }
         ],
         "isError": true
@@ -1240,7 +1196,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_write: expectedSha256: Invalid string: must match pattern /^[a-f0-9]{64}$/u"
+            "text": "Input validation error: Invalid arguments for tool computer_shell_start: command: Too small: expected string to have >=1 characters, stdin: Invalid input: expected string, received number"
           }
         ],
         "isError": true
@@ -1253,7 +1209,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits.0: oldText must not be empty and must differ from newText"
+            "text": "Input validation error: Invalid arguments for tool computer_shell_start: command: Expected at most 64 KiB of UTF-8 without NUL"
           }
         ],
         "isError": true
@@ -1266,7 +1222,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits: Too small: expected array to have >=1 items"
+            "text": "Input validation error: Invalid arguments for tool computer_shell_read: stdoutOffset: Too big: expected number to be <=4194304"
           }
         ],
         "isError": true
@@ -1279,7 +1235,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_workspace_edit: edits: oldText and newText together may take at most 256 KiB"
+            "text": "Input validation error: Invalid arguments for tool computer_shell_cancel: cancelOperationId must differ from operationId"
           }
         ],
         "isError": true
@@ -1292,7 +1248,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_start: command: Too small: expected string to have >=1 characters, stdin: Invalid input: expected string, received number"
+            "text": "Input validation error: Invalid arguments for tool coding_task_list: limit: Too big: expected number to be <=50, cursor: Expected at most 128 bytes"
           }
         ],
         "isError": true
@@ -1305,7 +1261,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_start: command: Expected at most 64 KiB of UTF-8 without NUL"
+            "text": "Input validation error: Invalid arguments for tool coding_task_status: taskId: Invalid string: must match pattern /^t-[0-9a-f]{24}$/u"
           }
         ],
         "isError": true
@@ -1318,7 +1274,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_read: stdoutOffset: Too big: expected number to be <=4194304"
+            "text": "Input validation error: Invalid arguments for tool coding_task_create: operationId: Invalid UUID, projectId: Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit, expectedRevision: Invalid string: must match pattern /^([0-9a-f]{40}|[0-9a-f]{64})$/u, message: Expected at most 8 KiB of UTF-8 without NUL"
           }
         ],
         "isError": true
@@ -1331,65 +1287,13 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_cancel: cancelOperationId must differ from operationId"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 43
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_list: limit: Too big: expected number to be <=50, cursor: Expected at most 128 bytes"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 44
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_status: taskId: Invalid string: must match pattern /^t-[0-9a-f]{24}$/u"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 45
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "Input validation error: Invalid arguments for tool coding_task_create: operationId: Invalid UUID, projectId: Expected 1 to 128 of A-Z a-z 0-9 . _ : / -, starting with a letter or digit, expectedRevision: Invalid string: must match pattern /^([0-9a-f]{40}|[0-9a-f]{64})$/u, message: Expected at most 8 KiB of UTF-8 without NUL"
-          }
-        ],
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 46
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
             "text": "Input validation error: Invalid arguments for tool computer_workspace_list: workspaceId: Invalid input: expected string, received undefined, relativePath: Invalid input: expected string, received undefined"
           }
         ],
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 47
+      "id": 43
     }
   ],
   "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",

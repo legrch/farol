@@ -20,14 +20,13 @@ it broke.
 `refused`, `unavailable` and `unsupported` mean that this call did nothing.
 `unknown` means that it may have. The sentence an effect adds:
 
-| Tool                                           | Nothing happened                                                                                               | It may have happened                                                                                                                                                               |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `computer_workspace_write`, `_edit`, `_remove` | This call changed nothing.                                                                                     | The change may have been made: do not send it again. Read it with computer_mutation_read first.                                                                                    |
-| `computer_shell_start`                         | This call started nothing.                                                                                     | The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner. |
-| `computer_shell_cancel`                        | This call cancelled nothing. Read the command with computer_shell_read for how it stands.                      | The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.                                                               |
-| `coding_task_create`, `_message`, `_continue`  | This call did not do what was asked.                                                                           | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
-| `coding_task_stop`                             | This call did not stop the turn. Read coding_task_status before any other request.                             | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
-| `farol_connector_verify`, `_catalogue`         | This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. | The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.                                                                        |
+| Tool                                           | Nothing happened                                                                          | It may have happened                                                                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `computer_workspace_write`, `_edit`, `_remove` | This call changed nothing.                                                                | The change may have been made: do not send it again. Read it with computer_mutation_read first.                                                                                    |
+| `computer_shell_start`                         | This call started nothing.                                                                | The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner. |
+| `computer_shell_cancel`                        | This call cancelled nothing. Read the command with computer_shell_read for how it stands. | The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.                                                               |
+| `coding_task_create`, `_message`, `_continue`  | This call did not do what was asked.                                                      | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
+| `coding_task_stop`                             | This call did not stop the turn. Read coding_task_status before any other request.        | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
 
 A refusal speaks of its own call. Where this connection sent the same operation
 ID before for the same kind of effect (a file change, a command or a coding task
@@ -44,8 +43,8 @@ A read says "calling it again is safe" for `unknown` and `unavailable`. A read
 that looks back at an effect (`computer_mutation_read`, `computer_shell_read`,
 `coding_task_operation_read`) first says that its own failure tells nothing about
 that effect, and each of its `unknown` answers says not to send or start the
-effect again. `computer_connection_status` says instead that the owner's check
-may have been counted.
+effect again. `computer_connection_status` says instead that the call may have counted
+toward connection confirmation and is safe to repeat.
 
 ## Where the code changes the step
 
@@ -113,17 +112,9 @@ it. Folders that stay serve files and commands as before.
   wire schema), so that a file found by a search can be edited with no call
   between where Commands are off. Search reads the whole file already. A listing
   cannot carry digests without reading every file it names.
-- `farol_connector_verify`, `farol_connector_verify_catalogue` and
-  `computer_connection_status` say `readOnlyHint: true`, although a check they
-  answer is recorded once in Farol's own state. None of them touches a file, a
-  command, a task or anything outside this Mac. OpenAI's
-  [developer-mode guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)
-  (read 2026-12-24) says ChatGPT treats a tool without the hint as a write
-  action and that write actions ask for confirmation by default, so dropping it
-  would put a confirmation in front of each setup check. Its
-  [server guide](https://developers.openai.com/plugins/build/mcp-server) wants
-  the hint only where a tool cannot change state; a public app review could
-  hold that against these three.
+- `computer_connection_status` sets `readOnlyHint: true`. It observes current
+  access without reading workspace files or running commands. Farol can record
+  the first successful observation on the connector socket in its own settings.
 - The Read only message names the workspace by its label.
 - `retry: "never"` stands on a read that got no result too; only the message says
   that the read can be repeated.

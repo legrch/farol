@@ -27,9 +27,7 @@
       "tunnelClient": null,
       "credential": "missing",
       "runtime": null,
-      "challenge": null,
-      "attachment": null,
-      "lastVerifiedAttachment": null
+      "confirmed": null
     }
   },
   "setup": {
@@ -62,7 +60,6 @@
       "skipped": false,
       "configured": false,
       "reachable": "unknown",
-      "verified": null,
       "needsAction": "Configure the Farol-only Computer connection.",
       "unavailable": null,
       "outcomeUnknown": false

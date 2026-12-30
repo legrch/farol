@@ -429,7 +429,7 @@ describe("saved sign-in read window", () => {
   // page; then Home has to know whether that still is so.
   it("reads a finished setup's page only after such a refusal", async () => {
     const refusal = {
-      id: "settings:connector.verify-app:",
+      id: "settings:connector.test-connection:",
       state: "refused" as const,
       code: "CHATGPT_SIGN_IN_REQUIRED",
     };

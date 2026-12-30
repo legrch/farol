@@ -47,19 +47,6 @@ var records = map[string]record{
 	"selectApp": with(func(s connector.Settings, in connector.AppSelection, _ string) (connector.Delta, error) {
 		return connector.SelectApp(s, in)
 	}),
-	"observeRuntime":   with(connector.ObserveRuntime),
-	"prepareChallenge": with(connector.PrepareChallenge),
-	"attach":           with(connector.Attach),
-	"recordPending": with(func(s connector.Settings, in struct {
-		RuntimeGeneration string `json:"runtimeGeneration"`
-	}, _ string) (connector.Delta, error) {
-		return connector.RecordPending(s, in.RuntimeGeneration)
-	}),
-	"clearPending": with(func(s connector.Settings, in connector.PendingExpectation, _ string) (connector.Delta, error) {
-		return connector.ClearPending(s, in)
-	}),
-	"publishStop": with(connector.PublishStop),
-	"capture": with(func(s connector.Settings, _ struct{}, _ string) (connector.Delta, error) {
-		return connector.Capture(s)
-	}),
+	"observeRuntime": with(connector.ObserveRuntime),
+	"publishStop":    with(connector.PublishStop),
 }

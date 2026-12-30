@@ -28,7 +28,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -59,9 +59,6 @@ type (
 	connectorOwners struct {
 		connectorsvc.Session[*ConnectorParts]
 	}
-	connectorChecks struct {
-		workspacesvc.Session[*ConnectorParts]
-	}
 	connectorRoutes struct {
 		execution.Session[*ConnectorParts]
 	}
@@ -72,10 +69,11 @@ type (
 type Connector struct {
 	connectorPublications
 	connectorOwners
-	connectorChecks
 	connectorRoutes
 	// Service is the session of the one slot.
 	Service *sessionsvc.Service[*ConnectorParts]
+	// confirmations records that ChatGPT called over a slot's socket.
+	confirmations settingssvc.Confirmations
 	// Lifetime is the backend lifetime and Cancel ends it.
 	Lifetime context.Context
 	Cancel   context.CancelFunc
@@ -163,15 +161,12 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: settingsAuthority(held, root),
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}},
-		connectorChecks: connectorChecks{workspacesvc.Session[*ConnectorParts]{Route: func(p *ConnectorParts) (computerstore.Workspace, computerport.Clock) {
-			return p.Route.Workspace, p.Route.Clock
-		}, Refusal: workspacect.Refusal}},
 		connectorRoutes: connectorRoutes{execution.Session[*ConnectorParts]{Route: func(p *ConnectorParts) *execution.Route { return p.Route }}}}
 	c.home = connectorHome(c)
 	c.Service, err = sessionsvc.New(sessionsvc.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacect.StoreUnavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath},
-		Parts: c, Journal: c, Observer: c, Verifier: c, Digests: connectorinfra.Digest{}})
+		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})
 	if err != nil {
 		c.Cancel()
 		return nil, workspacect.StoreUnavailable()

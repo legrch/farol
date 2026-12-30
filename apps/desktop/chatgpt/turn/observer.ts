@@ -23,22 +23,6 @@ export type ChatGptTaskObserver = Readonly<{
   // the click acknowledgement. This is not evidence that ChatGPT accepted the
   // message or answered it.
   ping?: boolean;
-  // Only an app-bound connector check may finish from its exact
-  // local receipt. This proves the connector effect, never a model answer.
-  readConnectorReceipt?: () => Promise<boolean>;
-  // Content-free elapsed times for the one app-bound check; diagnostic only.
-  onConnectorTiming?: (
-    event: Readonly<{
-      stage:
-        | "started"
-        | "profile_ready"
-        | "send_requested"
-        | "send_acknowledged"
-        | "receipt_confirmed"
-        | "finished";
-      elapsedMs: number;
-    }>,
-  ) => void;
   onCorrelation?: (
     correlation: Readonly<{
       turnUserId: string;

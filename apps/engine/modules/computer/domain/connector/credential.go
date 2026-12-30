@@ -84,33 +84,30 @@ func RecordCredential(settings Settings, credential Credential) (Delta, error) {
 
 // BeginCredential fences the connector before the key file is replaced, so a
 // crash cannot leave an old admission pointing at new secret bytes. It never
-// starts over an unknown outcome, nor over a pending app check: beside one the
-// flag reads as that check alone, and the key change would not read as uncertain.
-// The desktop admits a check marked without the flag; this rule does not.
+// starts over an unknown outcome. The confirmation ends here: it was of the old
+// key.
 func BeginCredential(settings Settings) (Delta, error) {
 	connector := settings.Connector
-	if settings.Connect.OutcomeUnknown || connector.runtimeUnknown() || connector.AppPending() {
+	if settings.Connect.OutcomeUnknown || connector.runtimeUnknown() {
 		return Delta{}, RefusedUnknown
 	}
 	next := settings
 	next.Revision++
 	next.Connector = withdrawn(settings.Connector)
 	next.Connector.Generation++
+	next.Connector.Confirmation = nil
 	action := "Inspect the credential change before reconnecting."
 	next.Connect.Reachable = ReachabilityUnknown
-	next.Connect.Verified = nil
 	next.Connect.NeedsAction = &action
 	next.Connect.Unavailable = nil
 	next.Connect.OutcomeUnknown = true
 	return Apply(settings, next, false)
 }
 
-// CredentialFenced reports the fence of a key change and nothing else that is
-// unknown: BeginCredential withdrew the live records, while a pending app check
-// has its own mark and an unknown runtime its record.
+// CredentialFenced reports the fence of a key change: BeginCredential withdrew
+// the live record, while an unknown runtime keeps its own.
 func (s Settings) CredentialFenced() bool {
-	c := s.Connector
-	return s.Connect.OutcomeUnknown && !c.AppPending() && c.Runtime == nil && c.Challenge == nil && c.Attachment == nil
+	return s.Connect.OutcomeUnknown && s.Connector.Runtime == nil
 }
 
 // CompleteCredential settles the exact pending key write: the fence is set, the
@@ -129,9 +126,9 @@ func CompleteCredential(settings Settings, tunnelID string, generation uint64, r
 
 // ReleaseCredential takes the fence back when the owner of the key knows the
 // write never replaced it. It is bound to the exact document BeginCredential
-// published and never releases a pending app check.
+// published.
 func ReleaseCredential(settings Settings, generation, revision uint64) (Delta, error) {
-	if !settings.Connect.OutcomeUnknown || settings.Connector.AppPending() ||
+	if !settings.Connect.OutcomeUnknown ||
 		settings.Connector.Generation != generation || settings.Revision != revision ||
 		settings.Connector.runtimeUnknown() {
 		return Delta{}, RefusedUnknown
@@ -139,21 +136,19 @@ func ReleaseCredential(settings Settings, generation, revision uint64) (Delta, e
 	return release(settings, settings.Connector)
 }
 
-// release is the settlement that owns the credential fence. A pending app check
-// still holds the flag.
+// release is the settlement that owns the credential fence.
 func release(settings Settings, connector Connector) (Delta, error) {
 	next := settings
 	next.Revision++
 	next.Connector = connector
 	next.Connect = pendingReadiness(settings.Connect, connector, "")
-	next.Connect.OutcomeUnknown = connector.AppPending()
+	next.Connect.OutcomeUnknown = false
 	return Apply(settings, next, true)
 }
 
 // AdmitClient decides whether another tunnel client may take the place of the
 // saved one, before SelectClient saves it: not over an unknown outcome of the
-// key or the process, and not under a client that runs. A pending app check
-// alone refuses nothing: it says nothing about either, and SelectClient keeps it.
+// key or the process, and not under a client that runs.
 func AdmitClient(settings Settings, running bool) error {
 	switch {
 	case settings.Uncertain():
@@ -175,7 +170,14 @@ func SelectClient(settings Settings, client ClientSelection, now string) (Delta,
 		return Delta{}, nil
 	}
 	connector.TunnelClient = &TunnelClient{ClientSelection: client, VerifiedAt: now}
-	return reconfigure(settings, connector)
+	// The tunnel and the key stay, so what ChatGPT confirmed stays too.
+	next := settings
+	next.Revision++
+	next.Connector = withdrawn(connector)
+	next.Connector.Generation++
+	next.Connector = carried(settings.Connector, next.Connector)
+	next.Connect = pendingReadiness(settings.Connect, next.Connector, "")
+	return Apply(settings, next, false)
 }
 
 // SelectTunnel saves the tunnel ID. The saved ID again changes nothing.
@@ -191,13 +193,14 @@ func SelectTunnel(settings Settings, tunnelID string) (Delta, error) {
 	return reconfigure(settings, connector)
 }
 
-// reconfigure publishes a changed connector: a new generation with no live
-// record.
+// reconfigure publishes a changed tunnel or key: a new generation with no live
+// record and no confirmation.
 func reconfigure(settings Settings, connector Connector) (Delta, error) {
 	next := settings
 	next.Revision++
 	next.Connector = withdrawn(connector)
 	next.Connector.Generation++
+	next.Connector.Confirmation = nil
 	next.Connect = pendingReadiness(settings.Connect, next.Connector, "")
 	return Apply(settings, next, false)
 }

@@ -14,7 +14,7 @@ it("ready fixture construction cannot leak connection evidence into unfinished s
     unfinished.configuration.settings.connectors.secureMcp.tunnelId,
   ).toBeNull();
   expect(
-    unfinished.configuration.settings.connectors.secureMcp.attachment,
+    unfinished.configuration.settings.connectors.secureMcp.confirmed,
   ).toBeNull();
   expect(unfinished.configuration.settings.computer.workspaces).toEqual([]);
   expect(unfinished.configuration.settings.setup.chatgpt.verified).toBeNull();

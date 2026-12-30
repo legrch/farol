@@ -10,11 +10,10 @@ import "method/v1/name.proto";
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 
 // The session of the one open connector slot. The desktop's own pipe observes the
-// health, the polling and the verification of whatever slot is current; the socket
-// of a slot verifies and observes that very slot, and no other. No method opens or
-// closes a slot. A verification and its observation may renew the approval, as any
-// use of it does where the owner's consent allows that: no method widens what is
-// approved.
+// health, the polling and the connection of whatever slot is current; the socket
+// of a slot observes that very slot, and no other. No method opens or closes a
+// slot. An observation may renew the approval, as any use of it does where the
+// owner's consent allows that: no method widens what is approved.
 //
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there, without "Computer", and the same JSON fields. The
@@ -33,17 +32,8 @@ service ConnectorService {
   rpc Polling(ConnectorPollingRequest) returns (ConnectorPollingState) {
     option (farol.method.v1.outer_name) = "computer.connector.polling";
   }
-  // Answers the slot's challenge over one approved folder. The same challenge is
-  // answered again with the receipt it has, without another look at the folder.
-  rpc Verify(ConnectorVerify) returns (ConnectorVerificationState) {
-    option (farol.method.v1.outer_name) = "computer.connector.verify";
-  }
-  // Answers the slot's challenge where no folder is approved.
-  rpc VerifyCatalogue(ConnectorCatalogueVerify) returns (ConnectorVerificationState) {
-    option (farol.method.v1.outer_name) = "computer.connector.catalogueverify";
-  }
-  // Answers what is verified. The slot's own socket thereby acknowledges the
-  // armed status check.
+  // Answers that the connection stands. On the slot's own socket this is ChatGPT
+  // calling Farol, which is recorded as confirmed.
   rpc ObserveVerification(ConnectorVerificationQuery) returns (ConnectorVerificationState) {
     option (farol.method.v1.outer_name) = "computer.connector.verification";
   }
@@ -77,49 +67,12 @@ message ConnectorPollingRequest {
   ConnectorPollingSamples samples = 2;
 }
 
-message ConnectorVerify {
-  string challenge = 1;
-  string workspace_id = 2;
-  string call_id = 3;
-}
-
-message ConnectorCatalogueVerify {
-  string challenge = 1;
-  string call_id = 2;
-}
-
 message ConnectorVerificationQuery {
   ConnectorBinding binding = 1;
-  // The status check whose acknowledgement is asked for.
-  optional string check_id = 2;
+  reserved 2;
 }
 
-// The answered challenge over one folder. It names no file.
-message ConnectorVerificationReceipt {
-  ConnectorBinding binding = 1;
-  ConnectorExecution execution = 2;
-  string challenge_sha256 = 3;
-  string workspace_id = 4;
-  string call_id_sha256 = 5;
-  uint32 entry_count = 6;
-  bool truncated = 7;
-}
-
-// The answered challenge without a folder. It proves no file access.
-message ConnectorCatalogueVerificationReceipt {
-  ConnectorBinding binding = 1;
-  ConnectorExecution execution = 2;
-  string challenge_sha256 = 3;
-  string call_id_sha256 = 4;
-  uint32 workspace_count = 5;
-}
-
-// At most one receipt, with the digest of its bytes.
 message ConnectorVerificationState {
   ConnectorBinding binding = 1;
-  // The status check this observation acknowledged; an earlier one is not told.
-  optional string check_id = 2;
-  ConnectorVerificationReceipt receipt = 3;
-  optional string receipt_sha256 = 4;
-  ConnectorCatalogueVerificationReceipt catalogue_receipt = 5;
+  reserved 2 to 5;
 }

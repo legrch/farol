@@ -269,9 +269,8 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 			}
 			continue
 		}
-		// The stopped document the desktop wrote over the same one at the same
-		// time, as the recorded rows hold its digest.
-		const written = "042da07092553cd76d8a39c04a40ffe2ca6c9f62380f18546fcf92516ff444c3"
+		// The digest of the stopped document over the same one at the same time.
+		const written = "64561fdeb976fde186884c0360860d4fb519cf57e000d1c8cf77a949978398d6"
 		if receipt.EffectID != "effect" || receipt.DocumentDigest != intent.NextDigest ||
 			receipt.DocumentDigest != written || settings.DocumentDigest(file.saved) != written {
 			t.Fatal(name, receipt, intent)

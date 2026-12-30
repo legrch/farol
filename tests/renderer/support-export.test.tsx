@@ -281,13 +281,7 @@ describe("an export fences nothing", () => {
           } as never,
         ],
       };
-      for (const target of [
-        "computer",
-        "chat",
-        "model",
-        "attachment",
-        "shared",
-      ] as const)
+      for (const target of ["computer", "chat", "model", "shared"] as const)
         expect(dependencyFences(snapshot, target, [intent(state)])).toEqual({
           pending: false,
           unknown: false,

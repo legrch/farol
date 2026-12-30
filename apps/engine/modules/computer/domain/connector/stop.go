@@ -21,9 +21,9 @@ type Stop struct {
 	Revision *uint64 `json:"revision,omitempty"`
 }
 
-// PublishStop withdraws the live records of a stopped connector. After a known
+// PublishStop withdraws the live record of a stopped connector. After a known
 // folder check it keeps only an unreachable, generation-bound resume intent:
-// never readiness or a proof, and never over an unknown outcome.
+// never readiness, and never over an unknown outcome.
 func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 	if stop.Revision != nil && settings.Revision != *stop.Revision {
 		return Delta{}, RefusedAuthority
@@ -32,7 +32,7 @@ func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 		return Delta{}, RefusedUnknown
 	}
 	connector := settings.Connector
-	if connector.Runtime == nil && connector.Challenge == nil && connector.Attachment == nil && stop.Refusal == "" {
+	if connector.Runtime == nil && stop.Refusal == "" {
 		return Delta{}, nil
 	}
 	next := settings
@@ -64,14 +64,13 @@ func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 
 // Settle is the stop of a connector whose saved runtime is of unknown outcome,
 // for a caller that knows that the tunnel client of that start has ended. It
-// withdraws the live records and leaves the readiness pending: it proves no
+// withdraws the live record and leaves the readiness pending: it proves no
 // readiness and leaves nothing to resume. A runtime that is not unknown changes
 // nothing.
 //
-// The unknown flag stays only where a pending app check holds it, since the end
-// of a process says nothing about a Send. No other cause can be under an unknown
+// The unknown flag is cleared with it. No other cause can be under an unknown
 // runtime: BeginCredential refuses over one, and no write moves a runtime under
-// an older flag that no pending check holds.
+// an older flag.
 func Settle(settings Settings) (Delta, error) {
 	connector := settings.Connector
 	if !connector.runtimeUnknown() {
@@ -81,7 +80,7 @@ func Settle(settings Settings) (Delta, error) {
 	next.Revision++
 	next.Connector = withdrawn(connector)
 	next.Connect = pendingReadiness(settings.Connect, next.Connector, "")
-	next.Connect.OutcomeUnknown = connector.AppPending()
+	next.Connect.OutcomeUnknown = false
 	// Not through Apply, which refuses every write over an unknown outcome.
 	return diff(settings, next), nil
 }

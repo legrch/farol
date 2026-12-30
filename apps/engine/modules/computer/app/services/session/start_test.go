@@ -117,7 +117,7 @@ func (p *starting) ValidEndpoint(connector.Endpoint) bool { return true }
 
 func (p *starting) ValidOpened(connector.Opened) bool { return true }
 
-func (p *starting) EncodeLaunch(connector.Opened, string, string) ([]byte, error) {
+func (p *starting) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 	return []byte("launch"), nil
 }
 
@@ -232,7 +232,7 @@ func started(t *testing.T) (*Starts, *starting) {
 	var clock port.Clock = p
 	service, err := New(Dependencies[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: clock, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
-		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p, Digests: &digesterDouble{}})
+		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func (s *startSessions) Close(_ context.Context, cmd CloseCommand) (*CloseResult
 
 func startRequest(operation, runtime string) capability.OpenRequest {
 	return capability.OpenRequest{RequestID: "request-" + operation, OperationID: operation, RuntimeID: runtime, ComputerGeneration: 3,
-		ConnectorGeneration: 7, IntentDigest: strings.Repeat("b", 64), ChallengeSHA256: strings.Repeat("c", 64)}
+		ConnectorGeneration: 7, IntentDigest: strings.Repeat("b", 64)}
 }
 
 // openFailure is the open's end as the start reads it.
@@ -626,9 +626,9 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	publication, _ := s.Publication(ctx, 3)
 	request := startRequest("operation", "before")
 	request.ConnectorGeneration = 9007199254740993
-	challenge, root := request.ChallengeSHA256, "/profile/launch"
+	root := "/profile/launch"
 	want := OpenCommand{OperationID: "operation", Publication: publication, RuntimeID: "before", ConnectorGeneration: "9007199254740993",
-		LaunchDigest: request.IntentDigest, Challenge: &challenge, LifecycleRoot: &root}
+		LaunchDigest: request.IntentDigest, LifecycleRoot: &root}
 	opened, err := s.Open(ctx, request)
 	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
 		t.Fatal(opened, err)
@@ -658,7 +658,7 @@ var limits = []string{"", "a", "0", "01", "7", "-1", "9007199254740991", "900719
 // A command is refused before the session exactly where the desktop's wire
 // refuses it.
 func TestACommandHasTheShapeOfItsWire(t *testing.T) {
-	challenge, root, parent := strings.Repeat("c", 64), "/profile/launch", "parent"
+	root, parent := "/profile/launch", "parent"
 	from := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
 	open := OpenCommand{Publication: connectorwire.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, RuntimeID: "runtime", ConnectorGeneration: "7",
@@ -674,7 +674,7 @@ func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 		request := wire.ComputerConnectorOpen{Publication: wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
 			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID},
 			RuntimeId: open.RuntimeID, ConnectorGeneration: open.ConnectorGeneration, LaunchDigest: open.LaunchDigest,
-			ChallengeSha256: open.Challenge, LifecycleRoot: open.LifecycleRoot}
+			LifecycleRoot: open.LifecycleRoot}
 		if open.RecoveryFrom != nil {
 			binding := bindingOf(*open.RecoveryFrom)
 			request.RecoveryFrom = &binding
@@ -698,15 +698,15 @@ func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 	// limit. An empty root passes the shape.
 	compare("nothing optional")
 	open.LifecycleRoot = &root
-	compare("a root without a challenge")
-	open.Challenge, open.RecoveryFrom = &challenge, &from
+	compare("a root")
+	open.RecoveryFrom = &from
 	compare("everything")
 	if accepted != 3 {
 		t.Fatal("the fixture has no shape", accepted)
 	}
 	for i, member := range []*string{&open.Publication.Fence, &open.Publication.StoreRevision, &open.Publication.SettingsRevision,
 		&open.Publication.Generation, &open.Publication.ApprovalDigest, &open.Publication.PublishOperationID, &open.RuntimeID,
-		&open.ConnectorGeneration, &open.LaunchDigest, &challenge, &root, &from.BuildID, &from.ProfileID, &from.BackendGeneration,
+		&open.ConnectorGeneration, &open.LaunchDigest, &root, &from.BuildID, &from.ProfileID, &from.BackendGeneration,
 		&from.RuntimeID, &from.ConnectorGeneration, &parent} {
 		good := *member
 		for _, value := range limits {

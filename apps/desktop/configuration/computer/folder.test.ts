@@ -494,7 +494,7 @@ describe("choosing a folder", () => {
   });
 
   it("adds by the pick Go keeps, or by a folder chosen at the add", async () => {
-    const f = fixture({ change: done({ workspaceId }) });
+    const f = fixture({ change: done({ workspaceId, revision: "7" }) });
     await f.run({
       kind: "computer.add-workspace",
       selectionId: operationId,
@@ -514,8 +514,19 @@ describe("a folder command saved over access that is held", () => {
   const held: Reply = {
     status: "done",
     code: caveat,
-    answer: { status: "done", code: caveat, workspaceId },
+    answer: { status: "done", code: caveat, workspaceId, revision: "7" },
   };
+
+  it.each([undefined, "0", "9007199254740992"])(
+    "does not infer an approval revision from settings for %s",
+    async (revision) => {
+      const f = fixture({ change: done({ workspaceId, revision }) });
+      await expect(
+        f.run({ kind: "computer.add-workspace", selectionId: operationId }),
+      ).resolves.toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
+      expect(f.asked).toHaveLength(1);
+    },
+  );
 
   it("shows a saved selection with its caveat", async () => {
     const f = fixture({ change: held });
@@ -524,7 +535,11 @@ describe("a folder command saved over access that is held", () => {
     ).resolves.toMatchObject({
       ok: true,
       caveat,
-      evidence: { kind: "computer.workspace-selection", workspaceId },
+      evidence: {
+        kind: "computer.workspace-selection",
+        workspaceId,
+        revision: 7,
+      },
     });
   });
 });

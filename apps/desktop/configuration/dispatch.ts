@@ -193,9 +193,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "connector.start":
       case "connector.repair":
       case "connector.check-health":
-      case "connector.check-attachment":
-      case "connector.verify-app":
-      case "connector.verify-separate-app":
       case "connector.stop":
         return configurationConnector().configureAdmittedConnector(command);
 

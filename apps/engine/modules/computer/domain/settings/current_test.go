@@ -12,9 +12,8 @@ func TestNothingIsStaleInACurrentDocument(t *testing.T) {
 		t.Fatal("a current record was withdrawn")
 	}
 	for name, step := range map[string]func() (*document.Object, error){
-		"carried":  func() (*document.Object, error) { return carried(d, d, false) },
-		"stale":    func() (*document.Object, error) { return stale(d) },
-		"retained": func() (*document.Object, error) { return retained(d, d) },
+		"carried": func() (*document.Object, error) { return carried(d, d, false) },
+		"stale":   func() (*document.Object, error) { return stale(d) },
 	} {
 		if next, err := step(); err != nil || next != d {
 			t.Error(name, err)
@@ -75,8 +74,7 @@ func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
 	d := rich(t)
 	marked := d.With("computer.generation", uint64(5)).With("setup.computer.outcomeUnknown", true)
 	next, err := carried(d, marked, false)
-	if err != nil || next.Count("connectors.secureMcp.runtime.computerGeneration") != 5 ||
-		next.Get("connectors.secureMcp.challenge") != nil || next.Get("connectors.secureMcp.attachment") != nil {
+	if err != nil || next.Count("connectors.secureMcp.runtime.computerGeneration") != 5 {
 		t.Fatal(err, string(document.Compact(next.At("connectors"))))
 	}
 	if next.Text("setup.connect.needsAction") == "" {
@@ -95,14 +93,6 @@ func TestAGenerationTheOwnerDidNotChooseCarriesTheRuntime(t *testing.T) {
 	lost, err := stale(marked)
 	if err != nil || lost.Get("connectors.secureMcp.runtime") != nil {
 		t.Fatal("stale before carried keeps nothing", err)
-	}
-}
-
-func TestAClearedAttachmentIsKeptAsTheLastProof(t *testing.T) {
-	d := rich(t).With("connectors.secureMcp.lastVerifiedAttachment", nil)
-	next, err := retained(d, d.With("connectors.secureMcp.attachment", nil))
-	if err != nil || next.Text("connectors.secureMcp.lastVerifiedAttachment.tunnelId") != "tunnel_fixture" {
-		t.Fatal(err, string(document.Compact(next.At("connectors"))))
 	}
 }
 

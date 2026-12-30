@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { stepWindow } from "../../../../../tests/renderer/setup-fixture";
 import { initial } from "../../window/snapshot";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -17,6 +18,30 @@ const intent = (state: Intent["state"], code: string | null): Intent => ({
 });
 
 describe("setupCompletionKey", () => {
+  it("finishes once when this core observes the saved connection running", () => {
+    const state = stepWindow();
+    const configure = vi.fn(async () => intent("applied", null));
+    let snapshot = state;
+    const complete = createCompletion({
+      snapshot: () => snapshot,
+      disposed: () => false,
+      configure,
+    });
+    for (const connectionRuntime of [
+      "stopped",
+      "restoring",
+      "resuming",
+    ] as const) {
+      snapshot = { ...state, connectionRuntime };
+      complete();
+      expect(configure).not.toHaveBeenCalled();
+    }
+    snapshot = { ...state, connectionRuntime: "running" };
+    complete();
+    complete();
+    expect(configure).toHaveBeenCalledTimes(1);
+  });
+
   it("never completes without ready settings or after disposal", () => {
     expect(setupCompletionKey({ ...initial }, false)).toBeNull();
     const notReady = {
@@ -55,11 +80,9 @@ describe("setup completion rearming", () => {
 });
 
 describe("the command that completes setup", () => {
-  const sha = "a".repeat(64);
   it.each([
     ["settings:chatgpt.verify:", true],
     ["settings:chatgpt.verify:x", false],
-    [`settings:connector.verify-separate-app:${sha}`, true],
     ["settings:connector.start:", false],
   ])("completesSetupKey(%s) is %s", (key, expected) =>
     expect(completesSetupKey(key)).toBe(expected),

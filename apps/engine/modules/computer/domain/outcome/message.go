@@ -78,7 +78,6 @@ var causes = words([][2]string{
 	{"selected_codex_read_unavailable selected_codex_read_selection_invalid", "The selected Codex turn cannot be read now: ask the owner."},
 	{"COMPUTER_CONNECTION_CHECK_BUSY", "Farol is starting or changing the connection: wait a moment before the next call."},
 	{"COMPUTER_CONNECTION_CHECK_REFUSED COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED", "Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT."},
-	{"CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH", "That is not the current challenge: only the one in the owner's current request counts."},
 })
 
 // ofTool is where one tool has another next step for the same code.
@@ -105,7 +104,6 @@ var not = map[catalogue.Kind]string{
 	catalogue.Start:  "This call started nothing.",
 	catalogue.Cancel: "This call cancelled nothing. Read the command with computer_shell_read for how it stands.",
 	catalogue.Task:   "This call did not do what was asked.",
-	catalogue.Check:  "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT.",
 }
 
 // before points at an earlier call: a start or a change can be refused ahead of
@@ -121,7 +119,6 @@ var maybe = map[catalogue.Kind]string{
 	catalogue.Start:  "The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner.",
 	catalogue.Cancel: "The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.",
 	catalogue.Task:   "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.",
-	catalogue.Check:  "The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.",
 }
 
 // again is the sentence about a new attempt.

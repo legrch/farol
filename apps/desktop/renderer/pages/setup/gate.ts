@@ -6,7 +6,6 @@ import type {
   SetupCheckResult,
   StepCheck,
 } from "../../checkpoint/model";
-import { provenByCheck } from "../../computer/check/kinds";
 import { attachmentStep } from "../../computer/check/step";
 import {
   connectionStep,
@@ -41,11 +40,6 @@ export function setupStepCheck(
   return checks[step](snapshot, inputsChanged, local);
 }
 
-const provenBySetup = {
-  connection: provenByConnection,
-  attachment: provenByCheck,
-};
-
 /** Whether a passing setup step proves what this action was for. */
 export function setupProves(
   intent: Intent,
@@ -57,10 +51,10 @@ export function setupProves(
       intent.guideCheckOnly === true &&
       setupStepCheck(snapshot, "folders", false, local).state === "success"
     );
-  return (["connection", "attachment"] as const).some(
-    (step) =>
-      provenBySetup[step].some((command) =>
-        intent.id.startsWith(`settings:${command}:`),
-      ) && setupStepCheck(snapshot, step, false, local).state === "success",
+  return (
+    provenByConnection.some((command) =>
+      intent.id.startsWith(`settings:${command}:`),
+    ) &&
+    setupStepCheck(snapshot, "connection", false, local).state === "success"
   );
 }

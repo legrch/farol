@@ -25,8 +25,8 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
 		t.Fatal(outcome.Status, outcome.Code)
 	}
-	// What was sent is recorded, and no challenge is published after it.
-	if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady || w.called("challenge") {
+	// What was sent is recorded.
+	if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady {
 		t.Fatal(runtime, w.calls())
 	}
 }
@@ -48,7 +48,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	w, s = newWorld(t, "stopped")
 	w.hooks["start"] = func() { abandon(s) }
 	outcome := run(t, s, StartCommand{})
-	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || w.called("challenge") {
+	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	if runtime := w.runtime(t); runtime != nil && runtime.State == connector.RuntimeReady {
@@ -65,7 +65,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 // Every question before an effect is asked: a withdrawal that arrives during one
 // step sends nothing more.
 func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
-	order := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources", "configure",
+	order := []string{"original-stop", "verify", "key", "open", "prepare", "resources", "configure",
 		"profile-write", "doctor"}
 	for i, step := range order {
 		w, s := newWorld(t, "stopped")

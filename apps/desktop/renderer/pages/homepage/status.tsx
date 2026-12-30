@@ -35,11 +35,6 @@ export function StatusCard({
         <details className="home-connection-details">
           <summary>Connection details</summary>
           <p>Local connection checked {status.checked}.</p>
-          {status.verification && (
-            <p>
-              {status.verification.name}: {status.verification.when}
-            </p>
-          )}
           {status.check && (
             <button disabled={status.check.disabled} onClick={() => onCheck()}>
               Check local connection

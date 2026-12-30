@@ -38,7 +38,6 @@ func TestSettingsRowsThroughTheTable(t *testing.T) {
 			if connector["runtime"] != nil && connector["runtime"] != "" {
 				record["runtime"] = map[string]any{"state": connector["runtime"]}
 			}
-			record["appVerificationPending"] = connector["appPending"]
 			facts["connector"] = record
 			facts["connect"] = map[string]any{"outcomeUnknown": connector["connectUnknown"]}
 		}

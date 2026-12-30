@@ -126,14 +126,13 @@ func shaped(name string, value any) bool {
 }
 
 // EncodeLaunch is the original launch file: one JSON line of the opened
-// report under its lifecycle root and challenge.
-func (Codec) EncodeLaunch(opened domain.Opened, lifecycleRoot, challenge string) ([]byte, error) {
+// report under its lifecycle root.
+func (Codec) EncodeLaunch(opened domain.Opened, lifecycleRoot string) ([]byte, error) {
 	data, err := json.Marshal(struct {
-		Schema          string                       `json:"schema"`
-		Opened          wire.ComputerConnectorOpened `json:"opened"`
-		LifecycleRoot   string                       `json:"lifecycleRoot"`
-		ChallengeSHA256 string                       `json:"challengeSha256"`
-	}{launchSchema, OpenedToWire(opened), lifecycleRoot, challenge})
+		Schema        string                       `json:"schema"`
+		Opened        wire.ComputerConnectorOpened `json:"opened"`
+		LifecycleRoot string                       `json:"lifecycleRoot"`
+	}{launchSchema, OpenedToWire(opened), lifecycleRoot})
 	if err != nil {
 		return nil, err
 	}

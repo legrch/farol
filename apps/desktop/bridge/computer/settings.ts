@@ -9,14 +9,7 @@ import {
 import {
   validate,
   type ComputerCustodyAnswer,
-  type ComputerCustodyAttach,
-  type ComputerCustodyBegin,
-  type ComputerCustodyBegun,
-  type ComputerCustodyClaim,
-  type ComputerCustodyClear,
   type ComputerCustodyConfigure,
-  type ComputerCustodyConfirm,
-  type ComputerCustodyEvidence,
   type ComputerCustodyRecovery,
   type Empty,
   type Json,
@@ -30,10 +23,9 @@ import {
 // The desktop's side of the settings document. Go is its only writer and the
 // only judge of it: this asks for one change at a time, gets done, refused
 // (nothing was written) or unknown, and shows whatever state Go answers or
-// announces. A request is made once and never again. The connector key and the
-// app verification are changes of that document which Go alone decides, so they
-// are asked here too: the key crosses once, in the body of that one request,
-// and is not kept.
+// announces. A request is made once and never again. The connector key is a
+// change of that document which Go alone decides, so it is asked here too: the
+// key crosses once, in the body of that one request, and is not kept.
 
 export type SettingsReply = Readonly<{
   status: "done" | "refused" | "unknown";
@@ -43,11 +35,6 @@ export type SettingsReply = Readonly<{
 /** The commands of Go's owner of the connector key, by their method. */
 export type CustodyCalls = Readonly<{
   configure: ComputerCustodyConfigure;
-  begin: ComputerCustodyBegin;
-  claim: ComputerCustodyClaim;
-  clear: ComputerCustodyClear;
-  attach: ComputerCustodyAttach;
-  confirm: ComputerCustodyConfirm;
   settle: Empty;
 }>;
 
@@ -56,19 +43,10 @@ export type CustodyReply = SettingsReply &
     /** Only where Go answered a key change: what it can still settle. */
     recovery?: ComputerCustodyRecovery | null;
     stored?: boolean | undefined;
-    /** Only where Go says that a check may go on: it grants no Send. */
-    begun?: ComputerCustodyBegun | undefined;
-    evidence?: ComputerCustodyEvidence | undefined;
-    withdrawn?: boolean | undefined;
   }>;
 
 const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
   configure: "ComputerCustodyConfigure",
-  begin: "ComputerCustodyBegin",
-  claim: "ComputerCustodyClaim",
-  clear: "ComputerCustodyClear",
-  attach: "ComputerCustodyAttach",
-  confirm: "ComputerCustodyConfirm",
   settle: "Empty",
 };
 // The core consumed this operation before.
@@ -95,8 +73,6 @@ export type OwnerAnswer = Readonly<{
 }>;
 
 const changeMillis = 16000;
-// Go waits up to 45 s for the proof of a check before it records it.
-const confirmMillis = 75_000;
 const waitMillis = 15000;
 // How long a settled read waits for a write under way.
 const settleMillis = 5000;
@@ -209,24 +185,14 @@ export class SettingsDocuments {
       `computer.custody.${call}`,
       body as unknown as Json,
       { body: custodyShapes[call], answer: "ComputerCustodyAnswer" },
-      {
-        effect: call !== "begin",
-        timeoutMs: call === "confirm" ? confirmMillis : changeMillis,
-      },
+      { effect: true, timeoutMs: changeMillis },
     );
     const reply = { status, ...(code === undefined ? {} : { code }) };
-    // A report requires Go's explicit answer about the pending mark.
-    // A transport-level refusal cannot describe a message already handed over.
-    if (call === "clear" && answer?.withdrawn === undefined)
-      return unknownReply;
     if (!answer) return reply;
     return {
       ...reply,
       ...(call === "configure" ? { recovery: answer.recovery ?? null } : {}),
       stored: answer.stored,
-      begun: answer.begun,
-      evidence: answer.evidence,
-      ...(call === "clear" ? { withdrawn: answer.withdrawn } : {}),
     };
   }
 

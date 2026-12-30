@@ -142,9 +142,6 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 	if owners {
 		saved = connector.StopSaved
 	}
-	if s.deps.Receipts.Clear(kept) != nil {
-		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
-	}
 	if pending != nil {
 		pending.confirmed = result.Status == Done && result.Code == "" && !s.deps.Starts.State().Unresolved
 	}

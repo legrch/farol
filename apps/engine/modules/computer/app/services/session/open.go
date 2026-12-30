@@ -12,16 +12,14 @@ import (
 // OpenCommand opens the backend lifetime's connector slot. The caller has
 // already validated the request's wire shape; the caller supplies exact
 // acknowledged Settings provenance, never workspaces, capabilities or
-// execution IDs. Challenge and LifecycleRoot are absent when nil; a lifecycle
-// root needs a challenge. RecoveryFrom names the closed slot an automatic
-// recovery Open replaces.
+// execution IDs. LifecycleRoot is absent when nil. RecoveryFrom names the closed
+// slot an automatic recovery Open replaces.
 type OpenCommand struct {
 	OperationID         string
 	Publication         wire.Publication
 	RuntimeID           string
 	ConnectorGeneration string
 	LaunchDigest        string
-	Challenge           *string
 	LifecycleRoot       *string
 	RecoveryFrom        *wire.Binding
 }
@@ -70,7 +68,7 @@ const (
 // lifecycle root has none: the codec judges it.
 func (c OpenCommand) shaped() bool {
 	return c.Publication.Valid() && wire.ValidID(c.RuntimeID) && wire.ValidDecimal(c.ConnectorGeneration) &&
-		connector.ValidDigest(c.LaunchDigest) && (c.Challenge == nil || connector.ValidDigest(*c.Challenge)) &&
+		connector.ValidDigest(c.LaunchDigest) &&
 		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
 }
 
@@ -120,7 +118,7 @@ func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool)
 	if s.home.Composition().Foreign {
 		return nil, s.unavailable()
 	}
-	if cmd.LifecycleRoot != nil && (cmd.Challenge == nil || !s.codec.ValidLifecycleRoot(*cmd.LifecycleRoot)) {
+	if cmd.LifecycleRoot != nil && !s.codec.ValidLifecycleRoot(*cmd.LifecycleRoot) {
 		return nil, s.unavailable()
 	}
 	if err = s.root.Claim(cmd.OperationID); err != nil {

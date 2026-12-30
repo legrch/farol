@@ -3,37 +3,37 @@
   "cases": [
     {
       "name": "document:ready",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:write",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:twin",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:pending",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": {\n      \"operationId\": \"00000000-0000-4000-8000-0000000000ee\",\n      \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n      \"relativePath\": \"notes/a.txt\",\n      \"computerGeneration\": 1,\n      \"submittedAt\": \"2026-10-04T08:59:00.000Z\",\n      \"backend\": \"go-owner-v2\",\n      \"profileId\": \"00000000-0000-4000-8000-0000000000dd\",\n      \"beforeSha256\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"\n    }\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": {\n      \"operationId\": \"00000000-0000-4000-8000-0000000000ee\",\n      \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n      \"relativePath\": \"notes/a.txt\",\n      \"computerGeneration\": 1,\n      \"submittedAt\": \"2026-10-04T08:59:00.000Z\",\n      \"backend\": \"go-owner-v2\",\n      \"profileId\": \"00000000-0000-4000-8000-0000000000dd\",\n      \"beforeSha256\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"\n    }\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:legacy",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": {\n      \"operationId\": \"00000000-0000-4000-8000-0000000000ee\",\n      \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n      \"relativePath\": \"notes/a.txt\",\n      \"computerGeneration\": 1,\n      \"submittedAt\": \"2026-10-04T08:59:00.000Z\"\n    }\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"write\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": {\n      \"operationId\": \"00000000-0000-4000-8000-0000000000ee\",\n      \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n      \"relativePath\": \"notes/a.txt\",\n      \"computerGeneration\": 1,\n      \"submittedAt\": \"2026-10-04T08:59:00.000Z\"\n    }\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.write/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"mutable-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:uncertain",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"outcome_unknown\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": null,\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": true\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"outcome_unknown\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": true\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     {
       "name": "document:git",
-      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        },\n        \"gitMetadata\": {\n          \"gitDirectory\": \"/farol-folders/git/worktrees/a\",\n          \"commonDirectory\": \"/farol-folders/git\"\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"challenge\": null,\n      \"attachment\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"challengeSha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n        \"receiptSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"lastVerifiedAttachment\": null\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
+      "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        },\n        \"gitMetadata\": {\n          \"gitDirectory\": \"/farol-folders/git/worktrees/a\",\n          \"commonDirectory\": \"/farol-folders/git\"\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
     { "name": "document:broken", "document": "{", "steps": [] },
@@ -67,7 +67,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -79,14 +79,14 @@
             "workspaceId": "00000000-0000-4000-8000-000000000101"
           },
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         },
         {
           "op": "add",
           "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         }
       ]
     },
@@ -120,7 +120,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -135,7 +135,7 @@
             "workspaceId": "00000000-0000-4000-8000-000000000101"
           },
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "04e73fed0ed2435f"
+          "d": "4bf5e93d10d52b2a"
         }
       ]
     },
@@ -161,7 +161,7 @@
             "displayPath": "/farol-folders/a"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -173,7 +173,7 @@
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
           "e": ["measure:/farol-folders/a", "add"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -186,28 +186,28 @@
           "a": { "picked": { "state": "cancelled" } },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
           "a": { "picked": { "state": "invalid" } },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "picked": { "state": "cancelled" } },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "picked": { "state": "invalid" } },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -234,7 +234,7 @@
             "workspaceId": "00000000-0000-4000-8000-000000000101"
           },
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         }
       ]
     },
@@ -268,7 +268,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
@@ -283,7 +283,7 @@
           "f": { "agent": true },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -291,7 +291,7 @@
           "f": { "agent": true },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -303,7 +303,7 @@
             "workspaceId": "00000000-0000-4000-8000-000000000101"
           },
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         }
       ]
     },
@@ -332,14 +332,14 @@
           "during": { "facts": { "agent": true } },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "selectionId": "00000000-0000-4000-8000-000000000999" },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -373,21 +373,21 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
           "a": { "picked": { "state": "cancelled" } },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -421,7 +421,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -429,7 +429,7 @@
           "later": 300000,
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
@@ -449,7 +449,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -462,7 +462,7 @@
             "workspaceId": "00000000-0000-4000-8000-000000000101"
           },
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         }
       ]
     },
@@ -496,21 +496,21 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "selectionId": "00000000-0000-4000-8000-000000000005" },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
           "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -544,7 +544,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -559,7 +559,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/new"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
@@ -579,7 +579,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -587,7 +587,7 @@
           "disk": { "/farol-folders/new": null },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/new"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -613,7 +613,7 @@
             "displayPath": "/farol-folders/a"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -628,7 +628,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -662,7 +662,7 @@
             "displayPath": "/farol-folders/home/.ssh"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -670,7 +670,7 @@
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "WORKSPACE_SELECTION_PROTECTED",
           "e": ["measure:/farol-folders/home/.ssh", "add"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -704,7 +704,7 @@
             "displayPath": "/farol-folders/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -714,7 +714,7 @@
             "measure:/farol-folders/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
             "add"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -748,7 +748,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -757,7 +757,7 @@
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -791,7 +791,7 @@
             "displayPath": "/farol-folders/new"
           },
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
@@ -800,7 +800,7 @@
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/new", "add"],
-          "d": "658f70e86ffa4da0"
+          "d": "0d9a82655a5f5a59"
         }
       ]
     },
@@ -830,7 +830,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "b9475138bb2f3d8d"
+          "d": "63237f5ca91d0538"
         },
         {
           "op": "check",
@@ -854,7 +854,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "a722739fc3e8bf75"
+          "d": "858521abd6cc54b0"
         }
       ]
     },
@@ -870,7 +870,7 @@
           },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "check",
@@ -880,7 +880,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_REQUIRED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -897,7 +897,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_NOT_FOUND",
           "e": ["measure:/farol-folders/a", "check"],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -934,7 +934,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "20e1bee7e174d105"
+          "d": "8bf4480905c962f9"
         }
       ]
     },
@@ -955,7 +955,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -976,7 +976,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -997,7 +997,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -1018,7 +1018,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -1039,7 +1039,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -1060,7 +1060,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         }
       ]
     },
@@ -1089,7 +1089,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "62251b89f2a4cedc"
+          "d": "c2050930f478bb5b"
         },
         {
           "op": "check",
@@ -1112,7 +1112,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "76e963c4b96eb0be"
+          "d": "76302ab5be737352"
         }
       ]
     },
@@ -1151,7 +1151,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "20e1bee7e174d105"
+          "d": "8bf4480905c962f9"
         }
       ]
     },
@@ -1181,7 +1181,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "ce074b80524b79d3"
+          "d": "40b6d177aa658280"
         }
       ]
     },
@@ -1211,7 +1211,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "check"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1229,7 +1229,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "check"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1266,7 +1266,7 @@
             "running",
             "verify"
           ],
-          "d": "accdd0d5bd799f49"
+          "d": "af054cabcecbc9f4"
         },
         {
           "op": "verify",
@@ -1298,7 +1298,7 @@
             "running",
             "verify"
           ],
-          "d": "8ba92753cef839e8"
+          "d": "42fab117e305c4b4"
         },
         {
           "op": "verify",
@@ -1328,7 +1328,7 @@
             "running",
             "verify"
           ],
-          "d": "093a6e97ec6a5208"
+          "d": "6f314c20b2d5e740"
         }
       ]
     },
@@ -1366,7 +1366,7 @@
             "running",
             "verify"
           ],
-          "d": "735c4f22ff8b1ea5"
+          "d": "efceaa80d61e6ec4"
         }
       ]
     },
@@ -1400,7 +1400,7 @@
             "running",
             "verify"
           ],
-          "d": "c620b508a7dcd1f5"
+          "d": "3b9576d99c656f9a"
         }
       ]
     },
@@ -1432,7 +1432,7 @@
             "running",
             "verify"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "verify",
@@ -1463,7 +1463,7 @@
             "running",
             "verify"
           ],
-          "d": "b6ba57d840be2e79"
+          "d": "fde0c6a00cc316ae"
         }
       ]
     },
@@ -1496,7 +1496,7 @@
             "running",
             "verify"
           ],
-          "d": "88b9f8c50e47c7b6"
+          "d": "f6fbee7721a37beb"
         }
       ]
     },
@@ -1512,7 +1512,7 @@
           },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1644,7 +1644,7 @@
             "running",
             "verify"
           ],
-          "d": "b6ba57d840be2e79"
+          "d": "fde0c6a00cc316ae"
         }
       ]
     },
@@ -1669,7 +1669,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1694,7 +1694,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1712,7 +1712,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1753,7 +1753,7 @@
             "running",
             "verify"
           ],
-          "d": "6b1bc5a2cf7b77da"
+          "d": "aaa35bb1a0d7dc3b"
         }
       ]
     },
@@ -1783,7 +1783,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "measure:/farol-folders/a"
           ],
-          "d": "6cb845752b466d26"
+          "d": "fe6ec52124c4e368"
         },
         {
           "op": "verify",
@@ -1811,7 +1811,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "measure:/farol-folders/a"
           ],
-          "d": "6cb845752b466d26"
+          "d": "fe6ec52124c4e368"
         },
         {
           "op": "verify",
@@ -1841,7 +1841,7 @@
             "running",
             "verify"
           ],
-          "d": "e4451e5876ad74b6"
+          "d": "0bbb5eb7682d7bbe"
         }
       ]
     },
@@ -1858,7 +1858,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         },
         {
           "op": "verify",
@@ -1868,7 +1868,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -1892,7 +1892,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -1909,7 +1909,7 @@
           "disk": { "/farol-folders/b": null },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/b"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1927,7 +1927,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1945,7 +1945,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1963,7 +1963,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1981,7 +1981,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "AUTHORITY_CHANGE_IN_PROGRESS",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -1999,7 +1999,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2017,7 +2017,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2034,7 +2034,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
-          "d": "3d1fe10d21958094"
+          "d": "e81407272328e94c"
         }
       ]
     },
@@ -2051,7 +2051,7 @@
           "f": { "running": true },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": ["measure:/farol-folders/b", "running"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "verify",
@@ -2062,7 +2062,7 @@
           "f": { "connecting": true },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": ["measure:/farol-folders/b"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "verify",
@@ -2073,7 +2073,7 @@
           "f": { "agent": true },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": ["measure:/farol-folders/b", "running"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2090,7 +2090,7 @@
           "faults": [{ "on": "bind", "kind": "save" }],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/b", "running", "bind"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2112,7 +2112,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2134,7 +2134,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2156,7 +2156,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2176,7 +2176,7 @@
             "measure:/farol-folders/a",
             "inspect:1:00000000-0000-4000-8000-000000000001"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2196,7 +2196,7 @@
             "measure:/farol-folders/a",
             "inspect:1:00000000-0000-4000-8000-000000000001"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2216,7 +2216,7 @@
             "measure:/farol-folders/a",
             "inspect:1:00000000-0000-4000-8000-000000000001"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2246,7 +2246,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2287,7 +2287,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2328,7 +2328,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2360,7 +2360,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -2391,7 +2391,7 @@
             "measure:/farol-folders/a",
             "running"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2421,7 +2421,7 @@
             "inspect:1:00000000-0000-4000-8000-000000000001",
             "measure:/farol-folders/a"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2452,7 +2452,7 @@
             "measure:/farol-folders/a",
             "running"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2483,7 +2483,7 @@
             "measure:/farol-folders/a",
             "running"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2515,7 +2515,7 @@
             "running",
             "verify"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2547,7 +2547,7 @@
             "running",
             "verify"
           ],
-          "d": "b6ba57d840be2e79"
+          "d": "fde0c6a00cc316ae"
         }
       ]
     },
@@ -2582,7 +2582,7 @@
             "truncated": false
           },
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2629,7 +2629,7 @@
             "scanLimited": true
           },
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2646,7 +2646,7 @@
           },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "list",
@@ -2657,7 +2657,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_REQUIRED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2669,7 +2669,7 @@
           },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2681,7 +2681,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_REQUIRED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2716,7 +2716,7 @@
             "truncated": false
           },
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2747,7 +2747,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2775,7 +2775,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2806,7 +2806,7 @@
           },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2842,7 +2842,7 @@
             "truncated": false
           },
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "88b9f8c50e47c7b6"
+          "d": "f6fbee7721a37beb"
         }
       ]
     },
@@ -2860,7 +2860,7 @@
           "core": { "list": { "refused": "WORKSPACE_PATH_REFUSED" } },
           "r": "WORKSPACE_PATH_REFUSED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2873,7 +2873,7 @@
           "core": { "search": { "refused": "WORKSPACE_PATH_REFUSED" } },
           "r": "WORKSPACE_PATH_REFUSED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2891,7 +2891,7 @@
           "core": { "list": { "refused": "WORKSPACE_SEARCH_TIMEOUT" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2904,7 +2904,7 @@
           "core": { "search": { "refused": "WORKSPACE_SEARCH_TIMEOUT" } },
           "r": "WORKSPACE_SEARCH_TIMEOUT",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2922,7 +2922,7 @@
           "core": { "list": { "refused": "WORKSPACE_NOT_TEXT" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2935,7 +2935,7 @@
           "core": { "search": { "refused": "WORKSPACE_NOT_TEXT" } },
           "r": "WORKSPACE_NOT_TEXT",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2953,7 +2953,7 @@
           "core": { "list": { "refused": "AUTHORITY_PATH_DENIED" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2966,7 +2966,7 @@
           "core": { "search": { "refused": "AUTHORITY_PATH_DENIED" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -2984,7 +2984,7 @@
           "core": { "list": { "unknown": "connection_lost" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -2997,7 +2997,7 @@
           "core": { "search": { "unknown": "connection_lost" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -3015,7 +3015,7 @@
           "core": { "list": { "unknown": "WORKSPACE_NOT_TEXT" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         },
         {
           "op": "search",
@@ -3028,7 +3028,7 @@
           "core": { "search": { "unknown": "WORKSPACE_NOT_TEXT" } },
           "r": "WORKSPACE_READ_FAILED",
           "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -3070,7 +3070,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3089,7 +3089,7 @@
             "expiresAt": "2026-10-04T09:10:00.000Z"
           },
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3140,7 +3140,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3174,7 +3174,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3191,7 +3191,7 @@
           "f": { "editing": true },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3201,7 +3201,7 @@
           },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3211,7 +3211,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_REQUIRED",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3221,7 +3221,7 @@
           },
           "r": "WORKSPACE_FILE_PICKER_CANCELLED",
           "e": ["picker"],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3231,7 +3231,7 @@
           },
           "r": "WORKSPACE_FILE_SELECTION_INVALID",
           "e": ["picker"],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3241,7 +3241,7 @@
           },
           "r": "WORKSPACE_FILE_SELECTION_INVALID",
           "e": ["picker"],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3257,7 +3257,7 @@
           },
           "r": "WORKSPACE_WRITE_APPROVAL_REQUIRED",
           "e": [],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -3273,7 +3273,7 @@
           },
           "r": "WORKSPACE_MUTATION_RESULT_PENDING",
           "e": [],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         }
       ]
     },
@@ -3293,7 +3293,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3305,7 +3305,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3325,7 +3325,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3337,7 +3337,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3357,7 +3357,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3369,7 +3369,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3401,7 +3401,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3413,7 +3413,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3445,7 +3445,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3457,7 +3457,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3500,7 +3500,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "3a9ae49b840075a7"
+          "d": "cabcf4104d253cea"
         }
       ]
     },
@@ -3542,7 +3542,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3555,7 +3555,7 @@
           "later": 600000,
           "r": "WORKSPACE_MUTATION_PREVIEW_EXPIRED",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3567,7 +3567,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3603,7 +3603,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3655,7 +3655,7 @@
             "edit:00000000-0000-4000-9000-000000000002|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3697,7 +3697,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "prepare",
@@ -3734,7 +3734,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3776,7 +3776,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "4aa88e74945c06e3"
+          "d": "66d7aed9281c99ba"
         },
         {
           "op": "verify",
@@ -3806,7 +3806,7 @@
             "running",
             "verify"
           ],
-          "d": "32c284095c8ce3ae"
+          "d": "91b48d2923f9098d"
         },
         {
           "op": "prepare",
@@ -3816,7 +3816,7 @@
           },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
-          "d": "32c284095c8ce3ae"
+          "d": "91b48d2923f9098d"
         }
       ]
     },
@@ -3858,28 +3858,28 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "cancel",
           "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "cancel",
           "a": { "operationId": "00000000-0000-4000-9000-000000000001" },
           "r": "ok",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "cancel",
           "a": { "operationId": "00000000-0000-4000-9000-000000000001" },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3891,7 +3891,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -3933,7 +3933,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3945,7 +3945,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -3958,7 +3958,7 @@
           "f": { "editing": true },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4009,7 +4009,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4051,7 +4051,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "check",
@@ -4071,7 +4071,7 @@
           "disk": { "/farol-folders/a": null },
           "r": "WORKSPACE_NOT_FOUND",
           "e": ["measure:/farol-folders/a", "check"],
-          "d": "158b617299fef6d9"
+          "d": "a30f64ab4e092a7a"
         },
         {
           "op": "verify",
@@ -4101,7 +4101,7 @@
             "running",
             "verify"
           ],
-          "d": "6cefe54f4085ece5"
+          "d": "78511f86cb1210d2"
         },
         {
           "op": "apply",
@@ -4113,7 +4113,7 @@
           },
           "r": "WORKSPACE_VERIFICATION_REQUIRED",
           "e": [],
-          "d": "6cefe54f4085ece5"
+          "d": "78511f86cb1210d2"
         }
       ]
     },
@@ -4155,7 +4155,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4168,7 +4168,7 @@
           "core": { "profile": "unavailable" },
           "r": "WORKSPACE_MUTATION_FAILED",
           "e": ["profile"],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4180,7 +4180,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4222,7 +4222,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4239,7 +4239,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4273,7 +4273,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4315,7 +4315,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4349,7 +4349,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4383,7 +4383,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4425,7 +4425,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4459,7 +4459,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4493,7 +4493,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4535,7 +4535,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4569,7 +4569,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4603,7 +4603,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4645,7 +4645,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4679,7 +4679,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4713,7 +4713,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4755,7 +4755,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4789,7 +4789,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4823,7 +4823,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4865,7 +4865,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4882,7 +4882,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4916,7 +4916,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4958,7 +4958,7 @@
             "picker",
             "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -4975,7 +4975,7 @@
             "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
             "release"
           ],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         },
         {
           "op": "apply",
@@ -5009,7 +5009,7 @@
           },
           "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
           "e": [],
-          "d": "1d816c686810fe97"
+          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -5022,14 +5022,14 @@
           "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "observe",
@@ -5037,7 +5037,7 @@
           "f": { "editing": true },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
@@ -5045,7 +5045,7 @@
           "f": { "editing": true },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "observe",
@@ -5087,7 +5087,7 @@
             "redelivered": true
           },
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
@@ -5095,7 +5095,7 @@
           "core": { "ack": {} },
           "r": "ok",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         }
       ]
     },
@@ -5109,7 +5109,7 @@
           "core": { "observe": { "state": "pending" } },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
@@ -5117,7 +5117,7 @@
           "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         }
       ]
     },
@@ -5148,7 +5148,7 @@
           },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
@@ -5156,7 +5156,7 @@
           "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         }
       ]
     },
@@ -5170,7 +5170,7 @@
           "core": { "observe": { "refused": "settings_delivery_conflict" } },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
@@ -5178,7 +5178,7 @@
           "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
-          "d": "4dda429985d72854"
+          "d": "3982537005f8e38f"
         }
       ]
     },
@@ -5191,14 +5191,14 @@
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5211,14 +5211,14 @@
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5232,14 +5232,14 @@
           "journal": [{ "at": "" }],
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5253,14 +5253,14 @@
           "journal": [{ "at": "" }, { "at": "mutations" }],
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5294,14 +5294,14 @@
             "redelivered": true
           },
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5335,14 +5335,14 @@
             "redelivered": true
           },
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5363,14 +5363,14 @@
           ],
           "r": "WORKSPACE_MUTATION_CONFLICT",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5391,14 +5391,14 @@
           ],
           "r": "WORKSPACE_WRITE_APPROVAL_REQUIRED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5419,14 +5419,14 @@
           ],
           "r": "WORKSPACE_MUTATION_FAILED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5447,14 +5447,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["uncertain"],
-          "d": "0da2d019fe95134a"
+          "d": "3f2de50262540f97"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "2796e67f48937d2d"
+          "d": "402af19d69b7b808"
         }
       ]
     },
@@ -5475,14 +5475,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["uncertain"],
-          "d": "0da2d019fe95134a"
+          "d": "3f2de50262540f97"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "2796e67f48937d2d"
+          "d": "402af19d69b7b808"
         }
       ]
     },
@@ -5503,14 +5503,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5531,14 +5531,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5559,14 +5559,14 @@
           ],
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5587,14 +5587,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5615,14 +5615,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5643,14 +5643,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5671,14 +5671,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5699,14 +5699,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5727,14 +5727,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5755,14 +5755,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5797,14 +5797,14 @@
             "redelivered": true
           },
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5826,14 +5826,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5855,14 +5855,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5887,14 +5887,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5919,14 +5919,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5946,14 +5946,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5978,14 +5978,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -5999,14 +5999,14 @@
           "journal": [{ "at": "" }, { "at": "mutations", "mode": 488 }],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -6020,14 +6020,14 @@
           "journal": [{ "at": "", "mode": 493 }, { "at": "mutations" }],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -6045,14 +6045,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -6070,14 +6070,14 @@
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -6091,14 +6091,14 @@
           "journal": [{ "at": "", "text": "x" }],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
-          "d": "71a7223010524189"
+          "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
           "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
           "r": "ok",
           "e": ["clear", "release"],
-          "d": "25c07b5be5b84c03"
+          "d": "ebf147cb4d7d7c02"
         }
       ]
     },
@@ -6117,7 +6117,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6150,7 +6150,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6174,7 +6174,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         },
         {
           "op": "launch",
@@ -6191,7 +6191,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -6214,7 +6214,7 @@
             "running",
             "withdraw"
           ],
-          "d": "863590fc20bf13fb"
+          "d": "59ef7f69dd0b1229"
         }
       ]
     },
@@ -6234,7 +6234,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6266,7 +6266,7 @@
             "running",
             "withdraw"
           ],
-          "d": "9f28226a7807a747"
+          "d": "e2389a391c0e9356"
         }
       ]
     },
@@ -6293,7 +6293,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6320,7 +6320,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6348,7 +6348,7 @@
             "realpath:/farol-folders/c",
             "running"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6375,7 +6375,7 @@
             "measure:/farol-folders/c",
             "realpath:/farol-folders/c"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6404,7 +6404,7 @@
             "running",
             "withdraw"
           ],
-          "d": "54f952545bf06535"
+          "d": "5d62106374bc6ae3"
         }
       ]
     },
@@ -6433,7 +6433,7 @@
             "running",
             "withdraw"
           ],
-          "d": "611991dcc925aa24"
+          "d": "809ede3cf9d44253"
         }
       ]
     },
@@ -6461,7 +6461,7 @@
             "running",
             "withdraw"
           ],
-          "d": "3d1fe10d21958094"
+          "d": "e81407272328e94c"
         }
       ]
     }

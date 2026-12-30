@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -102,6 +103,8 @@ type computerArea struct {
 	owned    *owners
 	// files is set by the step that reads the file policies.
 	files *filesystem.Policies
+	// confirmations is what the connector tells of a call of ChatGPT.
+	confirmations settingssvc.Confirmations
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
@@ -142,6 +145,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
+		connector.confirmations = a.confirmations
 		a.owned.log = a.stores.operationsLog(a.lifetime, connector.Commands())
 		a.owned.support = a.owned.supportOver(a.owned.log.Log)
 		connector.Log, err = bind.OperationsLog(a.owned.log)

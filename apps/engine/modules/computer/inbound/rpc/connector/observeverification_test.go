@@ -13,13 +13,9 @@ import (
 )
 
 // The observation refuses a malformed body, an unknown field and an
-// operation ID before the session; it echoes only the check ID the session
-// reports and keeps a refusal's code.
-func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
-	check := "check"
-	query := wire.ComputerConnectorVerificationQuery{Binding: sessionBinding, CheckId: &check}
-	body := sessionJSON(t, "ComputerConnectorVerificationQuery", query)
-	echo := "echoed"
+// operation ID before the session and keeps a refusal's code.
+func TestVerificationObservationAnswersTheSessionsBinding(t *testing.T) {
+	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})
 	var refuse error
 	var got []session.ObserveVerificationQuery
 	method := served(t, sessionDouble{observe: func(_ context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
@@ -27,7 +23,7 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 		if refuse != nil {
 			return nil, refuse
 		}
-		return &session.ObserveVerificationResult{State: connectorwire.VerificationState{Binding: heldBinding, CheckID: &echo}}, nil
+		return &session.ObserveVerificationResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
 	}}, nil)["computer.connector.verification"]
 	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
@@ -38,16 +34,16 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 		requireInvalid(t, name, out, err)
 	}
 	out, err := method.Handle(context.Background(), envelope.Request{Body: body})
-	want, _ := json.Marshal(wireVerificationState{Binding: sessionBinding, CheckId: &echo})
+	want, _ := json.Marshal(wireVerificationState{Binding: sessionBinding})
 	if err != nil || out.Status != "ok" || string(out.Data) != string(want) {
 		t.Fatal("observation", out, err)
 	}
 	if len(got) != 1 || got[0].Slot != nil || got[0].Binding != heldBinding {
 		t.Fatal("observation query", got)
 	}
-	refuse = authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "computer-policy")
-	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
-		t.Fatal("unconfirmed observation", out, err)
+	refuse = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+	if out, err := method.Handle(context.Background(), envelope.Request{Body: body}); err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" {
+		t.Fatal("refused observation", out, err)
 	}
 }
 

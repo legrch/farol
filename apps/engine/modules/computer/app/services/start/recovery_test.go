@@ -128,7 +128,7 @@ func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
 		if len(result.Reports) != 1 || result.Reports[0].Code != codeRecovered {
 			t.Fatal(event, result.Reports, w.calls())
 		}
-		if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady || !w.called("challenge") {
+		if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady {
 			t.Fatal(event, runtime, w.calls())
 		}
 		// Nobody has to stop it: it is supervised like any other.

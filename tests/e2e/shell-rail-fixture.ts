@@ -20,6 +20,8 @@ export function shellRailFixture(ready: boolean) {
     unavailable: null,
     outcomeUnknown: false,
   };
+  // The connection keeps no check of its own.
+  const { verified: _, ...connectReadiness } = readiness;
   const settings = structuredClone(
     ProductSettingsSchema.parse({
       schema: 1,
@@ -38,7 +40,7 @@ export function shellRailFixture(ready: boolean) {
       setup: {
         chatgpt: readiness,
         computer: readiness,
-        connect: readiness,
+        connect: connectReadiness,
         hosts: readiness,
         verify: readiness,
       },
@@ -76,7 +78,6 @@ export function shellRailFixture(ready: boolean) {
     settings.setup.chatgpt.reachable = "reachable";
     settings.setup.computer.verified = witness;
     settings.setup.computer.reachable = "reachable";
-    settings.setup.connect.verified = witness;
     settings.setup.connect.reachable = "reachable";
     Object.assign(settings.connectors.secureMcp, {
       tunnelId: "fixture-tunnel",
@@ -101,16 +102,10 @@ export function shellRailFixture(ready: boolean) {
         buildId,
         observedAt: verifiedAt,
       },
-      attachment: {
+      confirmed: {
         tunnelId: "fixture-tunnel",
-        workspaceId,
         connectorGeneration: 1,
-        computerGeneration: 1,
-        runtimeGeneration,
-        buildId,
-        challengeSha256: "c".repeat(64),
-        receiptSha256: "d".repeat(64),
-        verifiedAt,
+        confirmedAt: verifiedAt,
       },
     });
   }

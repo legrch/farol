@@ -6,7 +6,6 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-  type SeparateAppVerificationScope,
 } from "../../ipc/configuration/contract";
 import type { DesktopAdmission } from "../../host/admission";
 import type { DesktopAuthority } from "../../host/computer/authority";
@@ -56,10 +55,6 @@ export type ConfigurationConnectorPorts = Pick<
     verifyTunnelClientExecutable: (
       selected: string,
     ) => Promise<ProductConfigurationResult>;
-    checkSecureMcpAttachment: () => Promise<ProductConfigurationResult>;
-    verifySecureMcpApp: (
-      expected?: SeparateAppVerificationScope,
-    ) => Promise<ProductConfigurationResult>;
     /**
      * Asks main to republish its bootstrap to the window. Called after the
      * retained recovery changed or was dropped; its failure never changes a
@@ -86,8 +81,6 @@ export function createConfigurationConnector(
     e2eTunnelClientExecutable,
     directory,
     verifyTunnelClientExecutable,
-    checkSecureMcpAttachment,
-    verifySecureMcpApp,
     observedConnectorHealth,
     credentialRecoveryChanged,
   } = ports;
@@ -295,12 +288,6 @@ export function createConfigurationConnector(
           });
         });
       }
-      case "connector.check-attachment":
-        return checkSecureMcpAttachment();
-      case "connector.verify-app":
-        return verifySecureMcpApp();
-      case "connector.verify-separate-app":
-        return verifySecureMcpApp(command.expected);
       case "connector.stop":
         return connectorCommands().stop(command.resume);
     }

@@ -1,7 +1,6 @@
 import type { SignInPorts } from "./ports";
 import { commandAllowed } from "../../command/admission/allowed";
 import { refusalAnswered } from "../../computer/check/attempt";
-import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import type { Consequence } from "../../kit/change";
 import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
@@ -186,14 +185,11 @@ export function createSignIn(ports: SignInPorts): SignIn {
 
   function afterCommand(key: string, result: Intent): void {
     // A read may have settled behind the command's pending fence (notably Back
-    // to setup), and nothing can be read while a connector check owns its task.
-    // A refusal for sign-in says the page is not what was last read. This pure
-    // query cannot replay the command or settle an effect.
-    const appCheck = isConnectorVerifyKey(key);
+    // to setup). A refusal for sign-in says the page is not what was last read.
+    // This pure query cannot replay the command or settle an effect.
     if (
-      (appCheck ||
-        (result.state === "refused" &&
-          result.code === "CHATGPT_SIGN_IN_REQUIRED")) &&
+      result.state === "refused" &&
+      result.code === "CHATGPT_SIGN_IN_REQUIRED" &&
       observationEntry()
     ) {
       resetReads();
@@ -201,11 +197,11 @@ export function createSignIn(ports: SignInPorts): SignIn {
       observe();
       return;
     }
-    // A check that went through reached a signed-in page.
+    // A message that went through reached a signed-in page.
     if (
       result.state === "applied" &&
       result.code === null &&
-      (appCheck || key.startsWith("connection-test:run:")) &&
+      key.startsWith("connection-test:run:") &&
       ports.snapshot().signInObservation?.state === "signed_out"
     )
       invalidate();

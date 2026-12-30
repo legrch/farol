@@ -30,8 +30,7 @@ function run(argv) {
     approved.source === "dev-only" &&
     connector.tunnelId === approved.tunnelId &&
     connector.credential === "stored" &&
-    !(connector.runtime && connector.runtime.state === "outcome_unknown") &&
-    !connector.appVerificationPending;
+    !(connector.runtime && connector.runtime.state === "outcome_unknown");
   if (!empty && !dev) throw Error("GUEST_CONNECTION_NOT_APPROVED_DEV");
   return dev ? "APPROVED_DEV" : "UNCONFIGURED";
 }

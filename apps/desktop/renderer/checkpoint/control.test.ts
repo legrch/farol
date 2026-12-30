@@ -3,7 +3,6 @@ import { actionNames } from "../command/controls/names";
 import { stepOf } from "./control";
 
 it.each([
-  ["connector.verify-app", "attachment"],
   ["connector.select-chatgpt-app", "attachment"],
   ["computer.rename", "folders"],
   ["connector.stop", "connection"],

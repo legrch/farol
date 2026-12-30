@@ -2,8 +2,6 @@ package registry
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -356,8 +354,7 @@ type session struct {
 func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	t.Helper()
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
-	sum := sha256.Sum256([]byte("synthetic-challenge"))
-	launch := client.MemberLaunch{ChallengeSHA256: hex.EncodeToString(sum[:]), Opened: connector.Opened{
+	launch := client.MemberLaunch{Opened: connector.Opened{
 		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
 		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}
@@ -593,7 +590,7 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 			t.Errorf("no row for %s", object(tool).Text("name"))
 		}
 	}
-	if len(names) != 25 {
+	if len(names) != 23 {
 		t.Errorf("%d rows", len(names))
 	}
 }

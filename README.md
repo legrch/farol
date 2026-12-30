@@ -157,11 +157,11 @@ Keep Read only and Commands off for the first exercise. When a task needs change
 
 ### 7. Test the connection
 
-1. Return to Farol and choose **Test in ChatGPT** once. It uses a separate ordinary chat and the exact app name saved for this tunnel.
-2. Wait for the original test. **Back to setup** returns without sending again.
+1. Return to Farol and choose **Test in ChatGPT** once. It opens a new ordinary chat, selects the app saved for this tunnel and sends one short message.
+2. **Back to setup** returns without sending again. The step completes when ChatGPT calls Farol.
 3. Choose **Start using Farol** after **✓ Everything works**. A model reply or plugin chip alone does not establish this result.
 
-![Run one ChatGPT test, wait for the matching receipt, and return to Setup; illustrated with synthetic data](docs/media/guide/output/Farol-07-test-connection-dark.gif)
+![Run one ChatGPT test and return to Setup; illustrated with synthetic data](docs/media/guide/output/Farol-07-test-connection-dark.gif)
 
 ## Try your first file
 
@@ -197,7 +197,7 @@ The other ChatGPT choices are **Always ask**, **Allow read-only tools** and **Al
 - **Ask for one clear change, then check it.** Keep a backup or a Git baseline. A success message alone does not prove the file changed; inspect the file or diff.
 - **Narrow access afterwards.** Set a folder back to **Read only**, or use **Remove [workspace name]**. Removing a workspace keeps its files on disk.
 - **Protect the key.** Use a Restricted key with **Tunnels Read + Use**, and keep it out of chats, repositories and screenshots.
-- **Do not retry uncertain actions.** Choose **Connect** or **Test in ChatGPT** once. If a result is pending or unknown, use **Review unresolved actions** and observe the original operation. [Recovery](docs/guides/recovery.md).
+- **Do not retry uncertain actions.** Choose **Connect** once. If a result is pending or unknown, use **Review unresolved actions** and observe the original operation. [Recovery](docs/guides/recovery.md).
 
 ## If something gets stuck
 
@@ -211,7 +211,7 @@ Start with the state Farol actually shows, and note the version and exact error.
 | **Farol is connected, but ChatGPT cannot reach it**             | Select the plugin attached to the same tunnel and Farol instance, and reuse it rather than creating another. A local Connected status does not establish the ChatGPT attachment. |
 | **Workspace access refused**                                    | Review the saved path, Access choice, exclusions and **✓ Works**. Use **Check access** if offered. Broader access is not a fix for an unavailable tool.                          |
 | **Workspace changed during a check** (`WORKSPACE_ROOT_CHANGED`) | The folder or its saved settings changed while a check ran, so it stopped. Check the folder in **Setup → Workspaces** and try again; resolve any unknown operation first.        |
-| **A result is pending or unknown**                              | Open **Review unresolved actions**, then **Refresh status** to observe the original operation. Do not repeat Connect, Test or an edit, delete state, or change tunnels.          |
+| **A result is pending or unknown**                              | Open **Review unresolved actions**, then **Refresh status** to observe the original operation. Do not repeat Connect or an edit, delete state, or change tunnels.                |
 
 More in [Connection troubleshooting](docs/guides/troubleshooting.md).
 

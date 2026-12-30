@@ -16,7 +16,7 @@ func TestOpenWithoutALifecycleRootPublishesNoLaunch(t *testing.T) {
 	}
 	requireCalls(t, h.calls.take(), "claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*",
 		"ceiling*", "route opened id-4*", "start opened runtime*", "reconnect*", "attach renewal opened*", "gate free")
-	if h.ports.launch.Participant.MutationOwnership != authority.NoOwnership || h.ports.launch.VerificationChallenge != ([32]byte{}) {
+	if h.ports.launch.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only launch", h.ports.launch)
 	}
 }

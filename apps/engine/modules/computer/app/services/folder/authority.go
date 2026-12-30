@@ -25,7 +25,7 @@ func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, ask
 	if err != nil {
 		return capability.AuthorityAdded{}, err
 	}
-	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: result.Status, Code: result.Code}, WorkspaceID: result.WorkspaceID}, nil
+	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: result.Status, Code: result.Code}, WorkspaceID: result.WorkspaceID, Revision: result.Revision}, nil
 }
 
 // Verify verifies one folder.

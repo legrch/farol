@@ -464,12 +464,7 @@ describe("a guarded edit and another build", () => {
         new ProductSettingsStore({ root: state }),
       );
       await service.initialize();
-      const host = new DesktopGoCore(
-        core.client,
-        () => ready(service),
-        undefined,
-        true,
-      );
+      const host = new DesktopGoCore(core.client, undefined, true);
       service.attachDocuments(host.documents);
       await host.publishCurrent();
       const folders = createFolderCommands({

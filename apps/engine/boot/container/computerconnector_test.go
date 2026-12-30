@@ -59,7 +59,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 		return nil, workspacect.StoreUnavailable()
 	}
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
-		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
+		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		command.RecoveryFrom = &from
@@ -118,35 +118,33 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 	want := socket.Published{
-		"computer.workspace.search":          nil,
-		"computer.workspace.read":            nil,
-		"computer.workspace.list":            nil,
-		"computer.workspace.catalogue":       nil,
-		"computer.workspace.bootstrap":       nil,
-		"computer.workspace.write":           nil,
-		"computer.workspace.edit":            nil,
-		"computer.workspace.remove":          nil,
-		"computer.workspace.mutation.read":   nil,
-		"computer.connector.verify":          nil,
-		"computer.connector.catalogueverify": nil,
-		"computer.connector.verification":    nil,
-		"computer.process.start":             process,
-		"computer.process.read":              process,
-		"computer.process.cancel":            process,
-		"operation.log.append":               nil,
-		"operation.log.labels":               nil,
-		"operation.log.lookup":               nil,
-		"operation.log.flush":                nil,
-		"task.codex.selected.read":           nil,
-		"task.handoff.catalogue":             nil,
-		"task.handoff.list":                  nil,
-		"task.handoff.status":                nil,
-		"task.handoff.result":                nil,
-		"task.handoff.operation":             nil,
-		"task.handoff.create":                reads,
-		"task.handoff.message":               reads,
-		"task.handoff.continue":              reads,
-		"task.handoff.stop":                  reads,
+		"computer.workspace.search":        nil,
+		"computer.workspace.read":          nil,
+		"computer.workspace.list":          nil,
+		"computer.workspace.catalogue":     nil,
+		"computer.workspace.bootstrap":     nil,
+		"computer.workspace.write":         nil,
+		"computer.workspace.edit":          nil,
+		"computer.workspace.remove":        nil,
+		"computer.workspace.mutation.read": nil,
+		"computer.connector.verification":  nil,
+		"computer.process.start":           process,
+		"computer.process.read":            process,
+		"computer.process.cancel":          process,
+		"operation.log.append":             nil,
+		"operation.log.labels":             nil,
+		"operation.log.lookup":             nil,
+		"operation.log.flush":              nil,
+		"task.codex.selected.read":         nil,
+		"task.handoff.catalogue":           nil,
+		"task.handoff.list":                nil,
+		"task.handoff.status":              nil,
+		"task.handoff.result":              nil,
+		"task.handoff.operation":           nil,
+		"task.handoff.create":              reads,
+		"task.handoff.message":             reads,
+		"task.handoff.continue":            reads,
+		"task.handoff.stop":                reads,
 	}
 	got, err := publishedMethods()
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -154,7 +152,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	}
 	// The socket serves what a slot has of the connector's session, and no more.
 	slot, err := bind.SlotConnector[*ConnectorParts](nil, nil)
-	if err != nil || len(slot) != 3 {
+	if err != nil || len(slot) != 1 {
 		t.Fatal(slot, err)
 	}
 	for name := range slot {

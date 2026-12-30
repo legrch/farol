@@ -298,11 +298,6 @@ const rows: readonly (readonly [string, string, string])[] = [
     "Setup → Add to ChatGPT",
     "COMPUTER_CONNECTION_CHECK_REFUSED COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED",
   ],
-  [
-    "farol_connector_verify",
-    "not the current challenge",
-    "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
-  ],
 ];
 
 // Told by the status alone: what an effect or a read with this status leaves to
@@ -391,7 +386,7 @@ it("says after every refused effect that this call did nothing", () => {
     if (recordFirst.includes(code)) expect(text, at).toMatch(/_read/u);
     else
       expect(text, at).toMatch(
-        /(?:changed|started|cancelled|verified) nothing|did not/u,
+        /(?:changed|started|cancelled) nothing|did not/u,
       );
   });
 });
@@ -489,16 +484,6 @@ it.each([
     "coding_task_stop",
     "refused",
     "This call did not stop the turn. Read coding_task_status before any other request. A new request needs a new operationId.",
-  ],
-  [
-    "farol_connector_verify",
-    "refused",
-    "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT.",
-  ],
-  [
-    "farol_connector_verify",
-    "unknown",
-    "The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.",
   ],
   [
     "computer_workspace_read",

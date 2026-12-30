@@ -30,11 +30,8 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	proven "github.com/legrch/farol/apps/engine/modules/computer/domain/receipt"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	receiptfiles "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
-	"github.com/legrch/farol/pkg/ipc"
 )
 
 type node struct {
@@ -200,8 +197,7 @@ func code(err error) string {
 		return err.Error()
 	}
 	switch name := known.Code(); {
-	case strings.HasSuffix(name, "_UNAVAILABLE"), strings.HasSuffix(name, "_UNCONFIRMED") &&
-		name != "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED":
+	case strings.HasSuffix(name, "_UNAVAILABLE"), strings.HasSuffix(name, "_UNCONFIRMED"):
 		return "IO"
 	case name == "EXECUTION_FENCE_RECORD_INVALID":
 		return "INVALID"
@@ -375,67 +371,6 @@ func lifecycle(t *testing.T, root string) owner {
 	}
 }
 
-func receipt(t *testing.T, root string) owner {
-	ctx := context.Background()
-	repo, err := receiptfiles.Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const parent, effect = "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"
-	return func(method string, args []string) string {
-		switch method {
-		case "read":
-			result, err := repo.Read()
-			if err != nil {
-				return code(err)
-			}
-			if result == nil {
-				return "absent"
-			}
-			text, err := ipc.Stringify(result)
-			return said(err, string(text))
-		case "clear":
-			return said(repo.Clear(ctx), "done")
-		case "confirm":
-			named := argument(args, 0)
-			if named == "" {
-				named = parent
-			}
-			result, err := repo.Remove(ctx, named, effect)
-			if err != nil {
-				return code(err)
-			}
-			prior := result.Prior
-			if prior == "" {
-				prior = "null"
-			}
-			return "verified-absent prior=" + prior
-		case "check":
-			generation, err := strconv.ParseInt(argument(args, 0), 10, 64)
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := repo.Read()
-			if err != nil {
-				return code(err)
-			}
-			if result == nil {
-				return "absent"
-			}
-			verdict := result.Judge(proven.Expectation{
-				ComputerGeneration: generation, ChallengeSHA256: argument(args, 1), PreparedAt: argument(args, 2),
-				Approved: strings.Split(argument(args, 3), ","), Workspace: argument(args, 4),
-			})
-			if verdict == proven.Attached {
-				return "attached"
-			}
-			return string(verdict)
-		}
-		t.Fatalf("unknown call %s", method)
-		return ""
-	}
-}
-
 // Of every row, Go differs in one more thing on purpose: a fresh start takes back
 // the empty mutation directory of a holder that died, which the TypeScript left
 // in place with the fence shut.
@@ -450,7 +385,6 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
 		"fence":     fence,
 		"lifecycle": lifecycle,
-		"receipt":   receipt,
 	} {
 		var rows []row
 		decode(t, name+".json", &rows)

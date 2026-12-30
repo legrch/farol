@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -89,7 +90,7 @@ func publish(t *testing.T) (net.Listener, string) {
 	t.Cleanup(func() { _ = listener.Close() })
 	file := filepath.Join(root, "computer-go-launch.json")
 	data := encode(t, map[string]any{
-		"schema": "farol-go-connector/1", "lifecycleRoot": root, "challengeSha256": strings.Repeat("c", 64),
+		"schema": "farol-go-connector/1", "lifecycleRoot": root,
 		"opened": wire.ComputerConnectorOpened{
 			AdmissionOperationId: "admission",
 			Endpoint:             wire.ComputerConnectorEndpoint{Binding: peerBinding, SocketPath: socket, Token: peerToken},
@@ -97,6 +98,10 @@ func publish(t *testing.T) (net.Listener, string) {
 		},
 	})
 	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Reject a stale fixture before waiting for a connection the server cannot make.
+	if _, err := (connector.Entry{}).Load(file); err != nil {
 		t.Fatal(err)
 	}
 	return listener, file

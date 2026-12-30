@@ -19,42 +19,28 @@ import {
 ).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(unmount);
 
-it("keeps an existing current connection visible while a new verification is in flight", async () => {
+it("keeps an existing current connection visible while its health is read again", async () => {
   const f = fixture();
   const c = new WindowController(f.api);
   await c.start();
   const snapshot = { ...c.getSnapshot(), ...working() };
-  const pending = {
-    id: `settings:connector.verify-app:${"a".repeat(64)}`,
-    state: "pending" as const,
-    code: null,
-    inFlight: true as const,
-  };
-  expect(connectionPresentation(snapshot, [pending]).text).toBe("Connected");
-  expect(
-    connectionPresentation({ ...snapshot, connectionChecking: true }, [pending])
-      .text,
-  ).toBe("Connected");
+  expect(connectionPresentation(snapshot).text).toBe("Connected");
   expect(
     connectionPresentation({ ...snapshot, connectionChecking: true }).text,
   ).toBe("Connected");
   expect(
-    connectionPresentation({ ...snapshot, runtime: "starting" }, [pending])
-      .text,
+    connectionPresentation({ ...snapshot, runtime: "starting" }).text,
   ).not.toBe("Connected");
   const transport = unavailableConnectionStatus;
   expect(
-    connectionPresentation(
-      {
-        ...snapshot,
-        connectionStatus: {
-          ...transport,
-          state: "unavailable",
-          validUntilMillis: Date.now() + 1000,
-        },
+    connectionPresentation({
+      ...snapshot,
+      connectionStatus: {
+        ...transport,
+        state: "unavailable",
+        validUntilMillis: Date.now() + 1000,
       },
-      [pending],
-    ).text,
+    }).text,
   ).not.toBe("Connected");
   c.dispose();
 });
@@ -153,46 +139,4 @@ it("keeps a long startup check honest without cancelling or repeating it", async
   expect(h.host.querySelector(".home-connection-progress")).toBeNull();
   expect(h.f.api.configure).not.toHaveBeenCalled();
   vi.useRealTimers();
-});
-
-it("shows automatic ChatGPT check progress and reveals the same browser without another test", async () => {
-  const value = working();
-  const pending: ActivityEntry = {
-    ...event("automatic-check", 10),
-    kind: "connector.verify-app",
-    outcome: "pending",
-    source: "Setup",
-    phase: "pending",
-    inFlight: true,
-    lifecycle: { id: crypto.randomUUID(), phase: "started" },
-  };
-  const h = await mount({
-    ...value,
-    setupSignInCheck: null,
-    activity: [pending],
-  });
-  expect(h.host.querySelector(".home-health-warning")).toBeNull();
-  expect(
-    h.host.querySelector(".home-connection-progress")?.textContent,
-  ).toContain("Checking ChatGPT connection");
-  await h.click("View check");
-  expect(h.c.getSnapshot().destination.area).toBe("chatgpt");
-  expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
-    kind: "chatgpt.present-browser",
-  });
-  await h.set({
-    ...value,
-    activity: [
-      {
-        ...event("settled-check", 11),
-        kind: "connector.verify-app",
-        outcome: "refused",
-        code: "CONNECTOR_APP_VERIFICATION_NOT_READY",
-      },
-    ],
-    setupSignInCheck: null,
-  });
-  expect(h.host.querySelector(".home-connection-progress")).toBeNull();
-  expect(h.host.querySelector(".home-health-warning")).toBeNull();
-  expect(h.host.textContent).not.toContain("no current confirmed check");
 });

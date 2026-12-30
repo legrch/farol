@@ -2,7 +2,12 @@ import type { ProductTaskLifecycle } from "../ipc/task/task";
 import type { TaskCancelResult, TaskFact, TaskRef } from "./owner";
 
 export type Report =
-  | { kind: "cancelled"; ticket: string; result: TaskCancelResult }
+  | {
+      kind: "cancelled";
+      task: TaskRef;
+      ticket: string;
+      result: TaskCancelResult;
+    }
   | {
       kind: "activity";
       task: TaskRef;
@@ -77,6 +82,30 @@ export function createOutbox() {
 
   return {
     owe,
+    cancellations() {
+      return [...owed.values()].flatMap((list) =>
+        list.flatMap(({ report }) =>
+          report.kind === "cancelled"
+            ? [{ ...report.task, result: report.result }]
+            : [],
+        ),
+      );
+    },
+    // Spend the result now, but doubt the old view until takeOver restores it.
+    // Earlier activity cannot overwrite what the page just settled.
+    handedOver() {
+      for (const [id, list] of owed) {
+        const at = list.findIndex(({ report }) => report.kind === "cancelled");
+        if (at < 0) continue;
+        lost.add(id);
+        keep(
+          id,
+          list.filter(
+            ({ report }, index) => index > at || report.kind === "conversation",
+          ),
+        );
+      }
+    },
     takeOver,
     doubted,
     get shownSteps() {

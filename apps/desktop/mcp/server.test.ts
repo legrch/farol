@@ -162,15 +162,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
       retry: "never" as const,
     })),
   } satisfies NonNullable<GoComputerMcpOptions["mutations"]>;
-  const verify = vi.fn(async () => ({
-    binding: {
-      buildId: "build",
-      profileId: "profile",
-      backendGeneration: "backend",
-      runtimeId: "runtime",
-      connectorGeneration: "1",
-    },
-  }));
   const factory = vi.fn<McpServerFactory>(() =>
     createGoComputerMcpServer(
       new ComputerBridge({ request }),
@@ -178,12 +169,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
       context,
       {
         mutations,
-        verification: {
-          verify,
-          verifyCatalogue: vi.fn(async () => {
-            throw new Error("unexpected catalogue verification");
-          }),
-        },
         lifecycle: {
           isStopping: async () => {
             events.push("stopping");
@@ -226,8 +211,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
       "computer_workspace_read",
       "computer_workspace_search",
       "computer_workspace_write",
-      "farol_connector_verify",
-      "farol_connector_verify_catalogue",
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).toMatchObject({
@@ -298,7 +281,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
     expect(mutations.write).not.toHaveBeenCalled();
     expect(mutations.edit).not.toHaveBeenCalled();
     expect(mutations.read).not.toHaveBeenCalled();
-    expect(verify).not.toHaveBeenCalled();
   } finally {
     await wire.close();
   }

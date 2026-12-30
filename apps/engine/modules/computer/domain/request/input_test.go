@@ -117,13 +117,8 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 	}{
 		{"rename", `{"name":" Mac "}`, func(c *Change) bool { return c.Rule != nil && c.Edit == nil && !c.SkipUnchanged }},
 		{"access", `{"workspaceId":"w","access":"read"}`, func(c *Change) bool { return c.SkipUnchanged }},
-		{"capture", `{}`, func(c *Change) bool { return c.SkipUnchanged }},
 		{"beginCredential", `{}`, func(c *Change) bool { return c.Holds != nil }},
 		{"releaseCredential", `{"generation":1,"revision":2}`, func(c *Change) bool { return c.Settle }},
-		{"clearPending", `{}`, func(c *Change) bool { return c.Proven && c.Require == nil }},
-		{"attach", `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
-			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
-			func(c *Change) bool { return c.Proven && c.Require != nil }},
 		// A signed-in page alone proves nothing over a document with nothing set up.
 		{"journey", `{"currentStep":"verify","dismissed":true,"signIn":` + signedIn + `}`,
 			func(c *Change) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},
@@ -167,11 +162,10 @@ func setUp(t *testing.T, build string) *document.Object {
 		"connectors":{"secureMcp":{"generation":1,"tunnelId":"t","tunnelClient":{},"credential":"stored",
 			"chatgptApp":{"name":"Farol","tunnelId":"t","connectorGeneration":1},
 			"runtime":{"state":"ready","connectorGeneration":1,"computerGeneration":1,"runtimeGeneration":"r","buildId":"#B"},
-			"challenge":null,"attachment":{"tunnelId":"t","workspaceId":"#F","connectorGeneration":1,"computerGeneration":1,
-				"runtimeGeneration":"r","buildId":"#B","challengeSha256":"c"}}},
+			"confirmed":{"tunnelId":"t","connectorGeneration":1,"confirmedAt":"2026-12-23T10:00:00.000Z"}}},
 		"setup":{"chatgpt":{"reachable":"reachable","verified":{"buildId":"#B"}},
 			"computer":{"reachable":"reachable","verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F"}},
-			"connect":{"verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F","runtimeGeneration":"r"}}}}`)))
+			"connect":{}}}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +185,7 @@ func TestAFirstFinishIsJudgedHere(t *testing.T) {
 	if err != nil || !command.Finishing || !command.Proof(complete) {
 		t.Fatal("a complete setup", err)
 	}
-	if command.Proof(first(t)) || command.Proof(complete.With("connectors.secureMcp.attachment", nil)) {
+	if command.Proof(first(t)) || command.Proof(complete.With("connectors.secureMcp.confirmed", nil)) {
 		t.Fatal("the desktop's sign-in stood for the document")
 	}
 	for name, input := range map[string]string{

@@ -41,7 +41,7 @@ Paste the tunnel ID into Farol before copying the key, so the second copy does n
 
 ## Wait for the original result
 
-Choose **Connect** or **Test in ChatGPT** once and observe its result. A pending or unknown outcome is not permission to repeat it. Use **Review unresolved actions** when offered and follow [Recovery](recovery.md). Do not delete state, switch environments or widen access to clear an uncertain effect.
+Choose **Connect** once and observe its result. A pending or unknown outcome is not permission to repeat it. Use **Review unresolved actions** when offered and follow [Recovery](recovery.md). Do not delete state, switch environments or widen access to clear an uncertain effect.
 
 After a confirmed task is finished, narrow or remove unneeded folder grants using the normal controls. Removing a workspace keeps its files on disk; removing the app alone does not revoke a key or erase browser state. Follow [Safe uninstall](uninstall.md) for that separate process.
 

@@ -46,13 +46,6 @@ export const stores = {
     release: ["src/modules/computer/infra/mcp/execution-fence.ts"],
     current: [`${now.computer}/infra/repos/fence/codec.go`],
   },
-  "connector-receipt": {
-    rewritten: true,
-    release: [
-      "src/modules/computer/infra/mcp/connector-verification-receipt.ts",
-    ],
-    current: [`${now.computer}/domain/connector/receipt.go`],
-  },
   config: {
     rewritten: true,
     release: [

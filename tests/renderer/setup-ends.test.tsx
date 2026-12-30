@@ -35,7 +35,7 @@ const verify = "settings:chatgpt.verify:";
 const folder = `settings:computer.guide-folder:${workspaceId}`;
 const connect = "settings:connector.save-and-connect:";
 const health = "settings:connector.check-health:";
-const test = "settings:connector.verify-app:";
+const choose = "settings:connector.select-chatgpt-app:";
 
 const signInNotDone = (settings: ProductSettings) => {
   settings.setup.chatgpt.verified = null;
@@ -53,25 +53,20 @@ const uncheckedFolder = (settings: ProductSettings) => {
 };
 const disconnected = (settings: ProductSettings) => {
   settings.connectors.secureMcp.runtime = null;
-  settings.connectors.secureMcp.challenge = null;
 };
 const neverConnected = (settings: ProductSettings) => {
   disconnected(settings);
   settings.connectors.secureMcp.tunnelId = null;
   settings.connectors.secureMcp.credential = "missing";
   settings.connectors.secureMcp.chatgptApp = null;
-  settings.connectors.secureMcp.attachment = null;
+  settings.connectors.secureMcp.confirmed = null;
 };
 const unknownRuntime = (settings: ProductSettings) => {
   settings.connectors.secureMcp.runtime!.state = "outcome_unknown";
   settings.setup.connect.outcomeUnknown = true;
 };
 const untested = (settings: ProductSettings) => {
-  settings.connectors.secureMcp.attachment = null;
-  settings.setup.connect.verified = null;
-  settings.setup.connect.reachable = "unknown";
-  settings.connectors.secureMcp.challenge =
-    readySettings().connectors.secureMcp.challenge;
+  settings.connectors.secureMcp.confirmed = null;
 };
 
 const scenes: readonly Scene[] = [
@@ -442,24 +437,18 @@ const scenes: readonly Scene[] = [
     says: /App added and tested/u,
   },
   {
-    name: "an app removed in ChatGPT",
+    name: "an app name that was not saved",
     step: "attachment",
     owner: "finished",
-    intent: {
-      id: test,
-      state: "refused",
-      code: "CHATGPT_APP_SELECTION_MISSING",
-    },
+    intent: { id: choose, state: "refused", code: "SETTINGS_UNAVAILABLE" },
     offers: "Read the setup guide",
-    says: /could not select the app chosen in Setup/u,
-    never: /App added and tested/u,
+    says: /could not use its settings/u,
   },
   {
-    name: "a test with no answer",
+    name: "an app name with no answer",
     step: "attachment",
     owner: "finished",
-    intent: { id: test, state: "unknown" },
-    repeats: "Test in ChatGPT",
+    intent: { id: choose, state: "unknown" },
     offers: "Refresh status",
     never: /App added and tested/u,
   },

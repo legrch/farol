@@ -19,10 +19,16 @@ type facts struct {
 		FilePolicy authority.FilePolicy `json:"filePolicy"`
 		Workspaces []folder             `json:"workspaces"`
 	} `json:"computer"`
-	// Step is the Computer setup step and Connect the connector's.
-	Step      connector.Readiness `json:"step"`
+	// Step is the Computer setup step, which alone holds the folder's
+	// verification, and Connect the connector's.
+	Step      computerStep        `json:"step"`
 	Connector connector.Connector `json:"connector"`
 	Connect   connector.Readiness `json:"connect"`
+}
+
+type computerStep struct {
+	connector.Readiness
+	Verified *connector.Verification `json:"verified"`
 }
 
 type identity struct {

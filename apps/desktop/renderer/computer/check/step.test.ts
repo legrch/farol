@@ -27,11 +27,6 @@ const snapshot = (change = {}, value = readySettings(true)) =>
     configuration: { status: "ready", settings: value },
     ...change,
   }) as unknown as WindowSnapshot;
-const refused = (id: string, code: string): Intent => ({
-  id,
-  state: "refused",
-  code,
-});
 
 it("is done by a confirmed app over a running connection", () => {
   expect(attachmentStep(snapshot()).allowed).toBe(true);
@@ -41,25 +36,24 @@ it("is done by a confirmed app over a running connection", () => {
   ).toBe(false);
 });
 
-it("is not held by an earlier test that the confirmation answers", () => {
-  const lost: Intent = {
-    id: "settings:connector.verify-app:",
-    state: "unknown",
-    code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-  };
-  expect(
-    attachmentStep(snapshot({ intents: { [lost.id]: lost } })).allowed,
-  ).toBe(true);
-  expect(
-    attachmentStep(snapshot({ intents: { [lost.id]: lost } }, readySettings()))
-      .state,
-  ).toBe("unknown");
+it("holds over another runtime, and not over a changed key", () => {
+  const restarted = readySettings(true);
+  restarted.connectors.secureMcp.runtime!.runtimeGeneration = "e".repeat(64);
+  expect(attachmentStep(snapshot({}, restarted)).allowed).toBe(true);
+  const changed = readySettings(true);
+  changed.connectors.secureMcp.confirmed!.connectorGeneration += 1;
+  expect(attachmentStep(snapshot({}, changed)).state).toBe("stale");
 });
 
-it("says why a test was not sent", () => {
-  const result = attachmentStep(snapshot(), false, [
-    refused("settings:connector.verify-app:", "CHATGPT_SIGN_IN_REQUIRED"),
+it("says why the app's name was not saved", () => {
+  const refused: Intent = {
+    id: "settings:connector.select-chatgpt-app:",
+    state: "refused",
+    code: null,
+  };
+  const result = attachmentStep(snapshot({}, readySettings()), false, [
+    refused,
   ]);
-  expect(result.cause).toContain("ChatGPT is signed out. Nothing was sent.");
-  expect(result.action?.kind).toBe("chatgpt");
+  expect(result.state).toBe("refused");
+  expect(result.cause).toContain("The app name was not saved.");
 });

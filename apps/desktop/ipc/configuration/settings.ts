@@ -71,7 +71,7 @@ export const ProductSettingsSchema = z.strictObject({
       observedAt: CanonicalTimestampSchema.optional(),
     }),
     computer: SetupReadinessSchema,
-    connect: SetupReadinessSchema,
+    connect: SetupReadinessSchema.omit({ verified: true }),
     hosts: SetupReadinessSchema,
     verify: SetupReadinessSchema,
   }),

@@ -42,7 +42,6 @@ async function page(during?: Moment | typeof lost) {
         ended = by;
       if (by === "owner") ended = by;
       s.connectors.secureMcp.runtime = null;
-      s.connectors.secureMcp.challenge = null;
     });
   let checks = 0;
   let goOn = () => undefined as void;
@@ -79,6 +78,7 @@ async function page(during?: Moment | typeof lost) {
           }),
           evidence: {
             kind: "computer.workspace-selection",
+            revision: saved.settings.revision,
             workspaceId: addedId,
           },
         };

@@ -55,7 +55,6 @@ export async function prepareTurn(turn: Turn): Promise<PreparedTurn | Refused> {
     const refused = await prepareProfile(turn, candidate);
     if (refused) return { refused };
   }
-  turn.timing("profile_ready");
   if (turn.instant) {
     // Profile preparation may navigate. Its composer/model probes are not
     // authentication evidence for the new document's dispatch.
