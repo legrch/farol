@@ -106,9 +106,8 @@ func connectorContractDouble(t *testing.T) (*Contract, *connectorContractReadDou
 	values.p.Grant.AuthorityID = "later-admission"
 	values.p.Grant.ExpiresAt = clock.now.Add(15 * time.Second)
 	values.deadline = values.p.Grant.ExpiresAt
-	host.ConnectorGeneration++
 	host.RuntimeID = "later-runtime"
-	return c, &connectorContractReadDouble{values, processsvc.ConnectorReadScope{ConnectionID: "chatgpt", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 1}}, p, j
+	return c, &connectorContractReadDouble{values, processsvc.ConnectorReadScope{ConnectionID: host.ConnectionID(), Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 1}}, p, j
 }
 
 func TestConnectorObserveContractMapsOnlyHandleAndWindow(t *testing.T) {
@@ -132,6 +131,15 @@ func TestConnectorObserveContractMapsOnlyHandleAndWindow(t *testing.T) {
 	}
 	if out, err := c.Observer(current, observationWorkspace{}); out != nil || err == nil {
 		t.Fatal("ordinary observer allowed connector rebind")
+	}
+}
+
+func TestConnectorObserveContractRefusesAReplacedConnection(t *testing.T) {
+	c, current, p, _ := connectorContractDouble(t)
+	current.scope.Host.ConnectorGeneration++
+	current.scope.ConnectionID = current.scope.Host.ConnectionID()
+	if o, err := c.ConnectorObserver(current, observationWorkspace{}); o != nil || err == nil || p.child.reads != 0 {
+		t.Fatal("a replaced connection reached the command", err)
 	}
 }
 
