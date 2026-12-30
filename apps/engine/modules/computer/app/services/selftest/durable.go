@@ -161,23 +161,12 @@ func (d *execution) executeOnce(ctx context.Context) selftest.Report {
 
 func (d *execution) executePrepared(ctx context.Context) selftest.Report {
 	out := d.plan.execute(ctx)
-	result := mutation.SelfTestResult{Status: out.Status, Steps: make([]mutation.SelfTestStep, 0, len(out.Steps))}
-	phase := mutation.OutcomeUnknown
-	if out.Status == "partial" {
-		phase = mutation.Completed
-	}
-	if out.Status == "fail" {
-		phase, result.Status = mutation.Failed, "failed"
-	}
-	for _, step := range out.Steps {
-		result.Steps = append(result.Steps, mutation.SelfTestStep{Name: step.Name, Status: step.Status, Code: step.Code, Operation: step.Operation, Handle: step.Handle, CancelOperation: step.CancelOperation, DescendantCleanup: step.DescendantCleanup})
-	}
-	terminal, err := mutation.RestoreSelfTest(d.binding, phase, &result)
+	terminal, err := out.Terminal(d.binding)
 	if err != nil || d.repository.SaveSelfTest(ctx, terminal) != nil {
 		out.Status = "unknown"
 		return out
 	}
-	if phase != mutation.OutcomeUnknown {
+	if terminal.Phase() != mutation.OutcomeUnknown {
 		d.uncertain = false
 	}
 	return out

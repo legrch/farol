@@ -100,3 +100,51 @@ func TestReportOfDisclosesOnlyATerminalResult(t *testing.T) {
 		t.Fatal("failed parent misreported", out)
 	}
 }
+
+func TestReportTerminalRecordsEveryStepUnderItsPhase(t *testing.T) {
+	const original = "835a913b-bc20-42c6-bf56-9b83852cde3c"
+	binding := mutation.SelfTestBinding{Identity: mutation.Identity{OperationID: original, Scope: mutation.ScopeOwnerSettings, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 1}
+	full := []Step{
+		{Name: "scratch", Status: "pass", Code: "CODE_A", Operation: original},
+		{Name: "write", Status: "pass", Operation: original + "-st1-write"},
+		{Name: "edit", Status: "pass", Operation: original + "-st1-edit"},
+		{Name: "mutation read", Status: "pass", Operation: original + "-st1-edit"},
+		{Name: "cleanup", Status: "pass", Operation: original},
+		{Name: "shell", Status: "pass", Operation: original + "-st1-quick", Handle: "quick-handle", DescendantCleanup: "confirmed"},
+		{Name: "shell cancel", Status: "pass", Code: "CODE_B", Operation: original + "-st1-cancel", Handle: "cancel-handle", CancelOperation: original + "-st1-cancel-op", DescendantCleanup: "unverified"},
+		{Name: "workspace reads", Status: "not_tested"},
+		{Name: "git and hooks", Status: "not_tested"},
+	}
+	failed := []Step{{Name: "scratch", Status: "fail", Code: "CODE_REFUSED", Operation: original}}
+	unknown := []Step{{Name: "scratch", Status: "unknown", Code: "CODE_LOST", Operation: original}}
+	for _, c := range []struct {
+		report Report
+		phase  mutation.Phase
+		status string
+	}{
+		{Report{Status: "partial", Steps: full}, mutation.Completed, "partial"},
+		{Report{Status: "fail", Steps: failed}, mutation.Failed, "failed"},
+		{Report{Status: "unknown", Steps: unknown}, mutation.OutcomeUnknown, "unknown"},
+	} {
+		record, err := c.report.Terminal(binding)
+		if err != nil {
+			t.Fatal(c.status, err)
+		}
+		result := record.Result()
+		if record.Binding() != binding || record.Phase() != c.phase || result.Status != c.status || len(result.Steps) != len(c.report.Steps) {
+			t.Fatal(c.status, record.Phase(), result)
+		}
+		for i, step := range c.report.Steps {
+			want := mutation.SelfTestStep{Name: step.Name, Status: step.Status, Code: step.Code, Operation: step.Operation, Handle: step.Handle, CancelOperation: step.CancelOperation, DescendantCleanup: step.DescendantCleanup}
+			if result.Steps[i] != want {
+				t.Fatal(c.status, i, result.Steps[i])
+			}
+		}
+		if out := ReportOf(record); !reflect.DeepEqual(out, c.report) {
+			t.Fatal(c.status, "record does not disclose the report", out)
+		}
+	}
+	if record, err := (Report{Status: "other", Steps: failed}).Terminal(binding); record != nil || err == nil {
+		t.Fatal("an unnamed status was recorded", record, err)
+	}
+}
