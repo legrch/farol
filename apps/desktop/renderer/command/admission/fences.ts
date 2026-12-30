@@ -3,7 +3,10 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
 import { fencesNothing } from "./export";
 import { conflicts, intentDependency, type Dependency } from "./depends";
-import { connectorRuntimeUncertain } from "../../../ipc/configuration/uncertainty";
+import {
+  connectorRuntimeUncertain,
+  credentialFenced,
+} from "../../../ipc/configuration/uncertainty";
 import {
   attemptOutgrown,
   recoverable,
@@ -41,12 +44,11 @@ export function dependencyFences(
         workspace.workspaceId === settings.computer.pendingEdit?.workspaceId,
     ) ||
       (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
-      // A recoverable credential fence is the connect fence alone; an
-      // uncertain runtime still refuses through the explicit term below.
-      (!recovering && connectorRuntimeUncertain(settings)) ||
+      // Only a key change without a runtime can be settled by a new key.
+      (connectorRuntimeUncertain(settings) &&
+        !(recovering && credentialFenced(settings))) ||
       settings.setup.hosts.outcomeUnknown ||
       settings.setup.verify.outcomeUnknown ||
-      settings.connectors.secureMcp.runtime?.state === "outcome_unknown" ||
       (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {

@@ -35,8 +35,28 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
     shown.current = step;
     title.current?.focus({ preventScroll: true });
   }, [step]);
-  useEffect(() => () => onInputsChanged?.(false), [onInputsChanged]);
   const changed = useRef(false);
+  function reportInputs(dirty: boolean) {
+    changed.current = dirty;
+    setInputsChanged(dirty);
+    facade.setupInputs?.(dirty);
+    onInputsChanged?.(dirty);
+  }
+  useEffect(
+    () => () => {
+      facade.setupInputs?.(false);
+      onInputsChanged?.(false);
+    },
+    [facade, onInputsChanged],
+  );
+  // These views hold no draft: one typed on an earlier step went with its view.
+  useEffect(() => {
+    if (step !== "signin" && step !== "folders") return;
+    changed.current = false;
+    setInputsChanged(false);
+    facade.setupInputs?.(false);
+    onInputsChanged?.(false);
+  }, [step, facade, onInputsChanged]);
   const [testActionHost, setTestActionHost] = useState<HTMLElement | null>(
     null,
   );
@@ -81,11 +101,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
           setupStep={step === "overview" ? "connection" : step}
           setupInputsChanged={inputsChanged}
           setupTestActionHost={testActionHost}
-          onSetupInputsChange={(dirty) => {
-            changed.current = dirty;
-            setInputsChanged(dirty);
-            onInputsChanged?.(dirty);
-          }}
+          onSetupInputsChange={reportInputs}
         />
       </div>
       {page.incomplete && (

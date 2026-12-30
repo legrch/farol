@@ -1,7 +1,7 @@
 // How a step is read from the window: its state, and what is behind it.
 import { rootRefusal } from "../computer/folder/root";
 import { observedResult } from "../command/dispatch/intents";
-import { completionContext, setupCompletionChecks } from "./completion";
+import { windowSteps } from "./completion";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { dependencyFences } from "../command/admission/fences";
@@ -90,7 +90,8 @@ export function readStep(
   // The steps about the connection are confirmed only while this core observes
   // the runtime running; a saved one that does not run is restored, or is not
   // connected.
-  const live = !rules.live || snapshot.connectionRuntime === "running";
+  const { current, running, checks: steps } = windowSteps(snapshot);
+  const live = !rules.live || running;
   const held = settings?.connectors.secureMcp.runtime != null;
   // A limited session gives nothing back.
   const restoring =
@@ -99,17 +100,7 @@ export function readStep(
     (snapshot.connectionRuntime === "resuming" ||
       (held && snapshot.connectionRuntime === "restoring"));
   const idle = !live && (held || restoring);
-  const confirmed = setupCompletionChecks(
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.steps
-      : undefined,
-    completionContext(snapshot),
-  )[step];
-  const current =
-    snapshot.status === "current" &&
-    snapshot.runtime === "ready" &&
-    Boolean(snapshot.buildId) &&
-    settings !== null;
+  const confirmed = steps[step];
   // Unknown is sticky even through observation loss or edits. A new input never
   // licenses repeating an operation whose original outcome remains unknown.
   const unconfirmed = intents.filter(

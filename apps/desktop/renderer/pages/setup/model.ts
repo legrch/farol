@@ -6,6 +6,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { connectionPresentation } from "../../computer/connection/model";
+import { finishAllowed } from "./completion";
 import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 import { adjacentSetupSection, type SetupChecklistEntry } from "./sections";
@@ -187,7 +188,10 @@ function footerPage(
     stepInputsChanged(step, inputsChanged),
     local,
   );
-  const dimmed = !completed && (!allowed || (step === "attachment" && !ready));
+  // The last step's button finishes setup, by the rule that sends it.
+  const unfinishable =
+    step === "attachment" && !(ready && finishAllowed(snapshot, local));
+  const dimmed = !completed && (!allowed || unfinishable);
   return {
     previous: adjacentSetupSection(step, -1) ?? ("overview" as const),
     /** The last step's own button stands here until there is a way on. */
@@ -195,13 +199,15 @@ function footerPage(
       step === "attachment" && (completed || (!ready && !finishPending)),
     dimmed,
     /** The id of what on the page says why it is dimmed. */
-    describedBy: !dimmed
-      ? undefined
-      : engineDown(snapshot.engine)
-        ? "engine-notice"
-        : step === "attachment"
-          ? "setup-test-blocked"
-          : "setup-gate-cause",
+    // A ready list that may not finish yet has no sentence of its own.
+    describedBy:
+      !dimmed || (step === "attachment" && ready)
+        ? undefined
+        : engineDown(snapshot.engine)
+          ? "engine-notice"
+          : step === "attachment"
+            ? "setup-test-blocked"
+            : "setup-gate-cause",
     label: completed
       ? next
         ? "Next"

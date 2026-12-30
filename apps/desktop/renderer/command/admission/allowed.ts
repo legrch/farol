@@ -10,6 +10,7 @@ import { STOP_INTENT } from "../feedback/stop";
 import { earlierClientClosed } from "../../computer/connection/earlier";
 import { dependencyFences } from "./fences";
 import { recoverableKeyFence } from "../../computer/connection/recovery";
+import { canFinish } from "../../checkpoint/completion";
 
 export function commandAllowed(
   snapshot: WindowSnapshot,
@@ -48,6 +49,7 @@ export function commandAllowed(
   // The owner's Stop always goes to Go, which takes it over whatever is
   // uncertain or under way; a second press waits for the first.
   if (kind === "connector.stop") return true;
+  if (kind === "setup.progress" && !canFinish(snapshot)) return false;
   if (reduces && kind === "computer.guide-folder") return true;
   if (
     workspaceId &&

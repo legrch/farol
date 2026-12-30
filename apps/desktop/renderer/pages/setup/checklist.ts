@@ -1,9 +1,6 @@
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { computerSetup } from "../../computer/connection/ready";
-import {
-  completionContext,
-  setupCompletionChecks,
-} from "../../checkpoint/completion";
+import { windowSteps } from "../../checkpoint/completion";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 import { signInPresentation } from "../../chat/session/presentation";
 import { setupSections } from "../../checkpoint/sections";
@@ -19,10 +16,7 @@ export function setupChecklist(
 ) {
   const ready =
     snapshot.configuration?.status === "ready" ? snapshot.configuration : null;
-  const confirmed = setupCompletionChecks(
-    ready?.steps,
-    completionContext(snapshot),
-  );
+  const { checks } = windowSteps(snapshot);
   const completed = ready?.settings.setup.journey.dismissed === true;
   let allGatesAllowed = true;
   const entries: readonly SetupChecklistEntry[] = setupSections
@@ -37,14 +31,8 @@ export function setupChecklist(
       allGatesAllowed = allGatesAllowed && allowed;
       // A live chooser/save can block commands without invalidating a receipt.
       // Live health cannot retain verification through UNKNOWN or stale evidence.
-      // A saved runtime that does not run verifies nothing about the connection,
-      // whatever was confirmed over it.
-      const idle =
-        (step === "connection" || step === "attachment") &&
-        snapshot.connectionRuntime !== "running";
       const verified =
-        !idle &&
-        (allowed || (check.state === "pending" && confirmed[step] && !changed));
+        allowed || (check.state === "pending" && checks[step] && !changed);
       const liveState = verified
         ? "verified"
         : check.state === "pending"
