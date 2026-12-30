@@ -140,7 +140,7 @@ export function tellStep(seen: StepSeen, words: StepWords): SetupCheckResult {
     always ??
     words.refused ??
     NOT_SAVED[refusal?.code ?? ""] ??
-    folderLimitRefusal(refusal?.code) ??
+    folderLimitRefusal(refusal) ??
     helperRefusal(refusal) ??
     words.unnamed ??
     badKey ??

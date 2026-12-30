@@ -1,3 +1,4 @@
+import outcomes from "../../../../tests/fixtures/connect.json";
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
@@ -10,19 +11,16 @@ import { expected, ok, originalAttempt } from "../../../../tests/support/setup";
 // Pure receipt parsing tests. No Electron, credential store, native start,
 // profile or actual connector is invoked. Integration and live proof are separate.
 describe("closed step and receipt parsing", () => {
-  const uncertainCodes = new Set([
-    "SETTINGS_WRITE_FAILED",
-    "CONNECTOR_STOP_UNCONFIRMED",
-    "CONNECTOR_EARLIER_CLIENT_ENDING",
-    "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-    "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-    "CONNECTOR_SETUP_STEP_UNCONFIRMED",
-  ]);
+  it("covers every setup code in the engine cases", () => {
+    assert.deepEqual(
+      Object.keys(outcomes).sort(),
+      [...connectorSetupCodes].sort(),
+    );
+  });
   for (const code of connectorSetupCodes) {
     it(`classifies ${code} without weakening uncertainty`, () => {
       assert.deepEqual(connectorSetupStepResult({ state: "refused", code }), {
-        state: uncertainCodes.has(code) ? "unknown" : "refused",
+        state: outcomes[code],
         code,
       });
       assert.deepEqual(connectorSetupStepResult({ state: "unknown", code }), {

@@ -25,6 +25,30 @@ func fixture(t *testing.T, ids ...string) (*document.Object, Request) {
 	return d, Request{OperationID: "operation", WorkspaceID: ids[0], FolderIDs: ids, BuildID: "build", Generation: 1, ConnectorGeneration: 1, Credential: "missing"}
 }
 
+func TestCurrentFolderSet(t *testing.T) {
+	d, req := fixture(t, "a", "b")
+	d = d.With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1")
+	d = editFolder(d, "a", func(w *document.Object) *document.Object { return w.With("gitHistoryApproved", true) })
+	req.NewlyAdded, req.WorkspaceID = true, "b"
+	if Describe(d).CommandsReady || !commandsReady(d, folders(d), req) {
+		t.Fatal("only the addition may inherit the earlier grants")
+	}
+	d = editFolder(d, "b", func(w *document.Object) *document.Object {
+		return w.Without("rootIdentity").With("excludedPaths", []any{"ignored"}).With("gitHistoryApproved", true)
+	})
+	if !Describe(d).CommandsReady || Describe(d.With("computer.filePolicy", "")).CommandsReady || Describe(d.With("computer.commands", "verification")).CommandsReady {
+		t.Fatal("workspace commands need the current policy and every Git approval")
+	}
+	list := d.List("computer.workspaces")
+	for n := 1; n <= 34; n++ {
+		set := Describe(d.With("computer.workspaces", list))
+		if set != (FolderSet{Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
+			t.Fatal(n, set)
+		}
+		list = append(list, list[0].(*document.Object).With("excludedPaths", []any{"path"}))
+	}
+}
+
 func editFolder(d *document.Object, id string, change func(*document.Object) *document.Object) *document.Object {
 	list := d.List("computer.workspaces")
 	for i, member := range list {

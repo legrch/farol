@@ -423,8 +423,7 @@ async function setup(
   return { ...h, inputs, sent, hintText, gate, gateText };
 }
 
-// The reply the window really receives: the commands owner maps the step Go's
-// answer names into the receipt-bearing result.
+// Script the effects returned with each engine answer.
 function setupReply(
   command: Extract<
     ProductConfigurationCommand,
@@ -433,6 +432,9 @@ function setupReply(
   answer: Readonly<{
     status: "refused" | "unknown";
     step: "credential-admission" | "credentials" | "connection";
+    recoveryDisposition: "kept" | "cleared";
+    credentials: "not-started" | "refused" | "saved" | "unknown";
+    connection: "not-started" | "refused";
     code: string;
     snapshot: ProductConfigurationResult["snapshot"];
   }>,
@@ -505,6 +507,9 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         ? setupReply(command, {
             status: "refused",
             step: "credentials",
+            recoveryDisposition: "cleared",
+            credentials: "refused",
+            connection: "not-started",
             code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
             snapshot: ready(fenced()),
           })
@@ -548,6 +553,17 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         ? setupReply(command, {
             status: reply,
             step: reply === "refused" ? step : "credentials",
+            recoveryDisposition:
+              reply === "refused" && step === "credential-admission"
+                ? "kept"
+                : "cleared",
+            credentials:
+              reply === "unknown"
+                ? "unknown"
+                : step === "credentials"
+                  ? "refused"
+                  : "not-started",
+            connection: "not-started",
             code: reply === "refused" ? code : "SETTINGS_WRITE_FAILED",
             snapshot: ready(fenced()),
           })
@@ -595,6 +611,9 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         ? setupReply(command, {
             status: "unknown",
             step: "credentials",
+            recoveryDisposition: "cleared",
+            credentials: "unknown",
+            connection: "not-started",
             code: "SETTINGS_WRITE_FAILED",
             snapshot: ready(fenced()),
           })
@@ -666,6 +685,9 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         ? setupReply(command, {
             status: "refused",
             step: "credential-admission",
+            recoveryDisposition: "kept",
+            credentials: "not-started",
+            connection: "not-started",
             code: "CONNECTOR_RECOVERY_STALE",
             snapshot: ready(fenced()),
           })
@@ -716,6 +738,9 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         ? setupReply(command, {
             status: "refused",
             step: "credentials",
+            recoveryDisposition: "cleared",
+            credentials: "refused",
+            connection: "not-started",
             code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
             snapshot: ready(bare),
           })
@@ -808,6 +833,9 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
       return setupReply(command, {
         status: "refused",
         step: "connection",
+        recoveryDisposition: "cleared",
+        credentials: "saved",
+        connection: "refused",
         code: "CONNECTOR_START_FAILED",
         snapshot: saved,
       });

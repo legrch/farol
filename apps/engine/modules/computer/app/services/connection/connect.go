@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -31,6 +32,49 @@ type ConnectResult struct {
 	Polling  *Polling
 }
 
+// Effects records what this command did, even when a later health check failed.
+// A saved key used without a write leaves the credential effect unstarted.
+type Effects struct {
+	Credentials         string
+	Connection          string
+	RecoveryDisposition string
+}
+
+func (r ConnectResult) Effects() Effects {
+	credentials, connection := r.effects()
+	disposition := "cleared"
+	if credentials == "not-started" {
+		disposition = "kept"
+	} else if r.Recovery != nil {
+		disposition = "held"
+	}
+	return Effects{Credentials: credentials, Connection: connection, RecoveryDisposition: disposition}
+}
+
+func (r ConnectResult) effects() (credentials, connection string) {
+	const idle = "not-started"
+	failure := "unknown"
+	if r.Status == Refused {
+		failure = "refused"
+	}
+	switch r.Step {
+	case KeySaved:
+		return failure, idle
+	case connectAdmission:
+		return "saved", idle
+	case connecting:
+		return "saved", failure
+	case savedConnection, repair:
+		return idle, failure
+	case health, Connected:
+		return "saved", "connected"
+	case savedHealth, savedComplete:
+		return idle, "connected"
+	default:
+		return idle, idle
+	}
+}
+
 // Connect holds a single intention through its final check. A Stop withdraws the
 // remaining steps, never a key change already sent.
 func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
@@ -49,11 +93,35 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 	if result.Step == connecting || result.Step == savedConnection || result.Step == repair {
 		result.Evidence = nil
 	}
-	if result.Status == Done && result.Step != Connected {
-		result.Outcome = Outcome{Status: Unknown, Code: codeStep}
-	}
+	result.finish()
 	s.progress(result.Step, result.Status)
+	if result.Step == Connected && command.Key == nil {
+		result.Step = savedComplete
+	}
 	return result, nil
+}
+
+// finish classifies the answer before observers and effects read it. A refused
+// write proves nothing was saved by that write. Other uncertain codes cannot
+// establish a refusal, even when start admission refused the request.
+func (r *ConnectResult) finish() {
+	if r.Status == Done && r.Step != Connected {
+		r.Outcome = Outcome{Status: Unknown, Code: codeStep}
+	}
+	if r.Status != Refused {
+		return
+	}
+	switch r.Code {
+	case "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED":
+		if r.Step == connecting {
+			r.Code = "SETTINGS_NOT_SAVED_KEY_SAVED"
+		} else {
+			r.Code = "SETTINGS_NOT_SAVED"
+		}
+	case string(connector.RefusedStopUnconfirmed), client.TunnelEarlierClient, string(connector.RefusedUnknown),
+		string(connector.RefusedAppUnknown), "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", codeStep:
+		r.Status = Unknown
+	}
 }
 
 // Step is where saving and connecting ended.

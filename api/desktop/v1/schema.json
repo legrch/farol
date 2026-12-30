@@ -3783,6 +3783,17 @@
         "attachment": { "type": "boolean" }
       }
     },
+    "FolderSet": {
+      "type": "object",
+      "fields": {
+        "identified": { "type": "uint32" },
+        "exclusions": { "type": "uint32" },
+        "folderLimit": { "type": "uint32" },
+        "exclusionLimit": { "type": "uint32" },
+        "addLimit": { "type": "uint32" },
+        "commandsReady": { "type": "boolean" }
+      }
+    },
     "SettingsDocumentState": {
       "type": "object",
       "fields": {
@@ -3800,6 +3811,7 @@
         "withheld": { "type": "boolean", "optional": true },
         "accessStays": { "type": "AccessStays", "optional": true },
         "steps": { "type": "SetupSteps", "optional": true },
+        "folderSet": { "type": "FolderSet", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",
@@ -7285,6 +7297,7 @@
             "repair",
             "saved-health",
             "health",
+            "saved-complete",
             "connection-admission",
             "connection",
             "complete"
@@ -7306,7 +7319,19 @@
           "optional": true
         },
         "checkedRuntime": { "type": "text", "optional": true },
-        "checkedComputer": { "type": "decimal", "optional": true }
+        "checkedComputer": { "type": "decimal", "optional": true },
+        "credentials": {
+          "type": "text",
+          "values": ["not-started", "saved", "refused", "unknown"]
+        },
+        "connection": {
+          "type": "text",
+          "values": ["not-started", "connected", "refused", "unknown"]
+        },
+        "recoveryDisposition": {
+          "type": "text",
+          "values": ["kept", "held", "cleared"]
+        }
       }
     },
     "ComputerConnectorObserve": {

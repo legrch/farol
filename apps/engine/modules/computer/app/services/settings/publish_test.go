@@ -615,7 +615,7 @@ func TestARefusedChangeKeepsTheApprovalOwed(t *testing.T) {
 	s, w := open(t, verified(t))
 	unreadBack(t, s, w, 1)
 	w.save = errPort
-	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.asked = nil, nil
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "withdraw publish" || !excludes(w.published) {
@@ -642,7 +642,7 @@ func TestAFailedRestoreIsNotMadeAgain(t *testing.T) {
 // one, the next reading of the file publishes what the file holds.
 func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 	refused := func(t *testing.T, s *Service, w *world, command ChangeCommand) {
-		command.Edit = access("write")
+		command.Edit = allowing("write")
 		outcome(t, change(t, s, command), Refused, "SETTINGS_WRITE_FAILED")
 	}
 	for name, write := range map[string]func(*testing.T, *Service, *world){
@@ -696,7 +696,7 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
-	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.full, w.asked = nil, errPort, nil
 	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
 	outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
@@ -719,8 +719,8 @@ func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 	}
 }
 
-// access sets what the one folder allows.
-func access(allowed string) func(*document.Object) (*document.Object, error) {
+// allowing sets what the one folder allows.
+func allowing(allowed string) func(*document.Object) (*document.Object, error) {
 	return func(d *document.Object) (*document.Object, error) {
 		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
 		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder.With("access", allowed)}), nil
@@ -743,7 +743,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		}
 	}
 	writable := verified(t)
-	written, err := access("write")(writable)
+	written, err := allowing("write")(writable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +758,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 			return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{}).
 				With("setup.computer.verified", nil).With("setup.computer.reachable", "unknown"), nil
 		}, false},
-		"read for write":   {written, access("read"), false},
+		"read for write":   {written, allowing("read"), false},
 		"a new exclusion":  {verified(t), folder("excludedPaths", []any{"/a/b"}), false},
 		"an unknown mark":  {verified(t), at("setup.computer.outcomeUnknown", true), false},
 		"a changed folder": {verified(t), folder("accessCheck", nil), false},
@@ -1058,13 +1058,13 @@ func TestNoVolumeIsAskedWhileAStopRestricts(t *testing.T) {
 // it left. A marked write that gives access is refused as any other.
 func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 	marked := context.WithValue(context.Background(), capability.NothingStopped{}, true)
-	written, err := access("write")(verified(t))
+	written, err := allowing("write")(verified(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s, w := open(t, written)
 	w.withdraw, w.restricted = errStop, true
-	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
+	got, err := s.Change(marked, ChangeCommand{Edit: allowing("read")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1075,7 +1075,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 	if got.Status != Done || got.Served.Kind != rules.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
 		t.Fatal(got.Outcome, w.order())
 	}
-	got, err = s.Change(marked, ChangeCommand{Edit: access("write")})
+	got, err = s.Change(marked, ChangeCommand{Edit: allowing("write")})
 	if err != nil || got.Status != Refused || folder(w.file) != "read" || w.served {
 		t.Fatal("saved a wider document", got, err)
 	}
@@ -1100,7 +1100,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 // settings does, and a publication once none restricts gives that document.
 func TestTheOwnersWordUnderAStopEndsWhatWasHeld(t *testing.T) {
 	marked := ByOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
-	written, err := access("write")(verified(t))
+	written, err := allowing("write")(verified(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1112,7 +1112,7 @@ func TestTheOwnersWordUnderAStopEndsWhatWasHeld(t *testing.T) {
 			With("computer.workspaces", []any{held.With("excludedPaths", []any{"/a/b"})}), nil
 	}}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.withdraw, w.restricted = nil, errStop, true
-	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
+	got, err := s.Change(marked, ChangeCommand{Edit: allowing("read")})
 	if err != nil || got.Status != Done || !got.Withheld {
 		t.Fatal(got, err)
 	}
@@ -1154,7 +1154,7 @@ func TestAReductionIsSavedWhereTheWithdrawalFails(t *testing.T) {
 		t.Fatal(order, w.served)
 	}
 	// A further reduction is saved as the first, a widening is not.
-	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	if order := w.order(); order != "" || !excludes(w.file) {
 		t.Fatal(order)
 	}
@@ -1189,7 +1189,7 @@ func TestAReductionThatIsNotWrittenStaysHeld(t *testing.T) {
 // not cost the owner the reductions after it.
 func TestAWideningWhoseWithdrawalFailsWritesNothing(t *testing.T) {
 	s, w := failedWithdrawal(t)
-	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Unknown, "SETTINGS_WRITE_FAILED")
 	if order := w.order(); order != "withdraw hold" || w.served {
 		t.Fatal(order, w.served)
 	}
@@ -1263,14 +1263,14 @@ func TestTheStateSaysWhatIsHeld(t *testing.T) {
 			}
 			return got.Held
 		}
-		if got := change(t, s, ChangeCommand{Edit: access("write")}); got.Held != "" || shown() != "" {
+		if got := change(t, s, ChangeCommand{Edit: allowing("write")}); got.Held != "" || shown() != "" {
 			t.Fatal(held, "said before anything was saved", got.Held)
 		}
 		if got := change(t, s, ChangeCommand{Edit: narrow}); got.Held != held || shown() != held {
 			t.Fatal(held, got.Held, shown())
 		}
 		// Neither a later refusal nor a publication that is asked ends it.
-		if got := change(t, s, ChangeCommand{Edit: access("write")}); got.Status == Done || got.Held != held {
+		if got := change(t, s, ChangeCommand{Edit: allowing("write")}); got.Status == Done || got.Held != held {
 			t.Fatal(held, got.Status, got.Held)
 		}
 		if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Held != held || shown() != held {
@@ -1369,7 +1369,7 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 		if order := w.order(); strings.Contains(order, "withdraw") || strings.Contains(order, "hold") {
 			t.Fatal(code, order)
 		}
-		outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+		outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Refused, "SETTINGS_WRITE_FAILED")
 	}
 }
 
@@ -1457,7 +1457,7 @@ func TestPublicationReportsOnlyWhatRemains(t *testing.T) {
 		"also commands": {[]Asked{remove, {Kind: "commands", Input: []byte(`{"commands":"none"}`)}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			saved, err := access("write")(verified(t))
+			saved, err := allowing("write")(verified(t))
 			if err != nil {
 				t.Fatal(err)
 			}

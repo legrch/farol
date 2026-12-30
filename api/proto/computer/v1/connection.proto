@@ -148,6 +148,11 @@ message ConnectorConnected {
   ConnectorPollingState polling = 11;
   optional string checked_runtime = 12;
   optional uint64 checked_computer = 13;
+  // Effects already reached, including a start followed by a failed health check.
+  string credentials = 14;
+  string connection = 15;
+  // Keep the previous key recovery, hold the supplied one or clear it.
+  string recovery_disposition = 16;
 }
 
 message ConnectorSignal {

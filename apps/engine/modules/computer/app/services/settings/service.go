@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // Status is what became of one change.
@@ -86,6 +87,7 @@ type Outcome struct {
 	Code     string
 	Document *document.Object
 	Steps    settings.Steps
+	Folders  access.FolderSet
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
 	// Error, Held, Withheld and Served belong to that same state.

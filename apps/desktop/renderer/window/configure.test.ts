@@ -71,6 +71,30 @@ function intentOf(
   );
 }
 
+it("retains the saved list limit from the refused reply", () => {
+  const result = answeredResult(
+    {
+      error: "WORKSPACE_LIMIT_REACHED",
+      snapshot: {
+        ...snapshot().configuration,
+        folderSet: {
+          identified: 3,
+          exclusions: 0,
+          folderLimit: 12,
+          exclusionLimit: 8,
+          addLimit: 41,
+          commandsReady: false,
+        },
+      },
+    },
+    false,
+  );
+  expect(configurationIntent("add", result)).toMatchObject({
+    state: "refused",
+    addLimit: 41,
+  });
+});
+
 describe("what is admitted", () => {
   it("restores Disconnect when the engine still holds a lost Stop after a late Disconnect reply", async () => {
     const current = snapshot();

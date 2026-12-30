@@ -189,6 +189,7 @@ type SettingsState struct {
 	Publication   *AuthorityPublication `protobuf:"bytes,7,opt,name=publication,proto3" json:"publication,omitempty"`
 	AccessStays   *AccessStays          `protobuf:"bytes,9,opt,name=access_stays,json=accessStays,proto3" json:"access_stays,omitempty"`
 	Steps         *SetupSteps           `protobuf:"bytes,10,opt,name=steps,proto3" json:"steps,omitempty"`
+	FolderSet     *FolderSet            `protobuf:"bytes,11,opt,name=folder_set,json=folderSet,proto3" json:"folder_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -286,6 +287,97 @@ func (x *SettingsState) GetSteps() *SetupSteps {
 	return nil
 }
 
+func (x *SettingsState) GetFolderSet() *FolderSet {
+	if x != nil {
+		return x.FolderSet
+	}
+	return nil
+}
+
+type FolderSet struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Identified     uint32                 `protobuf:"varint,1,opt,name=identified,proto3" json:"identified,omitempty"`
+	Exclusions     uint32                 `protobuf:"varint,2,opt,name=exclusions,proto3" json:"exclusions,omitempty"`
+	FolderLimit    uint32                 `protobuf:"varint,3,opt,name=folder_limit,json=folderLimit,proto3" json:"folder_limit,omitempty"`
+	ExclusionLimit uint32                 `protobuf:"varint,4,opt,name=exclusion_limit,json=exclusionLimit,proto3" json:"exclusion_limit,omitempty"`
+	AddLimit       uint32                 `protobuf:"varint,5,opt,name=add_limit,json=addLimit,proto3" json:"add_limit,omitempty"`
+	CommandsReady  bool                   `protobuf:"varint,6,opt,name=commands_ready,json=commandsReady,proto3" json:"commands_ready,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *FolderSet) Reset() {
+	*x = FolderSet{}
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FolderSet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FolderSet) ProtoMessage() {}
+
+func (x *FolderSet) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FolderSet.ProtoReflect.Descriptor instead.
+func (*FolderSet) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *FolderSet) GetIdentified() uint32 {
+	if x != nil {
+		return x.Identified
+	}
+	return 0
+}
+
+func (x *FolderSet) GetExclusions() uint32 {
+	if x != nil {
+		return x.Exclusions
+	}
+	return 0
+}
+
+func (x *FolderSet) GetFolderLimit() uint32 {
+	if x != nil {
+		return x.FolderLimit
+	}
+	return 0
+}
+
+func (x *FolderSet) GetExclusionLimit() uint32 {
+	if x != nil {
+		return x.ExclusionLimit
+	}
+	return 0
+}
+
+func (x *FolderSet) GetAddLimit() uint32 {
+	if x != nil {
+		return x.AddLimit
+	}
+	return 0
+}
+
+func (x *FolderSet) GetCommandsReady() bool {
+	if x != nil {
+		return x.CommandsReady
+	}
+	return false
+}
+
 type SetupSteps struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Signin        bool                   `protobuf:"varint,1,opt,name=signin,proto3" json:"signin,omitempty"`
@@ -298,7 +390,7 @@ type SetupSteps struct {
 
 func (x *SetupSteps) Reset() {
 	*x = SetupSteps{}
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -310,7 +402,7 @@ func (x *SetupSteps) String() string {
 func (*SetupSteps) ProtoMessage() {}
 
 func (x *SetupSteps) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -323,7 +415,7 @@ func (x *SetupSteps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupSteps.ProtoReflect.Descriptor instead.
 func (*SetupSteps) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SetupSteps) GetSignin() bool {
@@ -364,7 +456,7 @@ type AccessStays struct {
 
 func (x *AccessStays) Reset() {
 	*x = AccessStays{}
-	mi := &file_computer_v1_document_proto_msgTypes[4]
+	mi := &file_computer_v1_document_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -376,7 +468,7 @@ func (x *AccessStays) String() string {
 func (*AccessStays) ProtoMessage() {}
 
 func (x *AccessStays) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[4]
+	mi := &file_computer_v1_document_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -389,7 +481,7 @@ func (x *AccessStays) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStays.ProtoReflect.Descriptor instead.
 func (*AccessStays) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AccessStays) GetAllowed() string {
@@ -425,7 +517,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"generation\x18\x04 \x01(\tR\n" +
 	"generation\x12'\n" +
 	"\x0fapproval_digest\x18\x05 \x01(\tR\x0eapprovalDigest\x120\n" +
-	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xaf\x03\n" +
+	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xec\x03\n" +
 	"\rSettingsState\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\tR\bsequence\x12\x1f\n" +
 	"\bdocument\x18\x02 \x01(\tH\x00R\bdocument\x88\x01\x01\x12\x19\n" +
@@ -436,11 +528,24 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\vpublication\x18\a \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublication\x12A\n" +
 	"\faccess_stays\x18\t \x01(\v2\x1e.farol.computer.v1.AccessStaysR\vaccessStays\x123\n" +
 	"\x05steps\x18\n" +
-	" \x01(\v2\x1d.farol.computer.v1.SetupStepsR\x05stepsB\v\n" +
+	" \x01(\v2\x1d.farol.computer.v1.SetupStepsR\x05steps\x12;\n" +
+	"\n" +
+	"folder_set\x18\v \x01(\v2\x1c.farol.computer.v1.FolderSetR\tfolderSetB\v\n" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"~\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"\xdb\x01\n" +
+	"\tFolderSet\x12\x1e\n" +
+	"\n" +
+	"identified\x18\x01 \x01(\rR\n" +
+	"identified\x12\x1e\n" +
+	"\n" +
+	"exclusions\x18\x02 \x01(\rR\n" +
+	"exclusions\x12!\n" +
+	"\ffolder_limit\x18\x03 \x01(\rR\vfolderLimit\x12'\n" +
+	"\x0fexclusion_limit\x18\x04 \x01(\rR\x0eexclusionLimit\x12\x1b\n" +
+	"\tadd_limit\x18\x05 \x01(\rR\baddLimit\x12%\n" +
+	"\x0ecommands_ready\x18\x06 \x01(\bR\rcommandsReady\"~\n" +
 	"\n" +
 	"SetupSteps\x12\x16\n" +
 	"\x06signin\x18\x01 \x01(\bR\x06signin\x12\x18\n" +
@@ -467,23 +572,25 @@ func file_computer_v1_document_proto_rawDescGZIP() []byte {
 	return file_computer_v1_document_proto_rawDescData
 }
 
-var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_computer_v1_document_proto_goTypes = []any{
 	(*SettingsDocumentChange)(nil), // 0: farol.computer.v1.SettingsDocumentChange
 	(*AuthorityPublication)(nil),   // 1: farol.computer.v1.AuthorityPublication
 	(*SettingsState)(nil),          // 2: farol.computer.v1.SettingsState
-	(*SetupSteps)(nil),             // 3: farol.computer.v1.SetupSteps
-	(*AccessStays)(nil),            // 4: farol.computer.v1.AccessStays
+	(*FolderSet)(nil),              // 3: farol.computer.v1.FolderSet
+	(*SetupSteps)(nil),             // 4: farol.computer.v1.SetupSteps
+	(*AccessStays)(nil),            // 5: farol.computer.v1.AccessStays
 }
 var file_computer_v1_document_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
-	4, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
-	3, // 2: farol.computer.v1.SettingsState.steps:type_name -> farol.computer.v1.SetupSteps
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	5, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
+	4, // 2: farol.computer.v1.SettingsState.steps:type_name -> farol.computer.v1.SetupSteps
+	3, // 3: farol.computer.v1.SettingsState.folder_set:type_name -> farol.computer.v1.FolderSet
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_document_proto_init() }
@@ -499,7 +606,7 @@ func file_computer_v1_document_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_document_proto_rawDesc), len(file_computer_v1_document_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -5,12 +5,35 @@ import type {
 
 export const buildId = "3".repeat(64);
 
+// Mirror access.Describe for the saved workspaces in a window fixture.
+function folderSet(computer?: Partial<ProductSettings["computer"]>) {
+  const workspaces = computer?.workspaces ?? [];
+  const identified = workspaces.filter((workspace) => workspace.rootIdentity);
+  return {
+    identified: identified.length,
+    exclusions: identified.reduce(
+      (count, workspace) => count + workspace.excludedPaths.length,
+      0,
+    ),
+    folderLimit: 32,
+    exclusionLimit: 32,
+    addLimit: 32,
+    commandsReady:
+      computer?.commands === "workspace" &&
+      computer.filePolicy === "approved-roots-v1" &&
+      workspaces.every((workspace) => workspace.gitHistoryApproved),
+  };
+}
+
 // A scripted reply without any checks, including the partial documents
 // used by the page action and cancel witnesses.
-export function unchecked<T>(settings: T) {
+export function unchecked<T>(
+  settings: T & { computer?: Partial<ProductSettings["computer"]> },
+) {
   return {
     status: "ready" as const,
     settings,
+    folderSet: folderSet(settings.computer),
     steps: {
       signin: false,
       folders: false,
@@ -50,6 +73,7 @@ export function published(
   return {
     status: "ready",
     settings,
+    folderSet: folderSet(settings.computer),
     steps: {
       signin:
         !setup.chatgpt.outcomeUnknown &&

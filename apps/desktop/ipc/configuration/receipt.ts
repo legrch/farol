@@ -196,6 +196,40 @@ export function connectorSetupStepResult(
   return parseStepResult(value) ?? unconfirmed();
 }
 
+// Validate the reported effects independently. The boundary cannot supply a
+// missing effect or turn a local health check into proof of external access.
+export function validSetupEffects(
+  stage: string,
+  state: ConnectorSetupReceipt["state"],
+  credentials: string,
+  connection: string,
+): boolean {
+  const complete = stage === "complete" || stage === "saved-complete";
+  if (complete !== (state === "completed")) return false;
+  const wrote = credentials === "saved";
+  const running = connection === "connected";
+  const starting =
+    stage === "connection" ||
+    stage === "saved-connection" ||
+    stage === "repair";
+  if (running !== (complete || stage === "health" || stage === "saved-health"))
+    return false;
+  if (
+    starting ? connection !== state : !running && connection !== "not-started"
+  )
+    return false;
+  if (stage === "credentials") return credentials === state;
+  if (!wrote && credentials !== "not-started") return false;
+  if (running || starting)
+    return (
+      wrote ===
+      (stage === "connection" || stage === "health" || stage === "complete")
+    );
+  return wrote
+    ? stage === "connection-admission"
+    : ["credential-admission", "discovery", "stop"].includes(stage);
+}
+
 /** Strict readback of THIS protocol; additional receipt fields are refused. */
 export function readConnectorSetupReceipt(
   value: unknown,
@@ -243,42 +277,19 @@ export function readConnectorSetupReceipt(
       normalized.code !== item.code
     )
       return null;
-    const pair = [item.credentials, item.connection].join(":");
-    const expected =
-      item.stoppedAt === "saved-complete" && normalized.state === "completed"
-        ? "not-started:connected"
-        : item.stoppedAt === "complete" && normalized.state === "completed"
-          ? "saved:connected"
-          : normalized.state === "completed"
-            ? null
-            : item.stoppedAt === "saved-connection" ||
-                item.stoppedAt === "repair"
-              ? `not-started:${normalized.state}`
-              : item.stoppedAt === "saved-health"
-                ? "not-started:connected"
-                : item.stoppedAt === "health"
-                  ? "saved:connected"
-                  : ["credential-admission", "discovery", "stop"].includes(
-                        item.stoppedAt,
-                      )
-                    ? "not-started:not-started"
-                    : item.stoppedAt === "credentials"
-                      ? `${normalized.state}:not-started`
-                      : item.stoppedAt === "connection-admission"
-                        ? "saved:not-started"
-                        : item.stoppedAt === "connection"
-                          ? `saved:${normalized.state}`
-                          : null;
-    // After a lost reply neither effect can be ruled out.
+    const { stoppedAt, credentials, connection } = item;
+    // A missing answer can hide both writes. It cannot name a start attempt.
     const lost =
-      (item.stoppedAt === "credentials" ||
-        item.stoppedAt === "saved-connection") &&
+      stoppedAt === "credentials" &&
       normalized.state === "unknown" &&
       normalized.code === "CONNECTOR_SETUP_STEP_UNCONFIRMED" &&
-      (item.stoppedAt === "credentials"
-        ? pair === "unknown:unknown"
-        : pair === "not-started:unknown");
-    if (!lost && pair !== expected) return null;
+      credentials === "unknown" &&
+      connection === "unknown";
+    if (
+      !lost &&
+      !validSetupEffects(stoppedAt, normalized.state, credentials, connection)
+    )
+      return null;
     if (
       Object.hasOwn(item, "stopSettles") &&
       (item.stopSettles !== true ||

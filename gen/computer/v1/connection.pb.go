@@ -689,8 +689,13 @@ type ConnectorConnected struct {
 	Polling         *ConnectorPollingState `protobuf:"bytes,11,opt,name=polling,proto3" json:"polling,omitempty"`
 	CheckedRuntime  *string                `protobuf:"bytes,12,opt,name=checked_runtime,json=checkedRuntime,proto3,oneof" json:"checked_runtime,omitempty"`
 	CheckedComputer *uint64                `protobuf:"varint,13,opt,name=checked_computer,json=checkedComputer,proto3,oneof" json:"checked_computer,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Effects already reached, including a start followed by a failed health check.
+	Credentials string `protobuf:"bytes,14,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	Connection  string `protobuf:"bytes,15,opt,name=connection,proto3" json:"connection,omitempty"`
+	// Keep the previous key recovery, hold the supplied one or clear it.
+	RecoveryDisposition string `protobuf:"bytes,16,opt,name=recovery_disposition,json=recoveryDisposition,proto3" json:"recovery_disposition,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ConnectorConnected) Reset() {
@@ -805,6 +810,27 @@ func (x *ConnectorConnected) GetCheckedComputer() uint64 {
 		return *x.CheckedComputer
 	}
 	return 0
+}
+
+func (x *ConnectorConnected) GetCredentials() string {
+	if x != nil {
+		return x.Credentials
+	}
+	return ""
+}
+
+func (x *ConnectorConnected) GetConnection() string {
+	if x != nil {
+		return x.Connection
+	}
+	return ""
+}
+
+func (x *ConnectorConnected) GetRecoveryDisposition() string {
+	if x != nil {
+		return x.RecoveryDisposition
+	}
+	return ""
 }
 
 type ConnectorSignal struct {
@@ -1664,7 +1690,7 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"ageSeconds\x88\x01\x01B\t\n" +
 	"\a_cyclesB\t\n" +
 	"\a_errorsB\x0e\n" +
-	"\f_age_seconds\"\xa0\x05\n" +
+	"\f_age_seconds\"\x95\x06\n" +
 	"\x12ConnectorConnected\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x12\n" +
@@ -1678,7 +1704,12 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	" \x01(\bH\x02R\vstopSettles\x88\x01\x01\x12B\n" +
 	"\apolling\x18\v \x01(\v2(.farol.computer.v1.ConnectorPollingStateR\apolling\x12,\n" +
 	"\x0fchecked_runtime\x18\f \x01(\tH\x03R\x0echeckedRuntime\x88\x01\x01\x12.\n" +
-	"\x10checked_computer\x18\r \x01(\x04H\x04R\x0fcheckedComputer\x88\x01\x01B\a\n" +
+	"\x10checked_computer\x18\r \x01(\x04H\x04R\x0fcheckedComputer\x88\x01\x01\x12 \n" +
+	"\vcredentials\x18\x0e \x01(\tR\vcredentials\x12\x1e\n" +
+	"\n" +
+	"connection\x18\x0f \x01(\tR\n" +
+	"connection\x121\n" +
+	"\x14recovery_disposition\x18\x10 \x01(\tR\x13recoveryDispositionB\a\n" +
 	"\x05_codeB\x12\n" +
 	"\x10_retry_at_millisB\x0f\n" +
 	"\r_stop_settlesB\x12\n" +

@@ -802,14 +802,28 @@ evidence or settles an unknown start. Go grants that settlement with
 `stopSettles` only for the three codes above, and never for a runtime which
 nothing could record: no Stop settles that one.
 
-The setup answer encodes progress as `step` and `status`. At credential admission
-neither step ran. At `credentials` the status describes the save. At connection
-admission the key is saved. At `connection` the key is saved and the status
-describes the start. Only `complete` carries `done`, proving both steps.
-After a lost reply, `credentials` is the first uncertain step and both steps
-are unknown. The client may already be running. A snapshot cannot identify who
-wrote a key. A request proven unsent leaves both steps unstarted. An engine
-answer ending at credentials leaves the connection unstarted. Nothing is sent again.
+The setup answer reports the last step reached, its status and the effects of
+this request. At credential admission neither step ran. At `credentials` the
+status describes the save and the connection is `not-started`. At connection
+admission the key is saved. At `connection` the status describes the start.
+For example, `CONNECTOR_STOP_UNCONFIRMED` at start admission leaves credentials
+`saved` and both status and connection `unknown`. At `health` or `saved-health`
+the connection is already `connected`, even if polling expires.
+
+Both successful replies carry `done`. Observers see `complete` and `done` in
+both cases. The reply distinguishes what the command changed.
+
+| Key supplied | Reply step       | Credentials   | Connection  | Recovery disposition |
+| ------------ | ---------------- | ------------- | ----------- | -------------------- |
+| Fresh key    | `complete`       | `saved`       | `connected` | `cleared`            |
+| Saved key    | `saved-complete` | `not-started` | `connected` | `kept`               |
+
+A saved-key check leaves credentials `not-started` and recovery `kept` even
+when it starts or repairs the client. If the reply is lost, the desktop reports
+`saved-connection` with credentials `not-started` and connection `unknown`.
+With a fresh key, a lost reply leaves both effects `unknown` at `credentials`.
+A snapshot cannot identify who wrote a key. A request proven unsent leaves
+both effects `not-started`. The desktop never resends a lost request.
 
 ### When the desktop's pipe ends
 

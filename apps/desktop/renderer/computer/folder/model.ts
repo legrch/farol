@@ -48,17 +48,6 @@ export type FoldersPage = Readonly<{
   add: Readonly<{ running: boolean; held: Held; blocked: string | null }>;
 }>;
 
-/** Whether ChatGPT may run commands in every approved folder as it stands. */
-export function commandsReady(computer: ProductSettings["computer"]): boolean {
-  return (
-    computer.commands === "workspace" &&
-    computer.filePolicy === "approved-roots-v1" &&
-    computer.workspaces.every(
-      (workspace) => workspace.gitHistoryApproved === true,
-    )
-  );
-}
-
 // Draft admission binds presentation to the exact Computer scope. Local
 // selection is never a Computer grant or a replacement for the host guards.
 function workspaceChecked(
@@ -81,11 +70,14 @@ function workspaceChecked(
   );
 }
 
-function commandsNote(computer: ProductSettings["computer"]): Commands["note"] {
+function commandsNote(
+  computer: ProductSettings["computer"],
+  ready: boolean,
+): Commands["note"] {
   if (computer.commands === "verification") return "git-only";
   if (computer.commands !== "workspace") return null;
   if (computer.filePolicy !== "approved-roots-v1") return "earlier-policy";
-  return commandsReady(computer) ? null : "select";
+  return ready ? null : "select";
 }
 
 export function foldersPage(
@@ -147,7 +139,11 @@ export function foldersPage(
     };
   };
 
-  const ready = commandsReady(computer);
+  const set =
+    snapshot.configuration?.status === "ready"
+      ? snapshot.configuration.folderSet
+      : undefined;
+  const ready = set?.commandsReady ?? false;
   const leftStopped =
     flow.stopped === true &&
     !paused &&
@@ -166,7 +162,7 @@ export function foldersPage(
               filePolicy: "approved-roots-v1",
             }),
           )),
-      note: commandsNote(computer),
+      note: commandsNote(computer, ready),
     },
     leftStopped: leftStopped
       ? {
@@ -178,7 +174,7 @@ export function foldersPage(
           connect: unless(allowed("connector.start")),
         }
       : null,
-    tooMany: folderLimitNotice(computer.workspaces),
+    tooMany: folderLimitNotice(set),
     add: {
       running: flow.busy,
       held: paused ?? unless(allowed("computer.choose-workspace")),

@@ -1,33 +1,11 @@
-import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import type { Intent } from "../../contract/intent";
-import type { WindowSnapshot } from "../../contract/snapshot";
 import {
-  buildId,
   readySettings,
+  stepWindow as snapshot,
 } from "../../../../../tests/renderer/setup-fixture";
 import { connectionStep } from "./step";
 
-const binding = { documentGeneration: 1, sequence: 1 };
-const snapshot = (change = {}, value = readySettings(true)) =>
-  ({
-    status: "current",
-    runtime: "ready",
-    buildId,
-    activity: [],
-
-    intents: {},
-    connectionRuntime: "running",
-    signInObservation: {
-      buildId,
-      state: "authenticated",
-      pending: false,
-      binding,
-    },
-    setupSignInCheck: { buildId, binding },
-    configuration: published(value),
-    ...change,
-  }) as unknown as WindowSnapshot;
 const refused = (id: string, code: string): Intent => ({
   id,
   state: "refused",
@@ -59,10 +37,7 @@ it("leads a connection that the server turns away to its tunnel", () => {
 it("asks for the key again over a key change that did not finish", () => {
   const fenced = readySettings();
   fenced.setup.connect.outcomeUnknown = true;
-  Object.assign(fenced.connectors.secureMcp, {
-    runtime: null,
-    challenge: null,
-  });
+  fenced.connectors.secureMcp.runtime = null;
   const key = refused("settings:connector.save-and-connect:", "OTHER");
   expect(connectionStep(snapshot({}, fenced), false, [key])).toMatchObject({
     state: "unknown",

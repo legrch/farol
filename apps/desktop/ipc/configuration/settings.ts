@@ -83,6 +83,16 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
     z.strictObject({
       status: z.literal("ready"),
       settings: ProductSettingsSchema,
+      folderSet: z
+        .strictObject({
+          identified: z.uint32(),
+          exclusions: z.uint32(),
+          folderLimit: z.uint32(),
+          exclusionLimit: z.uint32(),
+          addLimit: z.uint32(),
+          commandsReady: z.boolean(),
+        })
+        .optional(),
       steps: z
         .strictObject({
           signin: z.boolean(),

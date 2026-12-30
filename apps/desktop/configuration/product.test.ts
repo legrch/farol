@@ -51,7 +51,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
       ...said
     }: { document?: object; error?: string } & Pick<
       SettingsDocumentState,
-      "held" | "withheld" | "accessStays" | "steps"
+      "held" | "withheld" | "accessStays" | "steps" | "folderSet"
     >) =>
       show({
         ...said,
@@ -107,10 +107,19 @@ describe("before the core runs", () => {
       connection: true,
       attachment: false,
     };
-    host.show({ document: made, steps });
-    expect(view.snapshot()).toMatchObject({ steps });
+    const folderSet = {
+      identified: 3,
+      exclusions: 7,
+      folderLimit: 42,
+      exclusionLimit: 16,
+      addLimit: 40,
+      commandsReady: true,
+    };
+    host.show({ document: made, steps, folderSet });
+    expect(view.snapshot()).toMatchObject({ steps, folderSet });
     host.show({ document: made });
     expect(view.snapshot()).not.toHaveProperty("steps");
+    expect(view.snapshot()).not.toHaveProperty("folderSet");
     expect(shown(view)).toEqual(made);
   });
 

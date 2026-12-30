@@ -38,7 +38,7 @@ export function writtenRefusal(result: Intent): string | null {
       ? openBrowserRefusal(result.code)
       : null) ??
     connectorRefusal(result.code) ??
-    folderLimitRefusal(result.code) ??
+    folderLimitRefusal(result) ??
     (/^computer\.guide-folder$/u.test(kind)
       ? workspaceRootChangeRemedy(result.code)
       : null) ??
