@@ -9,7 +9,8 @@ import (
 )
 
 // Command fixes the input a selected launch must match. Only the producer
-// chooses the physical root. The command text is never kept in the ledger.
+// chooses the physical root. The raw input is not kept with the execution: a
+// restricted command may leave a filtered excerpt for Activity, a Full one none.
 type Command struct {
 	input process.ShellInput
 	full  bool

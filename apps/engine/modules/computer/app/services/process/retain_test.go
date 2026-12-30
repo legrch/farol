@@ -19,7 +19,7 @@ type publisherDouble struct {
 
 func (p *publisherDouble) PublishProcessTerminal(context.Context, TerminalResult) (string, error) {
 	p.publishes++
-	p.underGate = p.underGate || p.l.held
+	p.underGate = p.underGate || p.l.held.Load()
 	return p.digest, p.err
 }
 

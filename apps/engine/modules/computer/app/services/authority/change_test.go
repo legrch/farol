@@ -259,6 +259,7 @@ const (
 	removal  = `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`
 	readOnly = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001","access":"read"}`
 	noShell  = `{"kind":"computer.update-commands","commands":"none"}`
+	noGit    = `{"kind":"computer.update-git-history","workspaceId":"00000000-0000-4000-8000-000000000001","approved":false}`
 	writable = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`
 	shell    = `{"kind":"computer.update-commands","commands":"workspace"}`
 )
@@ -271,6 +272,7 @@ func published(w *world, text string) func(context.Context) (connector.Recorded,
 		removal:  func(s settings.State) (settings.Delta, error) { return settings.Remove(s, folder) },
 		readOnly: func(s settings.State) (settings.Delta, error) { return settings.SetAccess(s, folder, grant.ReadAccess) },
 		noShell:  func(s settings.State) (settings.Delta, error) { return settings.SetCommands(s, grant.NoCommands) },
+		noGit:    func(s settings.State) (settings.Delta, error) { return settings.SetHistory(s, folder, false) },
 		writable: func(s settings.State) (settings.Delta, error) {
 			return settings.SetAccess(s, folder, grant.WriteAccess)
 		},
@@ -289,11 +291,11 @@ func published(w *world, text string) func(context.Context) (connector.Recorded,
 	}
 }
 
-// granted gives the saved folder the right to write and the owner its commands,
-// so that each reduction takes something away.
+// granted gives the saved folder the right to write and its Git history, and the
+// owner its commands, so that each reduction takes something away.
 func granted(w *world) {
 	held, _ := w.saved.List("computer.workspaces")[0].(*document.Object)
-	w.saved = w.saved.With("computer.workspaces", []any{held.With("access", "write")}).With("computer.commands", "workspace")
+	w.saved = w.saved.With("computer.workspaces", []any{held.With("access", "write").With("gitHistoryApproved", true)}).With("computer.commands", "workspace")
 }
 
 func apply(t *testing.T, s *Service, w *world, text string) *ChangeResult {
@@ -337,6 +339,29 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") {
 				t.Error(name, text, got.Status, got.Code, got.ConnectorStopped, runtime, w.asked)
 			}
+		}
+	}
+}
+
+// Withdrawing only the Git history is a reduction too. It asks for a stopped
+// connector, and what is not known of that stop does not hold it.
+func TestTakingGitHistoryAwayIsSavedOverAnUnknownStop(t *testing.T) {
+	for name, given := range map[string]func(*world){
+		"an idle Stop that fails": func(w *world) { w.failures["confirm"] = true },
+		"a runtime of unknown outcome": func(w *world) {
+			w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown").
+				With("connectors.secureMcp.attachment", nil)
+		},
+	} {
+		s, w := open(t)
+		given(w)
+		granted(w)
+		got := apply(t, s, w, noGit)
+		folder, _ := w.saved.List("computer.workspaces")[0].(*document.Object)
+		if got.Status != Done || !got.Applied || folder.Flag("gitHistoryApproved") ||
+			w.saved.Text("connectors.secureMcp.runtime.state") != "outcome_unknown" ||
+			w.saved.Count("connectors.secureMcp.runtime.computerGeneration") != w.saved.Count("computer.generation") {
+			t.Error(name, got.Status, got.Code, w.saved.Get("connectors.secureMcp.runtime"), w.asked)
 		}
 	}
 }

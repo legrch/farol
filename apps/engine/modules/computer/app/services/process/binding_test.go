@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // gate, a record per operation and the ledger state.
 type ledgerDouble struct {
 	gate    sync.Mutex
-	held    bool
+	held    atomic.Bool
 	state   ledger.State
 	scratch bool
 	records map[string]*recordDouble
@@ -56,8 +57,8 @@ func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]
 
 func (l *ledgerDouble) With(fn func(repo.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
-	l.held = true
-	defer func() { l.held = false; l.gate.Unlock() }()
+	l.held.Store(true)
+	defer func() { l.held.Store(false); l.gate.Unlock() }()
 	fn(ledgerHeld{l})
 }
 
