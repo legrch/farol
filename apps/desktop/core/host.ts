@@ -36,8 +36,8 @@ export {
 export const DESKTOP_CORE_STARTUP_TIMEOUT_MS = 15_000;
 
 export type DesktopCoreSelection = Readonly<{
-  // Trusted opt-in only. Ordinary Electron startup leaves this unselected;
-  // saved source metadata is not native/provider qualification.
+  // The desktop supplies the native read route. Go checks the selected
+  // provider and the connector participant before disclosing task data.
   codexRead?: NativeCodexReadSelection;
   // Compiled into this host by the exact production builder, not environment,
   // renderer data, a runtime file's own claim or a freshly measured binary hash.

@@ -1,6 +1,9 @@
 package authority
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 func AuthorizeIdentity(p Participant, identity Identity) error {
 	if p.Grant.OwnerID != identity.OwnerID {
@@ -98,4 +101,47 @@ func AuthorizeNativeHost(p Participant, host NativeHost, action Action, now time
 		return Fail("AUTHORITY_COMPUTER_MISMATCH", "native-host")
 	}
 	return authorizePolicy(host.Policy, action, now, "native-host")
+}
+
+// AgentAccess describes the whole folder that a coding route can cover.
+// A path restriction cannot be enforced by the current provider sandbox.
+type AgentAccess struct {
+	Commands                Commands
+	Access                  Access
+	ShellVerified, Excluded bool
+}
+
+func (d AgentAccess) Allowed() bool {
+	return d.ShellVerified && (d.Access == ReadAccess || d.Access == WriteAccess) && !d.Excluded
+}
+
+func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentAccess {
+	g := p.Grant
+	out := AgentAccess{Commands: g.Commands}
+	for _, paths := range [][]Exclusion{a.ExcludedPaths, g.ExcludedPaths} {
+		for _, x := range paths {
+			if x.WorkspaceID == id {
+				out.Excluded = true
+			}
+		}
+	}
+	w, ok := FindApproved(a, id)
+	scope, found := FindScope(g, id)
+	if !ok || !found || !w.GitHistoryApproved || w.GitMetadata == nil || w.GitMetadata.CommonDirectory == "" || w.Root != root || scope.Root != root ||
+		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || !CanonicalPath(root) ||
+		!now.Before(a.ExpiresAt) || !now.Before(g.ExpiresAt) || g.OwnerID == "" || g.OwnerID != a.OwnerID || g.ComputerID == "" || g.ComputerID != a.ComputerID ||
+		a.Generation == 0 || g.ComputerGeneration != a.Generation || !g.FilePolicy.Valid() || g.FilePolicy != a.FilePolicy {
+		return out
+	}
+	has := func(kind Capability) bool {
+		return slices.Contains(g.Capabilities, kind) && slices.Contains(a.Capabilities, kind)
+	}
+	if has(Read) {
+		out.Access = ReadAccess
+		if scope.Access == WriteAccess && p.MutationOwnership == TaskOwnership && has(Write) {
+			out.Access = WriteAccess
+		}
+	}
+	out.ShellVerified = has(Shell) && a.Commands == g.Commands && (g.Commands == FullCommands || g.Commands == WorkspaceCommands && w.ShellVerified)
+	return out
 }

@@ -31,7 +31,10 @@ func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationRes
 	if err != nil {
 		return nil, err
 	}
-	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: op.Receipt}
+	// Result is the only connector operation that can disclose retained text.
+	receipt := op.Receipt
+	receipt.Result = ""
+	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
 	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}

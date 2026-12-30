@@ -34,6 +34,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
@@ -264,7 +265,7 @@ func nativeReadAwait(t *testing.T, ch <-chan struct{}) {
 
 func nativeReadRetention(s *scratch.Resource) scratch.Retention { return s.Retention() }
 
-// A shipped build selects no Codex read. Its start composes neither the read nor
+// A launch without the native pair selects no Codex read. Its start composes neither the read nor
 // the handoff beside it: no method of either is served, no check of Codex is
 // asked for, nothing measured travels, and its end has nothing to end.
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
@@ -290,7 +291,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected := selectionrpc.Selection(sealed)
-	served := r.ingress.handoff.Over(capability.HandoffSlot{Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	served := r.ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) error { return task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
 	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)
 	}

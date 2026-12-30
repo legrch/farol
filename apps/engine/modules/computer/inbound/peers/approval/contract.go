@@ -4,8 +4,10 @@
 package approval
 
 import (
+	"context"
 	"time"
 
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -42,4 +44,36 @@ func Project(approval saved) Response {
 		out.Excluded = append(out.Excluded, x.WorkspaceID)
 	}
 	return out
+}
+
+type reader interface {
+	Agent(context.Context, execution.AgentQuery) (*execution.AgentResult, error)
+}
+
+// Contract is bound to the connector participant by composition.
+type Contract struct{ reader reader }
+
+func New(r reader) Contract { return Contract{reader: r} }
+
+type Request struct{ OwnerID, WorkspaceID, Root string }
+type Decision struct {
+	Generation                     uint64
+	GitCommonDirectory             string
+	Commands                       string
+	Allowed, Read, Write, Excluded bool
+}
+
+func (c Contract) Current(ctx context.Context, q Request) (Decision, error) {
+	if c.reader == nil || q.OwnerID == "" || q.WorkspaceID == "" || q.Root == "" {
+		return Decision{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-policy")
+	}
+	answer, err := c.reader.Agent(ctx, execution.AgentQuery{OwnerID: q.OwnerID, WorkspaceID: q.WorkspaceID, Root: q.Root})
+	if err != nil {
+		return Decision{}, err
+	}
+	if answer == nil {
+		return Decision{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-policy")
+	}
+	d := answer.Access
+	return Decision{Generation: answer.Generation, GitCommonDirectory: answer.GitCommonDirectory, Commands: string(d.Commands), Allowed: d.Allowed(), Read: d.Access == authority.ReadAccess || d.Access == authority.WriteAccess, Write: d.Access == authority.WriteAccess, Excluded: d.Excluded}, nil
 }

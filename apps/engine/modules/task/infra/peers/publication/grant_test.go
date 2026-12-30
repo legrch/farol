@@ -66,7 +66,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	if grant.Origin != (codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}) ||
 		binding.HostID != "host" || selected.ScratchRoot != "/private/scratch" || selected.ScratchDevice != 3 || selected.ScratchInode != 4 ||
 		grant.Sandbox != "workspace-write" || grant.ApprovalPolicy != "on-request" || !grant.ExpiresAt.Equal(time.Unix(2000, 0)) ||
-		!grant.See || grant.Control || grant.Capabilities != (task.Capabilities{Message: true}) {
+		grant.ComputerGeneration != 6 || !grant.See || grant.Control || grant.Capabilities != (task.Capabilities{Message: true}) {
 		t.Fatal(grant, selected)
 	}
 	if err := grant.Authority.Recheck(ctx, binding); err != nil {

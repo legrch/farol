@@ -20,8 +20,8 @@ type Grants struct {
 	Scratch  store.SelectedDirectory
 	Verifier codexclient.SelectionVerifier
 	Now      func() time.Time
-	// See and Control are the rights the owner turned on. The publication gives
-	// none of them.
+	// See and Control select the methods of this run. The slot separately
+	// checks the live participant for the selected workspace.
 	See, Control bool
 	// Retained remembers what was read for the owner's stop. Nil remembers nothing.
 	Retained *Retained
@@ -62,7 +62,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	}
 	g.Retained.retain(snapshot, g.Now())
 	return &capability.HandoffGrant{
-		Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
+		ComputerGeneration: snapshot.ComputerGeneration, Origin: g.Publication.Origin(), Selection: selection, Authority: authority,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
 		See: g.See, Control: g.Control, Capabilities: proven(snapshot),
 	}, nil

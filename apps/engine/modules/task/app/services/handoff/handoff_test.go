@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -445,6 +446,7 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
 		e.t.Fatal(err)
 	}
+	next.project = func(context.Context, publication.AgentProject) error { return nil }
 	e.t.Cleanup(next.stop)
 	return next
 }

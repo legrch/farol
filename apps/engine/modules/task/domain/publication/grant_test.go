@@ -1,0 +1,26 @@
+package publication
+
+import "testing"
+
+func TestAgentAccessCoversTheSelectedSandbox(t *testing.T) {
+	a := AgentAccess{Commands: "workspace", Allowed: true, Read: true}
+	if !a.Covers("read-only") || a.Covers("workspace-write") || a.Covers("unknown") {
+		t.Fatal(a)
+	}
+	a.Write = true
+	if !a.Covers("workspace-write") {
+		t.Fatal(a)
+	}
+	a.Commands = "verification"
+	if a.Covers("read-only") {
+		t.Fatal(a)
+	}
+	a.Commands = "full"
+	if !a.Covers("read-only") {
+		t.Fatal(a)
+	}
+	a.Excluded = true
+	if a.Covers("read-only") {
+		t.Fatal(a)
+	}
+}

@@ -18,13 +18,17 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -325,7 +329,9 @@ type handoffRun struct {
 	// opening, when set, answers instead of the one profile.
 	opening error
 	// rights are the launch's; nil is both.
-	rights *tasklaunch.HandoffRights
+	launch      *tasklaunch.Read
+	rights      *tasklaunch.HandoffRights
+	commandsOff bool
 }
 
 // composeHandoff composes the read and the handoff through the task area, over
@@ -334,6 +340,17 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	t.Helper()
 	h := &handoffRun{events: &runEvents{}}
 	_, f, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+		p := f.publication
+		deps, _, _ := chatMutationDependencies()
+		var err error
+		s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.root.processes = func(context.Context, computercapability.Execution, processdomain.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+			t.Fatal("a read ran a command")
+			return nil, nil, task.ErrUnavailable
+		}
 		profile := f.publication.f.profile
 		h.source = f
 		h.journal = &heldListJournal{AdmissionJournal: profile.journal.Journal, events: h.events}
@@ -365,11 +382,25 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		if prepare != nil {
 			prepare(h)
 		}
+		p.approval.Commands = authority.WorkspaceCommands
+		p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
+		p.approval.Workspaces[0].ShellVerified = true
+		if h.commandsOff {
+			p.approval.Commands = authority.NoCommands
+			p.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+		}
+		if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
+			t.Fatal(err)
+		}
 		rights := tasklaunch.HandoffRights{See: true, Control: true}
 		if h.rights != nil {
 			rights = *h.rights
 		}
-		area.compose(h.run, tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights})
+		read := tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights}
+		if h.launch != nil {
+			read = *h.launch
+		}
+		area.compose(h.run, read)
 	})
 	h.source, h.endpoint = f, endpoint
 	h.call = selectedReadTransport(t, endpoint)
@@ -412,22 +443,31 @@ func ended(t *testing.T, done <-chan error) error {
 	}
 }
 
-// A create is admitted by a write lease of the slot. A connector composed with no
-// mutation owner gives its participant no write: the create is refused before
-// anything is opened, while the same slot still answers reads.
-func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
-	h := composeHandoff(t, nil)
-	body, err := json.Marshal(wire.TaskHandoffCreate{ProjectId: "saved-project", ExpectedRevision: "0000000000000000000000000000000000000000",
-		Message: "goal", DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
+// The ordinary launch registers the reads alone even on a write-capable slot.
+func TestOrdinaryHandoffReadsOnly(t *testing.T) {
+	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := h.endpoint.methods["task.handoff.create"].Handle(context.Background(), envelope.Request{OperationID: "operation-1", Body: body})
-	if err != nil || out.Status != "unavailable" || out.Code != task.ErrUnavailable.Error() || h.openings.Load() != 0 {
-		t.Fatal("a create went past a slot that may not write", out, err, h.openings.Load())
+	h := composeHandoff(t, func(h *handoffRun) { h.launch = read })
+	if _, ok := h.endpoint.methods[selectedCodexReadMethod]; ok {
+		t.Fatal("exposed unrelated provider history")
 	}
-	if listed := h.list(); listed.Status != "ok" || h.openings.Load() != 1 {
-		t.Fatal("the slot did not answer a read", listed)
+	for _, action := range []string{"catalogue", "list", "status", "operation", "result"} {
+		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
+			t.Fatal(action)
+		}
+	}
+	for _, action := range []string{"create", "message", "continue", "stop"} {
+		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
+			t.Fatal(action)
+		}
+	}
+	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "ok" || !strings.Contains(string(out.Data), "saved-project") {
+		t.Fatal(out)
+	}
+	if out := h.list(); out.Status != "ok" || h.openings.Load() != 1 {
+		t.Fatal(out, h.openings.Load())
 	}
 }
 
@@ -563,5 +603,40 @@ func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
 	}
 	if err := ended(t, h.closing()); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("the unknown opening was lost", err)
+	}
+}
+
+func TestOrdinaryHandoffWithoutCommandsDisclosesNoProject(t *testing.T) {
+	h := composeHandoff(t, func(h *handoffRun) { h.commandsOff = true; h.rights = &tasklaunch.HandoffRights{See: true} })
+	if out := h.list(); out.Status == "ok" {
+		t.Fatal(out)
+	}
+	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "ok" || strings.Contains(string(out.Data), "saved-project") {
+		t.Fatal(out)
+	}
+}
+
+func TestWithdrawalWhileTheJournalIsOpenWithholdsThePage(t *testing.T) {
+	h := composeHandoff(t, func(h *handoffRun) { h.rights = &tasklaunch.HandoffRights{See: true} })
+	h.journal.entered, h.journal.release = make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(h.journal.release) }) }
+	defer release()
+	done := make(chan wire.Outcome, 1)
+	go func() { done <- h.list() }()
+	reached(t, "journal list", h.journal.entered)
+	p := h.source.publication
+	revoked := p.approval.Clone()
+	revoked.Generation++
+	revoked.Commands = authority.NoCommands
+	p.store.PutApproval(revoked)
+	release()
+	select {
+	case out := <-done:
+		if out.Status == "ok" {
+			t.Fatal("disclosed after withdrawal", out)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("project withdrawal blocked the read")
 	}
 }

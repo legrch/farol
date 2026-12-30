@@ -17,6 +17,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -34,7 +35,10 @@ type Dependencies struct {
 	Clock     clientport.Clock
 }
 
-type Service struct{ d Dependencies }
+type Service struct {
+	d       Dependencies
+	project capability.ProjectAccess
+}
 
 func New(d Dependencies) (*Service, error) {
 	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
@@ -50,7 +54,8 @@ type Call struct {
 	caller capability.HandoffCaller
 }
 
-// For binds what asks whether the participant may still make the call.
+// For binds a caller to a service. Connector composition binds the live slot
+// before constructing this call. Desktop Stop uses its own owner authority.
 func For(s *Service, caller capability.HandoffCaller) Call { return Call{s: s, caller: caller} }
 
 // enter asks the caller, then reads the live grant. Nothing is read for a caller
@@ -62,7 +67,29 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 	if err := caller(ctx); err != nil {
 		return nil, err
 	}
-	return s.granted(ctx)
+	grant, err := s.granted(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkProject(ctx, grant); err != nil {
+		return nil, err
+	}
+	return grant, nil
+}
+
+func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) error {
+	if s.project == nil {
+		return task.ErrUnavailable
+	}
+	b := g.Selection.Binding()
+	project := publication.AgentProject{
+		OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, WorkspaceID: b.WorkspaceID,
+		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox,
+	}
+	if b.Project.GitCommonDirectory != project.GitCommonDirectory || s.project(ctx, project) != nil {
+		return task.ErrUnavailable
+	}
+	return nil
 }
 
 // granted reads the live grant.
@@ -74,14 +101,16 @@ func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error)
 	return grant, nil
 }
 
-// disclose is asked last before an answer: the grant may have been withdrawn, or
-// the caller gone, while it was read.
+// disclose rechecks the publication and the live slot after the read.
 func (s *Service) disclose(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
-	if !s.d.Clock.Now().Before(grant.ExpiresAt) {
-		return task.ErrUnavailable
-	}
 	if err := grant.Authority.Recheck(ctx, grant.Selection.Binding()); err != nil {
 		return err
+	}
+	if err := s.checkProject(ctx, grant); err != nil {
+		return err
+	}
+	if !s.d.Clock.Now().Before(grant.ExpiresAt) {
+		return task.ErrUnavailable
 	}
 	return caller(ctx)
 }
@@ -175,12 +204,15 @@ func look(ctx context.Context, turn capability.HandoffTurn, binding task.Binding
 	return seen, err
 }
 
-// latest is find with a refresh, unless another call changes or observes a task
-// right now. Then the journal answers, and a running turn is not observed.
+// A read-only slot sees the journal. Only a controller holding the turnstile
+// may settle a pending operation or refresh a running turn.
 func (s *Service) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, bool, error) {
-	release := s.d.Lifetime.TryHold(ctx)
-	if release != nil {
-		defer release()
+	var release func()
+	if grant.Control {
+		release = s.d.Lifetime.TryHold(ctx)
+		if release != nil {
+			defer release()
+		}
 	}
 	found, err := s.find(ctx, grant, taskID)
 	if err != nil {
@@ -401,7 +433,7 @@ type Connector struct {
 
 // Over is nil without the right to see, and over a slot that lacks a part.
 func (r *Run) Over(slot capability.HandoffSlot) *Connector {
-	if r == nil || !r.rights.See || slot.Read == nil || slot.Write == nil || slot.Published == nil || slot.Stopped == nil {
+	if r == nil || !r.rights.See || slot.Project == nil || slot.Read == nil || slot.Write == nil || slot.Published == nil || slot.Stopped == nil {
 		return nil
 	}
 	return &Connector{run: r, slot: slot}
@@ -496,7 +528,7 @@ func leased[Out any](ctx context.Context, c *Connector, lease capability.Handoff
 	if err := failed(err, tasks == nil); err != nil {
 		return nil, err
 	}
-	out, err := ask(bounded, tasks(caller))
+	out, err := ask(bounded, tasks(caller, c.slot.Project))
 	// A Stop alone withholds nothing here. The operation answered under it: a
 	// change it did not store as unavailable, a stored one as unknown.
 	if granted(bounded) != nil {
@@ -572,7 +604,7 @@ const (
 )
 
 // tasks is one lifetime for the participants of its connectors.
-type tasks func(capability.HandoffCaller) calls
+type tasks func(capability.HandoffCaller, capability.ProjectAccess) calls
 
 // calls are the operations for one of those participants.
 type calls interface {
@@ -665,7 +697,11 @@ func NewRun(d RunDependencies) *Run {
 		if err != nil {
 			return nil, err
 		}
-		return func(caller capability.HandoffCaller) calls { return For(s, caller) }, nil
+		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
+			bound := *s
+			bound.project = project
+			return For(&bound, caller)
+		}, nil
 	})
 	if d.Ways != nil {
 		r.owned = opened(func() (ownedTasks, error) {
@@ -914,7 +950,7 @@ func row(found repo.ProfileTask) Row {
 // started with. A turn whose end was reported takes no stop, although Codex may
 // still list it as running.
 func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
-	if found.Task.Binding != grant.Selection.Binding() {
+	if !grant.Control || found.Task.Binding != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}
 	granted, settled := controls(grant), found.Pending == ""

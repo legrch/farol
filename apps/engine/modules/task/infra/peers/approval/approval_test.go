@@ -1,12 +1,14 @@
 package approval
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
 
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestGrantMapsEveryValueInOrder(t *testing.T) {
@@ -27,5 +29,11 @@ func TestGrantMapsEveryValueInOrder(t *testing.T) {
 	}
 	if empty := Grant(approvalct.Response{}); !reflect.DeepEqual(empty, publication.Grant{}) {
 		t.Fatalf("empty approval %+v", empty)
+	}
+}
+
+func TestProjectFailsClosedWithoutTheBoundSlot(t *testing.T) {
+	if err := Project(approvalct.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
+		t.Fatal(err)
 	}
 }
