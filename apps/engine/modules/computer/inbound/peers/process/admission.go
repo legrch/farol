@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 )
@@ -14,7 +15,7 @@ type issuer interface {
 }
 
 type (
-	preparer interface{ processsvc.InvocationPreparer }
+	preparer interface{ client.InvocationPreparer }
 	reserver interface{ processsvc.Reservation }
 	timer    interface{ port.Clock }
 	locker   interface{ processsvc.Gate }

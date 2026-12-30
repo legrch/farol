@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -66,13 +66,13 @@ type boundary interface {
 	Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error)
 }
 type leaseBoundary interface {
-	StartLease(context.Context, Command, processsvc.SpawnRequest, io.Writer, io.Writer) (owned, error)
+	StartLease(context.Context, Command, client.Spawn, io.Writer, io.Writer) (owned, error)
 }
 
 type Prepared struct {
 	mutex     sync.Mutex
 	command   Command
-	seal      processsvc.Seal
+	seal      processdomain.Seal
 	boundary  boundary
 	clock     port.Clock
 	schedule  schedule
@@ -81,17 +81,17 @@ type Prepared struct {
 	retained  *Child
 }
 
-var _ processsvc.Prepared = (*Prepared)(nil)
+var _ client.Prepared = (*Prepared)(nil)
 
 // New constructs no OS process. The real os/exec boundary is used only by Spawn;
 // its required native qualification remains fail closed when unavailable.
 func New(command Command, qualification Qualification, clock port.Clock) (*Prepared, error) {
 	if qualification == nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	if selected, ok := qualification.(*Seatbelt); ok {
 		if selected == nil {
-			return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+			return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 		}
 		var err error
 		command, err = selected.bind(command)
@@ -125,15 +125,15 @@ func nativeCommandDigest(command Command) (string, error) {
 }
 func newPrepared(command Command, native boundary, clock port.Clock, scheduler schedule) (*Prepared, error) {
 	if native == nil || clock == nil || scheduler == nil || !validCommand(command) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	command = copyCommand(command)
 	encoded, err := json.Marshal(command)
 	if err != nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	digest := sha256.Sum256(encoded)
-	seal := processsvc.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
+	seal := processdomain.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
 	return &Prepared{command: command, seal: seal, boundary: native, clock: clock, schedule: scheduler}, nil
 }
 
@@ -207,23 +207,23 @@ func boundedCommand(c Command, wrapped bool) bool {
 	}
 	return bytes <= text
 }
-func (p *Prepared) Seal() processsvc.Seal { return p.seal }
-func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
+func (p *Prepared) Seal() processdomain.Seal { return p.seal }
+func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	p.mutex.Lock()
 	if p.attempted {
 		p.mutex.Unlock()
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
 	p.attempted = true
 	p.mutex.Unlock()
 	if ctx == nil || ctx.Err() != nil || request.Check == nil || !p.clock.Now().Before(request.Deadline) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
-	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: processsvc.RootRunning, group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
+	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: processdomain.RootRunning, group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
 	execution := ctx
 	if p.execution != nil {
 		execution = p.execution
@@ -241,11 +241,11 @@ func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (
 		p.mutex.Unlock()
 	}
 	if root == nil {
-		var native *processsvc.NativeFailure
+		var native *processdomain.NativeFailure
 		if errors.As(err, &native) {
 			return nil, native
 		}
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
 	startErr := err
 	child.mutex.Lock()
@@ -278,7 +278,7 @@ func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (
 		// The exact possible-start resource remains retained and owns wait/stop.
 		// It cannot become a successful Start or another spawn on observation.
 		child.stop(false)
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
 	return child, nil
 }
@@ -323,18 +323,18 @@ func (c *Child) watchCurrent(ctx context.Context, check func(context.Context) er
 // Preserve that public code even for a nested filesystem mismatch; direct
 // FilesystemUnsupported results still retain their separate code at boundary().
 // Unknown effects dominate. A future nonempty reason is never guessed.
-func refusalAt(err error, stage processsvc.NativeRefusalReason) error {
-	var native *processsvc.NativeFailure
+func refusalAt(err error, stage processdomain.NativeRefusalReason) error {
+	var native *processdomain.NativeFailure
 	if errors.As(err, &native) && native != nil {
 		if native.Unknown {
 			return native
 		}
 		if native.FilesystemUnsupported {
-			return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+			return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 		}
 		if native.Reason != "" {
-			return &processsvc.NativeFailure{Reason: processsvc.ParseNativeRefusalReason(string(native.Reason))}
+			return &processdomain.NativeFailure{Reason: processdomain.ParseNativeRefusalReason(string(native.Reason))}
 		}
 	}
-	return &processsvc.NativeFailure{Reason: processsvc.ParseNativeRefusalReason(string(stage))}
+	return &processdomain.NativeFailure{Reason: processdomain.ParseNativeRefusalReason(string(stage))}
 }

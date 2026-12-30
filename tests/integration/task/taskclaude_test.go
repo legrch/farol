@@ -16,9 +16,12 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -55,7 +58,7 @@ type taskClaudeNative struct {
 	operation, message                                  string
 	resume                                              bool
 	t                                                   *testing.T
-	scope                                               processsvc.Scope
+	scope                                               processclient.Scope
 	invocation                                          processsvc.Invocation
 	prepares, reservations, starts, reads               int
 	frames                                              []string
@@ -65,7 +68,7 @@ type taskClaudeNative struct {
 	unknownStart, unknownReservation, unverifiedCleanup bool
 }
 
-func (n *taskClaudeNative) Scope() processsvc.Scope { return n.scope }
+func (n *taskClaudeNative) Scope() processclient.Scope { return n.scope }
 
 func (n *taskClaudeNative) Prepare(_ context.Context, v processsvc.Invocation) (processsvc.Selected, error) {
 	n.prepares++
@@ -98,20 +101,20 @@ func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*pro
 	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
 }
 
-func (n *taskClaudeNative) Spawn(ctx context.Context, q processsvc.SpawnRequest) (processsvc.Child, error) {
+func (n *taskClaudeNative) Spawn(ctx context.Context, q processclient.Spawn) (processsvc.Child, error) {
 	n.deadline = q.Deadline
 	if n.beforeSpawn != nil {
 		n.beforeSpawn()
 	}
 	if err := q.Check(ctx); err != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	n.starts++
 	if n.starts != 1 {
 		n.t.Fatal("duplicate child")
 	}
 	if n.unknownStart {
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
 	return n, nil
 }
@@ -196,7 +199,7 @@ func (f *taskClaudeFixture) selectInvocation(operation string, resume bool) {
 		message = "followup"
 		final = strings.Replace(taskClaudeFinal, "Retained Claude result", "Retained resumed result", 1)
 	}
-	f.native = &taskClaudeNative{t: t, operation: operation, message: message, resume: resume, scope: processsvc.Scope{RuntimeID: "controlled-cli", WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer", RootIdentity: approval.Workspaces[0].RootIdentity}, frames: []string{taskClaudeInit + taskClaudeDelta, final}}
+	f.native = &taskClaudeNative{t: t, operation: operation, message: message, resume: resume, scope: processclient.Scope{RuntimeID: "controlled-cli", WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer", RootIdentity: approval.Workspaces[0].RootIdentity}, frames: []string{taskClaudeInit + taskClaudeDelta, final}}
 	q := claude.Selection{Binding: f.task.taskRuntimeTestAuthority.binding, Scope: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}, RuntimeID: "controlled-cli", AdmissionID: "authority", SessionID: taskClaudeSession, ReportedModel: "selected-runtime-model", Efforts: []claude.EffortMapping{{Requested: "high", Argument: "high"}}, ExactResume: true}
 	f.inputs = TaskRuntimeInputs{Route: f.task.route, Binding: q.Binding, Authority: f.task.taskRuntimeTestAuthority, Claude: &ClaudeTaskInputs{Selection: q, OperationID: operation, Process: &ClaudeProcessInputs{Issuer: issuer, Preparer: f.native, Reservations: f.native, Clock: f.clock, Recheck: func(_ context.Context, got claude.Selection) (task.Capabilities, error) {
 		f.qualificationCalls++
@@ -369,7 +372,7 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 // them one at a time.
 type ClaudeProcessInputs struct {
 	Issuer       *execution.Service
-	Preparer     processsvc.InvocationPreparer
+	Preparer     processclient.InvocationPreparer
 	Reservations processsvc.Reservation
 	Clock        computerport.Clock
 	Recheck      func(context.Context, claude.Selection) (task.Capabilities, error)

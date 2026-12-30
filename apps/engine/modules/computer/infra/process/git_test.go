@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // All Git witnesses here are deterministic compiler/handle doubles. No Git,
@@ -277,7 +278,7 @@ func TestGitReadMeasurementsRetainExactMetadataAndRefuseReplacement(t *testing.T
 			}
 			dispatch := &measurementDispatchDouble{before: func() { fs.assertCloses(t, 0) }}
 			err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
-			var failure *processsvc.NativeFailure
+			var failure *processdomain.NativeFailure
 			if !errors.As(err, &failure) {
 				t.Fatal("missing classified failure", err)
 			}
@@ -319,7 +320,7 @@ func TestGitReadUsesExistingPreparerWithoutNativeQualification(t *testing.T) {
 		t.Fatal("empty trusted template cannot pass current guard")
 	}
 	args, _ := GitReadArguments(*s.GitRead, GitReadDiff)
-	prepared, err := p.Prepare(context.Background(), processsvc.Invocation{RuntimeID: s.RuntimeID, SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: args})
+	prepared, err := p.Prepare(context.Background(), processdomain.Invocation{RuntimeID: s.RuntimeID, SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: args})
 	if err != nil || prepared.Seal().Write || evidence.calls != 0 {
 		t.Fatal("preparation dispatched or widened scope", err)
 	}

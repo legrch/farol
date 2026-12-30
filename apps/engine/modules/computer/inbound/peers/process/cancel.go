@@ -2,7 +2,9 @@ package process
 
 import (
 	"context"
+
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type CancelRequest struct{ Handle string }
@@ -10,14 +12,14 @@ type CancelResponse struct{ Status CancelStatus }
 
 func (c *Contract) Cancel(ctx context.Context, request CancelRequest) (*CancelResponse, error) {
 	if c == nil || c.service == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	out, err := c.service.Stop(ctx, processsvc.StopCommand{Handle: request.Handle})
 	if err != nil {
 		return nil, failure(err)
 	}
 	if out == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_CANCEL_UNKNOWN", Unknown: true})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_CANCEL_UNKNOWN", Unknown: true})
 	}
 	return cancelled(out), nil
 }

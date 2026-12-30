@@ -319,7 +319,7 @@ Native qualification must cover a disposable developer workspace with:
   root wait, output EOF, group/descendant facts and any partial effects after
   cancellation or deadline.
 
-The disposable tests in `supervisedrootscopednative_test.go` exercise tools,
+The disposable root scoped tests in `prepare_test.go` exercise tools,
 Git hooks, refused access and deadline cleanup. The original process group
 and any escaped descendants require separate evidence. These tests do not
 qualify a package, installed app or live connector.
@@ -881,14 +881,23 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v38`. It changes tool discovery, Git helper
+`macos-26A434-arm64-engine-watchdog-v39`. The adapter now takes its port and domain
+types from `app/ports/client` and `domain/process`; the launch, the profile and the
+watchdog are those of v38. That record changed tool discovery, Git helper
 selection, offline cache access, scratch cache cleanup and the command budget. A
 search path entry that holds a private store of HOME grants nothing, and every
 denial follows the metadata of the tool folders' parents.
-The four commands below, `task dev:test:tools` and the v36 check passed for it
+The four commands below and `task dev:test:tools` passed for v39
 on 30 December 2026 on the owner's Mac outside any sandbox. So did
 `go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`,
 which covers the Finder login and repeated builds through the scratch owner.
+
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v38`. It changed tool discovery, Git helper
+selection, offline cache access, scratch cache cleanup and the command budget. The
+four commands below, `task dev:test:tools`, the v36 check and `^TestNativeWorkspace`
+of `infra/shell` passed for it on 30 December 2026 on the owner's Mac outside any
+sandbox.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v36`. Workspace only

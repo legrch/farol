@@ -95,7 +95,7 @@ func (s *Service) check(ctx context.Context, lease Execution, disclose func() er
 	})
 	if err != nil {
 		var known *authority.Failure
-		var local *Failure
+		var local *processdomain.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err
 		}
@@ -108,12 +108,12 @@ func (s *Service) check(ctx context.Context, lease Execution, disclose func() er
 }
 
 func boundary(err error) error {
-	var native *NativeFailure
+	var native *processdomain.NativeFailure
 	if errors.As(err, &native) && !native.Unknown {
 		if native.FilesystemUnsupported {
 			return fail("PROCESS_FILESYSTEM_UNSUPPORTED", false)
 		}
-		return &Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: ParseNativeRefusalReason(string(native.Reason))}
+		return &processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.ParseNativeRefusalReason(string(native.Reason))}
 	}
 	return fail("PROCESS_OUTCOME_UNKNOWN", true)
 }

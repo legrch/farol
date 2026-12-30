@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -59,7 +60,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	if !cmd.Full {
 		audit = c.filter(ctx, in.Command)
 	}
-	choose := func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
+	choose := func(ctx context.Context, lease Execution) (Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := on.selected(ctx, lease, in)
 		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
 			return nil, nil, Preparation(err)

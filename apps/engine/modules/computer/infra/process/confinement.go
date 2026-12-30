@@ -13,8 +13,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const seatbeltExecutable = "/usr/bin/sandbox-exec"
@@ -127,10 +128,10 @@ type confinedLaunch struct {
 
 func NewSeatbelt(selection SeatbeltSelection, qualification Qualification) (*Seatbelt, error) {
 	if qualification == nil || !validSelection(selection) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	if _, nested := qualification.(*Seatbelt); nested {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	p := *selection.Snapshot.Participant
 	p.Grant = p.Grant.Clone()
@@ -168,11 +169,11 @@ func (s *Seatbelt) bind(command Command) (Command, error) {
 	wrapped.Executable, wrapped.ExecutableSHA256 = seatbeltExecutable, s.selection.MechanismSHA256
 	wrapped.Args = append(append(append([]string(nil), plan.arguments...), command.Executable), command.Args...)
 	if !validWrappedCommand(wrapped) {
-		return Command{}, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return Command{}, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	binding := ConfinementBinding{ProfileSHA256: plan.digest, MechanismSHA256: s.selection.MechanismSHA256}
 	if command.Confinement != nil && *command.Confinement != binding {
-		return Command{}, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return Command{}, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	command = copyCommand(command)
 	command.Confinement = &binding
@@ -183,11 +184,11 @@ func selectedLaunch(qualification Qualification, command Command) (*confinedLaun
 	selected, ok := qualification.(*Seatbelt)
 	if !ok || selected == nil || selected.qualification == nil {
 		// A nil-returning Qualify callback alone cannot reach plain os/exec.
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	bound, err := selected.bind(command)
 	if err != nil || command.Binding == nil || command.Confinement == nil || *command.Confinement != *bound.Confinement {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	plan, err := compileSeatbelt(selected.selection, command)
 	if err != nil {
@@ -199,7 +200,7 @@ func selectedLaunch(qualification Qualification, command Command) (*confinedLaun
 	wrapped.Args = append(append([]string(nil), plan.arguments...), command.Executable)
 	wrapped.Args = append(wrapped.Args, command.Args...)
 	if !validWrappedCommand(wrapped) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	return &confinedLaunch{command: wrapped, pins: slices.Concat([]ExecutablePin{{seatbeltExecutable, selected.selection.MechanismSHA256}}, selected.selection.Executables, selected.selection.ProtectedImages),
 		gitRuntimeResources: cloneGitRuntime(selected.selection.GitRuntimeResources), hostRuntime: cloneHostRuntime(selected.selection.HostRuntime), protectedBundle: cloneProtectedBundle(selected.selection.ProtectedBundle), protectedState: cloneProtectedBundle(selected.selection.ProtectedState), roots: append([]rootScopeBinding(nil), plan.roots...), gitDirectories: append([]gitReadDirectory(nil), plan.gitDirectories...), scratch: selected.selection.Scratch, scratchIdentity: selected.selection.ScratchIdentity, qualification: selected.qualification}, nil
@@ -210,7 +211,7 @@ func selectedLaunch(qualification Qualification, command Command) (*confinedLaun
 func (s *Seatbelt) Qualify(ctx context.Context, command Command) error {
 	launch, err := selectedLaunch(s, command)
 	if err != nil || ctx == nil || ctx.Err() != nil {
-		return &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	return launch.qualification.Qualify(ctx, copyCommand(launch.command))
 }
@@ -328,7 +329,7 @@ type seatbeltPlan struct {
 
 func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error) {
 	refuse := func() (*seatbeltPlan, error) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	if !validSelection(s) || !validCommand(command) || command.WorkspaceID != s.WorkspaceID || (command.Binding != nil && (command.Binding.RuntimeID != s.RuntimeID || command.Binding.AdmissionID != s.Snapshot.Participant.Grant.AuthorityID)) {
 		return refuse()
@@ -887,8 +888,8 @@ func (p *Prepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 	return ok && selected.matchesPolicy(p.command, snapshot)
 }
 
-var _ processsvc.PolicyBound = (*Preparer)(nil)
-var _ processsvc.PolicyBound = (*Prepared)(nil)
+var _ client.PolicyBound = (*Preparer)(nil)
+var _ client.PolicyBound = (*Prepared)(nil)
 
 // Read and execute roots for installed programs and their dependencies.
 var developerTrees = []string{

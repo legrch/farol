@@ -45,6 +45,7 @@ import (
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -253,7 +254,7 @@ type Connector struct {
 	// text unavailable.
 	AuditFilter processsvc.AuditScalarFilter
 	// Observe selects the physical workspace observer of one original seal.
-	Observe func(processsvc.Seal) (processsvc.ObservationWorkspace, error)
+	Observe func(processsvc.Seal) (computerclient.ObservationWorkspace, error)
 	// Log is the root's operations log: on the host pipe, and to the process
 	// attached to a slot under that slot's path authority.
 	Log auditrpc.Pipes
@@ -270,7 +271,7 @@ type Connector struct {
 	edits        func() mutationsvc.Writer
 	commands     func() processsvc.Writer
 	shell        func() computercapability.ShellSelection
-	shellRefusal processsvc.NativeRefusalReason
+	shellRefusal processdomain.NativeRefusalReason
 	codex        func() *selection.HostRead
 	handoff      func() *handoffsvc.Run
 	typed        workspacerpc.Typed
