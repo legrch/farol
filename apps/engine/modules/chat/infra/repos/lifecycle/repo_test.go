@@ -407,14 +407,11 @@ func storedCall(t *testing.T, unresolved bool) (*Repository, *physicalFixture) {
 	return r, p
 }
 
-func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
+func TestHistoricalCallReplaysThroughSlotReleaseWithoutReopening(t *testing.T) {
 	r, p := storedCall(t, false)
 	stored, err := decode(p.raw, r.owner.limits)
 	if err != nil || len(stored.Writes) != 16 {
 		t.Fatal("journal parity", len(stored.Writes), err)
-	}
-	if strings.Contains(string(p.raw), "fixture private prompt") || strings.Contains(string(p.raw), "fixture private answer") {
-		t.Fatal("private body persisted")
 	}
 	// Validation reads can NEVER make an old journal fresh, even when all known
 	// results have been acknowledged and slots released. Reopen requires qualified retirement.

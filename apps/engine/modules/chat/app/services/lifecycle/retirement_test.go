@@ -587,6 +587,59 @@ func TestRetirementEndsAQueuedTurnTogetherWithItsFrame(t *testing.T) {
 	}
 }
 
+func TestRetirementResumesOnlyTheQueuedTurnsMissingAcknowledgement(t *testing.T) {
+	s, _, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	queued, err := createOn(s, ctx, input("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := admit(t, s, "2")
+	if _, err := cancelOn(s, ctx, other, "cancel-2"); err != nil {
+		t.Fatal(err)
+	}
+	before := j.count()
+	gate := s.deps.Gate
+	entered, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	j.hook = func(w repo.JournalWrite) {
+		if w.Entry.Binding == other.fixed {
+			close(entered)
+			<-release
+		}
+	}
+	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
+		if j.count() == before+1 && s.pending == nil {
+			go func() {
+				_, err := other.transition(ctx, Change{Action: Acknowledge, ResultID: "cancel-2"})
+				done <- err
+			}()
+			<-entered
+		}
+	}}
+	proof, err := retired(s, ctx)
+	close(release)
+	if writeErr := <-done; writeErr != nil || proof != nil || err != Busy {
+		t.Fatal("expected an interrupted acknowledgement", writeErr, err)
+	}
+	s.deps.Gate = gate
+	proof, err = retired(s, ctx)
+	if err != nil {
+		t.Fatal("retirement did not resume the acknowledgement", err)
+	}
+	var kinds []string
+	for _, w := range j.writes[before:] {
+		if w.Entry.Binding == queued.handle.fixed {
+			kinds = append(kinds, w.Entry.Kind)
+		}
+	}
+	turns := receiptOf(t, proof).Write.Turns
+	n := slices.IndexFunc(turns, func(item journal.RetirementTurn) bool { return item.Binding == queued.handle.fixed })
+	if !slices.Equal(kinds, []string{"cancel", "acknowledge"}) || n < 0 || !turns[n].Snapshot.DeliveryAcknowledged || turns[n].AcknowledgedRevision != j.writes[before+2].Revision {
+		t.Fatal("incomplete retirement", kinds, turns)
+	}
+}
+
 func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
 	s, b, j, _ := durableConversationOwner(t)
 	ctx := context.Background()

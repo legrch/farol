@@ -2,8 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -63,8 +65,6 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 }
 
 func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
-	t.Run("journal through slot release", lifecycleWritesThroughSlotRelease)
-
 	s, _, browser, _ := owner(t)
 	h := admit(t, s, "1")
 	browser.prepareFault = "owner"
@@ -134,7 +134,9 @@ func historical(ctx context.Context, h *Handle, action Action, binding turn.Bind
 }
 
 // This sequence also has a stored journal fixture in the repository tests.
-func lifecycleWritesThroughSlotRelease(t *testing.T) {
+func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
+	const prompt = "fixture private prompt"
+	const answer = "fixture private answer"
 	s, j, _, results := owner(t)
 	h := admit(t, s, "1")
 	apply := func(change Change) { t.Helper(); applyOK(t, s, h, change) }
@@ -142,7 +144,7 @@ func lifecycleWritesThroughSlotRelease(t *testing.T) {
 	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
+	view, err := sendOn(s, context.Background(), h, prompt, 1000, "send-failure")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +155,7 @@ func lifecycleWritesThroughSlotRelease(t *testing.T) {
 	apply(Change{Action: AwaitOwner, Binding: b})
 	historicalOK(t, h, Resume, b, "")
 	apply(Change{Action: Delta, Binding: b, Sequence: 1})
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte(answer)); err != nil {
 		t.Fatal(err)
 	}
 	apply(Change{Action: Acknowledge, ResultID: "result"})
@@ -161,8 +163,15 @@ func lifecycleWritesThroughSlotRelease(t *testing.T) {
 	apply(Change{Action: Release, Reservation: b.Reservation})
 
 	want := []string{"admit", "enqueue", "reserve", "prepared", "dispatch", "send-settled", "accept", "request-computer", "resolve-computer", "await-owner", "resume", "delta", "finish", "acknowledge", "settle", "release"}
-	if j.count() != len(want) || results.calls != 1 || string(results.payload) != "fixture private answer" {
+	if j.count() != len(want) || results.calls != 1 || string(results.payload) != answer {
 		t.Fatal("incomplete terminal publication")
+	}
+	raw, err := json.Marshal(j.writes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), prompt) || strings.Contains(string(raw), answer) {
+		t.Fatal("private text reached the journal")
 	}
 	for n, kind := range want {
 		if w := j.writes[n]; w.Entry.Kind != kind || w.Entry.Binding != h.fixed || w.Revision != uint64(n+1) {

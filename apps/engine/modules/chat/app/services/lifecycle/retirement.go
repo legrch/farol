@@ -121,7 +121,10 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		}
 		var view turn.Snapshot
 		view, err = s.queue.Snapshot(identity(h.fixed))
-		if h.unqueued == nil && (view.Phase != turn.Pending || view.Reserved) {
+		// Another writer can take the journal after the cancel commits. Only
+		// the published snapshot can authorize resuming its missing ACK.
+		resume := h.retirementCancel && view.Phase == turn.Cancelled && view.HasResult && !view.DeliveryAcknowledged
+		if h.unqueued == nil && !resume && (view.Phase != turn.Pending || view.Reserved) {
 			continue
 		}
 		turns = append(turns, never{h, view})

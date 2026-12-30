@@ -69,10 +69,14 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		return Mismatch
 	}
 	current, snapshotErr := s.queue.Snapshot(identity(h.fixed))
-	if s.unknown || s.retiring || s.retired != nil || ctx.Err() != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
+	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()
 		return Unsettled
+	}
+	if ctx.Err() != nil {
+		s.deps.Gate.Unlock()
+		return Cancelled
 	}
 	// The event was only read, so another writer or a turn that moved under the
 	// read leaves nothing uncertain.

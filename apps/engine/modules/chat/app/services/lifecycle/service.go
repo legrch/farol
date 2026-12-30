@@ -85,6 +85,7 @@ type Handle struct {
 	observing                                      bool
 	sourceSequence                                 uint64
 	closed                                         bool // protected by owner's gate; monotonic membership withdrawal
+	retirementCancel                               bool // retirement owns this cancellation's acknowledgement
 	readWithdrawal                                 bool // exact bare-read withdrawal intent, never a promoted turn
 	readPromoted                                   bool // known promotion receipt; ordinary Create is not promotion replay
 	sendAuthorization                              capability.SendAuthorization

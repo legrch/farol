@@ -33,6 +33,27 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 	}
 }
 
+func TestCancelledObservationLeavesAnotherWriterAndCursorAlone(t *testing.T) {
+	s, c, b, j := sentConversation(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newOtherWriter(t, s, j)
+	b.observeHook = func(browser.ObserveRequest) {
+		w.start()
+		cancel()
+	}
+	err := c.Observe(ctx, 100)
+	w.finish()
+	if err != Cancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
+		t.Fatalf("Observe=%v unknown=%v cursor=%d", err, s.unknown, c.handle.sourceSequence)
+	}
+	b.observeHook = nil
+	observeOK(t, c)
+	if c.handle.sourceSequence != 1 || !c.handle.output.Accepted {
+		t.Fatal("the cancelled read consumed the first event")
+	}
+}
+
 func TestObservationMismatchNeverRebindsOrResends(t *testing.T) {
 	for _, fault := range []string{"binding", "sequence", "user", "size", "error", "gap"} {
 		t.Run(fault, func(t *testing.T) {

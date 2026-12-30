@@ -22,7 +22,9 @@ func (h *Handle) cancelUnstarted(ctx context.Context) error {
 			frames = h.frames.Clone()
 			err = failureFrames(h, after.Result.Code, frames)
 		}
-		h.closed = h.closed || err == nil
+		if err == nil {
+			h.closed, h.retirementCancel = true, true
+		}
 		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {
