@@ -34,7 +34,7 @@ func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request selftest.File
 // owns is Owns of r, for the owner that admits r's attempt.
 func (v *Service) owns(r *Run) func() bool {
 	return func() bool {
-		out, _ := v.Owns(context.Background(), OwnsQuery{Run: r})
+		out, _ := ForRun(v, r).Owns(context.Background(), OwnsQuery{})
 		return out.Owns
 	}
 }

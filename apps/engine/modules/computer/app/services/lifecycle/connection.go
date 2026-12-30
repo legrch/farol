@@ -25,11 +25,8 @@ type ConnectionDependencies struct {
 	Patience time.Duration
 }
 
-// lifetime is the owner of the launch root's lifetime as a member asks it.
-type lifetime interface {
-	Join(context.Context, JoinCommand) (*JoinResult, error)
-	Leave(context.Context, LeaveCommand) (*LeaveResult, error)
-	Drop(context.Context, DropCommand) (*DropResult, error)
+// observer reads the lifetime while a connection serves calls.
+type observer interface {
 	Observe(context.Context, ObserveQuery) (*ObserveResult, error)
 }
 
@@ -40,8 +37,9 @@ type lifetime interface {
 type Connection struct {
 	ConnectionDependencies
 
-	// lifetime is nil where the launch has no root to admit to.
-	lifetime lifetime
+	// owner is nil where the launch has no root to admit to.
+	owner    *Service
+	lifetime observer
 
 	// The gate guards the rest.
 	member *Member
@@ -53,7 +51,7 @@ type Connection struct {
 // Connect is the membership of a new connection to the launch root of s. A nil s
 // is a launch without one: every join is refused, and with it every call.
 func Connect(s *Service, d ConnectionDependencies) *Connection {
-	c := &Connection{ConnectionDependencies: d}
+	c := &Connection{ConnectionDependencies: d, owner: s}
 	if s != nil {
 		c.lifetime = s
 	}
@@ -71,7 +69,7 @@ func (c *Connection) End() {
 	}
 	c.left = true
 	// There is no caller left to tell.
-	_, _ = c.lifetime.Drop(context.Background(), DropCommand{Member: c.member})
+	_, _ = ForMember(c.owner, c.member).Drop(context.Background(), DropCommand{})
 }
 
 const (

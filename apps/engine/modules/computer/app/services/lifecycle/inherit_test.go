@@ -28,7 +28,7 @@ func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
 		}
 	}
 	expected("a member lives", nil, true)
-	if _, err := earlier.Leave(ctx, LeaveCommand{Member: member}); err != nil {
+	if _, err := ForMember(earlier, member).Leave(ctx, LeaveCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	expected("the drain was not proven", errDisk, true)

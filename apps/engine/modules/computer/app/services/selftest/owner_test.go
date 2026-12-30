@@ -155,7 +155,7 @@ func TestCreateRefusesBeforeAnyEffect(t *testing.T) {
 	}
 	// A run already held refuses the second as the store's refusal.
 	held := h.begin(t)
-	defer func() { _, _ = h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: held}) }()
+	defer func() { _, _ = ForRun(h.v, held).AbandonRun(context.Background(), AbandonRunCommand{}) }()
 	steps := &stepsDouble{}
 	owner = PlanOwnerFixture{IDs: planIDs(t, 1), Workspace: "work", Steps: steps}.Owner(h.v)
 	if out := owner.Create(context.Background()); out.Status != "unknown" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || PlanOwnerRun(owner) != nil || len(steps.calls) != 1 {

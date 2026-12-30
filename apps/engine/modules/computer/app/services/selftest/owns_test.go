@@ -10,7 +10,7 @@ import (
 // owns reports whether run owns admission, with the ledger gate held.
 func (h *harness) owns(run *Run) (owns bool) {
 	h.l.With(func(repo.LedgerHeld[*Attempt]) {
-		out, _ := h.v.Owns(context.Background(), OwnsQuery{Run: run})
+		out, _ := ForRun(h.v, run).Owns(context.Background(), OwnsQuery{})
 		owns = out.Owns
 	})
 	return owns
@@ -38,7 +38,7 @@ func TestOwnsOnlyInsideTheCurrentRunsCall(t *testing.T) {
 	}
 	h.v.s.stagePending = false
 	other := newHarness(t, context.Background())
-	if out, _ := other.v.Owns(context.Background(), OwnsQuery{Run: run}); out.Owns {
+	if out, _ := ForRun(other.v, run).Owns(context.Background(), OwnsQuery{}); out.Owns {
 		t.Fatal("run owns another service's admission")
 	}
 	call.End()
