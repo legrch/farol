@@ -1,48 +1,31 @@
-// The Computer MCP process of the package, for a test to speak to as ChatGPT's
-// side does: bundled, over stdio, on a connector root made as the Go backend
-// makes it, with a scripted engine on its socket.
+// The Computer MCP process of the engine, `farol computer-mcp` as built from this
+// tree, for a test to speak to as ChatGPT's side does: over stdio, on a
+// connector root made as the Go backend makes it, with a scripted engine on its
+// socket.
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { build } from "esbuild";
-import { connectorLaunchBasename } from "../../apps/desktop/mcp/engine/launch.ts";
 import type { ComputerConnectorBinding } from "../../apps/desktop/bridge/wire.ts";
+import { connectorParent, launchName } from "../support/launch.ts";
 
-// Linux has no /private/tmp: its shared temporary directory stands in for the
-// connector's parent, in this bundle only. The application keeps "/private/tmp".
-const parent = process.platform === "linux" ? "/tmp" : "/private/tmp";
+/** The command of the server, as the tunnel client is given it. */
+export type Command = readonly [program: string, ...args: string[]];
 
-export async function bundleComputerMcp() {
+export async function buildComputerMcp() {
   const built = fs.mkdtempSync(path.join(os.tmpdir(), "farol-computer-mcp-"));
-  const bundle = path.join(built, "computer-mcp.cjs");
-  await build({
-    entryPoints: [path.resolve("apps/desktop/mcp/main.ts")],
-    outfile: bundle,
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    target: "node24",
-    logLevel: "silent",
-    plugins: [
-      {
-        name: "connector-parent",
-        setup(setup) {
-          setup.onLoad(
-            { filter: /[\\/]mcp[\\/]engine[\\/]parent\.ts$/ },
-            () => ({
-              contents: `export const connectorParent = ${JSON.stringify(parent)};`,
-              loader: "ts",
-            }),
-          );
-        },
-      },
-    ],
-  });
+  const binary = path.join(built, "farol");
+  await promisify(execFile)(
+    "go",
+    ["build", "-o", binary, "./apps/engine/cmd/farol"],
+    { cwd: path.resolve(import.meta.dirname, "../..") },
+  );
   return {
-    bundle,
+    command: [binary, "computer-mcp"] satisfies Command,
     remove: () => fs.rmSync(built, { recursive: true, force: true }),
   };
 }
@@ -58,7 +41,7 @@ export async function connectorRoot<Engine extends { close(): unknown }>(
     token: string,
   ) => Promise<Engine>,
 ) {
-  const root = fs.mkdtempSync(path.join(parent, "farol-mcp-test-"));
+  const root = fs.mkdtempSync(path.join(connectorParent, "farol-mcp-test-"));
   cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const socketPath = path.join(root, "computer.sock");
   const binding = {
@@ -71,7 +54,7 @@ export async function connectorRoot<Engine extends { close(): unknown }>(
   const token = randomBytes(32).toString("hex");
   const engine = await serve(socketPath, binding, token);
   cleanup.push(() => engine.close());
-  const launch = path.join(root, connectorLaunchBasename);
+  const launch = path.join(root, launchName);
   fs.writeFileSync(
     launch,
     JSON.stringify({
@@ -100,12 +83,13 @@ export async function connectorRoot<Engine extends { close(): unknown }>(
 /** One adapter process and the MCP client on its stdio. */
 export async function computerMcp(
   cleanup: Closing,
-  bundle: string,
+  server: Command,
   launch: string,
 ) {
+  const [command, ...args] = server;
   const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [bundle, "--launch-contract", launch],
+    command,
+    args: [...args, "--launch-contract", launch],
     env: { PATH: "/usr/bin:/bin" },
     stderr: "pipe",
   });

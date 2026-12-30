@@ -1,23 +1,23 @@
 import fs from "node:fs";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { explainAnswer } from "../../../apps/desktop/mcp/answer/partial.ts";
 import {
-  bundleComputerMcp,
+  buildComputerMcp,
   computerMcp,
   connectorRoot,
 } from "../../fixtures/computer-mcp-process.ts";
 import {
   serveConnector,
   type Fields,
+  type Scripted,
 } from "../../fixtures/connector-engine.ts";
 
 // What the tool list says, held against the Go core: every number in a live
 // tool's description is one of Go's limits, or one the MCP process enforces and
 // this file walks up to; and a refused argument is told what it broke.
-let adapter: Awaited<ReturnType<typeof bundleComputerMcp>>;
+let adapter: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
-  adapter = await bundleComputerMcp();
-}, 60_000);
+  adapter = await buildComputerMcp();
+}, 300_000);
 afterAll(() => adapter.remove());
 
 const cleanup: (() => unknown)[] = [];
@@ -32,15 +32,17 @@ const methods = [
   .map((name) => "computer.workspace." + name)
   .concat(["start", "read", "cancel"].map((n) => "computer.process." + n));
 
-async function chat() {
+const refuse = (): Scripted => ({ code: "PROCESS_UNAVAILABLE" });
+
+async function chat(answer: (body: Fields) => Scripted = refuse) {
   const asked: [string, Fields][] = [];
   const { launch } = await connectorRoot(cleanup, (path, binding, token) =>
     serveConnector(path, binding, token, methods, (method, body) => {
       asked.push([method, body]);
-      return { code: "PROCESS_UNAVAILABLE" };
+      return answer(body);
     }),
   );
-  return { asked, ...(await computerMcp(cleanup, adapter.bundle, launch)) };
+  return { asked, ...(await computerMcp(cleanup, adapter.command, launch)) };
 }
 
 // A limit as Go writes it: a number or a product of numbers.
@@ -154,33 +156,71 @@ it("names as refused only patterns that Go's own test refuses", async () => {
   }
 });
 
-it("says in an answer the limits Go has", () => {
-  const message = (tool: string, data: Fields) => {
-    const answer: { status: string; data: Fields; message?: string } = {
-      status: "ok",
-      data,
-    };
-    return explainAnswer(tool, answer).message;
+it("says in an answer the limits Go has", async () => {
+  let data: (body: Fields) => Fields = (body) => body;
+  const model = await chat((body) => ({ data: data(body) }));
+  const message = async (name: string, args: Fields) =>
+    (await model.call(name, args)).message;
+  const search = async (found: Fields) => {
+    data = (body) => ({
+      ...body,
+      matches: [],
+      resultLimited: false,
+      scanLimited: false,
+      ...found,
+    });
+    return message("computer_workspace_search", {
+      workspaceId: "workspace",
+      relativePath: ".",
+      pattern: "a",
+    });
   };
-  expect(message("computer_workspace_search", { scanLimited: true })).toContain(
+  expect(await search({ scanLimited: true })).toContain(
     `over ${size(searchFile())}`,
   );
-  expect(
-    message("computer_workspace_search", { unshown: { tooLarge: 1 } }),
-  ).toContain(`1 file over ${size(searchFile())}`);
-  const stream = {
+  const unshown = {
+    links: 0,
+    hardLinks: 0,
+    special: 0,
+    unnamed: 0,
+    tooLarge: 1,
+    notText: 0,
+    stoppedEarly: false,
+  };
+  expect(await search({ unshown })).toContain(
+    `1 file over ${size(searchFile())}`,
+  );
+  // A finished command that wrote one byte which this window does not hold.
+  data = (body) => ({
+    execution: body.execution,
+    callId: body.callId,
+    operationId: body.operationId,
+    handle: body.handle,
     state: "terminal",
+    rootState: "exited",
+    rootWaited: true,
+    exitCode: 0,
+    exitSignal: 0,
+    groupCleanup: "confirmed",
+    descendantCleanup: "confirmed",
     stdoutBase64: "",
     stderrBase64: "",
-    stdoutOffset: "0",
-    stderrOffset: "0",
+    stdoutOffset: body.stdoutOffset,
+    stderrOffset: body.stderrOffset,
     stdoutNext: "0",
     stderrNext: "0",
     stdoutBytes: "1",
     stderrBytes: "0",
     outputLimitReached: true,
-  };
-  const read = message("computer_shell_read", stream);
+    outputDrained: true,
+    cancelRequested: false,
+    timedOut: false,
+    authorityLost: false,
+  });
+  const read = await message("computer_shell_read", {
+    operationId: "command-1",
+    handle: "process-1",
+  });
   expect(read).toContain(`${size(window())} of each`);
   expect(read).toContain(`reached ${size(output())}`);
 });

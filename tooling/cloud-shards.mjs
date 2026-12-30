@@ -136,7 +136,6 @@ export const fileSeconds = Object.freeze({
   "tests/architecture/ts-architecture.test.ts": 5,
   "tests/contract/desktop-wire.test.ts": 30,
   "tests/integration/computer/mcp-golden.test.ts": 60,
-  "tests/integration/computer/mcp-golden-engine.test.ts": 60,
   "tests/contract/engine-restart.test.ts": 7,
   "tests/contract/operations-delta.test.ts": 66,
   "tests/hunt/report-evidence.test.mjs": 7,

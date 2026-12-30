@@ -1,12 +1,12 @@
 // The observable behaviour of the Computer MCP server, frozen as golden files
-// (docs/development/mcp-golden.md). The server is a separate process named
-// by one command, so that another implementation can be held to the same files.
-// The engine is scripted: no Go engine, Codex, tunnel or app.
+// (docs/development/mcp-golden.md): `farol computer-mcp` as built from this
+// tree, with its composition, its stdio and its exit codes. The engine behind it
+// is scripted: no running engine, Codex, tunnel or app.
 import fs from "node:fs";
 import path from "node:path";
 import prettier from "prettier";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { bundleComputerMcp } from "../../fixtures/computer-mcp-process.ts";
+import { buildComputerMcp } from "../../fixtures/computer-mcp-process.ts";
 import {
   answerData,
   codexSelection,
@@ -19,7 +19,6 @@ import {
 import {
   startSession,
   type Asked,
-  type Command,
   type Fields,
   type Options,
   type Reply,
@@ -27,26 +26,14 @@ import {
 } from "../../fixtures/mcp-golden-harness.ts";
 
 const directory = path.resolve("tests/fixtures/mcp-golden");
-// The command of the server under test, as a JSON array; the arguments the
-// product passes follow it. Unset: the JavaScript server, bundled here.
-const other = process.env.FAROL_MCP_GOLDEN_SERVER;
-// Golden files are written only when this is asked for, and only from the
-// JavaScript server, which is what they record.
+// Golden files are written only when this is asked for.
 const update = process.env.FAROL_MCP_GOLDEN_UPDATE === "1";
-if (update && other)
-  throw new Error("golden files are written from the JavaScript server only");
 
-let server: Command;
-let remove = () => {};
+let adapter: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
-  if (other) server = JSON.parse(other) as [string, ...string[]];
-  else {
-    const built = await bundleComputerMcp();
-    server = [process.execPath, built.bundle];
-    remove = built.remove;
-  }
-}, 60_000);
-afterAll(() => remove());
+  adapter = await buildComputerMcp();
+}, 300_000);
+afterAll(() => adapter.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -54,7 +41,7 @@ afterEach(async () => {
 });
 
 const session = (options: Options = {}) =>
-  startSession(cleanup, server, options);
+  startSession(cleanup, adapter.command, options);
 
 const written = new Set<string>();
 async function golden(name: string, actual: unknown) {

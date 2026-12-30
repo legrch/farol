@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import {
-  bundleComputerMcp,
+  buildComputerMcp,
   computerMcp,
   connectorRoot,
 } from "../../fixtures/computer-mcp-process.ts";
@@ -10,13 +10,13 @@ import {
   type Scripted,
 } from "../../fixtures/connector-engine.ts";
 
-// What a model meets on the workspace and command tools: the bundled Computer
-// MCP process over stdio, its real socket client and framing, and an engine
+// What a model meets on the workspace and command tools: the engine's
+// Computer MCP process over stdio, its real socket client and framing, and an engine
 // that answers as the script says. No Go engine, Codex, tunnel or app.
-let adapter: Awaited<ReturnType<typeof bundleComputerMcp>>;
+let adapter: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
-  adapter = await bundleComputerMcp();
-}, 60_000);
+  adapter = await buildComputerMcp();
+}, 300_000);
 afterAll(() => adapter.remove());
 
 const cleanup: (() => unknown)[] = [];
@@ -35,7 +35,7 @@ async function chat(answer: (method: string, body: Fields) => Scripted) {
   const { launch } = await connectorRoot(cleanup, (path, binding, token) =>
     serveConnector(path, binding, token, methods, answer),
   );
-  return computerMcp(cleanup, adapter.bundle, launch);
+  return computerMcp(cleanup, adapter.command, launch);
 }
 
 // One finished command as Go reports it: windows of at most 64 KiB.
