@@ -181,8 +181,10 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
         <p className="description">Full access is on. {stopNotice}</p>
       ) : (
         <p className="description">
-          Workspace only lets ChatGPT run Git, tests and builds in all approved
-          workspaces, including Git history, hooks and your Git configuration.
+          Workspace only lets ChatGPT run any installed program without network
+          access, including Git with your configuration and hooks. Programs can
+          write only in approved writable workspaces and private temporary
+          storage.
         </p>
       )}
       {page.commandsUnavailable && (

@@ -78,6 +78,7 @@ const (
 // Compilation remains distinct from native enforcement and live qualification.
 // Scratch is a root-owned, operation-private directory, not another workspace.
 type SeatbeltSelection struct {
+	Login Login `json:",omitzero"`
 	// Explicit owner-selected composition semantics; never copied from an MCP request.
 	FilePolicy                                             authority.FilePolicy
 	Snapshot                                               port.AccessSnapshot
@@ -412,13 +413,12 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 			return
 		}
 		key, exists := parameterKeys[path]
-		if s.GitRuntimeResources == nil || !exists {
+		if (s.GitRuntimeResources == nil && s.HostRuntime == nil) || !exists {
 			key = fmt.Sprintf("FAROL_%d", len(parameters)/2)
 			parameterKeys[path] = key
 			parameters = append(parameters, "-D", key+"="+path)
 		}
-		// Keep retained no-resource fingerprints unchanged. The Git data
-		// closure shares only identical paths; all allow/deny rules remain.
+		// Share identical parameters in the installed and Git profiles.
 		*rules = append(*rules, fmt.Sprintf("(%s (param %q))", kind, key))
 	}
 	for _, selected := range selectedScopes {
@@ -485,6 +485,39 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 		}
 	}
 	if r := s.HostRuntime; r != nil {
+		// Tool trees supply no write authority. In particular /System/Volumes
+		// contains an alternate spelling of user data, not system tools.
+		for _, path := range developerTrees {
+			rule := fmt.Sprintf("(subpath %q)", path)
+			if path == "/System" {
+				rule = `(require-all (subpath "/System") (require-not (subpath "/System/Volumes")))`
+			}
+			reads = append(reads, rule)
+			execs = append(execs, rule)
+			executableWrites = append(executableWrites, rule)
+		}
+		// Python and Node resolve their executable through the PATH ancestors.
+		seenParents := map[string]bool{}
+		for _, dir := range s.toolPath() {
+			for parent := filepath.Dir(dir); !seenParents[parent]; parent = filepath.Dir(parent) {
+				seenParents[parent] = true
+				add("literal", parent, &parents)
+			}
+			if slices.ContainsFunc(developerTrees, func(root string) bool { return insidePolicy(root, dir) }) ||
+				slices.ContainsFunc(selectedScopes, func(scope rootScopeBinding) bool { return insidePolicy(scope.ScopeRoot, dir) }) {
+				continue
+			}
+			add("subpath", dir, &reads)
+			add("subpath", dir, &execs)
+		}
+		// Go writes its transient test executable under TMPDIR.
+		add("subpath", s.Scratch, &execs)
+		// An exclusion outside the selected scopes can intersect a tool tree.
+		for _, exclusion := range slices.Concat(a.ExcludedPaths, p.Grant.ExcludedPaths) {
+			for _, alias := range mountDenialAliases(exclusion.Path) {
+				add("subpath", alias, &mountDenies)
+			}
+		}
 		underTree := func(p string) bool {
 			return slices.ContainsFunc(r.frozen.ReadTrees, func(root string) bool { return insidePolicy(root, p) })
 		}
@@ -626,6 +659,18 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 (allow process-exec ` + strings.Join(execs, " ") + `)
 (allow file-write* (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr") (regex #"^/dev/fd/[0-9]+$") ` + strings.Join(writes, " ") + `)
 (deny file-write* ` + strings.Join(executableWrites, " ") + `)`
+	if s.HostRuntime != nil {
+		// Node resolves userInfo through libinfo. xargs sizes argv and sort
+		// sizes its buffers. make needs the Xcode selector, license, SDK
+		// parent and two frameworks. curl initializes LibreSSL for --version.
+		source += `
+(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))
+(allow file-read-metadata (literal "/Applications"))
+(allow sysctl-read (sysctl-name "kern.argmax") (sysctl-name "hw.pagesize") (sysctl-name "hw.memsize"))
+(allow file-read* (literal "/private/var/select/developer_dir") (literal "/Library/Preferences/com.apple.dt.Xcode.plist") (literal "/private/etc/ssl/openssl.cnf")
+ (subpath "/Library/Apple/System/Library/PrivateFrameworks/MobileDevice.framework")
+ (subpath "/Library/Apple/System/Library/PrivateFrameworks/Mercury.framework"))`
+	}
 	if len(resourceVolume) > 0 {
 		// Data-only grants never become executable, including inside a broad root.
 		// Evaluate the filesystem boundary on every access, not only at launch.
@@ -668,9 +713,7 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 			source += `
 (allow sysctl-read (sysctl-name "kern.ostype") (sysctl-name "kern.hostname") (sysctl-name "kern.osrelease") (sysctl-name "kern.version") (sysctl-name "hw.machine"))`
 			source += "\n(allow file-read-metadata file-test-existence (literal \"/etc\") (literal \"/private/etc\") (literal \"/etc/gitconfig\") (literal \"/private/etc/gitconfig\"))"
-			// /bin/sh inspects its system selector before re-executing an
-			// already selected shell. This grants link/parent metadata only;
-			// data and execution remain governed by the pinned image list.
+			// /bin/sh inspects its system selector before re-executing a shell.
 			for _, image := range s.Executables {
 				if image.Path == "/bin/sh" {
 					source += "\n(allow file-read-metadata file-test-existence (literal \"/private\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/private/var/select/sh\"))"
@@ -733,21 +776,18 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 // Git configuration subject to the SAME sandbox roots. Neither permits prompts.
 func (s *Seatbelt) Environment(write bool) []string { return seatbeltEnvironment(s.selection, write) }
 func seatbeltEnvironment(s SeatbeltSelection, write bool) []string {
-	var dirs []string
-	for _, pin := range s.Executables {
-		if dir := filepath.Dir(pin.Path); !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-	slices.Sort(dirs)
+	var variables []string
 	if s.HostRuntime != nil {
-		selected := slices.Clone(s.HostRuntime.frozen.Path)
-		for _, dir := range dirs {
-			if !slices.Contains(selected, dir) {
-				selected = append(selected, dir)
+		variables = s.developerEnvironment(write)
+	} else {
+		var dirs []string
+		for _, pin := range s.Executables {
+			if dir := filepath.Dir(pin.Path); !slices.Contains(dirs, dir) {
+				dirs = append(dirs, dir)
 			}
 		}
-		dirs = selected
+		slices.Sort(dirs)
+		variables = []string{"PATH=" + strings.Join(dirs, ":"), "LANG=C", "LC_ALL=C"}
 	}
 	locks := "0"
 	if write {
@@ -758,7 +798,8 @@ func seatbeltEnvironment(s SeatbeltSelection, write bool) []string {
 		// User Git config needs explicit owner approval below; project config and
 		// hooks keep their normal scoped behavior. HOME alone grants no access.
 		environment := []string{"HOME=" + s.Home, "TMPDIR=" + s.Scratch, "XDG_CONFIG_HOME=" + filepath.Join(s.Home, ".config"),
-			"PATH=" + strings.Join(dirs, ":"), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=" + locks, "LANG=C", "LC_ALL=C"}
+			variables[0], "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=" + locks}
+		environment = append(environment, variables[1:]...)
 		if s.HostRuntime != nil {
 			environment = append(environment, "PYTHONDONTWRITEBYTECODE=1", "PYTHONNOUSERSITE=1", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1")
 			if s.HostRuntime.frozen.GitExecPath != "" {
@@ -776,7 +817,7 @@ func seatbeltEnvironment(s SeatbeltSelection, write bool) []string {
 		}
 		return environment
 	}
-	return []string{"HOME=" + s.Scratch, "TMPDIR=" + s.Scratch, "XDG_CONFIG_HOME=" + filepath.Join(s.Scratch, ".config"), "PATH=" + strings.Join(dirs, ":"),
+	return []string{"HOME=" + s.Scratch, "TMPDIR=" + s.Scratch, "XDG_CONFIG_HOME=" + filepath.Join(s.Scratch, ".config"), variables[0],
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=" + locks, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}
 }
 
@@ -843,3 +884,75 @@ func (p *Prepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 
 var _ processsvc.PolicyBound = (*Preparer)(nil)
 var _ processsvc.PolicyBound = (*Prepared)(nil)
+
+// Read and execute roots for installed programs and their dependencies.
+var developerTrees = []string{
+	"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib", "/usr/share",
+	"/System", "/Library/Developer", "/Library/Frameworks", "/Applications/Xcode.app", "/opt/homebrew", "/usr/local",
+}
+
+// Login contains only the owner's shell identity, search path and cache paths.
+// It is supplied by the host, never by the command request.
+type Login struct {
+	User, Shell, Lang, Path       string
+	GoCache, GoModCache, NPMCache string
+}
+
+func (s SeatbeltSelection) toolPath() []string {
+	var dirs []string
+	for _, dir := range filepath.SplitList(s.Login.Path) {
+		// A PATH entry must not expose the home directory or its parents.
+		if !absolutePolicyPath(dir) || authority.ComparableWithin(dir, s.Home) ||
+			comparableOverlap(dir, s.Scratch) || protectedPath(dir, s.Home) ||
+			authority.ComparableWithin("/System/Volumes", dir) || slices.Contains(dirs, dir) {
+			continue
+		}
+		dirs = append(dirs, dir)
+	}
+	// A desktop launch can inherit only /usr/bin and /bin. Keep the
+	// owner's order and supply missing standard locations last.
+	for _, dir := range []string{filepath.Join(s.Home, ".local/bin"), filepath.Join(s.Home, "go/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
+		if !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
+func (s SeatbeltSelection) cacheEnvironment(write bool) []string {
+	// A failed scope check yields no writable roots. Compilation refuses
+	// the command independently before comparing the environment.
+	roots, _ := rootScopedScopes(s, Command{Write: write})
+	var env []string
+	for _, cache := range []struct{ name, configured, relative, temporary string }{
+		{"GOCACHE", s.Login.GoCache, "Library/Caches/go-build", "go-build"},
+		{"GOMODCACHE", s.Login.GoModCache, "go/pkg/mod", "go-mod"},
+		{"npm_config_cache", s.Login.NPMCache, ".npm", "npm"},
+	} {
+		path := cache.configured
+		if path == "" {
+			path = filepath.Join(s.Home, cache.relative)
+		}
+		if !absolutePolicyPath(path) || !slices.ContainsFunc(roots, func(r rootScopeBinding) bool {
+			return r.Access == authority.WriteAccess && insidePolicy(r.ScopeRoot, path)
+		}) || slices.ContainsFunc(developerTrees, func(dir string) bool { return insidePolicy(dir, path) }) ||
+			s.ProtectedState != nil && insidePolicy(s.ProtectedState.Path, path) ||
+			s.ProtectedBundle != nil && insidePolicy(s.ProtectedBundle.Path, path) {
+			path = filepath.Join(s.Scratch, cache.temporary)
+		} else if cache.configured == "" {
+			continue
+		}
+		env = append(env, cache.name+"="+path)
+	}
+	return env
+}
+
+func (s SeatbeltSelection) developerEnvironment(write bool) []string {
+	lang := s.Login.Lang
+	if lang == "" {
+		lang = "en_US.UTF-8"
+	}
+	env := []string{"PATH=" + strings.Join(s.toolPath(), ":"), "LANG=" + lang,
+		"USER=" + s.Login.User, "SHELL=" + s.Login.Shell}
+	return append(env, s.cacheEnvironment(write)...)
+}

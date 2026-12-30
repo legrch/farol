@@ -233,13 +233,19 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	command := nativeprocess.Command{WorkspaceID: workspace.WorkspaceID, Root: workspace.Root, Cwd: cwd,
 		RootIdentity: rootIdentity, Executable: pin.Path, ExecutableSHA256: pin.SHA256, Write: request.Write}
 	var hostRuntime *nativeprocess.HostRuntimePlan
+	var login nativeprocess.Login
 	if f.config.Support.HostRuntimePolicy == nativeprocess.InstalledHostRuntimeAssurance {
+		owner, err := loginAccount(preparation)
+		if err != nil {
+			return refuse(err)
+		}
+		login = owner.workspaceLogin()
 		hostRuntime, err = nativeprocess.DiscoverInstalledHostRuntime(preparation)
 		if err != nil {
 			return refuse(err)
 		}
 	}
-	policy := nativeprocess.SeatbeltSelection{FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
+	policy := nativeprocess.SeatbeltSelection{Login: login, FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
 		WorkspaceID: workspace.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,
 		MechanismSHA256: f.config.Support.Mechanism.SHA256, Executables: slices.Clone(f.config.Support.Executables),
 		ProtectedImages:     []nativeprocess.ExecutablePin{f.config.Support.Backend},

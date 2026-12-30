@@ -93,7 +93,7 @@ describe("Setup Folders page", () => {
     expect(add.disabled).toBe(false);
     expect(h.host.textContent).toContain("Add a workspace to continue.");
     expect(h.host.textContent).toContain(
-      "Workspace only lets ChatGPT run Git, tests and builds in all approved workspaces, including Git history, hooks and your Git configuration.",
+      "Workspace only lets ChatGPT run any installed program without network access, including Git with your configuration and hooks. Programs can write only in approved writable workspaces and private temporary storage.",
     );
     expect(h.host.textContent).not.toContain("Choose Workspace only to enable");
     expect(h.host.textContent).not.toContain("earlier access policy");

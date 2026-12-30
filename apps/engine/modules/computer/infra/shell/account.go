@@ -93,6 +93,26 @@ func (a account) environment(inherited []string) []string {
 	return env
 }
 
+// Workspace commands use the same login account and inherited PATH as Full.
+// Never source login files or pass the rest of the environment to Bash.
+func (a account) workspaceLogin() native.Login {
+	var dirs []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		physical, err := filepath.EvalSymlinks(dir)
+		if err != nil || strings.Contains(physical, ":") {
+			continue
+		}
+		if info, err := os.Stat(physical); err == nil && info.IsDir() {
+			dirs = append(dirs, physical)
+		}
+	}
+	return native.Login{User: a.name, Shell: a.shell, Lang: os.Getenv("LANG"), Path: strings.Join(dirs, ":"),
+		GoCache: os.Getenv("GOCACHE"), GoModCache: os.Getenv("GOMODCACHE"), NPMCache: os.Getenv("npm_config_cache")}
+}
+
 func fullSelection(lifetime context.Context, clock port.Clock, lookup func(context.Context) (account, error)) capability.ShellSelection {
 	return func(ctx context.Context, lease capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || clock == nil || !clock.Now().Before(lease.Deadline()) {

@@ -1431,3 +1431,72 @@ func TestTheSecondMeasurementKeepsItsOwnReason(t *testing.T) {
 		t.Fatalf("a changed image is refused as %v", err)
 	}
 }
+
+func TestWorkspaceDeveloperTrees(t *testing.T) {
+	s, command := rootScopedFixture(t)
+	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
+	s.Login.Path = "/tools/bin:/bin:/approved/work/project/bin:/owner/home"
+	s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: "/tools/bin/private"}}
+	s.ProtectedState = &ProtectedBundle{Path: "/tools/bin/state", Identity: authority.RootIdentity{Device: "1", Inode: "55"}}
+	command.Environment = seatbeltEnvironment(s, command.Write)
+	plan, err := compileSeatbelt(s, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range developerTrees {
+		for _, op := range []string{"allow process-exec", "allow file-read*", "deny file-write*"} {
+			if !regexp.MustCompile(`(?m)\(` + regexp.QuoteMeta(op) + ` .*\(subpath "` + regexp.QuoteMeta(dir) + `"\)`).MatchString(plan.source) {
+				t.Fatalf("missing %s for %s", op, dir)
+			}
+		}
+	}
+	for _, path := range []string{"/tools/bin/private", "/tools/bin/state"} {
+		if !hasParameterRule(plan, "deny file-read* file-write* process-exec", "subpath", path) {
+			t.Fatalf("tool path defeated denial of %s", path)
+		}
+	}
+	if !strings.Contains(plan.source, `(require-not (subpath "/System/Volumes"))`) ||
+		!hasParameterRule(plan, "allow process-exec", "subpath", s.Scratch) ||
+		!hasParameterRule(plan, "allow process-exec", "subpath", "/tools/bin") ||
+		!hasParameterRule(plan, "allow file-read*", "subpath", "/tools/bin") ||
+		hasParameterRule(plan, "allow file-write*", "subpath", "/tools/bin") ||
+		hasParameterRule(plan, "allow file-read*", "subpath", s.Home) ||
+		!strings.Contains(plan.source, "(deny network*)") || strings.Contains(plan.source, "(allow process-exec)") {
+		t.Fatal("developer grants escaped their scope")
+	}
+	s.Login.Path = "/tools/changed"
+	if _, err := compileSeatbelt(s, command); err == nil {
+		t.Fatal("changed search path accepted after environment selection")
+	}
+}
+
+func TestWorkspaceEnvironment(t *testing.T) {
+	s, _ := rootScopedFixture(t)
+	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
+	s.Login = Login{User: "owner", Shell: "/bin/zsh", Lang: "en_US.UTF-8",
+		Path: "/tools/bin:.:/bin:/tools/bin:/owner:/owner/home:/owner/home/.ssh:/System/Volumes/Data:/", GoCache: "/approved/work/project/cache"}
+	check := func(write bool, want ...string) {
+		t.Helper()
+		env := seatbeltEnvironment(s, write)
+		for _, entry := range want {
+			if !slices.Contains(env, entry) {
+				t.Errorf("missing %q in %q", entry, env)
+			}
+		}
+	}
+	check(true, "PATH=/tools/bin:/bin:/owner/home/.local/bin:/owner/home/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin", "HOME="+s.Home, "USER=owner", "SHELL=/bin/zsh", "LANG=en_US.UTF-8", "TMPDIR="+s.Scratch,
+		"GOCACHE=/approved/work/project/cache", "GOMODCACHE="+s.Scratch+"/go-mod", "npm_config_cache="+s.Scratch+"/npm")
+	check(false, "GOCACHE="+s.Scratch+"/go-build")
+	s.Login = Login{}
+	addRootScope(&s, "home", s.Home, authority.WriteAccess)
+	check(true, "PATH=/owner/home/.local/bin:/owner/home/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+	for _, v := range seatbeltEnvironment(s, true) {
+		for _, key := range []string{"GOCACHE=", "GOMODCACHE=", "npm_config_cache="} {
+			if strings.HasPrefix(v, key) {
+				t.Errorf("overrode writable default %s", v)
+			}
+		}
+	}
+	s.Snapshot.Approval.Workspaces[1].Access = authority.ReadAccess
+	check(true, "GOCACHE="+s.Scratch+"/go-build", "GOMODCACHE="+s.Scratch+"/go-mod", "npm_config_cache="+s.Scratch+"/npm")
+}

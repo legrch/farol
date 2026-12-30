@@ -332,71 +332,68 @@ func (f *observedNativeHostRuntimeFS) node(ctx context.Context, p string) (hostR
 	return f.nativeHostRuntimeFilesystem.node(ctx, p)
 }
 func TestNativeHostRuntimeLayoutBoundaries(t *testing.T) {
-	for _, kind := range []string{"git", "python"} {
-		t.Run(kind, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			f := &observedNativeHostRuntimeFS{}
-			for _, alias := range hostRuntimeCandidates(kind) {
-				physical, err := f.resolve(ctx, alias)
-				if os.IsNotExist(err) {
-					continue
+	const kind = "git"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f := &observedNativeHostRuntimeFS{}
+	for _, alias := range hostRuntimeCandidates() {
+		physical, err := f.resolve(ctx, alias)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		layout, boundaries, err := hostRuntimeLayoutFor(physical)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := newHostRuntimeBuilder(ctx, f)
+		b.mainExecutable = physical
+		image, err := b.physical(alias, boundaries)
+		if err != nil {
+			info, statErr := os.Lstat(f.last)
+			if statErr == nil && info.IsDir() && info.Mode().Perm()&0020 != 0 {
+				plan, discoverErr := DiscoverInstalledHostRuntime(ctx)
+				if discoverErr != nil {
+					t.Fatal(discoverErr)
 				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				layout, boundaries, err := hostRuntimeLayoutFor(kind, alias, physical)
-				if err != nil {
-					t.Fatal(err)
-				}
-				b := newHostRuntimeBuilder(ctx, f)
-				b.mainExecutable = physical
-				image, err := b.physical(alias, boundaries)
-				if err != nil {
-					info, statErr := os.Lstat(f.last)
-					if statErr == nil && info.IsDir() && info.Mode().Perm()&0020 != 0 {
-						plan, discoverErr := DiscoverInstalledHostRuntime(ctx)
-						if discoverErr != nil {
-							t.Fatal(discoverErr)
+				for _, selected := range plan.frozen.Installations {
+					if selected.Kind == kind {
+						if selected.Image == physical {
+							t.Fatal("group-writable installation was granted authority")
 						}
-						for _, selected := range plan.frozen.Installations {
-							if selected.Kind == kind {
-								if selected.Image == physical {
-									t.Fatal("group-writable installation was granted authority")
-								}
-								t.Logf("shared-writable candidate refused; selected another qualified %s installation", kind)
-								return
-							}
-						}
-						for _, unavailable := range plan.frozen.Unavailable {
-							if unavailable.Kind == kind {
-								switch unavailable.Code {
-								case "HOST_RUNTIME_QUALIFICATION_UNAVAILABLE", "HOST_RUNTIME_DISCOVERY_UNAVAILABLE", "HOST_RUNTIME_LAYOUT_UNSUPPORTED":
-									t.Logf("untrusted group-writable candidate refused; %s unavailable: %s", kind, unavailable.Code)
-									return
-								}
-							}
-						}
-						t.Fatalf("unsafe installation was not reported unavailable: %+v", plan.frozen.Unavailable)
-					}
-					t.Fatalf("image selection: %v last=%s", err, f.last)
-				}
-				if err := b.file(image, boundaries); err != nil {
-					t.Fatalf("image closure: %v last=%s", err, f.last)
-				}
-				for _, tree := range layout.trees {
-					if err := b.tree(tree, boundaries, 0); err != nil {
-						t.Fatalf("tree: %v last=%s", err, f.last)
+						t.Logf("shared-writable candidate refused; selected another qualified %s installation", kind)
+						return
 					}
 				}
-				if _, err := b.finish(); err != nil {
-					t.Fatalf("final snapshot: %v last=%s", err, f.last)
+				for _, unavailable := range plan.frozen.Unavailable {
+					if unavailable.Kind == kind {
+						switch unavailable.Code {
+						case "HOST_RUNTIME_QUALIFICATION_UNAVAILABLE", "HOST_RUNTIME_DISCOVERY_UNAVAILABLE", "HOST_RUNTIME_LAYOUT_UNSUPPORTED":
+							t.Logf("untrusted group-writable candidate refused; %s unavailable: %s", kind, unavailable.Code)
+							return
+						}
+					}
 				}
-				return
+				t.Fatalf("unsafe installation was not reported unavailable: %+v", plan.frozen.Unavailable)
 			}
-			t.Skip("optional installation absent")
-		})
+			t.Fatalf("image selection: %v last=%s", err, f.last)
+		}
+		if err := b.file(image, boundaries); err != nil {
+			t.Fatalf("image closure: %v last=%s", err, f.last)
+		}
+		for _, tree := range layout.trees {
+			if err := b.tree(tree, boundaries, 0); err != nil {
+				t.Fatalf("tree: %v last=%s", err, f.last)
+			}
+		}
+		if _, err := b.finish(); err != nil {
+			t.Fatalf("final snapshot: %v last=%s", err, f.last)
+		}
+		return
 	}
+	t.Skip("optional installation absent")
 }
 
 // Native metadata plus CPU compilation only, not an execution attestation.

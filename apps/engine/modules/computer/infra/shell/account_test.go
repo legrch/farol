@@ -87,3 +87,18 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 		t.Fatal("restricted grant ran full")
 	}
 }
+
+func TestWorkspaceLoginResolvesOnlyAbsoluteToolDirectories(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", ".:"+dir+":"+dir+"/missing")
+	t.Setenv("BASH_ENV", "never-source")
+	t.Setenv("LANG", "C")
+	login := (account{"owner", "/home/owner", "/bin/zsh"}).workspaceLogin()
+	if login.Path != real || login.User != "owner" || login.Shell != "/bin/zsh" || login.Lang != "C" {
+		t.Fatal("wrong workspace login")
+	}
+}

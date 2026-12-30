@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -242,4 +244,182 @@ exit 7
 	}
 	accepted = true
 	t.Log("known root code, drained binary/text output and original supervisor exit; original group gone, descendants unverified; no production qualification")
+}
+
+// Use the actual installed-runtime compiler with a disposable HOME and state.
+// This proves neither packaged selection nor the owner's installed environment.
+func developerCommand(t *testing.T, homeWorkspace bool, script string) watchdogPrepare {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	scratch, err := os.MkdirTemp("/private/tmp", "farol-tools-")
+	must(t, err)
+	t.Cleanup(func() { must(t, os.RemoveAll(scratch)) })
+	home, tools := base+"/home", base+"/tools"
+	root := home + "/project"
+	if homeWorkspace {
+		root = home
+	}
+	state := root + "/state"
+	for _, dir := range []string{root, tools + "/excluded", state} {
+		must(t, os.MkdirAll(dir, 0700))
+	}
+	for _, path := range []string{home + "/canary", tools + "/excluded/canary", state + "/canary", base + "/outside", tools + "/canary"} {
+		must(t, os.WriteFile(path, []byte("private"), 0600))
+	}
+	must(t, os.WriteFile(tools+"/fixture", []byte("#!/bin/sh\necho external\n"), 0700))
+	identity := func(dir string) authority.RootIdentity {
+		id, err := LiveRootIdentity(dir)
+		must(t, err)
+		return id
+	}
+	pin := func(path string) ExecutablePin {
+		b, err := os.ReadFile(path)
+		must(t, err)
+		return ExecutablePin{path, fmt.Sprintf("%x", sha256.Sum256(b))}
+	}
+	s, c := rootScopedFixture(t)
+	s.HostRuntime, err = DiscoverInstalledHostRuntime(t.Context())
+	must(t, err)
+	s.Home, s.Scratch, s.ScratchIdentity = home, scratch, identity(scratch)
+	s.RootVolumeOnly = true
+	s.ProtectedState = &ProtectedBundle{Path: state, Identity: identity(state)}
+	s.Login = Login{User: "fixture", Shell: "/bin/bash", Path: tools + ":" + os.Getenv("PATH")}
+	s.Executables = []ExecutablePin{pin("/bin/bash"), pin("/bin/sh")}
+	s.MechanismSHA256 = pin(seatbeltExecutable).SHA256
+	s.Snapshot.Participant.Grant.Workspaces[0].Root = root
+	s.Snapshot.Approval.Workspaces[0].Root = root
+	s.Snapshot.Approval.Workspaces[0].RootIdentity = identity(root)
+	s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: tools + "/excluded"}}
+	c.Root, c.Cwd, c.RootIdentity = root, root, identity(root)
+	c.Executable, c.ExecutableSHA256 = s.Executables[0].Path, s.Executables[0].SHA256
+	c.Args = []string{"--noprofile", "--norc", "-c", "set -euo pipefail\n" + script, "fixture", base, tools}
+	c.Input, c.Write, c.Environment = nil, true, seatbeltEnvironment(s, true)
+	plan, err := compileSeatbelt(s, c)
+	must(t, err)
+	args := append(plan.arguments, c.Executable)
+	order := anchorPrepare(root, time.Minute, nil, seatbeltExecutable, append(args, c.Args...)...)
+	for _, variable := range c.Environment {
+		k, v, _ := strings.Cut(variable, "=")
+		order.Environment[k] = v
+	}
+	return order
+}
+
+func runDeveloper(t *testing.T, homeWorkspace bool, script string) {
+	t.Helper()
+	order := developerCommand(t, homeWorkspace, script+"\nprintf 'complete\\n'\n")
+	cmd := exec.Command(order.Executable, order.Args...)
+	cmd.Dir = order.Cwd
+	for k, v := range order.Environment {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil || !strings.HasSuffix(string(output), "complete\n") {
+		t.Fatalf("confined tools: %v\n%s%s", err, output, stderr.String())
+	}
+	// Xcode can fall back to NSCachesDirectory and run without FSEvents.
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if line != "" && !(strings.Contains(line, "xcodebuild[") && (strings.Contains(line, "DVTFilePathFSEvents: Failed to start fs event stream") || strings.Contains(line, "Using NSCachesDirectory instead."))) {
+			t.Errorf("unexpected diagnostic: %s", line)
+		}
+	}
+	t.Logf("%s", output)
+}
+
+func TestNativeWorkspaceTools(t *testing.T) {
+	script := `
+[ "$(fixture)" = external ]
+mkdir src
+printf 'b:2\na:1\n' > src/data
+find src -type f | xargs grep -h ':' | sed 's/:/ /' | awk '{print $1}' | sort | head -2 | tail -1 | cut -c1 | tr b B > result
+[ "$(cat result)" = B ]
+[ "$(wc -l < src/data)" -eq 2 ]
+printf 'all:\n\t@echo made\n' > Makefile
+make > built
+[ "$(cat built)" = made ]
+curl --version
+python3 -c 'import json; print(json.dumps(42))'
+node -e 'console.log(process.version); require("os").userInfo()'
+id -un > account
+[ -s account ]
+npm --version
+`
+	if _, err := exec.LookPath("rg"); err == nil {
+		script += "rg -q 'a:1' src/data\n"
+	}
+	runDeveloper(t, true, script)
+}
+
+func TestNativeWorkspaceGo(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("Go absent from PATH")
+	}
+	runDeveloper(t, false, `
+go version
+printf 'module example.invalid/fixture\n\ngo 1.22\n' > go.mod
+printf 'package main\nfunc main() {}\n' > main.go
+printf 'package main\nimport "testing"\nfunc TestOK(t *testing.T) {}\n' > main_test.go
+go build -p=2 -o hello .
+./hello
+go test -p=2 -count=1 .
+`)
+}
+
+func TestNativeWorkspaceGitHook(t *testing.T) {
+	runDeveloper(t, true, `
+git init -q
+printf '#!/bin/sh\npython3 -c "print(42)" > hook-output\n' > .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+printf content > tracked
+git add tracked
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm initial
+[ "$(cat hook-output)" = 42 ]
+[ "$(git show HEAD:tracked)" = content ]
+`)
+}
+
+func TestNativeWorkspaceRefusals(t *testing.T) {
+	runDeveloper(t, false, `
+[ "$(fixture)" = external ]
+python3 - "$1" "$2" <<'PY'
+import errno, os, socket, sys
+base, tools = sys.argv[1:]
+def refused(action):
+    try:
+        action()
+    except OSError as e:
+        if e.errno in (errno.EPERM, errno.EACCES):
+            return
+        raise
+    raise RuntimeError("expected a refusal")
+for path in [base+"/outside", tools+"/canary", "state/canary"]:
+    refused(lambda: open(path, "w"))
+for path in [os.environ["HOME"]+"/canary", tools+"/excluded/canary", "state/canary"]:
+    refused(lambda: open(path).read())
+for address in ["127.0.0.1", "192.0.2.1"]:
+    with socket.socket() as sock:
+        sock.settimeout(1)
+        refused(lambda: sock.connect((address, 80)))
+PY
+`)
+}
+
+func TestNativeWorkspaceDeadline(t *testing.T) {
+	order := developerCommand(t, false, "(printf 'ready\\n'; exec sleep 60) & wait")
+	f := newWatchdogTransport(t, startWatchdog)
+	until := time.Now().Add(2 * time.Second)
+	order.Deadline = until.UnixMilli()
+	f.run(order)
+	f.printed("ready\n")
+	f.settle()
+	out := f.read(processsvc.Window{})
+	living, err := livingMembers(f.group())
+	if err != nil || living != 0 || time.Now().Before(until.Truncate(time.Millisecond)) || time.Since(until) > 5*time.Second ||
+		out.CancelRequested || out.DescendantCleanup != processsvc.CleanupUnverified {
+		t.Fatalf("deadline: living=%d err=%v observation=%+v", living, err, out)
+	}
+	t.Logf("watchdog deadline, no living original group member, root=%s group=%s descendants=%s", out.Root, out.GroupCleanup, out.DescendantCleanup)
 }

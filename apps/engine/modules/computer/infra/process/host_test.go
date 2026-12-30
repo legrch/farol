@@ -131,7 +131,7 @@ func TestSystemGitCandidateOrderNeverInvokesAppleShim(t *testing.T) {
 		"/opt/homebrew/bin/git",
 		"/usr/local/bin/git",
 	}
-	if got := hostRuntimeCandidates("git"); !slices.Equal(got, want) {
+	if got := hostRuntimeCandidates(); !slices.Equal(got, want) {
 		t.Fatalf("system Git order changed or shim entered discovery: got %q", got)
 	}
 }
@@ -203,7 +203,7 @@ func TestHostRuntimeUsesSafeInstalledAlternativeAfterSharedWritableCandidate(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(f.reads, filepath.Dir(apple)) || !slices.Equal(p.frozen.ExecFiles, []string{brew}) || slices.Contains(p.frozen.Path, filepath.Dir(apple)) {
+	if !slices.Contains(f.reads, filepath.Dir(apple)) || !slices.Equal(p.frozen.ExecFiles, []string{brew}) {
 		t.Fatalf("untrusted candidate was granted or safe candidate was lost: %+v", p.frozen)
 	}
 	for _, unavailable := range p.frozen.Unavailable {
@@ -235,41 +235,19 @@ func TestHostRuntimeSelectsQualifiedCLTBeforeQualifiedHomebrew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.frozen.ExecFiles, []string{clt}) || slices.Contains(p.frozen.Path, brewRoot+"/bin") {
+	if !slices.Equal(p.frozen.ExecFiles, []string{clt}) {
 		t.Fatalf("qualified Homebrew Git won over qualified CLT Git: %+v", p.frozen)
 	}
 }
-func TestHostRuntimeRejectsSharedWritablePythonBeforeUnsupportedAlternative(t *testing.T) {
-	f := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}, importsByPath: map[string]hostMachOImports{}}
-	for _, p := range []string{
-		"/opt", "/opt/homebrew", "/opt/homebrew/bin", "/opt/homebrew/Cellar", "/opt/homebrew/Cellar/python@3.13", "/opt/homebrew/Cellar/python@3.13/1", "/opt/homebrew/Cellar/python@3.13/1/Frameworks", "/opt/homebrew/Cellar/python@3.13/1/Frameworks/Python.framework", "/opt/homebrew/Cellar/python@3.13/1/Frameworks/Python.framework/Versions", "/opt/homebrew/Cellar/python@3.13/1/Frameworks/Python.framework/Versions/3.13", "/opt/homebrew/Cellar/python@3.13/1/Frameworks/Python.framework/Versions/3.13/bin",
-		"/usr", "/usr/local", "/usr/local/bin",
-	} {
-		f.nodes[p] = fixtureRuntimeNode(p, "directory", os.ModeDir|0755)
+func TestHostRuntimeDoesNotPinGeneralTools(t *testing.T) {
+	fs := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}}
+	fs.nodes["/opt/homebrew/bin/python3"] = fixtureRuntimeNode("/opt/homebrew/bin/python3", "file", 0555)
+	p, err := discoverHostRuntime(t.Context(), fs)
+	if err != nil || len(p.frozen.Nodes) != 0 || slices.Contains(fs.reads, "/opt/homebrew/bin/python3") {
+		t.Fatal("general tools entered the attestation", err)
 	}
-	n := f.nodes["/opt/homebrew/bin"]
-	n.Mode = os.ModeDir | 0775
-	f.nodes[n.Path] = n
-	brew := "/opt/homebrew/Cellar/python@3.13/1/Frameworks/Python.framework/Versions/3.13/bin/python3.13"
-	f.nodes[brew] = fixtureRuntimeNode(brew, "file", 0555)
-	alias := fixtureRuntimeNode("/opt/homebrew/bin/python3", "alias", os.ModeSymlink|0777)
-	alias.LinkTarget = brew
-	f.nodes[alias.Path] = alias
-	f.nodes["/usr/local/bin/python3"] = fixtureRuntimeNode("/usr/local/bin/python3", "file", 0555)
-	p, err := discoverHostRuntime(context.Background(), f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(p.frozen.Installations) != 0 || len(p.frozen.ExecFiles) != 0 || len(p.frozen.ReadFiles) != 0 || len(p.frozen.ReadTrees) != 0 || len(p.frozen.Path) != 0 {
-		t.Fatal("unavailable installations retained runtime authority")
-	}
-	for _, unavailable := range p.frozen.Unavailable {
-		if unavailable.Kind == "python" && unavailable.Code == "HOST_RUNTIME_LAYOUT_UNSUPPORTED" {
-			return
-		}
-	}
-	t.Fatalf("unsupported alternative was not reported unavailable: %+v", p.frozen.Unavailable)
 }
+
 func TestHostRuntimeRefusesUnsafeFilesAndUnknownHardlinks(t *testing.T) {
 	for _, field := range []string{"owner", "writable", "link", "world-parent", "setuid"} {
 		t.Run(field, func(t *testing.T) {
@@ -376,7 +354,7 @@ func TestHostRuntimeExcludesNestedOptionalPackages(t *testing.T) {
 }
 func TestHostRuntimeMissingProgramsLeaveBaseShellAvailable(t *testing.T) {
 	p, err := discoverHostRuntime(context.Background(), &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}})
-	if err != nil || !p.valid() || len(p.frozen.Installations) != 0 || len(p.frozen.ExecFiles) != 0 || len(p.frozen.Unavailable) != 2 {
+	if err != nil || !p.valid() || len(p.frozen.Installations) != 0 || len(p.frozen.ExecFiles) != 0 || len(p.frozen.Unavailable) != 1 {
 		t.Fatal("optional installations became mandatory", err)
 	}
 	s, command := rootScopedFixture(t)
