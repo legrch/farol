@@ -94,7 +94,3 @@ func TestCancelledAndInvalidReaderCannotInspect(t *testing.T) {
 		t.Fatal(s, err)
 	}
 }
-
-// This is an injected application projection over actual pure Queue transitions,
-// not a provider/journal fixture. A result withdraws membership independently of
-// browser disposal, delivery acknowledgement and eventual slot reuse.

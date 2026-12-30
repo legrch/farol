@@ -107,9 +107,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 	}
 }
 
-// The adapter initially knows only Accepted plus the useful prefix. The rest of
-// the answer is appended by the test only after actual public delta delivery.
-
+// An admitted turn whose queueing write is refused stays the caller's: the
 // conversation comes back together with the error.
 func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	refuseEnqueue := func(j *journalFixture) {

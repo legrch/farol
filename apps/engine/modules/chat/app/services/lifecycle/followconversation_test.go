@@ -537,8 +537,6 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 	}
 }
 
-// An admitted turn whose queueing write is refused stays the caller's: the
-
 // unqueuedFollow admits a Follow whose queueing finds the journal held by
 // another turn: it is admitted and nothing will ever start it.
 func unqueuedFollow(t *testing.T, s *Service, j *journalFixture, previous *Conversation, in conversation.Input) *Conversation {

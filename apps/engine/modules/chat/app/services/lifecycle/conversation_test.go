@@ -584,6 +584,8 @@ func conversationByteText(t *testing.T, corpus conversationByteCorpus, size int)
 	return text
 }
 
+// The adapter initially knows only Accepted plus the useful prefix. The rest of
+// the answer is appended by the test only after actual public delta delivery.
 func conversationBytePrefix(t *testing.T, s *Service, browser *conversationBrowser, retained *resultFixture, prefix string) (*Conversation, []stream.Frame, *int) {
 	t.Helper()
 	ctx := context.Background()

@@ -197,6 +197,9 @@ func TestOwnerAndCallbackFailureProtocol(t *testing.T) {
 	}
 }
 
+// This is an injected application projection over actual pure Queue transitions,
+// not a provider/journal fixture. A result withdraws membership independently of
+// browser disposal, delivery acknowledgement and eventual slot reuse.
 func TestCurrentAdmissionTracksExistingLifecycleWithoutASecondEngine(t *testing.T) {
 	owner, service := fixture(t)
 	id := identity(owner.fixed)
