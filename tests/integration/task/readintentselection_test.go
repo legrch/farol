@@ -166,10 +166,6 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 			if out, err := s.resolveRead(ctx, "invalid-selection", in); err == nil || out != nil || len(f.journal.entries) != entries || s.claims().Len() != claims || f.physical.sends != 0 {
 				t.Fatal("invalid selection had effects", out, err)
 			}
-			c, err := s.capturedRead(a)
-			if err == nil && c.Capture() != nil {
-				t.Fatal("invalid capture retained")
-			}
 		})
 	}
 }

@@ -500,22 +500,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Fixture.Captured"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses Fixture.SetApprovals"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Preview.Activated"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

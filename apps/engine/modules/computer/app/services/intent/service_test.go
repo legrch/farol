@@ -369,11 +369,11 @@ func admitted(t *testing.T) (*world, intent.Receipt) {
 
 func (w *world) owner(t *testing.T) *ownerFake {
 	t.Helper()
-	p, ok := FixtureOf(w.service).Lookup("admit")
+	p, ok := w.service.captured["admit"]
 	if !ok {
 		t.Fatal("no captured preview")
 	}
-	return p.Owner().(*ownerFake)
+	return p.owner.(*ownerFake)
 }
 
 func (w *world) logged(name string) int {
@@ -409,6 +409,18 @@ func outcome(err error) string {
 		return "refused " + err.Error()
 	default:
 		return err.Error()
+	}
+}
+
+// A new owner holds no Chat and no consumed ID, and only Attach and Share give
+// it one: nothing else of a root composition can.
+func TestNewOwnerHoldsNoChatAndNoConsumedID(t *testing.T) {
+	s, err := New((&world{}).dependencies())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.chat != nil || s.shared != nil || len(s.captured) != 0 || len(s.tasks)+len(s.turns) != 0 {
+		t.Fatal("a new owner holds Chat or Task membership")
 	}
 }
 

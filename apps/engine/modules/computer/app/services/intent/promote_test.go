@@ -69,8 +69,8 @@ func TestPromotionRequiresTheExactRegisteredTurn(t *testing.T) {
 			owner.binding.TurnGeneration++
 		}
 		out, err := w.service.Promote(context.Background(), promoteCommand(receipt))
-		p, _ := FixtureOf(w.service).Lookup("admit")
-		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || p.Promoted() != nil || w.logged("chat-confirm") != 0 {
+		p := w.service.captured["admit"]
+		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || p.promoted != nil || w.logged("chat-confirm") != 0 {
 			t.Fatal(fault, out, err, w.log)
 		}
 	}
@@ -171,8 +171,8 @@ func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
 			}
 			out, err := w.service.Promote(ctx, promoteCommand(receipt))
 			cancel()
-			p, _ := FixtureOf(w.service).Lookup("admit")
-			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || w.logged("retain") > 1 || (p.Promoted() != nil) != want.registered {
+			p := w.service.captured["admit"]
+			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || w.logged("retain") > 1 || (p.promoted != nil) != want.registered {
 				t.Fatal(wait, interrupt, out, outcome(err), w.log)
 			}
 			if (w.logged("chat-confirm") == 1) != want.confirmed || (w.logged("chat-cancel") == 1) != want.cancelled || owner.refusedFirst != want.cancelled || w.logged("chat-publish") != 0 {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -330,12 +331,10 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 	return &out.Receipt, nil
 }
 
-func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
-
-// consumed counts the Task and Turn IDs the root has admitted.
-func (s *ComputerIngress) consumed() int {
-	tasks, turns := s.reads().Consumed()
-	return len(tasks) + len(turns)
+// unshared reports, through Share, that the read intents took no Chat host and
+// hold no preview. It installs a host where they did not, so ask it last.
+func (s *ComputerIngress) unshared() bool {
+	return intentsvc.Share(s.intents, struct{ computerpeer.IntentChat }{}) == nil
 }
 
 // Framed requests omit an absent operation ID.

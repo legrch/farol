@@ -13,20 +13,19 @@ import (
 
 func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 	w := newWorld(t)
-	fixture := FixtureOf(w.service)
 	w.hooks["shared-admit"] = func() {
-		tasks, turns := fixture.Consumed()
+		tasks, turns := w.service.tasks, w.service.turns
 		if !tasks["task"] || !turns["turn"] || !w.effects.held || w.state.held {
 			t.Error("Chat asked before the IDs were consumed, or under the state gate")
 		}
 	}
 	w.hooks["store-admit"] = func() {
-		if p, ok := fixture.Lookup("admit"); !ok || p.Owner() == nil || p.Admitted() {
+		if p, ok := w.service.captured["admit"]; !ok || p.owner == nil || p.admission != nil {
 			t.Error("Chat owner not captured before the Store")
 		}
 	}
 	w.hooks["install"] = func() {
-		if p, _ := fixture.Lookup("admit"); p.Admitted() || p.Routed() {
+		if p := w.service.captured["admit"]; p.admission != nil || p.issuer != nil {
 			t.Error("preview published ahead of its route")
 		}
 	}
@@ -36,13 +35,13 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 	}
 	w.order(t, "known", "inactive", "id", "id", "status", "claim", "inactive", "shared-admit", "inactive", "current", "store-admit", "route", "status", "commit", "install")
 	want := intent.Receipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "id-1", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
-	p, err := fixture.Captured(want)
-	if out.Receipt != want || err != nil || !p.Admitted() || !p.Routed() || !p.Activated() || !w.active || w.poisoned != 0 {
+	p, err := w.service.lookup(want)
+	if out.Receipt != want || err != nil || p.admission == nil || p.issuer == nil || p.activation == nil || !w.active || w.poisoned != 0 {
 		t.Fatal(out.Receipt, err, w.poisoned)
 	}
 	binding := intent.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "id-1", TurnID: "turn", OperationID: "admit", TurnGeneration: 1}
-	if p.Binding() != binding || w.owner(t).digest != "digest" {
-		t.Fatal(p.Binding())
+	if p.binding != binding || w.owner(t).digest != "digest" {
+		t.Fatal(p.binding)
 	}
 }
 
@@ -102,7 +101,7 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 		if out != nil || !refusedAdmission(err, c.cause) {
 			t.Fatal(name, err, failure.Of(err))
 		}
-		tasks, turns := FixtureOf(w.service).Consumed()
+		tasks, turns := w.service.tasks, w.service.turns
 		if w.logged("claim") != 0 || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(name, "had an effect", w.log)
 		}
@@ -128,7 +127,7 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 		w := newWorld(t)
 		w.hooks[at] = func() { w.fence++ }
 		out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-		tasks, turns := FixtureOf(w.service).Consumed()
+		tasks, turns := w.service.tasks, w.service.turns
 		if out != nil || !refusedAdmission(err, errRoot) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(at, err, w.log)
 		}
@@ -140,6 +139,18 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 	}
 }
 
+// A root that bars the claim, as a pending withdrawal does, refuses before
+// anything of the admission is kept.
+func TestAdmitRefusedByABarredClaimConsumesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.service.deps.ClaimAdmission = func(string) (bool, error) { return false, nil }
+	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	if out != nil || !refusedAdmission(err, errRoot) || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 ||
+		len(w.service.tasks)+len(w.service.turns) != 0 || len(w.service.captured) != 0 {
+		t.Fatal(err, w.log)
+	}
+}
+
 // The claim refuses an operation ID that was used before, so what became of
 // that operation is not known here: its failure is passed on as it is.
 func TestAdmitPassesAClaimFailureOnUnclassified(t *testing.T) {
@@ -147,7 +158,7 @@ func TestAdmitPassesAClaimFailureOnUnclassified(t *testing.T) {
 	w := newWorld(t)
 	w.fail["claim"] = broken
 	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-	tasks, turns := FixtureOf(w.service).Consumed()
+	tasks, turns := w.service.tasks, w.service.turns
 	if out != nil || err != broken || failure.Of(err) != failure.Unknown || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 		t.Fatal(err, w.log)
 	}
@@ -209,9 +220,9 @@ func TestAdmitFailuresAfterChatStayUnknown(t *testing.T) {
 		if (w.poisoned == 0) != (name == "commit refused" || name == "commit over fence") {
 			t.Fatal(name, "poison", w.poisoned)
 		}
-		tasks, turns := FixtureOf(w.service).Consumed()
-		p, captured := FixtureOf(w.service).Lookup("admit")
-		if !tasks["task"] || !turns["turn"] || captured != c.captured || captured && (p.Admitted() || p.Routed() || p.Activated()) || w.logged("install") != 0 {
+		tasks, turns := w.service.tasks, w.service.turns
+		p, captured := w.service.captured["admit"]
+		if !tasks["task"] || !turns["turn"] || captured != c.captured || captured && (p.owner == nil || p.admission != nil || p.issuer != nil || p.activation != nil) || w.logged("install") != 0 {
 			t.Fatal(name, captured, w.log)
 		}
 	}

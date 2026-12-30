@@ -35,8 +35,8 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	w.order(t, "active", "account-open", "id", "claim", "approve-0", "active")
-	p, _ := FixtureOf(w.service).Captured(receipt)
-	account := p.Account().(*accountFake)
+	p, _ := w.service.lookup(receipt)
+	account := p.account.(*accountFake)
 	if account.approved != (peer.IntentObservation{State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}) || account.id != out.Approved.ApprovalID {
 		t.Fatal(account.approved)
 	}
@@ -70,6 +70,12 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		"authority": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.active = false
 		}, "refused read_intent_authority_withdrawn", false, false},
+		"receipt": {func(_ *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+			c.Receipt.TaskID = "other"
+		}, "read_intent_not_owned", false, false},
+		"withdrawn": {func(w *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+			w.service.captured["admit"].withdrawn = true
+		}, "refused read_intent_account_retired", false, false},
 		"open": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["account-open"] = failure
 		}, "failure", false, false},
@@ -101,8 +107,9 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		if out != nil || outcome(err) != c.want || (w.logged("claim") != 0) != c.claimed || (w.poisoned != 0) != c.poisoned {
 			t.Fatal(name, out, outcome(err), w.log)
 		}
-		if p, ok := FixtureOf(w.service).Lookup("admit"); !ok || p.Approved() != nil {
-			t.Fatal(name, "receipt retained")
+		// Only a grant whose outcome is unknown keeps the account, never a receipt.
+		if p, ok := w.service.captured["admit"]; !ok || p.accountReceipt != nil || (p.account != nil) != c.poisoned {
+			t.Fatal(name, "grant retained")
 		}
 	}
 }

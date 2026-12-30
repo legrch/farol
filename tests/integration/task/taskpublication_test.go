@@ -697,8 +697,8 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	if withdrawal := <-done; withdrawal != nil || !operationClaimed(p.ingress, "document-change") {
 		t.Fatal("document withdrawal", withdrawal)
 	}
-	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") || p.ingress.consumed() != 0 {
-		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"), p.ingress.consumed())
+	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") {
+		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"))
 	}
 	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
 		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
@@ -854,9 +854,8 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
 	installed := heldRoute(p.ingress)
-	captured, found := p.ingress.reads().Lookup("admit-crossed")
-	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
-		t.Fatal("crossed admission installed a route or a usable capture")
+	if installed != route {
+		t.Fatal("crossed admission installed a route")
 	}
 	if selected, err := p.ingress.route.Selected(); err == nil || selected != nil {
 		t.Fatal("unknown root selected a route", selected)

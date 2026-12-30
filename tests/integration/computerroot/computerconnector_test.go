@@ -650,7 +650,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
 		t.Fatal("second owner admitted")
 	}
-	if s.root.reads().Chat() != nil || s.root.reads().Shared() || s.root.consumed() != 0 {
+	if !s.root.unshared() {
 		t.Fatal("fabricated Chat/Task")
 	}
 	closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding})

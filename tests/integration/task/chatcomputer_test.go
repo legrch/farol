@@ -531,8 +531,12 @@ func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
 	f := newChatComputerFixture(t)
 	empty := &container.ChatIngress{}
 	computer, _, _, _ := f.computer(t)
-	if err := shareChat(empty, computer); err == nil || computer.reads().Shared() {
-		t.Fatal("empty Chat ingress accepted", err)
+	if err := shareChat(empty, computer); err == nil {
+		t.Fatal("empty Chat ingress accepted")
+	}
+	// Chat is shared once: the refused composition left the place free.
+	if err := shareChat(f.ingress, computer); err != nil {
+		t.Fatal("a refused composition shared its Chat host", err)
 	}
 	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
 		t.Fatal("empty Chat ingress named the profile identity")
@@ -548,9 +552,14 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 		"owner": func(s *ComputerIngress) { s.ownerID = "other" },
 	} {
 		computer, _, _, _ := f.computer(t)
+		peer, owner := computer.peer, computer.ownerID
 		edit(computer)
-		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || computer.reads().Shared() {
+		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(name, err)
+		}
+		computer.peer, computer.ownerID = peer, owner
+		if err := shareChat(f.ingress, computer); err != nil {
+			t.Fatal(name, "a refused composition shared its Chat host", err)
 		}
 	}
 	computer, _, _, _ := f.computer(t)
@@ -559,7 +568,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
-	if computer.reads().Shared() {
-		t.Fatal("a refused composition shared its Chat host")
+	if err := shareChat(f.ingress, computer); err != nil {
+		t.Fatal("a refused composition shared its Chat host", err)
 	}
 }

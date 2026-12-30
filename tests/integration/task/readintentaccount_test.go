@@ -103,9 +103,8 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			if r, err := computer.approveReadAccount(ctx, "owner-confirmation", in); err == nil || r != nil {
 				t.Fatal("invalid confirmation accepted", r, err)
 			}
-			c, err := computer.capturedRead(a)
-			if err != nil || c.Account() != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
-				t.Fatal("refusal retained authority or performed effect", err)
+			if len(f.journal.entries) != before || f.physical.sends != 0 {
+				t.Fatal("refusal performed an effect")
 			}
 		})
 	}
@@ -167,9 +166,8 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != code {
 				t.Fatal("known refusal lost", out, mapped)
 			}
-			c, err := computer.capturedRead(a)
-			if err != nil || c.Account() != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
-				t.Fatal("refusal changed grant/journal or sent", err)
+			if len(f.journal.entries) != before || f.physical.sends != 0 {
+				t.Fatal("refusal changed the journal or sent")
 			}
 			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
 				t.Fatal("refused policy call must retain consumed operation claim")
@@ -180,19 +178,15 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 
 func TestReadIntentAccountKeepsLateGrantOutcomeUnknown(t *testing.T) {
 	f, computer, a := readAccountAdmitted(t)
-	c, err := computer.capturedRead(a)
-	if err != nil {
-		t.Fatal(err)
-	}
 	computer.setAccountClock(readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }})
 	got, err := computer.approveReadAccount(context.Background(), "late-withdrawal", readintent.Account(a))
 	if out, mapped := readAccountOutcome(err); got != nil || mapped == nil || out != nil {
 		t.Fatal("late grant outcome upgraded", got, out, mapped)
 	}
-	if c.Account() == nil || c.Approved() != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
+	if !computer.rootState().Unknown() || f.physical.sends != 0 {
 		t.Fatal("late grant was not fenced")
 	}
-	if _, err = computer.approveReadAccount(context.Background(), "replacement", readintent.Account(a)); err == nil {
+	if _, err := computer.approveReadAccount(context.Background(), "replacement", readintent.Account(a)); err == nil {
 		t.Fatal("poisoned account admission retried")
 	}
 }
