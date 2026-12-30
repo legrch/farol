@@ -1,9 +1,8 @@
 package settings
 
 import (
-	"strings"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -15,6 +14,7 @@ import (
 type CheckCommand struct {
 	WorkspaceID        string
 	ExpectedGeneration uint64
+	Expected           *Observation
 	BuildID, CheckID   string
 	RootIdentity       authority.RootIdentity
 	Success            bool
@@ -25,28 +25,29 @@ type CheckCommand struct {
 // Check rebuilds the folder's check, never merging it: a failed check leaves
 // none.
 func Check(state State, cmd CheckCommand) (Delta, error) {
-	current := find(state.Computer, cmd.WorkspaceID)
+	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
-	if state.Computer.Generation != cmd.ExpectedGeneration || current.RootIdentity == nil {
+	if state.Computer.Generation != cmd.ExpectedGeneration || !cmd.Expected.matches(current) {
 		return Delta{}, RootChanged
 	}
-	next := edit(revise(state), cmd.WorkspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		w.AccessCheck = nil
-		if cmd.Success {
-			measured := cmd.RootIdentity
-			if w.RootIdentity != nil {
-				measured = *w.RootIdentity
-			}
-			w.AccessCheck = &snapshot.AccessCheck{
-				CheckID: cmd.CheckID, ComputerGeneration: cmd.ExpectedGeneration, BuildID: cmd.BuildID,
-				VerifiedAt: cmd.At, RootIdentity: measured, WritableByOthers: cmd.WritableByOthers,
-			}
-		}
-		return w
-	})
-	return settle(state, advance(state, next)), nil
+	updated := *current
+	updated.AccessCheck = nil
+	if cmd.Success {
+		updated = rules.WithCheck(updated, snapshot.AccessCheck{
+			CheckID: cmd.CheckID, ComputerGeneration: cmd.ExpectedGeneration, BuildID: cmd.BuildID,
+			VerifiedAt: cmd.At, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
+		})
+	}
+	next := replace(revise(state), updated)
+	delta := settle(state, advance(state, next))
+	// A missing member inherits legacy verification. Only an explicit null
+	// withdraws it when the typed check was already nil.
+	if !cmd.Success && current.AccessCheck == nil {
+		delta.Folders = append(delta.Folders, Folder{WorkspaceID: current.WorkspaceID, AccessCheck: &Next[snapshot.AccessCheck]{Value: nil}})
+	}
+	return delta, nil
 }
 
 // BindCommand binds a folder saved without an identity to the measured one.
@@ -82,7 +83,7 @@ func bindable(computer snapshot.Computer, folder *snapshot.Workspace) error {
 // Bind records the measurement. It is not a successful check, so the folder's
 // last check is withdrawn.
 func Bind(state State, cmd BindCommand) (Delta, error) {
-	current := find(state.Computer, cmd.WorkspaceID)
+	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
@@ -92,11 +93,9 @@ func Bind(state State, cmd BindCommand) (Delta, error) {
 	if err := bindable(state.Computer, current); err != nil {
 		return Delta{}, err
 	}
-	next := edit(revise(state), cmd.WorkspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		identity := cmd.RootIdentity
-		w.RootIdentity, w.AccessCheck = &identity, nil
-		return w
-	})
+	updated := *current
+	updated.RootIdentity, updated.AccessCheck = new(cmd.RootIdentity), nil
+	next := replace(revise(state), updated)
 	return settle(state, advance(state, next)), nil
 }
 
@@ -122,7 +121,7 @@ type VerifyCommand struct {
 // Changed metadata withdraws the Git history grant. A verification ends the mark
 // of an unknown file effect.
 func Verify(state State, cmd VerifyCommand) (Delta, error) {
-	current := find(state.Computer, cmd.WorkspaceID)
+	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
@@ -136,25 +135,20 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	if err := bindable(state.Computer, current); err != nil {
 		return Delta{}, err
 	}
-	identity := cmd.RootIdentity
-	if current.RootIdentity != nil {
-		identity = *current.RootIdentity
-	}
-	next := edit(revise(state), cmd.WorkspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		if observed := cmd.GitMetadata; observed != nil {
-			if !sameMetadata(w.GitMetadata, observed.Value) && !firstPrimary(w, observed.Value) {
-				w.GitHistoryApproved = new(false)
-			}
-			w.GitMetadata = copied(observed.Value)
-		}
-		bound := identity
-		w.RootIdentity = &bound
-		w.AccessCheck = &snapshot.AccessCheck{
-			CheckID: cmd.CheckID, ComputerGeneration: state.Computer.Generation, BuildID: cmd.BuildID,
-			VerifiedAt: cmd.CheckedAt, RootIdentity: identity, WritableByOthers: cmd.WritableByOthers,
-		}
-		return w
+	updated := rules.WithCheck(*current, snapshot.AccessCheck{
+		CheckID: cmd.CheckID, ComputerGeneration: state.Computer.Generation, BuildID: cmd.BuildID,
+		VerifiedAt: cmd.CheckedAt, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
 	})
+	if observed := cmd.GitMetadata; observed != nil {
+		// An existing grant already covers the first measurement of .git inside the root.
+		covered := current.GitHistoryApproved != nil && *current.GitHistoryApproved &&
+			current.GitMetadata == nil && rules.Primary(current.Root, observed.Value)
+		if !covered && !rules.SameLayout(current.GitMetadata, observed.Value) {
+			updated.GitHistoryApproved = new(false)
+		}
+		updated.GitMetadata = copied(observed.Value)
+	}
+	next := replace(revise(state), updated)
 	workspaceID := cmd.WorkspaceID
 	next.Step = snapshot.Readiness{
 		Configured: true,
@@ -167,24 +161,32 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	return settle(state, advance(state, next)), nil
 }
 
-// settle ends every change. A verification stands only for a folder that
-// carries the identity it was made for, so no consumer can take a pathname for
-// the folder the owner approved.
+// boundStep checks the binding of a saved verification. A missing folder
+// or a path alone cannot support it. An unknown file effect stays marked.
+func (s State) boundStep() snapshot.Readiness {
+	step := s.Step
+	var folder *snapshot.Workspace
+	if v := step.Verified; v != nil && v.WorkspaceID != nil {
+		folder = s.Folder(*v.WorkspaceID)
+	}
+	if folder != nil && folder.RootIdentity != nil {
+		return step
+	}
+	needs := "Verify a folder."
+	if folder != nil {
+		needs = "Verify " + folder.Label + " again so Farol binds it to the folder you approved."
+	}
+	step.Reachable, step.Verified, step.NeedsAction = snapshot.ReachUnknown, nil, &needs
+	return step
+}
+
+// settle ends every change. Only a change that has not already revised the
+// settings needs a revision for the withdrawal itself.
 func settle(before, after State) Delta {
-	if verified := after.Step.Verified; verified != nil {
-		var folder *snapshot.Workspace
-		if verified.WorkspaceID != nil {
-			folder = find(after.Computer, *verified.WorkspaceID)
-		}
-		if folder == nil || folder.RootIdentity == nil {
-			needs := "Verify a folder."
-			if folder != nil {
-				needs = "Verify " + folder.Label + " again so Farol binds it to the folder you approved."
-			}
-			after.Step.Reachable, after.Step.Verified, after.Step.NeedsAction = snapshot.ReachUnknown, nil, &needs
-			if after.Revision == before.Revision {
-				after.Revision++
-			}
+	if after.Step.Verified != nil {
+		after.Step = after.boundStep()
+		if after.Step.Verified == nil && after.Revision == before.Revision {
+			after.Revision++
 		}
 	}
 	return compare(before, after)
@@ -195,17 +197,4 @@ func settle(before, after State) Delta {
 func revise(state State) State {
 	state.Revision++
 	return state
-}
-
-func sameMetadata(a, b *authority.GitMetadata) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
-}
-
-// firstPrimary is the first measurement of a primary checkout whose full Git
-// history the owner already granted: that grant covers the layout inside the
-// root, so it stays.
-func firstPrimary(w snapshot.Workspace, observed *authority.GitMetadata) bool {
-	inside := strings.TrimSuffix(w.Root, "/") + "/.git"
-	return w.GitHistoryApproved != nil && *w.GitHistoryApproved && w.GitMetadata == nil &&
-		observed != nil && observed.GitDirectory == inside && observed.CommonDirectory == inside
 }

@@ -46,19 +46,7 @@ func Consent(computer snapshot.Computer) []byte {
 		out = append(out, '}')
 		write = write || workspace.Access == authority.WriteAccess
 	}
-	var limits []string
-	if len(workspaces) > 0 {
-		limits = append(limits, string(authority.List), string(authority.Read), string(authority.Search))
-		if computer.Commands != authority.NoCommands {
-			limits = append(limits, string(authority.Verify))
-		}
-	}
-	if computer.Commands == authority.FullCommands || (len(workspaces) > 0 && computer.Commands == authority.WorkspaceCommands && computer.FilePolicy == authority.RootScopedFiles) {
-		limits = append(limits, string(authority.Shell))
-	}
-	if write {
-		limits = append(limits, string(authority.Write))
-	}
+	limits := capabilities(computer.Commands, len(workspaces) > 0, write, RestrictedShell(computer.Commands, computer.FilePolicy))
 	out = append(out, `],"capabilityLimits":`...)
 	out = list(out, limits)
 	out = append(out, `,"network":`...)
@@ -83,13 +71,13 @@ func compare(a, b string) int {
 	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
 }
 
-func list(out []byte, values []string) []byte {
+func list[T ~string](out []byte, values []T) []byte {
 	out = append(out, '[')
 	for i, value := range values {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		out = codec.Quote(out, value)
+		out = codec.Quote(out, string(value))
 	}
 	return append(out, ']')
 }

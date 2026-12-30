@@ -94,7 +94,12 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAut
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
-	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt, Message: o.Selected.Message, Measured: o.Selected.Measured}, ProfileAuthority(o)
+	return o.Selected.Profile(), ProfileAuthority(o)
+}
+
+// Profile seals the selection and proofs of this snapshot.
+func (s AuthoritySnapshot) Profile() ProfileSelection {
+	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
 }
 
 // PublishedTurn follows one live publication over a fixed host and private

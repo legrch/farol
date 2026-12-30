@@ -72,11 +72,11 @@ func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (
 	// This is the explicit owner approval in trusted test setup. A declared
 	// account ID and browser observation alone do not mint a private Grant.
 	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
+	grant, err := approval.For(owner).Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
+	return &client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
 }
 
 func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input domainconversation.Input) capability.SendAuthorization {
@@ -287,7 +287,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 						t.Fatal("revoke private approval", err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
+					if _, err := approval.For(owner).Approve(context.Background(), "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
 						t.Fatal("replace private approval with same principal", err)
 					}
 				case "expired":
@@ -435,7 +435,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(ctx, approval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
+					if _, err := approval.For(owner).Approve(ctx, "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":
@@ -583,11 +583,11 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, approval.ApproveCommand{ApprovalID: "ordered-approval", ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
+	grant, err := approval.For(owner).Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
+	a := chatAccountAuthorizationCapture(t, &client.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
 	h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)

@@ -22,7 +22,7 @@ type resultRecord struct {
 
 func encodeResult(r resultRecord) ([]byte, error) {
 	q := r.Request
-	if r.Version != 1 || !validRoots(r.Root, r.StorageRoot) || !validBinding(q.Binding) || !validResult(q.Result) || len(q.Payload) > MaxResultBytes || !q.Conversation.Valid(q.Result, q.Payload) {
+	if r.Version != 1 || !validRoots(r.Root, r.StorageRoot) || !q.Binding.Valid() || !q.Result.Valid() || len(q.Payload) > MaxResultBytes || !q.Conversation.Valid(q.Result, q.Payload) {
 		return nil, Invalid
 	}
 	// Empty payload has one spelling, independent of caller slice allocation.

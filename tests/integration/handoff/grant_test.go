@@ -3,6 +3,8 @@
 package handoff_test
 
 import (
+	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,7 +20,7 @@ func (m *machine) withdraw(vendor, method string, body any, operation string) *w
 	arrived, release := m.codex.hold(vendor)
 	defer release()
 	call := m.chat.ask(method, body, operation)
-	<-arrived
+	m.await(arrived, call)
 	watching := m.chat.ask("computer.member.observe", wire.Empty{}, "")
 	changing := m.engine.ask("computer.authority.change", asked("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"}), m.next("change"))
 	if heard := <-watching; heard == nil || heard.Result == nil || !read[wire.ComputerMemberState](m.t, "ComputerMemberState", *heard.Result).Stopping {
@@ -203,12 +205,96 @@ func TestTheRightToSeeChangesNothing(t *testing.T) {
 	made := m.create("create-1", "goal")
 	m.rights = "see"
 	m.replace("retired")
-	m.is(made, "create-1", "running")
+	if seen := m.status(made); seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
+		t.Fatalf("journal status %+v", seen)
+	}
 	for method, body := range map[string]any{"create": m.creating("another"), "message": following(made, "create-1", "correction"),
 		"continue": following(made, "create-1", "next"), "stop": stopping(made, "create-1")} {
 		if outcome := m.chat.call("task.handoff."+method, body, method); outcome.Status == "ok" || outcome.Status == "unknown" {
 			t.Error(method, " ", outcome.Status, " ", text(outcome.Code))
 		}
 	}
+	m.reached(1, 1, 0, 0)
+}
+
+func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "saved answer")
+	m.is(made, "create-1", "completed")
+	m.withholdShell = true
+	m.replace("retired")
+
+	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
+	if len(projects) != 1 || !projects[0].See || projects[0].Control || projects[0].Capabilities.Create {
+		t.Fatalf("projects %+v", projects)
+	}
+	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+	if len(rows) != 1 || rows[0].TaskId != made.TaskId {
+		t.Fatalf("list %+v", rows)
+	}
+	m.result(made, "create-1", "saved answer")
+	m.refused("task.handoff.create", m.creating("another"), "create-2", "TASK_CAPABILITY_UNAVAILABLE")
+	m.reached(1, 1, 0, 0)
+}
+
+// A fresh journal reader has no provider client. Its first read, the loss of the
+// listener and a different listener at the same path all use one live grant.
+func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "saved answer")
+	m.is(made, "create-1", "completed")
+	m.rights = "see"
+	m.replace("retired")
+	connections := m.codex.connections()
+	check := func() {
+		t.Helper()
+		rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+		if len(rows) != 1 || rows[0].TaskId != made.TaskId {
+			t.Fatalf("list %+v", rows)
+		}
+		if status := m.is(made, "create-1", "completed"); status.Capabilities != (wire.TaskCapabilities{}) {
+			t.Fatal(status)
+		}
+		m.result(made, "create-1", "saved answer")
+		for method, body := range map[string]any{
+			"task.handoff.create":      m.creating("another"),
+			"task.handoff.message":     following(made, "create-1", "correction"),
+			"task.handoff.continue":    following(made, "create-1", "next"),
+			"task.handoff.stop":        stopping(made, "create-1"),
+			"task.codex.selected.read": wire.Empty{},
+		} {
+			operation := ""
+			if method != "task.codex.selected.read" {
+				operation = m.next("forbidden")
+			}
+			out := m.chat.call(method, body, operation)
+			if slices.Contains(m.served, method) || out.Status == "ok" || out.Status == "unknown" || out.Data != nil {
+				t.Fatal("journal reader served", method, out)
+			}
+		}
+		if m.codex.connections() != connections {
+			t.Fatal("a journal read opened a provider connection")
+		}
+	}
+	check()
+	// Keep the old inode allocated so the replacement cannot reuse it.
+	must(t, os.Rename(m.socket, m.socket+".old"))
+	must(t, m.codex.listener.Close())
+	m.codex.disconnect()
+	check()
+	replacement := new(appServer)
+	serve(t, m.socket, replacement)
+	check()
+	if replacement.connections() != 0 {
+		t.Fatal("a journal read reached the replacement")
+	}
+	m.disconnect()
+	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": false})
+	m.connect()
+	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
 	m.reached(1, 1, 0, 0)
 }

@@ -149,12 +149,13 @@ func (c chatFake) Admit(_ context.Context, b intent.Binding, digest string) (pee
 }
 
 type ownerFake struct {
-	w         *world
-	binding   intent.Binding
-	digest    string
-	promotion intent.Promotion
-	authorize func(context.Context, peer.IntentSend) error
-	before    func(context.Context) error
+	w          *world
+	binding    intent.Binding
+	digest     string
+	promotion  intent.Promotion
+	authorize  func(context.Context, peer.IntentSend) error
+	before     func(context.Context) error
+	registered *intent.Handle
 	// refusedFirst is whether the root was poisoned when live answered false.
 	refusedFirst bool
 }
@@ -190,10 +191,13 @@ func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize fu
 	return o, nil
 }
 
-func (o *ownerFake) Retain(id string, before func(context.Context) error) intent.Handle {
-	_ = o.w.at("retain")
+func (o *ownerFake) Retain(id string, before func(context.Context) error) (intent.Handle, error) {
+	err := o.w.at("retain")
 	o.before = before
-	return intent.Handle{ID: id, Binding: o.binding}
+	if o.registered != nil {
+		return *o.registered, err
+	}
+	return intent.Handle{ID: id, Binding: o.binding}, err
 }
 
 // Confirm stands for Chat's held writer: chat-confirm is its queueing write,

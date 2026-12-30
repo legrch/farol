@@ -71,7 +71,11 @@ func TestEveryFolderChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	}
 	done("bind", out.Bind(ctx, settings.BindCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b",
 		ExpectedRevision: state.Revision, ExpectedRoot: "/farol-folders/b", RootIdentity: authority.RootIdentity{Device: "1", Inode: "20"}}))
-	done("check", out.Check(ctx, settings.CheckCommand{WorkspaceID: folderA, ExpectedGeneration: file.saved.Count("computer.generation"),
+	state, err = settings.Read(file.saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done("check", out.Check(ctx, settings.CheckCommand{WorkspaceID: folderA, Expected: state.Evidence(state.Folder(folderA)), ExpectedGeneration: file.saved.Count("computer.generation"),
 		BuildID: strings.Repeat("a", 64), RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Success: true, At: "2026-10-04T09:00:00.000Z"}))
 	revision := file.saved.Count("revision") + 1
 	refused := out.Verify(ctx, capability.FolderVerification{Revision: &revision, Command: settings.VerifyCommand{WorkspaceID: folderA}})
@@ -104,8 +108,7 @@ func TestAWithdrawalWritesNothingAfterQuit(t *testing.T) {
 	}
 }
 
-// The resume withdraws a check as an unsuccessful one with nothing but the
-// folder, its generation and the build.
+// The resume withdraws only the check it observed.
 func TestTheResumesWithdrawalTakesTheChecksAway(t *testing.T) {
 	ctx := context.Background()
 	out, file := folderRecords(t, "ready")
@@ -117,7 +120,7 @@ func TestTheResumesWithdrawalTakesTheChecksAway(t *testing.T) {
 	if w.AccessCheck == nil {
 		t.Fatal("the row holds no check")
 	}
-	command := settings.CheckCommand{WorkspaceID: w.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
+	command := settings.CheckCommand{WorkspaceID: w.WorkspaceID, Expected: state.Evidence(&w), ExpectedGeneration: state.Computer.Generation,
 		BuildID: strings.Repeat("a", 64), RootIdentity: *w.RootIdentity}
 	recorded := out.Check(ctx, command)
 	if recorded.Status != connector.RecordDone || recorded.Document.Count("revision") != state.Revision+1 {

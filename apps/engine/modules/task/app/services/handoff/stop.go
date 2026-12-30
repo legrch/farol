@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -135,7 +136,7 @@ type OwnerStop struct {
 }
 
 func (o *Owner) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
-	s := &Service{d: o.d}
+	s := &Service{d: o.d, project: over.project}
 	s.d.Grants = over
 	return For(s, owner).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
 }
@@ -165,6 +166,14 @@ func (o *Owner) stored(ctx context.Context, c OwnerStop) bool {
 type way struct {
 	ask     func(context.Context, task.Binding) (*capability.HandoffGrant, error)
 	binding task.Binding
+}
+
+// The local owner's stop remains bound to the task just read from the journal.
+func (w way) project(_ context.Context, q publication.AgentProject) (bool, error) {
+	if q.WorkspaceID != w.binding.WorkspaceID || q.Root != w.binding.Writer.Path || q.GitCommonDirectory != w.binding.Writer.GitCommonDirectory {
+		return false, task.ErrUnavailable
+	}
+	return true, nil
 }
 
 func (w way) Current(ctx context.Context) (*capability.HandoffGrant, error) {

@@ -28,7 +28,8 @@ type TaskBinding struct {
 	ParticipantID, TurnID      string
 }
 
-type Service struct {
+// Guard pins the original owner for each synchronous inspection.
+type Guard struct {
 	owner capability.BoundTurn
 	fixed turn.TurnBinding
 }
@@ -36,7 +37,7 @@ type Service struct {
 // New captures the owner handle and its immutable route correlation. Neither
 // construction nor Binding alone grants current admission; every phase calls
 // WithCurrent again. Trusted composition supplies the actual owning handle.
-func New(owner capability.BoundTurn) (*Service, error) {
+func New(owner capability.BoundTurn) (*Guard, error) {
 	if owner == nil {
 		return nil, Unavailable
 	}
@@ -44,7 +45,7 @@ func New(owner capability.BoundTurn) (*Service, error) {
 	if !validBinding(fixed) {
 		return nil, Invalid
 	}
-	return &Service{owner: owner, fixed: fixed}, nil
+	return &Guard{owner: owner, fixed: fixed}, nil
 }
 
 func identity(binding turn.TurnBinding) turn.Identity {

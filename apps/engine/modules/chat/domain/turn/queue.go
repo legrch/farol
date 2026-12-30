@@ -50,13 +50,13 @@ func (q *Queue) Admit(identity Identity, digest string) (Snapshot, error) {
 		return Snapshot{}, Correlation
 	}
 	if existing, found := q.entries[identity.OperationID]; found {
-		if existing.identity != identity || existing.digest != digest {
+		if existing.identity() != identity || existing.digest != digest {
 			return Snapshot{}, Conflict
 		}
 		return existing.Snapshot(), nil
 	}
 	for _, existing := range q.entries {
-		if existing.identity.OwnerID == identity.OwnerID && existing.identity.SessionID == identity.SessionID && existing.identity.TaskID == identity.TaskID && existing.identity.TurnID == identity.TurnID && existing.identity.Generation == identity.Generation {
+		if id := existing.identity(); id.sameTask(identity) && id.TurnID == identity.TurnID && id.Generation == identity.Generation {
 			return Snapshot{}, Conflict
 		}
 	}
@@ -105,7 +105,7 @@ func (q *Queue) Reserve() (Reservation, error) {
 		busy := false
 		for _, occupied := range q.slots {
 			active, found := q.entries[occupied]
-			if found && active.identity.OwnerID == t.identity.OwnerID && active.identity.SessionID == t.identity.SessionID && active.identity.TaskID == t.identity.TaskID {
+			if found && active.identity().sameTask(t.identity()) {
 				busy = true
 				break
 			}
@@ -113,7 +113,7 @@ func (q *Queue) Reserve() (Reservation, error) {
 		if busy {
 			continue
 		}
-		reservation := Reservation{BackendGeneration: q.backend, Identity: t.identity, Ordinal: uint8(slot + 1), Generation: q.generations[slot] + 1}
+		reservation := Reservation{BackendGeneration: q.backend, Identity: t.identity(), Ordinal: uint8(slot + 1), Generation: q.generations[slot] + 1}
 		changed, err := t.reserve(reservation)
 		if err != nil {
 			return Reservation{}, err
@@ -137,7 +137,7 @@ func (q *Queue) Snapshot(identity Identity) (Snapshot, error) {
 func (q *Queue) Bind(r Reservation, d Document) (Snapshot, error) {
 	for _, key := range q.slots {
 		existing, found := q.entries[key]
-		if found && existing.bound && existing.identity != r.Identity && existing.binding.Document.ViewID == d.ViewID {
+		if found && existing.bound && existing.identity() != r.Identity && existing.binding.Document.ViewID == d.ViewID {
 			return Snapshot{}, Conflict
 		}
 	}
@@ -231,7 +231,7 @@ func (q *Queue) get(identity Identity) (Turn, error) {
 	if !found {
 		return Turn{}, NotFound
 	}
-	if t.identity != identity {
+	if t.identity() != identity {
 		return Turn{}, Correlation
 	}
 	return t, nil

@@ -770,11 +770,10 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			minted, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "explicit-approval", ExpectedRevision: 0, Observation: approved})
+			grant, err := approval.For(owner).Approve(context.Background(), "explicit-approval", 0, approved)
 			if err != nil {
 				t.Fatal(err)
 			}
-			grant := minted.Grant
 			snapshot := bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
 			if variant == "changed" {
 				snapshot.PrincipalKey = strings.Repeat("d", 64)

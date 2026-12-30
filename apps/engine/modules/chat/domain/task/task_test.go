@@ -3,6 +3,8 @@ package task
 import (
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 var made = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
@@ -45,5 +47,23 @@ func TestAWorkspaceIsVerifiedOnlyUnderTheSettingsItWasCheckedUnder(t *testing.T)
 	s.VerifiedGeneration, s.Workspaces = "3", nil
 	if s.verified("a") {
 		t.Fatal("a removed workspace counted")
+	}
+}
+
+func TestDispatchRequiresTheStagedPreviewOfThisOwner(t *testing.T) {
+	const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
+	held, err := New(id, operation.Attachment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := held.Dispatch(id); err != operation.ErrTransition {
+		t.Fatal("sent before staging", err)
+	}
+	held = held.Preview([]File{{Name: "one.txt"}}, made)
+	if next, err := held.Dispatch("7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a"); err == nil || next.Sent() {
+		t.Fatal("another preview spent the send")
+	}
+	if next, err := held.Dispatch(id); err != nil || !next.Sent() || held.Sent() {
+		t.Fatal(next, err)
 	}
 }

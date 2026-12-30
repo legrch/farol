@@ -18,22 +18,28 @@ func advance(before, after State) State {
 		return after
 	}
 	previous := before.Computer.Generation
-	generation := previous + 1
-	after.Computer.Generation = generation
-	after.Computer.Workspaces = each(after.Computer.Workspaces, func(w snapshot.Workspace) snapshot.Workspace {
+	after.Computer = carryChecks(after.Computer, previous)
+	if verified := after.Step.Verified; verified != nil && verified.ConfigRevision == previous {
+		renewed := *verified
+		renewed.ConfigRevision = after.Computer.Generation
+		after.Step.Verified = &renewed
+	}
+	return after
+}
+
+// carryChecks advances only the folder evidence. A file mark can change
+// the approval but cannot renew the Computer verification.
+func carryChecks(computer snapshot.Computer, previous uint64) snapshot.Computer {
+	computer.Generation = previous + 1
+	computer.Workspaces = each(computer.Workspaces, func(w snapshot.Workspace) snapshot.Workspace {
 		if w.AccessCheck != nil && w.AccessCheck.ComputerGeneration == previous {
 			check := *w.AccessCheck
-			check.ComputerGeneration = generation
+			check.ComputerGeneration = computer.Generation
 			w.AccessCheck = &check
 		}
 		return w
 	})
-	if verified := after.Step.Verified; verified != nil && verified.ConfigRevision == previous {
-		renewed := *verified
-		renewed.ConfigRevision = generation
-		after.Step.Verified = &renewed
-	}
-	return after
+	return computer
 }
 
 // policy is what the state approves at a fixed moment, so only expiry is left

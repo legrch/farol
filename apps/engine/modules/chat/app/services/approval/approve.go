@@ -3,25 +3,16 @@ package approval
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
-// ApproveCommand is one explicit owner selection at the expected revision.
-type ApproveCommand struct {
-	ApprovalID       string
-	ExpectedRevision uint64
-	Observation      domainapproval.AccountObservation
-}
-
-// ApproveResult holds the private grant; only its own service accepts it.
-type ApproveResult struct{ Grant *Grant }
-
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // Grant. A used ID is never evicted/reused, including after withdrawal.
-func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
-	approvalID, expectedRevision, observation := cmd.ApprovalID, cmd.ExpectedRevision, cmd.Observation
+func (o Owner) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation domainapproval.AccountObservation) (client.AccountGrant, error) {
+	s := o.Service
 	if s == nil || s.gate == nil {
 		return nil, domainapproval.Invalid
 	}
@@ -54,5 +45,5 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	g := &Grant{owner: s, approval: account.Approval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
 	s.usedIDs[approvalID] = struct{}{}
 	s.current = g
-	return &ApproveResult{Grant: g}, nil
+	return g, nil
 }

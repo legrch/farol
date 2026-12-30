@@ -49,9 +49,9 @@ func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, i
 	t.Helper()
 	control := &accountControl{clock: accountSendClock{now: 1}}
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		shared := container.IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-			h := chat.Retain(id, binding, live, beforeSend)
-			return h.ID, h.Binding
+		shared := container.IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+			h, err := chat.Retain(id, binding, live, beforeSend)
+			return h.ID, h.Binding, err
 		})
 		return intentsvc.Share(computer.intents, accountChat{shared, control})
 	})

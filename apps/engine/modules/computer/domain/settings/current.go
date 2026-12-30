@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // The invalidations every write of the document goes through. Each answers the
@@ -17,22 +18,27 @@ import (
 // was made for: settings saved before identities existed name one by pathname
 // alone, and no consumer may treat that as the folder the owner approved.
 func unbound(d *document.Object) *document.Object {
-	verified := d.At("setup.computer.verified")
-	if verified == nil {
+	if d.At("setup.computer.verified") == nil {
 		return d
 	}
-	id, _ := verified.Get("workspaceId").(string)
-	workspace, _ := folderAt(d.List("computer.workspaces"), id)
-	if workspace.At("rootIdentity") != nil {
+	// Only the binding is read, from the document itself: the label keeps its
+	// bytes, and an unrelated unreadable field cannot withdraw a verification.
+	id := d.Text("setup.computer.verified.workspaceId")
+	state := State{Step: snapshot.Readiness{Verified: &snapshot.Verification{WorkspaceID: &id}}}
+	if folder, _ := folderAt(d.List("computer.workspaces"), id); folder != nil {
+		w := snapshot.Workspace{WorkspaceID: id, Label: folder.Text("label")}
+		if folder.At("rootIdentity") != nil {
+			w.RootIdentity = &authority.RootIdentity{}
+		}
+		state.Computer.Workspaces = []snapshot.Workspace{w}
+	}
+	step := state.boundStep()
+	if step.Verified != nil {
 		return d
 	}
-	needs := "Verify a folder."
-	if workspace != nil {
-		needs = "Verify " + workspace.Text("label") + " again so Farol binds it to the folder you approved."
-	}
-	return d.With("setup.computer.reachable", "unknown").
+	return d.With("setup.computer.reachable", string(step.Reachable)).
 		With("setup.computer.verified", nil).
-		With("setup.computer.needsAction", needs)
+		With("setup.computer.needsAction", *step.NeedsAction)
 }
 
 // choices is what the owner chose about this computer. A generation move that
@@ -67,7 +73,7 @@ func narrows(before, after *document.Object) bool {
 		held, _ := folderAt(before.List("computer.workspaces"), workspace.Text("workspaceId"))
 		if held == nil || workspace.Text("root") != held.Text("root") ||
 			workspace.Flag("gitHistoryApproved") && !held.Flag("gitHistoryApproved") ||
-			string(document.Compact(workspace.Get("excludedPaths"))) != string(document.Compact(held.Get("excludedPaths"))) {
+			!document.Same(workspace.Get("excludedPaths"), held.Get("excludedPaths")) {
 			return false
 		}
 		if access := workspace.Text("access"); access != held.Text("access") {
@@ -224,11 +230,11 @@ func Floored(d *document.Object, floor uint64) *document.Object {
 
 // Approval is what a document approves, apart from when it is read.
 func Approval(d *document.Object) (authority.Approval, error) {
-	computer, step, err := saved(d)
+	state, err := Read(d)
 	if err != nil {
 		return authority.Approval{}, err
 	}
-	return approval.Derive(computer, step, time.Unix(0, 0)).Approval, nil
+	return policy(state), nil
 }
 
 // Publishable is what a document approves at this moment, for its publication.
@@ -299,14 +305,19 @@ func Marked(before, marked *document.Object) (*document.Object, error) {
 	if err != nil || same {
 		return marked, err
 	}
-	previous := before.Count("computer.generation")
-	workspaces := []any{}
-	for _, member := range marked.List("computer.workspaces") {
-		workspace, _ := member.(*document.Object)
-		if workspace.At("accessCheck") != nil && workspace.Count("accessCheck.computerGeneration") == previous {
-			workspace = workspace.With("accessCheck.computerGeneration", previous+1)
-		}
-		workspaces = append(workspaces, workspace)
+	state, err := Read(marked)
+	if err != nil {
+		return nil, err
 	}
-	return marked.With("computer.generation", previous+1).With("computer.workspaces", workspaces), nil
+	next := carryChecks(state.Computer, before.Count("computer.generation"))
+	// The transition preserves order. Patch by position so even repeated IDs
+	// keep their own evidence, including absent and explicitly null checks.
+	workspaces := marked.List("computer.workspaces")
+	for i, w := range next.Workspaces {
+		if w.AccessCheck != state.Computer.Workspaces[i].AccessCheck {
+			workspace := workspaces[i].(*document.Object)
+			workspaces[i] = workspace.With("accessCheck.computerGeneration", w.AccessCheck.ComputerGeneration)
+		}
+	}
+	return marked.With("computer.generation", next.Generation).With("computer.workspaces", workspaces), nil
 }

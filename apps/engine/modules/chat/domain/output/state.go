@@ -95,9 +95,11 @@ func (s State) Names(user, reply string) bool {
 	return user == s.UserID && reply == s.ReplyID
 }
 
-// Ends says a refusal or an unknown outcome may end what is held: before
-// acceptance any does, afterwards only one of the accepted turn, and of its
-// reply once a reply has begun.
+// Ends accepts an unnamed failure before acceptance, but never a late event
+// from the preceding turn. After acceptance the known anchors must match.
 func (s State) Ends(user, reply string) bool {
+	if user != "" && user == s.previousUser || reply != "" && reply == s.previousReply {
+		return false
+	}
 	return !s.Accepted || user == s.UserID && (s.ReplyID == "" || reply == s.ReplyID)
 }

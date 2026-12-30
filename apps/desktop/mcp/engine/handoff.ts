@@ -213,7 +213,7 @@ export class HandoffBridge {
   }
 
   // The status, with the text of its current turn where the caller asked for it.
-  // A text that cannot be read is named beside the status, which still holds.
+  // Missing text leaves the status intact. Lost task access withholds both.
   // What became of asked evidence is the Go owner's to say, in the status itself.
   async status(
     input: TaskHandoffStatusRequest & { includeResult?: boolean },
@@ -243,6 +243,20 @@ export class HandoffBridge {
       { taskId: input.taskId, dispatchId },
       { ...call, requestId: randomUUID() },
     );
+    switch (result.code) {
+      case "TASK_UNAVAILABLE":
+      case "TASK_IDENTITY_MISMATCH":
+      case "TASK_NOT_FOUND":
+      case "TASK_CAPABILITY_UNAVAILABLE":
+      case "connector_member_left":
+        return {
+          status: result.status,
+          code: result.code,
+          requestId: call.requestId,
+          context: this.context,
+          retry: "never",
+        };
+    }
     return also(
       result.status === "ok"
         ? { result: result.data }

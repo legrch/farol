@@ -44,7 +44,7 @@ func (s *Service) cancel(ctx context.Context, cmd CancelCommand) *CancelResult {
 		s.pending.abandoned = true
 		return &CancelResult{Removed: true}
 	}
-	if s.held == nil || s.held.ID != cmd.ID {
+	if s.held == nil || s.held.ID() != cmd.ID {
 		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}
 	}
 	removed, err := s.forget(ctx, cmd.KeepRecord)
@@ -62,9 +62,9 @@ func (s *Service) forget(ctx context.Context, keepRecord bool) (removed bool, er
 	if held.Kind != operation.Attachment {
 		return true, nil
 	}
-	removed = s.removed(ctx, held.ID)
-	if keepRecord || held.Sent {
+	removed = s.removed(ctx, held.ID())
+	if keepRecord || held.Sent() {
 		return removed, nil
 	}
-	return removed, s.parts.Ledger.Discard(ctx, held.ID)
+	return removed, s.parts.Ledger.Discard(ctx, held.ID())
 }

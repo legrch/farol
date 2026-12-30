@@ -36,6 +36,7 @@ export type GoCoreStartPorts = Readonly<{
   buildIdentity: BuildIdentity;
   stateRoot: string;
   home: () => string;
+  trustedTemp: () => string;
   /** Says that a launch still reads; see the splash, which no restart has. */
   reading?: () => void;
   settings: DesktopCoreSelection["settings"];
@@ -84,6 +85,7 @@ export function startGoCore(
   const { watch, reportOwnedBackendLifecycle } = ports;
   return startObservedDesktopGoCore(ports, {
     abandon: ports.abandon,
+    codexRead: { hostId: "codex", trustedTemp: ports.trustedTemp() },
     compiledArtifact: ports.compiledArtifact,
     compiledResources: ports.compiledResources,
     // Legacy preview entrypoints retain File tools, but never qualify Shell

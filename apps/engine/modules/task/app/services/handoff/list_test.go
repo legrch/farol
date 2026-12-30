@@ -136,3 +136,35 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	}
 	e.created("second")
 }
+
+func TestReadOnlyListChecksEveryPageAndNeverDispatches(t *testing.T) {
+	e := start(t)
+	for i := range 3 {
+		op := fmt.Sprintf("page-%d", i)
+		id := e.created(op)
+		e.codex.end(op, task.Completed, "answer")
+		e.status(id)
+	}
+	e.grant.Control = false
+	e = e.restart()
+	ctx := context.Background()
+	call := For(e.Service, allowed)
+	var ids []string
+	var cursor string
+	for {
+		out, err := call.List(ctx, ListQuery{Cursor: cursor, Limit: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range out.Rows {
+			ids = append(ids, row.TaskID)
+		}
+		cursor = out.Next
+		if cursor == "" {
+			break
+		}
+	}
+	if len(ids) != 3 || ids[0] >= ids[1] || ids[1] >= ids[2] || e.codex.sent() != 3 || len(e.clients) != 0 {
+		t.Fatal(ids)
+	}
+}

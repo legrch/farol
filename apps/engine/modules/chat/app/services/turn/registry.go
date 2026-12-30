@@ -15,6 +15,9 @@ var (
 	ErrOperationRefused = errors.New("chat_ingress_refused")
 )
 
+// Registry binds the peer to the service that owns the live entries.
+type Registry struct{ Turns *Service }
+
 // entry is one retained turn: its conversation, the identity it was admitted with
 // and what a successor inherits from it.
 type entry struct {
@@ -22,16 +25,26 @@ type entry struct {
 	live       capability.LiveConversation
 	beforeSend func(context.Context) error
 	model      capability.CapturedModel
-	view       any
+	view       *View
+	phase      sendPhase
 }
 
-// find copies an entry, so that its conversation is used without the gate.
-func (s *Service) find(handle string) (entry, error) {
+type sendPhase uint8
+
+const (
+	idle sendPhase = iota
+	checking
+	sending
+)
+
+// find returns the immutable conversation and binding. Only the gate may
+// read or change the view and send phase.
+func (s *Service) find(handle string) (*entry, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	held, ok := s.entries[handle]
 	if !ok {
-		return entry{}, ErrHandleRefused
+		return nil, ErrHandleRefused
 	}
 	return held, nil
 }

@@ -112,6 +112,15 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	return b.verify(ctx, s, false)
 }
 
+// VerifyJournal checks the workspace without consulting or changing the
+// transport identities pinned by Verify.
+func (b *nativeBoundary) VerifyJournal(ctx context.Context, s Selection) error {
+	if ctx.Err() != nil || !s.valid() || s.StopOnly {
+		return task.ErrUnavailable
+	}
+	return folders(ctx, s.Binding)
+}
+
 // folders checks the physical project and writer and the Git identity they share.
 func folders(ctx context.Context, b task.Binding) error {
 	for _, root := range []task.Root{b.Project, b.Writer} {

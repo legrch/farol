@@ -59,6 +59,10 @@ type Identity struct {
 	Generation  uint64
 }
 
+func (i Identity) sameTask(other Identity) bool {
+	return i.OwnerID == other.OwnerID && i.SessionID == other.SessionID && i.TaskID == other.TaskID
+}
+
 func (i Identity) valid() bool {
 	return opaque.Valid(i.ProfileID) && opaque.Valid(i.OwnerID) && opaque.Valid(i.SessionID) && opaque.Valid(i.TaskID) &&
 		opaque.Valid(i.TurnID) && opaque.Valid(i.OperationID) && i.Generation > 0
@@ -140,7 +144,8 @@ type Result struct {
 	Code    string
 }
 
-func (r Result) valid() bool {
+// Valid checks the metadata shared by the queue and both result stores.
+func (r Result) Valid() bool {
 	if !opaque.Valid(r.ID) || !code(r.Code) {
 		return false
 	}
@@ -187,14 +192,13 @@ func (s Snapshot) Unsent() bool {
 const MaxComputerCalls = 128
 
 type Turn struct {
-	identity     Identity
+	question     Question
 	digest       string
 	phase        Phase
 	reserved     bool
 	reservation  Reservation
 	bound        bool
 	binding      Binding
-	sendIntent   bool
 	accepted     bool
 	deltaCount   uint64
 	lastSequence uint64
@@ -209,15 +213,18 @@ type Turn struct {
 }
 
 func New(identity Identity, digest string) (Turn, error) {
-	if !identity.valid() || !hexdigest.Valid(digest) {
+	question, err := Prepare(Run(identity))
+	if err != nil || !hexdigest.Valid(digest) {
 		return Turn{}, Invalid
 	}
-	return Turn{identity: identity, digest: digest, phase: Admitted}, nil
+	return Turn{question: question, digest: digest, phase: Admitted}, nil
 }
 
+func (t *Turn) identity() Identity { return t.question.to.run }
+
 func (t Turn) Snapshot() Snapshot {
-	return Snapshot{Identity: t.identity, Phase: t.phase, Reserved: t.reserved,
-		Reservation: t.reservation, Bound: t.bound, Binding: t.binding, SendIntent: t.sendIntent,
+	return Snapshot{Identity: t.identity(), Phase: t.phase, Reserved: t.reserved,
+		Reservation: t.reservation, Bound: t.bound, Binding: t.binding, SendIntent: t.question.Sent(),
 		Accepted: t.accepted, DeltaCount: t.deltaCount, LastSequence: t.lastSequence,
 		OutstandingCallID: t.callID, HasResult: t.hasResult, Result: t.result, DeliveryAcknowledged: t.acknowledged,
 		LifecycleSettled: t.settled}
@@ -235,7 +242,7 @@ func (t Turn) reserve(r Reservation) (Turn, error) {
 	if t.phase != Pending || t.reserved {
 		return t, Transition
 	}
-	if r.Identity != t.identity || r.Ordinal < 1 || r.Ordinal > Slots || r.Generation == 0 || !opaque.Valid(r.BackendGeneration) {
+	if r.Identity != t.identity() || r.Ordinal < 1 || r.Ordinal > Slots || r.Generation == 0 || !opaque.Valid(r.BackendGeneration) {
 		return t, Correlation
 	}
 	t.reserved, t.reservation = true, r
@@ -263,10 +270,14 @@ func (t Turn) Dispatch(b Binding) (Turn, error) {
 	if !t.matches(b) {
 		return t, Correlation
 	}
-	if t.phase != Pending || t.sendIntent {
+	if t.phase != Pending {
 		return t, Transition
 	}
-	t.phase, t.sendIntent = Running, true
+	question, err := t.question.Dispatch(Run(b.Reservation.Identity))
+	if err != nil {
+		return t, err
+	}
+	t.phase, t.question = Running, question
 	return t, nil
 }
 
@@ -275,7 +286,7 @@ func (t Turn) AcceptConversation(b Binding, cid string) (Turn, error) {
 	if !t.matches(b) || t.binding.Document.EffectiveProviderState() != ProviderHome || !opaque.Valid(cid) {
 		return t, Correlation
 	}
-	if t.phase != Running || !t.sendIntent || t.accepted {
+	if t.phase != Running || !t.question.Sent() || t.accepted {
 		return t, Transition
 	}
 	t.binding.Document.ProviderState, t.binding.Document.ConversationID = ProviderBound, cid
@@ -290,7 +301,7 @@ func (t Turn) Accept(b Binding) (Turn, error) {
 	if !t.matches(b) {
 		return t, Correlation
 	}
-	if t.phase != Running || !t.sendIntent || t.accepted {
+	if t.phase != Running || !t.question.Sent() || t.accepted {
 		return t, Transition
 	}
 	t.accepted = true
@@ -373,7 +384,7 @@ func (t Turn) Finish(b Binding, result Result) (Turn, error) {
 	if !t.matches(b) {
 		return t, Correlation
 	}
-	if !result.valid() {
+	if !result.Valid() {
 		return t, Invalid
 	}
 	if t.hasResult {
@@ -394,7 +405,7 @@ func (t Turn) Finish(b Binding, result Result) (Turn, error) {
 			return t, NoDelta
 		}
 	case UnknownOutcome:
-		if !t.sendIntent {
+		if !t.question.Sent() {
 			return t, Transition
 		}
 	case CancelledOutcome:
@@ -416,7 +427,7 @@ func (t Turn) Finish(b Binding, result Result) (Turn, error) {
 
 // Cancel records local intent. After Send it cannot claim provider cancellation.
 func (t Turn) Cancel(resultID string) (Turn, error) {
-	if !t.identity.valid() {
+	if !t.identity().valid() {
 		return t, Invalid
 	}
 	if t.hasResult {
@@ -425,7 +436,7 @@ func (t Turn) Cancel(resultID string) (Turn, error) {
 	if !opaque.Valid(resultID) {
 		return t, Invalid
 	}
-	if t.sendIntent {
+	if t.question.Sent() {
 		t.phase = Unknown
 		t.result = Result{ID: resultID, Outcome: UnknownOutcome, Code: "CANCEL_AFTER_SEND"}
 	} else {
@@ -439,7 +450,7 @@ func (t Turn) Cancel(resultID string) (Turn, error) {
 }
 
 func (t Turn) Acknowledge(identity Identity, resultID string) (Turn, error) {
-	if identity != t.identity || !t.hasResult || resultID != t.result.ID {
+	if t.question.Recipient() != Run(identity) || !t.hasResult || resultID != t.result.ID {
 		return t, Correlation
 	}
 	t.acknowledged = true
@@ -477,7 +488,7 @@ func (t Turn) SettlePrepared(evidence DisposalEvidence) (Turn, error) {
 	if !t.reserved || t.reservation != evidence.Reservation {
 		return t, Correlation
 	}
-	if t.bound || t.sendIntent || !t.hasResult || t.result.Outcome != CancelledOutcome {
+	if t.bound || t.question.Sent() || !t.hasResult || t.result.Outcome != CancelledOutcome {
 		return t, Unsettled
 	}
 	if evidence.ResultID != t.result.ID {

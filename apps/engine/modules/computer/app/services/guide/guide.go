@@ -139,6 +139,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			}
 			return
 		}
+		step.Binding = outcome.Binding
 		after := s.deps.Settings.GuideDocument(ctx)
 		if end = plan.Accept(step, before, after); end != "" {
 			a.State, a.Code = end, reason(end)

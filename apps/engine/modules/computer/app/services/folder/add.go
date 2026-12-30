@@ -2,12 +2,10 @@ package folder
 
 import (
 	"context"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // AddCommand approves the picked folder: the pending pick of SelectionID, or,
@@ -42,12 +40,9 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 	if measured, err := s.identity(ctx, waiting, picked.Root); err != nil || measured != picked.Identity {
 		return refuse(rules.CodeRootChanged)
 	}
-	access := command.Access
-	if access == "" {
-		access = authority.ReadAccess
-	}
+	access, allowed := rules.PickAccess(command.Access)
 	label, valid := rules.Label(picked.Label)
-	if access != authority.ReadAccess && access != authority.WriteAccess || !valid {
+	if !allowed || !valid {
 		return refuse(rules.CodeInput)
 	}
 	identity := picked.Identity
@@ -64,14 +59,11 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 	// The folder is named by its root: a folder approved before changes nothing
 	// in the document, so no difference would name it.
 	state, err := settings.Read(recorded.Document)
-	if err != nil {
+	saved := state.AtRoot(picked.Root)
+	if err != nil || saved == nil {
 		return &AddResult{Outcome: Outcome{Status: Done, Code: rules.CodeSelection}}, nil
 	}
-	at := slices.IndexFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.Root == picked.Root })
-	if at < 0 {
-		return &AddResult{Outcome: Outcome{Status: Done, Code: rules.CodeSelection}}, nil
-	}
-	id := state.Computer.Workspaces[at].WorkspaceID
+	id := saved.WorkspaceID
 	// A second pick of an approved folder adds nothing, and what an earlier
 	// addition left over is not its own.
 	s.mu.lock()

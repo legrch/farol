@@ -97,3 +97,47 @@ func TestFullShellWithoutFolders(t *testing.T) {
 		t.Fatal("full shell without mutation ownership")
 	}
 }
+
+func TestAgentWorkUsesTheParticipantAndTheCurrentFolder(t *testing.T) {
+	a, _, p := fixtures(t)
+	w := &a.Workspaces[0]
+	w.GitHistoryApproved = true
+	w.GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+	check := func(allowed, write, excluded bool) {
+		t.Helper()
+		got := AgentWork(p, a, "work", "/work", now)
+		if got.Allowed() != allowed || (got.Access == WriteAccess) != write || got.Excluded != excluded || got.Commands != p.Grant.Commands {
+			t.Fatal(got)
+		}
+	}
+	check(false, true, false)
+	w.ShellVerified = true
+	check(true, true, false)
+	for _, mode := range []Commands{NoCommands, VerificationCommands} {
+		p.Grant.Commands = mode
+		check(false, true, false)
+	}
+	a.Commands, p.Grant.Commands = FullCommands, FullCommands
+	w.ShellVerified = false
+	check(true, true, false)
+	p.Grant.Workspaces[0].Access = ReadAccess
+	check(true, false, false)
+	p.Grant.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+	check(false, false, true)
+	p.Grant.ExcludedPaths = nil
+	a.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+	check(false, false, true)
+	a.ExcludedPaths = nil
+	p.Grant.Workspaces[0].Mode = Exact
+	check(false, false, false)
+	p.Grant.Workspaces[0].Mode = Subtree
+	p.Grant.OwnerID = "other"
+	check(false, false, false)
+	p.Grant.OwnerID = a.OwnerID
+	check(true, false, false)
+	p.Grant.Capabilities = []Capability{Read}
+	check(false, false, false)
+	if got := AgentWork(p, a, "work", "/another", now); got.Allowed() {
+		t.Fatal(got)
+	}
+}

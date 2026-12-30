@@ -45,7 +45,7 @@ func TestOfTwoPreparationsOneIsHeld(t *testing.T) {
 	}
 	did(t, e, "stage", "prepare")
 	next := readonly(other)
-	next.Shown = s.held.ID
+	next.Shown = s.held.ID()
 	if _, err := s.Prepare(ctx, next); err != task.ErrReadPending {
 		t.Fatal(err)
 	}
@@ -182,4 +182,28 @@ func TestALateCopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 	if got := refusal(t, s, operation.Attachment); got != task.ErrStaging.Code() {
 		t.Fatal(got)
 	}
+}
+
+func TestThePreviewAndPageCannotRewriteTheHeldQuestion(t *testing.T) {
+	s, e := started(t)
+	preview, err := s.Prepare(ctx, attach(one))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := preview.Files[0]
+	preview.Files[0] = task.File{Name: "other", Bytes: 100}
+	page, err := submit(s)
+	if err != nil || !page.Granted || page.Files[0] != original || page.Message != task.Compose([]task.File{original}) {
+		t.Fatal(page, err)
+	}
+	page.Files[0].Bytes = 200
+	late := ended()
+	late.ID = other
+	if got, err := s.Finish(ctx, late); err != ErrUnavailable || got != nil {
+		t.Fatal("late answer took the current task", got, err)
+	}
+	if got, err := s.Finish(ctx, ended()); err != nil || got.RecordErr != nil || e.ended.Bytes != original.Bytes {
+		t.Fatal(got, err, e.ended)
+	}
+	did(t, e, "stage", "prepare", "verify", "intent", "remove", "keep "+one, "retain")
 }

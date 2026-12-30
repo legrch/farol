@@ -72,7 +72,8 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
 	for _, w := range state.Computer.Workspaces {
-		if w.RootIdentity == nil {
+		evidence := state.Evidence(&w)
+		if evidence == nil {
 			continue
 		}
 		look, drift := looks[w.WorkspaceID], rules.Unmeasured
@@ -90,8 +91,7 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 		}
 		switch {
 		case errors.Is(err, repo.RootGone):
-			found = append(found, settings.Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
-				AccessCheck: w.AccessCheck, Verified: state.Step.Verified})
+			found = append(found, *evidence)
 		case err != nil:
 			out.Unmeasured = append(out.Unmeasured, w.WorkspaceID)
 		}

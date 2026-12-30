@@ -36,7 +36,7 @@ func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, 
 		return connector.AuthorityVerified{}, err
 	}
 	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: result.Status, Code: result.Code},
-		WritableByOthers: result.WritableByOthers, Drift: result.Drift, Unread: result.Unread}, nil
+		Binding: result.Binding, WritableByOthers: result.WritableByOthers, Drift: result.Drift, Unread: result.Unread}, nil
 }
 
 // Identify is the folders' owner's own measurement of a root.

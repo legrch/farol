@@ -13,9 +13,34 @@ import (
 // The characters String.prototype.trim removes.
 const space = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
-var (
-	number = regexp.MustCompile(`^[0-9]{1,20}$`)
-)
+var number = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// ValidAccess accepts only explicit folder permissions.
+func ValidAccess(access authority.Access) bool {
+	return access == authority.ReadAccess || access == authority.WriteAccess
+}
+
+// PickAccess defaults a new pick to read-only. Saved settings and explicit
+// changes must still specify a valid permission.
+func PickAccess(access authority.Access) (authority.Access, bool) {
+	if access == "" {
+		access = authority.ReadAccess
+	}
+	return access, ValidAccess(access)
+}
+
+// ValidExclusions requires distinct canonical descendants of the chosen root.
+func ValidExclusions(root string, paths []string) bool {
+	prefix := strings.TrimSuffix(root, "/") + "/"
+	seen := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		if seen[path] || path == root || !authority.CanonicalPath(path) || !strings.HasPrefix(path, prefix) {
+			return false
+		}
+		seen[path] = true
+	}
+	return true
+}
 
 // Label is a folder's name as it is saved: trimmed, and from 1 to 120 of the
 // units a JavaScript string counts.

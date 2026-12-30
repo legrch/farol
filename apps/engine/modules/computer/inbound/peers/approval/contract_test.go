@@ -1,10 +1,12 @@
 package approval
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
 
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -39,5 +41,27 @@ func TestProjectionSharesNothingWithTheSavedApproval(t *testing.T) {
 	got.Workspaces[0].WorkspaceID, got.Excluded[0] = "caller", "caller"
 	if saved.Workspaces[0].WorkspaceID != "git" || saved.ExcludedPaths[0].WorkspaceID != "changed" {
 		t.Fatalf("saved approval follows the caller %+v", saved)
+	}
+}
+
+type current struct{ access authority.AgentAccess }
+
+func (c *current) Agent(_ context.Context, q execution.AgentQuery) (*execution.AgentResult, error) {
+	if q.OwnerID != "owner" || q.WorkspaceID != "work" || q.Root != "/work" {
+		return nil, context.Canceled
+	}
+	return &execution.AgentResult{Access: c.access}, nil
+}
+
+func TestCurrentAsksTheBoundParticipantAgain(t *testing.T) {
+	r := &current{authority.AgentAccess{Commands: authority.FullCommands, ShellVerified: true, Access: authority.ReadAccess}}
+	c := New(r)
+	q := Request{OwnerID: "owner", WorkspaceID: "work", Root: "/work"}
+	if got, err := c.Current(context.Background(), q); err != nil || got != (Decision{Commands: "full", Allowed: true, Read: true}) {
+		t.Fatal(got, err)
+	}
+	r.access = authority.AgentAccess{Commands: authority.WorkspaceCommands, Excluded: true}
+	if got, err := c.Current(context.Background(), q); err != nil || got != (Decision{Commands: "workspace", Excluded: true}) {
+		t.Fatal(got, err)
 	}
 }

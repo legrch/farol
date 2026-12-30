@@ -116,6 +116,12 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 		{"check while inspecting", "ready", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Service) Outcome { return checkOf(t, s) },
 			lost, refusal(rules.CodeReadFailed)},
+		{"check while measuring again", "ready", hungRoot,
+			func(w *world, entered, mounted chan struct{}) {
+				w.during = func() { w.onMeasurement(entered, mounted) }
+			},
+			func(t *testing.T, _ *world, s *Service) Outcome { return checkOf(t, s) },
+			refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 		{"verify while measuring", "ready", hungRoot, (*world).onMeasurement,
 			func(t *testing.T, _ *world, s *Service) Outcome { return verifyOf(t, s) },
 			refusal(rules.CodeVerification), refusal(rules.CodeVerification)},

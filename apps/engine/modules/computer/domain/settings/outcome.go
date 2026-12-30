@@ -11,7 +11,7 @@ const checkingNeeds = "Farol is checking folder access."
 // changes and its generation moves: a store refuses another approval under the
 // same one.
 func MarkUnknown(state State, workspaceID string) (Delta, error) {
-	if find(state.Computer, workspaceID) == nil {
+	if state.Folder(workspaceID) == nil {
 		return Delta{}, FolderMissing
 	}
 	next := revise(state)

@@ -54,7 +54,7 @@ func TestACorrectionCodexNeverShowedIsNeverKnown(t *testing.T) {
 	made := m.create("create-1", "goal")
 	arrived, _ := m.codex.delay("turn/steer")
 	asked := m.chat.ask("task.handoff.message", following(made, "create-1", "correction"), "message-1")
-	<-arrived
+	m.await(arrived, asked)
 	m.codex.disconnect()
 	if answer := <-asked; answer == nil || answer.Result == nil || answer.Result.Status != "unknown" {
 		t.Fatal("lost ", told(answer))
@@ -186,7 +186,7 @@ func TestOneOperationAskedTwiceAtOnceIsSentOnce(t *testing.T) {
 	m := ready(t, control)
 	arrived, release := m.codex.hold("turn/start")
 	first := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
-	<-arrived
+	m.await(arrived, first)
 	second := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
 	release()
 	answer := <-first

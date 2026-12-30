@@ -174,6 +174,7 @@ type Recorded struct {
 // AuthorityVerified is what a verification found beside its answer.
 type AuthorityVerified struct {
 	Recorded
+	Binding          *folder.Binding
 	WritableByOthers bool
 	Drift            folder.Drift
 	// Unread: the check did not read its folder in time and judged nothing.

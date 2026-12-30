@@ -40,25 +40,26 @@ func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult,
 	}
 	defer unlock()
 	held := s.held
-	if held == nil || held.ID != cmd.ID || !held.Sent {
+	if held == nil || held.ID() != cmd.ID || !held.Sent() {
 		return nil, ErrUnavailable
 	}
 	s.held = nil
 	result := &FinishResult{Removed: s.removed(ctx, cmd.ID)}
-	ended := operation.Result{State: cmd.State, Code: cmd.Code, Deltas: cmd.Deltas, Characters: cmd.Characters,
-		Attachments: int64(len(held.Files)), Cleanup: operation.PendingCleanup}
-	for _, file := range held.Files {
-		ended.Bytes += file.Bytes
-	}
-	if result.Removed {
-		ended.Cleanup = operation.Removed
-	}
+	ended := held.Answer(operation.Result{State: cmd.State, Code: cmd.Code, Deltas: cmd.Deltas, Characters: cmd.Characters}, result.Removed)
 	if cmd.Page != nil {
 		known, err := s.parts.Saved.Retain(ctx, cmd.ID, conversation.Outcome(cmd.State), *cmd.Page)
 		if result.SavedErr = err; err == nil {
 			result.Saved = &known
 		}
 	}
-	result.Record, result.RecordErr = s.parts.Ledger.Retain(ctx, cmd.ID, ended)
+	record, err := s.parts.Ledger.Retain(ctx, cmd.ID, ended)
+	switch {
+	case err != nil:
+		result.RecordErr = err
+	case !record.Keeps(held.ID(), held.Kind, ended):
+		result.RecordErr = ErrUnconfirmed
+	default:
+		result.Record = record
+	}
 	return result, nil
 }
