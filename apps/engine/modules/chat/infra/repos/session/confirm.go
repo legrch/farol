@@ -14,28 +14,19 @@ const (
 	completionCorrupt           = Code("CONTEXT_COMPLETION_CORRUPT")
 )
 
-func requested(checkpoint session.Envelope) session.Request {
-	return session.Request{
-		OperationID: checkpoint.OperationID, Source: checkpoint.Source, SourceBoundary: checkpoint.SourceBoundary,
-	}
-}
-
 func equal(a, b *string) bool { return a == b || (a != nil && b != nil && *a == *b) }
 
-// retiredEpoch is the durable step from a retired epoch to the next active one,
-// which writes completion evidence: the retired epoch and what completed it.
-func retiredEpoch(existing, next session.Session) (int64, session.Request, bool) {
-	o, done := existing.Operation, next.LastCompletedRequest
-	ok := existing.Phase == session.OldEpochRetired && o != nil &&
-		o.SummaryDispatch == session.ResultReceived && o.HostContextRef != nil && o.SourceEpoch == existing.Epoch &&
-		next.Phase == session.Active && next.Operation == nil && next.Epoch == existing.Epoch+1 &&
-		done != nil && o.Request == *done &&
-		next.LastCompletedOperationID != nil && *next.LastCompletedOperationID == o.OperationID &&
-		equal(next.LastCheckpointID, o.CheckpointID)
-	if !ok {
-		return 0, session.Request{}, false
+// accepted reads the same proof when saving a transition and when recovering it.
+func (s *Store) accepted(current session.Session) (session.Envelope, bool, error) {
+	done, ok := current.Completed()
+	if !ok || current.LastCheckpointID == nil {
+		return session.Envelope{}, false, nil
 	}
-	return existing.Epoch, *done, true
+	head, found, err := s.checkpoint(current.Binding, *current.LastCheckpointID)
+	if err != nil || !found || head.Admission() != done {
+		return session.Envelope{}, false, err
+	}
+	return head, true, nil
 }
 
 // admitted requires both admission records of an operation.
@@ -69,18 +60,12 @@ func (s *Store) confirmed(binding session.Binding, operationID string) (bool, er
 	if err != nil {
 		return false, err
 	}
-	done := current.LastCompletedRequest
-	if !found || current.Binding != binding || current.Phase != session.Active || current.Operation != nil ||
-		current.LastCompletedOperationID == nil || done == nil || current.LastCheckpointID == nil {
+	if !found || current.Binding != binding {
 		return false, nil
 	}
-	head, found, err := s.checkpoint(binding, *current.LastCheckpointID)
-	if err != nil {
+	head, found, err := s.accepted(current)
+	if err != nil || !found {
 		return false, err
-	}
-	if !found || head.OperationID != *current.LastCompletedOperationID || head.Epoch+1 != current.Epoch ||
-		requested(head) != *done {
-		return false, nil
 	}
 	proof, proven, err := s.completion(binding, operationID)
 	if err != nil {

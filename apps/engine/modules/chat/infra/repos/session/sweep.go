@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -29,7 +28,7 @@ func (s *Store) Sweep(ctx context.Context, live Inventory, bindingFor func(taskI
 		switch task := entry.Binding.TaskID; {
 		case !entry.Readable:
 			swept.Unreadable++
-		case slices.Contains(live.Tasks, task) || entry.Binding != bindingFor(task):
+		case !live.Closed(entry, bindingFor):
 		case s.DeleteTask(ctx, entry.Binding) != nil:
 			swept.Failed = append(swept.Failed, task)
 		default:

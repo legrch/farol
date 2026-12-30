@@ -7,7 +7,6 @@ package session
 
 import (
 	"context"
-	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -113,21 +112,14 @@ func bounded(names ...string) bool {
 
 // binding is the context of one thread: the thread is the task and the session.
 func (c *Continuity) binding(threadID, modelID string) session.Binding {
-	mode := modelID[strings.LastIndexByte(modelID, '/')+1:]
-	if !session.Named(mode) {
-		mode = "default"
-	}
-	return session.Binding{
-		OwnerID: c.deps.Owner, TaskID: threadID, HostThreadID: threadID, SessionID: threadID,
-		ProviderProfileID: c.deps.Profile, ModelID: modelID, Mode: mode,
-	}
+	return session.ThreadBinding(c.deps.Owner, c.deps.Profile, threadID, modelID)
 }
 
 // settle settles the compaction a thread is left in, if it can be, so that
 // what comes next meets a phase with a rule of its own.
 func (c *Continuity) settle(ctx context.Context, binding session.Binding) {
 	current, found, err := c.deps.Store.Load(ctx, binding)
-	if err == nil && found && current.Binding == binding && current.Operation != nil {
-		c.compaction.Settle(ctx, CompactCommand{Binding: binding, Request: current.Operation.Request})
+	if ask, ok := current.SummaryAsk(); err == nil && found && ok && ask.Binding == binding {
+		c.compaction.Settle(ctx, CompactCommand(ask))
 	}
 }

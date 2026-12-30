@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // RecoverCommand names the loopback page of an end-to-end test, whose
@@ -47,8 +46,8 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 			}
 			return nil, err
 		}
-	} else if s.said && !s.told {
-		s.told = s.parts.Records.Told(ctx) == repo.SavedConversationWritten
+	} else if s.said && !s.noticeClosed {
+		s.noticeClosed = s.parts.Records.Told(ctx) != repo.SavedConversationRefused
 	}
 	s.said = s.setAside
 	return &RecoverResult{Known: s.known(), Address: s.saved.Address(), SetAside: s.setAside}, nil
@@ -57,11 +56,9 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 // start takes in the record, what a task left beside it and what an earlier run
 // set aside and told nobody. The gate is held.
 func (s *Service) start(ctx context.Context) error {
-	record, err := s.record(ctx)
-	if err != nil {
+	if err := s.load(ctx); err != nil {
 		return err
 	}
-	s.saved = conversation.Recover(record, s.fixtureOrigin)
 	if err := s.caughtUp(ctx); err != nil {
 		return err
 	}
@@ -76,33 +73,31 @@ func (s *Service) start(ctx context.Context) error {
 	return nil
 }
 
-// record is the saved record a start goes by, nil for none. What is at the
-// record's name and will never be used as one, because it holds no record, is
-// not a private file of this user or names an address that is not opened, is
-// set aside under a name of its own and the start has none; nothing of it is
-// removed or taken as said. A failure that may pass is answered and the file
-// stays. The gate is held.
-func (s *Service) record(ctx context.Context) (*conversation.Record, error) {
+// load keeps a usable record or sets aside a permanently unusable one.
+// A transient read failure leaves the file in place. The gate is held.
+func (s *Service) load(ctx context.Context) error {
 	record, err := s.parts.Records.Load(ctx)
-	if err == nil && !conversation.Recover(record, s.fixtureOrigin).Available {
-		err = repo.ErrSavedConversationCorrupt
-	}
 	if err == nil {
-		return record, nil
+		s.saved = conversation.Recover(record, s.fixtureOrigin)
+		if s.saved.Available {
+			return nil
+		}
+		err = repo.ErrSavedConversationCorrupt
 	}
 	s.parts.Log.Println("saved conversation: not read:", err)
 	if !errors.Is(err, repo.ErrSavedConversationCorrupt) && !errors.Is(err, repo.ErrSavedConversationUnsafe) {
-		return nil, unread(err)
+		return unread(err)
 	}
 	switch s.parts.Records.SetAside(ctx) {
 	case repo.SavedConversationWritten:
 		s.parts.Log.Println("saved conversation: the record was set aside")
 		s.setAside = true
-		return nil, nil
+		s.saved = conversation.Saved{Available: true}
+		return nil
 	case repo.SavedConversationRefused:
-		return nil, unread(err)
+		return unread(err)
 	}
-	return nil, ErrUnconfirmed
+	return ErrUnconfirmed
 }
 
 func (s *Service) caughtUp(ctx context.Context) error {
@@ -112,7 +107,7 @@ func (s *Service) caughtUp(ctx context.Context) error {
 		s.saved = conversation.Saved{}
 		return ErrUnavailable
 	}
-	if !ledgerrules.Unsettled(held, found) || s.saved.Record != nil && s.saved.Record.OperationID == held.ID {
+	if !s.saved.Missed(held, found) {
 		return nil
 	}
 	return s.keep(ctx, held.ID, nil)

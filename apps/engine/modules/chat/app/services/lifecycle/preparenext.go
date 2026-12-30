@@ -95,7 +95,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
-			if !exists || !sameConversationOwner(owned, h.fixed) {
+			if !exists || !conversation.SameOwner(owned, h.fixed) {
 				return repo.JournalEntry{}, Mismatch
 			}
 		}

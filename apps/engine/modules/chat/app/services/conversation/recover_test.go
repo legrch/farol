@@ -90,6 +90,16 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 	if _, err := service.Recover(ctx, RecoverCommand{}); err != nil || d.untold || d.tellings != 2 {
 		t.Fatal(err, d.untold, d.tellings)
 	}
+	// An unproven acknowledgment may have moved the file already.
+	d = written(stored())
+	d.untold = true
+	service, _ = recovered(t, d)
+	d.answer = repo.SavedConversationUnproven
+	for range 2 {
+		if _, err := service.Recover(ctx, RecoverCommand{}); err != nil || d.tellings != 1 {
+			t.Fatal("repeated an unproven acknowledgment", err, d.tellings)
+		}
+	}
 	d = written(stored())
 	d.unlisted = errors.New("input/output error")
 	if _, got := recovered(t, d); got != (RecoverResult{Known: told("retained"), Address: address}) {

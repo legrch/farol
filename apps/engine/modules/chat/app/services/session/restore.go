@@ -3,7 +3,6 @@ package session
 import (
 	"cmp"
 	"context"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -14,16 +13,17 @@ import (
 // reconciles the fence with what is left, which takes down theirs. The caller's
 // end leaves the rest to the next start, and nothing is recorded.
 func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
-	c.settleAll(ctx, cmd)
+	live := session.Inventory{Loaded: cmd.Loaded, Tasks: cmd.Tasks}
+	bindingFor := func(task string) session.Binding { return c.binding(task, cmd.ModelID) }
+	c.settleAll(ctx, live, bindingFor)
 	result := &RestoreResult{}
 	for _, task := range cmd.Tasks {
-		if view, found := Shown(ctx, c.deps.Store, c.binding(task, cmd.ModelID)); found {
+		if view, found := Shown(ctx, c.deps.Store, bindingFor(task)); found {
 			result.Views = append(result.Views, TaskView{task, view})
 		}
 	}
 	// A sweep that fails leaves its directories for the next start.
-	swept, err := c.deps.Tasks.Sweep(ctx, session.Inventory{Loaded: cmd.Loaded, Tasks: cmd.Tasks},
-		func(task string) session.Binding { return c.binding(task, cmd.ModelID) })
+	swept, err := c.deps.Tasks.Sweep(ctx, live, bindingFor)
 	if err == nil {
 		result.Swept = swept.Deleted
 	}
@@ -42,7 +42,7 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 // settleAll settles what earlier processes left, before anything is read of it:
 // the turn that asked ended with its process. A closed task's compaction is
 // ended, so that the sweep can take its context. A start never sends.
-func (c *Continuity) settleAll(ctx context.Context, cmd RestoreCommand) {
+func (c *Continuity) settleAll(ctx context.Context, live session.Inventory, bindingFor func(string) session.Binding) {
 	tasks, err := c.deps.Tasks.Tasks(ctx)
 	if err != nil {
 		return
@@ -55,8 +55,7 @@ func (c *Continuity) settleAll(ctx context.Context, cmd RestoreCommand) {
 			continue
 		}
 		if end, idle := c.idle(task.Binding.TaskID); idle {
-			id := task.Binding.TaskID
-			if cmd.Loaded && !slices.Contains(cmd.Tasks, id) && task.Binding == c.binding(id, cmd.ModelID) {
+			if live.Closed(task, bindingFor) {
 				c.closed(ctx, task.Binding)
 			} else {
 				c.settle(ctx, task.Binding)

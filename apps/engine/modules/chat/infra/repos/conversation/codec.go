@@ -55,20 +55,5 @@ func decode(content []byte) (conversation.Record, bool) {
 	if state == nil || operation == nil || at == nil {
 		return conversation.Record{}, false
 	}
-	record := conversation.Record{State: conversation.RecordKind(*state), OperationID: *operation, UpdatedAt: *at}
-	switch {
-	case record.State == conversation.RecordRetained && address != nil && reason == nil:
-		kept, ok := conversation.Address(*address)
-		if !ok {
-			return conversation.Record{}, false
-		}
-		record.Address = kept
-	case record.State == conversation.RecordUnresolved && address == nil && reason != nil && *reason == conversation.AddressUnavailable:
-	default:
-		return conversation.Record{}, false
-	}
-	if !record.Valid() {
-		return conversation.Record{}, false
-	}
-	return record, true
+	return conversation.ReadRecord(conversation.RecordKind(*state), *operation, *at, address, reason)
 }
