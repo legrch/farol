@@ -279,7 +279,7 @@ func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSetting
 }
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
-	s, store, _, _, _ := deliveryFixture(t)
+	s, store, j, n, _ := deliveryFixture(t)
 	rootless := withLedger(&SettingsMutationIngress{}, nil)
 	*rootless.held = mutationsvc.Root{}
 	for name, attempt := range map[string]struct {
@@ -293,6 +293,9 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 			t.Fatalf("%s: %v %v", name, owner, err)
 		}
+	}
+	if store.reads != 0 || store.saves != 0 || n.calls != 0 || j.admits != 0 {
+		t.Fatal("a refused composition had an effect", store.reads, store.saves, n.calls, j.admits)
 	}
 	// Retirement of a runtime that composed no delivery owes nothing.
 	if err := (deliveryRoot{}).freeze(context.Background()); err != nil {

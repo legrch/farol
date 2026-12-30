@@ -21,8 +21,8 @@ type Folders struct {
 
 var _ capability.FolderEdits = Folders{}
 
-// Mutations is the sole mutation owner of a launch, which composes the delivery
-// of its edits over a store.
+// mutationOwner is the sole mutation owner of a launch, which composes the
+// delivery of its edits over a store.
 type mutationOwner interface {
 	Delivery(repo.DeliveryStore) (*Capability, error)
 }

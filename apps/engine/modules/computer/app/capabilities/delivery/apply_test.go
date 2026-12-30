@@ -147,6 +147,20 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	}
 }
 
+// A retained pending whose outcome nobody recorded refuses another edit from the
+// first call on: it is observed, and nothing is saved or sent.
+func TestDeliveryApplyOverARetainedPendingIsRefused(t *testing.T) {
+	f := deliveryUnder(t)
+	pending := retained(f.identity)
+	f.store.snapshot.Pending = &pending
+	if _, err := f.apply("one"); !errors.Is(err, errEffectUnsettled) {
+		t.Fatal("a second edit over an unsettled pending", err)
+	}
+	if f.outcomes.observes != 1 || f.outcomes.executes != 0 || f.store.saves != 0 {
+		t.Fatal("retained pending permitted an edit", f.outcomes.observes, f.outcomes.executes, f.store.saves)
+	}
+}
+
 func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 	t.Run("full", func(t *testing.T) {
 		f := deliveryUnder(t)

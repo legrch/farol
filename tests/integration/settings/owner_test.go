@@ -131,6 +131,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
+	// The store has nothing behind it: a load or a save would panic.
 	if out, err := absent.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("delivery", out, err)
 	}
@@ -198,6 +199,9 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 // authority, so its scratch effects and its delivery refuse.
 func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	d := ownerDependencies(t)
+	renewed, claimed := 0, 0
+	d.Renew = func(context.Context) error { renewed++; return nil }
+	d.Claim = func(string) error { claimed++; return nil }
 	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +213,11 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	}
 	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
+	}
+	// The refused composition reached no engine, and its store has nothing behind
+	// it: a load or a save would panic.
+	if renewed != 0 || claimed != 0 {
+		t.Fatal("rootless delivery had an effect", renewed, claimed)
 	}
 }
 

@@ -93,7 +93,7 @@ type Service[A any] struct {
 	verifier      capability.ConnectorVerifier[A]
 
 	current           *Slot[A]
-	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
+	recentOpens       []time.Time // claimed Open attempts inside openWindow
 	closed            *Closed[A]  // exact successful Close only
 	closedParentID    string      // exact C7 original, never inferred from stopped state
 	closedOperationID string
@@ -147,7 +147,7 @@ func (s *Service[A]) reopens() time.Time {
 	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(openWindow)
 }
 
-// openAttemptAvailable forgets claimed attempts older than OpenWindow and
+// openAttemptAvailable forgets claimed attempts older than openWindow and
 // reports whether another fits. A clock that moved backwards keeps an attempt
 // (a negative age is inside the window), so it can only delay, never widen.
 func (s *Service[A]) openAttemptAvailable() bool {
