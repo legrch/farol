@@ -254,7 +254,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 			if _, err := applyOn(s, ctx, c.handle, second); err != nil {
 				t.Fatal(err)
 			}
-			// Apply commits each owning transition separately, so both witnesses
+			// Each transition commits separately, so both witnesses
 			// can be observed before the original release is committed.
 			assertFollowState(t, c, [5]bool{true, true, true, false, false})
 			if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
@@ -453,12 +453,12 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 	observeOK(t, c)
 	observeOK(t, c)
 	binding := queueView(t, s, c).Binding
-	applyOK(t, s, c.handle, Change{Action: RequestComputer, Binding: binding, CallID: "fixture-call"})
+	historicalOK(t, c.handle, RequestComputer, binding, "fixture-call")
 	assertFollowState(t, c, [5]bool{})
 	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("outstanding tool call permitted Follow", err)
 	}
-	applyOK(t, s, c.handle, Change{Action: ResolveComputer, Binding: binding, CallID: "fixture-call"})
+	historicalOK(t, c.handle, ResolveComputer, binding, "fixture-call")
 	assertFollowState(t, c, [5]bool{})
 	observeOK(t, c)
 	observeOK(t, c)

@@ -118,7 +118,7 @@ func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) 
 		t.Fatal(err)
 	}
 	i := conversation.Input{Required: conversation.RequiredControls{Model: true, Effort: true}, Binding: conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}, Selection: conversation.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "fixture input"}
-	return conversation.New(s), b, i
+	return conversation.New(lifecycle.For(s)), b, i
 }
 func TestFacadeServesIncrementalFramesAndExactOwnerBinding(t *testing.T) {
 	f, b, i := fixture(t)
@@ -312,7 +312,7 @@ func followStateFacade(t *testing.T) (*conversation.Facade, *browser, *followSta
 		t.Fatal(err)
 	}
 	i := conversation.Input{Required: conversation.RequiredControls{Model: true, Effort: true}, Binding: conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}, Selection: conversation.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "fixture input"}
-	return conversation.New(s), b, j, retained, i
+	return conversation.New(lifecycle.For(s)), b, j, retained, i
 }
 
 func TestFacadeFollowStateMapsReadinessWithoutWritesOrSend(t *testing.T) {
@@ -470,7 +470,7 @@ func TestFacadeCreateReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := conversation.New(s)
+	f := conversation.New(lifecycle.For(s))
 	h, err := f.Create(context.Background(), input)
 	if h == nil {
 		t.Fatal("the admitted turn lost its handle", err)
@@ -485,7 +485,7 @@ func TestFacadeFollowReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := conversation.New(s)
+	f := conversation.New(lifecycle.For(s))
 	first, err := f.Create(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -520,7 +520,7 @@ func TestFacadeFollowReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 
 func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 	var missing *lifecycle.Service
-	f, ctx := conversation.New(missing), context.Background()
+	f, ctx := conversation.New(lifecycle.For(missing)), context.Background()
 	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
 	for name, call := range map[string]func() error{
 		"create":  func() error { _, err := f.Create(ctx, conversation.Input{}); return err },

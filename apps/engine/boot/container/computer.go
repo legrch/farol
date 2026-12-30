@@ -185,7 +185,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, workspacect.StoreUnavailable()
 	}
 	s.taskCurrentSource = TaskCurrentSource()
-	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chat), nil))
+	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil))
 	if err != nil {
 		return nil, err
 	}

@@ -7,18 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// FollowConversationCommand is the next turn after a settled one.
-type FollowConversationCommand struct {
-	Previous *Conversation
-	Input    conversation.Input
-}
-
-// FollowConversationResult accompanies an error too: a turn that was admitted
-// but not queued stays owned by its caller.
-type FollowConversationResult struct{ Conversation *Conversation }
-
-func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversationCommand) (*FollowConversationResult, error) {
-	previous, input := cmd.Previous, cmd.Input
+// Follow admits a new turn after this owner's exact, settled predecessor.
+func (o Owner) Follow(ctx context.Context, previous *Conversation, input conversation.Input) (*Conversation, error) {
+	s := o.Service
 	if s == nil || ctx == nil || previous == nil || previous.owner != s || previous.handle == nil {
 		return nil, Invalid
 	}
@@ -26,6 +17,10 @@ func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversation
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err
+	}
+	if !previous.member() {
+		s.deps.Gate.Unlock()
+		return nil, Mismatch
 	}
 	h := previous.handle
 	view, err := s.queue.Snapshot(identity(h.fixed))
@@ -40,11 +35,7 @@ func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversation
 	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
-	c, err := s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
-	if c == nil {
-		return nil, err
-	}
-	return &FollowConversationResult{Conversation: c}, err
+	return s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
 }
 
 // followable reports whether a new turn may follow c: c is the latest turn of

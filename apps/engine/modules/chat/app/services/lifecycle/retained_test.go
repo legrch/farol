@@ -79,7 +79,7 @@ func (w *refusingWitness) WithCurrent(ctx context.Context, f func(capability.His
 func TestRetainedContinuationReplayKeepsTheRefusedCheck(t *testing.T) {
 	s, b, j, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
-	// The reads before it belong to ContinueConversation and the admission.
+	// The earlier reads belong to Continue and admission.
 	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
 	c, err := continued(s, ctx, w, i, retainedGuard)
 	if c == nil || err != Unavailable || j.count() != 1 {
@@ -562,17 +562,11 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 // continued keeps the operation's value shape for the cases: a refused queueing
 // still owns its conversation.
 func continued(s *Service, ctx context.Context, witness capability.HistoryPredecessor, input domainconversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
-	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Previous: NewContinuation(witness, authorization), Input: input})
-	if out == nil {
-		if err == nil {
-			panic("no conversation without a refusal")
-		}
-		return nil, err
+	out, err := For(s).Continue(ctx, witness, input, authorization)
+	if out == nil && err == nil {
+		panic("no conversation without a refusal")
 	}
-	if out.Conversation == nil {
-		panic("result without a conversation")
-	}
-	return out.Conversation, err
+	return out, err
 }
 
 // A retained continuation hashes version 2: the version 1 fields and the
@@ -582,8 +576,8 @@ func TestContinuationDigestInputBytes(t *testing.T) {
 	d := &capturedIntent{}
 	binding, target := goldenIntent()
 	s := &Service{deps: Dependencies{IntentDigests: d, Codec: codec.Lifecycle{}}}
-	got, err := s.conversationDigest(binding, target, "<&>", &Continuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
+	got, err := s.conversationDigest(binding, target, "<&>", &continuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
-		t.Fatalf("changed bytes: Continuation %s %v", d.input, err)
+		t.Fatalf("changed bytes: continuation %s %v", d.input, err)
 	}
 }

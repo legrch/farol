@@ -10,33 +10,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// Continuation binds the original read witness to the disclosure guard.
+// continuation binds the original read witness to the disclosure guard.
 // Its zero value cannot continue a conversation. Admission pins the view on
 // its own copy so that every subsequent check uses the same predecessor.
-type Continuation struct {
+type continuation struct {
 	witness       capability.HistoryPredecessor
 	authorization capability.SendAuthorization
 	view          capability.HistoryPredecessorView
 }
 
-func NewContinuation(witness capability.HistoryPredecessor, authorization capability.SendAuthorization) Continuation {
-	return Continuation{witness: witness, authorization: authorization}
-}
-
-type ContinueConversationCommand struct {
-	Previous Continuation
-	Input    conversation.Input
-}
-
-// ContinueConversationResult accompanies an error too: a turn that was admitted
-// but not queued stays owned by its caller.
-type ContinueConversationResult struct{ Conversation *Conversation }
-
-// ContinueConversation creates a new turn for one verified retained provider
-// conversation. A caller-supplied view or provider ID cannot replace the witness.
-// Existing CID ownership and uncertain journal writes remain owned by admit.
-func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversationCommand) (*ContinueConversationResult, error) {
-	r, input := cmd.Previous, cmd.Input
+// Continue binds the observed predecessor and final guard to the new turn.
+func (o Owner) Continue(ctx context.Context, witness capability.HistoryPredecessor, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
+	s := o.Service
+	r := continuation{witness: witness, authorization: authorization}
 	if s == nil || r.authorization == nil {
 		return nil, Invalid
 	}
@@ -52,16 +38,12 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 	}
 	r.view = v
 	target := input.After(v.ProviderConversationID, v.ProviderUserTurnID, v.ProviderReplyID)
-	c, err := s.createConversationFrom(ctx, input, target, nil, r.authorize, &r)
-	if c == nil {
-		return nil, err
-	}
-	return &ContinueConversationResult{Conversation: c}, err
+	return s.createConversationFrom(ctx, input, target, nil, r.authorize, &r)
 }
 
 // Ordinary new/follow intent digests retain their existing representation.
 // Retained lineage is bound to the new turn without serializing its payload.
-func (s *Service) conversationDigest(binding turn.TurnBinding, target conversation.Target, prompt string, r *Continuation) (string, error) {
+func (s *Service) conversationDigest(binding turn.TurnBinding, target conversation.Target, prompt string, r *continuation) (string, error) {
 	if r == nil {
 		return s.intentDigest(binding, target, prompt)
 	}
@@ -76,7 +58,7 @@ func (s *Service) conversationDigest(binding turn.TurnBinding, target conversati
 }
 
 type retainedSendCurrent struct {
-	retained *Continuation
+	retained *continuation
 	current  capability.SendCurrent
 }
 
@@ -132,7 +114,7 @@ func (c *retainedSendCurrent) AccountSnapshot(ctx context.Context) (approval.Acc
 	return out, nil
 }
 
-func (r *Continuation) authorize(ctx context.Context, current capability.SendCurrent) error {
+func (r *continuation) authorize(ctx context.Context, current capability.SendCurrent) error {
 	if err := r.current(ctx); err != nil {
 		return err
 	}
@@ -166,7 +148,7 @@ func predecessorView(ctx context.Context, witness capability.HistoryPredecessor)
 	return view, nil
 }
 
-func (r *Continuation) current(ctx context.Context) error {
+func (r *continuation) current(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
@@ -180,7 +162,7 @@ func (r *Continuation) current(ctx context.Context) error {
 	return nil
 }
 
-func sameRetained(a, b *Continuation) bool {
+func sameRetained(a, b *continuation) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}

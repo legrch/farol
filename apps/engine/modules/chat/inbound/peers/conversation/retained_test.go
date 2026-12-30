@@ -288,7 +288,7 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 	if configured {
 		input.Resolution = conversation.ModelResolution{RequestedAlias: i.Resolution.RequestedAlias, RequestedExecutor: i.Resolution.RequestedExecutor, RequestedEffort: i.Resolution.RequestedEffort, Resolved: input.Selection, ConfigSHA256: i.Resolution.ConfigSHA256, TranslationID: i.Resolution.TranslationID}
 	}
-	return &retainedFixture{conversation.New(s), conversation.NewHistory(reader), reader, input, j, b, r, a}
+	return &retainedFixture{conversation.New(lifecycle.For(s)), conversation.NewHistory(reader), reader, input, j, b, r, a}
 }
 
 func TestContinueRetainedAuthorizedPreservesDurableResolution(t *testing.T) {
@@ -511,7 +511,7 @@ func TestContinueRetainedAuthorizedLifecycleScopeChecks(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				f.facade = conversation.New(s)
+				f.facade = conversation.New(lifecycle.For(s))
 			}
 			h, err := f.facade.ContinueRetainedAuthorized(context.Background(), f.history, "conversation", i, retainedGuard)
 			if h != nil {
@@ -678,11 +678,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 }
 
 func createOn(s *lifecycle.Service, ctx context.Context, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return lifecycle.For(s).Create(ctx, input)
 }
 
 // retired returns the original proof only on success.
@@ -769,18 +765,18 @@ func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
 					cancel()
 				}
 			}
-			out, err := old.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: c, Input: next})
+			out, err := lifecycle.For(old).Follow(ctx, c, next)
 			gate.released = nil
 			if out == nil || err != lifecycle.Cancelled || j.revision != admitted {
 				t.Fatal("the Follow was not left unqueued", out, err)
 			}
-			return out.Conversation
+			return out
 		}
-		// One is given up by its caller, the other is left as it is: retirement
-		// records both.
-		given := lifecycle.CancelCommand{Admission: lose("lost-operation", "lost-turn").AdmissionOwner().(*lifecycle.Handle), ResultID: "lost-operation"}
-		if _, err := old.Cancel(context.Background(), given); err != nil {
-			t.Fatal(err)
+		// Retirement cancels both unqueued turns. The lifecycle tests also
+		// cover one that had already been cancelled before replacement.
+		first := lose("lost-operation", "lost-turn")
+		if first.AdmissionOwner().Binding().OperationID != "lost-operation" {
+			t.Fatal("wrong original admission")
 		}
 		lose("again-operation", "again-turn")
 	})

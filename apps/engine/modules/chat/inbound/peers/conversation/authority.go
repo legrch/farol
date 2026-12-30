@@ -65,11 +65,11 @@ func (f *Facade) CreateAuthorized(ctx context.Context, input Input, authorizatio
 	if f == nil || f.service == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	out, err := f.service.CreateConversationAuthorized(ctx, lifecycle.CreateConversationAuthorizedCommand{Input: toInput(input), Authorization: mapSendAuthorization(authorization)})
+	out, err := f.service.Authorized(ctx, toInput(input), mapSendAuthorization(authorization))
 	if out == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: out.Conversation}, failure(err)
+	return &Handle{facade: f, current: out}, failure(err)
 }
 
 // StageReadIntent promotes a preview for a consumer that has checks of its own
@@ -78,9 +78,9 @@ func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	staged, err := f.service.StageConversation(ctx, lifecycle.StageConversationCommand{Admission: r.actual, Input: toInput(input), Authorization: mapSendAuthorization(authorization)})
+	staged, err := f.service.Stage(ctx, r.actual, toInput(input), mapSendAuthorization(authorization))
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: staged.Conversation}, nil
+	return &Handle{facade: f, current: staged}, nil
 }

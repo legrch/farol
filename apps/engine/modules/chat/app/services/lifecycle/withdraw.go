@@ -7,23 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// WithdrawReadIntentCommand names the bare admission to withdraw.
-type WithdrawReadIntentCommand struct{ Admission *Handle }
-
-type WithdrawReadIntentResult struct{}
-
-// WithdrawReadIntent closes only the actual bare, never-dispatched admission.
+// Withdraw closes only the actual bare, never-dispatched admission.
 // Known cancellation and the explicit business ACK use the same owning journal.
 // A successful exact duplicate only observes terminal state. Pending/unknown
 // writes cannot authorize a cancellation or acknowledgement retry.
-func (s *Service) WithdrawReadIntent(ctx context.Context, cmd WithdrawReadIntentCommand) (*WithdrawReadIntentResult, error) {
-	if err := s.withdrawReadIntent(ctx, cmd.Admission); err != nil {
-		return nil, err
-	}
-	return &WithdrawReadIntentResult{}, nil
-}
-
-func (s *Service) withdrawReadIntent(ctx context.Context, h *Handle) error {
+func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
+	s := o.Service
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return Invalid
 	}

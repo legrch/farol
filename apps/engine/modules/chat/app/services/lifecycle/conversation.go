@@ -28,18 +28,27 @@ type Conversation struct {
 	handle                 *Handle
 	root, previous, latest *Conversation
 	sendAuthorization      capability.SendAuthorization
-	retained               *Continuation
+	retained               *continuation
 }
 
 var _ capability.ConversationOwner = (*Conversation)(nil)
 
-type observationKey struct{}
-
-func (s *Service) createConversation(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
-	return s.createConversationFrom(ctx, input, target, previous, authorization, nil)
+// member checks both identities under the gate. A staged turn owns its
+// admission already but has no published conversation yet.
+func (c *Conversation) member() bool {
+	h := c.handle
+	return h.owner == c.owner && c.owner.handles[h.fixed.OperationID] == h &&
+		(h.conversation == c || h.staged != nil && h.staged.conversation == c)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *Continuation) (*Conversation, error) {
+type observationKey struct{}
+
+func (s *Service) createConversation(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
+	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
+	return s.createConversationFrom(ctx, input, target, nil, authorization, nil)
+}
+
+func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *continuation) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
@@ -90,7 +99,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 	if err := retained.current(ctx); err != nil {
 		return c, s.keepUnqueued(h, err)
 	}
-	_, err = s.transition(ctx, h, Change{Action: Enqueue})
+	_, err = h.transition(ctx, Change{Action: Enqueue})
 	if err != nil {
 		return c, s.keepUnqueued(h, err)
 	}
@@ -143,6 +152,10 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return err
 	}
+	if !c.member() {
+		s.deps.Gate.Unlock()
+		return Mismatch
+	}
 	if h.observing {
 		s.deps.Gate.Unlock()
 		return Busy
@@ -155,7 +168,7 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
-	sent, err := s.Send(context.WithValue(ctx, observationKey{}, h), SendCommand{Admission: h, Prompt: prompt, DeadlineMillis: deadline, FailureResultID: h.fixed.OperationID})
+	sent, err := h.send(context.WithValue(ctx, observationKey{}, h), prompt, deadline, h.fixed.OperationID)
 	if err != nil {
 		return err
 	}
@@ -163,6 +176,9 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	if view.HasResult {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
+		if !c.member() {
+			return Mismatch
+		}
 		frames := h.frames.Clone()
 		if err := failureFrames(h, view.Result.Code, frames); err != nil {
 			s.unknown = true
@@ -185,6 +201,9 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
+	if !c.member() {
+		return Mismatch
+	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return err
 	}
@@ -218,6 +237,9 @@ func (c *Conversation) Result(ctx context.Context) (*conversation.Result, error)
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
+	if !c.member() {
+		return nil, Mismatch
+	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
@@ -238,13 +260,20 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 		return Invalid
 	}
 	s, h := c.owner, c.handle
-	view, err := s.transition(ctx, h, Change{Action: Acknowledge, ResultID: resultID})
+	s.deps.Gate.Lock()
+	member := c.member()
+	s.deps.Gate.Unlock()
+	if !member {
+		return Mismatch
+	}
+	view, err := h.transition(ctx, Change{Action: Acknowledge, ResultID: resultID})
 	if err != nil {
 		return err
 	}
-	return s.releaseIfReady(ctx, h, *view)
+	return h.releaseIfReady(ctx, *view)
 }
-func (s *Service) releaseIfReady(ctx context.Context, h *Handle, view turn.Snapshot) error {
+func (h *Handle) releaseIfReady(ctx context.Context, view turn.Snapshot) error {
+	s := h.owner
 	// A turn that has no reservation has no slot to release.
 	if !view.Reserved || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.Result.Outcome == turn.UnknownOutcome {
 		return nil
@@ -255,7 +284,7 @@ func (s *Service) releaseIfReady(ctx context.Context, h *Handle, view turn.Snaps
 	if released {
 		return nil
 	}
-	_, err := s.transition(ctx, h, Change{Action: Release, Reservation: view.Reservation})
+	_, err := h.transition(ctx, Change{Action: Release, Reservation: view.Reservation})
 	return err
 }
 
@@ -268,6 +297,9 @@ func (c *Conversation) Events(ctx context.Context, after uint64) ([]stream.Frame
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
+	if !c.member() {
+		return nil, Mismatch
+	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
@@ -284,6 +316,9 @@ func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (s
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
+	if !c.member() {
+		return "", Mismatch
+	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return "", err
 	}

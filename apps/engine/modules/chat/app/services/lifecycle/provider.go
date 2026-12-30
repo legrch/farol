@@ -11,7 +11,8 @@ import (
 
 // Only Observe's correlated Accepted branch can adopt a provider identity.
 // The exact old physical binding is retained in Before; After binds CID once.
-func (s *Service) acceptProvider(ctx context.Context, h *Handle, b turn.Binding, cid string) (*turn.Snapshot, error) {
+func (h *Handle) acceptProvider(ctx context.Context, b turn.Binding, cid string) (*turn.Snapshot, error) {
+	s := h.owner
 	if h.target.Mode != conversation.NewSaved || !opaque.Valid(cid) {
 		return nil, Mismatch
 	}
