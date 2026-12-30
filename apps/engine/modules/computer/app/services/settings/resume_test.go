@@ -24,29 +24,23 @@ func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {
 	if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	change := func(rule func(connector.Settings) (connector.Delta, error)) {
+	credentials := app.Credentials{Settings: owner}
+	starts := app.Starts{Settings: owner}
+	save := func(result connector.Recorded) {
 		t.Helper()
-		result, err := owner.Change(ctx, app.ChangeCommand{Rule: settings.Recorded(rule)})
-		if err != nil || result.Status != app.Done {
-			t.Fatal(result.Code, err)
+		if result.Status != connector.RecordDone || result.Code != "" {
+			t.Fatal(result.Status, result.Code)
 		}
 	}
-	change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectTunnel(s, "tunnel_fixture")
-	})
-	change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.RecordCredential(s, connector.CredentialStored)
-	})
-	change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectClient(s, connector.ClientSelection{ExecutablePath: "/opt/tunnel-client",
-			ExecutableSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Version: "1.0.0",
-			Protocol: "openai-tunnel-client/v1"}, "2026-10-04T08:00:00.000Z")
-	})
-	change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.ObserveRuntime(s, connector.RuntimeObservation{State: connector.RuntimeReady,
-			RuntimeGeneration: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", ComputerGeneration: s.Computer.Generation,
-			BuildID: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, "2026-10-04T08:30:00.000Z")
-	})
+	save(credentials.SaveTunnel(ctx, "tunnel_fixture"))
+	save(credentials.SaveCredential(ctx, connector.CredentialStored))
+	save(starts.Client(ctx, connector.ClientSelection{ExecutablePath: "/opt/tunnel-client",
+		ExecutableSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Version: "1.0.0",
+		Protocol: "openai-tunnel-client/v1"}, time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC)))
+	save(starts.Runtime(ctx, connector.RuntimeObservation{State: connector.RuntimeReady,
+		RuntimeGeneration:  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+		ComputerGeneration: out.Current(ctx).Count("computer.generation"),
+		BuildID:            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, time.Date(2026, 10, 4, 8, 30, 0, 0, time.UTC)))
 
 	file.refuses = true
 	if recorded := out.RecordDrained(ctx); recorded.Status != connector.RecordRefused || recorded.Code != "SETTINGS_WRITE_FAILED" {

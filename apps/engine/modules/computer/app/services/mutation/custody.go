@@ -20,7 +20,7 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 		return nil, invalid()
 	}
 	s.engine.gate.Lock()
-	if s.engine.pending {
+	if s.engine.attempt.Pending() || s.engine.cleaning {
 		s.engine.gate.Unlock()
 		return nil, authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	}
@@ -36,11 +36,11 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 	s.cleanupStarted = true
 	s.cleanupWorkspace = workspaceID
 	s.cleanupInventory = &inventory
-	s.engine.pending = true
+	s.engine.cleaning = true
 	s.engine.gate.Unlock()
 	finish := func(out *ScratchCleanupResult, err error) (*ScratchCleanupResult, error) {
 		s.engine.gate.Lock()
-		s.engine.pending = false
+		s.engine.cleaning = false
 		s.cleanupResult, s.cleanupError = copyCleanupResponse(out), err
 		s.engine.gate.Unlock()
 		return copyCleanupResponse(out), err

@@ -24,8 +24,6 @@ import (
 // The mutation family's former boot names, kept for these tests.
 type connectorMutationUnsettled = mutationct.UnsettledError
 
-type connectorMutationObservation = mutationsvc.Observation
-
 func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
 	result, err := mutationrpc.MutationResult(session.PortOf(slot, nil), call, operation, workspace, path, input, out)
 	if err != nil {

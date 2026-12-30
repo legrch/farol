@@ -2,12 +2,12 @@ package mutation
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -64,37 +64,21 @@ type Failure struct {
 // stage is where a Scratch is created; the other operations have none.
 func (s *Service) executeBound(ctx context.Context, binding state.Binding, op state.Operation, stage store.StagedMutableWorkspace) (*attemptResult, error) {
 	s.gate.Lock()
-	if s.binding != nil && *s.binding != binding {
-		s.gate.Unlock()
-		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
-	}
-	if s.pending {
+	if s.cleaning {
 		s.gate.Unlock()
 		return nil, authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	}
-	if s.terminal != nil {
-		record, publication := s.terminal.Clone(), s.publication
-		s.gate.Unlock()
-		return s.discloseResult(ctx, binding.WorkspaceID, op.Path(), &record, publication)
-	}
-	if s.blocked != nil {
-		err := s.blocked
-		s.gate.Unlock()
+	prior, published, err := s.attempt.Begin(binding)
+	s.gate.Unlock()
+	if err != nil {
 		return nil, err
 	}
-	s.binding = &binding
-	s.pending = true
-	s.gate.Unlock()
+	if prior != nil {
+		return s.discloseResult(ctx, binding.WorkspaceID, op.Path(), prior, published)
+	}
 	finish := func(record *state.State, publication string, err error) (*attemptResult, error) {
 		s.gate.Lock()
-		s.pending = false
-		if record != nil {
-			copy := record.Clone()
-			s.terminal = &copy
-			s.publication = publication
-		} else {
-			s.blocked = err
-		}
+		record, publication, err = s.attempt.Finish(record, publication, err)
 		s.gate.Unlock()
 		if err != nil {
 			return nil, err
@@ -176,42 +160,15 @@ func (s *Service) stagedNative(ctx context.Context, op state.Operation, record s
 	return s.terminalNative(ctx, op, record, receipt, nativeErr)
 }
 
-// terminalNative classifies the original attempt and makes one terminal save.
+// terminalNative translates native evidence and makes one terminal save.
 // It is called only after the native lifetime has finished.
 func (s *Service) terminalNative(ctx context.Context, op state.Operation, record state.State, native *store.MutationReceipt, err error) (*state.State, string, error) {
-	var terminal *state.State
-	if err == nil && native != nil {
-		receipt := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256, Directory: native.Directory}
-		if receipt.Matches(op) {
-			terminal, err = record.Complete(receipt)
-		} else {
-			err = unknown("native-workspace")
-		}
-	} else if err == nil {
-		err = unknown("native-workspace")
+	var receipt *state.Receipt
+	if native != nil {
+		receipt = &state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256, Directory: native.Directory}
 	}
-	if terminal == nil {
-		var f *authority.Failure
-		failure := state.NativeFailure("")
-		if errors.As(err, &f) {
-			if f.Source == "native-workspace" {
-				failure = state.NativeFailure(f.Code)
-			} else {
-				failure = state.Failure{Code: f.Code, Source: f.Source}
-			}
-		}
-		if _, ok := op.(state.Scratch); ok && native != nil && native.Directory != (state.DirectoryIdentity{}) {
-			failure = state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"}
-			if native.Directory.Valid() {
-				failure.Directory = native.Directory
-			}
-		}
-		terminal, err = record.Refuse(failure)
-		if err != nil {
-			terminal, _ = record.Refuse(state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
-		}
-	}
-	if terminal == nil {
+	terminal, err := folder.Terminal(record, op, receipt, err)
+	if err != nil || terminal == nil {
 		return nil, "", unknown("operation-store")
 	}
 	publication := "durable"

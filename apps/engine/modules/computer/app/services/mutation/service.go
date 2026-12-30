@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -29,11 +30,8 @@ type Service struct {
 	operationID string
 	selected    authority.Binding
 	deadline    time.Time
-	pending     bool
-	binding     *state.Binding
-	terminal    *state.State
-	publication string
-	blocked     error
+	attempt     folder.Attempt
+	cleaning    bool
 	// refusedAsHeld: the journal held the operation under another binding.
 	refusedAsHeld bool
 }

@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -13,25 +14,41 @@ import (
 
 const otherID = "00000000-0000-4000-8000-000000000003"
 
+// requested uses the same validated input as the desktop. Tests of the
+// writer need its full outcome, including the publication and the hold.
+func requested(kind, input string) ChangeCommand {
+	command, err := ParseChange(Asked{Kind: kind, Input: []byte(input)}, "")
+	if err != nil {
+		panic(kind + ": " + err.Error())
+	}
+	return command
+}
+
 var (
-	removal = ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Remove(s, folderID) })}
-	rename  = ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Rename(s, "Desk") })}
-	keep    = ChangeCommand{Rule: func(d *document.Object) (*document.Object, error) { return d, nil }, SkipUnchanged: true, Keep: true}
+	removal = requested("remove", `{"workspaceId":"`+folderID+`"}`)
+	rename  = requested("rename", `{"name":"Desk"}`)
+	keep    = requested("keep", `{}`)
 )
+
+func commands(choice authority.Commands) ChangeCommand {
+	return requested("commands", fmt.Sprintf(`{"commands":%q}`, choice))
+}
 
 // another adds a second folder, or removes it again.
 func another(there bool) ChangeCommand {
-	return ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-		folders := slices.DeleteFunc(d.List("computer.workspaces"), func(member any) bool {
-			folder, _ := member.(*document.Object)
-			return folder.Text("workspaceId") == otherID
-		})
-		if there {
-			folder, _ := document.Decode([]byte(`{"workspaceId":"` + otherID + `","root":"/b","label":"B","access":"read","excludedPaths":[],"rootIdentity":{"device":"1","inode":"3"}}`))
-			folders = append(folders, folder)
-		}
-		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", folders), nil
-	}}
+	if !there {
+		return requested("remove", `{"workspaceId":"`+otherID+`"}`)
+	}
+	return requested("add", `{"id":"`+otherID+`","home":"/home","root":"/b","label":"B","access":"read","rootIdentity":{"device":"1","inode":"3"}}`)
+}
+
+// afterChange builds a saved file by asking a separate settings owner.
+func afterChange(t *testing.T, before *document.Object, command ChangeCommand) *document.Object {
+	t.Helper()
+	s, _ := open(t, before)
+	got := owned(t, s, command)
+	outcome(t, got, Done, "")
+	return got.Document
 }
 
 // relaunch is the next start of Farol over the same disk, with nothing said to
@@ -76,7 +93,7 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 	}{
 		"another Codex file":             {func(_ *Service, w *world) { w.save = errPort }, elsewhere, nil},
 		"a writer lost during the write": {func(s *Service, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
-		"the route off and a failed check": {func(_ *Service, w *world) { w.save = errPort }, ChangeCommand{Edit: rules.ClearRoute},
+		"the route off and a failed check": {func(_ *Service, w *world) { w.save = errPort }, requested("clearCodexRoute", "{}"),
 			&ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}},
 		"the route off over a writer lost after a failed check": {func(s *Service, w *world) {
 			w.save = errPort
@@ -84,7 +101,7 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 				t.Fatal("the check is saved")
 			}
 			s.lose()
-		}, ChangeCommand{Edit: rules.ClearRoute}, nil},
+		}, requested("clearCodexRoute", "{}"), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, routed(t))
@@ -138,8 +155,8 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 		found rules.Host
 		moved string
 	}{
-		"the route off, its file checked":        {ChangeCommand{Edit: rules.ClearRoute}, supported, "nativeHosts.taskRoute.hostGeneration"},
-		"Codex forgotten, then updated in place": {ChangeCommand{Edit: rules.ClearHost, Host: true}, updated, "nativeHosts.codex.executableSha256"},
+		"the route off, its file checked":        {requested("clearCodexRoute", "{}"), supported, "nativeHosts.taskRoute.hostGeneration"},
+		"Codex forgotten, then updated in place": {clearCodex, updated, "nativeHosts.codex.executableSha256"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			saved := routed(t)
@@ -167,7 +184,7 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 
 // Only what settles the hold ends it, here and after a relaunch alike.
 func TestWhatEndsAHold(t *testing.T) {
-	record := func(d *document.Object) (*document.Object, error) { return opensComputer(d) }
+
 	for name, row := range map[string]struct {
 		do    func(*testing.T, *Service)
 		ended bool
@@ -177,9 +194,9 @@ func TestWhatEndsAHold(t *testing.T) {
 		"a rename":         {func(t *testing.T, s *Service) { outcome(t, owned(t, s, rename), Done, "") }, false},
 		"another folder":   {func(t *testing.T, s *Service) { outcome(t, owned(t, s, another(true)), Done, "") }, false},
 		"write for it": {func(t *testing.T, s *Service) {
-			outcome(t, owned(t, s, ChangeCommand{Edit: allowing("write")}), Done, "")
+			outcome(t, owned(t, s, widening()), Done, "")
 		}, false},
-		"a record of Farol":    {func(t *testing.T, s *Service) { outcome(t, change(t, s, ChangeCommand{Edit: record}), Done, "") }, false},
+		"a record of Farol":    {func(t *testing.T, s *Service) { outcome(t, opensComputer(t, s), Done, "") }, false},
 		"his word in a record": {func(t *testing.T, s *Service) { change(t, s, keep) }, false},
 		"another folder and the change again": {func(t *testing.T, s *Service) {
 			outcome(t, owned(t, s, another(true)), Done, "")
@@ -261,10 +278,7 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := w.mark.held
-	made, err := removal.Rule(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
+	made := afterChange(t, saved, removal)
 	w = &world{t: t, file: made, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{t: t, file: saved, loads: 1, mark: mark{held: held}}
@@ -300,14 +314,11 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 // A change that gives beside what it takes is compared as he asked for it: saved
 // before the kill, it is held for nobody.
 func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
-	saved, err := excluding("/a/b")(verified(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	saved := afterChange(t, verified(t), excluding("/a/b"))
 	s, w := open(t, saved)
 	var held rules.HeldAccess
 	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
-	outcome(t, owned(t, s, ChangeCommand{Edit: excluding("/a/secrets")}), Done, "")
+	outcome(t, owned(t, s, excluding("/a/secrets")), Done, "")
 	w.mark.held = held
 	withheld(t, relaunch(t, w), w, false)
 	w.file, w.mark.held = saved, held
@@ -392,8 +403,8 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 	s, w := open(t, d)
 	mine := ByOwner(t.Context())
 	for _, command := range []ChangeCommand{
-		{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetCommands(s, authority.WorkspaceCommands) })},
-		{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, authority.RootScopedFiles) })},
+		commands(authority.WorkspaceCommands),
+		filePolicy(authority.RootScopedFiles),
 	} {
 		answer(t)(s.Announce(mine, AnnounceCommand{Change: command.Rule}))
 		outcome(t, owned(t, s, command), Done, "")
@@ -405,7 +416,7 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 
 // filePolicy chooses the owner's file policy.
 func filePolicy(policy authority.FilePolicy) ChangeCommand {
-	return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
+	return requested("policy", fmt.Sprintf(`{"filePolicy":%q}`, policy))
 }
 
 // Where nobody knows what became of the Stop before it, the announced change is
@@ -440,7 +451,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	s, w := open(t, verified(t))
 	mine := ByOwner(t.Context())
 	answer(t)(s.Publish(mine, PublishCommand{}))
-	answer(t)(s.Announce(mine, AnnounceCommand{Change: another(true).Edit}))
+	answer(t)(s.Announce(mine, AnnounceCommand{Change: another(true).Rule}))
 	answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
 	withheld(t, s, w, false)
 }
@@ -467,11 +478,7 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			w.mark.write, w.mark.remove = errPort, errPort
-			change := row.change.Rule
-			if change == nil {
-				change = row.change.Edit
-			}
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: change}))
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: row.change.Rule}))
 			row.later(s, w)
 			got, err := s.Retract(mine, RetractCommand{Unknown: row.unknown})
 			if err != nil || got.Code != row.code {
@@ -558,7 +565,7 @@ func TestAReductionOverAFileThatCannotBeReadIsHeld(t *testing.T) {
 			// Neither the readback, nor the reading after it, nor the one before the
 			// next change.
 			w.submit, w.stays, w.loads = errPort, true, 1
-			if got := change(t, s, ChangeCommand{Edit: opensComputer}); got.Status != Unknown || got.Withheld || !w.served {
+			if got := opensComputer(t, s); got.Status != Unknown || got.Withheld || !w.served {
 				t.Fatal(got.Status, got.Code, got.Withheld, w.served)
 			}
 			if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || !shown.Unread {
@@ -711,33 +718,21 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := w.mark.held
-	made, err := removal.Rule(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	since, err := another(true).Edit(made)
-	if err != nil {
-		t.Fatal(err)
-	}
+	made := afterChange(t, saved, removal)
+	since := afterChange(t, made, another(true))
 	w = &world{t: t, file: since, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, false)
 	// The folder that was taken away is held beside the new one.
-	both, err := another(true).Edit(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
+	both := afterChange(t, saved, another(true))
 	w = &world{t: t, file: both, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, true)
 }
 
 // Each reduction is held by itself, and one that is made again ends alone.
 func TestTwoReductionsAreHeldEachByItself(t *testing.T) {
-	d, err := another(true).Edit(verified(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := afterChange(t, verified(t), another(true))
 	s, w := open(t, d)
-	readOnly := ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetCommands(s, authority.NoCommands) })}
+	readOnly := commands(authority.NoCommands)
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	outcome(t, owned(t, s, readOnly), Refused, codeWriteFailed)
@@ -770,8 +765,8 @@ func TestFullWithdrawalBeforeSaveAndAfterUnknownStop(t *testing.T) {
 			s, w := open(t, verified(t).With("computer.commands", "full"))
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
-			change := ChangeCommand{Edit: rules.Ruled(func(state rules.State) (rules.Delta, error) { return rules.SetCommands(state, choice) })}
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: change.Edit}))
+			change := commands(choice)
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: change.Rule}))
 			if w.mark.held.None() || w.file.Text("computer.commands") != "full" {
 				t.Fatal("withdrawal missing before save")
 			}

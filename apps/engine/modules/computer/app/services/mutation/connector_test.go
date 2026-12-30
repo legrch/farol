@@ -152,14 +152,12 @@ func TestConnectorObservationFinalFenceWinsAfterDiskLoad(t *testing.T) {
 				if call == 2 {
 					e := f.connector.engine
 					e.gate.Lock()
+					e.attempt.Begin(f.store.record.Binding())
 					switch mode {
-					case "pending":
-						e.pending = true
 					case "lost-admit":
-						e.blocked = unknown("operation-store")
+						e.attempt.Finish(nil, "", unknown("operation-store"))
 					case "memory-only":
-						e.terminal = connectorCompletedRecord(t, f)
-						e.publication = "memory_only"
+						e.attempt.Finish(connectorCompletedRecord(t, f), "memory_only", nil)
 					}
 					e.gate.Unlock()
 				}

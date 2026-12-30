@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -19,7 +20,6 @@ import (
 type MutateCommand struct {
 	OperationID, CallID string
 	Request             ConnectorCommand
-	Run                 *Run
 }
 
 // MutateResult is the attempt's retained result.
@@ -35,21 +35,21 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, invalidRequest()
 	}
 	request := cmd.Request
-	if err := validateOwnerRequest(OwnerCommand{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
+	edit, err := folder.NewEdit(request.WorkspaceID, convert(request.Operation))
+	if err != nil {
 		return nil, &Boundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
 	if c.d.Digester == nil {
 		return nil, invalidRequest()
 	}
-	size, err := c.d.Digester.RequestSize(client.MutationDigestInput{WorkspaceID: request.WorkspaceID, Operation: convert(request.Operation)})
+	size, err := c.d.Digester.RequestSize(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
 	if err != nil || size > 512*1024 {
 		return nil, invalidRequest()
 	}
-	path, kind := target(request.Operation)
-	native, run := c.d.Native, cmd.Run
+	native, run := c.d.Native, on.run
 	if run != nil {
-		if !run.Bound || run.Native == nil || request.WorkspaceID != run.Workspace || path != state.ScratchPath(run.OperationID)+"/check.txt" {
+		if !run.Bound || run.Native == nil || run.Owner == nil || run.Owns == nil || !edit.ScratchFile(run.Workspace, run.OperationID) {
 			return nil, invalidRequest()
 		}
 		native = run.Native
@@ -63,7 +63,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, invalidRequest()
 	}
 	operation := cmd.OperationID
-	attempt := &Attempt{workspace: request.WorkspaceID, path: path, generation: generation}
+	attempt := &Attempt{workspace: edit.Workspace(), path: edit.Path(), generation: generation}
 	var owner *ledger.RunToken
 	if run != nil {
 		owner = run.Owner
@@ -101,13 +101,13 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	b, h := lease.Binding(), on.slot.Host()
 	selected := ConnectorSelection{ConnectorOwner: ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
-			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: kind}}
+			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
 	service, err := NewForConnectorExecution(selected, lease, c.d.Repository, native, c.d.Digester, c.d.Gate(), c.d.Clock)
 	if err != nil {
 		finish(nil, err, true)
 		return nil, err
 	}
-	if err := service.Check(ctx, request); err != nil {
+	if err := service.check(ctx, edit); err != nil {
 		// No mutation intent, journal write or native execution has been
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
@@ -115,7 +115,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		finish(nil, err, true)
 		return nil, err
 	}
-	out, err := service.Execute(ctx, request)
+	out, err := service.execute(ctx, edit)
 	if err == nil && out == nil {
 		err = &Boundary{}
 	} else if err != nil {
@@ -195,25 +195,6 @@ func (a *Attempt) Service() *ConnectorService {
 	return a.service
 }
 
-// Run is the self-test run a mutation belongs to; temporary until P10.
-// It never weakens ordinary connector admission.
-type Run struct {
-	// Workspace and OperationID are the run's workspace and scratch
-	// operation.
-	Workspace, OperationID string
-	// Owns reports, with the ledger Gate held, whether the run owns
-	// admission now.
-	Owns func() bool
-	// Owner is the run the ledger record keeps.
-	Owner *ledger.RunToken
-	// Native is the run's scratch-bound workspace, Bound whether it and the
-	// request are the run's own scratch check, and Generation the Computer
-	// generation its scratch was created under.
-	Native     store.MutableWorkspace
-	Bound      bool
-	Generation uint64
-}
-
 // Unsettled is an error after the engine was entered: it may have admitted or
 // completed an effect before the error, so only its retained result can
 // settle the attempt; a typed policy error alone cannot.
@@ -247,6 +228,8 @@ func outcomeUnknown() error { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN
 type Slotted struct {
 	c    *Connector
 	slot capability.Slot
+	// Only the self-test binds a scratch workspace to this call.
+	run *capability.SelfTestRun
 }
 
 // For binds the slot the operations of one request run on.
@@ -262,20 +245,6 @@ func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
 
 func (c *Connector) ready() bool {
 	return c != nil && c.d.Ledger != nil && c.d.Clock != nil && c.d.Gate != nil && c.d.Valid != nil
-}
-
-// target is the operation's relative path and kind.
-func target(op Operation) (string, state.Kind) {
-	switch v := op.(type) {
-	case Write:
-		return v.RelativePath, state.WriteKind
-	case Edit:
-		return v.RelativePath, state.EditKind
-	case Remove:
-		return v.RelativePath, state.RemoveKind
-	default:
-		return "", ""
-	}
 }
 
 // settled is a durable terminal result.

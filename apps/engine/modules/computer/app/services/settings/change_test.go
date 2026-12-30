@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -14,7 +15,7 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 	ruling := func(err error) rules.Change {
 		return func(*document.Object) (*document.Object, error) { return nil, err }
 	}
-	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	same := keep.Rule
 	for name, row := range map[string]struct {
 		command ChangeCommand
 		status  Status
@@ -42,11 +43,12 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 }
 
 func TestAHostCheckHoldsTheWithdrawnSourceUntilItIsSaved(t *testing.T) {
-	s, w := open(t, verified(t))
-	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
-		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
-	got := change(t, s, ChangeCommand{Edit: rules.RecordHost(host, "2026-10-04T09:00:00.000Z"), Host: true})
-	outcome(t, got, Done, "")
+	s, w, p, _ := choosing(t, verified(t))
+	p.answer = lacking("/x/codex", chosenDigest)
+	got := applies(t, pick(t, s, "/x/codex"))
+	if got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if got.Document.Text("nativeHosts.codex.executablePath") != "/x/codex" || s.floor != 0 || w.order() != "save" {
 		t.Fatal("host")
 	}
@@ -92,11 +94,13 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 // A first Codex is taken over settings that name none, a first run's too. Over a
 // file that cannot be read none is: nobody can say what it proves.
 func TestAFirstCodexIsNoneOverAnUnreadFile(t *testing.T) {
-	first := rules.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
-		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
-	command := ChangeCommand{Rule: rules.RecordHost(first, "2026-10-04T10:00:00.000Z"), Saved: first.Replaces, Host: true}
+	p := &program{answer: lacking("/y/codex", otherDigest), let: closed()}
+	p.answer.Version = "1.2.4"
 	s, w := open(t, nil)
-	outcome(t, change(t, s, command), Done, "")
+	s.deps.Codex, s.deps.BuildID = p, hex("c")
+	if got := applies(t, pick(t, s, "/y/codex")); got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if w.file.Text("nativeHosts.codex.executablePath") != "/y/codex" {
 		t.Fatal("not saved")
 	}
@@ -106,10 +110,12 @@ func TestAFirstCodexIsNoneOverAnUnreadFile(t *testing.T) {
 		"lost":          func(s *Service, _ *world) { s.lose() },
 	} {
 		s, w := open(t, verified(t))
+		s.deps.Codex, s.deps.BuildID = p, hex("c")
+		checked := pick(t, s, "/y/codex")
 		unread(s, w)
 		w.asked = nil
-		got := change(t, s, command)
-		if got.Status != Refused || got.Code != "SETTINGS_READ_FAILED" || w.file.At("nativeHosts.codex") != nil {
+		got := applies(t, checked)
+		if got.Status != connector.RecordRefused || got.Code != "SETTINGS_READ_FAILED" || w.file.At("nativeHosts.codex") != nil {
 			t.Error(name, got.Status, got.Code)
 		}
 	}
@@ -119,7 +125,7 @@ func TestAFirstCodexIsNoneOverAnUnreadFile(t *testing.T) {
 // publication of the change, and taken back where the change is not done.
 func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 	s, w := open(t, verified(t))
-	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	same := keep.Rule
 	for name, row := range map[string]struct {
 		command ChangeCommand
 		kept    bool
@@ -154,7 +160,8 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 		s, w := open(t, verified(t))
 		w.publish = errPort
 		order := []string{}
-		command := ChangeCommand{Edit: narrow, Beside: func() func() {
+		command := excluding("/a/b")
+		command.Beside = func() func() {
 			order = append(order, "taken")
 			return func() {
 				if len(s.turn) != 1 {
@@ -162,7 +169,7 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 				}
 				order = append(order, "undone")
 			}
-		}}
+		}
 		if got := ask(t, s, command); got.Status != Unknown {
 			t.Fatal(name, got)
 		}
@@ -184,7 +191,7 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 // done, adds none.
 func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 	refuse := func(*document.Object) bool { return false }
-	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	same := keep.Rule
 	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
 		s, w := open(t, verified(t))
 		state := func() *SnapshotResult {
@@ -218,7 +225,9 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 		}
 		// The change marks states itself before it is known to be lost.
 		w.publish = errPort
-		got = ask(t, s, ChangeCommand{Edit: narrow, Beside: beside})
+		command := excluding("/a/b")
+		command.Beside = beside
+		got = ask(t, s, command)
 		if got.Status != Unknown || stated || over <= before+1 || got.Sequence <= over || state().Sequence != got.Sequence {
 			t.Fatal(name, "unknown", got.Status, over, got.Sequence, state().Sequence)
 		}
@@ -229,7 +238,7 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.file = w.file.With("revision", uint64(7))
-	got := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) { return d, nil },
+	got := change(t, s, ChangeCommand{Edit: keep.Rule,
 		Settle: true, Admit: func() bool { return true }})
 	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
 	if !got.SourceChanged || w.order() != "" || w.file.Count("revision") != 7 {
@@ -254,7 +263,7 @@ func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 
 func TestAChangeIsOneRuleOrOneEdit(t *testing.T) {
 	s, w := open(t, verified(t))
-	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	same := keep.Rule
 	for name, command := range map[string]ChangeCommand{"both": {Rule: same, Edit: same}, "neither": {}} {
 		got := change(t, s, command)
 		if got.Status != Refused || got.Code != "SETTINGS_INPUT_INVALID" || w.order() != "" {

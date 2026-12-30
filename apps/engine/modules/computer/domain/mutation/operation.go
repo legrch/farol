@@ -160,6 +160,12 @@ func CheckPrecondition(op Operation, observed *string) error {
 	if observed != nil && !SHA256(*observed) {
 		return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
+	return checkVersion(op, observed)
+}
+
+// checkVersion is shared by the native precondition and the returned receipt.
+// Both callers have already validated the operation and the observed hash.
+func checkVersion(op Operation, observed *string) error {
 	var expected *string
 	switch v := op.(type) {
 	case Write:

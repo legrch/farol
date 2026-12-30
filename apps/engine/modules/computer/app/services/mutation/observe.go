@@ -29,11 +29,10 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	if !c.ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
 		return nil, invalidRequest()
 	}
-	observed, err := on.Observation(ctx, ObservationQuery{})
+	guard, err := on.observation(ctx)
 	if err != nil {
 		return nil, err
 	}
-	guard := observed.Observation
 	owner := ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID}
 	identity := owner.identity()
 	// Even an in-memory refusal is observed only under current read authority.

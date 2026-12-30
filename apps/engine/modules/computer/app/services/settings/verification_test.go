@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -26,7 +27,7 @@ func enable(t *testing.T, s *Service) {
 	}
 }
 
-// recordHost saves the Codex at /x/codex with what its check says of the controls.
+// recordHost states a bare host and its controls in the same writer turn.
 func recordHost(t *testing.T, s *Service, controls *settings.Controls) Outcome {
 	t.Helper()
 	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: controls.ExecutableSHA256, Version: "1.2.3", Protocol: "codex-app-server/v2",
@@ -46,11 +47,14 @@ func provenOf(t *testing.T, s *Service) *settings.Controls {
 // What a recorded host says of the further controls travels with the publications of
 // a launch that may control tasks, and of no other.
 func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
-	off, w := open(t, verified(t))
+	off, w, offCheck, _ := choosing(t, verified(t))
 	if provenOf(t, off) != nil {
 		t.Fatal("something was invented")
 	}
-	outcome(t, recordHost(t, off, measuredOf(chosenDigest, true)), Done, "")
+	offCheck.answer = handing("/x/codex", chosenDigest)
+	if got := applies(t, pick(t, off, "/x/codex")); got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if _, err := off.Publish(t.Context(), PublishCommand{}); err != nil || w.carried != nil || off.behind() {
 		t.Fatal("a launch without control published a proof", w.carried, err)
 	}
@@ -58,12 +62,15 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 		t.Fatalf("held %+v", got)
 	}
 
-	s, w := open(t, verified(t))
+	s, w, p, _ := choosing(t, verified(t))
 	enable(t, s)
 	if s.behind() {
 		t.Fatal("something was invented")
 	}
-	outcome(t, recordHost(t, s, measuredOf(chosenDigest, true)), Done, "")
+	p.answer = handing("/x/codex", chosenDigest)
+	if got := applies(t, pick(t, s, "/x/codex")); got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if got := w.carried; got == nil || got.ExecutableSHA256 != chosenDigest || got.Message == nil || got.Message.SchemaSHA256 != otherDigest || got.Interrupt != nil || s.behind() {
 		t.Fatalf("published %+v", got)
 	}
@@ -74,7 +81,10 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	}
 	// A check that proves nothing withdraws what an earlier one proved, and still
 	// says that this Codex was asked.
-	outcome(t, recordHost(t, s, measuredOf(chosenDigest, false)), Done, "")
+	p.answer.Controls = *measuredOf(chosenDigest, false)
+	if got := applies(t, pick(t, s, "/x/codex")); got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if got := w.carried; got == nil || got.ExecutableSHA256 != chosenDigest || got.Message != nil || s.behind() {
 		t.Fatalf("a withdrawn proof stayed published %+v", got)
 	}

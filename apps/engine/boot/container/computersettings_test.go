@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -355,31 +356,29 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 		t.Fatal(err)
 	}
 	const id = "00000000-0000-4000-8000-000000000003"
-	change := func(rule func(settings.State) (settings.Delta, error)) settingssvc.Outcome {
-		result, err := writer.Change(ctx, settingssvc.ChangeCommand{Rule: settings.Ruled(rule)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result.Outcome
+	added := (settingssvc.Folders{Settings: writer}).Add(ctx, settings.AddCommand{WorkspaceID: id, Root: folder, Label: "Work", Home: "/nonexistent-home",
+		Access: authority.ReadAccess, RootIdentity: &identity})
+	shown, err := writer.Snapshot(ctx, settingssvc.SnapshotQuery{})
+	if err != nil || added.Status != connector.RecordDone || shown.Served.Kind != "granted" {
+		t.Fatal("not published", added.Status, added.Code, shown, err)
 	}
-	added := change(func(s settings.State) (settings.Delta, error) {
-		return settings.Add(s, settings.AddCommand{WorkspaceID: id, Root: folder, Label: "Work", Home: "/nonexistent-home",
-			Access: authority.ReadAccess, RootIdentity: &identity})
-	})
-	if added.Status != settingssvc.Done || added.Served.Kind != "granted" {
-		t.Fatal("not published", added.Status, added.Code, added.Served.Kind)
+	write, err := (settingssvc.Changes{Settings: writer}).Applied(authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"` + id + `","access":"write"}`)})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Chmod(launch.StateDirectory, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	refused := change(func(s settings.State) (settings.Delta, error) {
-		return settings.SetAccess(s, id, authority.WriteAccess)
-	})
+	refused, err := write(ctx)
 	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if refused.Status != settingssvc.Refused || refused.Served.Kind != "none" {
-		t.Fatal("not withdrawn", refused.Status, refused.Code, refused.Served.Kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, err = writer.Snapshot(ctx, settingssvc.SnapshotQuery{})
+	if err != nil || refused.Status != connector.RecordRefused || shown.Served.Kind != "none" {
+		t.Fatal("not withdrawn", refused.Status, refused.Code, shown, err)
 	}
 	return runtime, writer
 }
