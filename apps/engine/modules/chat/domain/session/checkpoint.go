@@ -242,6 +242,12 @@ func (e Envelope) Value() codec.Object {
 	return value
 }
 
+// Admission is the exact request and epoch this checkpoint can prove.
+func (e Envelope) Admission() Admission {
+	return Admission{Binding: e.Binding, SourceEpoch: e.Epoch,
+		Request: Request{OperationID: e.OperationID, Source: e.Source, SourceBoundary: e.SourceBoundary}}
+}
+
 // Identity is what the session compares a checkpoint with.
 func (e Envelope) Identity() CheckpointIdentity {
 	return CheckpointIdentity{

@@ -28,7 +28,7 @@ type Conversation struct {
 	handle                 *Handle
 	root, previous, latest *Conversation
 	sendAuthorization      capability.SendAuthorization
-	retained               *retainedContinuation
+	retained               *Continuation
 }
 
 var _ capability.ConversationOwner = (*Conversation)(nil)
@@ -39,7 +39,7 @@ func (s *Service) createConversation(ctx context.Context, input conversation.Inp
 	return s.createConversationFrom(ctx, input, target, previous, authorization, nil)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
+func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *Continuation) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}

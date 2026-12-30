@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -68,7 +69,7 @@ func (c *Conversation) Authorize(ctx context.Context, current capability.SendCur
 		return errAccountUnavailable
 	}
 	b := c.original
-	scope := domainaccount.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	scope := conversation.AccountScope(b)
 	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval domainaccount.Approval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
@@ -84,7 +85,7 @@ func (c *Conversation) Authorize(ctx context.Context, current capability.SendCur
 			}
 		}
 		return current.WithCurrent(ctx, func(live turn.TurnBinding) error {
-			if !sameConversation(b, live) {
+			if live != b && !conversation.Succeeds(b, live) {
 				return errConversationCrossed
 			}
 			if checkModel != nil {
@@ -93,15 +94,4 @@ func (c *Conversation) Authorize(ctx context.Context, current capability.SendCur
 			return nil
 		})
 	})
-}
-
-func sameConversation(original, live turn.TurnBinding) bool {
-	if live == original {
-		return true
-	}
-	// The same captured guard follows the original conversation. Only its exact
-	// current capability supplies the successor turn; no receipt reconstructs it.
-	// TurnID reuse at a newer generation is valid when it differs from the
-	// immediate predecessor. The existing Follow owner enforces that comparison.
-	return live.ProfileID == original.ProfileID && live.BackendGeneration == original.BackendGeneration && live.OwnerID == original.OwnerID && live.SessionID == original.SessionID && live.TaskID == original.TaskID && live.TaskEpoch == original.TaskEpoch && live.ParticipantID == original.ParticipantID && live.TurnGeneration > original.TurnGeneration && live.OperationID != original.OperationID
 }

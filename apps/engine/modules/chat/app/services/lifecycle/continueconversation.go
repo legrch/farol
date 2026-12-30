@@ -7,16 +7,25 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// ContinueConversationCommand continues a retained predecessor. The witness and
-// the authorization of the one send are both required.
+// Continuation binds the original read witness to the disclosure guard.
+// Its zero value cannot continue a conversation. Admission pins the view on
+// its own copy so that every subsequent check uses the same predecessor.
+type Continuation struct {
+	witness       capability.HistoryPredecessor
+	authorization capability.SendAuthorization
+	view          capability.HistoryPredecessorView
+}
+
+func NewContinuation(witness capability.HistoryPredecessor, authorization capability.SendAuthorization) Continuation {
+	return Continuation{witness: witness, authorization: authorization}
+}
+
 type ContinueConversationCommand struct {
-	Witness       capability.HistoryPredecessor
-	Input         conversation.Input
-	Authorization capability.SendAuthorization
+	Previous Continuation
+	Input    conversation.Input
 }
 
 // ContinueConversationResult accompanies an error too: a turn that was admitted
@@ -27,45 +36,23 @@ type ContinueConversationResult struct{ Conversation *Conversation }
 // conversation. A caller-supplied view or provider ID cannot replace the witness.
 // Existing CID ownership and uncertain journal writes remain owned by admit.
 func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversationCommand) (*ContinueConversationResult, error) {
-	witness, input, authorization := cmd.Witness, cmd.Input, cmd.Authorization
-	if s == nil || authorization == nil {
+	r, input := cmd.Previous, cmd.Input
+	if s == nil || r.authorization == nil {
 		return nil, Invalid
 	}
-	v, err := predecessorView(ctx, witness)
+	v, err := predecessorView(ctx, r.witness)
 	if err != nil {
 		return nil, err
 	}
-	b, old := input.Binding, v.Binding
-	if !validBinding(old) || v.CurrentScope != (capability.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}) || old.ProfileID != b.ProfileID || old.OwnerID != b.OwnerID || old.BackendGeneration == b.BackendGeneration || old.OperationID == b.OperationID || old.TurnID == b.TurnID || !opaque.Valid(v.ResultID) || input.Selection != v.Requested || v.Evidence.Requested != v.Requested || v.Evidence.Observed != v.Observed {
+	b := input.Binding
+	reader := capability.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}
+	if v.CurrentScope != reader || !validBinding(v.Binding) || !opaque.Valid(v.ResultID) ||
+		!input.Resumes(v.Binding, v.Requested, v.Observed, v.Evidence) {
 		return nil, Mismatch
 	}
-	// Recovery preserves the original configured mapping just like Follow.
-	// Zero remains unknown; a new request cannot invent or discard provenance.
-	if input.Resolution != v.Evidence.Resolution {
-		return nil, Mismatch
-	}
-	// The old record has no Required mask. A known effort observation cannot be
-	// weakened to optional; models without an effort control remain supported.
-	minimum := selection.RequiredControls{Model: true, Effort: v.Observed.Effort.Known(), Mode: v.Requested.Mode != "", Connector: v.Requested.ToolsEnabled}
-	if !v.Observed.Matches(v.Requested, minimum) || !input.Required.Valid(input.Selection) || (minimum.Effort && !input.Required.Effort) {
-		return nil, Mismatch
-	}
-	r := &retainedContinuation{witness: witness, view: v}
-	target := conversation.Target{Mode: conversation.OwnedSaved, Required: input.Required, ConversationID: v.ProviderConversationID, PreviousUserTurnID: v.ProviderUserTurnID, PreviousReplyID: v.ProviderReplyID, Selection: input.Selection, Resolution: input.Resolution}
-	guard := func(ctx context.Context, current capability.SendCurrent) error {
-		if err := r.current(ctx); err != nil {
-			return err
-		}
-		// Authorization may qualify Computer outside the read gate. Only its
-		// final synchronous capability callback nests reader -> Chat guards.
-		if err := authorization(ctx, &retainedSendCurrent{retained: r, current: current}); err != nil {
-			return err
-		}
-		// A consumer may yield after its last capability callback. Refuse a
-		// withdrawal observed before it returns to the dispatch owner.
-		return r.current(ctx)
-	}
-	c, err := s.createConversationFrom(ctx, input, target, nil, guard, r)
+	r.view = v
+	target := input.After(v.ProviderConversationID, v.ProviderUserTurnID, v.ProviderReplyID)
+	c, err := s.createConversationFrom(ctx, input, target, nil, r.authorize, &r)
 	if c == nil {
 		return nil, err
 	}
@@ -74,7 +61,7 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 
 // Ordinary new/follow intent digests retain their existing representation.
 // Retained lineage is bound to the new turn without serializing its payload.
-func (s *Service) conversationDigest(binding turn.TurnBinding, target conversation.Target, prompt string, r *retainedContinuation) (string, error) {
+func (s *Service) conversationDigest(binding turn.TurnBinding, target conversation.Target, prompt string, r *Continuation) (string, error) {
 	if r == nil {
 		return s.intentDigest(binding, target, prompt)
 	}
@@ -89,7 +76,7 @@ func (s *Service) conversationDigest(binding turn.TurnBinding, target conversati
 }
 
 type retainedSendCurrent struct {
-	retained *retainedContinuation
+	retained *Continuation
 	current  capability.SendCurrent
 }
 
@@ -145,11 +132,18 @@ func (c *retainedSendCurrent) AccountSnapshot(ctx context.Context) (approval.Acc
 	return out, nil
 }
 
-// A retained continuation keeps provenance and its original read witness apart
-// from the mandatory fresh disclosure guard. It restores no live handle.
-type retainedContinuation struct {
-	witness capability.HistoryPredecessor
-	view    capability.HistoryPredecessorView
+func (r *Continuation) authorize(ctx context.Context, current capability.SendCurrent) error {
+	if err := r.current(ctx); err != nil {
+		return err
+	}
+	// Authorization may qualify Computer outside the read gate. Only its
+	// final synchronous capability callback nests reader -> Chat guards.
+	if err := r.authorization(ctx, &retainedSendCurrent{retained: r, current: current}); err != nil {
+		return err
+	}
+	// A consumer may yield after its last capability callback. Refuse a
+	// withdrawal observed before it returns to the dispatch owner.
+	return r.current(ctx)
 }
 
 func predecessorView(ctx context.Context, witness capability.HistoryPredecessor) (capability.HistoryPredecessorView, error) {
@@ -172,7 +166,7 @@ func predecessorView(ctx context.Context, witness capability.HistoryPredecessor)
 	return view, nil
 }
 
-func (r *retainedContinuation) current(ctx context.Context) error {
+func (r *Continuation) current(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
@@ -186,7 +180,7 @@ func (r *retainedContinuation) current(ctx context.Context) error {
 	return nil
 }
 
-func sameRetained(a, b *retainedContinuation) bool {
+func sameRetained(a, b *Continuation) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}

@@ -22,7 +22,7 @@ import { intention } from "./intents";
 import type { ActionDispatch, Actions } from "./actions";
 import { permitted, type Receipts } from "../admission/permitted";
 
-export type RunWindow = Readonly<{
+type RunWindow = Readonly<{
   facade: RendererFacade;
   feedback: Receipts;
   pageOf(destination: Destination): FeedbackPage;

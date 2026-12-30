@@ -33,13 +33,11 @@ func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversation
 		s.deps.Gate.Unlock()
 		return nil, Unsettled
 	}
-	old := h.fixed
-	b := input.Binding
-	if old.ProfileID != b.ProfileID || old.BackendGeneration != b.BackendGeneration || old.OwnerID != b.OwnerID || old.SessionID != b.SessionID || old.TaskID != b.TaskID || old.TaskEpoch != b.TaskEpoch || old.ParticipantID != b.ParticipantID || input.Selection != h.target.Selection || input.Required != h.target.Required || input.Resolution != h.target.Resolution || b.OperationID == old.OperationID || b.TurnID == old.TurnID || b.TurnGeneration <= old.TurnGeneration {
+	if !input.Follows(h.fixed, h.target) {
 		s.deps.Gate.Unlock()
 		return nil, Mismatch
 	}
-	target := conversation.Target{Mode: conversation.OwnedSaved, Required: input.Required, ConversationID: previous.providerID, Selection: input.Selection, PreviousUserTurnID: h.output.UserID, PreviousReplyID: h.output.ReplyID, Resolution: input.Resolution}
+	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
 	c, err := s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)

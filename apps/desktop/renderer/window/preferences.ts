@@ -25,7 +25,7 @@ export function shortcutsReply(
   return { id: "shortcuts", state: "applied", code: null };
 }
 
-export type PreferencePorts = Readonly<{
+type PreferencePorts = Readonly<{
   api: Pick<PreloadApi, "setNavigationShortcuts">;
   patch: (change: Change) => void;
   disposed: () => boolean;
@@ -38,7 +38,7 @@ export type PreferencePorts = Readonly<{
   keepShortcuts: (value: NavigationShortcuts) => void;
 }>;
 
-export type Preferences = Readonly<{
+type Preferences = Readonly<{
   appearance: (value: Appearance) => void;
   shortcuts: (value: NavigationShortcuts) => Promise<Intent>;
 }>;

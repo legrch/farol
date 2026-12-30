@@ -5,7 +5,8 @@ import { useActions } from "../../command/dispatch/owner";
 import { unavailableText } from "../../command/controls/unavailable";
 import type { PageProps, SettingsProps } from "../../command/dispatch/actions";
 import { AppearancePage } from "./appearance";
-import { General, SupportGroup } from "./general";
+import { General } from "./general";
+import { SupportGroup } from "./support";
 import { Shortcuts } from "./shortcuts";
 
 export function Settings({ snapshot, facade }: SettingsProps) {

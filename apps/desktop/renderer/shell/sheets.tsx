@@ -23,12 +23,13 @@ type SheetsProps = Readonly<{
 }>;
 
 /** The sheet that is open over the page. */
-export function Sheets(props: SheetsProps) {
-  // Keyed: a sheet that replaces another is a new one, never its reuse.
-  return <Sheet key={props.snapshot.overlay} {...props} />;
-}
-
-function Sheet({ snapshot, facade, filter, onFilter, heading }: SheetsProps) {
+export function Sheets({
+  snapshot,
+  facade,
+  filter,
+  onFilter,
+  heading,
+}: SheetsProps) {
   switch (snapshot.overlay) {
     case "chat-conversations":
       return (

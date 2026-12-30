@@ -17,11 +17,13 @@ func TestRetiredEpochNamesOnlyTheExactStep(t *testing.T) {
 	retired := f.current
 	next, err := retired.ActivateNextEpoch()
 	check(t, err)
-	if epoch, request, ok := retiredEpoch(retired, next); !ok || epoch != 1 || request != numbered(1) {
-		t.Fatal(epoch, request, ok)
+	if done, ok := next.Completed(); !ok || !retired.RetiredBy(next) || done.SourceEpoch != 1 || done.Request != numbered(1) {
+		t.Fatal(done, ok)
 	}
 	other := "other"
 	for name, change := range map[string]func(existing, next *session.Session){
+		"binding":    func(_, n *session.Session) { n.Binding.ProviderProfileID = "another" },
+		"unaccepted": func(e, _ *session.Session) { e.Phase = session.HandoffOffered },
 		"phase":      func(e, _ *session.Session) { e.Phase = session.HostContextConfirmed },
 		"no op":      func(e, _ *session.Session) { e.Operation = nil },
 		"epoch":      func(_, n *session.Session) { n.Epoch = 3 },
@@ -33,7 +35,7 @@ func TestRetiredEpochNamesOnlyTheExactStep(t *testing.T) {
 	} {
 		existing, after := retired, next
 		change(&existing, &after)
-		if _, _, ok := retiredEpoch(existing, after); ok {
+		if existing.RetiredBy(after) {
 			t.Errorf("%s writes a proof", name)
 		}
 	}
@@ -69,4 +71,19 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	// The head's own operation is accepted without evidence.
 	check(t, removeAll(s.layout.Completion(binding, "operation-2")))
 	want("operation-2", true)
+
+	// A stored checkpoint alone cannot stand in for the accepted request.
+	active, found, err := s.Load(ctx, binding)
+	check(t, err)
+	if !found || active.LastCompletedRequest == nil {
+		t.Fatal("missing active session")
+	}
+	crossed := *active.LastCompletedRequest
+	crossed.SourceBoundary = "another"
+	for _, request := range []*session.Request{&crossed, nil} {
+		changed := active
+		changed.LastCompletedRequest = request
+		check(t, s.Save(ctx, changed, nil))
+		want("operation-2", false)
+	}
 }

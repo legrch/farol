@@ -5,7 +5,7 @@ import {
 import type { WindowSnapshot } from "../contract/snapshot";
 
 /** Revisions captured before a read, compared again when its reply arrives. */
-export type ReadRevisions = Readonly<{
+type ReadRevisions = Readonly<{
   stale: number;
   history: number;
 }>;

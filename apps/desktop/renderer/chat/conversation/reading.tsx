@@ -1,6 +1,7 @@
 import { useTurnControls, type ReadConversationProps } from "./controls";
 import { full } from "./model";
-import { CurrentTurn, PreviousTurns } from "./turn";
+import { CurrentTurn } from "./turn";
+import { PreviousTurns } from "./history";
 
 export type { ReadConversationProps };
 

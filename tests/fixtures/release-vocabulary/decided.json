@@ -799,6 +799,10 @@
         "xn--",
         "yes"
       ]
+    },
+    {
+      "why": "Never saved: the domain now also checks an address against the loopback origin of the test page before it is kept.",
+      "added": ["http://127.0.0.1", "http://127.0.0.1:"]
     }
   ],
   "chat-task-journal": [
@@ -1143,6 +1147,10 @@
         "unresolvedQuestions",
         "validation"
       ]
+    },
+    {
+      "why": "Not new: the mode of a thread without a named one was already saved as this word; the rule moved from the service to the domain.",
+      "added": ["default"]
     }
   ],
   "task-journal": [

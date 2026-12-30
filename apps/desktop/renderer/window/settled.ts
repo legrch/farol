@@ -3,7 +3,7 @@ import type { Intent } from "../contract/intent";
 import type { SignIn } from "../chat/session/observation";
 import { completesSetupKey } from "../pages/setup/completion";
 
-export type SettledPorts = Readonly<{
+type SettledPorts = Readonly<{
   signin: Pick<SignIn, "afterCommand" | "confirm" | "returnAfterConfirmed">;
   completeSetup: () => void;
 }>;

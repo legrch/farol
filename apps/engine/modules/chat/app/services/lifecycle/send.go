@@ -52,7 +52,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		// coherent snapshot before dispatch; a pre-stage read can miss promotion.
 		target, intentDigest = h.target, h.digest
 		if target.Mode != "" {
-			var retained *retainedContinuation
+			var retained *Continuation
 			if h.conversation != nil {
 				retained = h.conversation.retained
 			}
@@ -209,8 +209,4 @@ func browserLease(r turn.Reservation) browser.Lease {
 func browserBinding(b turn.Binding) browser.Binding {
 	d := b.Document
 	return browser.Binding{ProviderState: browser.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
-}
-
-func sameConversationOwner(a, b turn.TurnBinding) bool {
-	return a.ProfileID == b.ProfileID && a.BackendGeneration == b.BackendGeneration && a.OwnerID == b.OwnerID && a.SessionID == b.SessionID && a.TaskID == b.TaskID && a.TaskEpoch == b.TaskEpoch && a.ParticipantID == b.ParticipantID
 }

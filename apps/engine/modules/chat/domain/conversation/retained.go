@@ -47,7 +47,34 @@ type Record struct {
 // the page did not give, and marks the conversation unresolved. It refuses an
 // operation or an address that no record may hold.
 func NewRecord(operationID string, address *string, at time.Time) (Record, bool) {
-	record := Record{State: RecordUnresolved, OperationID: operationID, UpdatedAt: at.UTC().Format(stamp)}
+	return newRecord(operationID, address, at.UTC().Format(stamp))
+}
+
+// ReadRecord checks the stored state and reason against the address. Only an
+// unresolved conversation has a reason, and only a retained one has an address.
+func ReadRecord(state RecordKind, operationID, updatedAt string, address, reason *string) (Record, bool) {
+	if address == nil {
+		if reason == nil || *reason != AddressUnavailable {
+			return Record{}, false
+		}
+	} else if reason != nil {
+		return Record{}, false
+	}
+	record, ok := newRecord(operationID, address, updatedAt)
+	if !ok || record.State != state {
+		return Record{}, false
+	}
+	return record, true
+}
+
+func newRecord(operationID string, address *string, updatedAt string) (Record, bool) {
+	if !uuid.V4(operationID) {
+		return Record{}, false
+	}
+	if at, err := time.ParseInLocation(stamp, updatedAt, time.UTC); err != nil || at.Format(stamp) != updatedAt {
+		return Record{}, false
+	}
+	record := Record{State: RecordUnresolved, OperationID: operationID, UpdatedAt: updatedAt}
 	if address != nil {
 		kept, ok := Address(*address)
 		if !ok {
@@ -55,28 +82,17 @@ func NewRecord(operationID string, address *string, at time.Time) (Record, bool)
 		}
 		record.State, record.Address = RecordRetained, kept
 	}
-	if !record.Valid() {
-		return Record{}, false
-	}
 	return record, true
 }
 
-// Valid reports whether the record is one that the file may hold as it stands.
+// Valid also requires an address already in its stored form.
 func (r Record) Valid() bool {
-	if !uuid.V4(r.OperationID) {
-		return false
+	var address *string
+	if r.State == RecordRetained {
+		address = &r.Address
 	}
-	if at, err := time.ParseInLocation(stamp, r.UpdatedAt, time.UTC); err != nil || at.Format(stamp) != r.UpdatedAt {
-		return false
-	}
-	switch r.State {
-	case RecordRetained:
-		kept, ok := Address(r.Address)
-		return ok && kept == r.Address
-	case RecordUnresolved:
-		return r.Address == ""
-	}
-	return false
+	record, ok := newRecord(r.OperationID, address, r.UpdatedAt)
+	return ok && record == r
 }
 
 // Address is the address a record keeps for the given text: without the blanks

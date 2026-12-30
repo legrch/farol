@@ -4,7 +4,7 @@ import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change, Consequence } from "../kit/change";
 import { immutable } from "../kit/freeze";
 
-export type StorePorts = Readonly<{
+type StorePorts = Readonly<{
   /** Asked in this order, each of what the one before it left. */
   consequences: readonly Consequence[];
   /** The change was published and every listener was told. */

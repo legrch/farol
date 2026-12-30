@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   createTaskCanceller,
   type TaskCancelOutcome,
-} from "../navigation/conversation";
+} from "../navigation/cancel";
 import type { ActiveTurn, TurnCall, TurnRoute } from "./begin";
 import type { LiveRoute } from "../surface/live";
 import type {
