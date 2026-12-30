@@ -33,7 +33,7 @@ import { afterSettled } from "./settled";
 import { createStore } from "./store";
 import { createWrites } from "./writes";
 
-export type OwnerPorts = Readonly<{
+type OwnerPorts = Readonly<{
   api: PreloadApi;
   /** The window itself: what an owner asks of it goes where the views' does. */
   facade: Pick<

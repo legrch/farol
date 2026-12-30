@@ -13,7 +13,7 @@ import { configurationIntent } from "./configure";
 import { intentPatch } from "./latch";
 import type { Readback } from "./readback";
 
-export type WritePorts = Readonly<{
+type WritePorts = Readonly<{
   observe: PreloadApi["configure"];
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;

@@ -28,7 +28,7 @@ import { BootstrapProjectionSchema } from "./snapshot";
  */
 
 /** What the readback reads and writes; the controller owns each. */
-export type ReadbackPorts = Readonly<{
+type ReadbackPorts = Readonly<{
   /** The one bridge call a native readback makes. */
   api: Pick<PreloadApi, "bootstrap">;
   /** The live window snapshot, read again at every decision. */

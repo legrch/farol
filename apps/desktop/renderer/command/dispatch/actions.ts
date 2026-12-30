@@ -11,7 +11,7 @@ export type SettingsProps = Readonly<{
   snapshot: WindowSnapshot;
   facade: RendererFacade;
 }>;
-export type SetupStepProps = Readonly<{
+type SetupStepProps = Readonly<{
   setupStep?: "signin" | "connection" | "folders" | "attachment" | undefined;
   setupTestActionHost?: HTMLElement | null | undefined;
   setupInputsChanged?: boolean | undefined;

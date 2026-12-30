@@ -1,15 +1,13 @@
 import type { BrowserWindow, Session, WebContents } from "electron";
 import {
-  applyRouteTitle,
   createConversationUrls,
-  createManualTargets,
-  createRouteReset,
   routeOwnsContents,
-  routeTitle,
   type ConversationUrls,
-  type ManualTargets,
-  type TaskCancelOutcome,
 } from "./navigation/conversation";
+import { type TaskCancelOutcome } from "./navigation/cancel";
+import { applyRouteTitle, routeTitle } from "./navigation/title";
+import { createRouteReset } from "./navigation/reset";
+import { createManualTargets, type ManualTargets } from "./navigation/target";
 import type { ChatGptSignInStatusObservation } from "./observation/observe";
 import type { ChatGptPhysicalApi } from "../physical/api";
 import { RouteDocument } from "./navigation/document";

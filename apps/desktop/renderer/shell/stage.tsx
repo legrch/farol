@@ -11,7 +11,7 @@ import { Settings } from "../pages/settings/settings";
 import { Setup } from "../pages/setup/setup";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { EngineStopped } from "./engine";
+import { EngineStopped } from "./stopped";
 import { useScrollPositions } from "./hooks";
 import { staleSentence } from "./model";
 
@@ -51,7 +51,9 @@ export function Stage({
             onAnswer={(action, id) => facade.answerPageNotice?.(action, id)}
           />
         )}
-      <EngineStopped snapshot={snapshot} facade={facade} />
+      {snapshot.engine === "stopped" && (
+        <EngineStopped snapshot={snapshot} facade={facade} />
+      )}
       {stale && (
         <div className="notice" role="status">
           {stale}

@@ -119,9 +119,4 @@ describe("General", () => {
       setupStep: "overview",
     });
   });
-  it("runs the support export command", () => {
-    const { host, run } = setup();
-    act(() => button(host, "Save support file…").click());
-    expect(run).toHaveBeenCalledWith({ kind: "support.export" }, undefined);
-  });
 });

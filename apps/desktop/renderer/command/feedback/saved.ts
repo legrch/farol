@@ -4,7 +4,7 @@ import { outcomeUnconfirmed, toMakeAgain } from "./unconfirmed";
 import { savedWhole } from "../../computer/settings/shown";
 
 /** A write of the general settings, which a read of the saved value answers. */
-export const GENERAL_WRITE = "settings:general.update:";
+const GENERAL_WRITE = "settings:general.update:";
 
 /**
  * A write nobody confirmed that a read of the saved settings answers: what it
