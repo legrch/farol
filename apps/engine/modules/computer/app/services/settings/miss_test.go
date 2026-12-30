@@ -10,7 +10,7 @@ func TestAMissedCommandIsHeldOverALostWriterAlone(t *testing.T) {
 		if lost {
 			s.lose()
 		}
-		if _, err := s.Miss(ByOwner(t.Context()), MissCommand{}); err != nil {
+		if _, err := s.Miss(asOwner(t.Context()), MissCommand{}); err != nil {
 			t.Fatal(err)
 		}
 		if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || shown.Withheld != lost {

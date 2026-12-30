@@ -16,7 +16,7 @@ func TestATakeoverIsDecidedWithTheLaunchStart(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.expect("")
-	if got := w.service.start(0, false); got != Started {
+	if got := w.service.start(0, false); got != started {
 		t.Fatal(got)
 	}
 }

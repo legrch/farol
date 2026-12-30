@@ -73,7 +73,7 @@ func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*Append
 		}
 		entries, admitted = append(entries, event.Row), append(admitted, n)
 	}
-	outcome := Kept
+	outcome := kept
 	if len(entries) > 0 {
 		if s.add(entries) != nil {
 			outcome = unknown

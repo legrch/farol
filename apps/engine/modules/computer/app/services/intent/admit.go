@@ -151,7 +151,7 @@ func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, err
 	if !s.deps.Root.Inactive(fence) {
 		return nil, s.deps.Unavailable()
 	}
-	policy, err := Policy(approval, cmd.WorkspaceIDs, s.deps.ValidID, s.deps.Unavailable)
+	policy, err := narrow(approval, cmd.WorkspaceIDs, s.deps.ValidID, s.deps.Unavailable)
 	if err != nil {
 		return nil, err
 	}

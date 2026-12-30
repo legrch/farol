@@ -98,7 +98,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 	close(blocked.release)
 	l.calls.join(t.Context())
 	l.calls.closed = false
-	if got, err := l.Append(t.Context(), row(t)); err != nil || got.Entries[0] != Kept || store.appends != 2 {
+	if got, err := l.Append(t.Context(), row(t)); err != nil || got.Entries[0] != kept || store.appends != 2 {
 		t.Fatal(got, err, store.appends)
 	}
 }

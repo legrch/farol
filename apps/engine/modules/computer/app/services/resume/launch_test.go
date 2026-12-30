@@ -12,7 +12,7 @@ import (
 
 func TestTheLaunchChecksTheOlderFoldersAndStartsOnce(t *testing.T) {
 	w := compose(t, older(ready()))
-	if got := w.launch(); got != Started {
+	if got := w.launch(); got != started {
 		t.Fatal(got)
 	}
 	w.expect("verify:other verify:written start")
@@ -50,7 +50,7 @@ func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
 // not end cleanly.
 func TestTheSuccessorOfALostCoreResumes(t *testing.T) {
 	w := compose(t, ready())
-	if got := w.launch(func(c *LaunchCommand) { c.PreviousRunClean, c.Successor = false, true }); got != Started {
+	if got := w.launch(func(c *LaunchCommand) { c.PreviousRunClean, c.Successor = false, true }); got != started {
 		t.Fatal(got)
 	}
 	w.expect("start")
@@ -107,7 +107,7 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 		}
 		return stopped
 	}
-	if got := w.launch(); got != Waiting || !w.restoring() {
+	if got := w.launch(); got != waiting || !w.restoring() {
 		t.Fatal(got, w.restoring())
 	}
 	until(t, func() bool { return w.pending() == 1 })
@@ -144,8 +144,8 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 		want   Outcome
 		events string
 	}{
-		"an unknown check":   {checks(connector.RecordUnknown, ""), Unknown, "verify:other reread"},
-		"an unknown start":   {starts(connector.RecordUnknown), Unknown, "verify:other verify:written start"},
+		"an unknown check":   {checks(connector.RecordUnknown, ""), unknown, "verify:other reread"},
+		"an unknown start":   {starts(connector.RecordUnknown), unknown, "verify:other verify:written start"},
 		"a refused start":    {starts(connector.RecordRefused), startRefused, "verify:other verify:written start"},
 		"a recorded refusal": {checks(connector.RecordDone, "WORKSPACE_DENIED"), verificationRefused, "verify:other"},
 	} {
@@ -172,7 +172,7 @@ func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 			}
 			w := compose(t, ready())
 			w.start = busy
-			if got := w.launch(); got != Waiting {
+			if got := w.launch(); got != waiting {
 				t.Fatal(got)
 			}
 			w.fire()
@@ -191,7 +191,7 @@ func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					w := compose(t, ready())
 					w.start = busy
-					if got := w.launch(); got != Waiting {
+					if got := w.launch(); got != waiting {
 						t.Fatal(got)
 					}
 					w.armed()

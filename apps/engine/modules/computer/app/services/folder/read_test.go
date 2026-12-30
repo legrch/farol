@@ -106,7 +106,7 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 				w.entered, w.hung = entered, map[string]chan struct{}{"/farol-folders/c": mounted}
 			},
 			func(t *testing.T, w *world, s *Service) Outcome {
-				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: Picked{Answer: PickChosen, Root: "/farol-folders/c",
+				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
 					Label: "c", Identity: w.disk["/farol-folders/c"]}}))
 				return must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome
 			}, refusal(rules.CodeRootChanged), refusal(rules.CodeRootChanged)},
@@ -146,7 +146,7 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 			func(t *testing.T, _ *world, s *Service) Outcome {
 				admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 				expect(t, admitted.Outcome, Done, "")
-				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: PickChosen,
+				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen,
 					Path: admitted.Root + "/a.txt"})).Outcome
 			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 	} {

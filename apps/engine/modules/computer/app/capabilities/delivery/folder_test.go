@@ -259,7 +259,7 @@ func previewed(t *testing.T, owner *service.Service) string {
 	if err != nil || admitted.Status != service.Done {
 		t.Fatal(admitted, err)
 	}
-	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: service.PickChosen, Path: admitted.Root + "/a.txt"})
+	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"})
 	if err != nil || shown.Status != service.Done {
 		t.Fatal(shown, err)
 	}

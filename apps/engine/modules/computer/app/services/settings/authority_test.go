@@ -93,7 +93,7 @@ func TestWithdrawalSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := apply(ByOwner(t.Context())); err != nil || got.Status != connector.RecordDone {
+	if got, err := apply(asOwner(t.Context())); err != nil || got.Status != connector.RecordDone {
 		t.Fatal(got, err)
 	}
 	restarted, saved := open(t, w.file)
@@ -108,7 +108,7 @@ func TestWithdrawalSurvivesRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := grant(ByOwner(t.Context())); err != nil || got.Status != connector.RecordRefused || got.Code != string(settings.AuthorityMoved) || saved.file.Text("computer.commands") != "none" {
+		if got, err := grant(asOwner(t.Context())); err != nil || got.Status != connector.RecordRefused || got.Code != string(settings.AuthorityMoved) || saved.file.Text("computer.commands") != "none" {
 			t.Fatal(level, got, err)
 		}
 	}
@@ -143,7 +143,7 @@ func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 			outcome(t, owned(t, s, Writer{Edit: settings.Visit("verify")}), Done, "")
 			want, level = connector.RecordRefused, authority.NoCommands
 		}
-		got, err := apply(ByOwner(t.Context()))
+		got, err := apply(asOwner(t.Context()))
 		if err != nil || got.Status != want {
 			t.Fatal(moved, got, err)
 		}
@@ -172,7 +172,7 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 				before = before.With("computer.workspaces", []any{folder.With("excludedPaths", []any{"/a/b"})})
 			}
 			s, w := open(t, before)
-			ctx := ByOwner(t.Context())
+			ctx := asOwner(t.Context())
 			changes := Changes{Settings: s}
 			generation := before.Count("computer.generation")
 			grant.Generation = &generation
@@ -370,7 +370,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
 	for _, intervenes := range []bool{false, true} {
 		s, w := open(t, verified(t).With("computer.commands", "full").Without("computer.filePolicy"))
-		ctx := ByOwner(t.Context())
+		ctx := asOwner(t.Context())
 		changes := Changes{Settings: s}
 		withdraw := authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"workspace"}`)}
 		apply, err := changes.Applied(withdraw)

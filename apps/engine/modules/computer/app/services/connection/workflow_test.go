@@ -200,7 +200,7 @@ func TestAStopDuringTheKeyWriteAllowsOnlyItsSettlement(t *testing.T) {
 	s := serve(t, w)
 	s.deps.Keys = interrupted{w: w, stop: func() {
 		seen, _ := s.Watch(context.Background(), WatchQuery{})
-		if seen.Step != KeySaved || seen.Outcome != 0 {
+		if seen.Step != keySaved || seen.Outcome != 0 {
 			t.Fatal(seen.Step, seen.Outcome)
 		}
 		_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
@@ -239,13 +239,13 @@ func TestAnExplicitRecoverySkipsDiscoveryAndOnlyNamesItsOwnFence(t *testing.T) {
 	recovery := connector.KeyRecovery{Revision: doc.Revision, Generation: doc.Connector.Generation}
 	request := ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: doc.Revision, Key: &secret, Recovery: &recovery}
 	got, _ := s.Connect(context.Background(), request)
-	if got.Status != Refused || got.Step != KeySaved || got.Code != "CONNECTOR_RECOVERY_STALE" {
+	if got.Status != Refused || got.Step != keySaved || got.Code != "CONNECTOR_RECOVERY_STALE" {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "key tunnel", "release", "answered")
 	recovery.Revision++
 	got, _ = s.Connect(context.Background(), request)
-	if got.Status != Refused || got.Step != KeyAdmission {
+	if got.Status != Refused || got.Step != keyAdmission {
 		t.Fatal(got)
 	}
 }
@@ -307,7 +307,7 @@ func TestAReplacementWaitsForItsOwnConfirmedStop(t *testing.T) {
 		if halt != Done && (got.Step != stopping || got.Status != halt) {
 			t.Fatal(got)
 		}
-		if halt == Done && (got.Step != KeySaved || got.Status != Unknown) {
+		if halt == Done && (got.Step != keySaved || got.Status != Unknown) {
 			t.Fatal(got, w.noted())
 		}
 		calls := w.noted()
@@ -350,7 +350,7 @@ func TestConnectRefusesAnUnfencedRecoveryBeforeStopping(t *testing.T) {
 	command.Revision = held.Revision
 	command.Recovery = &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
 	got, _ := s.Connect(t.Context(), command)
-	if got.Status != Refused || got.Code != "CONNECTOR_RECOVERY_STALE" || got.Step != KeyAdmission {
+	if got.Status != Refused || got.Code != "CONNECTOR_RECOVERY_STALE" || got.Step != keyAdmission {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "release", "answered")

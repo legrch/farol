@@ -431,7 +431,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 		"ended lifetime": {func(h *harness, _ *OpenCommand) context.Context { h.service.cancel(); return context.Background() }},
 		"current slot":   {func(h *harness, _ *OpenCommand) context.Context { h.open("first"); return context.Background() }},
 		"attempt window spent": {func(h *harness, _ *OpenCommand) context.Context {
-			for range OpenBurst {
+			for range openBurst {
 				h.service.recentOpens = append(h.service.recentOpens, h.clock.now)
 			}
 			return context.Background()
@@ -605,7 +605,7 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 		"runtime":     func(_ *harness, cmd *OpenCommand) { cmd.RuntimeID = "runtime" },
 		"spent window": func(h *harness, _ *OpenCommand) {
 			h.root.claimErr = errors.New("unreachable")
-			h.service.recentOpens = slices.Repeat([]time.Time{h.clock.now}, OpenBurst)
+			h.service.recentOpens = slices.Repeat([]time.Time{h.clock.now}, openBurst)
 		},
 	}
 	for name, mismatch := range mismatches {
@@ -619,7 +619,7 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 			if out != nil || err == nil || closed == nil || !closed.Consumed || closed.OwnerStopped || !closed.Retired {
 				t.Fatal(out, err, closed)
 			}
-			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != OpenBurst*boolInt(name == "spent window") {
+			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != openBurst*boolInt(name == "spent window") {
 				t.Fatal("refused recovery", log)
 			}
 			h.root.claimErr = nil

@@ -479,48 +479,8 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/audit",
-      "detail": "No other production package uses Kept"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/authority",
-      "detail": "No other production package uses AuthorityChange"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/authority",
       "detail": "No other production package uses Writer"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Connected"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses KeyAdmission"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses KeySaved"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Network"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Sleep"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Wake"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -531,21 +491,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/folder",
       "detail": "No other production package uses For"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/folder",
-      "detail": "No other production package uses PickCancelled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/folder",
-      "detail": "No other production package uses PickChosen"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses ErrDependencies"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -566,11 +511,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Policy"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -825,32 +765,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses CheckFailed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Passed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses Service.Idle"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Started"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Unknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Waiting"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1145,32 +1060,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses OpenBurst"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses OpenWindow"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Service.SelfTestSlot"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Unpublished"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses ByOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Owe"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

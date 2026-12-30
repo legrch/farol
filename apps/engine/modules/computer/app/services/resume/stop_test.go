@@ -93,7 +93,7 @@ func TestStopCancelsTheStartAndWaitsForItsEnd(t *testing.T) {
 	}
 	close(leave)
 	<-stopped
-	if got := <-launched; got != Unknown {
+	if got := <-launched; got != unknown {
 		t.Fatal("a cancelled start that was sent stays unknown", got)
 	}
 }
@@ -142,7 +142,7 @@ func TestNoDrainWhileAStopIsUnderWay(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	w.stopTaken()
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	if events := w.events(); strings.Contains(events, "stop") {

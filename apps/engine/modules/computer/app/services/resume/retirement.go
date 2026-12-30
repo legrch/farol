@@ -33,7 +33,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	// No connector is started while nothing serves it.
 	if s.deps.Records.Owed(s.ctx) {
 		s.owe(stops, atLaunch)
-		return Waiting
+		return waiting
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
@@ -48,12 +48,12 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	answer := s.deps.Connector.Start(ctx, false, true)
 	switch {
 	case succeeded(answer):
-		return Started
+		return started
 	case answer.Status == connector.RecordUnknown:
-		return Unknown
+		return unknown
 	case s.held(answer):
 		s.owe(stops, atLaunch)
-		return Waiting
+		return waiting
 	}
 	return startRefused
 }

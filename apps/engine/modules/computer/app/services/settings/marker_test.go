@@ -55,7 +55,7 @@ func TestAHangingMarkDoesNotHoldTheWithdrawalBack(t *testing.T) {
 				w.served, w.save, w.mark.write = true, errPort, row.fails
 				release := w.mark.hangs("write")
 				began := time.Now()
-				answer(t)(bind(s, removal).Announce(ByOwner(t.Context()), AnnounceCommand{}))
+				answer(t)(bind(s, removal).Announce(asOwner(t.Context()), AnnounceCommand{}))
 				waited(t, began, markLimit)
 				got := owned(t, s, removal)
 				outcome(t, got, Refused, codeNotSavedHeldHere)
@@ -233,7 +233,7 @@ func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, w := open(t, verified(t))
-				mine := ByOwner(t.Context())
+				mine := asOwner(t.Context())
 				answer(t)(s.Publish(mine, PublishCommand{}))
 				w.mark.write = fails
 				release := w.mark.hangs("write")
@@ -285,7 +285,7 @@ func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
 func TestAMarkWrittenDuringTheStopIsNoWarning(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w := open(t, verified(t))
-		mine := ByOwner(t.Context())
+		mine := asOwner(t.Context())
 		answer(t)(s.Publish(mine, PublishCommand{}))
 		release := w.mark.hangs("write")
 		answer(t)(bind(s, removal).Announce(mine, AnnounceCommand{}))
@@ -313,7 +313,7 @@ func TestALateReadingIsNotWrittenOver(t *testing.T) {
 		answer(t)(s.Publish(t.Context(), PublishCommand{}))
 		release()
 		synctest.Wait()
-		answer(t)(bind(s, filePolicy(authority.LegacyProtectedFiles)).Announce(ByOwner(t.Context()), AnnounceCommand{}))
+		answer(t)(bind(s, filePolicy(authority.LegacyProtectedFiles)).Announce(asOwner(t.Context()), AnnounceCommand{}))
 		marks(t, w, "write")
 		if len(w.mark.held.Reductions) != 2 {
 			t.Fatal(w.mark.held)

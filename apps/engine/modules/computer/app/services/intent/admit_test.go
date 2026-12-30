@@ -1,4 +1,4 @@
-package intent_test
+package intent
 
 import (
 	"context"
@@ -7,14 +7,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 	w := newWorld(t)
-	fixture := intentsvc.FixtureOf(w.service)
+	fixture := FixtureOf(w.service)
 	w.hooks["shared-admit"] = func() {
 		tasks, turns := fixture.Consumed()
 		if !tasks["task"] || !turns["turn"] || !w.effects.held || w.state.held {
@@ -58,32 +57,32 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	broken := errors.New("broken")
-	type change func(*world, *intentsvc.AdmitCommand, *context.Context)
+	type change func(*world, *AdmitCommand, *context.Context)
 	root := func(set func(*world)) change {
-		return func(w *world, _ *intentsvc.AdmitCommand, _ *context.Context) { set(w) }
+		return func(w *world, _ *AdmitCommand, _ *context.Context) { set(w) }
 	}
-	command := func(set func(*intentsvc.AdmitCommand)) change {
-		return func(_ *world, c *intentsvc.AdmitCommand, _ *context.Context) { set(c) }
+	command := func(set func(*AdmitCommand)) change {
+		return func(_ *world, c *AdmitCommand, _ *context.Context) { set(c) }
 	}
 	for name, c := range map[string]struct {
 		change change
 		cause  error
 	}{
 		"no chat": {root(func(w *world) {
-			service, err := intentsvc.New(w.dependencies())
+			service, err := New(w.dependencies())
 			if err != nil {
 				t.Fatal(err)
 			}
 			w.service = service
-		}), errUnavailable},
-		"retiring":          {root(func(w *world) { w.retiring = true }), errUnavailable},
-		"no context":        {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = nil }, errUnavailable},
-		"cancelled":         {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = cancelled }, errUnavailable},
-		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), errUnavailable},
-		"unpublished":       {root(func(w *world) { w.unpublished = true }), errUnavailable},
-		"other publication": {command(func(c *intentsvc.AdmitCommand) { c.Publication.StoreRevision = "3" }), errUnavailable},
-		"active":            {root(func(w *world) { w.active = true }), errUnavailable},
-		"policy":            {command(func(c *intentsvc.AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), errUnavailable},
+		}), errRoot},
+		"retiring":          {root(func(w *world) { w.retiring = true }), errRoot},
+		"no context":        {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = nil }, errRoot},
+		"cancelled":         {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = cancelled }, errRoot},
+		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), errRoot},
+		"unpublished":       {root(func(w *world) { w.unpublished = true }), errRoot},
+		"other publication": {command(func(c *AdmitCommand) { c.Publication.StoreRevision = "3" }), errRoot},
+		"active":            {root(func(w *world) { w.active = true }), errRoot},
+		"policy":            {command(func(c *AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), errRoot},
 		"first id":          {root(func(w *world) { w.fail["id"] = broken }), broken},
 		"second id": {root(func(w *world) {
 			w.hooks["id"] = func() {
@@ -93,8 +92,8 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 			}
 		}), broken},
 		// The Store's own failure is not passed on.
-		"store":       {root(func(w *world) { w.fail["status"] = broken }), errUnavailable},
-		"store moved": {root(func(w *world) { w.revision = 5 }), errUnavailable},
+		"store":       {root(func(w *world) { w.fail["status"] = broken }), errRoot},
+		"store moved": {root(func(w *world) { w.revision = 5 }), errRoot},
 	} {
 		w := newWorld(t)
 		cmd, ctx := admitCommand("admit"), context.Background()
@@ -103,7 +102,7 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 		if out != nil || !refusedAdmission(err, c.cause) {
 			t.Fatal(name, err, failure.Of(err))
 		}
-		tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
+		tasks, turns := FixtureOf(w.service).Consumed()
 		if w.logged("claim") != 0 || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(name, "had an effect", w.log)
 		}
@@ -129,8 +128,8 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 		w := newWorld(t)
 		w.hooks[at] = func() { w.fence++ }
 		out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-		tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
-		if out != nil || !refusedAdmission(err, errUnavailable) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
+		tasks, turns := FixtureOf(w.service).Consumed()
+		if out != nil || !refusedAdmission(err, errRoot) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(at, err, w.log)
 		}
 		delete(w.hooks, at)
@@ -148,7 +147,7 @@ func TestAdmitPassesAClaimFailureOnUnclassified(t *testing.T) {
 	w := newWorld(t)
 	w.fail["claim"] = broken
 	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-	tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
+	tasks, turns := FixtureOf(w.service).Consumed()
 	if out != nil || err != broken || failure.Of(err) != failure.Unknown || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 		t.Fatal(err, w.log)
 	}
@@ -164,7 +163,7 @@ func TestAdmitRefusesAConsumedTaskOrTurn(t *testing.T) {
 		} else {
 			cmd.TaskID = "fresh"
 		}
-		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, errUnavailable) || w.logged("claim") != 0 {
+		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, errRoot) || w.logged("claim") != 0 {
 			t.Fatal(reuse, err, w.log)
 		}
 	}
@@ -210,8 +209,8 @@ func TestAdmitFailuresAfterChatStayUnknown(t *testing.T) {
 		if (w.poisoned == 0) != (name == "commit refused" || name == "commit over fence") {
 			t.Fatal(name, "poison", w.poisoned)
 		}
-		tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
-		p, captured := intentsvc.FixtureOf(w.service).Lookup("admit")
+		tasks, turns := FixtureOf(w.service).Consumed()
+		p, captured := FixtureOf(w.service).Lookup("admit")
 		if !tasks["task"] || !turns["turn"] || captured != c.captured || captured && (p.Admitted() || p.Routed() || p.Activated()) || w.logged("install") != 0 {
 			t.Fatal(name, captured, w.log)
 		}

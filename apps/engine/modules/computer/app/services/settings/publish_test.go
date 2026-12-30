@@ -949,7 +949,7 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 // publishes what is held back, also for a rule that would otherwise write nothing.
 func owners(t *testing.T, s *Service, w *world) {
 	t.Helper()
-	got, err := bind(s, keep).Change(ByOwner(t.Context()), ChangeCommand{})
+	got, err := bind(s, keep).Change(asOwner(t.Context()), ChangeCommand{})
 	if err != nil || got.Status != Done {
 		t.Fatal(got, err)
 	}
@@ -1124,7 +1124,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 // of what an earlier refused one was to take away. His word for the saved
 // settings does, and a publication once none restricts gives that document.
 func TestTheOwnersWordUnderAStopEndsWhatWasHeld(t *testing.T) {
-	marked := ByOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
+	marked := asOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
 	written := afterChange(t, verified(t), widening())
 	s, w := open(t, written)
 	w.save = errPort
@@ -1360,7 +1360,7 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 		}
 		press := func() Outcome {
 			t.Helper()
-			result, err := bind(s, readOnly).Change(ByOwner(t.Context()), ChangeCommand{})
+			result, err := bind(s, readOnly).Change(asOwner(t.Context()), ChangeCommand{})
 			if err != nil {
 				t.Fatal(err)
 			}

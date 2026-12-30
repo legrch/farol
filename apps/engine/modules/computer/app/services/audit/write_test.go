@@ -8,7 +8,7 @@ import (
 func TestEachEntryIsKeptRefusedOrUnknown(t *testing.T) {
 	s, store, _ := composed(t)
 	bad := entry(t, 2, map[string]any{"kind": "not.a.kind"})
-	if got := appended(t, s, entry(t, 1, nil), bad); !slices.Equal(got, []string{Kept, refused}) || len(store.entries) != 1 || store.pruned != 1 {
+	if got := appended(t, s, entry(t, 1, nil), bad); !slices.Equal(got, []string{kept, refused}) || len(store.entries) != 1 || store.pruned != 1 {
 		t.Fatal(got, len(store.entries), store.pruned)
 	}
 	store.lose = true

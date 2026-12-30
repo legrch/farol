@@ -118,7 +118,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	if !rule.Changes() {
 		return apply()
 	}
-	release, held := s.try(AuthorityChange, kind)
+	release, held := s.try(authorityChange, kind)
 	if release == nil {
 		result.Held = held
 		return s.refused(ctx, codeTransition)

@@ -1,4 +1,4 @@
-package intent_test
+package intent
 
 import (
 	"context"
@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -36,7 +35,7 @@ type world struct {
 	revision          uint64
 	ids               int
 	now               time.Time
-	service           *intentsvc.Service
+	service           *Service
 }
 
 type heldGate struct {
@@ -306,14 +305,14 @@ func (c clockFake) Now() time.Time { return c.w.now }
 
 func (c clockFake) NowMillis() uint64 { return uint64(c.w.now.UnixMilli()) }
 
-func (w *world) dependencies() intentsvc.Dependencies {
+func (w *world) dependencies() Dependencies {
 	claim := func(string) error {
 		if w.state.held {
 			return errors.New("claim under the state gate")
 		}
 		return w.at("claim")
 	}
-	return intentsvc.Dependencies{
+	return Dependencies{
 		Effects: &w.effects, State: &w.state, Root: w, Store: w,
 		Claim: claim, ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
 		Identity: func() authority.PublicationIdentity {
@@ -322,7 +321,7 @@ func (w *world) dependencies() intentsvc.Dependencies {
 		Clock: clockFake{w}, Approvals: clockFake{w},
 		NewID:       func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") },
 		ValidID:     func(id string) bool { return id != "" },
-		Unavailable: func() error { return errUnavailable },
+		Unavailable: func() error { return errRoot },
 		Issue: func(_ repo.AccessRepository, current peer.CurrentTaskAdmission, _ port.Clock, _ authority.Participant, _ authority.Approval) (capability.IntentIssuer, error) {
 			return issuerFake{w: w, current: current}, w.at("new-issuer")
 		},
@@ -332,28 +331,28 @@ func (w *world) dependencies() intentsvc.Dependencies {
 	}
 }
 
-var errUnavailable = errors.New("unavailable")
+var errRoot = errors.New("unavailable")
 
 // newWorld is a Service with an attached and shared Chat over an inactive root.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{hooks: map[string]func(){}, fail: map[string]error{}, fence: 7, revision: 4, now: time.UnixMilli(1900000000000)}
-	service, err := intentsvc.New(w.dependencies())
+	service, err := New(w.dependencies())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = intentsvc.Attach(service, chatFake{w, "attached"}); err != nil {
+	if err = Attach(service, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = intentsvc.Share(service, chatFake{w, "shared"}); err != nil {
+	if err = Share(service, chatFake{w, "shared"}); err != nil {
 		t.Fatal(err)
 	}
 	w.service = service
 	return w
 }
 
-func admitCommand(operation string) intentsvc.AdmitCommand {
-	return intentsvc.AdmitCommand{OperationID: operation, Publication: publication, SessionID: "session", TaskID: "task", TurnID: "turn", WorkspaceIDs: []string{"work"}, Digest: "digest"}
+func admitCommand(operation string) AdmitCommand {
+	return AdmitCommand{OperationID: operation, Publication: publication, SessionID: "session", TaskID: "task", TurnID: "turn", WorkspaceIDs: []string{"work"}, Digest: "digest"}
 }
 
 // admitted is a world with one committed preview and an empty log.
@@ -370,7 +369,7 @@ func admitted(t *testing.T) (*world, intent.Receipt) {
 
 func (w *world) owner(t *testing.T) *ownerFake {
 	t.Helper()
-	p, ok := intentsvc.FixtureOf(w.service).Lookup("admit")
+	p, ok := FixtureOf(w.service).Lookup("admit")
 	if !ok {
 		t.Fatal("no captured preview")
 	}
@@ -415,20 +414,20 @@ func outcome(err error) string {
 
 func TestNewRefusesAMissingDependency(t *testing.T) {
 	w := &world{}
-	strip := []func(*intentsvc.Dependencies){
-		func(d *intentsvc.Dependencies) { d.Effects = nil }, func(d *intentsvc.Dependencies) { d.State = nil },
-		func(d *intentsvc.Dependencies) { d.Root = nil }, func(d *intentsvc.Dependencies) { d.Claim = nil },
-		func(d *intentsvc.Dependencies) { d.ClaimAdmission = nil },
-		func(d *intentsvc.Dependencies) { d.Store = nil }, func(d *intentsvc.Dependencies) { d.Identity = nil },
-		func(d *intentsvc.Dependencies) { d.Clock = nil }, func(d *intentsvc.Dependencies) { d.Approvals = nil },
-		func(d *intentsvc.Dependencies) { d.NewID = nil }, func(d *intentsvc.Dependencies) { d.ValidID = nil },
-		func(d *intentsvc.Dependencies) { d.Unavailable = nil }, func(d *intentsvc.Dependencies) { d.Issue = nil },
-		func(d *intentsvc.Dependencies) { d.Route = nil },
+	strip := []func(*Dependencies){
+		func(d *Dependencies) { d.Effects = nil }, func(d *Dependencies) { d.State = nil },
+		func(d *Dependencies) { d.Root = nil }, func(d *Dependencies) { d.Claim = nil },
+		func(d *Dependencies) { d.ClaimAdmission = nil },
+		func(d *Dependencies) { d.Store = nil }, func(d *Dependencies) { d.Identity = nil },
+		func(d *Dependencies) { d.Clock = nil }, func(d *Dependencies) { d.Approvals = nil },
+		func(d *Dependencies) { d.NewID = nil }, func(d *Dependencies) { d.ValidID = nil },
+		func(d *Dependencies) { d.Unavailable = nil }, func(d *Dependencies) { d.Issue = nil },
+		func(d *Dependencies) { d.Route = nil },
 	}
 	for i, drop := range strip {
 		d := w.dependencies()
 		drop(&d)
-		if s, err := intentsvc.New(d); s != nil || !errors.Is(err, intentsvc.ErrDependencies) {
+		if s, err := New(d); s != nil || !errors.Is(err, errDependencies) {
 			t.Fatal(i, s, err)
 		}
 	}

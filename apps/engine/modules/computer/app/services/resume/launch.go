@@ -90,7 +90,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	idle, failed := skipped, verificationRefused
 	var checked *connector.Checked
 	if marked.passed {
-		idle, failed = Passed, CheckFailed
+		idle, failed = passed, checkFailed
 		checked = &connector.Checked{Restore: marked.restore}
 	} else if !atLaunch {
 		return skipped
@@ -129,7 +129,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 			// exactly this check. It is not sent again.
 			now := s.deps.Records.Reread(s.ctx)
 			if now == nil || !settings.OwnRefresh(before, now, id, s.deps.BuildID) {
-				return Unknown
+				return unknown
 			}
 			answer = capability.ResumeAnswer{Status: connector.RecordDone}
 		}

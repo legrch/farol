@@ -15,7 +15,7 @@ func previewed(t *testing.T, s *Service) string {
 	ctx := context.Background()
 	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 	expect(t, admitted.Outcome, Done, "")
-	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: PickChosen, Path: admitted.Root + "/a.txt"}))
+	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"}))
 	expect(t, result.Outcome, Done, "")
 	return result.Preview.OperationID
 }

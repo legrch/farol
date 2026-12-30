@@ -10,7 +10,7 @@ func Measures(writer *Service, control bool, unfinished func() bool) {
 		return
 	}
 	_, _ = writer.Enable(context.Background(), EnableCommand{On: control})
-	Owe(writer, unfinished)
+	owe(writer, unfinished)
 }
 
 // StopOwnWork ends what the writer does by itself, before the publication is closed:

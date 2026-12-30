@@ -15,7 +15,7 @@ import (
 func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	h := newHarness(t)
 	h.ports.settingsErr = errors.New("refused")
-	for range OpenBurst {
+	for range openBurst {
 		if _, err := h.openWith(h.openCommand(fmt.Sprint("open-", len(h.service.recentOpens)))); !errors.Is(err, h.ports.settingsErr) {
 			t.Fatal("refused inside the allowance", err)
 		}
@@ -39,15 +39,15 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	var limited *limited
 	var unpublished *Unpublished
 	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
-		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(OpenWindow)) || len(h.calls.take()) != 0 {
+		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(openWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}
 	start := h.clock.now
-	h.clock.now = start.Add(-OpenWindow)
+	h.clock.now = start.Add(-openWindow)
 	if h.service.openAttemptAvailable() {
 		t.Fatal("a clock moved backwards widened the window")
 	}
-	h.clock.now = start.Add(OpenWindow)
+	h.clock.now = start.Add(openWindow)
 	if reached() || !h.service.openAttemptAvailable() || len(h.service.recentOpens) != 0 {
 		t.Fatal("attempts outside the window were kept")
 	}

@@ -17,9 +17,9 @@ type measurement struct {
 	owed func() bool
 }
 
-// Owe installs the journal check for an unfinished task. The first chosen
+// owe installs the journal check for an unfinished task. The first chosen
 // Codex that needs the answer asks once, even without a publication.
-func Owe(s *Service, unfinished func() bool) {
+func owe(s *Service, unfinished func() bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.measured.owed = once(unfinished)

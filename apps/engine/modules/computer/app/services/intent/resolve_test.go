@@ -1,4 +1,4 @@
-package intent_test
+package intent
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -22,13 +21,13 @@ func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Captur
 	return &out, nil
 }
 
-func resolver(w *world) intentsvc.Resolver {
-	return intentsvc.Previews{Service: w.service}.For(func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
+func resolver(w *world) Resolver {
+	return Previews{Service: w.service}.For(func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
 		func(intent.Capture) bool { return w.at("valid") == nil })
 }
 
-func resolveCommand(r intent.Receipt) intentsvc.ResolveCommand {
-	return intentsvc.ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1}}
+func resolveCommand(r intent.Receipt) ResolveCommand {
+	return ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1}}
 }
 
 // resolvedWorld is an approved preview with a resolved selection.
@@ -66,24 +65,24 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 	ctx := context.Background()
 	failure := errors.New("CODE")
 	for name, c := range map[string]struct {
-		change   func(*world, *intentsvc.ResolveCommand, context.CancelFunc)
+		change   func(*world, *ResolveCommand, context.CancelFunc)
 		want     string
 		claimed  bool
 		poisoned bool
 	}{
-		"cancelled": {func(_ *world, _ *intentsvc.ResolveCommand, stop context.CancelFunc) { stop() }, "refused read_intent_selection_invalid", false, false},
-		"authority": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.active = false }, "refused read_intent_authority_withdrawn", false, false},
-		"catalogue": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.fail["catalogue"] = failure }, "refused read_intent_selection_invalid", false, false},
-		"resolver": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) {
+		"cancelled": {func(_ *world, _ *ResolveCommand, stop context.CancelFunc) { stop() }, "refused read_intent_selection_invalid", false, false},
+		"authority": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.active = false }, "refused read_intent_authority_withdrawn", false, false},
+		"catalogue": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.fail["catalogue"] = failure }, "refused read_intent_selection_invalid", false, false},
+		"resolver": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) {
 			w.fail["resolve-principal"] = failure
 		}, "refused CODE", false, false},
-		"expired": {func(w *world, _ *intentsvc.ResolveCommand, stop context.CancelFunc) {
+		"expired": {func(w *world, _ *ResolveCommand, stop context.CancelFunc) {
 			w.hooks["resolve-principal"] = stop
 		}, "refused read_intent_selection_expired", false, false},
-		"claim":       {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "CODE", true, false},
-		"output":      {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.fail["valid"] = failure }, "refused read_intent_selection_invalid", true, false},
-		"late cancel": {func(w *world, _ *intentsvc.ResolveCommand, stop context.CancelFunc) { w.hooks["valid"] = stop }, "read_intent_selection_unconfirmed", true, true},
-		"late withdrawal": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) {
+		"claim":       {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "CODE", true, false},
+		"output":      {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.fail["valid"] = failure }, "refused read_intent_selection_invalid", true, false},
+		"late cancel": {func(w *world, _ *ResolveCommand, stop context.CancelFunc) { w.hooks["valid"] = stop }, "read_intent_selection_unconfirmed", true, true},
+		"late withdrawal": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) {
 			w.hooks["valid"] = func() { w.active = false }
 		}, "read_intent_selection_unconfirmed", true, true},
 	} {
@@ -107,7 +106,7 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	}
 	// Withdrawal refuses ahead of the exact replay.
 	w, receipt, _ = resolvedWorld(t)
-	if _, err := w.service.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := resolver(w).Resolve(ctx, resolveCommand(receipt)); outcome(err) != "refused read_intent_account_not_approved" {

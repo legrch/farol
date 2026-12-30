@@ -209,8 +209,8 @@ func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Cont
 
 // Open attempts are bounded per recent window; the session service owns it.
 const (
-	connectorOpenBurst  = session.OpenBurst
-	connectorOpenWindow = session.OpenWindow
+	connectorOpenBurst  = 32
+	connectorOpenWindow = 10 * time.Minute
 )
 
 type connectorEndpointFixture struct {

@@ -14,7 +14,7 @@ import (
 func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
-	if got := w.launch(); got != Started {
+	if got := w.launch(); got != started {
 		t.Fatal(got)
 	}
 	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed start")
@@ -30,7 +30,7 @@ func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
 			w.stop = func() capability.ResumeAnswer { return answer }
-			if got := w.launch(); got != CheckFailed || w.view() != connector.StopUnconfirmed {
+			if got := w.launch(); got != checkFailed || w.view() != connector.StopUnconfirmed {
 				t.Fatal(got, w.view())
 			}
 			w.expect("measure hold:authority hold:slot stop release:slot release:authority changed")
@@ -55,7 +55,7 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 		}
 		return stopped
 	}
-	if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
+	if got := w.launch(); got != waiting || w.view() != connector.WaitingFolder {
 		t.Fatal(got, w.view())
 	}
 	w.expect("measure hold:authority hold:slot stop release:slot release:authority wait changed")
@@ -72,7 +72,7 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running, w.recorded = true, connector.RecordRefused
-	if got := w.launch(); got != CheckFailed || w.view() != connector.CheckingFolder {
+	if got := w.launch(); got != checkFailed || w.view() != connector.CheckingFolder {
 		t.Fatal(got, w.view())
 	}
 	w.fire()
@@ -87,7 +87,7 @@ func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 func TestARefusedQuietStopsNothing(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running, w.configuring = true, true
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
@@ -129,7 +129,7 @@ func TestAGoneConnectorWithAnOpenEffectIsNotRecordedDrained(t *testing.T) {
 			w.set(func() { w.state.Unresolved = true })
 		}
 	}
-	if got := w.launch(); got != CheckFailed || w.view() != connector.StopUnconfirmed {
+	if got := w.launch(); got != checkFailed || w.view() != connector.StopUnconfirmed {
 		t.Fatal(got, w.view())
 	}
 	if events := w.events(); strings.Contains(events, "record") || strings.Contains(events, "withdraw") {
@@ -176,7 +176,7 @@ func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
 							row.begins(w)
 						}
 					}
-					if got := w.launch(); got != Waiting {
+					if got := w.launch(); got != waiting {
 						t.Fatal(got)
 					}
 					events := w.events()
@@ -200,7 +200,7 @@ func TestAConnectorThatCameUpIsStoppedBeforeItIsRecorded(t *testing.T) {
 			w.set(func() { w.state.Running = true })
 		}
 	}
-	if got := w.launch(); got != Started {
+	if got := w.launch(); got != started {
 		t.Fatal(got)
 	}
 	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed start")
@@ -214,7 +214,7 @@ func TestAConnectorThatCameUpAndCouldNotComeBackIsLeftRunning(t *testing.T) {
 			w.set(func() { w.state.Running = true })
 		}
 	}
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
@@ -236,7 +236,7 @@ func TestAWriteBehindTheChoiceOfTheFolderStopsNothing(t *testing.T) {
 			w.held = revised(w.held)
 		}
 	}
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatalf("%s after %d reads", got, reads)
 	}
 	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
@@ -251,7 +251,7 @@ func TestAHoldThatIsRefusedStopsNothing(t *testing.T) {
 			w.state.Running = true
 			// Free when it is looked at, taken when it is asked for.
 			w.service.deps.Authority, w.service.deps.Slot = lost{w, "authority", name}, lost{w, "slot", name}
-			if got := w.launch(); got != Waiting {
+			if got := w.launch(); got != waiting {
 				t.Fatal(got)
 			}
 			if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {

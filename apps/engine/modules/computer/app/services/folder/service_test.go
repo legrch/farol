@@ -422,7 +422,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	w.offered = completed
 	_, _ = s.Apply(ended, ApplyCommand{OperationID: previewed(t, s), OldText: "a", NewText: "b"})
 	w, s = over("ready")
-	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: PickChosen, Root: "/farol-folders/c",
+	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
 		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
 	_, _ = s.Add(ended, AddCommand{SelectionID: picked.SelectionID})
 	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "uncertain", "clear", "release"} {

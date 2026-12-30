@@ -38,11 +38,7 @@ func (s *Service) Pick(_ context.Context, command PickCommand) (*PickResult, err
 // PickAnswer is what the native folder picker answered.
 type PickAnswer = rules.PickAnswer
 
-const (
-	PickChosen               = rules.PickChosen
-	PickCancelled            = rules.PickCancelled
-	pickInvalid   PickAnswer = "invalid"
-)
+const pickInvalid PickAnswer = "invalid"
 
 // Picked is what the desktop measured at the pick. Root is canonical; it, the
 // label and the identity are set where the answer is chosen.

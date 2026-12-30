@@ -237,7 +237,7 @@ func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
 		late := pick(t, s, path)
 		outcome(t, change(t, s, clearCodex), Done, "")
 		s.lose()
-		if got, err := late.Apply(ByOwner(t.Context())); err != nil || got.Status == connector.RecordDone {
+		if got, err := late.Apply(asOwner(t.Context())); err != nil || got.Status == connector.RecordDone {
 			t.Fatal(name, got.Status, err)
 		}
 		next, _ := started(t, w)
@@ -522,7 +522,7 @@ func TestALostChoiceHoldsTheRouteUnlessItWasSaved(t *testing.T) {
 			continue
 		}
 		chosen := pick(t, next, "/y/codex")
-		if recorded, err := chosen.Apply(ByOwner(t.Context())); err != nil || recorded.Status != connector.RecordDone {
+		if recorded, err := chosen.Apply(asOwner(t.Context())); err != nil || recorded.Status != connector.RecordDone {
 			t.Fatal(recorded, err)
 		}
 		if shown, err = next.Snapshot(t.Context(), SnapshotQuery{}); err != nil || shown.Withheld {

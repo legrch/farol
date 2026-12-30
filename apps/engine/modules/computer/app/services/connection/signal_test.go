@@ -12,7 +12,7 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 	ctx := context.Background()
 	w := &world{}
 	s := serve(t, w)
-	for _, event := range []Event{Sleep, Wake, Network, Sample, Sample} {
+	for _, event := range []Event{sleep, wake, network, Sample, Sample} {
 		if _, err := s.Signal(ctx, SignalCommand{Event: event}); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
 	for i := range many {
 		many[i].Code = string(rune('a' + i))
 	}
-	if _, err := s.Signal(context.Background(), SignalCommand{Event: Network}); err != nil {
+	if _, err := s.Signal(context.Background(), SignalCommand{Event: network}); err != nil {
 		t.Fatal(err)
 	}
 	w.reports <- many

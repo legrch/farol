@@ -91,13 +91,13 @@ func (s *Service) pause(delay bool) {
 func (s *Service) wait() reverified {
 	s.pause(false)
 	s.show(connector.WaitingFolder)
-	return reverified{outcome: Waiting}
+	return reverified{outcome: waiting}
 }
 
 // unconfirmed: a stop whose end is unknown is never tried again.
 func (s *Service) unconfirmed() reverified {
 	s.show(connector.StopUnconfirmed)
-	return reverified{outcome: CheckFailed}
+	return reverified{outcome: checkFailed}
 }
 
 // unknown: a check or a record that may have happened, and that reading the
@@ -107,7 +107,7 @@ func (s *Service) unconfirmed() reverified {
 // folder.
 func (s *Service) unknown() reverified {
 	s.show(connector.FailedFolder)
-	return reverified{outcome: Unknown}
+	return reverified{outcome: unknown}
 }
 
 func (s *Service) reverify() reverified {
@@ -131,7 +131,7 @@ func (s *Service) reverify() reverified {
 		s.mark.Folder = first.Text("computer.pendingEdit.workspaceId")
 	}
 	if s.mark.Over() || s.mark.pause != nil && s.mark.pause.delay {
-		return reverified{outcome: CheckFailed}
+		return reverified{outcome: checkFailed}
 	}
 	s.disarm()
 	s.mark.pause = nil
@@ -231,7 +231,7 @@ func (s *Service) reverify() reverified {
 		return s.giveUp(after)
 	}
 	s.pause(true)
-	return reverified{outcome: CheckFailed}
+	return reverified{outcome: checkFailed}
 }
 
 // giveUp: the last answer is a failure, so the folders lose their checks and
@@ -291,5 +291,5 @@ func (s *Service) giveUp(decided *document.Object) reverified {
 		left = recorded.Document
 	}
 	s.show(connector.FailedFolder)
-	return reverified{outcome: CheckFailed}
+	return reverified{outcome: checkFailed}
 }

@@ -28,7 +28,7 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	go func() { launched <- w.launch() }()
 	<-entered
 	w.service.mu.lock()
-	queued := w.service.enqueue(func(uint64) Outcome { t.Error("ran past Close"); return Started })
+	queued := w.service.enqueue(func(uint64) Outcome { t.Error("ran past Close"); return started })
 	w.service.mu.unlock()
 	until(t, func() bool {
 		w.service.mu.lock()
@@ -53,7 +53,7 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	close(leave)
 	<-closed
 	<-queued.done
-	if first, second := <-launched, queued.outcome; first != Unknown || second != skipped {
+	if first, second := <-launched, queued.outcome; first != unknown || second != skipped {
 		t.Fatalf("%s %s", first, second)
 	}
 	w.expect("start")
@@ -87,7 +87,7 @@ func TestWaitingEndsWithItsCallerAndTheRunGoesOn(t *testing.T) {
 func TestCloseEndsEveryWaitAndNoRunStartsAfterIt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.taken["slot"] = true
-	if got := w.launch(); got != Waiting || w.pending() != 1 {
+	if got := w.launch(); got != waiting || w.pending() != 1 {
 		t.Fatalf("%s, %d waits", got, w.pending())
 	}
 	w.events()

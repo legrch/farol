@@ -203,7 +203,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if len(check.answers) == 0 || check.answers[0].Status != connector.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
-	if launched.Outcome != resumeapp.Started || !outer.running {
+	if launched.Outcome != "started" || !outer.running {
 		t.Fatal(launched.Outcome, outer.running)
 	}
 	if outer.slot.Busy() || outer.reservation.Held(ctx) {

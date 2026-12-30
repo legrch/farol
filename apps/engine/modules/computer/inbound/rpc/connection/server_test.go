@@ -72,7 +72,7 @@ func (r *recorder) Connect(ctx context.Context, c service.ConnectCommand) (*serv
 	out := r.connect
 	out.Outcome, out.Step = r.answer(), r.step
 	if out.Step == "" {
-		out.Step = service.Connected
+		out.Step = "complete"
 	}
 	return &out, r.note(ctx, c)
 }

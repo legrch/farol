@@ -597,9 +597,9 @@ func (d *desktop) run(ctx context.Context) answered {
 			return previewed(admitted.Outcome, admitted.Preview)
 		}
 		d.note("picker")
-		command := service.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: service.PickCancelled}
+		command := service.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: rules.PickCancelled}
 		if a.File != nil {
-			command.Answer, command.Path = service.PickChosen, *a.File
+			command.Answer, command.Path = rules.PickChosen, *a.File
 		}
 		if d.during != nil && !d.during.Write {
 			d.meanwhile()

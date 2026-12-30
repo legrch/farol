@@ -37,25 +37,25 @@ import (
 type Outcome string
 
 const (
-	// Started: the connector was given back.
-	Started Outcome = "started"
-	// Passed: the folder of an unknown file mark passed, and nothing was to
+	// started: the connector was given back.
+	started Outcome = "started"
+	// passed: the folder of an unknown file mark passed, and nothing was to
 	// start.
-	Passed Outcome = "passed"
+	passed Outcome = "passed"
 	// skipped: this run had nothing to do.
 	skipped Outcome = "skipped"
-	// Waiting: something is busy; Farol looks again.
-	Waiting Outcome = "waiting"
-	// CheckFailed: the folder of the mark did not pass, or could not be stopped
+	// waiting: something is busy; Farol looks again.
+	waiting Outcome = "waiting"
+	// checkFailed: the folder of the mark did not pass, or could not be stopped
 	// for.
-	CheckFailed Outcome = "check-failed"
+	checkFailed Outcome = "check-failed"
 	// verificationRefused: a folder check before the start did not leave exactly
 	// its own write.
 	verificationRefused Outcome = "verification-refused"
 	// startRefused: nothing was started.
 	startRefused Outcome = "start-refused"
-	// Unknown: a check, a record or a start may have happened. It is not repeated.
-	Unknown Outcome = "unknown"
+	// unknown: a check, a record or a start may have happened. It is not repeated.
+	unknown Outcome = "unknown"
 )
 
 // Dependencies are the owners around the resume.

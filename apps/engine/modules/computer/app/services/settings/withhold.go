@@ -35,7 +35,7 @@ func (s *Service) Withhold(ctx context.Context, command WithholdCommand) (*Withh
 	if saved != nil {
 		before := s.floored(saved)
 		for _, change := range command.Changes {
-			s.inherit(ByOwner(ctx), before, change)
+			s.inherit(asOwner(ctx), before, change)
 		}
 	}
 	s.record()

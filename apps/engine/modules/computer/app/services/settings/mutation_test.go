@@ -22,7 +22,7 @@ func TestAProvenCodexStaysWhereAFailedSaveHidIt(t *testing.T) {
 	at.gone = []string{"/x/codex"}
 	choose := func() connector.Recorded {
 		t.Helper()
-		got, err := pick(t, s, "/y/codex").Apply(ByOwner(t.Context()))
+		got, err := pick(t, s, "/y/codex").Apply(asOwner(t.Context()))
 		if err != nil {
 			t.Fatal(err)
 		}

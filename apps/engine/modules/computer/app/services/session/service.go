@@ -138,13 +138,13 @@ func (s *Service[A]) enter(ctx context.Context) error {
 // one connector generation reuse one durable participant; a new generation or
 // backend lifetime admits one more, bounded by the access Store.
 const (
-	OpenBurst  = 32
-	OpenWindow = 10 * time.Minute
+	openBurst  = 32
+	openWindow = 10 * time.Minute
 )
 
 // reopens is when the oldest attempt of a spent window leaves it.
 func (s *Service[A]) reopens() time.Time {
-	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(OpenWindow)
+	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(openWindow)
 }
 
 // openAttemptAvailable forgets claimed attempts older than OpenWindow and
@@ -154,12 +154,12 @@ func (s *Service[A]) openAttemptAvailable() bool {
 	now := s.clock.Now()
 	kept := s.recentOpens[:0]
 	for _, at := range s.recentOpens {
-		if now.Sub(at) < OpenWindow {
+		if now.Sub(at) < openWindow {
 			kept = append(kept, at)
 		}
 	}
 	s.recentOpens = kept
-	return len(kept) < OpenBurst
+	return len(kept) < openBurst
 }
 
 // retire removes the files of a slot's closed endpoint where nothing reads them

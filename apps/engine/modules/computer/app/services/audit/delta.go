@@ -41,13 +41,13 @@ func written(rows []audit.Entry, last held) [][]byte {
 	return out
 }
 
-// kept reports the very same bytes: an entry is never empty.
-func kept(a, b []byte) bool { return &a[0] == &b[0] }
+// identical reports the very same bytes: an entry is never empty.
+func identical(a, b []byte) bool { return &a[0] == &b[0] }
 
 // alike reports that a reader of one read would be told nothing by the other.
 func alike(a, b held) bool {
 	return a.corrupt == b.corrupt && a.incomplete == b.incomplete && bytes.Equal(a.counters, b.counters) &&
-		slices.EqualFunc(a.entries, b.entries, kept)
+		slices.EqualFunc(a.entries, b.entries, identical)
 }
 
 // lacking is the entries of read as a reader of base lacks them, nil where that

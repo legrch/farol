@@ -43,7 +43,7 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 		t.Fatal(first.Status, first.Code)
 	}
 	if second.Status != Refused || second.Code != codeTransition || second.Applied ||
-		second.HeldBy != AuthorityChange || second.Running != "computer.rename" {
+		second.HeldBy != authorityChange || second.Running != "computer.rename" {
 		t.Fatal("a second change", second.Status, second.Code, second.Held)
 	}
 	if start != nil {
@@ -241,7 +241,7 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a holder": {remove, func(_ *world, s *Service) {
-			_, _ = (Reservation{Authority: s}).hold(AuthorityChange)
+			_, _ = (Reservation{Authority: s}).hold(authorityChange)
 		}, codeTransition},
 	} {
 		s, w := open(t)
