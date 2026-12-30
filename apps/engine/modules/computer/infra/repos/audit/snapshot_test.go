@@ -14,6 +14,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
+func TestAnOperationWithoutAnObservationStaysPendingAfterRestart(t *testing.T) {
+	directory := private(t)
+	entry := entryAt(1, start)
+	entry.Outcome = "pending"
+	entry.Lifecycle = &audit.Lifecycle{ID: entry.ID, Phase: "started"}
+	appendedAt(t, directory, start, entry)
+	before := named(t, directory, ".jsonl")
+	reopened := New(directory, audit.Kept, clockAt(start+1))
+	read := reopened.Read(nil)
+	got := audit.Settle(read.Entries, audit.Kept.Entries)
+	if read.Incomplete || read.Corrupt != 0 || !reflect.DeepEqual(got, []audit.Entry{entry}) {
+		t.Fatalf("unfinished operation after restart %+v", got)
+	}
+	if string(named(t, directory, ".jsonl")) != string(before) {
+		t.Fatal("opening the unfinished operation changed its record")
+	}
+}
+
 func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 	for _, name := range []string{"written.json", "read.json"} {
 		g, snapshot := frozen(t, name)

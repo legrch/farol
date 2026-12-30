@@ -4,6 +4,9 @@ package handoff_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -184,6 +187,82 @@ func TestATaskIsCreatedAndFollowedOverAnotherConnector(t *testing.T) {
 	m.codex.finish(t, threadOf(made), "the answer")
 	m.is(made, "create-1", "completed")
 	m.result(made, "create-1", "the answer")
+	m.reached(1, 1, 0, 0)
+}
+
+func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t, control)
+	m.start()
+	m.engine.push()
+	m.decide("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"})
+	m.approve()
+	m.connect()
+	const path = "delivery.py"
+	const before = "if price:\n    show(price)\n"
+	const after = "if price is not None:\n    show(price)\n"
+	must(t, os.WriteFile(filepath.Join(m.project, path), []byte(before), 0600))
+	ex := m.execution
+	readFile := func() wire.ComputerReadResponse {
+		t.Helper()
+		return ok[wire.ComputerReadResponse](m.chat, "computer.workspace.read", "ComputerReadResponse", map[string]any{
+			"ownerId": ex.OwnerId, "sessionId": ex.SessionId, "taskId": ex.TaskId, "taskEpoch": ex.TaskEpoch,
+			"participantId": ex.ParticipantId, "turnId": ex.TurnId, "generation": ex.Generation, "callId": m.next("read"),
+			"workspaceId": m.folder, "relativePath": path,
+		}, "")
+	}
+	file := readFile()
+	if file.Text != before {
+		t.Fatalf("delivery rule %q", file.Text)
+	}
+	edit := wire.ComputerConnectorEdit{Execution: ex, CallId: m.next("edit"), WorkspaceId: m.folder, RelativePath: path,
+		ExpectedSHA256: file.Sha256, Edits: []wire.ComputerTextEdit{{OldText: "if price:", NewText: "if price is not None:"}}}
+	changed := ok[wire.ComputerConnectorMutationResponse](m.chat, "computer.workspace.edit", "ComputerConnectorMutationResponse", edit, "fix-delivery")
+	if changed.Phase != "completed" || changed.Receipt == nil || changed.Receipt.Replacements != 1 || readFile().Text != after {
+		t.Fatalf("delivery edit %+v", changed)
+	}
+	start := m.chat.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: ex, CallId: m.next("command"),
+		WorkspaceId: m.folder, RelativeCwd: ".", Command: "grep -q 'if price is not None:' delivery.py"}, "check-delivery")
+	if runtime.GOOS == "darwin" {
+		if start.Status != "unavailable" || text(start.Code) != "capability_unavailable" {
+			t.Fatalf("unexpected command outcome %s %s", start.Status, text(start.Code))
+		}
+	} else {
+		if start.Status != "ok" {
+			t.Fatalf("command %s %s %s", start.Status, text(start.Code), text(start.NativeRefusalReason))
+		}
+		command := read[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", start)
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			result := ok[wire.ComputerConnectorProcessResult](m.chat, "computer.process.read", "ComputerConnectorProcessResult",
+				wire.ComputerConnectorProcessRead{Execution: ex, CallId: m.next("poll"), OperationId: "check-delivery",
+					Handle: command.Handle, StdoutOffset: "0", StderrOffset: "0"}, "")
+			if result.State != "running" {
+				if result.ExitCode == nil || *result.ExitCode != 0 {
+					t.Fatalf("delivery check %+v", result)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("delivery check did not exit")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	const operation = "check-shop"
+	request := m.creating("Check that delivery.py displays free delivery at zero.")
+	made := m.mutation("task.handoff.create", request, operation, "ok")
+	m.is(made, operation, "running")
+	m.disconnect()
+	m.codex.finish(t, threadOf(made), "Zero now displays free delivery.")
+	m.connect()
+	again := m.mutation("task.handoff.create", request, operation, "ok")
+	if again.TaskId != made.TaskId || threadOf(again) != threadOf(made) {
+		t.Fatal("the repeated request returned another task or thread")
+	}
+	m.is(made, operation, "completed")
+	m.result(made, operation, "Zero now displays free delivery.")
 	m.reached(1, 1, 0, 0)
 }
 
