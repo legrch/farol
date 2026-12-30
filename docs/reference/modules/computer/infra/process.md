@@ -865,9 +865,10 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v36`. Workspace only
-now allows installed developer tools. Native qualification by the Lead is
-pending, including the four commands below and `task dev:test:tools`. Also run
+`macos-26A434-arm64-engine-watchdog-v36`. Workspace only
+now allows installed developer tools. The four commands below and
+`task dev:test:tools` passed for it on 30 December 2026 on the owner's Mac
+outside any sandbox, and so did
 `GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNative(Workspace.*|InstalledPythonGit.*)$'`.
 
 **Previous qualification.** The previous record was
