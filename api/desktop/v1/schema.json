@@ -3986,6 +3986,11 @@
         "workspaceId": { "type": "id" },
         "access": { "type": "text", "optional": true },
         "commands": { "type": "text", "optional": true },
+        "previousCommands": {
+          "type": "text",
+          "values": ["none", "verification", "workspace", "full"],
+          "optional": true
+        },
         "filePolicy": { "type": "text", "optional": true },
         "gitHistoryApproved": { "type": "boolean", "optional": true },
         "generation": { "type": "decimal" },

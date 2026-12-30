@@ -348,6 +348,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         ...(command.commands === undefined
           ? {}
           : { commands: command.commands }),
+        ...(command.previousCommands === undefined
+          ? {}
+          : { previousCommands: command.previousCommands }),
         ...(command.filePolicy === undefined
           ? {}
           : { filePolicy: command.filePolicy }),

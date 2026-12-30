@@ -485,7 +485,7 @@ describe("Workspace rows", () => {
     expect(h.host.querySelector("dialog")).toBeNull();
     expect(h.f.api.configure).toHaveBeenCalledTimes(1);
   });
-  it("maps Commands to the existing shared policy and stops on an unknown save", async () => {
+  it("keeps only Off available after an unknown Workspace save", async () => {
     const value = readySettings();
     value.computer.filePolicy = "approved-roots-v1";
     value.connectors.secureMcp.runtime = null;
@@ -516,11 +516,22 @@ describe("Workspace rows", () => {
       }),
     );
     await h.remount();
+    const after = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
+    )!;
+    expect(after.disabled).toBe(false);
+    expect(after.value).toBe("");
     expect(
-      h.host.querySelector<HTMLSelectElement>('[aria-label="Commands"]')!
-        .disabled,
-    ).toBe(true);
-    expect(h.f.api.configure).toHaveBeenCalledTimes(1);
+      [...after.options]
+        .filter((option) => !option.disabled)
+        .map((option) => option.value),
+    ).toEqual(["none"]);
+    await change(after, "none");
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.f.api.configure).toHaveBeenLastCalledWith({
+      kind: "computer.update-commands",
+      commands: "none",
+    });
   });
 });
 

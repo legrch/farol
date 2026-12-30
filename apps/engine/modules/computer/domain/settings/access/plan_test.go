@@ -155,6 +155,7 @@ func TestSequence(t *testing.T) {
 				}
 			}
 			r.Access, r.Commands, r.FilePolicy, r.GitHistoryApproved = tc.edit.Access, tc.edit.Commands, tc.edit.FilePolicy, tc.edit.GitHistoryApproved
+			r.PreviousCommands = d.Text("computer.commands")
 			p := begin(t, d, r, false)
 			for i, want := range strings.Fields(tc.want) {
 				step, state := p.Next(d)
@@ -193,9 +194,28 @@ func TestSequence(t *testing.T) {
 	}
 }
 
+func TestCommandScope(t *testing.T) {
+	d, r := fixture(t, "a")
+	r.Commands = "full"
+	if r.Valid() {
+		t.Fatal("missing displayed level")
+	}
+	r.PreviousCommands = "none"
+	r.GitHistoryApproved = new(true)
+	if r.Valid() {
+		t.Fatal("combined Full and Git grant")
+	}
+	r.GitHistoryApproved = nil
+	r.Commands = "workspace"
+	if _, state := New(r, "build", d.With("computer.commands", "full"), false); state != "changed" {
+		t.Fatal("mismatched displayed level", state)
+	}
+}
+
 func TestReductions(t *testing.T) {
 	d, r := fixture(t, "a")
 	d = d.With("computer.commands", "full")
+	r.PreviousCommands = "full"
 	for _, value := range []string{"none", "verification", "workspace"} {
 		r.Commands, r.FilePolicy, r.Access = value, "approved-roots-v1", "write"
 		step, state := begin(t, d, r, false).Next(d)

@@ -324,7 +324,10 @@ describe("Folders", () => {
         shellRefusal: "executable_integrity",
       });
       expect(host.textContent).toContain(
-        "Full access is on. Choose Off to stop commands.",
+        "Full access is on. Off blocks new commands and asks running commands to stop.",
+      );
+      expect(host.textContent).toContain(
+        "Detached processes may continue. Inspect any unconfirmed stop.",
       );
       expect(host.textContent).not.toContain(
         "Farol could not verify the system",
@@ -364,7 +367,12 @@ describe("Folders", () => {
       expect(document.activeElement).toBe(button(dialog, "Cancel"));
       expect(dialog.textContent).toContain("without a sandbox");
       expect(dialog.textContent).toContain("read and change anything you can");
-      expect(dialog.textContent).toContain("stops running commands");
+      expect(dialog.textContent).toContain(
+        "Off blocks new commands and asks running commands to stop.",
+      );
+      expect(dialog.textContent).toContain(
+        "Detached processes may continue. Inspect any unconfirmed stop.",
+      );
       await act(async () => {
         if (escape)
           dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
@@ -379,7 +387,8 @@ describe("Folders", () => {
   });
 
   it("confirms once against the original scope and never repeats a lost grant", async () => {
-    const { host, runClassified, snapshot, facade, rerender } = setup();
+    const { host, run, runClassified, snapshot, facade, rerender, mount } =
+      setup();
     runClassified.mockResolvedValue({ state: "attempted", result: null });
     await choose(host, "full");
     expect(runClassified).not.toHaveBeenCalled();
@@ -392,6 +401,7 @@ describe("Folders", () => {
       expect.objectContaining({
         kind: "computer.guide-folder",
         commands: "full",
+        previousCommands: "none",
         generation: 1,
         workspaceId: projectId,
         folderIds: [projectId, scratchId],
@@ -400,7 +410,20 @@ describe("Folders", () => {
       }),
     );
     expect(host.querySelector("dialog")).toBeNull();
-    expect(selector(host).disabled).toBe(true);
+    const again = mount();
+    expect(again.textContent).toContain("Command access is unconfirmed.");
+    expect(selector(again).value).toBe("");
+    expect(selector(again).disabled).toBe(false);
+    await choose(again, "none");
+    expect(run).toHaveBeenCalledExactlyOnceWith({
+      kind: "computer.update-commands",
+      commands: "none",
+    });
+    const request = runClassified.mock.calls[0]![0];
+    if (request.kind !== "computer.guide-folder") throw Error("Missing grant");
+    expect(
+      folderSetupByWindow.get(facade)?.awaiting?.has(request.operationId),
+    ).toBe(true);
     await choose(host, "full");
     expect(host.querySelector("dialog")).toBeNull();
     expect(runClassified).toHaveBeenCalledOnce();
@@ -412,6 +435,7 @@ describe("Folders", () => {
     expect(runClassified).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         commands: "workspace",
+        previousCommands: "full",
         filePolicy: "approved-roots-v1",
       }),
     );

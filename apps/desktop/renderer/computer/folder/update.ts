@@ -40,6 +40,7 @@ export function guideFolder(
     operationId: crypto.randomUUID(),
     workspaceId,
     ...plan,
+    ...(plan.commands && { previousCommands: computer.commands }),
     buildId: snapshot.buildId,
     generation: computer.generation,
     folderIds: computer.workspaces.map((item) => item.workspaceId).sort(),
@@ -66,16 +67,19 @@ export async function sendGuide(
   const dispatch = await port.runClassified(command);
   if (dispatch.state === "not-sent") return;
   const answer = dispatch.result?.guide;
-  if (!answer || answer.operationId !== operationId) {
-    if (!dispatch.result || dispatch.result.state === "unknown") {
-      flow.unconfirmed = true;
-      (flow.awaiting ??= new Map()).set(operationId, order);
-      observeGuides(flow, port.snapshot());
-      if (!flow.busy) flow.changed();
-    }
-    return;
+  const matched = answer?.operationId === operationId;
+  const grant = command.commands === "full" || command.commands === "workspace";
+  if (
+    (!matched && (!dispatch.result || dispatch.result.state === "unknown")) ||
+    (matched && grant && answer.state === "unknown" && answer.step !== "stop")
+  ) {
+    flow.unconfirmed = true;
+    if (grant) flow.unconfirmedCommands = operationId;
+    (flow.awaiting ??= new Map()).set(operationId, order);
+    observeGuides(flow, port.snapshot());
+  } else if (matched) {
+    settleGuide(flow, port.snapshot(), order, answer);
   }
-  settleGuide(flow, port.snapshot(), order, answer);
   if (!flow.busy) flow.changed();
 }
 

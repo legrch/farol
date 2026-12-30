@@ -328,12 +328,20 @@ describe("one guided folder change", () => {
       guide: { status: "unknown", gone: true },
       "guide.observe": done({ ...answer, state: "done" }),
     });
-    await expect(f.run(command)).resolves.toMatchObject({
+    await expect(
+      f.run({ ...command, commands: "workspace", previousCommands: "none" }),
+    ).resolves.toMatchObject({
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
     });
     expect(f.authority.unanswered().body.operations).toMatchObject([
-      { guide: { operationId, gitHistoryApproved: false } },
+      {
+        guide: {
+          operationId,
+          gitHistoryApproved: false,
+          previousCommands: "none",
+        },
+      },
     ]);
     await f.run({
       kind: "computer.guide-folder",

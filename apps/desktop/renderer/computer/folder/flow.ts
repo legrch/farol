@@ -9,6 +9,8 @@ export type FolderFlow = {
   /** A send was attempted and returned no receipt to this window. */
   unconfirmed?: boolean;
   awaiting?: Map<string, number>;
+  /** Only one grant can be outstanding, even while withdrawals run. */
+  unconfirmedCommands?: string;
   // Only an admitted guide can supersede an earlier connection receipt.
   submitted?: number;
   settled?: number;
@@ -82,6 +84,7 @@ export function observeGuides(flow: FolderFlow, current: WindowSnapshot): void {
     const order = flow.awaiting.get(id);
     if (order === undefined) continue;
     flow.awaiting.delete(id);
+    if (flow.unconfirmedCommands === id) delete flow.unconfirmedCommands;
     flow.unconfirmed = flow.awaiting.size > 0;
     settleGuide(flow, current, order, guide);
     if (!flow.busy && !mayResume(flow)) flow.resumes = undefined;
@@ -113,7 +116,7 @@ export function settleGuide(
   if (
     order <= (flow.settled ?? 0) ||
     guide.state === "busy" ||
-    guide.state === "refused" ||
+    (guide.state === "refused" && !guide.leftStopped) ||
     (guide.state === "changed" && !guide.leftStopped)
   )
     return;

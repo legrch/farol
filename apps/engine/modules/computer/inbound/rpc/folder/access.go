@@ -44,7 +44,7 @@ func validContinuation(in *computerv1.FolderGuideRequest) bool {
 func choices(in *computerv1.FolderGuideRequest) access.Request {
 	return access.Request{
 		OperationID: in.GetOperationId(), WorkspaceID: in.GetWorkspaceId(),
-		Access: in.GetAccess(), Commands: in.GetCommands(), FilePolicy: in.GetFilePolicy(),
+		Access: in.GetAccess(), Commands: in.GetCommands(), PreviousCommands: in.GetPreviousCommands(), FilePolicy: in.GetFilePolicy(),
 		GitHistoryApproved: in.GitHistoryApproved, Generation: in.GetGeneration(),
 		ConnectorGeneration: in.GetConnectorGeneration(), FolderIDs: slices.Clone(in.GetFolderIds()),
 		BuildID: in.GetBuildId(), TunnelID: in.GetTunnelId(), Credential: in.GetCredential(),

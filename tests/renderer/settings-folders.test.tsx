@@ -1399,7 +1399,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
         .click(),
     );
     expect(h.host.textContent).toContain(
-      "The connection to this Mac was stopped for the folder check and is still stopped.",
+      "The connection to this Mac is still stopped. Choose Connect to start it again.",
     );
     await h.click("Connect");
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });

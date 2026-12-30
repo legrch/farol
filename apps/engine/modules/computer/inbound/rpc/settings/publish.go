@@ -47,7 +47,7 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 			return op
 		}
 		op.Guide = &access.Request{OperationID: g.GetOperationId(), WorkspaceID: g.GetWorkspaceId(), Access: g.GetAccess(),
-			Commands: g.GetCommands(), GitHistoryApproved: g.GitHistoryApproved, FilePolicy: g.GetFilePolicy(), Continues: g.GetContinues(), PreviousRuntime: g.GetPreviousRuntime()}
+			Commands: g.GetCommands(), PreviousCommands: g.GetPreviousCommands(), GitHistoryApproved: g.GitHistoryApproved, FilePolicy: g.GetFilePolicy(), Continues: g.GetContinues(), PreviousRuntime: g.GetPreviousRuntime()}
 	}
 	if r := item.GetReceipt(); r != nil {
 		op.Receipt = &request.Receipt{Answered: r.GetAnswered(), Status: r.GetStatus(), Code: r.GetCode(), Unrun: r.GetUnrun(),

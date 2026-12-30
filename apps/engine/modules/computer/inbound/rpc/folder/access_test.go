@@ -82,14 +82,14 @@ func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
 
 func TestGuideMapsConsentAndProgress(t *testing.T) {
 	in := &computerv1.FolderGuideRequest{
-		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"),
+		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"), PreviousCommands: new("full"),
 		FilePolicy: new("approved-roots-v1"), GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIds: []string{"w", "other"}, BuildId: "build",
 		TunnelId: new("tunnel"), Credential: "stored", ExecutableSha256: new("digest"), SelectedApp: new("app"),
 		Continues: new("addition"), PreviousRuntime: new("runtime"),
 	}
 	want := access.Request{
-		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace",
+		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace", PreviousCommands: "full",
 		FilePolicy: "approved-roots-v1", GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIDs: []string{"w", "other"}, BuildID: "build",
 		TunnelID: "tunnel", Credential: "stored", ExecutableSHA256: "digest", SelectedApp: "app",

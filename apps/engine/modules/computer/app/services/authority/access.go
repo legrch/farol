@@ -36,7 +36,7 @@ func (g Guide) ApplyGuide(ctx context.Context, step access.Step) capability.Guid
 	switch result.Status {
 	case Done:
 		answer.Status = "done"
-		if result.Code != "" {
+		if result.Code != "" && !step.CommitsFull() {
 			answer.Status = "failed"
 		}
 	case Refused:
@@ -83,7 +83,7 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 		body = body.With(key, input.Get(key))
 	}
 	return ApplyCommand{Command: string(document.Compact(body)),
-		Change: &authority.Change{Kind: kind, Now: now, Generation: step.Generation, Input: document.Compact(input),
+		Change: &authority.Change{Kind: kind, Now: now, Revision: step.Revision, Generation: step.Generation, Input: document.Compact(input),
 			ReduceOnly: kind == "commands" && step.Generation == nil}}, true
 }
 

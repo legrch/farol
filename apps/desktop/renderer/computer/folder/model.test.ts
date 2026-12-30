@@ -280,7 +280,7 @@ describe("the page's notes", () => {
       page({ change: disconnected, flow: { stopped: true }, ...input })
         .leftStopped;
     expect(left({})).toEqual({
-      said: "The connection to this Mac was stopped for the folder check and is still stopped.",
+      said: "The connection to this Mac is still stopped. Choose Connect to start it again.",
       connect: null,
     });
     expect(left({ refused: "SOMETHING_ELSE" })?.said).toBe(

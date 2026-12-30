@@ -89,6 +89,8 @@ message FolderGuideRequest {
   optional string continues = 15;
   // Runtime generation observed before that change, if connected.
   optional string previous_runtime = 16;
+  // The command level displayed when the owner chose a new level.
+  optional string previous_commands = 17;
 }
 
 message FolderObserveGuideRequest {

@@ -4,11 +4,17 @@ Farol makes selected local resources available to a connected ChatGPT app. Folde
 
 ## Folder and command boundaries
 
-You approve workspaces and saved read or write access in Farol. A model cannot expand those grants by asking for another path. ChatGPT manages action confirmations; Farol enforces the saved workspace access. Empty workspace selection grants no file access.
+Farol's file tools can use only the workspaces you approve, with the read or write access you save. With no workspaces they have no file access. ChatGPT manages action confirmations separately.
 
 Use a narrow project folder and review exclusions. Approved roots may contain sensitive material; Farol does not promise to identify every secret by filename. Path containment is not object-level confidentiality: hardlink aliases and Git history can expose content beyond what a current-file view suggests. Read-only limits allowed changes, not disclosure of readable data.
 
-Selecting **Commands** includes Git history, hooks and user Git settings for the approved workspaces. File read/write access remains separate, and networking is separately restricted. These source controls do not establish [installed/live qualification](file-and-shell.md). Git history can contain older excluded data, and hooks/configuration can affect commands. Git SSH is not a shipped capability claim.
+The **Commands** selector applies across this Mac.
+
+- **Off** blocks new commands. File tools keep their own permissions.
+- **Workspace only** limits commands to approved workspaces and blocks network access. Git history can expose older versions of excluded files. Hooks and your Git settings can affect what runs.
+- **Full access** runs commands as you, without a sandbox. They can use the network and read or change files outside approved folders. Folder exclusions and read-only settings do not constrain these commands.
+
+These are source permissions. See [installed and live qualification](file-and-shell.md) for what has been tested. Git SSH is outside the shipped capability claim.
 
 ## Credentials and browser state
 

@@ -116,6 +116,18 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			pending = slices.Delete(pending, i, i+1)
 		}
 		outcome := s.execute(ctx, step, r.stops)
+		if step.CommitsFull() {
+			// A later read or reconnect cannot change the outcome of this write.
+			a.State, a.Code = outcome.Status, outcome.Code
+			switch a.State {
+			case "done":
+				a.Step = ""
+			case "refused":
+			default:
+				a.State = "unknown"
+			}
+			return
+		}
 		if step.Kind == "stop" {
 			owed = owed || s.deps.Resume.OwesGuide()
 		}

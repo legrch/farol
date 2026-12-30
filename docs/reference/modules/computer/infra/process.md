@@ -20,7 +20,9 @@ and asks the caller to refresh the tools. It consumes no operation ID.
 
 Full requires the shared writer and explicit Full authority on both the
 participant and the current approval. It works without a verified workspace
-or a restricted shell selection. The window does not yet offer this choice.
+or a restricted shell selection. The window offers Full access in the Commands
+selector alongside Off and Workspace only. Full requires explicit confirmation.
+This source behavior does not establish installed qualification.
 
 The engine looks up the account by UID with `dscacheutil` on macOS and
 `getent passwd` on Linux. It runs the recorded shell with `-l -c`, using

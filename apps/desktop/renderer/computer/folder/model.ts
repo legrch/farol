@@ -38,7 +38,8 @@ type Level = NonNullable<FolderPlan["commands"]>;
 type Commands = Readonly<{
   value: Level | "";
   choices: readonly { level: Level; held: Held }[];
-  note: "full" | "select" | "earlier-policy" | "git-only" | null;
+  note:
+    "unconfirmed" | "full" | "select" | "earlier-policy" | "git-only" | null;
 }>;
 
 export type FoldersPage = Readonly<{
@@ -89,7 +90,12 @@ export function foldersPage(
   settings: ProductSettings,
   flow: Pick<
     FolderFlow,
-    "unconfirmed" | "picking" | "busy" | "stopped" | "connectRefused"
+    | "unconfirmed"
+    | "unconfirmedCommands"
+    | "picking"
+    | "busy"
+    | "stopped"
+    | "connectRefused"
   >,
   actions: Pick<Actions, "allowed" | "computerPauseReason">,
 ): FoldersPage {
@@ -147,12 +153,13 @@ export function foldersPage(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.folderSet
       : undefined;
+  const unresolved = Boolean(flow.unconfirmedCommands);
   const full = computer.commands === "full";
   const ready = !full && (set?.commandsReady ?? false);
   const workspaceId = computer.workspaces[0]?.workspaceId;
   const commandHeld = (level: Level): Held => {
     if (level === "none") {
-      return full || !workspaceId
+      return unresolved || full || !workspaceId
         ? unless(allowed("computer.update-commands", undefined, true))
         : (picker ??
             unless(allowed("computer.guide-folder", workspaceId, true)));
@@ -177,22 +184,24 @@ export function foldersPage(
   return {
     folders: computer.workspaces.map(folder),
     commandsUnavailable:
-      ready && !down && set?.shellRefusal
+      !unresolved && ready && !down && set?.shellRefusal
         ? commandsUnavailable(set.shellRefusal)
         : null,
     commands: {
-      value: full
-        ? "full"
-        : ready
-          ? "workspace"
-          : computer.commands === "none"
-            ? "none"
-            : "",
+      value: unresolved
+        ? ""
+        : full
+          ? "full"
+          : ready
+            ? "workspace"
+            : computer.commands === "none"
+              ? "none"
+              : "",
       choices: (set?.commandChoices ?? []).map((level) => ({
         level,
         held: commandHeld(level),
       })),
-      note: commandsNote(computer, ready),
+      note: unresolved ? "unconfirmed" : commandsNote(computer, ready),
     },
     leftStopped: leftStopped
       ? {
@@ -200,7 +209,7 @@ export function foldersPage(
             ? (everyStepRefusal(flow.connectRefused) ??
               changeRefusal(flow.connectRefused) ??
               "Farol could not connect. Check the folder's access, then Connect again.")
-            : "The connection to this Mac was stopped for the folder check and is still stopped.",
+            : "The connection to this Mac is still stopped. Choose Connect to start it again.",
           connect: unless(allowed("connector.start")),
         }
       : null,

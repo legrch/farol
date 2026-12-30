@@ -10,6 +10,9 @@ import { removeFolder } from "./remove";
 import { FolderRow } from "./row";
 import { updateFolder } from "./update";
 
+const stopNotice =
+  "Off blocks new commands and asks running commands to stop. Detached processes may continue. Inspect any unconfirmed stop.";
+
 const levels = {
   none: "Off",
   workspace: "Workspace only",
@@ -42,7 +45,10 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
   function choose(value: string) {
     const choice = available.find(({ level }) => level === value);
     if (!choice) return;
-    if (choice.level === "none" && (commands.value === "full" || none)) {
+    if (
+      choice.level === "none" &&
+      (commands.note === "unconfirmed" || commands.value === "full" || none)
+    ) {
       void actions.run({ kind: "computer.update-commands", commands: "none" });
       return;
     }
@@ -140,8 +146,7 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
           <p>
             Commands run as you without a sandbox, even outside approved
             folders. ChatGPT can read and change anything you can, including
-            over the network. You can switch back at any time. Turning off full
-            access stops running commands.
+            over the network. {stopNotice}
           </p>
           <div className="walkthrough-actions">
             <button
@@ -168,10 +173,12 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
           </div>
         </Overlay>
       )}
-      {commands.note === "full" ? (
-        <p className="description">
-          Full access is on. Choose Off to stop commands.
+      {commands.note === "unconfirmed" ? (
+        <p className="description" role="status">
+          Command access is unconfirmed.
         </p>
+      ) : commands.note === "full" ? (
+        <p className="description">Full access is on. {stopNotice}</p>
       ) : (
         <p className="description">
           Workspace only lets ChatGPT run Git, tests and builds in all approved

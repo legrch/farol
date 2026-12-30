@@ -23,6 +23,7 @@ describe("updating a folder", () => {
     expect(w.commands[0]).toMatchObject({
       kind: GUIDE,
       ...plan,
+      previousCommands: settings.computer.commands,
       operationId: expect.any(String),
       workspaceId: fixtureWorkspaceId,
       folderIds: [fixtureWorkspaceId],
@@ -223,6 +224,50 @@ describe("updating a folder", () => {
     );
     await first;
     expect(w.flow.stopped).toBe(true);
+  });
+
+  it("clears an unknown command write only on its own saved observation", async () => {
+    const w = folderWindow();
+    const id = "settings:computer.guide-folder:" + fixtureWorkspaceId;
+    const unknown = (operationId: string) =>
+      ({
+        id,
+        state: "unknown",
+        code: null,
+        guideOperationId: operationId,
+        guide: {
+          operationId,
+          state: "unknown",
+          step: "commands",
+          leftStopped: false,
+          reconnected: false,
+        },
+      }) as const;
+    await updateFolder(
+      {
+        ...w.port,
+        runClassified: async (command) => {
+          if (command.kind !== GUIDE) throw Error("Missing guide");
+          return { state: "attempted", result: unknown(command.operationId) };
+        },
+      },
+      fixtureWorkspaceId,
+      { commands: "full" },
+    );
+    const operationId = w.flow.unconfirmedCommands;
+    expect(operationId).toBeTruthy();
+    if (!operationId) throw Error("Missing grant");
+    const observe = (op: string) =>
+      w.move({
+        intents: {
+          [id]: { ...unknown(op), savedValueRead: true },
+        },
+      });
+    observe("other");
+    expect(w.flow.unconfirmedCommands).toBe(operationId);
+    observe(operationId);
+    expect(w.flow.unconfirmedCommands).toBeUndefined();
+    expect(w.flow.unconfirmed).toBe(false);
   });
 
   it("settles both lost operations while only the latest can name the stop", async () => {
