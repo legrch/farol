@@ -1533,11 +1533,6 @@
       "detail": "No other production package uses Start"
     },
     {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses Service.RecordExecution"
-    },
-    {
       "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/journal/service.go",
       "detail": "service.go declares no New that returns *Service"

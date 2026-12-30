@@ -187,7 +187,7 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 	for name, action := range map[string]task.Action{"stop": task.Cancel, "revoked message": task.Message} {
 		t.Run(name, func(t *testing.T) {
 			j, _ := filesystemFixture(t)
-			_, route, _ := executionOwner(t, j)
+			_, route, _ := executionOwner(t, j, new(executionSink))
 			before, err := route.Read(filesystemCtx, "task")
 			if err != nil {
 				t.Fatal(err)
@@ -261,7 +261,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			j, _ := filesystemFixture(t)
 			full := &fullJournal{AdmissionJournal: j}
-			_, route, _ := executionOwner(t, full)
+			_, route, _ := executionOwner(t, full, new(executionSink))
 			reservationCurrent(t, route, true)
 			before, err := route.Read(filesystemCtx, "task")
 			if err != nil {

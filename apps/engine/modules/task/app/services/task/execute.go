@@ -164,3 +164,43 @@ func (s *Service) unsent(ctx context.Context, intent task.Intent, turn task.Oper
 	}
 	return response(intent, receipt)
 }
+
+// recordExecution is the selected provider's sink for what it observed of a
+// dispatch, not a public caller tool. No event can settle a mutation or replace
+// deterministic terminal evidence.
+func (s *Service) recordExecution(ctx context.Context, e task.ExecutionEvent) error {
+	if !task.ID(e.RunID) || !task.ID(e.DispatchID) || s.owned != nil && e.RunID != s.selected.TaskID {
+		return task.ErrInvalid
+	}
+	op, err := s.journal.Lookup(ctx, e.DispatchID)
+	if err != nil {
+		return task.ErrUnknown
+	}
+	if op == nil {
+		return task.ErrNotFound
+	}
+	if op.Intent.TaskID != e.RunID || !e.Valid(op.Intent.Binding.Provider) || e.Sequence != 0 || op.Intent.Action != task.Create && op.Intent.Action != task.Continue && op.Intent.Action != task.Resume {
+		return task.ErrIdentity
+	}
+	ref := op.Lineage
+	if op.Settled && op.Receipt.State == task.Known {
+		ref = op.Receipt.Reference
+	}
+	if ref != e.Reference {
+		return task.ErrIdentity
+	}
+	if op.Settled && op.Receipt.State != task.Known {
+		return task.ErrState
+	}
+	if err := s.recheck(ctx, op.Intent.Binding); err != nil {
+		return err
+	}
+	if op.Settled && op.Receipt.Lifecycle.Terminal() {
+		return nil // Ignore exact late metadata AFTER authority recheck.
+	}
+	if err := s.journal.RecordEvent(ctx, e); err != nil {
+		s.fence()
+		return err
+	}
+	return s.recheck(ctx, op.Intent.Binding)
+}
