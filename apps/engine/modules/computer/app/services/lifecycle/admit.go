@@ -18,10 +18,10 @@ func (c *Connection) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult,
 	switch {
 	case c.member != nil || c.left:
 		return nil, domain.ErrJoined
-	case c.lifetime == nil:
+	case c.owner == nil:
 		return nil, domain.ErrAbsent
 	}
-	joined, err := c.lifetime.Join(ctx, JoinCommand(cmd))
+	joined, err := c.owner.Join(ctx, JoinCommand(cmd))
 	if err != nil {
 		return nil, err
 	}

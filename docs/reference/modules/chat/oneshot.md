@@ -68,20 +68,29 @@ command, `chat.readonly.submit`.
 | store the intent of the Send, then ask the page for it    | Go `submit` | the intent of the Send, sent or not: unknown             |
 | the answer, frame by frame                                | Go          | the turn with what was retained; the next start reads it |
 
-Up to the promotion, its own refusal included, nothing is queued, and a preview
-that is not over stands in Go: it may be sent or discarded. The desktop then
-forgets the attempt, so that no conversation is pinned, and shows the reason. After
-`CHATGPT_CONVERSATION_BUSY` the window offers the same preview again. After any
-other reason it keeps Send disabled; the owner discards the preview and chooses the
-file again.
+The window offers Send again only when Go answered that it queued no turn and
+kept the preview. The decision must match both the preview and the click. A busy
+writer returns `CHATGPT_CONVERSATION_BUSY` with `busy`. A refused turn returns
+`CHATGPT_CONVERSATION_REFUSED` with `send`. Only a new owner click starts another
+attempt. A late copy of a click gets its original answer, including its attempt ID.
 
-From the promotion on the preview belongs to its Send: it is not discarded, and an
-answer that was lost is unknown. The desktop keeps the conversation pinned after
-every unknown answer, so no other preview, Send or conversation starts beside it in
-that process; the next start reads what was retained. The one exception is an
-intent that Go could not take back from a preview that is over or was discarded:
-nothing was queued, so nothing is pinned and the owner is asked for a review. Such
-a preview is never sent afterwards.
+A refused command envelope or any other preserved preview offers no second Send.
+The owner can discard the preview. Go can drop it on expiry, a changed saved
+conversation, required review, lost account verification or lost folder
+verification. A confirmed drop lets the owner choose another file. A contradictory
+drop leaves the preview and conversation on hold.
+
+After the owner requests Discard, Send stays disabled. If admission refused
+before withdrawal, the owner can choose Discard again when the preview is current.
+If Go could not confirm withdrawal, the preview needs review. Discard can check
+the withdrawal again without repeating its effect. A missing window reply keeps
+the action on hold. After an engine restart the old preview can still be
+discarded, even though it can no longer be sent.
+
+Once a turn starts, the preview belongs to that turn. A failed read of the turn,
+including a refused read, leaves the result unconfirmed. The desktop keeps the
+conversation pinned when submission may have succeeded. Neither Send nor
+Discard is available. The next start reads the retained record.
 
 One command asks for one page. The page goes to the oldest queued turn, which keeps
 it for its own Send. A turn that did not get the page, or whose promotion took

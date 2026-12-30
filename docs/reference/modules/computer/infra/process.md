@@ -260,26 +260,44 @@ The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hos
 
 ## Developer Shell direction and current evidence
 
-The developer Shell target is ordinary command composition and project tools
-inside the owner's selected environment. Reuse the existing access snapshots,
-grants, Go execution, Seatbelt compiler and retained operation lifecycle.
-Executable attestation protects trusted runtime images; general development
-requires a usable read/execute scope for the selected tools and dependencies.
-The finite Git/Python resource selections below retain their qualified behavior
-while that broader environment is designed and tested.
+Workspace only runs the owner's tools with the existing access snapshot,
+execution lease, Seatbelt compiler and watchdog. The installed macOS policy
+allows programs under approved roots, system and developer locations and
+physical tool directories on the engine's inherited PATH. At login the engine
+keeps non-system PATH entries first, then searches `~/.local/bin`, `~/go/bin`,
+`~/.cargo/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin`,
+the measured Git bin if available, `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`,
+`/usr/local/go/bin`, `~/.volta/bin`, `~/.bun/bin`, the newest stable nvm Node
+version's bin under `~/.nvm/versions/node` and `~/.asdf/shims`. Missing or
+duplicate directories are omitted. Discovery skips nvm listings over 1024
+entries. No startup files or version managers run. Each Git resolves its own
+helpers and templates, including inside hooks. Without a measured installation
+ordinary PATH lookup still applies. Linux keeps its separate surveyed search
+path of `/usr/local/bin`, `/usr/bin` and `/bin`.
 
-This section records the target and the current implementation boundary. It
-selects no new runtime roots, permission, process launcher or production default.
+A tool directory supplies no write access. Go can read an approved module cache
+even with `write=false`. The build and npm caches require write access. Each
+unavailable cache falls back to private scratch. Go can execute tests there.
+Only assigned scratch caches are reclaimed after a known start and supervisor
+exit, drained output, settled control and confirmed group disappearance.
+Unknown outcomes and unverified groups retain their caches. Cleanup failures
+do not change the result. The 64 KiB command limit counts the script alone.
+The environment has its own 64 KiB limit. The wrapper and watchdog keep their
+existing limits.
 
-| Concern                            | Current implementation                                                                                                                                                   | Required before general Shell selection                                                                                                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Filesystem scope                   | `scope.go` intersects the same owner and task snapshots. Read-only invocation narrows every selected root; overlapping exclusions or conflicting access refuse.          | Preserve physical root identity, revocation, read/write modes and explicit additional-root approval. A working directory, Git pointer or environment variable grants no access.                                          |
-| Execution and runtime dependencies | `confinement.go` permits selected images and effective approved roots. `PATH` comes from selected executable directories; CLT/Python dependency closures remain finite.  | Design runtime read/execute roots and trusted `PATH` selection through existing grants. Discover host toolchains during qualification; retain protected image/bundle writes, mount rules and private scratch boundaries. |
-| Git                                | Root-scoped Git uses ordinary configuration, includes, hooks and explicitly approved metadata roots. The selected CLT closure supports its documented fixtures.          | Run standard Git and real hooks with their dependencies. Resolve linked `git-dir`/`common-dir` through scoped metadata access. Preserve unrelated staging and genuine hook failures.                                     |
-| Network                            | `NoNetwork` is separate from `ApprovedNetwork`; the latter requires both snapshots and the network capability. Its current semantics are broad.                          | Keep no network by default, including in hooks. Qualify separately granted network/loopback access and describe its actual breadth; a local commit does not authorize a push or download.                                |
-| Privacy and runtime integrity      | Protected images, bundle, exclusions and mount checks constrain the selected policy. Path-based rules have the documented alias/hardlink limits.                         | Exercise credential, foreign-root, alias and mounted-volume controls with synthetic canaries. Define system and user-writable runtime-root risks without assuming object-level secrecy from a path grant.                |
-| Process lifetime                   | Existing owners bind one attempt, original bounds, retained output and exact child observations. Root exit, pipe drain, group and descendant cleanup are separate facts. | Qualify long commands, hooks with background children, cancellation and reconnect. Retain unresolved effects and cleanup facts; an unknown result supplies no replay authority.                                          |
-| Refusal reporting                  | Access decisions, policy construction and native execution are distinct boundaries.                                                                                      | Establish the actual refusal layer: admission, sandbox startup/enforcement, filesystem permission, command/hook failure or unknown transport outcome. Preserve closed diagnostics and original operation identity.       |
+The general toolchain can change without
+changing the release pins. The separate finite Git and Python resource
+selections below retain their own scopes.
+
+| Concern                            | Current implementation                                                                                                                                                   | Required before general Shell selection                                                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Filesystem scope                   | `scope.go` intersects the same owner and task snapshots. Read-only invocation narrows every selected root; overlapping exclusions or conflicting access refuse.          | Preserve physical root identity, revocation, read/write modes and explicit additional-root approval. A working directory, Git pointer or environment variable grants no access.                                    |
+| Execution and runtime dependencies | Installed tools can read and execute in developer trees and PATH directories. The System rule excludes the volume namespace.                                             | Check tool discovery from the packaged host and preserve pinned image and bundle protection, mount rules and private scratch boundaries.                                                                           |
+| Git                                | Root-scoped Git uses ordinary configuration, includes, hooks and explicitly approved metadata roots. The selected CLT closure supports its documented fixtures.          | Run standard Git and real hooks with their dependencies. Resolve linked `git-dir`/`common-dir` through scoped metadata access. Preserve unrelated staging and genuine hook failures.                               |
+| Network                            | `NoNetwork` is separate from `ApprovedNetwork`; the latter requires both snapshots and the network capability. Its current semantics are broad.                          | Keep no network by default, including in hooks. Qualify separately granted network/loopback access and describe its actual breadth; a local commit does not authorize a push or download.                          |
+| Privacy and runtime integrity      | Protected images, bundle, exclusions and mount checks constrain the selected policy. Path-based rules have the documented alias/hardlink limits.                         | Exercise credential, foreign-root, alias and mounted-volume controls with synthetic canaries. Define system and user-writable runtime-root risks without assuming object-level secrecy from a path grant.          |
+| Process lifetime                   | Existing owners bind one attempt, original bounds, retained output and exact child observations. Root exit, pipe drain, group and descendant cleanup are separate facts. | Qualify long commands, hooks with background children, cancellation and reconnect. Retain unresolved effects and cleanup facts; an unknown result supplies no replay authority.                                    |
+| Refusal reporting                  | Access decisions, policy construction and native execution are distinct boundaries.                                                                                      | Establish the actual refusal layer: admission, sandbox startup/enforcement, filesystem permission, command/hook failure or unknown transport outcome. Preserve closed diagnostics and original operation identity. |
 
 Use standard shell and Git interfaces with the existing approval and operation
 owners. Keep hook execution unchanged, and fail closed if sandbox startup or
@@ -301,12 +319,10 @@ Native qualification must cover a disposable developer workspace with:
   root wait, output EOF, group/descendant facts and any partial effects after
   cancellation or deadline.
 
-Existing compiler, pinned-runtime and native fixture results remain bound to
-their own selections and source identities. They supply no general toolchain,
-packaged Dev, installed or live connector acceptance for this target. The next
-implementation must settle runtime-root, privacy, metadata, network and lifetime
-decisions before an opt-in policy selection; current qualified fixes and P0
-recovery remain in force.
+The disposable tests in `supervisedrootscopednative_test.go` exercise tools,
+Git hooks, refused access and deadline cleanup. The original process group
+and any escaped descendants require separate evidence. These tests do not
+qualify a package, installed app or live connector.
 
 ## Selected Command Line Tools Git data
 
@@ -865,6 +881,23 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
+`macos-26A434-arm64-engine-watchdog-v38`. It changes tool discovery, Git helper
+selection, offline cache access, scratch cache cleanup and the command budget. A
+search path entry that holds a private store of HOME grants nothing, and every
+denial follows the metadata of the tool folders' parents.
+The four commands below, `task dev:test:tools` and the v36 check passed for it
+on 30 December 2026 on the owner's Mac outside any sandbox. So did
+`go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`,
+which covers the Finder login and repeated builds through the scratch owner.
+
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v36`. Workspace only
+now allows installed developer tools. The four commands below and
+`task dev:test:tools` passed for it on 30 December 2026 on the owner's Mac
+outside any sandbox, and so did
+`GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNative(Workspace.*|InstalledPythonGit.*)$'`.
+
+**Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v35`. Pending watchdog
 startup now follows cancellation until the ready handoff. The four commands
 below and `task dev:test:tools` passed for it on 30 December 2026.

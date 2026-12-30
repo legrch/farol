@@ -10,6 +10,7 @@ import (
 )
 
 type Child struct {
+	releaseCaches                                                                         func()
 	full                                                                                  bool
 	stdoutDropped, stderrDropped                                                          uint64
 	supervisor                                                                            processsvc.SupervisorState
@@ -95,7 +96,8 @@ func (c *Child) wait() {
 		c.group = processsvc.CleanupConfirmed
 	}
 	deadline, watch := c.deadline, c.watch
-	close(c.done)
+	release := c.releaseCaches
+	confirmed := c.group == processsvc.CleanupConfirmed
 	c.mutex.Unlock()
 	if deadline != nil {
 		deadline.Stop()
@@ -103,6 +105,10 @@ func (c *Child) wait() {
 	if watch != nil {
 		watch.Stop()
 	}
+	if confirmed && release != nil {
+		release()
+	}
+	close(c.done)
 }
 
 // Each stream keeps its own tail so a busy writer cannot evict the other.

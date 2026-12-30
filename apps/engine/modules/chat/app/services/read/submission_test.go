@@ -184,3 +184,36 @@ func TestASendThatWasNotHandedOutIsNotUnknown(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+// A mixed failure can carry the writer's busy refusal and still have an
+// uncertain effect. A second click must not ask for another promotion.
+func TestBusyCannotOverrideUnknownPromotion(t *testing.T) {
+	w := approved(t)
+	w.busy = true
+	w.fail["promote"] = failure.Wrap(failure.Refused, rules.ErrConversationBusy.Code(), rules.ErrUnconfirmed)
+	for range 2 {
+		if out, err := w.submit(true); out != nil || failure.Of(err) != failure.Unknown || err.Error() != rules.ErrUnconfirmed.Code() {
+			t.Fatal(out, err)
+		}
+	}
+	w.heard("judge", "resolve", "choose", "promote")
+}
+
+func TestOnlyANewClickAfterRefusalQueuesAndSends(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		w := approved(t)
+		w.busy, w.fail["promote"] = busy, no
+		if out, err := w.submit(true); err != nil || out.Started != nil || out.Dropped {
+			t.Fatal(out, err)
+		}
+		w.heard("judge", "resolve", "choose", "promote")
+		w.busy, w.fail["promote"] = false, nil
+		if out, err := w.submit(true); err != nil || out.Started == nil {
+			t.Fatal(out, err)
+		}
+		if out, err := w.submit(true); out != nil || err != rules.ErrUnconfirmed {
+			t.Fatal(out, err)
+		}
+		w.heard("judge", "resolve", "choose", "promote", "send")
+	}
+}

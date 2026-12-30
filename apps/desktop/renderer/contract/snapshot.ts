@@ -109,6 +109,7 @@ export type WindowSnapshot = Readonly<{
   chatHistoryEpoch: number;
   /** Window-retained command receipt; not backend recovery or Send authority. */
   readPreview: Readonly<{
+    engineRestarts?: number;
     prepareIntention: string;
     evidenceIntention: string;
     buildId: string;

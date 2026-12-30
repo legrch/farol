@@ -1,7 +1,12 @@
 import type { RendererFacade } from "../../contract/facade";
 import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
-import { boundPreview, discardableAgain, discardIntention } from "./model";
+import {
+  boundPreview,
+  discardableAgain,
+  discardIntention,
+  sendIntention,
+} from "./model";
 
 /** Discards exactly the bound preview; again only while that is not confirmed. */
 export async function discard(
@@ -11,6 +16,11 @@ export async function discard(
   const current = facade.getSnapshot();
   const exact = boundPreview(current);
   if (fenced(current) || !exact) return { kind: "skipped" };
+  if (
+    current.intents[sendIntention(exact.value.operationId)]?.readPreview
+      ?.next === "given"
+  )
+    return { kind: "skipped" };
   const intention = discardIntention(exact);
   const earlier = current.intents[intention];
   if (earlier && !discardableAgain(earlier)) return { kind: "skipped" };

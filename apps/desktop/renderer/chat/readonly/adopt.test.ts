@@ -62,6 +62,7 @@ describe("receipts", () => {
       expect(run()).toEqual({
         change: {
           readPreview: {
+            engineRestarts: 0,
             prepareIntention: "i",
             evidenceIntention: "i",
             buildId,

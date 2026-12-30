@@ -2,11 +2,13 @@
 import type { Intent } from "../../contract/intent";
 import { sendableAgain } from "./model";
 import type { Preview } from "./preview";
-import { busySentence } from "./words";
+import { submissionSentence } from "./words";
 
 export function AccountControls({
   preview,
   submission,
+  discarding,
+  replaced,
   paused,
   inspectAttempted,
   approveAttempted,
@@ -18,6 +20,8 @@ export function AccountControls({
   /** null where the shown preview cannot be acted on. */
   preview: Preview | null;
   submission: Intent | undefined;
+  discarding?: boolean;
+  replaced?: boolean;
   paused: boolean;
   inspectAttempted: boolean;
   approveAttempted: boolean;
@@ -50,13 +54,11 @@ export function AccountControls({
       ) : (
         <>
           <p role="status">
-            {!submission
-              ? "Account confirmed for this preview. Nothing has been sent."
-              : submission.state === "pending"
-                ? "Submission is pending. Do not send this preview again."
-                : sendableAgain(submission)
-                  ? busySentence
-                  : "Submission was attempted. Check its result before continuing."}
+            {discarding
+              ? "Discard was requested. Do not send this preview."
+              : replaced
+                ? "The engine restarted. This preview can no longer be sent."
+                : submissionSentence(submission)}
           </p>
           {preview.sendAvailable && (
             <button

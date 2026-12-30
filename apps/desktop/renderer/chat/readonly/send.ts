@@ -1,9 +1,15 @@
 import type { RendererFacade } from "../../contract/facade";
 import { submit } from "../submit";
 import { fenced, type Outcome } from "../conversation/model";
-import { boundPreview, sendableAgain, sendIntention } from "./model";
+import {
+  boundPreview,
+  discardIntention,
+  sameEngine,
+  sendableAgain,
+  sendIntention,
+} from "./model";
 
-/** Submits the approved preview; only a busy refusal allows another try. */
+/** Submits the approved preview; only a known unsent turn allows another try. */
 export async function send(
   facade: RendererFacade,
   sending: () => void,
@@ -14,6 +20,8 @@ export async function send(
     fenced(before) ||
     before.readConversation ||
     !owner?.value.sendAvailable ||
+    !sameEngine(before, owner) ||
+    before.intents[discardIntention(owner)] ||
     owner?.value.account?.state !== "approved"
   )
     return { kind: "skipped" };

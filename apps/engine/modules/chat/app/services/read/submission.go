@@ -70,7 +70,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	}
 	defer func() { s.release(held) }()
 	if held == nil || held.id != cmd.ID {
-		return refused(rules.ErrAbsent, false), nil
+		return &SubmitResult{Code: rules.ErrAbsent.Code()}, nil
 	}
 	if held.given {
 		// Its message may have been sent, so this is no refusal of it.
@@ -81,31 +81,29 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 		// taking back of its intent failed.
 		return nil, rules.ErrReview
 	}
-	over, drop, err := s.judge(ctx, cmd)
+	verdict, err := s.parts.Tasks.Judge(ctx, cmd.ID, cmd.Facts)
 	if err != nil {
 		return nil, err
 	}
-	if over != nil {
-		if !drop {
-			return refused(over, false), nil
+	approved := held.approval != nil && held.approval.err == nil && cmd.Confirmed
+	next := rules.BeforeQueue(verdict, cmd.Saved, approved)
+	if next.Code != "" {
+		if next.Drop {
+			if err := s.discard(ctx, held); err != nil {
+				return nil, err
+			}
+			held = nil
 		}
-		if err := s.discard(ctx, held); err != nil {
-			return nil, err
-		}
-		held = nil
-		return refused(over, true), nil
-	}
-	if held.approval == nil || held.approval.err != nil || !cmd.Confirmed {
-		return refused(rules.ErrAccount, false), nil
+		return &SubmitResult{Code: next.Code, Dropped: next.Drop}, nil
 	}
 	began := s.parts.Clock.NowMillis()
-	started, err := s.start(ctx, cmd, held)
-	var own *failure.Error
-	if errors.As(err, &own) && own.Kind() == failure.Refused {
-		return refused(own, false), nil
+	started, why := s.start(ctx, cmd, held)
+	if why != nil && why.Kind() == failure.Refused {
+		return &SubmitResult{Code: why.Code()}, nil
 	}
-	if err != nil {
-		return nil, err
+	held.given = true
+	if why != nil {
+		return nil, why
 	}
 	result := &SubmitResult{Started: started}
 	if s.parts.Clock.NowMillis()-began > uint64(budget.Milliseconds()) {
@@ -120,27 +118,8 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	return result, nil
 }
 
-func refused(why *failure.Error, dropped bool) *SubmitResult {
-	return &SubmitResult{Code: why.Code(), Dropped: dropped}
-}
-
-// judge is why the preview may not be sent now, and whether it is over.
-func (s *Service) judge(ctx context.Context, cmd SubmitCommand) (over *failure.Error, drop bool, err error) {
-	verdict, err := s.parts.Tasks.Judge(ctx, cmd.ID, cmd.Facts)
-	if err != nil {
-		return nil, false, err
-	}
-	if code := verdict.Code; code != "" {
-		return failure.New(failure.Refused, code), verdict.Drop, nil
-	}
-	if !cmd.Saved {
-		return rules.ErrExpired, true, nil
-	}
-	return nil, false, nil
-}
-
 // start captures the model and turns the intent into its queued turn.
-func (s submission) start(ctx context.Context, cmd SubmitCommand, held *preview) (*Started, error) {
+func (s submission) start(ctx context.Context, cmd SubmitCommand, held *preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
 		return nil, rules.ErrRefused
@@ -149,24 +128,11 @@ func (s submission) start(ctx context.Context, cmd SubmitCommand, held *preview)
 		return s.choose(cmd, account)
 	})
 	if err != nil {
-		// Nothing was promoted, so the preview may still be discarded.
-		if failure.Of(err) == failure.Refused {
-			return nil, rules.ErrRefused
-		}
-		held.given = true
-		return nil, unconfirmed(err)
+		return nil, rules.StartFailure(err, false)
 	}
 	turn, busy, err := s.parts.Intents.Promote(ctx, cmd.OperationID, held.receipt, capture, held.prompt)
-	if busy {
-		return nil, rules.ErrConversationBusy
-	}
-	// A clean refusal captured nothing either: the preview stands.
-	if err != nil && failure.Of(err) == failure.Refused {
-		return nil, rules.ErrRefused
-	}
-	held.given = true
-	if err != nil {
-		return nil, unconfirmed(err)
+	if err != nil || busy {
+		return nil, rules.StartFailure(err, busy)
 	}
 	return &Started{Turn: turn, Capture: capture}, nil
 }
@@ -181,8 +147,4 @@ func (s submission) choose(cmd SubmitCommand, account string) (domainselection.C
 		return domainselection.Capture{}, rules.ErrRefused
 	}
 	return capture, nil
-}
-
-func unconfirmed(cause error) error {
-	return failure.Wrap(failure.Unknown, rules.ErrUnconfirmed.Code(), cause)
 }
