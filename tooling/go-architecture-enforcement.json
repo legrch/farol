@@ -1186,21 +1186,6 @@
       "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/registry/service.go",
       "detail": "service.go declares no type Service"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupQuery belongs with diagnosticReader.Lookup in lifetime.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupResult belongs with diagnosticReader.Lookup in lifetime.go"
     }
   ]
 }
