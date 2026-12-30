@@ -158,7 +158,7 @@ func requireFailure(t *testing.T, err error, code string) {
 }
 
 func TestTypedNilServiceIsRefused(t *testing.T) {
-	var missing *admissionsvc.Service
+	var missing *admissionsvc.Guard
 	err := admissionct.New(missing).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error {
 		t.Fatal("missing service inspected")
 		return nil
@@ -171,11 +171,11 @@ func TestTypedNilServiceIsRefused(t *testing.T) {
 
 type brokenGuard int
 
-func (calls brokenGuard) WithCurrent(_ context.Context, cmd admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error) {
+func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admissionsvc.TaskBinding) error) error {
 	for range int(calls) {
-		_ = cmd.Inspect(nil)
+		_ = inspect(nil)
 	}
-	return &admissionsvc.WithCurrentResult{}, nil
+	return nil
 }
 
 // Success needs one completed inspection the consumer agreed to, whatever the

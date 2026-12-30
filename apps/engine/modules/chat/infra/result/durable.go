@@ -152,7 +152,7 @@ func (n *Native) Retain(ctx context.Context, q store.RetainRequest) (*store.Reta
 	if err := n.check(ctx); err != nil {
 		return nil, err
 	}
-	if len(q.Payload) > n.limits.ResultBytes || !validBinding(q.Binding) || !validResult(q.Result) || !q.Conversation.Valid(q.Result, q.Payload) {
+	if len(q.Payload) > n.limits.ResultBytes || !q.Binding.Valid() || !q.Result.Valid() || !q.Conversation.Valid(q.Result, q.Payload) {
 		return nil, Invalid
 	}
 	if q.Binding.ProfileID != n.scope.ProfileID || q.Binding.BackendGeneration != n.scope.BackendGeneration {
@@ -224,7 +224,7 @@ func (n *Native) Read(ctx context.Context, q store.ResultRead) (*store.RetainReq
 	if err := n.check(ctx); err != nil {
 		return nil, err
 	}
-	if !validBinding(q.Binding) || !validResult(q.Result) || !q.Publication.Valid() {
+	if !q.Binding.Valid() || !q.Result.Valid() || !q.Publication.Valid() {
 		return nil, Invalid
 	}
 	if q.Binding.ProfileID != n.root.ProfileID || q.Publication.Root != n.root.Identity || q.Publication.StorageRoot != n.disk.identity() {

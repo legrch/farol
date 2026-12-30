@@ -54,10 +54,10 @@ func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResu
 // only while its task is held. The gate is held.
 func (s *Service) standing(shown string) *task.Task {
 	held := s.held
-	if held == nil || held.Sent {
+	if held == nil || held.Sent() {
 		return held
 	}
-	if held.ID != shown || held.Expired(s.parts.Clock.Now()) {
+	if held.ID() != shown || held.Expired(s.parts.Clock.Now()) {
 		return nil
 	}
 	return held
@@ -93,7 +93,7 @@ func (s *Service) verdict(ctx context.Context, kind operation.Kind, id string, f
 	if kind == operation.Attachment && s.preparing() && s.pending.id == id {
 		return task.Refused(task.ErrAttachmentPending, false)
 	}
-	if s.held == nil || s.held.ID != id || s.held.Kind != kind {
+	if s.held == nil || s.held.ID() != id || s.held.Kind != kind {
 		if kind == operation.Attachment {
 			return task.Refused(task.ErrAttachmentAbsent, true)
 		}
@@ -103,7 +103,7 @@ func (s *Service) verdict(ctx context.Context, kind operation.Kind, id string, f
 	if verdict.Code != "" || kind != operation.Attachment {
 		return verdict
 	}
-	if err := s.parts.Files.Verify(ctx, s.held.Files); err != nil {
+	if err := s.parts.Files.Verify(ctx, s.held.Files()); err != nil {
 		why := task.ErrStaging
 		var own *failure.Error
 		if errors.As(err, &own) {

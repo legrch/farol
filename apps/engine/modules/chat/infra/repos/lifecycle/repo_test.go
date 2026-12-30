@@ -255,7 +255,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = withCurrent(projection, context.Background(), func(b *admissionsvc.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
 			if b == nil || b.TaskEpoch != 7 {
 				t.Fatal("not actual current")
 			}
@@ -266,7 +266,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if _, err = cancelOn(s, context.Background(), h, "cancel"); err != nil {
 			t.Fatal(err)
 		}
-		if err = withCurrent(projection, context.Background(), func(b *admissionsvc.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
 			if b != nil {
 				t.Fatal("terminal still current")
 			}
@@ -527,11 +527,5 @@ func withdrawOn(s *app.Service, ctx context.Context, h *app.Handle) error {
 
 func freezeOn(s *app.Service, ctx context.Context) error {
 	_, err := s.FreezeAdmissions(ctx, app.FreezeAdmissionsCommand{})
-	return err
-}
-
-// withCurrent keeps the admission operation's one error for the cases.
-func withCurrent(s *admissionsvc.Service, ctx context.Context, inspect func(*admissionsvc.TaskBinding) error) error {
-	_, err := s.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: inspect})
 	return err
 }

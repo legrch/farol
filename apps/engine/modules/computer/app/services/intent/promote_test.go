@@ -57,6 +57,26 @@ func TestPromoteRetainsOneTurnAfterChatReturned(t *testing.T) {
 	}
 }
 
+func TestPromotionRequiresTheExactRegisteredTurn(t *testing.T) {
+	for _, fault := range []string{"error", "id", "binding"} {
+		w, receipt, _ := resolvedWorld(t)
+		owner := w.owner(t)
+		switch fault {
+		case "error":
+			w.fail["retain"] = errors.New("registration refused")
+		case "id":
+			owner.registered = &intent.Handle{ID: "different", Binding: owner.binding}
+		case "binding":
+			owner.binding.TurnGeneration++
+		}
+		out, err := w.service.Promote(context.Background(), promoteCommand(receipt))
+		p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
+		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || p.Promoted() != nil || w.logged("chat-confirm") != 0 {
+			t.Fatal(fault, out, err, w.log)
+		}
+	}
+}
+
 func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 	ctx := context.Background()
 	failure := errors.New("failure")

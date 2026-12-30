@@ -44,7 +44,7 @@ type Dependencies struct {
 // provider state or restored admission.
 type Service struct {
 	parts   Dependencies
-	entries map[string]entry
+	entries map[string]*entry
 	// used holds every operation ID claimed in this backend lifetime. Nothing is
 	// evicted and no count bounds it.
 	used *fence.Fence
@@ -56,5 +56,5 @@ func New(parts Dependencies) (*Service, error) {
 		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.NewID == nil || parts.Gate == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{parts: parts, entries: make(map[string]entry), used: fence.New()}, nil
+	return &Service{parts: parts, entries: make(map[string]*entry), used: fence.New()}, nil
 }

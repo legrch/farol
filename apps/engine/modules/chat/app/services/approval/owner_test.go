@@ -31,14 +31,24 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if refused != nil || !errors.Is(err, domainapproval.Unavailable) {
 		t.Fatal("refused approval returned a grant", refused, err)
 	}
-	grant, err := first.Approve(ctx, "approval", 0, domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ObservedAtMillis: 1, ExpiresAtMillis: 100})
+	seen := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	grant, err := first.Approve(ctx, "approval", 0, seen)
 	if err != nil || grant == nil {
 		t.Fatal(grant, err)
 	}
-	if out, err := first.(owner).service.Revoke(ctx, RevokeCommand{ExpectedRevision: 1}); err != nil || out.Revision != 2 {
+	if grant != first.(Owner).current {
+		t.Fatal("the owner handed out another grant")
+	}
+	if out, err := first.(Owner).Revoke(ctx, RevokeCommand{ExpectedRevision: 1}); err != nil || out.Revision != 2 {
 		t.Fatal(out, err)
 	}
-	if out, err := second.(owner).service.Revision(ctx, RevisionQuery{}); err != nil || out.Revision != 0 {
+	if err := grant.WithCurrent(ctx, scope, "approval", seen, func(account.Approval) error {
+		t.Fatal("withdrawn grant inspected")
+		return nil
+	}); err != domainapproval.Stale {
+		t.Fatal(err)
+	}
+	if out, err := second.(Owner).Revision(ctx, RevisionQuery{}); err != nil || out.Revision != 0 {
 		t.Fatal("another owner was withdrawn", out, err)
 	}
 	if opened, err := owners.Open(account.Scope{}, ownerClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {

@@ -113,3 +113,24 @@ func TestOnlyAMessageThatMayHaveLeftIsUnsettled(t *testing.T) {
 		t.Error(next.Result)
 	}
 }
+
+func TestAnIntentWithAnAnswerKeepsItUntilAcknowledged(t *testing.T) {
+	held := in(Retained)
+	held.Phase = Intended
+	if _, write, err := Retain(held, true, one, Result{State: OutcomeUnknown}, now); err != ErrConflict || write {
+		t.Fatal("late answer replaced the first", write, err)
+	}
+	next, write, waiting := Recover(held, true, now)
+	if !write || !waiting || next.Phase != Retained || !next.HasResult || next.Result != held.Result {
+		t.Fatal(next, write, waiting)
+	}
+	if again, write, waiting := Recover(next, true, now); write || !waiting || again != next {
+		t.Fatal("missing acknowledgement", again, write, waiting)
+	}
+	if _, write, err := Acknowledge(next, true, other, now); err != ErrNotFound || write {
+		t.Fatal("another turn acknowledged the result", write, err)
+	}
+	if ack, write, err := Acknowledge(next, true, one, now); err != nil || !write || ack.Result != held.Result || ack.Phase != Acknowledged {
+		t.Fatal(ack, write, err)
+	}
+}

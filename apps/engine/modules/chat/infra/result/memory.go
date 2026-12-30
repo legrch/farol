@@ -87,7 +87,7 @@ func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*stor
 	if err := m.available(ctx); err != nil {
 		return nil, err
 	}
-	if len(request.Payload) > m.limits.ResultBytes || !validBinding(request.Binding) || !validResult(request.Result) || !request.Conversation.Valid(request.Result, request.Payload) {
+	if len(request.Payload) > m.limits.ResultBytes || !request.Binding.Valid() || !request.Result.Valid() || !request.Conversation.Valid(request.Result, request.Payload) {
 		return nil, Invalid
 	}
 	if request.Binding.ProfileID != m.scope.ProfileID || request.Binding.BackendGeneration != m.scope.BackendGeneration {
@@ -179,34 +179,6 @@ func (m *Memory) Close() error {
 	return nil
 }
 
-func validBinding(b turn.TurnBinding) bool {
-	for _, s := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
-		if !opaque.Valid(s) {
-			return false
-		}
-	}
-	return b.TaskEpoch > 0 && b.TurnGeneration > 0
-}
-func validResult(r turn.Result) bool {
-	if !opaque.Valid(r.ID) || len(r.Code) < 1 || len(r.Code) > 120 {
-		return false
-	}
-	for n, ch := range r.Code {
-		if ch >= 'A' && ch <= 'Z' {
-			continue
-		}
-		if n > 0 && ((ch >= '0' && ch <= '9') || ch == '_') {
-			continue
-		}
-		return false
-	}
-	switch r.Outcome {
-	case turn.Completed, turn.Refused, turn.Failed, turn.CancelledOutcome, turn.UnknownOutcome:
-		return true
-	default:
-		return false
-	}
-}
 func nilContext(ctx context.Context) bool {
 	if ctx == nil {
 		return true

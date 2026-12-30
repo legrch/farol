@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestReadsAnswerForTheirTurn(t *testing.T) {
@@ -42,5 +43,26 @@ func TestAFailedReadReturnsItsErrorAsItIs(t *testing.T) {
 		if out, err := r.Events(ctx, EventsQuery{Handle: handle}); out != nil || err != want {
 			t.Fatal(out, err)
 		}
+	}
+}
+
+func TestAnEarlierAnswerCannotBeReadOrAcknowledgedAsTheNext(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	first := r.create(t, "first")
+	later := &scriptedLive{name: "later"}
+	r.chats.live = later
+	next, err := r.Create(ctx, CreateCommand{OperationID: "later", SessionID: "session", Previous: &first.Handle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	later.state.Binding = first.Binding
+	if out, err := r.Read(ctx, ReadQuery{Handle: next.Handle}); out != nil || err != turn.Correlation {
+		t.Fatal(out, err)
+	}
+	if out, err := r.Acknowledge(ctx, AcknowledgeCommand{Handle: next.Handle, ResultID: "first"}); out != nil || err != turn.Correlation {
+		t.Fatal(out, err)
+	}
+	if out, err := r.Read(ctx, ReadQuery{Handle: first.Handle}); err != nil || out.Result.ResultID != "first" {
+		t.Fatal(out, err)
 	}
 }

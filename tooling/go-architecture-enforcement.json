@@ -644,16 +644,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/admission/withcurrent.go",
-      "detail": "WithCurrentCommand publishes func at Inspect: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/approval/approve.go",
-      "detail": "ApproveResult publishes func at Grant: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/admit.go",
       "detail": "AdmitResult publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
     },
@@ -811,26 +801,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/withdrawreadintent.go",
       "detail": "WithdrawReadIntentCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/get.go",
-      "detail": "GetQuery publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/get.go",
-      "detail": "GetQuery publishes func at View: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/retain.go",
-      "detail": "RetainCommand publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/turn/retain.go",
-      "detail": "RetainCommand publishes func at BeforeSend: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

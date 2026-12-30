@@ -42,6 +42,12 @@ type scriptedLive struct {
 	state domainconversation.State
 }
 
+func scriptedAdmission(binding turn.TurnBinding) *scriptedLive {
+	return &scriptedLive{state: domainconversation.State{Binding: binding}}
+}
+
+func (l *scriptedLive) Admission() (turn.TurnBinding, bool) { return l.state.Binding, true }
+
 func (l *scriptedLive) run(ctx context.Context, call string) error {
 	if l.step != nil {
 		l.step(ctx, call)
@@ -60,10 +66,13 @@ func (l *scriptedLive) Result(ctx context.Context) (*domainconversation.Result, 
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
-	return &domainconversation.Result{ResultID: l.name}, nil
+	return &domainconversation.Result{Binding: l.state.Binding, ResultID: l.name}, nil
 }
 
-func (l *scriptedLive) Acknowledge(ctx context.Context, _ string) error {
+func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
+	if b != l.state.Binding {
+		return turn.Correlation
+	}
 	return l.run(ctx, "acknowledge")
 }
 
@@ -85,6 +94,9 @@ type scriptedChats struct {
 func (c *scriptedChats) admit(call string, input domainconversation.Input) (capability.LiveConversation, error) {
 	c.calls = append(c.calls, call)
 	c.inputs = append(c.inputs, input)
+	if live, ok := c.live.(*scriptedLive); ok {
+		live.state.Binding = input.Binding
+	}
 	if c.admitting != nil {
 		c.admitting()
 	}
@@ -167,6 +179,7 @@ type triedGate struct{ sync.Mutex }
 // registry is one service over scripted conversations. Its IDs count up.
 type registry struct {
 	*Service
+	views   Registry
 	chats   *scriptedChats
 	consent *scriptedConsent
 	// gate is the registry's own.
@@ -186,6 +199,7 @@ func newRegistry(t *testing.T) *registry {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.views = Registry{Turns: r.Service}
 	return r
 }
 

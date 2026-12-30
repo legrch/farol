@@ -36,7 +36,7 @@ func failure(err error) error {
 
 // guard is what this contract asks of the owning admission.
 type guard interface {
-	WithCurrent(context.Context, admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error)
+	WithCurrent(context.Context, func(*admissionsvc.TaskBinding) error) error
 }
 
 // Current is captured from one successful owning admission by trusted assembly.
@@ -46,7 +46,7 @@ type Current struct{ service guard }
 
 func New(service guard) *Current {
 	// A nil service must stay absent so that WithCurrent refuses it.
-	if service == (*admissionsvc.Service)(nil) {
+	if service == (*admissionsvc.Guard)(nil) {
 		return &Current{}
 	}
 	return &Current{service: service}
@@ -63,7 +63,7 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	}
 	calls := 0
 	var inspected error
-	_, err := c.service.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: func(binding *admissionsvc.TaskBinding) error {
+	err := c.service.WithCurrent(ctx, func(binding *admissionsvc.TaskBinding) error {
 		if calls++; calls != 1 {
 			return admissionsvc.Unavailable
 		}
@@ -76,7 +76,7 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 			ParticipantID: binding.ParticipantID, TurnID: binding.TurnID}
 		inspected = inspect(&out)
 		return inspected
-	}})
+	})
 	if inspected != nil {
 		return inspected
 	}
