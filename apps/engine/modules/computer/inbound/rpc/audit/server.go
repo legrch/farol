@@ -24,7 +24,7 @@ type Log interface {
 	Notice(context.Context, service.NoticeCommand) (*service.NoticeResult, error)
 	Flush(context.Context, service.FlushCommand) (*service.FlushResult, error)
 	Drain(context.Context, service.FlushCommand) (*service.DrainResult, error)
-	Lookup(context.Context, service.LookupQuery) (*service.LookupResult, error)
+	For(func(context.Context) string) service.Reader
 }
 
 var _ Log = (*service.Lifetime)(nil)

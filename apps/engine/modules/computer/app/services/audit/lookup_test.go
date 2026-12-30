@@ -21,14 +21,19 @@ func diagnosed(t *testing.T, s *Service, id int) {
 	}
 }
 
-func looked(t *testing.T, s *Service, change func(*LookupQuery)) LookupResult {
+type lookupCase struct {
+	LookupQuery
+	authorize func(context.Context) string
+}
+
+func looked(t *testing.T, s *Service, change func(*lookupCase)) LookupResult {
 	t.Helper()
-	query := LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b",
-		Authorize: func(context.Context) string { return binding }}
+	query := lookupCase{LookupQuery: LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
+		authorize: func(context.Context) string { return binding }}
 	if change != nil {
 		change(&query)
 	}
-	result, err := s.Lookup(context.Background(), query)
+	result, err := s.lookup(context.Background(), query.LookupQuery, query.authorize)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,19 +53,19 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 		t.Fatal(got)
 	}
 	for name, c := range map[string]struct {
-		change func(*LookupQuery)
+		change func(*lookupCase)
 		want   string
 	}{
-		"bad request":       {func(q *LookupQuery) { q.RequestID = "x" }, unavailable},
-		"no authority":      {func(q *LookupQuery) { q.Authorize = func(context.Context) string { return "" } }, unavailable},
-		"unknown workspace": {func(q *LookupQuery) { q.WorkspaceID = "other" }, unavailable},
-		"a writer lost":     {func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, Incomplete},
-		"another authority": {func(q *LookupQuery) {
-			q.Authorize = func(context.Context) string { return strings.Repeat("b", 64) }
+		"bad request":       {func(q *lookupCase) { q.RequestID = "x" }, unavailable},
+		"no authority":      {func(q *lookupCase) { q.authorize = func(context.Context) string { return "" } }, unavailable},
+		"unknown workspace": {func(q *lookupCase) { q.WorkspaceID = "other" }, unavailable},
+		"a writer lost":     {func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, Incomplete},
+		"another authority": {func(q *lookupCase) {
+			q.authorize = func(context.Context) string { return strings.Repeat("b", 64) }
 		}, unavailable},
-		"authority withdrawn": {func(q *LookupQuery) {
+		"authority withdrawn": {func(q *lookupCase) {
 			calls := 0
-			q.Authorize = func(context.Context) string {
+			q.authorize = func(context.Context) string {
 				calls++
 				if calls > 1 {
 					return ""
@@ -105,7 +110,7 @@ func TestTheCountsAWriterHasSavedStandWhereItSendsNone(t *testing.T) {
 		t.Fatal("a stored loss was left out", got)
 	}
 	// What it sends replaces what is stored.
-	if got := looked(t, s, func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != Found {
+	if got := looked(t, s, func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != Found {
 		t.Fatal(got)
 	}
 }

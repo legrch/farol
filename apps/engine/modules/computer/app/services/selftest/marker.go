@@ -64,12 +64,16 @@ func (d *execution) admitMarker(ctx context.Context, repo repoport.SelfTestMarke
 	if err != nil || result.Status != repoport.MutationAdmitted || result.Record == nil || result.Record.Binding() != d.binding || result.Record.Phase() != mutation.SelfTestMarkerSelected || bounded.Err() != nil || d.preflight(bounded) != nil {
 		return false
 	}
-	publish := func() { d.gate.Lock(); d.markerAdmitted = true; d.gate.Unlock() }
-	out, _ := d.v.FinishMarker(bounded, FinishMarkerCommand{Publish: publish})
-	if !out.Published {
+	if !d.v.s.parent.finishMarker(bounded, d.publishMarker) {
 		return false
 	}
 	released = true
 	uncertain = false
 	return true
+}
+
+func (d *execution) publishMarker() {
+	d.gate.Lock()
+	d.markerAdmitted = true
+	d.gate.Unlock()
 }

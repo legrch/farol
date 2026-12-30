@@ -6,13 +6,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
-// LookupQuery names one retained read diagnostic. Authorize is the current path
-// authority of the caller: it grants a binding, or an empty value.
+// LookupQuery names one retained read diagnostic.
 type LookupQuery struct {
 	Writer                               string
 	Counters                             []byte
 	RequestID, WorkspaceID, RelativePath string
-	Authorize                            func(context.Context) string
 }
 
 // LookupResult is the diagnostic where Status is found.
@@ -21,16 +19,16 @@ type LookupResult struct {
 	Stage, Reason string
 }
 
-// Lookup finds one retained diagnostic under an authority that holds both before
+// lookup finds one retained diagnostic under an authority that holds both before
 // and after the search. No file of a workspace is opened.
-func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult, error) {
+func (s *Service) lookup(ctx context.Context, query LookupQuery, authorize func(context.Context) string) (*LookupResult, error) {
 	if err := s.open(); err != nil {
 		return nil, err
 	}
-	if ready(ctx) != nil || query.Authorize == nil || !audit.RequestID(query.RequestID) {
+	if ready(ctx) != nil || authorize == nil || !audit.RequestID(query.RequestID) {
 		return status(unavailable)
 	}
-	binding := query.Authorize(ctx)
+	binding := authorize(ctx)
 	if !audit.Binding(binding) {
 		return status(unavailable)
 	}
@@ -48,7 +46,7 @@ func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult,
 	matches := audit.Diagnosed(entries, query.RequestID, identity, query.RelativePath)
 	switch {
 	// No authorization is begun for a caller that has left.
-	case ctx.Err() != nil || query.Authorize(ctx) != binding:
+	case ctx.Err() != nil || authorize(ctx) != binding:
 		return status(unavailable)
 	case len(matches) > 1:
 		return status(Incomplete)

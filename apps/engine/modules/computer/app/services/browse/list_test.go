@@ -38,7 +38,7 @@ func TestBoundListAndIndependentCopies(t *testing.T) {
 	if err != nil || out == nil {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if out.Root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(out.Entries, []string{"file.txt"}) || !out.Truncated || out.WorkspaceID != in.WorkspaceID || out.RelativePath != in.RelativePath {
+	if out.Root != "/work" || out.RootIdentity != (authority.RootIdentity{Device: "12", Inode: "34"}) || !reflect.DeepEqual(out.Entries, []string{"file.txt"}) || !out.Truncated || out.WorkspaceID != in.WorkspaceID || out.RelativePath != in.RelativePath {
 		t.Fatalf("%+v", out)
 	}
 	if f.native.calls != 1 || f.currentCalls != 2 || sent.Workspace.ExactFilePaths != nil || f.approval.ExcludedPaths[0].Path != "/work/secret" {
@@ -356,7 +356,7 @@ func TestSelectedDirectoryBindingAndExclusions(t *testing.T) {
 		return list(ctx, r)
 	}
 	out, err := f.service.List(context.Background(), ListQuery{WorkspaceID: "work", RelativePath: "selected"})
-	if err != nil || out == nil || out.RelativePath != "selected" || out.Root.Path != "/work" {
+	if err != nil || out == nil || out.RelativePath != "selected" || out.Root != "/work" {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
@@ -394,7 +394,7 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
-	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
+	if err != nil || out == nil || out.Root != "/work" || out.RootIdentity != (authority.RootIdentity{Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if !slices.Equal(native.at, []int{1}) {

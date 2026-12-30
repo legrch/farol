@@ -11,7 +11,7 @@ import (
 func TestAListingAnswersExactBytes(t *testing.T) {
 	full, empty, broken := listed(), listed(), listed()
 	empty.Entries, empty.Truncated = nil, false
-	broken.Root.Path, broken.Entries = "/a\xffb", []string{"a\xffb"}
+	broken.Root, broken.Entries = "/a\xffb", []string{"a\xffb"}
 	for want, out := range map[string]service.ListResult{
 		`"root":{"path":"/disposable","device":"1","inode":"2"},"entries":["note.md","a \u0026 b/"],"truncated":true}`: full,
 		`"root":{"path":"/disposable","device":"1","inode":"2"},"entries":[],"truncated":false}`:                       empty,

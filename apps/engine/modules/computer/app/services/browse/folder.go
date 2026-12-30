@@ -85,6 +85,10 @@ func (f Folders) open(ctx context.Context, scope capability.FolderScope) (reader
 	return New(lease, f.Native, f.Clock()), nil
 }
 
+func (l *ListResult) folderRoot() capability.FolderRoot {
+	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
+}
+
 func root(found port.Root) capability.FolderRoot {
 	return capability.FolderRoot{Path: found.Path, Device: found.Device, Inode: found.Inode}
 }
@@ -106,7 +110,7 @@ func (f Folders) Inspect(ctx context.Context, scope capability.FolderScope) (*ca
 	if !asked(scope, found.WorkspaceID, found.RelativePath) {
 		return nil, crossed
 	}
-	inspection := &capability.FolderInspection{Root: root(found.Root), WritableByOthers: found.WritableByOthers}
+	inspection := &capability.FolderInspection{Root: found.folderRoot(), WritableByOthers: found.WritableByOthers}
 	if git := found.GitMetadata; git != nil {
 		inspection.Git = &authority.GitMetadata{GitDirectory: git.GitDirectory, CommonDirectory: git.CommonDirectory}
 	}
@@ -126,7 +130,7 @@ func (f Folders) List(ctx context.Context, scope capability.FolderScope) (*capab
 	if !asked(scope, found.WorkspaceID, found.RelativePath) {
 		return nil, crossed
 	}
-	return &capability.FolderListing{Root: root(found.Root), Entries: slices.Clone(found.Entries), Truncated: found.Truncated}, nil
+	return &capability.FolderListing{Root: found.folderRoot(), Entries: slices.Clone(found.Entries), Truncated: found.Truncated}, nil
 }
 
 // Search reads the bounded matches of one directory or file.

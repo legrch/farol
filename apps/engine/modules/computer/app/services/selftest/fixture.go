@@ -127,6 +127,11 @@ func AbandonFixture(run *Run) error {
 // Parent is the diagnostic parent's recovery disposition.
 func (f StateFixture) Parent() string { return f.s.Parent() }
 
+// FinishMarker lets a test hold publication inside the original parent gate.
+func (f StateFixture) FinishMarker(ctx context.Context, publish func()) bool {
+	return f.s.parent.finishMarker(ctx, publish)
+}
+
 // SetParentGate replaces the diagnostic parent's Gate. Call it only while
 // no operation uses the parent.
 func SetParentGate(v *Service, g Gate) { v.s.parent.gate = g }

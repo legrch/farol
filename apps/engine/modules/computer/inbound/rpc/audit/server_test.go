@@ -203,6 +203,7 @@ func (settled) Flush(context.Context, service.FlushCommand) (*service.FlushResul
 func (s settled) Drain(context.Context, service.FlushCommand) (*service.DrainResult, error) {
 	return &service.DrainResult{Saved: true, Drained: s.drained}, nil
 }
+func (s settled) For(func(context.Context) string) service.Reader { return s }
 func (settled) Lookup(context.Context, service.LookupQuery) (*service.LookupResult, error) {
 	return &service.LookupResult{Status: service.Found, Stage: "stage", Reason: "reason"}, nil
 }

@@ -32,10 +32,10 @@ func (b browser) id(asked string) string {
 }
 
 func (b browser) inspect(_ context.Context, workspaceID, relativePath string) (*ListResult, error) {
-	return &ListResult{WorkspaceID: b.id(workspaceID), RelativePath: relativePath, Root: at, WritableByOthers: true}, b.err
+	return &ListResult{WorkspaceID: b.id(workspaceID), RelativePath: relativePath, Root: at.Path, RootIdentity: authority.RootIdentity{Device: at.Device, Inode: at.Inode}, WritableByOthers: true}, b.err
 }
 func (b browser) List(_ context.Context, q ListQuery) (*ListResult, error) {
-	return &ListResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Root: at, Entries: []string{"a"}}, b.err
+	return &ListResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Root: at.Path, RootIdentity: authority.RootIdentity{Device: at.Device, Inode: at.Inode}, Entries: []string{"a"}}, b.err
 }
 func (b browser) search(_ context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	return &hits{workspaceID: b.id(workspaceID), relativePath: relativePath, pattern: pattern, root: at,

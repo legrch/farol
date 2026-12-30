@@ -91,7 +91,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 		"flush":    func() error { _, err := l.Flush(t.Context(), FlushCommand{}); return err },
 		"drain":    func() error { _, err := l.Drain(t.Context(), FlushCommand{}); return err },
 		"snapshot": func() error { _, err := l.Snapshot(t.Context(), SnapshotQuery{}); return err },
-		"lookup":   func() error { _, err := l.Lookup(t.Context(), LookupQuery{}); return err },
+		"lookup":   func() error { _, err := l.For(nil).Lookup(t.Context(), LookupQuery{}); return err },
 	} {
 		if err := call(); !errors.Is(err, errBusy) {
 			t.Error(name, err)

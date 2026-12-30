@@ -1020,16 +1020,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/audit/append.go",
-      "detail": "AppendCommand publishes func at GivenUp: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupQuery publishes func at Authorize: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/authority/change.go",
       "detail": "ChangeCommand publishes func at Announce: keep facts in domain and live objects in the constructor"
     },
@@ -1052,11 +1042,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/authority/reservepublication.go",
       "detail": "ReservePublicationResult publishes func at Release: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/browse/list.go",
-      "detail": "ListResult publishes port.Root: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1087,11 +1072,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/folder/withdraw.go",
       "detail": "WithdrawCommand publishes func at Facts: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/host/quiet.go",
-      "detail": "QuietResult publishes func at Release: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1317,11 +1297,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/publication/withcurrent.go",
       "detail": "WithCurrentQuery publishes func at Inspect: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/finishmarker.go",
-      "detail": "FinishMarkerCommand publishes func at Publish: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
