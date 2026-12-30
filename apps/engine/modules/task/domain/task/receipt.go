@@ -22,6 +22,9 @@ type Receipt struct {
 // one settled form without evidence, and told as Told says.
 const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
 
+// NotStarted is the code of a create that asked for no turn.
+const NotStarted = "TASK_TURN_NOT_STARTED"
+
 // NotSent is the code of an effect that Farol itself kept back before its first
 // byte: Codex was never asked for it.
 const NotSent = "TASK_NOT_SENT"

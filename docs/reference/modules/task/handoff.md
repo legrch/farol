@@ -115,7 +115,7 @@ inside that one or around it counts as the same: `/a/b` and `/a/b/c` exclude eac
 other, `/a/b` and `/a/bc` do not. A worktree below its project is such a folder.
 Paths that differ in letter case only are different, as for a grant. The journal
 checks that in the update that stores the create, and the same for a continue.
-Two such tasks that it already holds stay readable, and each can be stopped.
+Existing tasks remain readable. Stop is available for eligible running turns.
 The refusal names no task. A Chat is refused the same way, for a start and for a
 next turn, where a task without a Chat parent is at work: it answers
 `TASK_PROJECT_BUSY` as `refused`, for nothing was stored. Two tasks of Chats may
@@ -217,8 +217,12 @@ opening by the owner or connector starts one background reader. Opening,
 dispatch (including a lost reply), successful publication, amendment and
 restoration wake it. Wakes coalesce. Each wake grants a window of up to 12
 hours with a 10-second pause before each look and at most 8 seconds per read.
-Every attempt obtains a fresh grant for unfinished work. When several
-tasks qualify, the reader takes one per look in rotating task ID order.
+A pending create without a thread never requested a turn. The reader or a
+competing start can claim that operation once its caller has left. The journal
+checks the exact snapshot and empty lineage before closing it as
+`TASK_TURN_NOT_STARTED`, even if the grant changed or disappeared. This
+requires no provider call. For provider observations the reader obtains a
+fresh grant and takes one eligible task per look in rotating task ID order.
 A released start still gets a look alongside the next agent. A missing proof in
 the create-only composition or a mismatched selection sends nothing. The
 reader sleeps when no eligible work remains or it cannot establish authority
@@ -229,8 +233,8 @@ The journal records only established outcomes.
 | Lost answer      | What is read                        | Outcome                          |
 | ---------------- | ----------------------------------- | -------------------------------- |
 | create           | no thread was recorded              | refused, `TASK_TURN_NOT_STARTED` |
-| create, continue | its recorded turn                   | known                            |
-| create, continue | exactly one newer turn, with its ID | known                            |
+| create, continue | its recorded turn observed          | known                            |
+| create, continue | new turn identified and observed    | known                            |
 | create, continue | anything else                       | stays pending                    |
 | message, stop    | the acknowledgement was recorded    | known                            |
 | message          | its turn has its ID                 | known                            |
@@ -333,23 +337,27 @@ offer them.
   `releasedAt` instead of another release. No provider is contacted and
   nothing is stopped. A different operation can start in the folder under
   the usual checks. The old ID never dispatches again. Observation still
-  records a late proof on the original operation. A proven running turn
-  occupies the folder again and can be stopped as usual, even if a newer
-  agent also runs there. The optional record is absent in old journals.
+  identifies a late start by its original message ID. The journal saves the
+  exact turn, ends the waiver and invalidates outstanding release selections
+  in one write before reading the turn's state. The original release still
+  answers a repeated request. If that read fails, the receipt stays uncertain
+  and the folder stays occupied. Both agents may be running by then.
 
-- **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
-  new operation ID for every press. It is the stop described above, with the same
-  proofs of the task and the same rules for a lost answer. Over any way Codex is
-  asked only for this thread and this running turn, so a thread that shows
-  another model, project or folder by now is stopped too. A thread in which
-  a newer turn runs is not: one runs at a time, so the named one has ended. An
-  older turn that Codex still lists as running holds no stop back. Over a way
-  without the proof of the follow-up, as the one that can only stop, the order of
-  the turns is not certain, and no other turn holds a stop back. A stop
-  that Codex or its client refused costs that client, and the next press gets a
-  new one. A stop that is stored is never sent again. It is told as refused only
-  when its stored receipt is a refusal; when the answer cannot be shown it is
-  `TASK_OUTCOME_UNKNOWN`.
+- **Stop** requires an explicit owner click. Each click gets a new operation
+  ID and targets the exact thread and turn of a task Farol created. The
+  request and reply use the same format as `task.handoff.stop`. A changed
+  model, project or folder alone does not prevent the request. When Farol
+  can establish turn order, a newer running turn rules out the selected
+  turn. The stop-only route lacks that proof and may send the interrupt
+  even if another turn is listed as running. The schema confirms that
+  `turn/interrupt` accepts a `turnId`. If the provider ignores it, the
+  interrupt could stop a later turn of that same thread. The owner can
+  accept this risk by clicking Stop. Enabling connector stop in the
+  ordinary launch still requires live qualification of exact-turn behavior.
+
+  A refused stop retires its client. A stored stop is never sent again.
+  Farol reports refusal only for a stored refusal or a request it knows
+  it did not send. A lost answer remains `TASK_OUTCOME_UNKNOWN`.
 
 `startedAt` and `seenAt` are the first and last reports of Codex that the journal
 retains. Either may be missing. The owner release time is separate and does not
@@ -372,7 +380,7 @@ stop:
 - the file is measured again at every use, and the interrupt proof is the one of
   that read, or the one the desktop measured last of the same file, in a launch
   with or without the rights. A proof measured of another file leaves no way;
-- it looks where a turn stands and interrupts it. It sends no call that starts or
+- it checks the turn and requests an interrupt for its exact ID. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
 

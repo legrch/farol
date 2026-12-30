@@ -125,3 +125,145 @@ it("reads a saved release and offers only Stop when the turn is later seen", asy
     vi.useRealTimers();
   }
 });
+
+const taskId = "t-" + "5".repeat(24);
+const agent = { taskId, folder: "/work", cancelRequested: false };
+const waiting = {
+  ...agent,
+  lifecycle: "outcome_unknown",
+  pending: "create",
+  canStop: false,
+  release: {
+    taskId,
+    operationId: "lost",
+    binding: "b".repeat(64),
+    revision: "5",
+  },
+};
+const running = {
+  ...agent,
+  lifecycle: "running",
+  dispatchId: "live",
+  canStop: true,
+};
+
+async function poll() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10000);
+  });
+}
+
+it.each([
+  ["release", waiting, "Release folder"],
+  ["stop", running, "Stop"],
+] as const)(
+  "offers %s again only on a fresh unchanged list after refusal",
+  async (kind, row, label) => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const ask = vi.fn(async (request: { kind: string }) =>
+      request.kind === "list" ? { rows: [row] } : null,
+    );
+    try {
+      await act(async () => root.render(<Agents ask={ask} />));
+      await act(async () => host.querySelector("button")!.click());
+      expect(host.querySelector("button")).toBeNull();
+      await poll();
+      expect(host.querySelector("button")?.textContent).toBe(label);
+      expect(ask.mock.calls.filter(([r]) => r.kind === kind)).toHaveLength(1);
+      await act(async () => host.querySelector("button")!.click());
+      expect(ask.mock.calls.filter(([r]) => r.kind === kind)).toHaveLength(2);
+    } finally {
+      confirm.mockRestore();
+      await act(async () => root.unmount());
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("waits for a post-action list and for Stop to return after a lost reply", async () => {
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  let lose!: (reason: Error) => void;
+  let finish!: (value: unknown) => void;
+  const reply = new Promise((_, reject) => {
+    lose = reject;
+  });
+  const stale = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const offered = { rows: [running] };
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce(offered)
+    .mockReturnValueOnce(reply)
+    .mockReturnValueOnce(stale)
+    .mockResolvedValueOnce({ rows: [{ ...running, canStop: false }] })
+    .mockResolvedValueOnce(offered);
+  try {
+    await act(async () => root.render(<Agents ask={ask} />));
+    await act(async () => host.querySelector("button")!.click());
+    await poll();
+    await act(async () => lose(new Error("lost")));
+    await act(async () => finish(offered));
+    expect(host.querySelector("button")).toBeNull();
+    await poll();
+    expect(host.querySelector("button")).toBeNull();
+    await poll();
+    expect(host.querySelector("button")?.textContent).toBe("Stop");
+    expect(ask.mock.calls.filter(([r]) => r.kind === "stop")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});
+
+it("retains a lost release warning without controls until a valid list returns", async () => {
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const list = {
+    rows: [waiting, { ...running, taskId: "t-" + "6".repeat(24) }],
+  };
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(list)
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ rows: [{}] })
+    .mockResolvedValueOnce(list)
+    .mockResolvedValueOnce({ rows: [] });
+  try {
+    await act(async () => root.render(<Agents ask={ask} />));
+    expect(host.textContent).toBe("");
+    await poll();
+    await act(async () => host.querySelector("button")!.click());
+    for (let i = 0; i < 2; i++) {
+      await poll();
+      expect(host.textContent).toContain(
+        "Farol could not confirm the release.",
+      );
+      expect(
+        host.textContent?.match(/Farol cannot read the agents right now\./g),
+      ).toHaveLength(1);
+      expect(host.querySelector("button")).toBeNull();
+    }
+    await poll();
+    expect(host.textContent).not.toContain("cannot read");
+    expect(host.querySelector("button")?.textContent).toBe("Release folder");
+    expect(ask.mock.calls.filter(([r]) => r.kind === "release")).toHaveLength(
+      1,
+    );
+    await poll();
+    expect(host.textContent).toBe("");
+  } finally {
+    confirm.mockRestore();
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});

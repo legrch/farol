@@ -259,7 +259,7 @@ var table = []Tool{
 	},
 	{
 		Name: "coding_task_create", Title: "Start a coding task",
-		Description: "Start one agent only when coding_project_list reports capabilities.create. Commands must be on. Use the listed projectId and set expectedRevision to the listed revision. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. A read-only agent cannot write. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). One active or unconfirmed task per project. Only a known receipt with a turn confirms a start." + unknownRule,
+		Description: "Start one agent only when coding_project_list reports capabilities.create. Commands must be on. Use the listed projectId and set expectedRevision to the listed revision. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. A read-only agent cannot write. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). The owner can release the folder for another agent even if the earlier agent is still running. Only a known receipt with a turn confirms a start." + unknownRule,
 		Method:      "task.handoff.create", Family: Tasks, Kind: Task,
 		Asks: "TaskHandoffCreate", Answers: "TaskHandoffMutation",
 		Input: object(field("operationId", uuid), field("projectId", id), field("expectedRevision", matching("^([0-9a-f]{40}|[0-9a-f]{64})$")), field("message", message)),

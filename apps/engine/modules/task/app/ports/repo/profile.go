@@ -20,6 +20,9 @@ type ProfileJournal interface {
 	// List, Lookup and Read answer for every task of the journal and change
 	// nothing. The caller decides which of them it may name to anyone.
 	List(context.Context) ([]ProfileTask, error)
+	// RejectUnstarted compares the snapshot and verifies empty create lineage
+	// in the same write that closes the pending admission.
+	RejectUnstarted(context.Context, Snapshot) error
 	// Release compares the owner's exact selection and records only its time.
 	Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error)
 	Lookup(ctx context.Context, operationID string) (*Operation, error)
@@ -32,6 +35,7 @@ type ProfileJournal interface {
 type ProfileTask struct {
 	Snapshot   Snapshot
 	Pending    task.Action
+	Unstarted  bool // A parentless create with no recorded thread.
 	Release    task.Release
 	ReleasedAt uint64
 	// Started and Seen are what the retained events of its operations tell, in

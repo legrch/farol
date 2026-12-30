@@ -105,7 +105,8 @@ type CollectResult struct {
 	Last       string
 }
 
-// Collect only observes the current publication's unfinished work. A released
+// Collect closes creates without a thread from the journal alone. Provider
+// observations require the current publication. A released
 // start can coexist with a new one. Rotate in task ID order so a missing
 // turn cannot starve the next task. A terminal event alone cannot
 // establish the final text, and a missing turn is never an invitation to send.
@@ -119,12 +120,23 @@ func (s *Service) Collect(ctx context.Context, c CollectCommand) (*CollectResult
 	if err != nil {
 		return nil, task.ErrUnknown
 	}
+	held := false
+	for _, row := range rows {
+		if !row.Unstarted || row.Snapshot.Task.Admission.Binding.OwnerID != s.d.Origin.OwnerID {
+			continue
+		}
+		if err := s.rejectUnstarted(ctx, row.Snapshot); err == capability.ErrHandoffHeld {
+			held = true
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	var grant *capability.HandoffGrant
 	first, chosen, count := -1, -1, 0
 	for index, row := range rows {
 		before := row.Snapshot
 		t := before.Task
-		if t.Parent != (task.Parent{}) || t.Admission.Binding.OwnerID != s.d.Origin.OwnerID ||
+		if row.Unstarted || t.Parent != (task.Parent{}) || t.Admission.Binding.OwnerID != s.d.Origin.OwnerID ||
 			t.Binding.Provider != task.Codex || before.Pending == "" && t.Lifecycle != task.Running {
 			continue
 		}
@@ -149,12 +161,12 @@ func (s *Service) Collect(ctx context.Context, c CollectCommand) (*CollectResult
 		chosen = first
 	}
 	if chosen < 0 {
-		return &CollectResult{}, nil
+		return &CollectResult{Unfinished: held}, nil
 	}
 	before := rows[chosen].Snapshot
 	now, _, err := s.refresh(ctx, grant, &before)
 	if err != nil {
 		return nil, err
 	}
-	return &CollectResult{Unfinished: now.Pending != "" || now.Task.Lifecycle == task.Running || count > 1, Last: before.Task.ID}, nil
+	return &CollectResult{Unfinished: held || now.Pending != "" || now.Task.Lifecycle == task.Running || count > 1, Last: before.Task.ID}, nil
 }

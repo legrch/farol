@@ -47,3 +47,65 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 func (o *ownerScript) Release(context.Context, ReleaseCommand) (*ReleaseResult, error) {
 	return nil, task.ErrUnavailable
 }
+
+func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		for _, release := range []bool{false, true} {
+			t.Run(string(action)+map[bool]string{true: "/released", false: "/offered"}[release], func(t *testing.T) {
+				ctx := t.Context()
+				e := start(t)
+				id := e.taskID("late")
+				call := For(e.Service, allowed)
+				if action == task.Continue {
+					id = e.created("first")
+					e.codex.end("first", task.Completed, "")
+					e.codex.lost = "turn"
+					if out, err := call.Continue(ctx, ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
+						t.Fatal(out, err)
+					}
+				} else {
+					e.codex.lost = "turn"
+					if out, err := call.Create(ctx, creating("late")); err != nil || out.Receipt.State != task.Uncertain {
+						t.Fatal(out, err)
+					}
+				}
+				o := e.owner(&ownerWay{e: e})
+				rows, err := o.List(ctx)
+				if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "late" {
+					t.Fatal(rows, err)
+				}
+				command := ReleaseCommand{Target: rows[0].Release}
+				var recorded *ReleaseResult
+				if release {
+					if recorded, err = o.Release(ctx, command); err != nil {
+						t.Fatal(err)
+					}
+				}
+				e.codex.lost, e.codex.observeFails = "", true
+				if s := e.status(id); s.Observed || s.Row.Pending != action {
+					t.Fatal(s)
+				}
+				e = e.restart()
+				op, err := e.store.Lookup(ctx, "late")
+				if err != nil || op.Settled || op.Receipt.State != task.Uncertain || op.Lineage != (task.Reference{ThreadID: "thread-" + id, TurnID: "turn-late"}) {
+					t.Fatal(op, err)
+				}
+				o = e.owner(&ownerWay{e: e})
+				if rows, err := o.List(ctx); err != nil || len(rows) != 1 || rows[0].Release != (task.Release{}) || rows[0].ReleasedAt != 0 {
+					t.Fatal(rows, err)
+				}
+				again, err := o.Release(ctx, command)
+				if release && (err != nil || *again != *recorded) || !release && err != task.ErrConflict {
+					t.Fatal(again, err)
+				}
+				sent := e.codex.sent()
+				if _, err := For(e.Service, allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.codex.sent() != sent {
+					t.Fatal(err, e.codex.sent())
+				}
+				e.codex.observeFails = false
+				e.codex.end("late", task.Completed, "done")
+				e.created("other")
+			})
+		}
+	}
+}

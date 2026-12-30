@@ -243,7 +243,7 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 		if chat && other.Task.Parent != (task.Parent{}) {
 			continue
 		}
-		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending, image.Operations[other.Pending].Released.At != 0) {
+		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending, image.Operations[other.Pending].waivedAt() != 0) {
 			return true
 		}
 	}
@@ -363,22 +363,53 @@ func (j *Filesystem) Progress(ctx context.Context, id string, ref task.Reference
 		return true, nil
 	})
 }
+func (op filesystemOperation) unstarted() bool {
+	i := op.Intent
+	return !op.Settled && i.Action == task.Create && i.Parent == (task.Parent{}) &&
+		i.Binding.Provider == task.Codex && i.Admission.Valid() && op.Lineage == (task.Reference{})
+}
+
+func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.update(ctx, func(image *filesystemImage) (bool, error) {
+		op, current, err := filesystemPending(image, before.Pending)
+		if err != nil {
+			return false, err
+		}
+		if current != before || !op.unstarted() {
+			return false, task.ErrConflict
+		}
+		receipt := task.Receipt{State: task.Rejected, Code: task.NotStarted}
+		next, err := task.Pending(current.Task, op.Intent).Apply(receipt)
+		if err != nil {
+			return false, err
+		}
+		return image.finish(before.Pending, receipt, next)
+	})
+}
+
 func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		if err := filesystemSettle(image, id, receipt, next); err != nil {
-			return false, err
-		}
-		snapshot := image.Tasks[next.ID]
-		if snapshot.Revision == ^uint64(0) {
-			return false, task.ErrUnavailable
-		}
-		snapshot.Revision++
-		image.Tasks[next.ID] = snapshot
-		return true, nil
+		return image.finish(id, receipt, next)
 	})
 }
+
+func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.Task) (bool, error) {
+	if err := filesystemSettle(image, id, receipt, next); err != nil {
+		return false, err
+	}
+	snapshot := image.Tasks[next.ID]
+	if snapshot.Revision == ^uint64(0) {
+		return false, task.ErrUnavailable
+	}
+	snapshot.Revision++
+	image.Tasks[next.ID] = snapshot
+	return true, nil
+}
+
 func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

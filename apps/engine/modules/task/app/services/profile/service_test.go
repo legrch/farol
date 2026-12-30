@@ -204,6 +204,9 @@ func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
 	return &fixtureOwner{f: f, id: id}, nil
 }
 func (f *fixture) Unreadable() bool { return f.unreadable }
+func (f *fixture) RejectUnstarted(context.Context, repo.Snapshot) error {
+	return task.ErrUnavailable
+}
 func (f *fixture) Release(context.Context, string, task.Release, uint64) (uint64, error) {
 	return 0, task.ErrUnavailable
 }

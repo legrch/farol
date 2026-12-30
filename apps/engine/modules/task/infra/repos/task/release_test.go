@@ -39,6 +39,17 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	if err != nil || op.Settled || op.Lineage.ThreadID != "thread" || op.Receipt.State != task.Uncertain {
 		t.Fatal(op, err)
 	}
+	// A Chat does not go through handoff's idle check. The journal must
+	// restore occupancy as soon as it stores proof, even before Finish.
+	if err := j.Progress(t.Context(), i.OperationID, filesystemReference(task.Codex, "late")); err != nil {
+		t.Fatal(err)
+	}
+	chat, prepared := filesystemCreate(task.Codex)
+	chat.OperationID, chat.TaskID, chat.Admission.TaskID = "other", "chat", "chat"
+	prepared.ID, prepared.Admission.Binding = chat.TaskID, chat.Admission
+	if _, err := j.Admit(t.Context(), chat, 0, prepared); err != task.ErrBusy || m.writes != count+2 {
+		t.Fatal(err, m.writes)
+	}
 }
 
 func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
@@ -61,6 +72,28 @@ func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
 		t.Fatal(at, err)
 	}
 	if _, err := j.List(t.Context()); err != task.ErrUnknown {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
+	j, m := filesystemFixture(t)
+	i, row := filesystemCreate(task.Codex)
+	i.Parent, row.Parent = task.Parent{}, task.Parent{}
+	a, err := j.Admit(t.Context(), i, 0, row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := a.Snapshot
+	stale.Revision++
+	writes := m.writes
+	if err := j.RejectUnstarted(t.Context(), stale); err != task.ErrConflict || m.writes != writes {
+		t.Fatal(err)
+	}
+	if err := j.Progress(t.Context(), i.OperationID, task.Reference{ThreadID: "thread"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.RejectUnstarted(t.Context(), a.Snapshot); err != task.ErrConflict || m.writes != writes+1 {
 		t.Fatal(err)
 	}
 }

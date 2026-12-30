@@ -205,7 +205,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 		}
 		if r := op.Released; r != (task.Released{}) && (r.At == 0 || r.At > 253402300799999 || r.Revision == 0 || r.Revision >= image.Revision ||
 			i.Parent != (task.Parent{}) || i.Binding.Provider != task.Codex || !i.Admission.Valid() || (i.Action != task.Create && i.Action != task.Continue) ||
-			!op.Settled && !snapshot.Task.Releasable(i.Action, op.Lineage)) {
+			!op.Settled && !op.Lineage.Complete(task.Codex) && !snapshot.Task.Releasable(i.Action, op.Lineage)) {
 			return false
 		}
 		if op.Reservation != (task.NativeReservation{}) && !op.Reservation.Matches(i) {

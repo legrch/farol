@@ -7,6 +7,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+// Keep the release for repeated replies. Only an unproved start still
+// waives occupancy, even while the receipt remains uncertain.
+func (op filesystemOperation) waivedAt() uint64 {
+	if op.Lineage.Complete(task.Codex) {
+		return 0
+	}
+	return op.Released.At
+}
+
 // The window echoes an opaque fingerprint of both exact bindings. It need
 // not receive provider settings, physical identities or admission details.
 func (op filesystemOperation) target(revision uint64) task.Release {
