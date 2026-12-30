@@ -62,6 +62,22 @@ Where Go differs, on purpose:
 - A drain that returns `CONNECTOR_STOP_UNCONFIRMED` has an unknown outcome.
 - An admitted change runs to its end whatever becomes of the caller.
 
+## Where an agent may work
+
+`AgentWork` of `domain/authority` answers for one approved folder and one root.
+Under **Full access**, meaning Full commands on both the approval and the grant,
+a full shell, no exclusion anywhere and mutation ownership, the root is the
+approved folder or a folder inside it, and neither Git metadata nor Git history
+approval is needed: Full access is the owner's consent for agents and for the
+history of a repository inside the folder. In every other case the root is the
+approved folder itself, it has Git metadata, and its history is approved unless
+both command levels are Off. Containment is by name; whoever asks proves the
+folder physically.
+
+The answer names the Git common directory only for the approved folder itself.
+Without one, a Task route is refused: publication, the project catalogue and
+create stay closed for a repository below the approved folder.
+
 ## Taking access away
 
 Removing a folder, making one read only, withdrawing Git history, reducing the

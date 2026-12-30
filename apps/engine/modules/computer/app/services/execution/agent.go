@@ -9,8 +9,10 @@ import (
 
 type AgentQuery struct{ OwnerID, WorkspaceID, Root string }
 type AgentResult struct {
-	Access             authority.AgentAccess
-	Generation         uint64
+	Access     authority.AgentAccess
+	Generation uint64
+	// GitCommonDirectory is that of the approved folder, and only where Root is
+	// that folder. Empty means that the asker proves the repository itself.
 	GitCommonDirectory string
 }
 
@@ -24,7 +26,7 @@ func (s *Service) Agent(ctx context.Context, q AgentQuery) (*AgentResult, error)
 		}
 		result.Access = authority.AgentWork(*snapshot.Participant, *snapshot.Approval, q.WorkspaceID, q.Root, s.clock.Now())
 		result.Generation = snapshot.Approval.Generation
-		if w, ok := authority.FindApproved(*snapshot.Approval, q.WorkspaceID); ok && w.GitMetadata != nil {
+		if w, ok := authority.FindApproved(*snapshot.Approval, q.WorkspaceID); ok && w.Root == q.Root && w.GitMetadata != nil {
 			result.GitCommonDirectory = w.GitMetadata.CommonDirectory
 		}
 		return nil

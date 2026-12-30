@@ -61,9 +61,16 @@ type fixture struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
+	return newFixtureWith(t, func(*authority.Approval) {})
+}
+
+// newFixtureWith changes the approval before the grant is derived from it.
+func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
+	t.Helper()
 	c := &clock{}
 	c.ms.Store(1700000000000)
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search, authority.Verify, authority.Write, authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: c.Now().Add(time.Hour)}
+	change(&a)
 	n := authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Commands: a.Commands, Network: a.Network, ExpiresAt: c.Now().Add(time.Second)}}
 	g, err := authority.Derive(a, n, c.Now())
 	if err != nil {
