@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { treeDigest } from "../../tooling/artifact-digest.mjs";
-import { attestShellRuntime } from "../../apps/desktop/resources/runtime.ts";
+// @ts-expect-error The package producer is plain JavaScript without declarations.
+import { treeDigest } from "../../../tooling/artifact-digest.mjs";
+import { attestShellRuntime } from "./runtime.ts";
+import type { QualificationObservation } from "./metrics";
 
-const roots = [];
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.doUnmock("node:fs/promises");
@@ -33,14 +36,14 @@ async function fixture() {
   await fs.symlink("Contents/Resources", path.join(runtime, "Resources"));
   const { declaration } = JSON.parse(
     await fs.readFile(
-      new URL("../fixtures/shell-launch.json", import.meta.url),
+      new URL("../../../tests/fixtures/shell-launch.json", import.meta.url),
       "utf8",
     ),
   );
   declaration.runtime.treeSHA256 = await treeDigest(runtime);
   return { root, app, runtime, executable, resource, declaration };
 }
-const run = (f) =>
+const run = (f: Fixture) =>
   attestShellRuntime(f.app, f.declaration, performance.now() + 10_000);
 const refused = { state: "refused", code: "shell_runtime_unqualified" };
 const expired = { state: "refused", code: "shell_runtime_deadline_expired" };
@@ -48,11 +51,7 @@ const expired = { state: "refused", code: "shell_runtime_deadline_expired" };
 describe("Shell nested runtime qualification", () => {
   it("keeps the physical Electron builtin optional in a plain Node bundle", async () => {
     const result = await build({
-      entryPoints: [
-        fileURLToPath(
-          new URL("../../apps/desktop/resources/runtime.ts", import.meta.url),
-        ),
-      ],
+      entryPoints: [fileURLToPath(new URL("./runtime.ts", import.meta.url))],
       bundle: true,
       platform: "node",
       format: "cjs",
@@ -60,7 +59,7 @@ describe("Shell nested runtime qualification", () => {
       logLevel: "silent",
     });
     expect(result.outputFiles).toHaveLength(1);
-    expect(result.outputFiles[0].text).toContain("original-fs");
+    expect(result.outputFiles[0]!.text).toContain("original-fs");
   });
   it("attributes metadata and read delay without leaking paths or renewing the deadline", async () => {
     const f = await fixture();
@@ -74,11 +73,11 @@ describe("Shell nested runtime qualification", () => {
       now += 2;
       return value;
     });
-    const observations = [];
+    const observations: QualificationObservation[] = [];
     await attestShellRuntime(f.app, f.declaration, 10_100, (v) =>
       observations.push(v),
     );
-    const final = observations.at(-1);
+    const final = observations.at(-1)!;
     expect(final).toMatchObject({
       stage: "shell-runtime",
       result: "passed",
@@ -103,7 +102,7 @@ describe("Shell nested runtime qualification", () => {
       if (file === f.resource) now += 101;
       return value;
     });
-    const observations = [];
+    const observations: QualificationObservation[] = [];
     await expect(
       attestShellRuntime(f.app, f.declaration, 200, (v) =>
         observations.push(v),
@@ -113,7 +112,7 @@ describe("Shell nested runtime qualification", () => {
       result: "deadline-expired",
       deadlineMs: 200,
     });
-    expect(observations.at(-1).statMs).toBeGreaterThanOrEqual(101);
+    expect(observations.at(-1)!.statMs).toBeGreaterThanOrEqual(101);
   });
   it("uses physical archive bytes in an Electron host with virtualized fs", async () => {
     const f = await fixture();
@@ -139,7 +138,7 @@ describe("Shell nested runtime qualification", () => {
       }),
     );
     vi.resetModules();
-    const native = await import("../../apps/desktop/resources/runtime.ts");
+    const native = await import("./runtime.ts");
     await expect(
       native.attestShellRuntime(
         f.app,
@@ -168,7 +167,7 @@ describe("Shell nested runtime qualification", () => {
       }),
     );
     vi.resetModules();
-    const native = await import("../../apps/desktop/resources/runtime.ts");
+    const native = await import("./runtime.ts");
     await expect(
       native.attestShellRuntime(
         f.app,
@@ -203,7 +202,7 @@ describe("Shell nested runtime qualification", () => {
     }
     await expect(run(f)).rejects.toMatchObject(refused);
   });
-  it.each([
+  it.each<[string, (f: Fixture) => Promise<void>]>([
     ["changed bytes", async (f) => fs.writeFile(f.resource, "changed")],
     [
       "extra file",

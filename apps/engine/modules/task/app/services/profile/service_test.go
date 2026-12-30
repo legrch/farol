@@ -417,15 +417,6 @@ func (f *selectorFixture) settle(route *fixtureRoute, turn capability.ProfileTur
 		Admission: task.ExecutionAdmission{State: task.AdmissionClosed, Binding: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}}}
 }
 
-func (f *selectorFixture) turns(t *testing.T) map[string]RetainedSelection {
-	t.Helper()
-	out, err := f.selector.Turns(context.Background(), TurnsQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.Turns
-}
-
 func (f *selectorFixture) follow(handle string) (*ContinueResult, error) {
 	return f.selector.Continue(context.Background(), ContinueCommand{HandleID: handle, DispatchID: "dispatch", ChatHandle: "chat"})
 }
@@ -554,7 +545,9 @@ func (f *workflowFixture) Deliver(context.Context, string) (wf.Report, error) {
 }
 
 func (f *workflowFixture) dependencies() WorkflowDependencies {
+	composer := &workflowComposerFake{}
 	return WorkflowDependencies{
+		Composer: composer,
 		Chats: func(handle string) (peer.WorkflowChat, error) {
 			f.note("chat")
 			if handle != f.chat.ID {
@@ -564,9 +557,9 @@ func (f *workflowFixture) dependencies() WorkflowDependencies {
 		},
 		Stores:   func() (repo.WorkflowStore, bool) { f.note("store"); return f.stored, f.stored != nil },
 		Controls: f,
-		Runners: func(store repo.WorkflowStore, routes capability.WorkflowRoutes, _ capability.WorkflowComposer, parents capability.WorkflowParents, capacity int) (capability.WorkflowRunner, error) {
+		Runners: func(store repo.WorkflowStore, routes capability.WorkflowRoutes, got capability.WorkflowComposer, parents capability.WorkflowParents, capacity int) (capability.WorkflowRunner, error) {
 			f.note("runner")
-			if store != f.stored || routes == nil || parents == nil || capacity < 1 {
+			if store != f.stored || routes == nil || got != composer || parents == nil || capacity < 1 {
 				f.t.Error("runner built over something else than the capture", store, capacity)
 			}
 			return f, f.runnerErr
@@ -609,7 +602,7 @@ func workflowPlan(taskID string) wf.Plan {
 }
 
 func (f *workflowFixture) captureCommand(scopes ...task.CurrentBinding) CaptureCommand {
-	return CaptureCommand{Scope: scopes, ChatHandle: "chat", Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Capacity: 1, Composer: &workflowComposerFake{}}
+	return CaptureCommand{Scope: scopes, ChatHandle: "chat", Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Capacity: 1}
 }
 
 // captured selects "first" and "second" and captures them in the reverse order.

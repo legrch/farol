@@ -14,8 +14,7 @@ func (h *harness) parentBegin(operation string, cancel context.CancelFunc) bool 
 
 // marker publishes a marker permit while it ends the parent.
 func (h *harness) marker(ctx context.Context, publish func()) bool {
-	out, _ := h.v.FinishMarker(ctx, FinishMarkerCommand{Publish: publish})
-	return out.Published
+	return h.v.s.parent.finishMarker(ctx, publish)
 }
 
 func TestParentRefusedWhileTheLedgerAdmitsNothing(t *testing.T) {

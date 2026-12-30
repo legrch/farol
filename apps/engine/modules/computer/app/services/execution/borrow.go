@@ -28,11 +28,16 @@ func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock 
 	return Borrow(s), nil
 }
 
-// Admit is Service.Admit. A refusal returns no lease.
+// Admit returns no lease interface on refusal.
 func (b borrowed) Admit(ctx context.Context, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
-	out, err := b.s.Admit(ctx, AdmitQuery{Kind: kind})
+	lease, err := b.s.admit(ctx, kind, false)
 	if err != nil {
 		return nil, err
 	}
-	return out.Lease, nil
+	return lease, nil
+}
+
+// AdmitShell lends the same shell lease for correlation and process invocation.
+func (b borrowed) AdmitShell(ctx context.Context) (*Lease, error) {
+	return b.s.admit(ctx, authority.Shell, false)
 }

@@ -130,10 +130,6 @@ type selection struct {
 	route     repo.SelectedJournal
 	selecting bool
 	advanced  bool
-	// provisional marks a follow-up's address that was not returned to anyone,
-	// for good when the follow-up failed. The entry itself stays, so a later
-	// Continue or cleanup meets it as before; only observation leaves it out.
-	provisional bool
 }
 
 // NewSelector refuses a lifetime that is absent or already closed.
@@ -165,6 +161,7 @@ const maxCapacity = 1024
 
 // WorkflowDependencies are what a captured workflow reaches beyond its lifetime.
 type WorkflowDependencies struct {
+	Composer capability.WorkflowComposer
 	Chats    peerport.WorkflowChats
 	Stores   repo.WorkflowStores
 	Controls capability.WorkflowControls
@@ -1460,28 +1457,27 @@ func (w *Workflow) admit(plan wf.Plan) (wf.Plan, error) {
 	return copied, nil
 }
 
-func (s *Selector) publish(ctx context.Context, in capability.ProfileTurn, provisional bool) (string, *selection, error) {
+func (s *Selector) publish(ctx context.Context, in capability.ProfileTurn) (string, error) {
 	d := s.profile.d
 	chat, err := d.Chats(in.ChatHandle)
 	if err != nil {
-		return "", nil, d.Classify(task.ErrIdentity)
+		return "", d.Classify(task.ErrIdentity)
 	}
 	id, err := s.d.Surface(ctx, in)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	route := s.profile.route(in.Scope)
 	if route == nil || s.profile.available(ctx) != nil {
-		return "", nil, d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
+		return "", d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	if len(s.turns) >= maxSelections || s.turns[id] != nil || s.profile.available(ctx) != nil {
-		return "", nil, d.Refuse("TASK_RUNTIME_UNAVAILABLE")
+		return "", d.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
-	record := &selection{turn: in, chat: chat.Binding, route: route, provisional: provisional}
-	s.turns[id] = record
-	return id, record, nil
+	s.turns[id] = &selection{turn: in, chat: chat.Binding, route: route}
+	return id, nil
 }
 
 // route finds the journal of one exactly selected turn, or nil. The gate covers

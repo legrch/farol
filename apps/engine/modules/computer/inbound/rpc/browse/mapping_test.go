@@ -3,7 +3,7 @@ package browse
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -19,7 +19,7 @@ func TestAPublicationKeepsEveryPart(t *testing.T) {
 }
 
 func TestARootHoldsValidText(t *testing.T) {
-	if got := root(port.Root{Path: "/a\xff", Device: "1", Inode: "2"}); got.GetPath() != "/a\uFFFD" || got.GetDevice() != "1" || got.GetInode() != "2" {
+	if got := root("/a\xff", authority.RootIdentity{Device: "1", Inode: "2"}); got.GetPath() != "/a\uFFFD" || got.GetDevice() != "1" || got.GetInode() != "2" {
 		t.Fatal(got)
 	}
 }

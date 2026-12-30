@@ -1,7 +1,6 @@
 package operation
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -56,14 +55,14 @@ func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
 				LedgerFixtureOf(l).Records()["op"] = test.record
 			}
 			reads := 0
-			out, err := l.ReadSettingsEdit(context.Background(), ReadSettingsEditQuery[*edited]{OperationID: "op", Edit: want, Read: func(r *edited) {
+			found, read, err := l.readSettingsEdit("op", want, func(r *edited) {
 				if !h.gate.held.Load() || r != test.record {
 					t.Error("read without the gate or of another record")
 				}
 				reads++
-			}})
-			if err != nil || out.Found != test.found || out.Read != test.read || reads != test.reads || h.gate.held.Load() {
-				t.Fatal(err, out, reads)
+			})
+			if err != nil || found != test.found || read != test.read || reads != test.reads || h.gate.held.Load() {
+				t.Fatal(err, found, read, reads)
 			}
 		})
 	}
@@ -71,10 +70,10 @@ func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
 
 func TestSettingsEditOperationsRequireTheirCallback(t *testing.T) {
 	_, l := newEditedLedger(t)
-	if out, err := l.ReadSettingsEdit(context.Background(), ReadSettingsEditQuery[*edited]{OperationID: "op"}); !errors.Is(err, errDependencies) || out != nil {
-		t.Fatal(out, err)
+	if found, _, err := l.readSettingsEdit("op", ledger.Edit{}, nil); !errors.Is(err, errDependencies) || found {
+		t.Fatal(found, err)
 	}
-	if out, err := l.SettleSettingsEdit(context.Background(), SettleSettingsEditCommand[*edited]{OperationID: "op", Edit: ledger.Edit{Workspace: "work"}}); !errors.Is(err, errDependencies) || out != nil {
-		t.Fatal(out, err)
+	if settled, err := l.settleSettingsEdit("op", ledger.Edit{Workspace: "work"}, nil); !errors.Is(err, errDependencies) || settled {
+		t.Fatal(settled, err)
 	}
 }

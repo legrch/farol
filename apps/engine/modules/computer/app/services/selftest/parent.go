@@ -43,3 +43,22 @@ func (v *Service) freezeParent() (busy bool) {
 	g.closed = true
 	return g.active || g.blocked
 }
+
+// finishMarker publishes a live marker permit only while it ends the
+// original parent. The cancellation and closed checks and the publication
+// are serialized with StopParent and freezeParent.
+func (g *parent) finishMarker(ctx context.Context, publish func()) bool {
+	if ctx == nil || publish == nil {
+		return false
+	}
+	g.gate.Lock()
+	defer g.gate.Unlock()
+	if !g.active || g.closed || ctx.Err() != nil {
+		return false
+	}
+	done := g.done
+	g.active, g.cancel = false, nil
+	publish()
+	close(done)
+	return true
+}

@@ -129,7 +129,8 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("an absent Shell withheld a file method", name)
 		}
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().Route.Issuer.Admit(context.Background(), execution.AdmitQuery{Kind: "shell"}); err == nil {
+	route := execution.Route{Issuer: connectorSlotHandle(t, s).Attachment().Route.Issuer}
+	if _, err := route.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
 }

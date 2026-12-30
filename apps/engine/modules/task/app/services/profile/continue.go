@@ -69,7 +69,7 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 			return nil, d.Classify(err)
 		}
 	}
-	next, followed, err := s.publish(ctx, input, true)
+	next, err := s.publish(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 		return nil, d.Classify(task.ErrUnknown)
 	}
 	s.d.Gate.Lock()
-	record.advanced, followed.provisional = true, false
+	record.advanced = true
 	s.d.Gate.Unlock()
 	return &ContinueResult{HandleID: next}, nil
 }

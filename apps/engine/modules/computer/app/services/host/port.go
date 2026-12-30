@@ -98,11 +98,8 @@ func (d Desktop) Facts() capability.ResumeFacts {
 // Quiet holds tasks and edits off until release; false where something is under
 // way or nothing is admitted.
 func (d Desktop) Quiet() (func(), bool) {
-	held, err := d.Owner.Quiet(context.Background(), QuietCommand{})
-	if err != nil || held.Release == nil {
-		return nil, false
-	}
-	return held.Release, true
+	release := d.Owner.acquireQuiet()
+	return release, release != nil
 }
 
 // Changed tells the listener, where there is one.

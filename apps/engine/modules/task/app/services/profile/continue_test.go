@@ -13,12 +13,12 @@ import (
 func TestContinueSelectsTheNextScopeOfACompletedDispatchOnce(t *testing.T) {
 	f := newSelectorFixture(t)
 	handle, _ := f.completed(t)
-	f.onPublish = func() { f.settleNext() }
+	f.onPublish = f.settleNext
 	out, err := f.follow(handle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, next := f.turns(t)[handle].Turn, f.turns(t)[out.HandleID].Turn
+	first, next := f.selector.turns[handle].turn, f.selector.turns[out.HandleID].turn
 	want := first.Scope
 	want.TaskEpoch, want.TurnID = 2, next.Scope.TurnID
 	if next.Scope != want || next.Scope.TurnID == first.Scope.TurnID {
@@ -98,8 +98,8 @@ func TestContinueRefusals(t *testing.T) {
 			if record := f.selector.turns[handle]; record.advanced || record.selecting {
 				t.Fatal("failed follow-up consumed the original address")
 			}
-			if turns := f.turns(t); len(turns) != 1 || turns[handle].Route != repo.SelectedJournal(route) {
-				t.Fatal("observation returned a handle that was never issued", len(turns))
+			if f.selector.turns[handle].route != repo.SelectedJournal(route) {
+				t.Fatal("failed follow-up replaced the original route")
 			}
 		})
 	}
@@ -136,9 +136,43 @@ func TestContinueRebindsOnlyTheParentOfACurrentSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := f.turns(t)[out.HandleID].Turn.Authority.(*Source)
-	renewed := f.turns(t)[next.HandleID].Turn.Authority.(*Source)
+	first := f.selector.turns[out.HandleID].turn.Authority.(*Source)
+	renewed := f.selector.turns[next.HandleID].turn.Authority.(*Source)
 	if first == renewed || first.selection != renewed.selection || first.parent == renewed.parent {
 		t.Fatal("follow-up kept a stale parent or replaced the grant")
 	}
+}
+
+func TestTurnsListsOnlyIssuedAddresses(t *testing.T) {
+	f := newSelectorFixture(t)
+	handle, _ := f.completed(t)
+	f.onPublish = f.settleNext
+	reads := 0
+	// The surface holds the next facade before the journal recheck completes.
+	f.onRead = func() {
+		reads++
+		if reads == 2 {
+			f.selector.d.Gate.Lock()
+			defer f.selector.d.Gate.Unlock()
+			prior := f.selector.turns[handle]
+			if len(f.published) != 2 || !prior.selecting || prior.advanced {
+				t.Fatal("follow-up committed before the final read")
+			}
+		}
+	}
+	out, err := f.follow(handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reads != 2 || !f.selector.turns[handle].advanced || out.HandleID == handle || len(f.selector.turns) != 2 {
+		t.Fatal("follow-up did not advance exactly once", reads, out)
+	}
+	if next := f.selector.turns[out.HandleID]; next == nil || next.route != f.routes[1] || next.turn.Scope != f.published[1].Scope {
+		t.Fatal("issued address lost its selected route or scope")
+	}
+}
+
+// settleNext keeps the follow-up's route answering with the original state.
+func (f *selectorFixture) settleNext() {
+	f.settle(f.routes[len(f.routes)-1], f.published[len(f.published)-1])
 }

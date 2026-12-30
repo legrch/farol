@@ -239,28 +239,12 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	return nil
 }
 
-// WithCurrentCommand runs Inspect over the current task correlation. It is a
-// command: a failed guard makes the owner unavailable, and Inspect may publish.
-type WithCurrentCommand struct {
-	Inspect func(*authority.Binding) error
-}
-
-// WithCurrentResult is empty: Inspect receives the value under the gates.
-type WithCurrentResult struct{}
-
-// WithCurrent provides an independent value under the synchronous owner gate.
+// withCurrent provides an independent value under the synchronous owner gate.
 // Pending/publishing is absent; unsettled/withdrawn is unavailable. No journal,
 // filesystem, native host or provider call is made on entry. Only one workspace-parent
 // mkdir or final file publication callback may run native IO under these locks.
 // Trusted root approval renewal may also publish one prepared Store snapshot;
 // staging, durability and readback stay outside, with no owner/Store reentry.
-func (s *Service) WithCurrent(ctx context.Context, q WithCurrentCommand) (*WithCurrentResult, error) {
-	if err := s.withCurrent(ctx, q.Inspect); err != nil {
-		return nil, err
-	}
-	return &WithCurrentResult{}, nil
-}
-
 func (s *Service) withCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if s == nil || inspect == nil {
 		return failure()

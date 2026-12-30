@@ -366,7 +366,7 @@
     {
       "code": "GO_ROLE_FILE",
       "file": "apps/engine/modules/computer/app/services/connector/service.go",
-      "detail": "One file for each method: Publish, Resume, WithCurrent, Reconnect, ExecutionCeiling, WithdrawOriginalStop, Release, Withdraw",
+      "detail": "One file for each method: Publish, Resume, Reconnect, ExecutionCeiling, WithdrawOriginalStop, Release, Withdraw",
       "reason": "This file predates the service operation placement check.",
       "removal": "Remove when connector/service.go has one operation per file with its own input and result."
     },
@@ -980,16 +980,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/audit/append.go",
-      "detail": "AppendCommand publishes func at GivenUp: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupQuery publishes func at Authorize: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/authority/change.go",
       "detail": "ChangeCommand publishes func at Announce: keep facts in domain and live objects in the constructor"
     },
@@ -1015,43 +1005,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/browse/list.go",
-      "detail": "ListResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/connector/service.go",
-      "detail": "WithCurrentCommand publishes func at Inspect: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/admit.go",
-      "detail": "AdmitResult publishes func at Lease: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/admit.go",
-      "detail": "AdmitResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/admitcatalogue.go",
-      "detail": "AdmitCatalogueResult publishes func at Lease: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/admitcatalogue.go",
-      "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/folder/withdraw.go",
       "detail": "WithdrawCommand publishes func at Facts: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/host/quiet.go",
-      "detail": "QuietResult publishes func at Release: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1112,26 +1067,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/mutation/observation.go",
       "detail": "ObservationResult publishes func at Observation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/operation/admitsettingsedit.go",
-      "detail": "AdmitSettingsEditResult publishes func at Admission.Retain: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/operation/finish.go",
-      "detail": "FinishCommand publishes func at Retain: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/operation/readsettingsedit.go",
-      "detail": "ReadSettingsEditQuery publishes func at Read: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/operation/settlesettingsedit.go",
-      "detail": "SettleSettingsEditCommand publishes func at Settle: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1247,11 +1182,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/publication/withcurrent.go",
       "detail": "WithCurrentQuery publishes func at Inspect: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/finishmarker.go",
-      "detail": "FinishMarkerCommand publishes func at Publish: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1395,11 +1325,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/captureworkflow.go",
-      "detail": "CaptureCommand publishes capability.WorkflowComposer: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/task/app/services/profile/claim.go",
       "detail": "ClaimCommand publishes client.ProfileSource: keep facts in domain and live objects in the constructor"
     },
@@ -1462,16 +1387,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/task/app/services/profile/select.go",
       "detail": "SelectCommand publishes capability.ProfileTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/turns.go",
-      "detail": "TurnsResult publishes capability.ProfileTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/turns.go",
-      "detail": "TurnsResult publishes repo.SelectedJournal: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_TEST_ORPHAN",

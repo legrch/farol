@@ -1,7 +1,6 @@
 package operation
 
 import (
-	"context"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -30,14 +29,14 @@ func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) 
 			if test.record != nil {
 				LedgerFixtureOf(l).Records()["op"] = test.record
 			}
-			out, err := l.SettleSettingsEdit(context.Background(), SettleSettingsEditCommand[*edited]{OperationID: "op", Edit: test.edit, Settle: func(r *edited) {
+			settled, err := l.settleSettingsEdit("op", test.edit, func(r *edited) {
 				if !h.gate.held.Load() || r != test.record {
 					t.Error("settled without the gate or another record")
 				}
 				r.settled = true
-			}})
-			if err != nil || out.Settled != test.settled || h.gate.held.Load() {
-				t.Fatal(err, out)
+			})
+			if err != nil || settled != test.settled || h.gate.held.Load() {
+				t.Fatal(err, settled)
 			}
 			if test.record != nil && test.record.settled != test.settled {
 				t.Fatal("record settlement", test.record.settled)

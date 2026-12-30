@@ -96,7 +96,7 @@ func refused(t *testing.T, err error, code string) {
 
 func lease(t *testing.T, f fixture, kind authority.Capability) *executionsvc.Lease {
 	t.Helper()
-	l, err := admitLease(context.Background(), f.service, kind)
+	l, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), kind)
 	if err != nil || l == nil {
 		t.Fatalf("admit: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
-			l, err := admitLease(context.Background(), f.service, authority.Read)
+			l, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 			if err != nil {
 				errs <- err
 			} else {
@@ -158,7 +158,10 @@ func TestCompositeAndMutableBudgetsRemainFixed(t *testing.T) {
 			t.Fatal("wrong operation budget")
 		}
 	}
-	refused(t, func() error { _, err := admitLease(context.Background(), f.service, authority.NetworkUse); return err }(), "AUTHORITY_CAPABILITY_DENIED")
+	refused(t, func() error {
+		_, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.NetworkUse)
+		return err
+	}(), "AUTHORITY_CAPABILITY_DENIED")
 }
 
 func TestOwnerTimeRenewalNeverExtendsFixedDeadline(t *testing.T) {
@@ -177,7 +180,7 @@ func TestOwnerTimeRenewalNeverExtendsFixedDeadline(t *testing.T) {
 	refused(t, observe(l), "AUTHORITY_EXPIRED")
 	a.ExpiresAt = f.clock.Now().Add(-time.Millisecond)
 	f.access.PutApproval(a)
-	out, err := admitLease(context.Background(), f.service, authority.Read)
+	out, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("owner expiry ignored")
 	}
@@ -273,7 +276,7 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 		refused(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 	f.tasks.binding = nil
-	out, err := admitLease(context.Background(), f.service, authority.Read)
+	out, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("body-only admission")
 	}
@@ -295,7 +298,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	refused(t, err, "AUTHORITY_EXPIRED")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out2, err := admitLease(ctx, f.service, authority.Read)
+	out2, err := (&executionsvc.Route{Issuer: f.service}).Admit(ctx, authority.Read)
 	if out2 != nil {
 		t.Fatal("cancelled lease")
 	}
@@ -368,7 +371,7 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := admitLease(context.Background(), s, authority.Read)
+			out, err := (&executionsvc.Route{Issuer: s}).Admit(context.Background(), authority.Read)
 			if out != nil {
 				t.Fatal("broken owner issued lease")
 			}
@@ -449,7 +452,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := admitLease(context.Background(), s, authority.Read)
+	l, err := (&executionsvc.Route{Issuer: s}).Admit(context.Background(), authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,15 +465,6 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-// admitLease is one Admit of kind; a lease beside a refusal stays visible.
-func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
-	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
-	if out == nil {
-		return nil, err
-	}
-	return out.Lease, err
 }
 
 func emptyFixture(t *testing.T) fixture {
@@ -491,13 +485,4 @@ func emptyFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	return f
-}
-
-// admitCatalogue is the lease AdmitCatalogue answered, nil when it answered none.
-func admitCatalogue(s *executionsvc.Service, ctx context.Context) (*executionsvc.Lease, error) {
-	out, err := s.AdmitCatalogue(ctx, executionsvc.AdmitCatalogueQuery{})
-	if out == nil {
-		return nil, err
-	}
-	return out.Lease, err
 }

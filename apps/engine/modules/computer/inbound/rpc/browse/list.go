@@ -28,5 +28,5 @@ func (s *Server) ListSettings(ctx context.Context, in *computerv1.SettingsListRe
 		return nil, err
 	}
 	return &computerv1.SettingsListResponse{Publication: in.GetPublication(), WorkspaceId: text(out.WorkspaceID), RelativePath: text(out.RelativePath),
-		Root: root(out.Root), Entries: entries, Truncated: out.Truncated}, nil
+		Root: root(out.Root, out.RootIdentity), Entries: entries, Truncated: out.Truncated}, nil
 }

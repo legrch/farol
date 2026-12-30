@@ -9,10 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-func admit(h *harness, id string, r *record) (*AdmitSettingsEditResult[*record], error) {
-	return h.ledger.AdmitSettingsEdit(context.Background(), AdmitSettingsEditCommand[*record]{OperationID: id, Record: r})
-}
-
 func reserve(t *testing.T, h *harness) bool {
 	t.Helper()
 	out, err := h.ledger.ReserveRecovery(context.Background(), ReserveRecoveryCommand{})
@@ -41,9 +37,9 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 		h := newHarness(t)
 		test.arrange(h)
 		before := len(LedgerFixtureOf(h.ledger).Records())
-		out, err := admit(h, "op", &record{pending: true})
-		if err != nil || out.Refusal != test.want || out.Admission != nil {
-			t.Fatal(name, out, err)
+		refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
+		if err != nil || refusal != test.want || admission != nil {
+			t.Fatal(name, admission, err)
 		}
 		if len(LedgerFixtureOf(h.ledger).Records()) != before || FixtureOf(h.claims).Len() != 0 {
 			t.Fatal(name, "refusal changed the ledger or claimed")
@@ -53,8 +49,8 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 
 func TestAdmitSettingsEditRequiresRecord(t *testing.T) {
 	h := newHarness(t)
-	if out, err := admit(h, "op", nil); !errors.Is(err, errNoRecord) || out != nil || FixtureOf(h.claims).Len() != 0 {
-		t.Fatal(out, err)
+	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", nil); !errors.Is(err, errNoRecord) || admission != nil || FixtureOf(h.claims).Len() != 0 {
+		t.Fatal(admission, err)
 	}
 }
 
@@ -69,19 +65,19 @@ func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 	if _, err := h.claims.Claim(context.Background(), ClaimCommand{OperationID: "chat"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.AdmitSettingsEdit(context.Background(), AdmitSettingsEditCommand[*record]{OperationID: "other", Record: &record{pending: true}}); err != nil {
+	if _, _, err := other.admitSettingsEdit(context.Background(), "other", &record{pending: true}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"chat", "other"} {
 		r := &record{pending: true}
-		out, err := admit(h, id, r)
-		if !errors.Is(err, errUnavailable) || out != nil {
-			t.Fatal(id, "claimed again through a second claim set", out, err)
+		_, admission, err := h.ledger.admitSettingsEdit(context.Background(), id, r)
+		if !errors.Is(err, errUnavailable) || admission != nil {
+			t.Fatal(id, "claimed again through a second claim set", admission, err)
 		}
 		if LedgerFixtureOf(h.ledger).Records()[id] != r || r.pending || !r.settled || r.failure != err {
 			t.Fatal(id, "refused claim left no settled failure", r)
 		}
-		if again, err := admit(h, id, &record{pending: true}); err != nil || again.Refusal != ledger.Exists {
+		if again, retry, err := h.ledger.admitSettingsEdit(context.Background(), id, &record{pending: true}); err != nil || again != ledger.Exists || retry != nil {
 			t.Fatal(id, "refused attempt was retried", again, err)
 		}
 	}
@@ -96,12 +92,12 @@ func TestAdmitSettingsEditAfterRevocationIsNeverRetried(t *testing.T) {
 	h := newHarness(t)
 	h.revoked = true
 	r := &record{pending: true}
-	if out, err := admit(h, "op", r); !errors.Is(err, errUnavailable) || out != nil || r.pending || !r.settled {
-		t.Fatal(out, err, r)
+	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r); !errors.Is(err, errUnavailable) || admission != nil || r.pending || !r.settled {
+		t.Fatal(admission, err, r)
 	}
 	h.revoked = false
-	if out, err := admit(h, "op", &record{pending: true}); err != nil || out.Refusal != ledger.Exists {
-		t.Fatal("unknown attempt was retried", out, err)
+	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Exists {
+		t.Fatal("unknown attempt was retried", admission, err)
 	}
 }
 
@@ -124,14 +120,14 @@ func TestAdmitSettingsEditAndRecoveryReservationNeverBothSucceed(t *testing.T) {
 			} else {
 				h.root.after = hook
 			}
-			out, err := admit(h, "op", &record{pending: true})
+			_, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
 			h.gate.after, h.root.after = nil, nil
-			admitted := err == nil && out.Admission != nil
+			admitted := err == nil && admission != nil
 			if admitted && reserved {
 				t.Fatalf("%s release %d: admission and recovery reservation both succeeded", gate, k)
 			}
 			if !admitted && !reserved {
-				t.Fatalf("%s release %d: neither succeeded: %v %v", gate, k, out, err)
+				t.Fatalf("%s release %d: neither succeeded: %v %v", gate, k, admission, err)
 			}
 		}
 	}

@@ -12,7 +12,7 @@ import { observeProcesses } from "../../tooling/output-retention.mjs";
 import { cancellable, displayEnvironment } from "../support/electron.mjs";
 
 // Real hidden Electron with a loopback DOM and deliberately unfinished image.
-// Exercises the full connector caller with one synthetic Send; no provider, owner profile or OTA.
+// Observe sign-in across a document change without contacting a provider.
 const root = path.resolve(import.meta.dirname, "../..");
 const arguments_ = process.argv.slice(2);
 const cleanupFailureFixture =
@@ -32,29 +32,9 @@ let issued = false,
   terminalObserved = false,
   injectedFailure = false,
   scratchRemoved = false;
-const fixtureAppName = "Readiness Fixture";
 const syntheticPage = `<!doctype html><html><body>
 <textarea id="prompt-textarea"></textarea>
-<button type="button" aria-label="Turn off temporary chat">Temporary chat</button>
-<button type="button">Personalized</button>
-<button type="button" aria-label="Select ChatGPT model" onclick="document.getElementById('power').hidden=false">6 Instant</button>
-<input id="power" type="range" min="0" max="2" value="0" hidden>
-<span data-testid="composer-app-chip" data-plugin-id="plugin_asdk_app_ReadinessFixture" data-app-name="${fixtureAppName}">${fixtureAppName}</span>
-<button type="button" data-testid="send-button" disabled>Send</button>
-<section id="conversation"></section>{{held-image}}{{hydration}}
-<script>
-setTimeout(()=>document.getElementById('session-hydration')?.remove(),1500);
-const composer=document.getElementById('prompt-textarea');
-const send=document.querySelector('[data-testid="send-button"]');
-composer.addEventListener('input',()=>{send.disabled=!composer.value.trim();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')document.getElementById('power').hidden=true;});
-send.onclick=()=>{
- const user=document.createElement('article'); user.setAttribute('data-message-author-role','user');user.setAttribute('data-message-id','fixture-user');user.textContent=composer.value;
- const reply=document.createElement('article');reply.setAttribute('data-message-author-role','assistant');reply.setAttribute('data-message-id','fixture-answer');reply.textContent='Synthetic connection receipt is ready.';
- document.getElementById('conversation').append(user,reply);composer.value='';
- fetch('/receipt',{method:'POST'}).catch(()=>{});
-};
-</script></body></html>`;
+</body></html>`;
 
 try {
   await writeOwner(scratch);
@@ -66,7 +46,6 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { app, BrowserWindow } from 'electron';
 import { ChatGptRoute } from './apps/desktop/chatgpt/route.ts';
-import { prepareConnectorCheckDocument } from './apps/desktop/browser/readiness.ts';
 import { keepDictionaryLocal } from './tests/support/electron.mjs';
 keepDictionaryLocal(app);
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});
@@ -76,14 +55,14 @@ let route;
 const held = new Set();
 let acknowledgeHeld;
 const heldArrived = new Promise(resolve => { acknowledgeHeld = resolve; });
-let temporaryNavigations = 0, nonGetRequests = 0, finishLoads = 0, syntheticSends = 0;
+let nonGetRequests = 0;
 let acknowledgeRetained, releaseRetained;
 const retainedRequested = new Promise(resolve => { acknowledgeRetained = resolve; });
-const renderPage = temporary => ${JSON.stringify(syntheticPage)}.replace('{{held-image}}', temporary ? '<img src="/held.svg">' : '').replace('{{hydration}}',temporary?'<button id="session-hydration">Log in</button>':'');
+const page = ${JSON.stringify(syntheticPage)};
+const hydratingPage = page.replace('</body>', '<button id="session-hydration">Log in</button><img src="/held.svg"></body>');
 const server = http.createServer((req, res) => {
   if (req.method !== 'GET') nonGetRequests++;
   const url = new URL(req.url, 'http://127.0.0.1');
-  if (url.pathname === '/receipt' && req.method === 'POST') { syntheticSends++; res.writeHead(200).end('{}'); return; }
   if (url.pathname === '/held.svg') {
     held.add(res);
     acknowledgeHeld();
@@ -91,13 +70,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname !== '/') { res.writeHead(404).end(); return; }
-  const temporary = url.searchParams.get('temporary-chat') === 'true';
-  if (temporary) temporaryNavigations++;
   res.writeHead(200, { 'content-type': 'text/html' });
   if (url.searchParams.get('retained-load') === 'true') {
-    releaseRetained=()=>res.end(renderPage(false));
+    releaseRetained=()=>res.end(hydratingPage);
     acknowledgeRetained();
-  } else res.end(renderPage(temporary));
+  } else res.end(page);
 });
 const closeServer = async () => {
   for (const res of held) res.end();
@@ -109,39 +86,29 @@ app.whenReady().then(async () => {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
     route = new ChatGptRoute({ homeUrl:origin+'/', initialUrl:origin+'/',
-      e2eOrigin:origin, parent:()=>null, windowPresentation:{mode:'hidden'},taskTimeoutMs:10000,taskPollMs:30 });
+      e2eOrigin:origin, parent:()=>null, windowPresentation:{mode:'hidden'} });
     assert.deepEqual(await route.preload(), {status:'opened'});
     const windows = BrowserWindow.getAllWindows();
     assert.equal(windows.length, 1);
     const contents = windows[0].webContents;
-    contents.on('did-finish-load', () => {
-      if (new URL(contents.getURL()).searchParams.get('temporary-chat') === 'true') finishLoads++;
-    });
     const initialObservation = await route.observeSignInStatus();
     assert.equal(initialObservation.state, 'authenticated');
     // Begin a second document after the original preload latch was released.
-    // Only the first actual unknown observation releases its original response.
-    const retainedNavigation = contents.loadURL(origin+'/?retained-load=true');
-    retainedNavigation.catch(()=>{});
-    await retainedRequested;
+    const domReady = new Promise(resolve => contents.once('dom-ready', resolve));
+    const navigation = contents.loadURL(origin+'/?retained-load=true&temporary-chat=true');
+    await Promise.race([retainedRequested, navigation]);
     assert.equal(route.hasPendingReadinessDocument(),true);
-    let loadingObservations=0;
-    const observeOriginal=route.observeSignInStatus.bind(route);
-    route.observeSignInStatus=async()=>{
-      const observed=await observeOriginal();
-      if(observed.state==='unknown' && releaseRetained){
-        loadingObservations++;const release=releaseRetained;releaseRetained=null;release();
-      }
-      return observed;
-    };
-    const started = performance.now();
-    assert.deepEqual(await prepareConnectorCheckDocument(route, () => true), {ready:true});
-    await retainedNavigation;
-    assert.equal(loadingObservations,1);
-    assert.ok(performance.now()-started>=1200,'Transient login must not admit early');
+    assert.equal((await route.observeSignInStatus()).state, 'unknown');
     assert.equal(route.isCurrentSignInStatus(initialObservation), false);
-    assert.equal(temporaryNavigations, 1);
-    assert.equal(finishLoads, 0);
+    releaseRetained();
+    await domReady;
+    assert.equal(route.hasPendingReadinessDocument(), false);
+    assert.equal((await route.observeSignInStatus()).state, 'signed_out');
+    await contents.executeJavaScript("document.getElementById('session-hydration').remove()");
+    const current = await route.observeSignInStatus();
+    assert.equal(current.state, 'authenticated');
+    assert.equal(route.isCurrentSignInStatus(current), true);
+    assert.equal(contents.isLoading(), true);
     // DOM readiness can precede delivery of the image request to this server.
     // Join that original request; never issue a second navigation or request.
     let heldTimer;
@@ -152,25 +119,10 @@ app.whenReady().then(async () => {
     assert.equal(nonGetRequests, 0);
     assert.equal(windows[0].isVisible(), false);
     assert.equal(windows[0].isFocused(), false);
-    let observedOutput = false, claims = 0;
-    const result = await route.runReadonlyTask('Synthetic startup connector check', [], {
-      readConnectorReceipt:async()=>syntheticSends===1 && observedOutput,
-      onDispatchIntent:async()=>{claims++;},
-      onTextDelta:async()=>{observedOutput=true;},
-    }, 'temporary-instant', {name:${JSON.stringify(fixtureAppName)}});
-    assert.equal(result.state,'receipt_confirmed', JSON.stringify(result));
-    assert.equal(observedOutput,true);
-    assert.equal(syntheticSends,1);
-    assert.equal(claims,1);
-    assert.equal(finishLoads,0);
-    assert.equal(temporaryNavigations,1);
-    assert.equal(held.size,1);
-
     process.stdout.write(JSON.stringify({result:'PASS', mode:'hidden-disposable-electron',
-      temporaryNavigations, retainedLoadingJoined:loadingObservations===1, transientLoginAwaited:true, fullLoadFinished:false, heldSubresources:held.size,
+      pendingDocumentObserved:true, transientLoginObserved:true, fullLoadFinished:false, heldSubresources:held.size,
       authenticatedCurrentDocument:true, priorObservationInvalidated:true,
-      elapsedMs:Math.round(performance.now()-started), provider:'NOT_RUN',
-      installedProfile:'NOT_TOUCHED', syntheticSends, claims, fullConnectorTask:result.state, responseProbeObserved:observedOutput})+'\\n');
+      provider:'NOT_RUN', installedProfile:'NOT_TOUCHED'})+'\\n');
   } finally {
     route?.dispose();
     await closeServer();

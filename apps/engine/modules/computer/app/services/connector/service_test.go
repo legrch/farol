@@ -257,7 +257,7 @@ func publish(t *testing.T, f fixture) *execution.Service {
 }
 func lease(t *testing.T, s *execution.Service) *execution.Lease {
 	t.Helper()
-	l, err := admitLease(ctx, s, authority.Read)
+	l, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
 	if err != nil || l == nil {
 		t.Fatal(err)
 	}
@@ -553,7 +553,7 @@ func TestWithdrawalFailureAndRevokedParticipantRefuseExistingLease(t *testing.T)
 	l := lease(t, s)
 	f.journal.change(func(j *journal) { j.revoked = true })
 	refused(t, observe(l))
-	_, err := admitLease(ctx, s, authority.Read)
+	_, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
 	refused(t, err)
 }
 
@@ -611,7 +611,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 	f.clock.advance(13 * time.Second)
 	refused(t, observe(old))
 	f.journal.change(func(j *journal) { j.approval.Workspaces[0].Root = "/" })
-	_, err = admitLease(ctx, s, authority.Read)
+	_, err = (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
 	refused(t, err)
 	refused(t, observe(next))
 }
@@ -789,7 +789,7 @@ func TestGuardFenceDuringPublicationCannotActivate(t *testing.T) {
 func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 	f := newFixture(t)
 	s := publish(t, f)
-	_, err := admitLease(ctx, s, authority.NetworkUse)
+	_, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.NetworkUse)
 	refused(t, err)
 	if err := observe(lease(t, s)); err != nil {
 		t.Fatal(err)
@@ -1103,15 +1103,6 @@ func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
 	refused(t, connector.Borrow(f.owner).Publish(ctx))
 }
 
-// admitLease is one Admit of kind; a lease beside a refusal stays visible.
-func admitLease(ctx context.Context, s *execution.Service, kind authority.Capability) (*execution.Lease, error) {
-	out, err := s.Admit(ctx, execution.AdmitQuery{Kind: kind})
-	if out == nil {
-		return nil, err
-	}
-	return out.Lease, err
-}
-
 // The callback is the disclosure: it runs exactly once while both the owner
 // gate and the host guard are held, pending and active alike.
 func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
@@ -1124,7 +1115,7 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 	inspect := func(wantBound bool) {
 		t.Helper()
 		calls := 0
-		if out, err := s.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(b *authority.Binding) error {
+		if err := connector.Borrow(s).WithCurrent(ctx, func(b *authority.Binding) error {
 			calls++
 			if gate.TryLock() || f.guard.gate.TryLock() {
 				t.Fatal("inspected outside a gate")
@@ -1133,8 +1124,8 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 				t.Fatal("binding presence", b)
 			}
 			return nil
-		}}); err != nil || out == nil || calls != 1 {
-			t.Fatal(out, err, calls)
+		}); err != nil || calls != 1 {
+			t.Fatal(err, calls)
 		}
 		if !gate.TryLock() {
 			t.Fatal("owner gate kept")
@@ -1153,14 +1144,9 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 	f := newFixture(t)
 	publish(t, f)
-	out, err := f.owner.WithCurrent(ctx, connector.WithCurrentCommand{})
-	refused(t, err)
+	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, nil))
 	var missing *connector.Service
-	absent, err := missing.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(*authority.Binding) error { t.Fatal("inspected"); return nil }})
-	refused(t, err)
-	if out != nil || absent != nil {
-		t.Fatal("result beside refusal", out, absent)
-	}
+	refused(t, connector.Borrow(missing).WithCurrent(ctx, func(*authority.Binding) error { t.Fatal("inspected"); return nil }))
 	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
 		t.Fatal("a refused call withdrew the owner", err)
 	}

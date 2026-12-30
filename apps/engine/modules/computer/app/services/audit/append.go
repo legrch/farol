@@ -11,10 +11,6 @@ type AppendCommand struct {
 	Writer   string
 	Items    []Item
 	Counters []byte
-	// GivenUp reports that the writer was answered that this batch is stalled,
-	// so that it counts the batch itself; a writer that was not then gets its
-	// answer. Asked once, after every wait. Nil where it cannot happen.
-	GivenUp func() bool
 }
 
 // AppendResult answers each item, and whether the counters were stored.
@@ -23,11 +19,28 @@ type AppendResult struct {
 	Saved   bool
 }
 
+// Append stores a batch whose writer waits for the answer.
+func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+	return s.writerFor(nil).Append(ctx, command)
+}
+
+// batchWriter binds the abandonment check to a single batch. A nil check
+// means the writer always waits for the answer.
+type batchWriter struct {
+	log     *Service
+	givenUp func() bool
+}
+
+func (s *Service) writerFor(givenUp func() bool) batchWriter {
+	return batchWriter{log: s, givenUp: givenUp}
+}
+
 // Append makes the row of each event and stores those that fit the schema, once.
 // A failed write leaves every one of them unknown. What a row could not be, or
 // could not be kept as, is counted here, for the writer that handed it in only
 // said what happened.
-func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+	s := w.log
 	if err := s.open(); err != nil {
 		return nil, err
 	}
@@ -75,7 +88,7 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	}
 	result.Saved = s.keep(command.Writer, command.Counters)
 	s.publish()
-	if command.GivenUp == nil {
+	if w.givenUp == nil {
 		s.count(counted)
 		return result, nil
 	}
@@ -84,7 +97,7 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	// what this batch lost, and only it cannot see a code the log has no place
 	// for. Nothing waits after the question, so the count stays owed to the disk
 	// until the next turn of the log's work, or the end of the backend.
-	if command.GivenUp() {
+	if w.givenUp() {
 		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
 	}
 	s.owe(counted)

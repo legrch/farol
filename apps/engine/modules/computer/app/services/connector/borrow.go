@@ -24,10 +24,9 @@ var (
 	_ peer.CurrentTaskAdmission       = Borrowed{}
 )
 
-// WithCurrent is Service.WithCurrent.
+// WithCurrent inspects the binding under the owner and host gates.
 func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
-	_, err := b.s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
-	return err
+	return b.s.withCurrent(ctx, inspect)
 }
 
 // Publish is Service.Publish.

@@ -22,7 +22,6 @@ func TestCaptureWorkflowRefusesBeforeItHoldsAnything(t *testing.T) {
 		"many-scopes": func(c *CaptureCommand) { c.Scope = many },
 		"capacity":    func(c *CaptureCommand) { c.Capacity = 0 },
 		"over":        func(c *CaptureCommand) { c.Capacity = 1025 },
-		"composer":    func(c *CaptureCommand) { c.Composer = nil },
 		"thread":      func(c *CaptureCommand) { c.Parent.ThreadID = "" },
 		"turn":        func(c *CaptureCommand) { c.Parent.TurnID = "" },
 	} {
@@ -32,6 +31,11 @@ func TestCaptureWorkflowRefusesBeforeItHoldsAnything(t *testing.T) {
 		if w, err := CaptureWorkflow(ctx, f.service, f.dependencies(), command); w != nil || err != wf.ErrWorkflowInvalid || f.calls != nil {
 			t.Fatal(name, w, err, f.calls)
 		}
+	}
+	deps := f.dependencies()
+	deps.Composer = nil
+	if w, err := CaptureWorkflow(ctx, f.service, deps, f.captureCommand(first)); w != nil || err != wf.ErrWorkflowInvalid || f.calls != nil {
+		t.Fatal("composer", w, err, f.calls)
 	}
 	for name, change := range map[string]func(*CaptureCommand){
 		"unknown-task": func(c *CaptureCommand) { c.Scope = []task.CurrentBinding{workflowScope("absent", "turn")} },

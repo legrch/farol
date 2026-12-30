@@ -76,8 +76,7 @@ func Open(ctx context.Context, d LifetimeDependencies) *Lifetime {
 // its caller, and goes on past an answer that was given up.
 func (l *Lifetime) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
 	return writing(ctx, l.calls, func(ctx context.Context, givenUp func() bool) (*AppendResult, error) {
-		command.GivenUp = givenUp
-		return l.Log.Append(ctx, command)
+		return l.Log.writerFor(givenUp).Append(ctx, command)
 	})
 }
 
@@ -149,9 +148,25 @@ func (l *Lifetime) Snapshot(ctx context.Context, query SnapshotQuery) (*Snapshot
 	return reading(ctx, l.calls, func(ctx context.Context) (*SnapshotResult, error) { return l.Log.Snapshot(ctx, query) })
 }
 
-// Lookup is that of the log. It asks nobody for authority once nobody waits.
-func (l *Lifetime) Lookup(ctx context.Context, query LookupQuery) (*LookupResult, error) {
-	return reading(ctx, l.calls, func(ctx context.Context) (*LookupResult, error) { return l.Log.Lookup(ctx, query) })
+// Reader looks up diagnostics under one caller's current path authority.
+type Reader interface {
+	Lookup(context.Context, LookupQuery) (*LookupResult, error)
+}
+
+type diagnosticReader struct {
+	lifetime  *Lifetime
+	authorize func(context.Context) string
+}
+
+// For binds the path check to one read. An empty binding grants nothing.
+func (l *Lifetime) For(authorize func(context.Context) string) Reader {
+	return diagnosticReader{lifetime: l, authorize: authorize}
+}
+
+// Lookup asks nobody for authority once nobody waits.
+func (d diagnosticReader) Lookup(ctx context.Context, query LookupQuery) (*LookupResult, error) {
+	l := d.lifetime
+	return reading(ctx, l.calls, func(ctx context.Context) (*LookupResult, error) { return l.Log.lookup(ctx, query, d.authorize) })
 }
 
 // DrainResult reports whether the counters were stored, and whether the

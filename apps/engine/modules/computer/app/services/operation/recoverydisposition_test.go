@@ -46,14 +46,14 @@ func TestRecoveryReservationRefusesUnsettledLedger(t *testing.T) {
 // settles.
 func TestRecoveryReservationAfterAdmission(t *testing.T) {
 	h := newHarness(t)
-	out, err := admit(h, "op", &record{pending: true})
-	if err != nil || out.Admission == nil {
-		t.Fatal(out, err)
+	_, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
+	if err != nil || admission == nil {
+		t.Fatal(admission, err)
 	}
 	if reserve(t, h) {
 		t.Fatal("pending edit was reserved over")
 	}
-	if _, err := out.Admission.Finish(context.Background(), FinishCommand[*record]{Outcome: ledger.Outcome{Settled: true}}); err != nil {
+	if err := admission.finish(ledger.Outcome{Settled: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !reserve(t, h) {
@@ -71,8 +71,8 @@ func TestRecoveryReservationAndAdmissionRace(t *testing.T) {
 		var wg sync.WaitGroup
 		var admitted, reserved bool
 		wg.Go(func() {
-			out, err := admit(h, "op", &record{pending: true})
-			admitted = err == nil && out.Admission != nil
+			_, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
+			admitted = err == nil && admission != nil
 		})
 		wg.Go(func() { reserved = reserve(t, h) })
 		h.gate.Unlock()

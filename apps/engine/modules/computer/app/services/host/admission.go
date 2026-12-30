@@ -36,3 +36,19 @@ func (s *Service) once(release func()) func() {
 		}
 	}
 }
+
+// acquireQuiet returns a once-only release, or nil if acquisition failed.
+// It takes the desktop's quiet in the one step that entries are taken in: it
+// stands only where no task, edit or configuration request is under way, and
+// while it stands nothing enters. Pushes are taken all the same, a
+// Quit's included.
+func (s *Service) acquireQuiet() func() {
+	s.mu.lock()
+	defer s.mu.unlock()
+	held := s.held.Configuring || len(s.entries) > 0
+	if held || s.closed() {
+		return nil
+	}
+	s.quiet++
+	return s.once(func() { s.quiet-- })
+}
