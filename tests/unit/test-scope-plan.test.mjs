@@ -370,8 +370,8 @@ describe("source test scopes", () => {
       expect(environment).not.toHaveProperty(key);
   });
 
-  it("isolates the native fd closure witness from sibling descriptor reuse", () => {
-    const witness = "tests/integration/go-connector-launch.test.ts";
+  it("plans the connector launch file once and runs every group on threads", () => {
+    const launch = "tests/integration/go-connector-launch.test.ts";
     // The file is portable, so the native scope does not repeat it.
     for (const [scope, held] of [
       ["cloud", 1],
@@ -382,13 +382,11 @@ describe("source test scopes", () => {
         (suite) => suite.runner === "vitest",
       );
       expect(
-        suites.filter((suite) => suite.files.includes(witness)),
+        suites.filter((suite) => suite.files.includes(launch)),
       ).toHaveLength(held);
       for (const suite of suites) {
         const command = suiteCommand(suite, "/reports");
-        expect(command.args).toContain(
-          suite.files.includes(witness) ? "--pool=forks" : "--pool=threads",
-        );
+        expect(command.args).toContain("--pool=threads");
         expect(command.args).toContain(`--maxWorkers=${suite.workers ?? 1}`);
         for (const file of suite.files) expect(command.args).toContain(file);
       }
