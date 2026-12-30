@@ -19,6 +19,7 @@ type Read struct {
 }
 
 type ClaimCommand struct{}
+
 type ClaimResult struct{}
 
 // Claim retains one lazy original client, with no Task owner, journal admission
@@ -99,3 +100,10 @@ func (c *Read) Claim(ctx context.Context, _ ClaimCommand) (*ClaimResult, error) 
 
 // selectedRead marks the read's client among the owned ones.
 const selectedRead = "selected-read"
+
+// slot seals the source and exact reference for the lifetime. Its client is
+// registered only after reader construction. Failed claims keep their error.
+type slot struct {
+	source, snapshot, selected, reader any
+	err                                error
+}
