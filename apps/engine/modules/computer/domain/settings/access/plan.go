@@ -6,8 +6,10 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -29,6 +31,8 @@ type Request struct {
 type Step struct {
 	Kind, WorkspaceID, Value, CheckID       string
 	Generation, Revision, CommandGeneration *uint64
+	// Binding is supplied only by the verification that first bound the folder.
+	Binding *rules.Binding
 }
 
 // CommitsFull marks the final write. Its result settles the choice.
@@ -104,10 +108,11 @@ func (req Request) Valid() bool {
 	if req.Commands == "full" && (req.Access != "" || req.FilePolicy != "" || req.GitHistoryApproved != nil || req.Continues != "") {
 		return false
 	}
-	return !((req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
-		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
-		(req.Commands != "" && !authority.Commands(req.Commands).Valid()) ||
-		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1"))
+	return (req.Continues == "" || req.Continues == "addition" || req.Continues == "removal") &&
+		(req.PreviousRuntime == "" || req.Continues != "") && req.WorkspaceID != "" &&
+		(req.Access == "" || rules.ValidAccess(authority.Access(req.Access))) &&
+		(req.Commands == "" || authority.Commands(req.Commands).Valid()) &&
+		(req.FilePolicy == "" || req.FilePolicy == string(authority.RootScopedFiles))
 }
 
 // An old command grant without its displayed consent cannot be resumed.
@@ -196,7 +201,7 @@ func Describe(d *document.Object) FolderSet {
 }
 
 func commandsReady(d *document.Object, list []*document.Object, req Request) bool {
-	if d.Text("computer.commands") != "workspace" || d.Text("computer.filePolicy") != "approved-roots-v1" {
+	if !approval.RestrictedShell(authority.Commands(d.Text("computer.commands")), authority.FilePolicy(d.Text("computer.filePolicy"))) {
 		return false
 	}
 	for _, w := range list {
@@ -253,11 +258,18 @@ func (p *Plan) prepare(d, target *document.Object) {
 		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "true"}, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
 	}
 	if git != nil && *git && req.Commands == "workspace" {
+		secondary := false
 		for _, w := range folders(d) {
 			id := w.Text("workspaceId")
 			if id != req.WorkspaceID && (commandsChanged || !w.Flag("gitHistoryApproved")) {
 				p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id}, Step{Kind: "git", WorkspaceID: id, Value: "true"})
+				secondary = true
 			}
+		}
+		// Each Git grant clears Computer verification. Restore it once
+		// after the last grant so the remaining checks can grant Shell.
+		if secondary {
+			p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
 		}
 	}
 }
@@ -289,9 +301,13 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 	if len(p.steps) > 0 {
 		return p.steps[0].bound(d), ""
 	}
-	for _, w := range folders(d) {
-		if !checked(d, w, p.request.BuildID) {
-			return Step{Kind: "check", WorkspaceID: w.Text("workspaceId")}.bound(d), ""
+	state, err := settings.Read(d)
+	if err != nil {
+		return Step{}, "unknown"
+	}
+	for _, w := range state.Computer.Workspaces {
+		if !checked(d, state, w, p.request.BuildID) {
+			return Step{Kind: "check", WorkspaceID: w.WorkspaceID}.bound(d), ""
 		}
 	}
 	if p.ready || p.owed && configured(d) {

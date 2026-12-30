@@ -47,13 +47,13 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 	}
 	step("prepare", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, one, Readonly, now)
-	}, answer{to: Prepared}, repeated, refused(ErrActive), refused(ErrActive), answer{to: Prepared})
+	}, answer{to: Prepared}, repeated, refused(ErrActive), refused(ErrActive), refused(ErrConflict))
 	step("prepare another", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, other, Readonly, now)
 	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), answer{to: Prepared})
 	step("prepare as another kind", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, one, Attachment, now)
-	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), answer{to: Prepared})
+	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), refused(ErrConflict))
 	step("intend", func(held Record, found bool) (Record, bool, error) {
 		return Intend(held, found, one, now)
 	}, refused(ErrNotFound), answer{to: Intended}, repeated, refused(ErrTransition), refused(ErrTransition))
@@ -135,5 +135,27 @@ func TestARetainedPhaseWithoutAResultIsNeitherRepeatedNorAcknowledged(t *testing
 	}
 	if _, write, err := Acknowledge(foreign, true, one, time.Time{}); write || !errors.Is(err, ErrTransition) {
 		t.Fatal(write, err)
+	}
+}
+
+func TestAPreviewWithAnExistingAnswerCannotSendOrReplaceIt(t *testing.T) {
+	held := in(Retained)
+	held.Phase = Prepared
+	if _, write, err := Intend(held, true, one, now); err != ErrConflict || write {
+		t.Fatal(write, err)
+	}
+	if _, write, err := Refuse(held, true, one, Result{State: FailedBeforeSubmit}, now); err != ErrTransition || write {
+		t.Fatal(write, err)
+	}
+}
+
+func TestDeliveryOfAnUnknownAnswerNeverRenewsTheSend(t *testing.T) {
+	held, _, _ := Recover(in(Intended), true, now)
+	ack, _, err := Acknowledge(held, true, one, now)
+	if err != nil || ack.Result.State != OutcomeUnknown {
+		t.Fatal(ack, err)
+	}
+	if _, write, err := Prepare(ack, true, one, ack.Kind, now); err != ErrConflict || write {
+		t.Fatal("delivery reopened the same operation", write, err)
 	}
 }

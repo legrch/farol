@@ -12,7 +12,7 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	if err != nil {
 		return nil, err
 	}
-	if err := held.live.Acknowledge(ctx, cmd.ResultID); err != nil {
+	if err := held.live.AcknowledgeResult(ctx, held.binding, cmd.ResultID); err != nil {
 		return nil, err
 	}
 	return &AcknowledgeResult{}, nil

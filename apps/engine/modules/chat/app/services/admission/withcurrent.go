@@ -7,20 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// WithCurrentCommand carries the one callback that reads the current binding.
-type WithCurrentCommand struct{ Inspect func(*TaskBinding) error }
-
-type WithCurrentResult struct{}
-
 // WithCurrent is a synchronous, no-IO guard. The inspect callback must be pure,
 // non-reentrant and complete under the owner's gate, including final disclosure.
-func (s *Service) WithCurrent(ctx context.Context, cmd WithCurrentCommand) (*WithCurrentResult, error) {
-	inspect := cmd.Inspect
+func (s *Guard) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
 	if s == nil || s.owner == nil || ctx == nil || inspect == nil {
-		return nil, Invalid
+		return Invalid
 	}
 	if ctx.Err() != nil {
-		return nil, Cancelled
+		return Cancelled
 	}
 	calls := 0
 	var rejected error
@@ -45,25 +39,25 @@ func (s *Service) WithCurrent(ctx context.Context, cmd WithCurrentCommand) (*Wit
 	})
 	// Broken owner callback protocol cannot turn into a successful empty read.
 	if calls != 1 {
-		return nil, Unavailable
+		return Unavailable
 	}
 	if rejected != nil {
-		return nil, rejected
+		return rejected
 	}
 	if inspected != nil {
-		return nil, inspected
+		return inspected
 	}
 	if err != nil {
 		// Raw storage/native diagnostics cannot escape this owning boundary.
-		return nil, Unavailable
+		return Unavailable
 	}
 	if ctx.Err() != nil {
-		return nil, Cancelled
+		return Cancelled
 	}
-	return &WithCurrentResult{}, nil
+	return nil
 }
 
-func (s *Service) project(current *capability.CurrentTurn) (*TaskBinding, error) {
+func (s *Guard) project(current *capability.CurrentTurn) (*TaskBinding, error) {
 	if current == nil {
 		return nil, nil
 	}

@@ -58,8 +58,10 @@ func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, erro
 		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = EvidenceUnreadable
-			if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
-				out.Evidence, out.EvidenceState = &read, EvidenceRead
+			if grant.Control {
+				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
+					out.Evidence, out.EvidenceState = &read, EvidenceRead
+				}
 			}
 		}
 	}

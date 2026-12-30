@@ -6,7 +6,7 @@
 // things in the same order, leave the same bytes in config.json and show
 // the same document.
 //
-// Go differs from it on purpose in three places of the document:
+// Go differs from it on purpose in four places of the document:
 //
 //   - setup.chatgpt.observedAt: every page observation is dated, so that
 //     redelivery cannot undo a later sign-out or check;
@@ -16,7 +16,11 @@
 //     check may take it back;
 //
 //   - setup.hosts.unavailable: the sentence for an unsupported version names a
-//     version and not a build.
+//     version and not a build;
+//
+//   - computer.workspaces[].accessCheck.rootIdentity: when two folders share an
+//     ID, Go saves the first folder's measured identity in its successful check,
+//     where the desktop saved the second folder's identity.
 //
 // It also holds what a refused change was to take away until that change is made
 // or the owner keeps the saved settings. The desktop ended that with his next
@@ -32,9 +36,9 @@
 // It also recorded a check of a native Agent, a change the product no longer
 // makes (agent_test.go).
 //
-// The rows where the three places show are listed in settings-document-differs.json with
+// The rows where the four places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
-// once the three are undone. Every other row is the recording's.
+// once the four are undone. Every other row is the recording's.
 package settings_test
 
 import (
@@ -102,13 +106,14 @@ type desktop struct {
 	service *service.Service
 	file    *store.File
 	events  []string
-	// plain are the same calls with the three differences undone, and dropped
+	// plain are the same calls with the four differences undone, and dropped
 	// the routes the desktop removed while Go keeps them.
-	plain   []string
-	dropped map[string]bool
-	step    row
-	armed   bool
-	newID   string
+	plain       []string
+	sharedCheck string
+	dropped     map[string]bool
+	step        row
+	armed       bool
+	newID       string
 }
 
 func digest(raw []byte) string {
@@ -123,11 +128,31 @@ const (
 	ownSentence      = "This Codex version is not supported yet."
 )
 
-// undone is a document without the three places where Go differs.
+// undone is a document without the four places where Go differs.
 func (d *desktop) undone(held *document.Object) *document.Object {
 	held = held.Without("setup.chatgpt.observedAt")
 	if held.Text("setup.hosts.unavailable") == ownSentence {
 		held = held.With("setup.hosts.unavailable", recordedSentence)
+	}
+	if d.sharedCheck != "" {
+		folders := held.List("computer.workspaces")
+		first := -1
+		for i, entry := range folders {
+			folder, _ := entry.(*document.Object)
+			if folder.Text("workspaceId") != d.sharedCheck {
+				continue
+			}
+			if first < 0 {
+				first = i
+				continue
+			}
+			checked := folders[first].(*document.Object)
+			if checked.At("accessCheck") != nil && folder.At("rootIdentity") != nil {
+				folders[first] = checked.With("accessCheck.rootIdentity", folder.At("rootIdentity"))
+				held = held.With("computer.workspaces", folders)
+			}
+			break
+		}
 	}
 	route := held.At("nativeHosts.taskRoute")
 	if route == nil {
@@ -144,7 +169,7 @@ func (d *desktop) undone(held *document.Object) *document.Object {
 	return held.With("nativeHosts.taskRoute", nil)
 }
 
-// undoneFile is the digest of config.json without the three differences.
+// undoneFile is the digest of config.json without the four differences.
 func (d *desktop) undoneFile() string {
 	raw, err := os.ReadFile(filepath.Join(d.root, "config.json"))
 	if err != nil {
@@ -159,7 +184,7 @@ func (d *desktop) undoneFile() string {
 	return digest(raw)
 }
 
-// told records one call, and the same call without the three differences.
+// told records one call, and the same call without the four differences.
 func (d *desktop) told(event, plain string) {
 	d.events = append(d.events, event)
 	d.plain = append(d.plain, plain)
@@ -274,7 +299,7 @@ func (d *desktop) snapshot(ctx context.Context) (*document.Object, string) {
 	return shown.Document, ""
 }
 
-// view is the digest of what is shown, and of the same without the two
+// view is the digest of what is shown, and of the same without the four
 // differences.
 func (d *desktop) view(ctx context.Context) (string, string) {
 	held, fault := d.snapshot(ctx)
@@ -547,7 +572,7 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	d.arg(0, &selection)
 	// The window selects the document it is shown, and the journal binds it and
 	// the next one by their digests. Where Go's differ, the desktop's are those
-	// of the same documents without the three differences.
+	// of the same documents without the four differences.
 	digests := map[string]string{}
 	undigested := func(held *document.Object) string {
 		own := settings.DocumentDigest(held)
@@ -804,6 +829,10 @@ func TestDocumentRows(t *testing.T) {
 					continue
 				}
 				d.step, d.events, d.plain, d.armed = step, nil, nil, false
+				// Step 20 withdraws the saved check before removing both folders.
+				if c.Name == "walk/18" && at == 18 && step.M == "recordFolderAccessCheck" {
+					d.sharedCheck = d.text(0)
+				}
 				var before []byte
 				if step.Fault == "withdraw" {
 					if before, err = os.ReadFile(filepath.Join(d.root, "config.json")); err != nil {
@@ -811,6 +840,9 @@ func TestDocumentRows(t *testing.T) {
 					}
 				}
 				got, answered := d.run(ctx)
+				if c.Name == "walk/18" && at == 20 {
+					d.sharedCheck = ""
+				}
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
 				if strings.Join(d.events, " ") == "withdraw-failed" {
@@ -846,7 +878,7 @@ func TestDocumentRows(t *testing.T) {
 				} else {
 					held, fault := d.snapshot(ctx)
 					if plain := strings.Join(d.plain, " "); plain != calls || d.undoneFile() != step.D || plainView != step.V {
-						t.Fatalf("%s: differs beyond the three places: asked %q, the desktop %q\n%s\n%s",
+						t.Fatalf("%s: differs beyond the four places: asked %q, the desktop %q\n%s\n%s",
 							where, events, calls, fault, document.Indented(held))
 					}
 					if own := digest([]byte(events + "\n" + file + "\n" + view)); own != pinned {

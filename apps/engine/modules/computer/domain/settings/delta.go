@@ -74,7 +74,7 @@ func compare(before, after State) Delta {
 		delta.Added = &added
 	case len(b.Workspaces) < len(a.Workspaces):
 		for _, w := range a.Workspaces {
-			if find(b, w.WorkspaceID) == nil {
+			if after.Folder(w.WorkspaceID) == nil {
 				delta.Removed = w.WorkspaceID
 			}
 		}

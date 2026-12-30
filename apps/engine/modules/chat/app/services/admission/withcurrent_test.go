@@ -13,7 +13,7 @@ func TestActualOwnerGateAndIndependentProjection(t *testing.T) {
 	owner, service := fixture(t)
 	for n := 0; n < 2; n++ {
 		calls := 0
-		err := withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+		err := service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 			calls++
 			if owner.mu.TryLock() {
 				owner.mu.Unlock()
@@ -37,7 +37,7 @@ func TestBodyAndProviderCorrelationCannotCreateCurrentAdmission(t *testing.T) {
 	// The static Binding remains valid, but the actual owner has no admission.
 	owner.current = nil
 	calls := 0
-	if err := withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+	if err := service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 		calls++
 		if binding != nil {
 			t.Fatal("correlation became positive admission")
@@ -75,7 +75,7 @@ func TestPendingUnknownAndCorruptedOwnerStatesNeverExposePositive(t *testing.T) 
 			owner, service := fixture(t)
 			test.change(owner.current)
 			calls := 0
-			err := withCurrent(service, context.Background(), func(*TaskBinding) error { calls++; return nil })
+			err := service.WithCurrent(context.Background(), func(*TaskBinding) error { calls++; return nil })
 			if !errors.Is(err, test.want) || calls != 0 {
 				t.Fatal("stale positive admission", err, calls)
 			}
@@ -114,7 +114,7 @@ func TestCompletionAndUnknownUseExistingTurnLifecycle(t *testing.T) {
 			}
 			owner.current.Turn = view
 			calls := 0
-			err = withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+			err = service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 				calls++
 				if binding != nil {
 					t.Fatal("terminal turn retained current admission")
@@ -136,7 +136,7 @@ func TestRevocationIsSerializedWithEntireCallback(t *testing.T) {
 	owner, service := fixture(t)
 	entered, release, readDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		readDone <- withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+		readDone <- service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 			if binding == nil {
 				return errors.New("fixture admission absent")
 			}
@@ -165,7 +165,7 @@ func TestRevocationIsSerializedWithEntireCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-revoked
-	if err := withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+	if err := service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 		if binding != nil {
 			t.Fatal("revoked owner retained positive admission")
 		}
@@ -180,19 +180,19 @@ func TestOwnerAndCallbackFailureProtocol(t *testing.T) {
 		owner, service := fixture(t)
 		owner.callbacks = count
 		calls := 0
-		err := withCurrent(service, context.Background(), func(*TaskBinding) error { calls++; return nil })
+		err := service.WithCurrent(context.Background(), func(*TaskBinding) error { calls++; return nil })
 		if !errors.Is(err, Unavailable) || calls > 1 {
 			t.Fatal("broken owner accepted", err, calls)
 		}
 	}
 	owner, service := fixture(t)
 	owner.before = errors.New("private fixture journal detail")
-	if err := withCurrent(service, context.Background(), func(*TaskBinding) error { t.Fatal("failed owner inspected"); return nil }); !errors.Is(err, Unavailable) {
+	if err := service.WithCurrent(context.Background(), func(*TaskBinding) error { t.Fatal("failed owner inspected"); return nil }); !errors.Is(err, Unavailable) {
 		t.Fatal(err)
 	}
 	owner.before, owner.ignore = nil, true
 	consumer := errors.New("consumer policy rejection")
-	if err := withCurrent(service, context.Background(), func(*TaskBinding) error { return consumer }); !errors.Is(err, consumer) {
+	if err := service.WithCurrent(context.Background(), func(*TaskBinding) error { return consumer }); !errors.Is(err, consumer) {
 		t.Fatal("owner swallowed consumer rejection", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestCurrentAdmissionTracksExistingLifecycleWithoutASecondEngine(t *testing.
 		}
 		owner.current.Turn = view
 		calls := 0
-		err = withCurrent(service, context.Background(), func(binding *TaskBinding) error {
+		err = service.WithCurrent(context.Background(), func(binding *TaskBinding) error {
 			calls++
 			if (binding != nil) != present {
 				t.Fatal("current membership", want, binding)
@@ -257,7 +257,7 @@ func TestEntryAndReturnCannotHideCancellationOrOwnerFailure(t *testing.T) {
 	owner, service := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	owner.enter = cancel
-	if err := withCurrent(service, ctx, func(*TaskBinding) error {
+	if err := service.WithCurrent(ctx, func(*TaskBinding) error {
 		t.Fatal("owner entry cancellation reached inspection")
 		return nil
 	}); !errors.Is(err, Cancelled) {
@@ -266,7 +266,7 @@ func TestEntryAndReturnCannotHideCancellationOrOwnerFailure(t *testing.T) {
 
 	owner, service = fixture(t)
 	ctx, cancel = context.WithCancel(context.Background())
-	if err := withCurrent(service, ctx, func(*TaskBinding) error {
+	if err := service.WithCurrent(ctx, func(*TaskBinding) error {
 		cancel()
 		return nil
 	}); !errors.Is(err, Cancelled) {
@@ -275,17 +275,7 @@ func TestEntryAndReturnCannotHideCancellationOrOwnerFailure(t *testing.T) {
 
 	owner, service = fixture(t)
 	owner.after = errors.New("private owner diagnostic after inspection")
-	if err := withCurrent(service, context.Background(), func(*TaskBinding) error { return nil }); !errors.Is(err, Unavailable) {
+	if err := service.WithCurrent(context.Background(), func(*TaskBinding) error { return nil }); !errors.Is(err, Unavailable) {
 		t.Fatal("owner return failure was treated as success", err)
 	}
-}
-
-// withCurrent keeps the operation's one error for the cases and holds its
-// contract: only a refusal has no result.
-func withCurrent(s *Service, ctx context.Context, inspect func(*TaskBinding) error) error {
-	out, err := s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
-	if (out == nil) == (err == nil) {
-		panic("current result disagrees with its refusal")
-	}
-	return err
 }

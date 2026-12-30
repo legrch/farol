@@ -1,5 +1,5 @@
 // Package launch decodes what the trusted launcher selects of Task beside a start:
-// the one Codex read, and what the owner turned on beside it.
+// the Codex host slot and its read methods.
 package launch
 
 import (
@@ -29,12 +29,13 @@ func (f *Flag) Set(value string) error {
 type Read struct {
 	HostID      string
 	TrustedTemp string
-	// Handoff is what the owner turned on beside the read.
+	// Handoff selects methods. Each call needs the live participant grant.
 	Handoff HandoffRights
+	// A journal launch does not offer a separate provider history route.
+	JournalOnly bool
 }
 
-// HandoffRights are the rights of the task handoff. Nothing decodes them: no
-// flag and no desktop setting sets them yet, so every launch has them off.
+// HandoffRights select connector methods. Native launches offer reads only.
 type HandoffRights struct{ See, Control bool }
 
 func (r Read) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
@@ -50,7 +51,17 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
+	selected.Handoff.See = true
+	selected.JournalOnly = true
 	return &selected, nil
+}
+
+// OfferTurn composes the separate selected-turn tool only for a host that
+// explicitly included provider history in its composition.
+func (r Read) OfferTurn(offer func(string)) {
+	if !r.JournalOnly {
+		offer(r.HostID)
+	}
 }
 
 // Compose composes the launcher's selected read. A launch that selected none

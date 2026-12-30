@@ -67,7 +67,7 @@ func narrows(before, after *document.Object) bool {
 		held, _ := folderAt(before.List("computer.workspaces"), workspace.Text("workspaceId"))
 		if held == nil || workspace.Text("root") != held.Text("root") ||
 			workspace.Flag("gitHistoryApproved") && !held.Flag("gitHistoryApproved") ||
-			string(document.Compact(workspace.Get("excludedPaths"))) != string(document.Compact(held.Get("excludedPaths"))) {
+			!document.Same(workspace.Get("excludedPaths"), held.Get("excludedPaths")) {
 			return false
 		}
 		if access := workspace.Text("access"); access != held.Text("access") {
@@ -224,11 +224,11 @@ func Floored(d *document.Object, floor uint64) *document.Object {
 
 // Approval is what a document approves, apart from when it is read.
 func Approval(d *document.Object) (authority.Approval, error) {
-	computer, step, err := saved(d)
+	state, err := Read(d)
 	if err != nil {
 		return authority.Approval{}, err
 	}
-	return approval.Derive(computer, step, time.Unix(0, 0)).Approval, nil
+	return policy(state), nil
 }
 
 // Publishable is what a document approves at this moment, for its publication.

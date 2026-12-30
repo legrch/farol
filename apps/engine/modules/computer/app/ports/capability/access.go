@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -12,6 +13,7 @@ import (
 type GuideOutcome struct {
 	Status, Code string
 	StopNumber   uint64
+	Binding      *folder.Binding
 }
 
 type GuideAuthority interface {

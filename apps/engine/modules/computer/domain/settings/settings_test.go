@@ -192,7 +192,7 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 	case "policy":
 		return SetPolicy(state, c.FilePolicy)
 	case "check":
-		return Check(state, CheckCommand{WorkspaceID: c.WorkspaceID, ExpectedGeneration: *c.ExpectedGeneration, BuildID: c.BuildID, CheckID: c.CheckID, RootIdentity: c.RootIdentity.value(), Success: c.Success, WritableByOthers: c.WritableByOthers, At: c.At})
+		return Check(state, CheckCommand{WorkspaceID: c.WorkspaceID, Expected: state.Evidence(state.Folder(c.WorkspaceID)), ExpectedGeneration: *c.ExpectedGeneration, BuildID: c.BuildID, CheckID: c.CheckID, RootIdentity: c.RootIdentity.value(), Success: c.Success, WritableByOthers: c.WritableByOthers, At: c.At})
 	case "bind":
 		return Bind(state, BindCommand{WorkspaceID: c.WorkspaceID, ExpectedRevision: c.ExpectedRevision, ExpectedRoot: *c.ExpectedRoot, RootIdentity: c.RootIdentity.value()})
 	case "verify":

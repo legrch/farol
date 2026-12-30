@@ -272,9 +272,15 @@ func (s *Service) giveUp(decided *document.Object) reverified {
 		if now == nil || left == nil || now.Count("revision") != left.Count("revision") {
 			return s.wait()
 		}
+		// Earlier withdrawals can carry the remaining checks to a new generation.
+		state, err := settings.Read(now)
+		if err != nil {
+			return s.wait()
+		}
 		recorded := s.deps.Checks.Check(context.WithoutCancel(s.ctx), settings.CheckCommand{
-			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: now.Count("computer.generation"),
-			BuildID: s.deps.BuildID, RootIdentity: *folder.RootIdentity,
+			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
+			Expected: state.Evidence(state.Folder(folder.WorkspaceID)),
+			BuildID:  s.deps.BuildID, RootIdentity: *folder.RootIdentity,
 		})
 		switch recorded.Status {
 		case connector.RecordRefused:

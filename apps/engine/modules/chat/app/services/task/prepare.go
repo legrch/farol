@@ -37,7 +37,8 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, err
 	}
 	defer unlock()
-	if !operation.Identifier(cmd.ID) || cmd.Kind != operation.Readonly && cmd.Kind != operation.Attachment {
+	next, err := task.New(cmd.ID, cmd.Kind)
+	if err != nil {
 		return nil, ErrUnavailable
 	}
 	if s.standing(cmd.Shown) != nil {
@@ -54,18 +55,17 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if err := s.admit(cmd.Kind, cmd.Workspace, cmd.Shown, cmd.Facts); err != nil {
 		return nil, err
 	}
-	next := task.Task{
-		ID: cmd.ID, Kind: cmd.Kind, Workspace: cmd.Workspace,
-		Account: cmd.Facts.Settings.Account, Generation: cmd.Facts.Settings.Generation,
-	}
+	next.Workspace = cmd.Workspace
+	next.Account, next.Generation = cmd.Facts.Settings.Account, cmd.Facts.Settings.Generation
+	var files []task.File
 	if cmd.Kind == operation.Attachment {
-		if next.Files, err = s.stage(ctx, cmd.ID, cmd.Paths); err != nil {
+		if files, err = s.stage(ctx, cmd.ID, cmd.Paths); err != nil {
 			return nil, err
 		}
 	}
-	next.Until = s.parts.Clock.Now().Add(task.Lifetime)
+	next = next.Preview(files, s.parts.Clock.Now())
 	s.held = &next
-	return &PrepareResult{Until: next.Until, Files: next.Files}, nil
+	return &PrepareResult{Until: next.Until, Files: next.Files()}, nil
 }
 
 // stage copies the files and records the operation; a record that was not

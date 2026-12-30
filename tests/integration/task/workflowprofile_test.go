@@ -679,9 +679,14 @@ func TestWorkflowProfileReplacedChatTurnIsRefused(t *testing.T) {
 				other := *live
 				live = &other
 			}
-			f.chat.ingress.Retain(held.ID, binding, live, nil)
-			if _, err := (workflowProfileRoutes{f.workflow}).Selected(context.Background(), "task"); err != wf.ErrWorkflowIdentity {
-				t.Fatal("replaced chat turn kept its workflow", err)
+			_, retainErr := f.chat.ingress.Retain(held.ID, binding, live, nil)
+			selected, err := (workflowProfileRoutes{f.workflow}).Selected(context.Background(), "task")
+			if change == "binding" {
+				if retainErr == nil || err != nil || selected != f.selected.Control() {
+					t.Fatal("refused binding changed the workflow", retainErr, err)
+				}
+			} else if retainErr != nil || err != wf.ErrWorkflowIdentity {
+				t.Fatal("replaced chat turn kept its workflow", retainErr, err)
 			}
 		})
 	}

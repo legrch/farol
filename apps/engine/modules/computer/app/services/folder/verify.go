@@ -34,6 +34,7 @@ type VerifyCommand struct {
 // VerifyResult is its answer.
 type VerifyResult struct {
 	Outcome
+	Binding *rules.Binding
 	// WritableByOthers warns that other users of this machine can write.
 	WritableByOthers bool
 	// Drift says how the folder at the path compares with the saved pair.
@@ -62,13 +63,13 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if shown && command.Generation != nil && *command.Generation != generation {
 		return v.refuse(rules.CodeRootChanged), nil
 	}
-	w := find(state, command.WorkspaceID)
+	w := state.Folder(command.WorkspaceID)
 	if !shown || w == nil {
 		return v.refuse(rules.CodeNotFound), nil
 	}
-	v.bound, v.unmarked = w.RootIdentity, !state.Step.OutcomeUnknown
+	v.evidence, v.unmarked = state.Evidence(w), !state.Step.OutcomeUnknown
 	// Binding a folder is the owner's act: an unattended check only confirms.
-	if command.Confirms != nil && v.bound == nil {
+	if command.Confirms != nil && v.evidence == nil {
 		return v.refuse(rules.CodeUnverified), nil
 	}
 	var measured *authority.RootIdentity
@@ -85,17 +86,13 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if own := command.Confirms; own != nil && (measured == nil || *measured != *own) {
 		return v.refuse(rules.CodeRootChanged), nil
 	}
-	if v.bound != nil {
-		v.evidence = settings.Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *v.bound,
-			AccessCheck: w.AccessCheck, Verified: state.Step.Verified}
-	}
 	if measured == nil {
 		return v.stale(ctx, rules.CodeVerification), nil
 	}
 	// A changed device or inode at the same path is diagnostic only: the folder
 	// at the path is the folder, and the saved pair is not rewritten.
-	v.drift = rules.Classify(v.bound, measured)
-	if v.bound == nil {
+	v.drift = rules.Classify(w.RootIdentity, measured)
+	if v.evidence == nil {
 		if code := v.admission(); code != "" {
 			return v.refuse(code), nil
 		}
@@ -108,20 +105,26 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		}
 		v.wrote = true
 		state, shown = s.state(ctx)
-		if w = find(state, command.WorkspaceID); !shown || w == nil {
+		if w = state.Folder(command.WorkspaceID); !shown || w == nil {
 			return v.refuse(rules.CodeNotFound), nil
 		}
 		// Binding can itself advance the approval. A guide may follow that
 		// write, but never a later change to the approval.
 		generation = state.Computer.Generation
-		if command.Generation != nil && (bound.Document == nil || bound.Document.Count("computer.generation") != generation) {
-			return v.refuse(rules.CodeRootChanged), nil
+		if command.Generation != nil {
+			saved, err := settings.Read(bound.Document)
+			binding := saved.Folder(command.WorkspaceID)
+			if err != nil || saved.Computer.Generation != generation || binding == nil ||
+				binding.RootIdentity == nil || *binding.RootIdentity != *measured ||
+				w.RootIdentity == nil || *w.RootIdentity != *measured || w.Root != binding.Root {
+				return v.refuse(rules.CodeRootChanged), nil
+			}
 		}
 	}
-	seen, code, lost, skipped := s.inspect(ctx, waiting, generation, *w, *measured)
+	seen, code, lost, failed := s.inspect(ctx, waiting, generation, *w, *measured)
 	switch {
-	case skipped:
-		return v.failed(errNotRead), nil
+	case failed != nil:
+		return v.failed(failed), nil
 	case lost:
 		return v.answer(unknown(rules.Reads.Code(code))), nil
 	// The root can change, vanish or become unsafe between the measurement and
@@ -131,15 +134,7 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	case code != "":
 		return v.refuse(rules.Reads.Code(code)), nil
 	}
-	// The evidence is published only for the folder measured above, so that a
-	// green check and its Git layout come from the same tree.
-	switch after, err := s.identity(ctx, waiting, w.Root); {
-	case errors.Is(err, repo.RootGone) || err == nil && after != *measured:
-		return v.stale(ctx, rules.CodeRootChanged), nil
-	case err != nil:
-		return v.failed(err), nil
-	}
-	if command.Confirms != nil && !sameLayout(w.GitMetadata, seen.Git) {
+	if command.Confirms != nil && !rules.SameLayout(w.GitMetadata, seen.Git) {
 		return v.refuse(rules.CodeVerification), nil
 	}
 	// The inspection takes a moment and a connector may have started meanwhile,
@@ -156,6 +151,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	}
 	// A record that is done with a code says what of it could not be confirmed.
 	out := v.answer(passed(recorded))
+	if v.wrote && command.Generation != nil && recorded.Code == "" {
+		out.Binding = &rules.Binding{WorkspaceID: w.WorkspaceID, CheckID: command.CheckID,
+			RootIdentity: *measured, Generation: generation, VerifiedGeneration: recorded.Document.Count("computer.generation")}
+	}
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
 }
@@ -164,10 +163,8 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 type verification struct {
 	s       *Service
 	command VerifyCommand
-	// bound and evidence are the folder's as it was before it was measured: a
-	// withdrawal never erases a newer check made meanwhile.
-	bound    *authority.RootIdentity
-	evidence settings.Observation
+	// Only evidence held before measurement can be withdrawn.
+	evidence *settings.Observation
 	drift    rules.Drift
 	// unmarked: no unknown file effect was marked as the check began.
 	unmarked bool
@@ -190,13 +187,13 @@ func (v *verification) refuse(code string) *VerifyResult { return v.answer(refus
 // a withdrawal that fails is answered instead of the refusal.
 func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	facts := v.command.Facts
-	if v.bound == nil || v.s.running(facts) {
+	if v.evidence == nil || v.s.running(facts) {
 		return v.refuse(code)
 	}
 	before := v.s.deps.Records.Current(ctx)
 	kept, cancel := v.s.kept(ctx)
 	defer cancel()
-	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{v.evidence}, facts.Closed)
+	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{*v.evidence}, facts.Closed)
 	switch {
 	// The saved evidence moved on: the refusal itself stands.
 	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
@@ -227,10 +224,6 @@ func (v *verification) admission() string {
 	return ""
 }
 
-func sameLayout(saved, seen *authority.GitMetadata) bool {
-	return saved == nil && seen == nil || saved != nil && seen != nil && *saved == *seen
-}
-
 // record writes one verification, false for values the document cannot carry.
 func (v *verification) record(ctx context.Context, w snapshot.Workspace, generation uint64,
 	measured authority.RootIdentity, seen capability.FolderInspection) (connector.Recorded, bool) {
@@ -240,8 +233,7 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 		runtime = "runtime-offline"
 	}
 	runtime += ":" + s.deps.BuildID
-	if command.CheckID != "" && !rules.Identifier(command.CheckID) || !rules.Digest(s.deps.BuildID) ||
-		!rules.Measured(measured) || len(runtime) > 160 || !canonical(seen.Git) {
+	if !rules.ValidCheck(command.CheckID, s.deps.BuildID, measured) || len(runtime) > 160 || !canonical(seen.Git) {
 		return connector.Recorded{}, false
 	}
 	protocol := "readonly-workspace/1"

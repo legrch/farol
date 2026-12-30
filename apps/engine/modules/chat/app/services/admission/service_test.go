@@ -26,7 +26,7 @@ type ownerFixture struct {
 	ignore    bool
 }
 
-func fixture(t *testing.T) (*ownerFixture, *Service) {
+func fixture(t *testing.T) (*ownerFixture, *Guard) {
 	t.Helper()
 	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
@@ -76,13 +76,13 @@ func TestCancelledAndInvalidReaderCannotInspect(t *testing.T) {
 	_, service := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := withCurrent(service, ctx, func(*TaskBinding) error { t.Fatal("cancelled inspect"); return nil }); !errors.Is(err, Cancelled) {
+	if err := service.WithCurrent(ctx, func(*TaskBinding) error { t.Fatal("cancelled inspect"); return nil }); !errors.Is(err, Cancelled) {
 		t.Fatal(err)
 	}
-	if err := withCurrent(service, context.Background(), nil); !errors.Is(err, Invalid) {
+	if err := service.WithCurrent(context.Background(), nil); !errors.Is(err, Invalid) {
 		t.Fatal(err)
 	}
-	if err := withCurrent(service, nil, func(*TaskBinding) error { return nil }); !errors.Is(err, Invalid) {
+	if err := service.WithCurrent(nil, func(*TaskBinding) error { return nil }); !errors.Is(err, Invalid) {
 		t.Fatal(err)
 	}
 	if s, err := New(nil); s != nil || !errors.Is(err, Unavailable) {

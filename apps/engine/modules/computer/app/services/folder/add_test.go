@@ -26,7 +26,12 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	}
 	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome, Refused, rules.CodeSelection)
 	// Approving it again names the same folder.
+	state, shown := s.state(ctx)
+	if saved := state.Folder(first.WorkspaceID); !shown || saved == nil || saved.Access != authority.ReadAccess {
+		t.Fatal("a new pick did not start read-only")
+	}
 	again := chosen()
+	again.Label = "Another label"
 	second := must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again}))
 	if second.WorkspaceID != first.WorkspaceID {
 		t.Fatal(second.WorkspaceID, first.WorkspaceID)

@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -1394,7 +1395,8 @@ func TestSightGivesOnlyReadsAndControlAddsTheChanges(t *testing.T) {
 		t.Fatal("composing a slot opened the lifetime or took a lease")
 	}
 	for name, without := range map[string]func(*capability.HandoffSlot){
-		"read": func(s *capability.HandoffSlot) { s.Read = nil }, "write": func(s *capability.HandoffSlot) { s.Write = nil },
+		"project": func(s *capability.HandoffSlot) { s.Project = nil },
+		"read":    func(s *capability.HandoffSlot) { s.Read = nil }, "write": func(s *capability.HandoffSlot) { s.Write = nil },
 		"publication": func(s *capability.HandoffSlot) { s.Published = nil }, "stop": func(s *capability.HandoffSlot) { s.Stopped = nil },
 	} {
 		slot := controlled.slotted.slot()
@@ -1561,8 +1563,8 @@ type asking struct {
 	began chan struct{}
 }
 
-func (a asking) For(caller capability.HandoffCaller) calls {
-	return waitingCall{a.scripted.For(caller), a.began}
+func (a asking) For(caller capability.HandoffCaller, _ capability.ProjectAccess) calls {
+	return waitingCall{a.scripted.For(caller, nil), a.began}
 }
 
 type waitingCall struct {
@@ -1771,7 +1773,9 @@ type scriptedCall struct {
 	caller capability.HandoffCaller
 }
 
-func (s *scripted) For(caller capability.HandoffCaller) calls { return scriptedCall{s, caller} }
+func (s *scripted) For(caller capability.HandoffCaller, _ capability.ProjectAccess) calls {
+	return scriptedCall{s, caller}
+}
 
 func (s scriptedCall) Catalogue(context.Context, CatalogueQuery) (*CatalogueResult, error) {
 	return &CatalogueResult{}, s.ask(s.caller)
@@ -1850,7 +1854,7 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 }
 
 func (s *slotted) slot() capability.HandoffSlot {
-	return capability.HandoffSlot{Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
+	return capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
 		if s.withdrawn.Load() {
 			return task.ErrState
 		}

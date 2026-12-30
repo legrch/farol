@@ -3,8 +3,12 @@
 package approval
 
 import (
+	"context"
+
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Grant maps the published approval value for value, order and duplicates
@@ -15,4 +19,17 @@ func Grant(in approvalct.Response) publication.Grant {
 		out.Workspaces = append(out.Workspaces, publication.GrantWorkspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, GitCommonDirectory: w.GitCommonDirectory, HistoryApproved: w.HistoryApproved})
 	}
 	return out
+}
+
+// Project asks the issuer of this slot, never a participant named by the request.
+func Project(c approvalct.Contract) capability.ProjectAccess {
+	return func(ctx context.Context, q publication.AgentProject) (bool, error) {
+		d, err := c.Current(ctx, approvalct.Request{OwnerID: q.OwnerID, WorkspaceID: q.WorkspaceID, Root: q.Root})
+		access := publication.AgentAccess{Commands: d.Commands, Allowed: d.Allowed, Read: d.Read, Write: d.Write, Excluded: d.Excluded}
+		if err != nil || q.Generation == 0 || q.Generation != d.Generation ||
+			q.GitCommonDirectory == "" || d.GitCommonDirectory != q.GitCommonDirectory || !access.CanRead() {
+			return false, task.ErrUnavailable
+		}
+		return access.Covers(q.Sandbox), nil
+	}
 }

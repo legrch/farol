@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -28,7 +29,7 @@ func (r *AccountRefusal) Error() string { return r.Code }
 
 // approvals is what Account asks of the approval owner it opened.
 type approvals interface {
-	Approve(context.Context, approval.ApproveCommand) (*approval.ApproveResult, error)
+	client.AccountOwner
 	Revoke(context.Context, approval.RevokeCommand) (*approval.RevokeResult, error)
 }
 
@@ -39,7 +40,7 @@ type Account struct{ owner approvals }
 // service is the owner, or the nil one that refuses a zero Account.
 func (a *Account) service() approvals {
 	if a.owner == nil {
-		return (*approval.Service)(nil)
+		return approval.For(nil)
 	}
 	return a.owner
 }
@@ -50,19 +51,19 @@ func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Acco
 	if err != nil {
 		return nil, err
 	}
-	return &Account{owner: owner}, nil
+	return &Account{owner: approval.For(owner)}, nil
 }
 
 // AccountGrant is one approval's private live grant. It has no fields a
 // consumer can read and cannot be rebuilt from identifiers.
-type AccountGrant struct{ grant *approval.Grant }
+type AccountGrant struct{ grant client.AccountGrant }
 
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
 	if a == nil {
 		return nil, domainapproval.Invalid
 	}
-	approved, err := a.service().Approve(ctx, approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
+	approved, err := a.service().Approve(ctx, approvalID, expectedRevision, toObservation(observation))
 	if err != nil {
 		var code domainapproval.Code
 		if errors.As(err, &code) {
@@ -70,7 +71,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 		}
 		return nil, err
 	}
-	return &AccountGrant{grant: approved.Grant}, nil
+	return &AccountGrant{grant: approved}, nil
 }
 
 // Revoke withdraws the current grant and returns the new revision. The product
@@ -90,7 +91,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 // selected approval and the fresh observation. inspect performs no IO and does
 // not reenter the owner.
 func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, approvalID string, observation AccountSnapshot, inspect func() error) error {
-	if g == nil || inspect == nil {
+	if g == nil || g.grant == nil || inspect == nil {
 		return domainapproval.Invalid
 	}
 	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(account.Approval) error { return inspect() })

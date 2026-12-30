@@ -58,7 +58,7 @@ func (e *effects) Intent(context.Context, string) (bool, error) {
 
 func (e *effects) Retain(_ context.Context, id string, result operation.Result) (operation.Record, error) {
 	e.ended = result
-	return operation.Record{ID: id, Phase: operation.Retained, Result: result, HasResult: true}, e.step("retain")
+	return operation.Record{ID: id, Kind: operation.Attachment, Phase: operation.Retained, Result: result, HasResult: true}, e.step("retain")
 }
 
 // keeper is the owner of the saved conversation.

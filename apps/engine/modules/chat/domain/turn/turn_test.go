@@ -25,7 +25,7 @@ func prepared(t *testing.T) (Turn, Binding) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Reservation{Identity: turn.identity, Ordinal: 1, Generation: 1, BackendGeneration: "fixture-backend"}
+	r := Reservation{Identity: turn.identity(), Ordinal: 1, Generation: 1, BackendGeneration: "fixture-backend"}
 	turn, err = turn.reserve(r)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestFixtures(t *testing.T) {
 				case "cancel":
 					turn, err = turn.Cancel("result-a")
 				case "ack":
-					turn, err = turn.Acknowledge(turn.identity, "result-a")
+					turn, err = turn.Acknowledge(turn.identity(), "result-a")
 				case "quiescent":
 					turn, err = turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-a", Sequence: turn.lastSequence + 1, Confirmed: true})
 				default:
@@ -120,7 +120,7 @@ func TestActivationAcceptanceAndCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.accepted || !turn.sendIntent {
+	if turn.accepted || !turn.question.Sent() {
 		t.Fatal("send and acceptance collapsed")
 	}
 	if _, err := turn.Dispatch(b); !errors.Is(err, Transition) {
@@ -214,7 +214,7 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	if _, err := turn.Acknowledge(identity("b"), result.ID); !errors.Is(err, Correlation) {
 		t.Fatal(err)
 	}
-	if _, err := turn.Acknowledge(turn.identity, "foreign"); !errors.Is(err, Correlation) {
+	if _, err := turn.Acknowledge(turn.identity(), "foreign"); !errors.Is(err, Correlation) {
 		t.Fatal(err)
 	}
 	if _, err := turn.Finish(b, Result{ID: "different", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, Conflict) {

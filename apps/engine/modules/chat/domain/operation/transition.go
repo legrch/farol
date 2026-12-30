@@ -5,12 +5,15 @@ import "time"
 // Every step takes what the journal holds, found false for nothing, and answers
 // what the journal must hold. write false says that it already does.
 
-// Prepare admits an operation: over nothing or an acknowledged one, or as the
-// repeat of the preview that is there.
+// Prepare admits a new operation over an empty or settled ledger. A repeated
+// preview keeps its place. An answered operation cannot start again.
 func Prepare(held Record, found bool, id string, kind Kind, at time.Time) (Record, bool, error) {
 	switch {
 	case !Identifier(id):
 		return Record{}, false, ErrValue
+	case found && held.Phase == Acknowledged && held.HasResult && held.ID == id:
+		// Delivery never renews the send, even for an unknown result.
+		return Record{}, false, ErrConflict
 	case found && held.Phase != Acknowledged:
 		if held.Phase == Prepared && held.ID == id && held.Kind == kind {
 			return held, false, nil
@@ -34,6 +37,9 @@ func Intend(held Record, found bool, id string, at time.Time) (Record, bool, err
 	case Intended:
 		return held, false, nil
 	case Prepared:
+		if held.HasResult {
+			return Record{}, false, ErrConflict
+		}
 		held.Phase, held.Updated = Intended, at
 		return held, true, nil
 	}
@@ -58,6 +64,9 @@ func Retain(held Record, found bool, id string, result Result, at time.Time) (Re
 		}
 		return Record{}, false, ErrConflict
 	case Intended:
+		if held.HasResult && held.Result != result {
+			return Record{}, false, ErrConflict
+		}
 		return retained(held, result, at), true, nil
 	}
 	return Record{}, false, ErrTransition
@@ -69,7 +78,7 @@ func Refuse(held Record, found bool, id string, result Result, at time.Time) (Re
 	if err := require(held, found, id); err != nil {
 		return Record{}, false, err
 	}
-	if held.Phase != Prepared || result.State != FailedBeforeSubmit && result.State != NotAuthenticated {
+	if held.Phase != Prepared || held.HasResult || result.State != FailedBeforeSubmit && result.State != NotAuthenticated {
 		return Record{}, false, ErrTransition
 	}
 	result.Attachments, result.Bytes, result.Cleanup = 0, 0, NoCleanup

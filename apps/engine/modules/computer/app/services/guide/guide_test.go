@@ -482,7 +482,7 @@ func TestRunsInSavedOrder(t *testing.T) {
 		t.Fatal("not running")
 	}
 	a := f.wait(t)
-	if a.State != "done" || !a.Reconnected || a.LeftStopped || fmt.Sprint(f.calls) != "[stop access policy commands verify git verify verify git check check start]" {
+	if a.State != "done" || !a.Reconnected || a.LeftStopped || fmt.Sprint(f.calls) != "[stop access policy commands verify git verify verify git verify check start]" {
 		t.Fatalf("%+v %v", a, f.calls)
 	}
 }

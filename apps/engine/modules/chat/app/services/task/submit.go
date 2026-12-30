@@ -43,7 +43,7 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if !operation.Identifier(cmd.ID) {
 		return nil, ErrUnavailable
 	}
-	if s.held != nil && s.held.ID == cmd.ID && s.held.Sent {
+	if s.held != nil && s.held.ID() == cmd.ID && s.held.Sent() {
 		return nil, ErrUnconfirmed
 	}
 	verdict := s.verdict(ctx, operation.Attachment, cmd.ID, cmd.Facts)
@@ -53,10 +53,14 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if verdict.Code != "" {
 		result := &SubmitResult{Verdict: verdict}
 		// A read-only task of that ID is not this command's to give up.
-		if verdict.Drop && (s.held == nil || s.held.ID != cmd.ID || s.held.Kind == operation.Attachment) {
+		if verdict.Drop && (s.held == nil || s.held.ID() != cmd.ID || s.held.Kind == operation.Attachment) {
 			result.Dropped = s.cancel(ctx, CancelCommand{ID: cmd.ID})
 		}
 		return result, nil
+	}
+	next, err := s.held.Dispatch(cmd.ID)
+	if err != nil {
+		return nil, ErrUnavailable
 	}
 	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
 	var own *failure.Error
@@ -69,6 +73,7 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		s.held = nil
 		return nil, ErrUnconfirmed
 	}
-	s.held.Sent = true
-	return &SubmitResult{Granted: true, Message: task.Compose(s.held.Files), Files: s.held.Files, Verdict: verdict}, nil
+	s.held = &next
+	files := next.Files()
+	return &SubmitResult{Granted: true, Message: task.Compose(files), Files: files, Verdict: verdict}, nil
 }

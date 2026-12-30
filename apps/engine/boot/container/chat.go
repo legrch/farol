@@ -224,7 +224,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 		return nil, err
 	}
 	facade := conversation.New(chat)
-	return &ChatIngress{Turns: conversation.NewTurns(facade, turns), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(facade, turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
@@ -259,9 +259,9 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	if err != nil {
 		return err
 	}
-	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding
+	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+		h, err := chat.Retain(id, binding, live, beforeSend)
+		return h.ID, h.Binding, err
 	}))
 }
 

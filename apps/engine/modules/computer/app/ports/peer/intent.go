@@ -62,7 +62,7 @@ type IntentSend interface {
 // cannot Send, before Confirm.
 type IntentTurn interface {
 	// Retain registers the turn under id with a check ahead of every Send.
-	Retain(string, func(context.Context) error) intent.Handle
+	Retain(string, func(context.Context) error) (intent.Handle, error)
 	// Confirm queues the staged turn and holds Chat's writer until live answers:
 	// true publishes the turn, false cancels it before any preparation could
 	// reserve it. live must not call into Chat. The context bounds only the wait

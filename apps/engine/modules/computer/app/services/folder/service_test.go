@@ -244,7 +244,7 @@ func (w *world) root(workspaceID string) capability.FolderRoot {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	saved := find(state, workspaceID)
+	saved := state.Folder(workspaceID)
 	identity := w.disk[saved.Root]
 	return capability.FolderRoot{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
 }

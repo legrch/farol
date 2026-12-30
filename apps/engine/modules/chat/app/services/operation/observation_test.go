@@ -25,6 +25,40 @@ func retainedTask(t *testing.T) *disk {
 	return d
 }
 
+func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T) {
+	d := profile(t)
+	answered := d.clock.at.Add(time.Minute)
+	signedOut := peer.Observation{State: "not_authenticated", Updated: answered.Add(time.Minute)}
+	latest := signedOut
+	calls := 0
+	d.save = func(_ context.Context, seen peer.Observation) error {
+		calls++
+		if seen.Updated.After(latest.Updated) {
+			latest = seen
+		}
+		if seen.State != "completed" || !seen.Updated.Equal(answered) {
+			t.Errorf("changed answer evidence: %+v", seen)
+		}
+		return nil
+	}
+	s, kept := d.process()
+	legacy := operation.Record{
+		ID: one, Kind: operation.Readonly, Phase: operation.Intended, Created: d.clock.at, Updated: answered,
+		HasResult: true, Result: operation.Result{State: operation.Completed},
+	}
+	must(t, kept.Save(background, legacy, nil))
+	d.clock.at = signedOut.Updated.Add(time.Minute)
+	got, err := s.Recover(background, service.RecoverCommand{})
+	must(t, err)
+	if !got.Outstanding || got.Record.Phase != operation.Retained || calls != 1 || latest != signedOut {
+		t.Fatal(got, calls, latest)
+	}
+	must(t, acknowledge(s, one))
+	if calls != 2 || latest != signedOut {
+		t.Fatal(calls, latest)
+	}
+}
+
 func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 	for _, test := range []struct {
 		name  string

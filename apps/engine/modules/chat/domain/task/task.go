@@ -5,9 +5,11 @@
 package task
 
 import (
+	"slices"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Lifetime is how long a prepared task may be sent.
@@ -16,21 +18,63 @@ const Lifetime = 10 * time.Minute
 // Task is one prepared task. It lives in memory only: a restart forgets it, and
 // nothing was sent.
 type Task struct {
-	ID   string
-	Kind operation.Kind
+	question turn.Question
+	Kind     operation.Kind
 	// Workspace is the folder a read-only task was read from.
 	Workspace string
 	// Account and Generation are the verification and the Computer settings the
 	// preview was made under.
 	Account, Generation string
-	// Files are the private copies of an attachment task.
-	Files []File
-	// Until is the moment the task ends, with the monotonic reading of the clock
-	// that made it: see Expired.
+	// Only detached copies of the manifest leave the task.
+	files []File
 	Until time.Time
-	// Sent: the intent was granted, so the copies may be on their way and the
-	// ledger's record is no longer a preview.
-	Sent bool
+}
+
+// New binds a preview to the owner before any private files are staged.
+func New(id string, kind operation.Kind) (Task, error) {
+	q, err := turn.Prepare(turn.Human(id))
+	if err != nil || kind != operation.Readonly && kind != operation.Attachment {
+		return Task{}, operation.ErrValue
+	}
+	return Task{question: q, Kind: kind}, nil
+}
+
+func (t Task) ID() string { return t.question.OperationID() }
+func (t Task) Sent() bool { return t.question.Sent() }
+
+// Preview fixes the copies and the lifetime when staging finishes.
+func (t Task) Preview(files []File, at time.Time) Task {
+	t.files = slices.Clone(files)
+	t.Until = at.Add(Lifetime)
+	return t
+}
+
+func (t Task) Files() []File { return slices.Clone(t.files) }
+
+// Dispatch is a candidate until the ledger grants the one send.
+func (t Task) Dispatch(id string) (Task, error) {
+	if t.Kind != operation.Attachment || t.Until.IsZero() || len(t.files) == 0 {
+		return t, operation.ErrTransition
+	}
+	next, err := t.question.Dispatch(turn.Human(id))
+	if err != nil {
+		return t, err
+	}
+	t.question = next
+	return t, nil
+}
+
+// Answer counts only the files of the granted send.
+func (t Task) Answer(result operation.Result, removed bool) operation.Result {
+	result.Attachments, result.Bytes = int64(len(t.files)), 0
+	for _, file := range t.files {
+		result.Bytes += file.Bytes
+	}
+	result.Cleanup = operation.PendingCleanup
+	if removed {
+		result.Cleanup = operation.Removed
+	}
+	return result
 }
 
 // Expired reports that the task can no longer be sent: its time has passed on

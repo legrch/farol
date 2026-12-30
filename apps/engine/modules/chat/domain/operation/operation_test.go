@@ -105,3 +105,12 @@ func TestAnIdentifierIsALowerCaseUUIDOfVersionFour(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyTheExactRetainedRecordConfirmsAnAnswer(t *testing.T) {
+	r := in(Retained)
+	if !r.Keeps(one, Readonly, r.Result) || r.Keeps(other, Readonly, r.Result) ||
+		r.Keeps(one, Attachment, r.Result) || r.Keeps(one, Readonly, Result{State: Completed}) ||
+		in(Acknowledged).Keeps(one, Readonly, r.Result) {
+		t.Fatal(r)
+	}
+}

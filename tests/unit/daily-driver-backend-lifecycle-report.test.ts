@@ -290,6 +290,7 @@ function startPorts(
     buildIdentity: { buildId: "b".repeat(64) } as never,
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
+    trustedTemp: () => "/synthetic/temp",
     settings: (() => {
       throw Error("NOT_CALLED");
     }) as never,

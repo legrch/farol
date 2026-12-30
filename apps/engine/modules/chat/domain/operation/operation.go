@@ -125,6 +125,11 @@ type Record struct {
 	HasResult        bool
 }
 
+// Keeps reports whether this record confirms retention of this exact answer.
+func (r Record) Keeps(id string, kind Kind, result Result) bool {
+	return r.ID == id && r.Kind == kind && r.Phase == Retained && r.HasResult && r.Result == result && r.Valid()
+}
+
 // Valid reports that a journal can hold the record. The times are judged where
 // they are spelled.
 func (r Record) Valid() bool {

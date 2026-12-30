@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -149,6 +150,7 @@ type approved struct {
 func (a *approved) Current(context.Context) (*capability.HandoffGrant, error) {
 	grant := a.grant
 	grant.Authority = a
+	grant.RecheckJournal = grant.Authority.Recheck
 	return &grant, nil
 }
 func (a *approved) Resolve(context.Context, task.Selection) (task.Binding, error) {
@@ -240,7 +242,7 @@ func running(t *testing.T) *engine {
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
 				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
-	e.methods = methods(e.run.Over(capability.HandoffSlot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

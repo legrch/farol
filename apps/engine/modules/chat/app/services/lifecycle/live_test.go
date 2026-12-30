@@ -59,7 +59,15 @@ func TestConversationsAdmitPrepareAndFollow(t *testing.T) {
 	if frames, err := first.Events(ctx, 0); err != nil || len(frames) == 0 {
 		t.Fatal(frames, err)
 	}
-	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
+	other := in.Binding
+	other.ParticipantID = "another"
+	if err := first.AcknowledgeResult(ctx, other, result.ResultID); err != turn.Correlation {
+		t.Fatal("wrong participant acknowledged the answer", err)
+	}
+	if held, err := first.Result(ctx); err != nil || held.Acknowledged || held.Text != result.Text {
+		t.Fatal(held, err)
+	}
+	if err := first.AcknowledgeResult(ctx, in.Binding, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
 	second, err := c.Follow(ctx, first, followInput())
