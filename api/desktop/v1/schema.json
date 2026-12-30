@@ -4699,7 +4699,7 @@
         },
         "commands": {
           "type": "text",
-          "values": ["none", "workspace", "full"]
+          "values": ["none", "verification", "workspace", "full"]
         },
         "shellRefusal": {
           "type": "text",

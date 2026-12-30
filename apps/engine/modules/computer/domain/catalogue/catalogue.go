@@ -57,6 +57,8 @@ type Tool struct {
 	// served with its Method, and only where needs holds too.
 	Always bool
 	needs  func(Offer) bool
+	// OpenWorld says that the tool reaches beyond the approved folders.
+	OpenWorld bool
 	// adapt fits the row to what else is served.
 	adapt func(Tool, Offer) Tool
 }
@@ -113,6 +115,7 @@ func withCommands(tool Tool, offer Offer) Tool {
 	if offer.Commands == authority.FullCommands {
 		tool.Title = "Start a command with Full access"
 		tool.Description = "Start one command once in the owner's login shell, including login startup files and the login environment. Full access allows network use and writes anywhere the owner can write. Commands can run for up to 12 hours with a 4 MiB output limit. Acknowledge with access=\"full\" and supply a new operationId. relativeCwd accepts an absolute path or a path relative to the optional workspaceId (home by default), including .., up to 4096 UTF-8 bytes without NUL. command takes up to 64 KiB and stdin 256 KiB. Read the handle with computer_shell_read. Never repeat an UNKNOWN start with any ID."
+		tool.OpenWorld = true
 		folder.Optional = true
 		cwd = field("relativeCwd", ruled(1, "Expected at most 4096 bytes of UTF-8 without NUL", func(text string) bool { return plain(text, 4096) }))
 		mode = field("access", input.Schema{Kind: input.Text, Literal: "full"})
@@ -325,7 +328,7 @@ func List(tools []Tool) []byte {
 				document.Pair{Key: "readOnlyHint", Value: !effect},
 				document.Pair{Key: "destructiveHint", Value: effect},
 				document.Pair{Key: "idempotentHint", Value: !effect},
-				document.Pair{Key: "openWorldHint", Value: false},
+				document.Pair{Key: "openWorldHint", Value: tool.OpenWorld},
 			)},
 		)
 	}

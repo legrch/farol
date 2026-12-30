@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -101,6 +103,12 @@ func TestCodecValidatesTheHostEdgeShapes(t *testing.T) {
 	opened := codecOpened()
 	if !codec.ValidOpened(opened) || !codec.ValidEndpoint(opened.Endpoint) || !codec.ValidLifecycleRoot("/profile") || codec.ValidLifecycleRoot("/other") {
 		t.Fatal("a valid shape was refused, or the rule was not applied")
+	}
+	for _, level := range []authority.Commands{authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands, authority.FullCommands} {
+		opened.Commands = level
+		if !codec.ValidOpened(opened) {
+			t.Fatalf("a connection with commands %q was refused", level)
+		}
 	}
 	if codec.ValidOpened(domain.Opened{}) || codec.ValidEndpoint(domain.Endpoint{}) {
 		t.Fatal("an empty shape passed the schema")

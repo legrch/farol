@@ -444,6 +444,7 @@ describe("selected Go process MCP projection", () => {
       };
       const ask = (input: Record<string, unknown>) =>
         client.callTool({ name, arguments: input });
+      expect(tool.annotations?.openWorldHint).toBe(full);
       if (full) {
         for (const term of [
           "login shell",
