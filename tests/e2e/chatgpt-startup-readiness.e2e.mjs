@@ -43,6 +43,7 @@ try {
     stdin: {
       contents: `
 import assert from 'node:assert/strict';
+import { writeSync } from 'node:fs';
 import http from 'node:http';
 import { app, BrowserWindow } from 'electron';
 import { ChatGptRoute } from './apps/desktop/chatgpt/route.ts';
@@ -81,6 +82,8 @@ const closeServer = async () => {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
 };
+// Disposing the last window must leave time to report a failed assertion.
+app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -104,7 +107,8 @@ app.whenReady().then(async () => {
     await domReady;
     assert.equal(route.hasPendingReadinessDocument(), false);
     assert.equal((await route.observeSignInStatus()).state, 'signed_out');
-    await contents.executeJavaScript("document.getElementById('session-hydration').remove()");
+    // WebContents waits for the full load, which the held image prevents.
+    await contents.mainFrame.executeJavaScript("document.getElementById('session-hydration').remove()");
     const current = await route.observeSignInStatus();
     assert.equal(current.state, 'authenticated');
     assert.equal(route.isCurrentSignInStatus(current), true);
@@ -119,16 +123,15 @@ app.whenReady().then(async () => {
     assert.equal(nonGetRequests, 0);
     assert.equal(windows[0].isVisible(), false);
     assert.equal(windows[0].isFocused(), false);
-    process.stdout.write(JSON.stringify({result:'PASS', mode:'hidden-disposable-electron',
+    writeSync(1, JSON.stringify({result:'PASS', mode:'hidden-disposable-electron',
       pendingDocumentObserved:true, transientLoginObserved:true, fullLoadFinished:false, heldSubresources:held.size,
       authenticatedCurrentDocument:true, priorObservationInvalidated:true,
       provider:'NOT_RUN', installedProfile:'NOT_TOUCHED'})+'\\n');
   } finally {
     route?.dispose();
     await closeServer();
-    app.quit();
   }
-}).catch(error => { process.stderr.write(String(error.stack)+'\\n'); app.exit(1); });
+}).then(() => app.quit()).catch(error => { writeSync(2, String(error.stack)+'\\n'); app.exit(1); });
 `,
       resolveDir: root,
       sourcefile: "startup-readiness-native-fixture.ts",
@@ -167,8 +170,14 @@ app.whenReady().then(async () => {
       resolve({ code, signal });
     });
   }).finally(() => clearTimeout(timeout));
-  assert.deepEqual(terminal, { code: 0, signal: null }, stderr);
-  const report = JSON.parse(stdout.trim());
+  const diagnostic = `Readiness child exit code=${terminal.code}, signal=${terminal.signal}, stderr=${stderr}`;
+  assert.deepEqual(terminal, { code: 0, signal: null }, diagnostic);
+  let report;
+  try {
+    report = JSON.parse(stdout.trim());
+  } catch (cause) {
+    throw new Error(`Invalid readiness JSON. ${diagnostic}`, { cause });
+  }
   assert.equal(report.result, "PASS");
   if (cleanupFailureFixture)
     throw new Error("Synthetic post-child cleanup failure");

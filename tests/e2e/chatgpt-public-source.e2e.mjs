@@ -954,7 +954,7 @@ try {
         name: "record-exact-production-source",
         setup(context) {
           context.onLoad(
-            { filter: /\/apps\/.*\.ts$|\/src\/.*\.ts$/ },
+            { filter: /\/(?:apps|src)\/.*\.ts$|\/tests\/support\/probe\.ts$/ },
             async ({ path: file }) => {
               const bytes = await fs.readFile(file);
               report.sources.push({
@@ -974,8 +974,9 @@ try {
   });
   // A driver file the filter misses would leave the digest unchanged.
   const recorded = new Set(report.sources.map((source) => source.path));
+  assert.ok(recorded.has("tests/support/probe.ts"), "probe");
   for (const name of [
-    "scripts",
+    "scripts/selectors",
     "scripts/public/markdown",
     "scripts/public/turn",
     "scripts/physical/page",
