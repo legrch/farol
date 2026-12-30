@@ -16,7 +16,7 @@ import (
 )
 
 // Begin records that a call began.
-func (j *Journal) Begin(call client.JournalCall) func(*document.Object) {
+func (j *journal) Begin(call client.JournalCall) func(*document.Object) {
 	began := j.deps.Clock.Now()
 	id, err := j.deps.IDs.NewID()
 	if err != nil {

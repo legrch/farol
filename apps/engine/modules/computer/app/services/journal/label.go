@@ -11,7 +11,7 @@ import (
 const labelsWithin = 100 * time.Millisecond
 
 // Label asks for the names again and gives the one of a workspace.
-func (j *Journal) Label(ctx context.Context, workspaceID string) string {
+func (j *journal) Label(ctx context.Context, workspaceID string) string {
 	j.mu.Lock()
 	j.asked++
 	question := j.asked
@@ -27,7 +27,7 @@ func (j *Journal) Label(ctx context.Context, workspaceID string) string {
 
 // named is nil where the log did not answer in time, which is not the same as no
 // workspaces.
-func (j *Journal) named(ctx context.Context) map[string]string {
+func (j *journal) named(ctx context.Context) map[string]string {
 	bounded, stop := j.deps.WithTimeout(ctx, labelsWithin)
 	defer stop()
 	data, ok := j.ask(bounded, methodLabels, document.New())

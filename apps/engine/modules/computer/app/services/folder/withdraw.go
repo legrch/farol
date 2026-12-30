@@ -12,17 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// For binds the desktop facts for one launch. Withdrawal reads them only
-// after taking the authority, so that no start begins after the read.
-func For(s *Service, facts func() Facts) withdrawal {
-	return withdrawal{folders: s, facts: facts}
-}
-
-type withdrawal struct {
-	folders *Service
-	facts   func() Facts
-}
-
 // WithdrawCommand checks the saved folders at launch.
 type WithdrawCommand struct{}
 
@@ -115,6 +104,17 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 		out.Withdrawn = out.Settled
 	}
 	return out, nil
+}
+
+// For binds the desktop facts for one launch. Withdrawal reads them only
+// after taking the authority, so that no start begins after the read.
+func For(s *Service, facts func() Facts) withdrawal {
+	return withdrawal{folders: s, facts: facts}
+}
+
+type withdrawal struct {
+	folders *Service
+	facts   func() Facts
 }
 
 // How long a look is waited for before the next one starts beside it, so that a

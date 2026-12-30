@@ -26,13 +26,6 @@ type StopResult struct {
 	Receipt          task.Receipt
 }
 
-// OwnerStop names the turn to stop. OperationID is a new one for every press.
-type OwnerStop struct {
-	OperationID, TaskID, DispatchID string
-	// DeadlineMillis is that of StopCommand.
-	DeadlineMillis string
-}
-
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
 	s := call.s
@@ -57,6 +50,13 @@ func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error
 		return nil, task.ErrUnknown
 	}
 	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
+}
+
+// OwnerStop names the turn to stop. OperationID is a new one for every press.
+type OwnerStop struct {
+	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is that of StopCommand.
+	DeadlineMillis string
 }
 
 // Stop ends work, so it may still be sent while the run retires.

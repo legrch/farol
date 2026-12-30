@@ -13,14 +13,6 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// OwnerSelection is supplied by the trusted composition, not selected by a
-// renderer body. Generation binds the admitted attempt; it is never a new key.
-// ProfileID isolates the durable owner operation from other application profiles.
-type OwnerSelection struct {
-	OperationID, OwnerID, ProfileID, ComputerID string
-	ComputerGeneration                          uint64
-}
-
 type OwnerCommand struct {
 	WorkspaceID string
 	Operation   Operation
@@ -33,6 +25,33 @@ type OwnerResult struct {
 	Scratch                  state.ScratchBinding
 	Receipt                  *Receipt
 	Failure                  *Failure
+}
+
+func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResult, error) {
+	if s == nil || s.engine == nil {
+		return nil, invalid()
+	}
+	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
+	if err != nil {
+		return nil, err
+	}
+	binding, err := s.engine.bind(edit, s.selected.identity(), s.selected.ComputerGeneration, state.ConnectorOrigin{})
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
+	if err != nil {
+		return nil, err
+	}
+	return ownerResponse(s.selected, edit.Workspace(), out), nil
+}
+
+// OwnerSelection is supplied by the trusted composition, not selected by a
+// renderer body. Generation binds the admitted attempt; it is never a new key.
+// ProfileID isolates the durable owner operation from other application profiles.
+type OwnerSelection struct {
+	OperationID, OwnerID, ProfileID, ComputerID string
+	ComputerGeneration                          uint64
 }
 
 type OwnerService struct {
@@ -51,6 +70,7 @@ func (s OwnerSelection) identity() state.Identity {
 	return state.Identity{Scope: state.ScopeOwnerSettings, OperationID: s.OperationID,
 		OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
 }
+
 func (s OwnerSelection) valid() bool {
 	return state.Identifier(s.OperationID, 160) && state.Identifier(s.OwnerID, 80) &&
 		state.Identifier(s.ProfileID, 160) && state.Identifier(s.ComputerID, 120) && s.ComputerGeneration <= state.MaxSafeInteger
@@ -91,25 +111,6 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 
-func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResult, error) {
-	if s == nil || s.engine == nil {
-		return nil, invalid()
-	}
-	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
-	if err != nil {
-		return nil, err
-	}
-	binding, err := s.engine.bind(edit, s.selected.identity(), s.selected.ComputerGeneration, state.ConnectorOrigin{})
-	if err != nil {
-		return nil, err
-	}
-	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
-	if err != nil {
-		return nil, err
-	}
-	return ownerResponse(s.selected, edit.Workspace(), out), nil
-}
-
 func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResult) *OwnerResult {
 	return &OwnerResult{OperationID: selected.OperationID, WorkspaceID: workspaceID, ComputerGeneration: selected.ComputerGeneration,
 		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
@@ -119,23 +120,25 @@ func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResu
 // dispatches a mutation. The root must select the same trusted owner/profile and
 // the original persisted operation/generation, even after approval changes.
 type OwnerObservation struct{ WorkspaceID, RelativePath string }
+
 type ownerRecords interface {
 	Load(context.Context, state.Identity) (*state.State, error)
 }
-type OwnerObserver struct {
+
+type ownerObserver struct {
 	selected OwnerSelection
 	records  ownerRecords
 	retained *Service
 }
 
-func NewOwnerObserver(selected OwnerSelection, records ownerRecords) (*OwnerObserver, error) {
+func NewOwnerObserver(selected OwnerSelection, records ownerRecords) (*ownerObserver, error) {
 	if !selected.valid() || records == nil {
 		return nil, invalid()
 	}
-	return &OwnerObserver{selected: selected, records: records}, nil
+	return &ownerObserver{selected: selected, records: records}, nil
 }
 
-func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
+func (s *ownerObserver) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -174,7 +177,7 @@ func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerR
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	observer := OwnerObserver{selected: s.selected, records: s.engine.repository, retained: s.engine}
+	observer := ownerObserver{selected: s.selected, records: s.engine.repository, retained: s.engine}
 	return observer.Observe(ctx, r)
 }
 

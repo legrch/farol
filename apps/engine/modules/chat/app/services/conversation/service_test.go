@@ -153,7 +153,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	} {
 		parts := whole
 		without(&parts)
-		if service, err := New(parts); service != nil || !errors.Is(err, ErrDependencies) {
+		if service, err := New(parts); service != nil || !errors.Is(err, errDependencies) {
 			t.Error(name, service, err)
 		}
 	}

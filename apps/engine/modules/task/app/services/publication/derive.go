@@ -22,10 +22,10 @@ type DeriveResult struct {
 	Read      *publication.Read
 }
 
-// Derive asks the source's owner for the source of the facts, adds what was
+// derive asks the source's owner for the source of the facts, adds what was
 // measured beside them and joins it with the grant. Every failure is a refusal:
 // there is no fallback to an earlier source.
-func (s *Service) Derive(ctx context.Context, query DeriveQuery) (*DeriveResult, error) {
+func (s *Service) derive(ctx context.Context, query DeriveQuery) (*DeriveResult, error) {
 	facts := query.Facts
 	if facts == nil {
 		return &DeriveResult{}, nil

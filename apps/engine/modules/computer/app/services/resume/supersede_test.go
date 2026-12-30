@@ -12,7 +12,7 @@ func TestATakeoverIsDecidedWithTheLaunchStart(t *testing.T) {
 	if _, err := w.service.Supersede(context.Background(), SupersedeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.service.start(0, true); got != StartRefused {
+	if got := w.service.start(0, true); got != startRefused {
 		t.Fatal(got)
 	}
 	w.expect("")

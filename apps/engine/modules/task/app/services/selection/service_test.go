@@ -237,9 +237,9 @@ func (f *fenceFixture) lease() peer.SelectedLease {
 	}}
 }
 
-func (f *fenceFixture) seal(t *testing.T) *Fence {
+func (f *fenceFixture) seal(t *testing.T) *fence {
 	t.Helper()
-	fence, err := Seal(context.Background(), "codex", f, f.owner)
+	fence, err := seal(context.Background(), "codex", f, f.owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,16 +250,16 @@ func (f *fenceFixture) seal(t *testing.T) *Fence {
 func TestSealTakesOnlyTheCodexSlotWithAReader(t *testing.T) {
 	f := newFenceFixture()
 	ctx := context.Background()
-	for name, seal := range map[string]func() (*Fence, error){
-		"slot":   func() (*Fence, error) { return Seal(ctx, "claude", f, f.owner) },
-		"reader": func() (*Fence, error) { return Seal(ctx, "codex", nil, f.owner) },
+	for name, seal := range map[string]func() (*fence, error){
+		"slot":   func() (*fence, error) { return seal(ctx, "claude", f, f.owner) },
+		"reader": func() (*fence, error) { return seal(ctx, "codex", nil, f.owner) },
 	} {
 		if fence, err := seal(); fence != nil || err != task.ErrUnavailable || f.calls != nil {
 			t.Fatal(name, fence, err, f.calls)
 		}
 	}
 	f.ownerErr = errors.New("withdrawn")
-	if fence, err := Seal(ctx, "codex", f, f.owner); fence != nil || err != f.ownerErr {
+	if fence, err := seal(ctx, "codex", f, f.owner); fence != nil || err != f.ownerErr {
 		t.Fatal(fence, err)
 	}
 	f.ownerErr = nil

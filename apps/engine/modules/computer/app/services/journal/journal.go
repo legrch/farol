@@ -17,8 +17,8 @@ const (
 	statusUnavailable = "unavailable"
 )
 
-// Journal is the log of one connection. It is safe for concurrent use.
-type Journal struct {
+// journal is the log of one connection. It is safe for concurrent use.
+type journal struct {
 	deps    Dependencies
 	member  client.Member
 	binding wire.Binding
@@ -41,7 +41,7 @@ type Journal struct {
 }
 
 // ask gives the data of an ok answer.
-func (j *Journal) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
+func (j *journal) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
 	answer, err := j.member.Call(ctx, client.MemberCall{Method: method, Body: document.Compact(body)})
 	if err != nil || answer.Status != statusOK {
 		return nil, false

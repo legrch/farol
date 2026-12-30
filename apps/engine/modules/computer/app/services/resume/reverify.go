@@ -136,7 +136,7 @@ func (s *Service) reverify() reverified {
 	s.disarm()
 	s.mark.pause = nil
 	if s.deps.Desktop.Facts().Closed || s.ctx.Err() != nil {
-		return reverified{outcome: Skipped}
+		return reverified{outcome: skipped}
 	}
 	if s.deps.Connector.State().Unresolved || settings.Uncertain(first) {
 		return s.unconfirmed()
@@ -184,7 +184,7 @@ func (s *Service) reverify() reverified {
 	}
 	// Nothing is sent after Quit or Close took over while the drain ran.
 	if s.ctx.Err() != nil || s.deps.Desktop.Facts().Closed {
-		return reverified{outcome: Skipped}
+		return reverified{outcome: skipped}
 	}
 	// A drain whose record was refused is a failed attempt without a check.
 	answer := capability.ResumeAnswer{Status: connector.RecordRefused}

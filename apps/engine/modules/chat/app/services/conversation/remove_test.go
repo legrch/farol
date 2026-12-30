@@ -24,7 +24,7 @@ func TestRemoveAnswersWhatTheStoreProved(t *testing.T) {
 	}{
 		{repo.SavedConversationWritten, nil, 0, "new"},
 		{repo.SavedConversationRefused, ErrUnavailable, failure.Refused, "retained"},
-		{repo.SavedConversationUnproven, ErrUnconfirmed, failure.Unknown, "unavailable"},
+		{repo.SavedConversationUnproven, errUnconfirmed, failure.Unknown, "unavailable"},
 	} {
 		d := written(stored())
 		service, _ := recovered(t, d)
@@ -67,7 +67,7 @@ func TestRemoveKeepsTheRecordWhenTheOperationStays(t *testing.T) {
 		after           conversation.View
 	}{
 		{failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED"), ErrUnavailable, "retained"},
-		{failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED"), ErrUnconfirmed, "unavailable"},
+		{failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED"), errUnconfirmed, "unavailable"},
 	} {
 		d := written(stored())
 		service, _ := recovered(t, d)
@@ -92,7 +92,7 @@ func TestRemoveIsUnconfirmedWhereTheRecordOutlivesTheDismissal(t *testing.T) {
 		service, _ := recovered(t, d)
 		d.answer = answer
 		got, err := service.Remove(ctx, RemoveCommand{})
-		if got != nil || !errors.Is(err, ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if got != nil || !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Error(answer, got, err)
 		}
 		if known, err := service.Recover(ctx, RecoverCommand{}); err != nil || known.State != "unavailable" {

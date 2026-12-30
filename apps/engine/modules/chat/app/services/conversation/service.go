@@ -53,7 +53,7 @@ func (s *Service) known() conversation.Known {
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
 	if parts.Reserve == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
 }

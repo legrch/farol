@@ -57,7 +57,7 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 			return false, err
 		}
 		if s.reserved[handle] {
-			return false, ErrCrossed
+			return false, errCrossed
 		}
 		// The page goes to the oldest queued turn. One that is not the wanted turn
 		// keeps it for its own Send, and the wanted one waits for the next question.
@@ -141,5 +141,5 @@ func (s *Service) record(handle string, err error) {
 }
 
 func (s *Service) deadline() uint64 {
-	return s.parts.Clock.NowMillis() + uint64(Step.Milliseconds())
+	return s.parts.Clock.NowMillis() + uint64(step.Milliseconds())
 }

@@ -30,7 +30,7 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	h.ports.composition = client.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
 	confirm := func(handle SlotHandle, execution wire.Execution) error {
-		_, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: handle, Execution: execution})
+		_, err := h.service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: handle, Execution: execution})
 		return err
 	}
 	if err := confirm(slot, mutationExecution); err != nil {
@@ -81,7 +81,7 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 		h.ports.composition = client.ConnectorComposition{Write: true}
 		slot := h.openedWith("first", mutationExecution)
 		arrange(h, slot)
-		if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
+		if _, err := h.service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
 			t.Fatal(name, "confirmed", err)
 		}
 	}
@@ -100,14 +100,14 @@ func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 	if old.Binding() != current.Binding() || old.Execution() != current.Execution() {
 		t.Fatal("fixture slots differ in more than identity")
 	}
-	if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: old, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
+	if _, err := h.service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: old, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
 		t.Fatal("the closed slot was confirmed", err)
 	}
-	if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: current, Execution: mutationExecution}); err != nil {
+	if _, err := h.service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: current, Execution: mutationExecution}); err != nil {
 		t.Fatal("the new slot was refused", err)
 	}
 	h.service.current = nil
-	if _, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: (*Slot[parts])(nil), Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
+	if _, err := h.service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: (*Slot[parts])(nil), Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
 		t.Fatal("a typed nil handle matched the absent current slot", err)
 	}
 }
@@ -131,7 +131,7 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	// Another holder closes the slot the moment the admission is released: a
 	// comparison made after Leave would see it.
 	hook.after = func() { slot.closing = true }
-	if _, err := service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); err != nil {
+	if _, err := service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); err != nil {
 		t.Fatal("compared after the admission was released", err)
 	}
 	if len(probe.held) != 1 || probe.held[0] != 1 {
@@ -140,7 +140,7 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	if enters, leaves := h.admission.Counts(); enters != 1 || leaves != 1 {
 		t.Fatal("admission not taken and released once", enters, leaves)
 	}
-	if _, err := service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
+	if _, err := service.confirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: slot, Execution: mutationExecution}); !errors.Is(err, errUnavailable) {
 		t.Fatal("closing slot confirmed", err)
 	}
 	if enters, leaves := h.admission.Counts(); enters != 2 || leaves != 2 {
@@ -157,7 +157,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 	cancel()
 	var nilContext context.Context
 	for name, ctx := range map[string]context.Context{"cancelled": ended, "nil": nilContext} {
-		if _, err := h.service.ConfirmMutationSlot(ctx, query); !errors.Is(err, errUnavailable) {
+		if _, err := h.service.confirmMutationSlot(ctx, query); !errors.Is(err, errUnavailable) {
 			t.Fatal(name, "context admitted", err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 	waiting, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.service.ConfirmMutationSlot(waiting, query)
+		_, err := h.service.confirmMutationSlot(waiting, query)
 		done <- err
 	}()
 	bound, release := context.WithTimeout(context.Background(), wait)
@@ -181,7 +181,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()
-	if _, err := h.service.ConfirmMutationSlot(context.Background(), query); err != nil {
+	if _, err := h.service.confirmMutationSlot(context.Background(), query); err != nil {
 		t.Fatal("refused after release", err)
 	}
 }

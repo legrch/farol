@@ -4,20 +4,20 @@ package host
 type Kind string
 
 const (
-	ChatTask  Kind = "chatgpt-task"
-	CodexTask Kind = "codex-host-task"
-	Edit      Kind = "workspace-mutation"
+	chatTask  Kind = "chatgpt-task"
+	codexTask Kind = "codex-host-task"
+	edit      Kind = "workspace-mutation"
 )
 
 // Admission is what became of one entry.
 type Admission string
 
 const (
-	// Entered: the task or edit is under way until it is left.
-	Entered Admission = "entered"
-	// Busy: a quiet drain holds tasks and edits off; nothing was
+	// recorded: the task or edit is under way until it is left.
+	recorded Admission = "entered"
+	// busy: a quiet drain holds tasks and edits off; nothing was
 	// entered.
-	Busy Admission = "busy"
+	busy Admission = "busy"
 	// Closed: nothing is admitted; nothing was entered.
 	Closed Admission = "closed"
 	// Conflict: the operation is entered as another kind; nothing changed.

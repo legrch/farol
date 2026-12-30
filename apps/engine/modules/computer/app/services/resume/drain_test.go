@@ -301,7 +301,7 @@ func TestQuitDuringTheDrainSendsNoCheck(t *testing.T) {
 				<-w.service.ctx.Done()
 				return stopped
 			}
-			if got := w.launch(); got != Skipped {
+			if got := w.launch(); got != skipped {
 				t.Fatal(got)
 			}
 			<-closed

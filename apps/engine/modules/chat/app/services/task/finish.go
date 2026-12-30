@@ -57,7 +57,7 @@ func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult,
 	case err != nil:
 		result.RecordErr = err
 	case !record.Keeps(held.ID(), held.Kind, ended):
-		result.RecordErr = ErrUnconfirmed
+		result.RecordErr = errUnconfirmed
 	default:
 		result.Record = record
 	}

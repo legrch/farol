@@ -14,7 +14,7 @@ func (e *Entry) Open(ctx context.Context, member client.Member, binding wire.Bin
 	if err != nil {
 		return nil, err
 	}
-	j := &Journal{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: newLock(), mu: newLock(),
+	j := &journal{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: newLock(), mu: newLock(),
 		writer: fmt.Sprintf("%013d-%s", e.dependencies.Clock.Now().UnixMilli(), id)}
 	j.queue.saved = j.queue.counts
 	j.labels = j.named(ctx)

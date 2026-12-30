@@ -20,7 +20,7 @@ import (
 )
 
 type Service struct {
-	lease       Execution
+	lease       execution
 	owner       *ownerAuthority
 	gate        Gate
 	clock       port.Clock
@@ -38,7 +38,7 @@ type Service struct {
 
 // NewForExecution captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func NewForExecution(operationID string, lease Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
+func NewForExecution(operationID string, lease execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
 	if !state.Identifier(operationID, 160) || lease == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}

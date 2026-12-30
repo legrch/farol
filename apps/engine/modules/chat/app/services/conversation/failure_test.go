@@ -17,8 +17,8 @@ func TestAnUnreadRecordIsNotAbsent(t *testing.T) {
 		cause, want error
 		code        string
 	}{
-		{repo.ErrSavedConversationCorrupt, ErrCorrupt, "CHATGPT_CONVERSATION_STATE_CORRUPT"},
-		{repo.ErrSavedConversationUnsafe, ErrUnsafe, "CHATGPT_CONVERSATION_STATE_UNSAFE"},
+		{repo.ErrSavedConversationCorrupt, errCorrupt, "CHATGPT_CONVERSATION_STATE_CORRUPT"},
+		{repo.ErrSavedConversationUnsafe, errUnsafe, "CHATGPT_CONVERSATION_STATE_UNSAFE"},
 		{errors.New("disk"), ErrUnavailable, "CHATGPT_CONVERSATION_STATE_FAILED"},
 	} {
 		d := written(stored())

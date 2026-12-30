@@ -7,8 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// Registry is the tools of one connection. It is safe for concurrent use.
-type Registry struct {
+// connection is the tools of one connection. It is safe for concurrent use.
+type connection struct {
 	deps    Dependencies
 	session capability.ToolSession
 	journal client.MemberJournal
@@ -26,6 +26,6 @@ type Registry struct {
 func pair(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
 
 // valid asks the wire about a value.
-func (r *Registry) valid(name string, value any) bool {
+func (r *connection) valid(name string, value any) bool {
 	return r.deps.Shapes.Valid(name, document.Compact(value))
 }

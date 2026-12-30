@@ -221,7 +221,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false
-	slot.participant = &Participant{Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
+	slot.participant = &participant{Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
 	h.service.runRenewal(slot, renewal)
 	return slot
 }
@@ -446,7 +446,7 @@ func (h *harness) state() observedState {
 	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
 		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
 	if slot := state.current; slot != nil {
-		state.closing, state.uncertain = slot.Closing(), slot.StartupUncertain()
+		state.closing, state.uncertain = slot.Closing(), slot.uncertainStartup()
 	}
 	if closed := h.service.closed; closed != nil {
 		state.closed, state.hasClosed = *closed, true

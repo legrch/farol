@@ -40,7 +40,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	s.mu.lock()
 	if s.closed || s.stopping > 0 || s.unsaved || s.stops != stops || atLaunch && s.superseded {
 		s.mu.unlock()
-		return StartRefused
+		return startRefused
 	}
 	end := s.begin(cancel)
 	s.mu.unlock()
@@ -55,7 +55,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 		s.owe(stops, atLaunch)
 		return Waiting
 	}
-	return StartRefused
+	return startRefused
 }
 
 // held says that the start was refused only for what holds the connector or the
@@ -77,7 +77,7 @@ func (s *Service) owe(stops uint64, atLaunch bool) {
 	s.owedStops = stops
 	s.owed = func() Outcome {
 		if decided == nil || s.present(decided) == nil || s.deps.Desktop.Facts().Closed {
-			return StartRefused
+			return startRefused
 		}
 		return s.start(stops, atLaunch)
 	}

@@ -16,7 +16,7 @@ func TestTheLaunchChecksTheOlderFoldersAndStartsOnce(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.expect("verify:other verify:written start")
-	if got := w.launch(); got != Skipped {
+	if got := w.launch(); got != skipped {
 		t.Fatalf("a second launch: %s", got)
 	}
 	w.expect("")
@@ -38,7 +38,7 @@ func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))
-			if got := w.launch(func(c *LaunchCommand) { row(w, c) }); got != Skipped {
+			if got := w.launch(func(c *LaunchCommand) { row(w, c) }); got != skipped {
 				t.Fatal(got)
 			}
 			w.expect("")
@@ -71,7 +71,7 @@ func TestAWriteBesideTheCheckWinsOverTheResume(t *testing.T) {
 				w.write(write)
 				return answer
 			}
-			if got := w.launch(); got != VerificationRefused {
+			if got := w.launch(); got != verificationRefused {
 				t.Fatal(got)
 			}
 			w.expect("verify:other")
@@ -90,7 +90,7 @@ func TestAWriteBetweenThePlanAndTheFirstCheckEndsTheResume(t *testing.T) {
 			w.held = revised(w.held)
 		}
 	}
-	if got := w.launch(); got != Skipped {
+	if got := w.launch(); got != skipped {
 		t.Fatalf("%s after %d reads", got, reads)
 	}
 	w.expect("")
@@ -146,8 +146,8 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 	}{
 		"an unknown check":   {checks(connector.RecordUnknown, ""), Unknown, "verify:other reread"},
 		"an unknown start":   {starts(connector.RecordUnknown), Unknown, "verify:other verify:written start"},
-		"a refused start":    {starts(connector.RecordRefused), StartRefused, "verify:other verify:written start"},
-		"a recorded refusal": {checks(connector.RecordDone, "WORKSPACE_DENIED"), VerificationRefused, "verify:other"},
+		"a refused start":    {starts(connector.RecordRefused), startRefused, "verify:other verify:written start"},
+		"a recorded refusal": {checks(connector.RecordDone, "WORKSPACE_DENIED"), verificationRefused, "verify:other"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))

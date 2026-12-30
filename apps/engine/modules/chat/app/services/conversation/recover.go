@@ -97,7 +97,7 @@ func (s *Service) load(ctx context.Context) error {
 	case repo.SavedConversationRefused:
 		return unread(err)
 	}
-	return ErrUnconfirmed
+	return errUnconfirmed
 }
 
 func (s *Service) caughtUp(ctx context.Context) error {

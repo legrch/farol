@@ -24,9 +24,9 @@ type DeliveryDependencies struct {
 
 // Capability correlates one lifetime of the transport with one owner of the
 // attempts. It loads lazily and once, reserves the publication of every Apply,
-// gives each offered Receipt one ID and freezes permanently for retirement.
+// gives each offered receipt one ID and freezes permanently for retirement.
 // begin and execute stay within one Apply, so the host never owns an execution
-// Permit.
+// permit.
 //
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
 // they nor the Store's own transport may call back into the Capability.
@@ -36,7 +36,7 @@ type Capability struct {
 	initialAttempted, frozen bool
 	initialErr               error
 	publications             map[string]wire.Publication
-	receipts                 map[string]*Receipt
+	receipts                 map[string]*receipt
 	receiptIDs               map[string]string
 }
 
@@ -45,7 +45,7 @@ func New(d DeliveryDependencies) (*Capability, error) {
 	if d.Gate == nil || d.ServiceGate == nil || d.Store == nil || d.Outcomes == nil || d.Clock == nil || d.NewID == nil {
 		return nil, ErrInvalid
 	}
-	return &Capability{dependencies: d, publications: make(map[string]wire.Publication), receipts: make(map[string]*Receipt), receiptIDs: make(map[string]string)}, nil
+	return &Capability{dependencies: d, publications: make(map[string]wire.Publication), receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
 }
 
 // Offer is what Apply and Observe disclose. While the outcome is only prepared
@@ -73,7 +73,7 @@ func (d *Capability) initialize(ctx context.Context) error {
 	}
 	identity := d.dependencies.Identity
 	if snapshot.Current.ProfileID != identity.ProfileID || snapshot.Current.OwnerID != identity.OwnerID || snapshot.Current.ComputerID != identity.ComputerID {
-		d.initialAttempted, d.initialErr = true, ErrFenced
+		d.initialAttempted, d.initialErr = true, errFenced
 		return d.initialErr
 	}
 	attempts, err := newOwner(snapshot.Current, d.dependencies.Store, reservation{d}, d.dependencies.Clock, d.dependencies.ServiceGate)
@@ -96,14 +96,14 @@ func (d *Capability) initialize(ctx context.Context) error {
 // refusedRecord is an answer about what was read, which reading it again would
 // not change.
 func refusedRecord(err error) bool {
-	return errors.Is(err, ErrInvalid) || errors.Is(err, ErrConflict) || errors.Is(err, ErrFenced)
+	return errors.Is(err, ErrInvalid) || errors.Is(err, errConflict) || errors.Is(err, errFenced)
 }
 
 // offer registers one receipt ID per pending before the outcome crosses the wire,
 // so the Outcomes port answers only what the wire can carry.
 func (d *Capability) offer(ctx context.Context, pending Pending) (Offer, error) {
 	receipt, err := d.owner.offer(ctx, pending)
-	if errors.Is(err, ErrNotReady) {
+	if errors.Is(err, errNotReady) {
 		return Offer{Pending: pending}, nil
 	}
 	if err != nil {
@@ -111,12 +111,12 @@ func (d *Capability) offer(ctx context.Context, pending Pending) (Offer, error) 
 	}
 	id := d.receiptIDs[pending.OperationID]
 	if id == "" {
-		if len(d.receipts) >= MaxAttempts {
-			return Offer{}, ErrCapacity
+		if len(d.receipts) >= maxAttempts {
+			return Offer{}, errCapacity
 		}
 		id, err = d.dependencies.NewID()
 		if err != nil || id == "" || d.receipts[id] != nil {
-			return Offer{}, ErrFenced
+			return Offer{}, errFenced
 		}
 		d.receipts[id], d.receiptIDs[pending.OperationID] = receipt, id
 	} else if d.receipts[id] != receipt {

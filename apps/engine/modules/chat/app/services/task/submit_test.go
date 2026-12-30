@@ -30,7 +30,7 @@ func TestOneSendIsGranted(t *testing.T) {
 	}
 	did(t, e, "verify", "intent")
 	// A repeat finds the intent asked for: nothing is read or written.
-	if got, err := submit(s); err != ErrUnconfirmed || got != nil {
+	if got, err := submit(s); err != errUnconfirmed || got != nil {
 		t.Fatal(got, err)
 	}
 	did(t, e)
@@ -128,7 +128,7 @@ func TestAnIntentThatMayBeStoredIsNeverAskedAgain(t *testing.T) {
 	} {
 		s, e := held(t)
 		fail(e)
-		if got, err := submit(s); err != ErrUnconfirmed || got != nil {
+		if got, err := submit(s); err != errUnconfirmed || got != nil {
 			t.Fatal(name, got, err)
 		}
 		did(t, e, "verify", "intent", "remove")

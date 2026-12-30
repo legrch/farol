@@ -25,13 +25,13 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	if d.frozen {
 		return nil, ErrEffectUnsettled
 	}
-	if _, exists := d.publications[cmd.OperationID]; exists || len(d.publications) >= MaxAttempts {
+	if _, exists := d.publications[cmd.OperationID]; exists || len(d.publications) >= maxAttempts {
 		return nil, ErrConsumed
 	}
 	if err := d.initialize(ctx); err != nil {
 		// Only a failed or cut off read leaves the owner unattempted.
 		if !d.initialAttempted {
-			err = &Unread{cause: err}
+			err = &unread{cause: err}
 		}
 		return nil, err
 	}
@@ -49,28 +49,28 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 		return nil, err
 	}
 	if _, err = d.owner.execute(ctx, permit); err != nil {
-		return nil, &Unsettled{cause: err}
+		return nil, &unsettled{cause: err}
 	}
 	offer, err := d.offer(ctx, permit.Binding())
 	if err != nil {
-		return nil, &Unsettled{cause: err}
+		return nil, &unsettled{cause: err}
 	}
 	return &ApplyResult{Offer: offer}, nil
 }
 
-// Unsettled is an Apply that failed after its pending publication was saved: the
+// unsettled is an Apply that failed after its pending publication was saved: the
 // edit may have run, so whatever the cause it is never a refusal.
-type Unsettled struct{ cause error }
+type unsettled struct{ cause error }
 
-func (e *Unsettled) Error() string { return e.cause.Error() }
+func (e *unsettled) Error() string { return e.cause.Error() }
 
-func (e *Unsettled) Unwrap() error { return e.cause }
+func (e *unsettled) Unwrap() error { return e.cause }
 
-// Unread is an Apply that ended while the owner was still reading the store, for
+// unread is an Apply that ended while the owner was still reading the store, for
 // the first time or before it saved the pending publication: nothing was saved or
 // sent, and the next call reads again.
-type Unread struct{ cause error }
+type unread struct{ cause error }
 
-func (e *Unread) Error() string { return e.cause.Error() }
+func (e *unread) Error() string { return e.cause.Error() }
 
-func (e *Unread) Unwrap() error { return e.cause }
+func (e *unread) Unwrap() error { return e.cause }

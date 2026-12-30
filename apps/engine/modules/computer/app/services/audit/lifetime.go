@@ -10,6 +10,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
+// Append is that of the log. The work of a call that writes does not end with
+// its caller, and goes on past an answer that was given up.
+func (l *Lifetime) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+	return writing(ctx, l.calls, func(ctx context.Context, givenUp func() bool) (*AppendResult, error) {
+		return l.Log.writerFor(givenUp).Append(ctx, command)
+	})
+}
+
 // ErrStalled answers a call whose work began and has not ended in time. Whether
 // it takes effect is not known.
 var ErrStalled = failure.New(failure.Unknown, "OPERATION_LOG_STALLED")
@@ -70,14 +78,6 @@ func Open(ctx context.Context, d LifetimeDependencies) *Lifetime {
 		})
 	}
 	return l
-}
-
-// Append is that of the log. The work of a call that writes does not end with
-// its caller, and goes on past an answer that was given up.
-func (l *Lifetime) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
-	return writing(ctx, l.calls, func(ctx context.Context, givenUp func() bool) (*AppendResult, error) {
-		return l.Log.writerFor(givenUp).Append(ctx, command)
-	})
 }
 
 // record writes one row of the engine's own, for a caller that waits until ctx

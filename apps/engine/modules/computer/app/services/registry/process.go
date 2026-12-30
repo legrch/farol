@@ -43,7 +43,7 @@ func (a *attempt) process(ctx context.Context) *document.Object {
 // cannot say. It gives the call as the engine takes it, or what to tell a
 // caller whose call is in the other mode's form. A call that is not taken keeps
 // its own input.
-func (r *Registry) moded(tool catalogue.Tool, input *document.Object) (*document.Object, string) {
+func (r *connection) moded(tool catalogue.Tool, input *document.Object) (*document.Object, string) {
 	full := r.offer.Commands == authority.FullCommands
 	switch tool.Name {
 	case "computer_shell_start":
@@ -71,7 +71,7 @@ func (r *Registry) moded(tool catalogue.Tool, input *document.Object) (*document
 
 // sent says that this connection sent a start under the ID and holds that it
 // ran or may have.
-func (r *Registry) sent(operationID string) (found bool) {
+func (r *connection) sent(operationID string) (found bool) {
 	r.locked(func(starts *ledger[start]) { found = starts.get(operationID) != nil })
 	return found
 }

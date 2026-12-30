@@ -21,16 +21,6 @@ type RecordCommand struct {
 // confirmed.
 type RecordResult struct{}
 
-// Recorder binds the reply to one terminal observation.
-type Recorder struct {
-	service     *Service
-	acknowledge func(recovery.Acknowledgement) error
-}
-
-func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder {
-	return Recorder{s, acknowledge}
-}
-
 // Record never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
 // digests and the exit code are judged only after the handoff store opened.
@@ -45,6 +35,16 @@ func (s Recorder) Record(ctx context.Context, cmd RecordCommand) (*RecordResult,
 		return nil, err
 	}
 	return &RecordResult{}, nil
+}
+
+// Recorder binds the reply to one terminal observation.
+type Recorder struct {
+	service     *Service
+	acknowledge func(recovery.Acknowledgement) error
+}
+
+func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder {
+	return Recorder{s, acknowledge}
 }
 
 func (s Recorder) record(ctx context.Context, cmd RecordCommand) (result error) {

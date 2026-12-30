@@ -6,9 +6,9 @@ import (
 
 func TestAKindIsUnderWayWhileAnyEntryOfItIs(t *testing.T) {
 	s := open(t)
-	enter(t, s, "one", ChatTask)
-	enter(t, s, "two", CodexTask)
-	enter(t, s, "three", CodexTask)
+	enter(t, s, "one", chatTask)
+	enter(t, s, "two", codexTask)
+	enter(t, s, "three", codexTask)
 	if got := facts(t, s); !got.Task || got.Editing {
 		t.Fatalf("%+v", got)
 	}
@@ -20,7 +20,7 @@ func TestAKindIsUnderWayWhileAnyEntryOfItIs(t *testing.T) {
 	leave(t, s, "three")
 	leave(t, s, "three")
 	leave(t, s, "never entered")
-	enter(t, s, "edit", Edit)
+	enter(t, s, "edit", edit)
 	if got := facts(t, s); got.Task || !got.Editing {
 		t.Fatalf("%+v", got)
 	}

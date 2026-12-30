@@ -97,7 +97,7 @@ func (q *queue) drop(count int) {
 func (q *queue) failed() int { return q.counts.failures + q.unkept }
 
 // record puts one record in the queue and has it sent.
-func (j *Journal) record(value *document.Object, ends bool) {
+func (j *journal) record(value *document.Object, ends bool) {
 	one := entry{value: value, bytes: len(document.Compact(value)) + 1}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -109,7 +109,7 @@ func (j *Journal) record(value *document.Object, ends bool) {
 	j.pump()
 }
 
-func (j *Journal) lose() {
+func (j *journal) lose() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.queue.lose(1)
@@ -119,7 +119,7 @@ func (j *Journal) lose() {
 }
 
 // pump has what waits sent by a goroutine that ends when nothing waits.
-func (j *Journal) pump() {
+func (j *journal) pump() {
 	if j.pumping {
 		return
 	}
@@ -143,7 +143,7 @@ func (j *Journal) pump() {
 }
 
 // pause waits, false where the context or the connection ended first.
-func (j *Journal) pause(ctx context.Context, length time.Duration) bool {
+func (j *journal) pause(ctx context.Context, length time.Duration) bool {
 	due, stop := j.deps.Timers.Timer(length)
 	defer stop()
 	select {
@@ -156,7 +156,7 @@ func (j *Journal) pause(ctx context.Context, length time.Duration) bool {
 }
 
 // send sends all that waits, in order. False means that nobody takes it now.
-func (j *Journal) send(ctx context.Context) bool {
+func (j *journal) send(ctx context.Context) bool {
 	select {
 	case j.turn <- struct{}{}:
 		defer func() { <-j.turn }()
@@ -187,7 +187,7 @@ func (j *Journal) send(ctx context.Context) bool {
 }
 
 // transfer sends one batch once. False means that it was provably not taken.
-func (j *Journal) transfer(entries []any, told counts, tell bool) bool {
+func (j *journal) transfer(entries []any, told counts, tell bool) bool {
 	body := document.New(pair("writer", j.writer))
 	if tell {
 		body = body.With("diagnostics", told.document())

@@ -12,14 +12,14 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// Step bounds one page step. The browser exchange refuses more than 15 seconds.
-const Step = 12 * time.Second
+// step bounds one page step. The browser exchange refuses more than 15 seconds.
+const step = 12 * time.Second
 
 var (
-	// ErrDependencies refuses a service without one of its ports.
-	ErrDependencies = errors.New("the dispatch service needs all its ports")
-	// ErrCrossed: a second page was given to a turn that has one.
-	ErrCrossed = errors.New("chat_dispatch_crossed")
+	// errDependencies refuses a service without one of its ports.
+	errDependencies = errors.New("the dispatch service needs all its ports")
+	// errCrossed: a second page was given to a turn that has one.
+	errCrossed = errors.New("chat_dispatch_crossed")
 )
 
 // Dependencies are a Service's ports; all are required.
@@ -47,7 +47,7 @@ type Service struct {
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
 	if parts.Gate == nil || parts.Turns == nil || parts.Clock == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts, attempts: make(map[string]error), reserved: make(map[string]bool)}, nil
 }

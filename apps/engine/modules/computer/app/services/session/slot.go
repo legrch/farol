@@ -36,7 +36,7 @@ type Slot[A any] struct {
 	renewalDone      chan struct{}
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
-	participant *Participant
+	participant *participant
 }
 
 // slotSpec is what an Open knows when it installs its slot, before the first
@@ -50,7 +50,7 @@ type slotSpec[A any] struct {
 	ParticipantID string
 }
 
-// Participant is the known live durable participant of one slot. A clean
+// participant is the known live durable participant of one slot. A clean
 // ordinary Close keeps it for the next Open of the SAME connector generation in
 // this backend lifetime, so reconnects do not admit one participant each. The
 // generation is the exact Settings connector generation and consent receipt
@@ -59,7 +59,7 @@ type slotSpec[A any] struct {
 // slot and shutdown revoke instead. Volatile liveness is never retained: a
 // later owner must Resume through its own host guard. A restart starts a new
 // backend lifetime and a new participant.
-type Participant struct {
+type participant struct {
 	background  *background
 	Generation  string
 	Publication wire.Publication
@@ -133,5 +133,5 @@ func (s *Slot[A]) Transport() client.ConnectorTransport { return s.transport }
 // Closing reports that a Close of this slot has begun.
 func (s *Slot[A]) Closing() bool { return s.closing }
 
-// StartupUncertain reports that the slot's Open has not completed.
-func (s *Slot[A]) StartupUncertain() bool { return s.startupUncertain }
+// uncertainStartup reports that the slot's Open has not completed.
+func (s *Slot[A]) uncertainStartup() bool { return s.startupUncertain }

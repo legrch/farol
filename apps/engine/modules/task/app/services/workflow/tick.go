@@ -129,7 +129,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 	return &TickResult{Report: out}, nil
 }
 
-func (e Engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode wf.Mode) (wf.Report, error) {
+func (e engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode wf.Mode) (wf.Report, error) {
 	out, err := e.service.Tick(ctx, TickCommand{Plan: p, Budget: budget, Mode: mode})
 	if out == nil {
 		return wf.Report{}, err

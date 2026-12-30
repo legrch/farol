@@ -10,12 +10,12 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// CleanupScratchFile is for the private self-test composition only. Its caller
+// cleanupScratchFile is for the private self-test composition only. Its caller
 // must hold the same whole-run process exclusion through this call and its
 // return, and must join all possible writers before calling it. The journal,
 // native port and owner lease do not establish those facts. It never cleans an
 // unknown creation or executes an existing cleanup record.
-func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, native store.ScratchFileCleanupWorkspace) (*ScratchCleanupResult, error) {
+func (s *OwnerService) cleanupScratchFile(ctx context.Context, workspaceID string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, native store.ScratchFileCleanupWorkspace) (*ScratchCleanupResult, error) {
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || directory == nil || file == nil || !inventory.Valid() || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}

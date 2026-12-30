@@ -8,7 +8,7 @@ import (
 
 // Composition selects the SAME lease for admission, preparation, publication
 // and disclosure. No renewal, lookup, ACK or new authority owner exists here.
-type Execution interface {
+type execution interface {
 	capability.ExecutionAccessRepository
 	Deadline() time.Time
 }

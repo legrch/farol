@@ -49,7 +49,7 @@ type start struct {
 }
 
 // locked runs one step on the commands that were started.
-func (r *Registry) locked(step func(*ledger[start])) {
+func (r *connection) locked(step func(*ledger[start])) {
 	held := <-r.state
 	step(held)
 	r.state <- held

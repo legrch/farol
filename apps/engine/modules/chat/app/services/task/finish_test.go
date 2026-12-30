@@ -114,7 +114,7 @@ func TestAnotherTasksReceiptCannotConfirmThisAnswer(t *testing.T) {
 	s, e := granted(t)
 	s.parts.Ledger = crossedLedger{e}
 	got, err := s.Finish(ctx, ended())
-	if err != nil || got.RecordErr != ErrUnconfirmed || got.Record != (operation.Record{}) {
+	if err != nil || got.RecordErr != errUnconfirmed || got.Record != (operation.Record{}) {
 		t.Fatal(got, err)
 	}
 	if again, err := s.Finish(ctx, ended()); again != nil || err != ErrUnavailable {

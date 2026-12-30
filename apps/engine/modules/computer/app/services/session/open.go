@@ -75,19 +75,19 @@ func (e *Unpublished) Error() string { return e.cause.Error() }
 
 func (e *Unpublished) Unwrap() error { return e.cause }
 
-// Limited refuses an Open for the number made within OpenWindow: only time
+// limited refuses an Open for the number made within OpenWindow: only time
 // helps, and Until is when the next one is admitted.
-type Limited struct {
+type limited struct {
 	Until time.Time
 	cause error
 }
 
-func (e *Limited) Error() string { return e.cause.Error() }
+func (e *limited) Error() string { return e.cause.Error() }
 
-func (e *Limited) Unwrap() error { return e.cause }
+func (e *limited) Unwrap() error { return e.cause }
 
 // Code is the code of the refusal, which its cause does not have.
-func (e *Limited) Code() string { return capability.CodeStartLimit }
+func (e *limited) Code() string { return capability.CodeStartLimit }
 
 func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool) (*OpenResult, error) {
 	if err := s.enter(ctx); err != nil {
@@ -107,7 +107,7 @@ func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool)
 		return nil, s.unavailable()
 	}
 	if !s.openAttemptAvailable() {
-		return nil, &Limited{Until: s.reopens(), cause: s.unavailable()}
+		return nil, &limited{Until: s.reopens(), cause: s.unavailable()}
 	}
 	if s.home.Composition().Foreign {
 		return nil, s.unavailable()
@@ -333,7 +333,7 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 		return connector.Opened{}, err
 	}
 	slot.startupUncertain = false
-	slot.participant = &Participant{background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
+	slot.participant = &participant{background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
 		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()}
 	s.parts.AttachRenewal(slot.attachment)
 	s.startRenewal(slot)

@@ -69,7 +69,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	})
 	t.Run("full", func(t *testing.T) {
 		f := deliveryUnder(t)
-		for i := range MaxAttempts {
+		for i := range maxAttempts {
 			f.publications[strconv.Itoa(i)] = wire.Publication{}
 		}
 		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.store.loads != 0 {
@@ -87,7 +87,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("refused-begin", func(t *testing.T) {
 		f := deliveryUnder(t)
 		f.store.snapshot.Current.Generation = 8
-		if _, err := f.apply("one"); !errors.Is(err, ErrConflict) {
+		if _, err := f.apply("one"); !errors.Is(err, errConflict) {
 			t.Fatal(err)
 		}
 		f.store.snapshot.Current.Generation = 7
@@ -98,7 +98,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("not-written-pending", func(t *testing.T) {
 		f := deliveryUnder(t)
 		f.store.saveHook = func(context.Context, Change) (SaveResult, error) { return SaveResult{Publication: NotWritten}, nil }
-		if _, err := f.apply("one"); !errors.Is(err, ErrNotWritten) || f.outcomes.executes != 0 {
+		if _, err := f.apply("one"); !errors.Is(err, errNotWritten) || f.outcomes.executes != 0 {
 			t.Fatal(err)
 		}
 		f.store.saveHook = nil
@@ -147,10 +147,10 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 	t.Run("full", func(t *testing.T) {
 		f := deliveryUnder(t)
-		for i := range MaxAttempts {
-			f.receipts[strconv.Itoa(i)] = &Receipt{}
+		for i := range maxAttempts {
+			f.receipts[strconv.Itoa(i)] = &receipt{}
 		}
-		if _, err := f.apply("one"); !errors.Is(err, ErrCapacity) || f.store.snapshot.Pending == nil {
+		if _, err := f.apply("one"); !errors.Is(err, errCapacity) || f.store.snapshot.Pending == nil {
 			t.Fatal(err)
 		}
 	})
@@ -160,7 +160,7 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.receipts[out.Offer.ReceiptID] = &Receipt{}
+		f.receipts[out.Offer.ReceiptID] = &receipt{}
 		if _, err := f.observe(out.Offer.Pending); !errors.Is(err, ErrInvalid) {
 			t.Fatal(err)
 		}
@@ -169,16 +169,16 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := deliveryUnder(t)
 			f.mint = func() (string, error) { return "", refusal }
-			if _, err := f.apply("one"); !errors.Is(err, ErrFenced) || len(f.receipts) != 0 {
+			if _, err := f.apply("one"); !errors.Is(err, errFenced) || len(f.receipts) != 0 {
 				t.Fatal(err)
 			}
 		})
 	}
 	t.Run("collision", func(t *testing.T) {
 		f := deliveryUnder(t)
-		held := &Receipt{}
+		held := &receipt{}
 		f.receipts["receipt-1"] = held
-		if _, err := f.apply("one"); !errors.Is(err, ErrFenced) || f.receipts["receipt-1"] != held {
+		if _, err := f.apply("one"); !errors.Is(err, errFenced) || f.receipts["receipt-1"] != held {
 			t.Fatal(err)
 		}
 	})

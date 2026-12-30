@@ -344,7 +344,7 @@ func (g *gate) Pass(ctx context.Context, work capability.ToolWork) *document.Obj
 func (*gate) named(work capability.ToolWork) string { return work.(*attempt).tool.Name }
 
 type session struct {
-	*Registry
+	*connection
 	engine *engine
 	clock  *clock
 	labels map[string]string
@@ -379,7 +379,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Registry = registry.(*Registry)
+	s.connection = registry.(*connection)
 	if settle(context.Background()); !s.log.closed {
 		t.Fatal("settling does not close the log")
 	}

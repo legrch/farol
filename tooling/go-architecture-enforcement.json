@@ -494,41 +494,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/conversation",
-      "detail": "No other production package uses ErrCorrupt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/conversation",
-      "detail": "No other production package uses ErrDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/conversation",
-      "detail": "No other production package uses ErrUnconfirmed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/conversation",
-      "detail": "No other production package uses ErrUnsafe"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/dispatch",
-      "detail": "No other production package uses ErrCrossed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/dispatch",
-      "detail": "No other production package uses ErrDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/dispatch",
-      "detail": "No other production package uses Step"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/handoff",
       "detail": "No other production package uses Cancelled"
     },
@@ -550,22 +515,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses HistoryReader.Latest"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
       "detail": "No other production package uses Nonempty"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Observer"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Publisher"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -664,11 +614,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/read",
-      "detail": "No other production package uses ErrDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/registry",
       "detail": "No other production package uses ErrDraining"
     },
@@ -676,11 +621,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/registry",
       "detail": "No other production package uses ErrExcluded"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrIdentity"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -696,16 +636,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/registry",
       "detail": "No other production package uses ErrUnready"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/task",
-      "detail": "No other production package uses ErrDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/task",
-      "detail": "No other production package uses ErrUnconfirmed"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -730,16 +660,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrCapacity"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrConflict"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses ErrConsumed"
     },
     {
@@ -750,32 +670,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrFenced"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses ErrInvalid"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrNotReady"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrNotWritten"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses Failure"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses MaxAttempts"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -795,17 +695,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Permit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses PublicationUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Receipt"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -816,16 +706,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses TextEdit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Unread"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Unsettled"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -840,22 +720,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/authority",
-      "detail": "No other production package uses ConnectorStart"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/authority",
       "detail": "No other production package uses Writer"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/browse",
       "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/browse",
-      "detail": "No other production package uses SearchMatch"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -924,31 +794,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/host",
-      "detail": "No other production package uses Busy"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/host",
-      "detail": "No other production package uses ChatTask"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/host",
-      "detail": "No other production package uses CodexTask"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/host",
-      "detail": "No other production package uses Edit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/host",
-      "detail": "No other production package uses Entered"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses ErrDependencies"
     },
@@ -984,23 +829,8 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Refused"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/journal",
-      "detail": "No other production package uses Journal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/lifecycle",
       "detail": "No other production package uses ForMember"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/lifecycle",
-      "detail": "No other production package uses Membership"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1021,11 +851,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses ConnectorSelection"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses Execution"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1060,22 +885,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses OwnerObserver"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses OwnerSelection"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses OwnerService"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses OwnerService.CleanupScratchFile"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1489,11 +1304,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/registry",
-      "detail": "No other production package uses Registry"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses CheckFailed"
     },
@@ -1510,27 +1320,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Skipped"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses StartRefused"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses Started"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses Unknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses VerificationRefused"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1855,11 +1650,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Limited"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses OpenBurst"
     },
     {
@@ -1870,22 +1660,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Participant"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Service.ConfirmMutationSlot"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Service.SelfTestSlot"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Slot.StartupUncertain"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -2059,21 +1834,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/publication",
-      "detail": "No other production package uses Service.Derive"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/selection",
-      "detail": "No other production package uses Fence"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/selection",
-      "detail": "No other production package uses Seal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/task",
       "detail": "No other production package uses New"
     },
@@ -2081,11 +1841,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/task",
       "detail": "No other production package uses Service.RecordExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/workflow",
-      "detail": "No other production package uses Engine"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -2129,71 +1884,6 @@
     },
     {
       "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/capture.go",
-      "detail": "func From stands before Publisher.Capture"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/capture.go",
-      "detail": "type Publisher stands before Publisher.Capture"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/observeterminal.go",
-      "detail": "func For stands before Observer.ObserveTerminal"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/observeterminal.go",
-      "detail": "type Observer stands before Observer.ObserveTerminal"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/open.go",
-      "detail": "func OpenWith stands before Opening.Open"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/handoff/open.go",
-      "detail": "type Opening stands before Opening.Open"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/inspection/terminal.go",
-      "detail": "func For stands before Recorder.Record"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/inspection/terminal.go",
-      "detail": "type Recorder stands before Recorder.Record"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/read/submission.go",
-      "detail": "func Submissions.For stands before submission.Submit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/read/submission.go",
-      "detail": "type Started stands before submission.Submit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/read/submission.go",
-      "detail": "type Submissions stands before submission.Submit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/read/submission.go",
-      "detail": "type Submitter stands before submission.Submit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/chat/app/services/read/submission.go",
-      "detail": "type submission stands before submission.Submit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/append.go",
       "detail": "One use case for each file: Service.Append, batchWriter.Append"
     },
@@ -2201,61 +1891,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
       "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup, Lifetime.Drain"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const callBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const drainBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const joinBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const rowBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const stopBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "const stoppedBound stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "func Open stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "type Lifetime stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "type LifetimeDependencies stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "var ErrStalled stands before Lifetime.Append"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "var errBusy stands before Lifetime.Append"
     },
     {
       "code": "GO_USECASE_ORDER",
@@ -2269,91 +1904,6 @@
     },
     {
       "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/authority/change.go",
-      "detail": "type Writer stands before Writer.Change"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/browse/settings.go",
-      "detail": "func NewSettings stands before Settings.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/browse/settings.go",
-      "detail": "func Unread.Error stands before Settings.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/browse/settings.go",
-      "detail": "type Settings stands before Settings.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/browse/settings.go",
-      "detail": "type SettingsDependencies stands before Settings.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/browse/settings.go",
-      "detail": "type Unread stands before Settings.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/folder/withdraw.go",
-      "detail": "func For stands before withdrawal.Withdraw"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/folder/withdraw.go",
-      "detail": "type withdrawal stands before withdrawal.Withdraw"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
-      "detail": "func Previews.Available stands before resolution.Resolve"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
-      "detail": "func Previews.For stands before resolution.Resolve"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
-      "detail": "type Previews stands before resolution.Resolve"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
-      "detail": "type Resolver stands before resolution.Resolve"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
-      "detail": "type resolution stands before resolution.Resolve"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/lifecycle/begin.go",
-      "detail": "func Starting stands before Startup.Begin"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/lifecycle/begin.go",
-      "detail": "type Startup stands before Startup.Begin"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/lifecycle/leave.go",
-      "detail": "func ForMember stands before Membership.Leave"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/lifecycle/leave.go",
-      "detail": "type Membership stands before Membership.Leave"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
       "detail": "ConnectorCommand belongs with ConnectorService.Execute in execution.go"
     },
@@ -2361,31 +1911,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
       "detail": "ConnectorResult belongs with ConnectorService.Execute in execution.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/owner.go",
-      "detail": "func NewForOwnerExecution stands before OwnerService.Execute"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/owner.go",
-      "detail": "func OwnerSelection.identity stands before OwnerService.Execute"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/owner.go",
-      "detail": "func OwnerSelection.valid stands before OwnerService.Execute"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/owner.go",
-      "detail": "type OwnerSelection stands before OwnerService.Execute"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/owner.go",
-      "detail": "type OwnerService stands before OwnerService.Execute"
     },
     {
       "code": "GO_USECASE_ORDER",
@@ -2464,16 +1989,6 @@
     },
     {
       "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/session/close.go",
-      "detail": "func For stands before boundClose.Close"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/session/close.go",
-      "detail": "type boundClose stands before boundClose.Close"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/task/app/services/handoff/catalogue.go",
       "detail": "One use case for each file: oneCall.Catalogue, Connector.Catalogue"
     },
@@ -2521,26 +2036,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/task/app/services/handoff/stop.go",
       "detail": "One use case for each file: oneCall.Stop, Connector.Stop"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/stop.go",
-      "detail": "type OwnerStop stands before oneCall.Stop"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/profile/begin.go",
-      "detail": "type Start stands before Start.Begin"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/profile/claim.go",
-      "detail": "type Read stands before Read.Claim"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/profile/select.go",
-      "detail": "type Selection stands before Selection.Select"
     },
     {
       "code": "GO_USECASE_ORDER",

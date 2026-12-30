@@ -496,7 +496,7 @@ func (w *world) idle() {
 		due = !suspended && (s.due == nil || stale) &&
 			(s.owed != nil || s.mark != nil && s.mark.pause != nil)
 		w.set(func() { armed = len(w.waits) })
-		return Skipped
+		return skipped
 	})
 	s.mu.unlock()
 	if _, err := await(deadline(w.t), turn); err != nil {

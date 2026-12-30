@@ -8,15 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Selection composes one trusted turn. The builder is inert and runs only
-// after the initiating parent has been checked.
-type Selection struct {
-	Lifetime *Service
-	Turn     capability.ProfileTurn
-	Build    capability.ProfileBuild
-}
-
 type SelectCommand struct{}
+
 type SelectResult struct{}
 
 // Select creates and retains the Task's original lazy client with its dispatch
@@ -103,6 +96,14 @@ func (c Selection) Select(ctx context.Context, _ SelectCommand) (*SelectResult, 
 	record.turns[b] = turn{route: route, authority: guarded, control: control, chatHandle: in.ChatHandle}
 	s.routes = append(s.routes, route)
 	return &SelectResult{}, nil
+}
+
+// Selection composes one trusted turn. The builder is inert and runs only
+// after the initiating parent has been checked.
+type Selection struct {
+	Lifetime *Service
+	Turn     capability.ProfileTurn
+	Build    capability.ProfileBuild
 }
 
 // recheckDispatch is the client's immutable hook at its physical write boundary.

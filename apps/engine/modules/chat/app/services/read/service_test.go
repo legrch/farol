@@ -207,7 +207,7 @@ func TestAServiceNeedsAllItsPorts(t *testing.T) {
 	} {
 		parts := (&world{t: t}).parts()
 		drop(&parts)
-		if service, err := New(parts); service != nil || !errors.Is(err, ErrDependencies) {
+		if service, err := New(parts); service != nil || !errors.Is(err, errDependencies) {
 			t.Error(name, err)
 		}
 	}

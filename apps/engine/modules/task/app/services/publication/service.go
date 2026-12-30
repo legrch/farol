@@ -28,7 +28,7 @@ var _ capability.TaskPublicationJoin = Profile{}
 
 // Joined is what the publication of facts carries for this profile.
 func (p Profile) Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, *publication.Read, error) {
-	out, err := p.Publication.Derive(ctx, DeriveQuery{ProfileID: p.ProfileID, Facts: facts, Grant: grant})
+	out, err := p.Publication.derive(ctx, DeriveQuery{ProfileID: p.ProfileID, Facts: facts, Grant: grant})
 	if err != nil {
 		return nil, nil, err
 	}

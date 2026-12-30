@@ -14,18 +14,6 @@ type BeginCommand struct {
 
 type BeginResult struct{}
 
-// Startup keeps admission and the previous stop together for one launch.
-type Startup struct {
-	lifetime *Service
-	start    func(context.Context) error
-	stop     func(context.Context, bool) (bool, error)
-}
-
-// Starting binds the native start and optional inherited stop to this launch.
-func Starting(s *Service, start func(context.Context) error, stop func(context.Context, bool) (bool, error)) Startup {
-	return Startup{s, start, stop}
-}
-
 // Begin runs the core's own start over the launch root. A fresh one first goes
 // past an inherited Stop, and keeps every member out from before Start creates
 // anything until it has returned. The successor of a drained run goes past its
@@ -48,6 +36,18 @@ func (launch Startup) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult
 		return nil, err
 	}
 	return &BeginResult{}, nil
+}
+
+// Startup keeps admission and the previous stop together for one launch.
+type Startup struct {
+	lifetime *Service
+	start    func(context.Context) error
+	stop     func(context.Context, bool) (bool, error)
+}
+
+// Starting binds the native start and optional inherited stop to this launch.
+func Starting(s *Service, start func(context.Context) error, stop func(context.Context, bool) (bool, error)) Startup {
+	return Startup{s, start, stop}
 }
 
 // leaving is how long the start of a core waits for a member of a run that

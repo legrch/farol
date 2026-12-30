@@ -66,12 +66,12 @@ func (s *Service) again(stops uint64) Outcome {
 	if owed := s.owed; owed != nil {
 		s.owed = nil
 		s.disarm()
-		if outcome := owed(); outcome != StartRefused {
+		if outcome := owed(); outcome != startRefused {
 			return outcome
 		}
 	}
 	if s.current() == nil {
-		return Skipped
+		return skipped
 	}
 	return s.look(false, stops)
 }
@@ -87,13 +87,13 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 		return marked.outcome
 	}
 	// Only the launch goes on to the plain resume without a mark.
-	idle, failed := Skipped, VerificationRefused
+	idle, failed := skipped, verificationRefused
 	var checked *connector.Checked
 	if marked.passed {
 		idle, failed = Passed, CheckFailed
 		checked = &connector.Checked{Restore: marked.restore}
 	} else if !atLaunch {
-		return Skipped
+		return skipped
 	}
 	// Quit ends any run; the launch resume also needs
 	// the settled folder check and the owner not having taken over.
@@ -144,7 +144,7 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 		before = after
 	}
 	if !may() {
-		return StartRefused
+		return startRefused
 	}
 	return s.start(stops, atLaunch)
 }

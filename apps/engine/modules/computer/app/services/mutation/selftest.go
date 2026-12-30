@@ -84,7 +84,7 @@ func (e scratchEngine) Remove(ctx context.Context, workspace string, worker stor
 }
 
 func (e scratchEngine) RemoveFile(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*selftest.Removal, error) {
-	return removalAnswer(e.service.CleanupScratchFile(ctx, workspace, inventory, directory, file, worker))
+	return removalAnswer(e.service.cleanupScratchFile(ctx, workspace, inventory, directory, file, worker))
 }
 
 // failureCode is a recorded failure's code, empty for none.

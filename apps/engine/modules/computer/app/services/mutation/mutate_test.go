@@ -92,7 +92,7 @@ func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 
 // mutationSlot is one live slot whose route admits the fixture's lease.
 type mutationSlot struct {
-	lease  Execution
+	lease  execution
 	ready  bool
 	denied error
 }

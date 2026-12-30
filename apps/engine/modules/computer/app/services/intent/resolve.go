@@ -20,29 +20,6 @@ type ResolveCommand struct {
 // ResolveResult is the preview's one resolved selection.
 type ResolveResult struct{ Capture intentdomain.Capture }
 
-// Resolver captures a selection for one caller.
-type Resolver interface {
-	Resolve(context.Context, ResolveCommand) (*ResolveResult, error)
-}
-
-type resolution struct {
-	service   *Service
-	catalogue func() (peer.IntentCatalogue, error)
-	valid     func(intentdomain.Capture) bool
-}
-
-// Previews exposes the root's operations with per-call model resolution.
-type Previews struct{ *Service }
-
-// Available reports whether this root has an intent owner.
-func (p Previews) Available() bool { return p.Service != nil }
-
-// For binds the catalogue supplier and check to one resolution.
-// Both run under the effects gate.
-func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intentdomain.Capture) bool) Resolver {
-	return resolution{p.Service, catalogue, valid}
-}
-
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.
 func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) {
@@ -100,6 +77,29 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 		return nil, errSelectionUnconfirmed
 	}
 	return &ResolveResult{Capture: out}, nil
+}
+
+// Resolver captures a selection for one caller.
+type Resolver interface {
+	Resolve(context.Context, ResolveCommand) (*ResolveResult, error)
+}
+
+type resolution struct {
+	service   *Service
+	catalogue func() (peer.IntentCatalogue, error)
+	valid     func(intentdomain.Capture) bool
+}
+
+// Previews exposes the root's operations with per-call model resolution.
+type Previews struct{ *Service }
+
+// Available reports whether this root has an intent owner.
+func (p Previews) Available() bool { return p.Service != nil }
+
+// For binds the catalogue supplier and check to one resolution.
+// Both run under the effects gate.
+func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intentdomain.Capture) bool) Resolver {
+	return resolution{p.Service, catalogue, valid}
 }
 
 var errSelectionUnconfirmed = errors.New("read_intent_selection_unconfirmed")

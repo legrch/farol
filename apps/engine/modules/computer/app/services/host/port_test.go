@@ -55,7 +55,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 		t.Fatal("not quiet")
 	}
 	release()
-	if _, err := owner.Enter(context.Background(), EnterCommand{Operation: "one", Kind: CodexTask}); err != nil {
+	if _, err := owner.Enter(context.Background(), EnterCommand{Operation: "one", Kind: codexTask}); err != nil {
 		t.Fatal(err)
 	}
 	if got := desktop.Facts(); got != (capability.ResumeFacts{Task: true}) {

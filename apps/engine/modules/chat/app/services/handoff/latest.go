@@ -7,11 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// Latest selects a completed retained predecessor for the current reader owner
+// latest selects a completed retained predecessor for the current reader owner
 // and one exact provider CID. It returns the existing history reference only:
 // durable payload/anchors still require Read, and fresh Send admission must
 // independently verify current controls and the live provider tail.
-func (r *HistoryReader) Latest(ctx context.Context, conversationID string) (*HistorySummary, error) {
+func (r *HistoryReader) latest(ctx context.Context, conversationID string) (*HistorySummary, error) {
 	if !opaque.Valid(conversationID) {
 		return nil, Invalid
 	}

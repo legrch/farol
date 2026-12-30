@@ -11,7 +11,7 @@ func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 	if got := facts(t, s); !reflect.DeepEqual(got, careful) {
 		t.Fatalf("%+v", got)
 	}
-	if entered := enter(t, s, "one", ChatTask); entered != Closed {
+	if entered := enter(t, s, "one", chatTask); entered != Closed {
 		t.Fatal(entered)
 	}
 	if quiet(t, s) != nil {

@@ -15,7 +15,7 @@ type Holder string
 
 const (
 	AuthorityChange Holder = "authority-change"
-	ConnectorStart  Holder = "connector-start"
+	connectorStart  Holder = "connector-start"
 )
 
 // Held names who holds the reservation that was asked for and, for a change,
@@ -150,7 +150,7 @@ func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
 	switch {
 	// Asked under the reservation, where no start can begin any more. A start that
 	// saves a key first runs under the reservation of that change.
-	case held.HeldBy == ConnectorStart || s.deps.Connector.Starting() || s.deps.Connector.Running():
+	case held.HeldBy == connectorStart || s.deps.Connector.Starting() || s.deps.Connector.Running():
 		return nil, s.refused(ctx, admission.ConnectorStop).Code
 	case release == nil:
 		return nil, s.refused(ctx, codeTransition).Code
@@ -162,7 +162,7 @@ func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
 
 // hold also protects the end of a start after Quit. Callers admitting new work check the desktop.
 func (r Reservation) hold(holder Holder) (func(), Held) {
-	if r.Authority == nil || (holder != AuthorityChange && holder != ConnectorStart) {
+	if r.Authority == nil || (holder != AuthorityChange && holder != connectorStart) {
 		return nil, Held{}
 	}
 	return r.Authority.try(holder, "")
@@ -177,7 +177,7 @@ func (r Reservation) HoldChange(context.Context) (func(), bool) {
 
 // HoldStart takes the reservation for a connector start.
 func (r Reservation) HoldStart(context.Context) (func(), bool) {
-	release, _ := r.hold(ConnectorStart)
+	release, _ := r.hold(connectorStart)
 	return release, release != nil
 }
 

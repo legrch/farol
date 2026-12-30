@@ -80,7 +80,7 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 				return err
 			}
 			out, err := f.service.search(ctx, "work", ".", "known")
-			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (SearchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
+			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (searchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
 				t.Fatalf("%+v %v", out, err)
 			}
 			if n.calls != 1 || f.native.calls != 0 || f.currentCalls != 2 || f.approval.ExcludedPaths[0].Path != "/work/private" {

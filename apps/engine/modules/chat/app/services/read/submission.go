@@ -35,30 +35,6 @@ type SubmitResult struct {
 	Started *Started
 }
 
-// Started is the turn a Send made and the model it was made for.
-type Started struct {
-	Turn    rules.Turn
-	Capture domainselection.Capture
-}
-
-// Submitter sends one preview with the caller's wire check.
-type Submitter interface {
-	Submit(context.Context, SubmitCommand) (*SubmitResult, error)
-}
-
-type submission struct {
-	*Service
-	valid func(domainselection.Capture) bool
-}
-
-// Submissions exposes the preview operations with a separate check for each send.
-type Submissions struct{ *Service }
-
-// For binds the answer check to one submission.
-func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
-	return submission{p.Service, valid}
-}
-
 // Submit judges the preview, takes the model, turns the intent into a turn and
 // sends it. Up to the turn a refusal leaves nothing queued and the preview as it
 // is. From there on the preview is given to its Send: a failure is unknown and
@@ -116,6 +92,30 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 		return nil, failure.Wrap(failure.Unknown, rules.ErrUnconfirmed.Code(), err)
 	}
 	return result, nil
+}
+
+// Started is the turn a Send made and the model it was made for.
+type Started struct {
+	Turn    rules.Turn
+	Capture domainselection.Capture
+}
+
+// Submitter sends one preview with the caller's wire check.
+type Submitter interface {
+	Submit(context.Context, SubmitCommand) (*SubmitResult, error)
+}
+
+type submission struct {
+	*Service
+	valid func(domainselection.Capture) bool
+}
+
+// Submissions exposes the preview operations with a separate check for each send.
+type Submissions struct{ *Service }
+
+// For binds the answer check to one submission.
+func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
+	return submission{p.Service, valid}
 }
 
 // start captures the model and turns the intent into its queued turn.
