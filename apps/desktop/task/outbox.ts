@@ -91,13 +91,13 @@ export function createOutbox() {
         ),
       );
     },
-    // Spend the result before routes are rebuilt, even if the answer was lost.
+    // Spend the result now, but doubt the old view until takeOver restores it.
     // Earlier activity cannot overwrite what the page just settled.
-    handedOver(unknown: boolean) {
+    handedOver() {
       for (const [id, list] of owed) {
         const at = list.findIndex(({ report }) => report.kind === "cancelled");
         if (at < 0) continue;
-        if (unknown) lost.add(id);
+        lost.add(id);
         keep(
           id,
           list.filter(

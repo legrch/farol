@@ -330,6 +330,7 @@ async function setupCompletionFixture(appName = "Farol") {
   const context: SetupCompletionContext = {
     buildId,
     current: true,
+    connectionRuntime: "running",
     signInObservation: {
       buildId,
       state: "authenticated",

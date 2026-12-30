@@ -99,14 +99,13 @@ export function readStep(
     (snapshot.connectionRuntime === "resuming" ||
       (held && snapshot.connectionRuntime === "restoring"));
   const idle = !live && (held || restoring);
-  const confirmed =
-    live &&
-    setupCompletionChecks(settings, {
-      buildId: snapshot.buildId ?? "",
-      current: snapshot.status === "current" && snapshot.runtime === "ready",
-      signInObservation: snapshot.signInObservation ?? null,
-      signInCheck: snapshot.setupSignInCheck ?? null,
-    })[step];
+  const confirmed = setupCompletionChecks(settings, {
+    connectionRuntime: snapshot.connectionRuntime,
+    buildId: snapshot.buildId ?? "",
+    current: snapshot.status === "current" && snapshot.runtime === "ready",
+    signInObservation: snapshot.signInObservation ?? null,
+    signInCheck: snapshot.setupSignInCheck ?? null,
+  })[step];
   const current =
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&

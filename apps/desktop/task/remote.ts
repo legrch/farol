@@ -81,7 +81,7 @@ export function createRemoteTaskOwner(
       if (!results.length) return ask(() => go.open());
       const answer = await ask(() => go.open(results));
       if (answer.status === "done" || answer.status === "unknown")
-        outbox.handedOver(answer.status === "unknown");
+        outbox.handedOver();
       return answer;
     },
     unavailable: UNAVAILABLE,

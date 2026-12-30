@@ -10,6 +10,7 @@ const binding = { documentGeneration: 2, sequence: 5 };
 const context: SetupCompletionContext = {
   buildId: fixtureBuildId,
   current: true,
+  connectionRuntime: "running",
   signInObservation: {
     buildId: fixtureBuildId,
     state: "authenticated",

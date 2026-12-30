@@ -44,7 +44,10 @@ export function setupCompletionChecks(
     verified.configRevision === settings.computer.generation &&
     allFoldersChecked(settings, buildId),
   );
-  const connection = admissible && facts.runtimeCurrent;
+  const connection =
+    admissible &&
+    facts.runtimeCurrent &&
+    context.connectionRuntime === "running";
   return {
     signin: Boolean(
       admissible &&

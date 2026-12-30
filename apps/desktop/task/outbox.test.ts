@@ -96,7 +96,7 @@ describe("reports still owed", () => {
     const box = createOutbox();
     for (const report of [running, cancel, failed, address])
       box.owe("a", report, false);
-    box.handedOver(true);
+    box.handedOver();
     expect(box.cancellations()).toEqual([]);
     box.lose("b");
     box.takeOver(new Map(lifecycle === null ? [] : [["a", lifecycle]]), 3, 10);

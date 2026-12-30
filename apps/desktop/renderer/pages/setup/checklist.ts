@@ -19,6 +19,7 @@ export function setupChecklist(
       ? snapshot.configuration.settings
       : null;
   const confirmed = setupCompletionChecks(settings, {
+    connectionRuntime: snapshot.connectionRuntime,
     buildId: snapshot.buildId ?? "",
     current: snapshot.status === "current" && snapshot.runtime === "ready",
     signInObservation: snapshot.signInObservation ?? null,

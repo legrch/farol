@@ -18,6 +18,7 @@ export function setupCompletionKey(
     state.configuration.settings.setup.journey.dismissed ||
     !commandAllowed(state, "setup.progress") ||
     !setupCompletionAllowed(state.configuration.settings, {
+      connectionRuntime: state.connectionRuntime,
       buildId: state.buildId ?? "",
       current: state.status === "current" && state.runtime === "ready",
       signInObservation: state.signInObservation,
