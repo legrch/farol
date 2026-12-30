@@ -39,8 +39,13 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 	s.d.Closed.Store(true)
 	routes := append([]repo.SelectedJournal(nil), s.routes...)
 	clients := make([]clientport.ProfileClient, 0, len(s.clients))
-	for client := range s.clients {
-		clients = append(clients, client)
+	var retiring []*retirement
+	for client, entry := range s.clients {
+		if entry.retiring != nil {
+			retiring = append(retiring, entry.retiring)
+		} else {
+			clients = append(clients, client)
+		}
 	}
 	failures := append([]error(nil), s.unclosed...)
 	s.d.Gate.Unlock()
@@ -49,6 +54,10 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 	}
 	for _, client := range clients {
 		failures = append(failures, client.Close(ctx))
+	}
+	for _, end := range retiring {
+		<-end.done
+		failures = append(failures, end.err)
 	}
 	if s.d.Journal != nil {
 		failures = append(failures, s.d.Journal.Close())

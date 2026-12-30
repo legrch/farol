@@ -41,7 +41,7 @@ func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.
 	claimed, source := claimFixture(t)
 	source.reader = errors.New("broken")
 	claimed.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return nil, nil }
-	if _, err := claimed.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: source}); err != task.ErrUnavailable || ask(claimed.service, refused) {
+	if _, err := (&Read{Lifetime: claimed.service, Origin: ownOrigin, Source: source}).Claim(ctx, ClaimCommand{}); err != task.ErrUnavailable || ask(claimed.service, refused) {
 		t.Fatal("claimed slot reported no attempt", err)
 	}
 	closed := newFixture(t)
@@ -68,7 +68,7 @@ func TestARefusedReadBesideOtherClientsWasNotAttempted(t *testing.T) {
 	if len(f.opened) != 2 {
 		t.Fatal("the turn and the handoff each hold a client", len(f.opened))
 	}
-	_, err := f.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: &fixtureSource{f: f.fixture, sealErr: task.ErrUnavailable}})
+	_, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: &fixtureSource{f: f.fixture, sealErr: task.ErrUnavailable}}).Claim(ctx, ClaimCommand{})
 	if err != task.ErrUnavailable {
 		t.Fatal(err)
 	}

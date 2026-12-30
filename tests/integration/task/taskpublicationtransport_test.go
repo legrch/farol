@@ -13,7 +13,7 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,9 +23,8 @@ import (
 
 // taskProfileTestSame reports that the original owner and client are still the
 // retained ones.
-func taskProfileTestSame(p *TaskProfile, id string, owned *profile.RetainedTask, client clientport.ProfileClient) bool {
-	now := p.retained(id).Selected[id]
-	return now != nil && now.Owner == owned.Owner && now.Client == client
+func taskProfileTestSame(p *TaskProfile, id string, owned repo.ProfileOwner, client clientport.ProfileClient) bool {
+	return owned != nil && p.owners[id] == owned && client != nil && p.original == client
 }
 
 func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.T) {
@@ -44,8 +43,8 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	turn := p.selector.turn(t, h.HandleId)
 	first := s.handles[h.HandleId]
 	scope := turn.Scope
-	owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
-	client := owned.Client
+	owned := p.f.profile.owners[scope.TaskID]
+	client := p.f.profile.original
 	if first == nil || scope.TaskEpoch != 1 || codexclient.SelectedProfile(turn.Selection).Selection != before.Selection || turn.Parent != task.Parent(p.input.Parent) || p.f.route(t, scope).Selection() != scope || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
@@ -186,8 +185,8 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			s := p.selector.surface
 			first := s.handles[h.HandleId]
 			scope := p.selector.turn(t, h.HandleId).Scope
-			owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
-			client := owned.Client
+			owned := p.f.profile.owners[scope.TaskID]
+			client := p.f.profile.original
 			methods := s.Methods()
 			original := methods["task.create"]
 			prepared, delivered := make(chan *envelope.Outcome, 1), make(chan bool, 1)
@@ -261,7 +260,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				return
 			}
 			var held *task.CurrentBinding
-			err = owned.Turns[scope].Route.WithCurrent(context.Background(), func(current *task.CurrentBinding) error { held = current; return nil })
+			err = p.f.route(t, scope).WithCurrent(context.Background(), func(current *task.CurrentBinding) error { held = current; return nil })
 			if err != nil || held == nil || held.TaskEpoch != 1 || *held != scope {
 				t.Fatal("the route holds another turn", held, err)
 			}

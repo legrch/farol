@@ -166,17 +166,6 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, composer capability.Workf
 	}, in)
 }
 
-// NewTaskSelector joins Task's selector to a surface composed over the same
-// profile. No production code calls it yet.
-func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
-	lifetime := profile.service()
-	addresses, err := delegation.NewSelector(surface, profile, lifetime)
-	if err != nil {
-		return nil, err
-	}
-	return profilesvc.NewSelector(lifetime, profilesvc.SelectorDependencies{Gate: &sync.Mutex{}, NewID: envelope.NewID, ValidID: envelope.ValidID, Surface: addresses.Handle})
-}
-
 // taskCodex is the one Codex of a run: the read and what its grant covers.
 type taskCodex struct {
 	read   codexclient.ProfileRead

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -95,5 +97,31 @@ func TestRetireClosesOnlyAPresentLifetime(t *testing.T) {
 	f := newFixture(t)
 	if err := Retire(ctx, true, f.service); err != nil || strings.Join(f.events, " ") != "journal" {
 		t.Fatal(err, f.events)
+	}
+}
+
+func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
+	f := newHandoffFixture(t)
+	f.found = &repo.Operation{}
+	entered, resume := make(chan struct{}), make(chan struct{})
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+		close(entered)
+		<-resume
+		return task.Receipt{}, task.ErrUnknown
+	}
+	defer f.claim(t, "operation")()
+	done := make(chan error, 1)
+	go func() {
+		receipt, err := f.handoff.Dispatch(context.Background(), f.scope("task"), capability.HandoffEffect{Action: task.Create, OperationID: "operation", TaskID: "task"})
+		if receipt.State != task.Uncertain {
+			t.Error("pending operation became known", receipt)
+		}
+		done <- err
+	}()
+	<-entered
+	_, err := f.service.Close(context.Background(), CloseCommand{})
+	close(resume)
+	if dispatch := <-done; err != nil || dispatch != nil || len(f.opened) != 1 || f.opened[0].closes != 1 || f.routes[0].fenced.Load() != 1 {
+		t.Fatal(err, dispatch, f.events)
 	}
 }

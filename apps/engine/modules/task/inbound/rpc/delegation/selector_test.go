@@ -47,7 +47,7 @@ func TestNewSelectorNeedsAComposedSurfaceAndLifetime(t *testing.T) {
 		t.Fatal(selector, err)
 	}
 
-	if id, err := selector.Handle(context.Background(), capability.ProfileTurn{}); id != "" || !errors.Is(err, errSelection) {
+	if id, err := selector.Handle(context.Background(), capability.ProfileTurn{}, nil); id != "" || !errors.Is(err, errSelection) {
 		t.Fatal(id, err)
 	}
 }

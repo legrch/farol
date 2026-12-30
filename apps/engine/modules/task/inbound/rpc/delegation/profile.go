@@ -18,7 +18,7 @@ func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, tur
 		return nil, profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
 	var ingress *Ingress
-	_, err := lifetime.Select(ctx, profilesvc.SelectCommand{Turn: turn,
+	selection := profilesvc.Selection{Lifetime: lifetime, Turn: turn,
 		Build: func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (any, error) {
 			built, err := build(route, client, authority)
 			if err != nil {
@@ -27,7 +27,8 @@ func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, tur
 			ingress = built
 			return built.Control(), nil
 		},
-	})
+	}
+	_, err := selection.Select(ctx, profilesvc.SelectCommand{})
 	if err != nil {
 		return nil, err
 	}

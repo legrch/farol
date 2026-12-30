@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
@@ -67,7 +68,8 @@ func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,
 // with the claim composition makes for the selected read.
 func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (thread.Reader, error) {
-	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current.published, input.read()))
+	claimed := p.claimRead(input.Current.published, input.read())
+	_, err := claimed.Claim(ctx, profile.ClaimCommand{})
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +87,7 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	f.clock.Store(p.f.task.pipe.selection.GrantedAt.Add(time.Minute).UnixNano())
 	// The scripted boundary accepts only the identity the scratch owner reports.
 	p.f.task.pipe.selection.ScratchDevice, p.f.task.pipe.selection.ScratchInode = 7, 4
-	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, ScratchRoot: p.input.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
+	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.f.task.pipe.selection.Binding.HostID, ScratchRoot: p.f.task.pipe.selection.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
 		f.clocks.Add(1)
 		return time.Unix(0, f.clock.Load()).UTC()
 	}}

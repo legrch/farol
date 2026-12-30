@@ -9,19 +9,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ClaimCommand selects one published read. Origin is that of the source; only
-// this lifetime's own is claimed.
-type ClaimCommand struct {
-	Origin codex.ProfileOrigin
-	Source clientport.ProfileSource
+// Read binds one publication to the lifetime asked to claim it. Only this
+// composition receives the reader of a successful claim.
+type Read struct {
+	Lifetime *Service
+	Reader   any
+	Origin   codex.ProfileOrigin
+	Source   clientport.ProfileSource
 }
 
-type ClaimResult struct{ Reader any }
+type ClaimCommand struct{}
+type ClaimResult struct{}
 
 // Claim retains one lazy original client, with no Task owner, journal admission
 // or Chat parent selection. Exact duplicates share the reader; failure, changed
 // selection and unknown transport never replace the lifetime.
-func (s *Service) Claim(ctx context.Context, c ClaimCommand) (*ClaimResult, error) {
+func (c *Read) Claim(ctx context.Context, _ ClaimCommand) (*ClaimResult, error) {
+	s := c.Lifetime
+	c.Reader = nil
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -67,33 +72,29 @@ func (s *Service) Claim(ctx context.Context, c ClaimCommand) (*ClaimResult, erro
 		if retained.err != nil {
 			return nil, retained.err
 		}
-		return &ClaimResult{Reader: retained.reader}, nil
+		c.Reader = retained.reader
+		return &ClaimResult{}, nil
 	}
 	claimed := &slot{source: seal.Source, snapshot: seal.Snapshot, selected: seal.Selected, err: task.ErrUnavailable}
 	s.read = claimed
 	client, err := s.d.Clients.Open(seal.Selection, grant, func(context.Context, task.Intent) error {
 		return task.ErrUnsupported // Permanently read-only; no Task dispatch authority.
 	})
-	if client != nil {
-		if _, taken := s.clients[client]; taken {
-			return nil, claimed.err
-		}
-		// Register even a client returned alongside an error before any fallible
-		// reader composition. The original Close path owns all such clients.
-		s.clients[client] = selectedRead
-	}
-	if err != nil || client == nil {
+	defer s.closeUnregistered(ctx, client)
+	if err != nil || client == nil || s.clients[client].purpose != "" {
 		if errors.Is(err, task.ErrUnknown) {
 			claimed.err = task.ErrUnknown
 		}
 		return nil, claimed.err
 	}
 	reader, err := seal.Reader(client, grant)
-	if err != nil {
+	if err != nil || reader == nil {
 		return nil, claimed.err
 	}
+	s.clients[client] = registration{purpose: selectedRead}
 	claimed.reader, claimed.err = reader, nil
-	return &ClaimResult{Reader: reader}, nil
+	c.Reader = reader
+	return &ClaimResult{}, nil
 }
 
 // selectedRead marks the read's client among the owned ones.

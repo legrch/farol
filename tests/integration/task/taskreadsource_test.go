@@ -70,7 +70,7 @@ func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
 }
 
 // claim is the lifetime of p with the claim of this read over its publication.
-func (s PublishedCodexReadSource) claim(p *TaskProfile) (*profile.Service, profile.ClaimCommand, error) {
+func (s PublishedCodexReadSource) claim(p *TaskProfile) (*profile.Service, profile.Read, error) {
 	lifetime, claim, err := container.NewTaskReads(s.Current.contract(), s.read(), func() (*container.TaskProfile, error) { return p.product(), nil }).Open()
 	return lifetime, claim(storeport.SelectedScratch{Path: s.ScratchRoot, Device: s.ScratchDevice, Inode: s.ScratchInode}), err
 }
@@ -78,15 +78,15 @@ func (s PublishedCodexReadSource) claim(p *TaskProfile) (*profile.Service, profi
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,
 // with the claim that the selected read of the product makes.
 func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (thread.Reader, error) {
-	lifetime, claim, err := input.claim(p)
+	_, claim, err := input.claim(p)
 	if err != nil {
 		return nil, err
 	}
-	claimed, err := lifetime.Claim(ctx, claim)
+	_, err = claim.Claim(ctx, profile.ClaimCommand{})
 	if err != nil {
 		return nil, err
 	}
-	return claimed.Reader.(thread.Reader), nil
+	return claim.Reader.(thread.Reader), nil
 }
 
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
@@ -169,9 +169,14 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 		p.f.profile.gate.Unlock()
 		return nil
 	}
+	b := p.f.task.pipe.selection.Binding
+	root := func(r task.Root) controlct.Root {
+		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
+	}
+	expected := thread.Selection{Binding: controlct.Binding{Provider: controlct.Provider(b.Provider), ProfileID: b.ProfileID, HostID: b.HostID, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest}, Reference: controlct.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}}
 	for _, include := range []bool{false, true, false} {
 		out, err := r.Read(context.Background(), thread.Request{IncludeResult: include})
-		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != p.f.profile.retained().Read.Selected.(thread.Selection) {
+		if err != nil || out == nil || out.Lifecycle != controlct.Completed || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Selection != expected {
 			t.Fatal("original stored read failed", out, err)
 		}
 		want := ""
@@ -526,7 +531,7 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	if len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" || f.publication.f.closed.Load() != 1 {
+	if len(p.ownedClients()) != 1 || p.original != f.client || f.publication.f.closed.Load() != 1 {
 		t.Fatal("Close lost an original client or journal lifetime")
 	}
 	requireTaskReadRefusal(t, result.reader)
@@ -555,8 +560,8 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 			t.Fatal("failed original factory was adopted", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" {
-		t.Fatal("failed claim lost ownership or reconstructed original")
+	if f.factories.Load() != 1 || len(p.ownedClients()) != 0 {
+		t.Fatal("failed claim registered or reconstructed original")
 	}
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)
@@ -567,7 +572,7 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 	f.noAdmission(t)
 }
 
-func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
+func TestTaskReadSourceReaderCompositionFailureClosesOriginal(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
 	factory := p.clients.New
@@ -583,8 +588,8 @@ func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
 			t.Fatal("crossed original client escaped failed reader composition", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" || p.retained().Read.Reader != nil {
-		t.Fatal("reader composition failure lost ownership or reconstructed client")
+	if f.factories.Load() != 1 || len(p.ownedClients()) != 0 || p.retained().Read.Ready {
+		t.Fatal("reader composition failure registered or reconstructed client")
 	}
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)

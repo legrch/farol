@@ -814,17 +814,23 @@ journal once. Unknown cleanup cannot select a replacement lifetime. This Root
 join is source-only: its native journal open, ordinary startup selector, current
 host/provider qualification and NativeRuntime activation are not accepted.
 
-`profile.Selector`, built by `boot.NewTaskSelector`, mints independent coding identities and selects a fresh scope
-for a known completed dispatch. It retains the original actual Chat family;
-an unrelated active Chat cannot replace that parent, including after the
-original is cancelled. A later turn of the same Chat uses its actual published
-parent peer while preserving the original Task Owner, client and provider thread.
-`Selector.Current` with `codex.ProfileCurrent` composes this path with Task's immutable selection authority.
-That authority compares the current complete grant, host/workspace generations,
-model policy and actual handoff/follow-up schema witnesses before and after
-physical verification. Each follow-up retains the same current reader and a
-separate actual parent peer. Controlled aggregate tests cover same-Chat follow-up
-and grant/parent withdrawal during provider qualification.
+The Task integration fixtures compose `profile.NewSelector` with
+`delegation.NewSelector` for the same lifetime. The delegation selector's
+`Handle` publishes each selected turn on that profile's surface.
+`profile.Start.Begin` checks the publication origin, calls
+`ProfilePublication.Follow` for the selection and its authority constructor,
+and checks the actual Chat parent and grant before minting independent coding
+identities. This composition exercises selection without activating it at
+ordinary startup.
+
+`Selector.Continue` selects a fresh scope for an exact completed dispatch.
+A later turn of the same Chat supplies its own parent peer while retaining the
+original Task Owner, client, provider thread and selection authority. An
+unrelated active Chat cannot replace the original parent, even after cancellation.
+The authority compares the current grant, host and workspace generations, model
+policy and handoff and follow-up schema witnesses before and after physical
+verification. Controlled tests cover same-Chat follow-up and withdrawal of the
+grant or parent during provider qualification.
 
 The existing Settings publication carries raw parsed settings facts and the
 sampled clock as facts of the source. The Go Task
@@ -839,9 +845,11 @@ successful readback is published. Failed host writes retain the desktop's
 in-process withdrawal across recovery reads; durable restart reconciliation
 remains separate.
 
-`Selector.Published` over `TaskProfile.PublishedCodexTurn`, which no production
-code calls yet, reads the actual known Root publication on every authority
-check, under the existing negative fence. A withdrawn, missing or poisoned source
+The publication fixture uses `publication.Publication.Published` to pair
+the Root origin with a `codex.PublishedTurn` source for `profile.Start`.
+Its `Follow` method reads the selection once and passes the same live reader
+to `codex.ProfileCurrent`. Each authority check reads the Root publication
+again under the negative fence. A withdrawn, missing or poisoned source
 cannot fall back to old disk data. An identical known publication retains the
 original Task client across new publication/settings/store counters and Computer
 activation. Root cross-checks the same approved workspace and generation; native

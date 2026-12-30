@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
@@ -242,8 +244,8 @@ func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfile
 	if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
 		t.Fatal("moved state published a follow-up", next, err, journal.reads)
 	}
-	if len(s.surface.handles) != 2 || s.surface.handles[h.HandleId] == nil {
-		t.Fatal("expected the original and the withheld facade")
+	if len(s.surface.handles) != 1 || s.surface.handles[h.HandleId] == nil {
+		t.Fatal("provisional facade became visible")
 	}
 	journal.armed = false
 	return s, f, h
@@ -261,7 +263,7 @@ func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixtu
 	if again, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle); err == nil || again != nil {
 		t.Fatal("successful follow-up did not consume the original address")
 	}
-	if len(s.surface.handles) != 3 || s.surface.handles[next.HandleId] == nil {
+	if len(s.surface.handles) != 2 || s.surface.handles[next.HandleId] == nil {
 		t.Fatal("reselection did not publish its own facade")
 	}
 	return s.surface.handles[next.HandleId]
@@ -327,12 +329,11 @@ func newTaskSelector(surface *TaskSurface) (*TaskSelector, error) {
 		return nil, err
 	}
 	s := &TaskSelector{surface: surface}
-	// Observe the actual surface input, including a provisional facade whose
-	// address the selector may withhold after its final journal read.
+	// Observe only the turns whose addresses were published.
 	s.selector, err = profile.NewSelector(surface.profile.lifetime, profile.SelectorDependencies{
 		Gate: &sync.Mutex{}, NewID: envelope.NewID, ValidID: envelope.ValidID,
-		Surface: func(ctx context.Context, turn capability.ProfileTurn) (string, error) {
-			id, err := addresses.Handle(ctx, turn)
+		Surface: func(ctx context.Context, turn capability.ProfileTurn, confirm func() error) (string, error) {
+			id, err := addresses.Handle(ctx, turn, confirm)
 			if err == nil {
 				s.published.Store(id, turn)
 			}
@@ -372,9 +373,24 @@ type CodexTaskSource struct {
 	Parent     controlct.Parent
 }
 
+type fixturePublication struct {
+	selected  client.ProfileSelection
+	authority func() (client.ProfileAuthority, error)
+}
+
+func (f fixturePublication) Follow(context.Context, func(context.Context) error) (client.ProfileSelection, func() (client.ProfileAuthority, error), error) {
+	return f.selected, f.authority, nil
+}
+
+func (s *TaskSelector) start(source fixturePublication, delivery peer.Delivery) profile.Start {
+	p := s.surface.profile
+	return profile.Start{Selector: s.selector, Source: source, Delivery: delivery, Origin: codex.ProfileOrigin{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration}}
+}
+
 func (s *TaskSelector) BeginCodex(ctx context.Context, source CodexTaskSource) (*wire.TaskHandle, error) {
-	return taskSelectorHandle(s.selector.Begin(ctx, profile.BeginCommand{Selection: codexclient.ProfileSelection{Selection: source.Selection, Followup: source.Followup},
-		Authority: source.Authority, Delivery: source.Delivery, ChatHandle: source.ChatHandle, Parent: task.Parent(source.Parent)}))
+	selected := codexclient.ProfileSelection{Selection: source.Selection, Followup: source.Followup}
+	start := s.start(fixturePublication{selected, func() (client.ProfileAuthority, error) { return source.Authority, nil }}, source.Delivery)
+	return taskSelectorHandle(start.Begin(ctx, profile.BeginCommand{ChatHandle: source.ChatHandle, Parent: task.Parent(source.Parent)}))
 }
 
 func (s *TaskSelector) ContinueCodex(ctx context.Context, prior wire.TaskHandle, dispatchID, chatHandle string) (*wire.TaskHandle, error) {
@@ -542,6 +558,6 @@ type CurrentCodexTaskSource struct {
 
 func (s *TaskSelector) BeginCurrentCodex(ctx context.Context, input CurrentCodexTaskSource) (*wire.TaskHandle, error) {
 	selection, authority := codexclient.ProfileCurrent(input.Authority)
-	return taskSelectorHandle(s.selector.Current(ctx, profile.CurrentCommand{Authority: authority, Selection: selection,
-		Delivery: input.Delivery, ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
+	start := s.start(fixturePublication{selection, authority}, input.Delivery)
+	return taskSelectorHandle(start.Begin(ctx, profile.BeginCommand{ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
 }

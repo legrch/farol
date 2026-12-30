@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -125,8 +124,7 @@ func TestContinueRunsOneAtATimePerAddress(t *testing.T) {
 
 func TestContinueRebindsOnlyTheParentOfACurrentSelection(t *testing.T) {
 	f := newSelectorFixture(t)
-	in := f.turn()
-	out, err := f.selector.Current(context.Background(), CurrentCommand{Selection: in.Selection, ChatHandle: "chat", Parent: in.Parent, Authority: func() (client.ProfileAuthority, error) { return f.authority, nil }})
+	out, err := f.start().Begin(context.Background(), f.beginCommand())
 	if err != nil {
 		t.Fatal(err)
 	}
