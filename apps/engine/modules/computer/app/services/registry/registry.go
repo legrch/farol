@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
@@ -148,8 +149,12 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 		return []byte(`{"content":[{"type":"text","text":` + string(text) + `}],"isError":true}`), nil
 	}
 	input, _ = tool.Input.Clean(input).(*document.Object)
+	off := tool.Kind == catalogue.Start && r.offer.Commands != authority.WorkspaceCommands && r.offer.Commands != authority.FullCommands
 	input, mismatch := r.moded(tool, input)
-	if mismatch != "" {
+	// Sending a start again under an ID that this connection already sent could
+	// run its command twice, whatever form the call has now.
+	sent := mismatch != "" && tool.Kind == catalogue.Start && r.sent(input.Text("operationId"))
+	if mismatch != "" && !off && !sent {
 		// Nothing was asked or recorded, so a corrected call is safe.
 		return encoded(document.New(pair("status", "refused"), pair("code", "PROCESS_ACCESS_MISMATCH"), pair("retry", "corrected"), pair("message", mismatch))), nil
 	}
@@ -158,6 +163,12 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 		return nil, err
 	}
 	one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
+	switch {
+	case off:
+		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.StartsOff)), nil
+	case sent:
+		return encoded(one.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")), nil
+	}
 	one.end = r.journal.Begin(one.recorded())
 	return encoded(r.session.Gate.Pass(ctx, one)), nil
 }

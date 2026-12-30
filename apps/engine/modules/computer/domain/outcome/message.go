@@ -17,11 +17,12 @@ var link = words([][2]string{
 	{"connector_unavailable handshake_required backend_unavailable connector_closed connector_timeout connector_transport_closed connector_transport_ended connector_transport_failed connector_truncated_frame connector_protocol_violation connector_protocol_refused connector_already_used crossed_connector_ack invalid_connector_ack invalid_connector_hello invalid_backend_identity wrong_backend_identity crossed_response_id crossed_response_context invalid_connector_response uncorrelated_effect_response response_timeout computer_transport_failed COMPUTER_CONNECTOR_UNAVAILABLE", "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."},
 })
 
-// What a call in the form of the other command mode is told: the mode in force
-// and the form that it takes.
+// What a command call that the mode in force does not take is told: that mode,
+// and the form that it takes where commands run at all.
 const (
 	StartsFull      = `Nothing started. Commands are set to Full access. To run this command without a sandbox, send it under the same operationId with access="full" and without write. Otherwise do not run it.`
 	StartsWorkspace = `Nothing started. Commands are set to Workspace only. To run this command in the sandbox, send it under the same operationId with workspaceId, a relativeCwd inside that workspace and write set to true or false, without access="full" and without keepStdinOpen (input stays open only under Full access). It then has no network. Otherwise do not run it.`
+	StartsOff       = `Nothing started. Commands are off. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.`
 	ReadsWorkspace  = `Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail.`
 )
 

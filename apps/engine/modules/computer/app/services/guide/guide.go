@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -79,8 +80,22 @@ func reason(state string) string {
 
 func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, pending []access.Step, owed bool) {
 	ctx := context.Background()
-	// Full is saved: what follows only restores what that write withdrew.
+	// Full is saved: what follows only restores what that write withdrew. From
+	// then on every end that is not done names a step of the restoration, verify,
+	// check or start, which tells the caller that the write holds.
 	saved := false
+	// restored notes what a saved Full has still to restore, and ends it where
+	// nothing is left.
+	restored := func(d *document.Object) bool {
+		next, end := plan.Next(d)
+		switch end {
+		case "":
+			a.Step, a.WorkspaceID = next.Kind, next.WorkspaceID
+		case "done":
+			a.State, a.Step = end, ""
+		}
+		return end == "done"
+	}
 	defer func() {
 		// Preserve the first failure. Only undispatched withdrawals may follow it.
 		for _, step := range pending {
@@ -140,14 +155,25 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			}
 			// A saved write with a caveat restores nothing. Nor does one whose
 			// scope moved, and no later reading changes what became of the write.
-			if a.Code != "" || plan.Accept(step, before, s.deps.Settings.GuideDocument(ctx)) != "" {
+			if a.Code != "" {
 				return
 			}
-			saved = true
+			after := s.deps.Settings.GuideDocument(ctx)
+			if plan.Accept(step, before, after) != "" {
+				return
+			}
+			saved, a.Step = true, "verify"
+			if restored(after) {
+				return
+			}
 			continue
 		}
 		if step.Kind == "stop" {
-			owed = owed || s.deps.Resume.OwesGuide()
+			gained := s.deps.Resume.OwesGuide()
+			owed = owed || gained
+			if gained && outcome.Status == "done" {
+				plan.Owe()
+			}
 		}
 		if outcome.Status != "done" || outcome.Code != "" {
 			a.Code = outcome.Code
@@ -182,7 +208,11 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		if step.Kind == "start" {
 			a.Reconnected = true
 		}
-		a.Step = ""
+		if !saved {
+			a.Step = ""
+		} else if restored(after) {
+			return
+		}
 	}
 }
 

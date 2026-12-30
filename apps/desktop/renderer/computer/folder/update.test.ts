@@ -293,7 +293,7 @@ describe("updating a folder", () => {
               result: {
                 id: "settings:computer.guide-folder:" + fixtureWorkspaceId,
                 state: "unknown",
-                code: null,
+                code: unconfirmed ? null : "SETTINGS_SAVED_NOT_RESTORED",
                 guideOperationId: operationId,
                 guide: {
                   operationId,

@@ -181,6 +181,62 @@ func TestAReadFitsTheModeInForce(t *testing.T) {
 	}
 }
 
+// A start whose outcome this connection holds, lost or not, is never offered
+// for sending again because a later call used the other form.
+func TestASentStartIsNotCorrected(t *testing.T) {
+	const restricted = `"workspaceId":"work","relativeCwd":".","command":"true","write":false`
+	const unrestricted = `"relativeCwd":".","command":"true","access":"full"`
+	for _, level := range []authority.Commands{authority.WorkspaceCommands, authority.FullCommands} {
+		right, wrong := restricted, unrestricted
+		if level == authority.FullCommands {
+			right, wrong = unrestricted, restricted
+		}
+		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
+		for name, answered := range map[string]exchange{"lost": {err: context.DeadlineExceeded}, "started": {reply: reply}} {
+			s := openCommands(t, commandMethods, []exchange{answered}, nil, level)
+			s.engine.anything = true
+			if _, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+right+`}`)); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+wrong+`}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			answer := object(object(decoded(t, raw)).At("structuredContent"))
+			if answer.Text("status") != "unknown" || answer.Text("code") != "PROCESS_OUTCOME_UNKNOWN" || answer.Text("retry") != "never" ||
+				!strings.Contains(answer.Text("message"), "do not start it again") || len(s.engine.asked) != 1 || len(s.log.begun) != 1 {
+				t.Fatal(level, name, string(raw))
+			}
+		}
+	}
+}
+
+// Without commands no form runs, so none is offered as a correction.
+func TestAStartWithoutCommandsIsRefused(t *testing.T) {
+	for _, level := range []authority.Commands{authority.NoCommands, authority.VerificationCommands} {
+		for _, form := range []string{`"workspaceId":"work","write":false`, `"access":"full"`, `"write":true`} {
+			s := lostCommand(t, level)
+			raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op","command":"true","relativeCwd":".",`+form+`}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			answer := object(object(decoded(t, raw)).At("structuredContent"))
+			if answer.Text("status") != "refused" || answer.Text("code") != "AUTHORITY_COMMAND_DENIED" || answer.Text("retry") != "never" ||
+				answer.Text("message") != outcome.StartsOff || len(s.engine.asked) != 0 || len(s.log.begun) != 0 {
+				t.Fatal(level, form, string(raw))
+			}
+		}
+		// A read of an existing command is the engine's to judge.
+		for _, more := range []string{``, `,"tail":true`, `,"stdoutOffset":4194305`} {
+			s := lostCommand(t, level)
+			raw, err := s.Call(t.Context(), "computer_shell_read", []byte(`{"operationId":"op","handle":"h"`+more+`}`))
+			if err != nil || len(s.engine.asked) != 1 || strings.Contains(string(raw), "Workspace only") {
+				t.Fatal(level, more, string(raw), err)
+			}
+		}
+	}
+}
+
 // Full starts are sent once, and a directory is checked in either mode.
 func TestAStartIsCheckedAndSentOnce(t *testing.T) {
 	const name = "computer_shell_start"

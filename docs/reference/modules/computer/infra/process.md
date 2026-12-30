@@ -17,7 +17,10 @@ registry removes it, so the internal wire is unchanged. The start wire
 preserves which fields were present. The engine compares them with the slot
 before admission. A call in the other mode's form returns
 `PROCESS_ACCESS_MISMATCH` with the mode in force and its form. It consumes no
-operation ID and records no attempt.
+operation ID and records no attempt. In the Go registry, a start under an
+operation ID that the connection already sent answers `unknown` instead, and
+without Workspace only or Full access every start is refused with
+`AUTHORITY_COMMAND_DENIED`.
 
 ### Full commands
 

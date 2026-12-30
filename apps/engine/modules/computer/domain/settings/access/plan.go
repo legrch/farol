@@ -161,11 +161,16 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if req.CommandGeneration != nil {
 		req.CommandGeneration = new(*req.CommandGeneration)
 	}
-	// A change that found no connection takes over none that an earlier one ended.
-	p := &Plan{request: req, saved: d, owed: req.PreviousRuntime != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
+	// A change that found no connection takes over none that an earlier one
+	// ended. Full continues no change, so the owner's choice of it takes it over.
+	p := &Plan{request: req, saved: d, owed: (req.Commands == "full" || req.PreviousRuntime != "") && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
 	p.prepare(d, target)
 	return p, ""
 }
+
+// Owe takes up a permission to resume that the plan's own stop gained. Only
+// Full does: its write withdraws the checks of a runtime that was not ready too.
+func (p *Plan) Owe() { p.owed = p.owed || p.request.Commands == "full" }
 
 // FolderSet describes the current publication candidates. Add checks the
 // length of the entire saved list, including folders without an identity.

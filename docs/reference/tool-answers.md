@@ -105,7 +105,10 @@ A call in the other mode's form is refused with `PROCESS_ACCESS_MISMATCH`
 before anything is asked or recorded, so no operation ID is used. Its message
 names the mode in force and the form that it takes, and `retry` is
 `corrected`: the caller may send the corrected call under the same operation
-ID. No other refusal says so. Absent `access` is never read as Full. Full's
+ID. No other refusal says so. The engine's connection server does not say it of
+a start under an operation ID that it already sent and holds: that one answers
+`unknown`. Where Commands are off or verification only, it refuses every start
+with `AUTHORITY_COMMAND_DENIED` and `retry` `never`. Absent `access` is never read as Full. Full's
 login shell can write anywhere the owner can, use the network and read the
 login environment for up to 12 hours; its directory can be absolute or
 relative to the selected workspace or, without a workspace, the owner's home.

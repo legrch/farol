@@ -177,7 +177,8 @@ export function startSchema(
         if (checked.issues) return checked;
         if (!fits(full, checked.value)) return { value: null };
         // The engine takes no access for Workspace only.
-        const { access, ...rest } = checked.value;
+        const rest: Omit<typeof checked.value, "access"> = { ...checked.value };
+        Reflect.deleteProperty(rest, "access");
         return { value: full ? { ...rest, access: "full" as const } : rest };
       },
     },

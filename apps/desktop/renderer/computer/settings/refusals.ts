@@ -65,9 +65,24 @@ const SAID_ON_EVERY_STEP: readonly {
 export const refusedOverChange = (result: Intent): boolean =>
   result.code === CHANGE_NOT_SAVED &&
   result.id.startsWith("settings:connector.");
+// Full access that is saved names only what was not restored after it. Nothing
+// of it is repeated without the owner.
+function savedNotRestored(guide: Intent["guide"]): string {
+  const connection = guide?.step === "start";
+  const what = connection ? "connection" : "folder check";
+  const way = connection ? "Choose Connect." : "Check the folder again.";
+  if (guide?.state === "unknown")
+    return `Full access is saved, but Farol could not confirm the ${what}. Refresh status to see it. Do not repeat it.`;
+  return guide?.state === "changed"
+    ? `Full access is saved, but the folders or settings changed, so the ${what} was not restored. ${way}`
+    : `Full access is saved, but the ${what} was not restored. ${way}`;
+}
 export function everyStepRefusal(
   result: Intent | null | undefined,
 ): string | null {
+  // Its code holds over an outcome that is unknown too.
+  if (result?.code === "SETTINGS_SAVED_NOT_RESTORED")
+    return savedNotRestored(result.guide);
   if (result?.state !== "refused") return null;
   if (refusedOverChange(result)) return HELD_CHANGE;
   return (

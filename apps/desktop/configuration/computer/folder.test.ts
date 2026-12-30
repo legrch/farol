@@ -3,6 +3,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationSnapshot,
 } from "../../ipc/configuration/contract";
+import { configurationEffect } from "../../ipc/configuration/result";
 import { guidedSettingsFixture } from "../../../../tests/fixtures/guided-onboarding";
 import { validate, type Json } from "../../bridge/wire";
 import { createDesktopAuthority } from "../../host/computer/authority";
@@ -321,6 +322,78 @@ describe("one guided folder change", () => {
       error,
       guide: { operationId, state: "failed", step, code },
     });
+  });
+
+  const full = {
+    ...command,
+    commands: "full" as const,
+    previousCommands: "none" as const,
+    commandGeneration: 0,
+    gitHistoryApproved: undefined,
+  };
+  it.each([
+    ["a refused check", "failed", "check", "PROCESS_UNAVAILABLE", "refused"],
+    [
+      "a lost verification",
+      "unknown",
+      "verify",
+      "SETTINGS_WRITE_FAILED",
+      "unknown",
+    ],
+    [
+      "a changed scope",
+      "changed",
+      "check",
+      "WORKSPACE_ROOT_CHANGED",
+      "refused",
+    ],
+    ["a failed start", "failed", "start", "CONNECTOR_START_FAILED", "refused"],
+  ] as const)(
+    "never calls a saved Full unchanged after %s",
+    async (_name, state, step, code, effect) => {
+      const reply = {
+        status: "done" as const,
+        code,
+        answer: { ...answer, status: "done", state, step, code },
+      };
+      const f = fixture({ guide: reply, "guide.observe": reply });
+      const told = {
+        ok: false,
+        error: "SETTINGS_SAVED_NOT_RESTORED",
+        guide: { state, step, code },
+      };
+      const first = ProductConfigurationResultSchema.parse(await f.run(full));
+      expect(first).toMatchObject(told);
+      expect(configurationEffect(first)).toBe(effect);
+      // A later observation of the same operation says no less.
+      await expect(
+        f.run({
+          kind: "computer.guide-folder",
+          observe: true,
+          operationId,
+          workspaceId,
+        }),
+      ).resolves.toMatchObject(told);
+      expect(f.asked.filter(({ name }) => name === "guide")).toHaveLength(1);
+    },
+  );
+
+  it("keeps the ordinary reason for a Full that was not written", async () => {
+    const code = "SETTINGS_WRITE_FAILED";
+    const f = fixture({
+      guide: {
+        status: "done",
+        code,
+        answer: {
+          ...answer,
+          status: "done",
+          state: "unknown",
+          step: "commands",
+          code,
+        },
+      },
+    });
+    await expect(f.run(full)).resolves.toMatchObject({ error: code });
   });
 
   it("keeps the operation receipt open on loss until a matching read confirms the save", async () => {

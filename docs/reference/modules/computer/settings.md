@@ -53,9 +53,14 @@ An older unfinished grant without a number cannot run. A new choice requires
 the updated snapshot.
 
 Full access requires confirmation and one conditional settings
-write after any required stop. No folder check or Git approval follows that
-write. Reconnecting is a separate action. Workspace only retains its guided
-checks. These source choices do not establish installed qualification.
+write after any required stop. The confirmed write settles the choice. The
+guide then restores what it withdrew: it checks the folders that have an
+identity, approves no Git history and returns a connection that may be given
+back, under the [folder rule](folder.md). A failed, changed or uncertain
+restoration leaves Full saved and is reported as such: the window says that
+Full access is saved and names the folder check or the connection that was not
+restored. None of it is repeated without the owner. Workspace only retains its
+guided checks. These source choices do not establish installed qualification.
 
 A reduction blocks new starts before saving. When a save is uncertain, the
 lower choice continues to limit the saved grant until the decision is resolved.

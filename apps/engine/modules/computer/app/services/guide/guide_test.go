@@ -781,11 +781,63 @@ func TestOwnerStopDuringAFullRestoreWins(t *testing.T) {
 	}
 }
 
+// A Full that found the connection already taken away by an earlier change
+// gives it back once, unless the owner disconnected meanwhile.
+func TestFullGivesBackAnOwedConnection(t *testing.T) {
+	for _, disconnected := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disconnected=%t", disconnected), func(t *testing.T) {
+			f := setup(t)
+			f.withResume(t)
+			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
+			f.fail, f.status = "verify", "refused"
+			f.ask()
+			if a := f.wait(t); a.State != "failed" || !a.LeftStopped || access.Live(f.d) {
+				t.Fatal(a, f.calls)
+			}
+			if disconnected {
+				f.stops++
+				if err := f.returning.Stop(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.fail = ""
+			for i, id := range []string{"full", "again"} {
+				f.req.OperationID, f.req.Commands = id, "full"
+				f.req.Generation = f.d.Count("computer.generation")
+				f.req.PreviousCommands = f.d.Text("computer.commands")
+				f.req.CommandGeneration = new(f.d.Count("computer.commandGeneration"))
+				if i == 1 {
+					f.d = f.d.With(runtimePath, nil)
+				}
+				before := len(f.calls)
+				f.ask()
+				a := f.wait(t)
+				started := i == 0 && !disconnected
+				if a.State != "done" || a.Reconnected != started || slices.Contains(f.calls[before:], "start") != started {
+					t.Fatal(a, f.calls)
+				}
+			}
+		})
+	}
+}
+
+// The stop of this change gains the permission where the runtime was not ready.
+func TestFullGivesBackTheUnreadyConnectionItStopped(t *testing.T) {
+	f := full(t)
+	f.withResume(t)
+	f.d = f.d.With(runtimePath+".state", "unreachable")
+	f.ask()
+	if a := f.wait(t); a.State != "done" || !a.Reconnected || a.LeftStopped || fmt.Sprint(f.calls) != "[stop commands verify check start]" {
+		t.Fatal(a, f.calls)
+	}
+}
+
 func TestChangedScopeEndsAFullRestore(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		edit func(*document.Object) *document.Object
 	}{
+		{"uncertain", func(d *document.Object) *document.Object { return d.With("setup.connect.outcomeUnknown", true) }},
 		{"disconnect", func(d *document.Object) *document.Object { return d.With("connectors.secureMcp.credential", "missing") }},
 		{"identity", func(d *document.Object) *document.Object {
 			list := d.List("computer.workspaces")
@@ -809,7 +861,12 @@ func TestChangedScopeEndsAFullRestore(t *testing.T) {
 			}
 			f.ask()
 			a := f.wait(t)
-			if a.State != "changed" || a.Reconnected || fmt.Sprint(f.calls) != "[stop commands verify]" {
+			want := "changed"
+			if tc.name == "uncertain" {
+				want = "unknown"
+			}
+			// The step left to restore says that Full itself is saved.
+			if a.State != want || a.Step != "check" || a.Reconnected || fmt.Sprint(f.calls) != "[stop commands verify]" {
 				t.Fatal(a, f.calls)
 			}
 		})

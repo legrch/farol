@@ -72,10 +72,8 @@ export async function sendGuide(
   const answer = dispatch.result?.guide;
   const matched = answer?.operationId === operationId;
   const grant = command.commands === "full" || command.commands === "workspace";
-  // These steps of Full follow its confirmed write: the access is not in doubt.
-  const restoring =
-    command.commands === "full" &&
-    ["verify", "check", "start"].includes(answer?.step ?? "");
+  // The access of this Full is saved, so it is not in doubt.
+  const restoring = dispatch.result?.code === "SETTINGS_SAVED_NOT_RESTORED";
   if (
     (!matched && (!dispatch.result || dispatch.result.state === "unknown")) ||
     (matched &&

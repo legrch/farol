@@ -24,6 +24,8 @@ const failures = [
   ["SETTINGS_NOT_SAVED_FOLDER_SAVED", "refused"],
   ["SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART", "refused"],
   ["SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART", "unknown"],
+  // Full access is saved; something its write withdrew is not restored.
+  ["SETTINGS_SAVED_NOT_RESTORED", "refused"],
   ["CHATGPT_ROUTE_UNAVAILABLE", "refused"],
   ["CHATGPT_CONVERSATION_UNCONFIRMED", "unknown"],
   ["CHATGPT_CONVERSATION_REFUSED", "refused"],
