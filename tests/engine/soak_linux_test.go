@@ -105,7 +105,7 @@ func init() {
 		}
 		// The core admits 32 connector sessions in ten minutes: the 200 of this
 		// run take far less, so the measured binary alone admits them all.
-		limited, err := filepath.Abs(filepath.Join("..", "..", "apps", "engine", "modules", "computer", "app", "services", "session", "open.go"))
+		limited, err := filepath.Abs(filepath.Join("..", "..", "apps", "engine", "modules", "computer", "app", "services", "session", "service.go"))
 		if err != nil {
 			return err
 		}
@@ -113,11 +113,11 @@ func init() {
 		if err != nil {
 			return err
 		}
-		raised := strings.Replace(string(raw), "OpenBurst  = 32", "OpenBurst  = 1 << 20", 1)
+		raised := strings.Replace(string(raw), "openBurst  = 32", "openBurst  = 1 << 20", 1)
 		if raised == string(raw) {
 			return errors.New("the bound of connector sessions is not where this run expects it")
 		}
-		unlimited := filepath.Join(directory, "open.go")
+		unlimited := filepath.Join(directory, "service.go")
 		listed := filepath.Join(directory, "overlay.json")
 		overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{main: source, limited: unlimited}})
 		if err != nil {
