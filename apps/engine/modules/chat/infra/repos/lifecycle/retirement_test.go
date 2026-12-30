@@ -11,7 +11,6 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
@@ -19,58 +18,35 @@ import (
 // fixture lease models serialization but proves no native flock/rename/fsync.
 func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.Service, *app.Handle) {
 	t.Helper()
+	ctx := context.Background()
+	if bound {
+		r, p, s, _, c, i := homeCodecOwner(t)
+		if err := c.Observe(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+		completeCodecConversation(t, c)
+		// A repeated acknowledgement keeps the first revision in the proof.
+		if err := c.Acknowledge(ctx, i.Binding.OperationID); err != nil {
+			t.Fatal(err)
+		}
+		return r, p, s, c.AdmissionOwner().(*app.Handle)
+	}
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := admitOn(s, context.Background(), binding(), digest)
+	h, err := admitOn(s, ctx, binding(), digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bound {
-		if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := applyOn(s, context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: "cancel"}); err != nil {
-			t.Fatal(err)
-		}
-		return r, p, s, h
-	}
-	apply := func(c app.Change) *turn.Snapshot {
-		t.Helper()
-		view, err := applyOn(s, context.Background(), h, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return view
-	}
-	apply(app.Change{Action: app.Enqueue})
-	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
+	if err := withdrawOn(s, ctx, h); err != nil {
 		t.Fatal(err)
 	}
-	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := view.Binding
-	apply(app.Change{Action: app.Accept, Binding: b})
-	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "call"})
-	apply(app.Change{Action: app.ResolveComputer, Binding: b, CallID: "call"})
-	apply(app.Change{Action: app.Delta, Binding: b, Sequence: 1})
-	// Only a conversation may retire a durable completed result.
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture private answer")); err != nil {
-		t.Fatal(err)
-	}
-	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
-	e := turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 71, Confirmed: true}
-	apply(app.Change{Action: app.Settle, Quiescence: e})
-	apply(app.Change{Action: app.Release, Reservation: b.Reservation})
-	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
 	return r, p, s, h
 }
 
@@ -103,10 +79,10 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 		t.Fatal("retirement publication mismatch", err)
 	}
 	e := known.Write.Turns[0].Quiescence
-	if e.Sequence != 71 || e.Binding.Document.ViewID != "view" || p.closes != 1 || p.leased || !p.claim {
+	if e.Sequence != 4 || e.Binding.Document.ViewID != "fixture-view" || p.closes != 1 || p.leased || !p.claim {
 		t.Fatal("cleanup proof or permanent fence lost")
 	}
-	if strings.Contains(string(p.raw), "fixture private prompt") || strings.Contains(string(p.raw), "fixture private answer") {
+	if strings.Contains(string(p.raw), codecFixturePrompt) || strings.Contains(string(p.raw), codecFixtureAnswer) {
 		t.Fatal("private body persisted")
 	}
 	if err := old.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
@@ -364,47 +340,7 @@ func TestCheapReopenOriginValidationNeverCallsNativeIO(t *testing.T) {
 }
 
 func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
-	p := &physicalFixture{}
-	r, err := claimFixture(t, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := admitOn(s, context.Background(), binding(), digest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	apply := func(c app.Change) *turn.Snapshot {
-		t.Helper()
-		v, err := applyOn(s, context.Background(), h, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	apply(app.Change{Action: app.Enqueue})
-	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
-		t.Fatal(err)
-	}
-	view, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-failure")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := view.Binding
-	apply(app.Change{Action: app.Accept, Binding: b})
-	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "unresolved"})
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	apply(app.Change{Action: app.Acknowledge, ResultID: "failure"})
-	apply(app.Change{Action: app.Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "failure", Sequence: 12, Confirmed: true}})
-	apply(app.Change{Action: app.Release, Reservation: b.Reservation})
-	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
-		t.Fatal("unresolved actual owner retired", err)
-	}
+	r, p := storedCall(t, true)
 	stored, err := decode(p.raw, r.owner.limits)
 	if err != nil {
 		t.Fatal(err)
@@ -413,6 +349,8 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	for _, w := range stored.Writes {
 		retiring.Snapshot = w.Entry.After
 		switch w.Entry.Kind {
+		case "finish":
+			retiring.ResultPublication = w.Entry.ResultPublication
 		case "acknowledge":
 			retiring.AcknowledgedRevision = w.Revision
 		case "settle":

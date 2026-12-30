@@ -1176,16 +1176,11 @@ func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
 }
 
 func admitOn(s *lifecycleapp.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycleapp.Handle, error) {
-	r, err := s.Admit(ctx, lifecycleapp.AdmitCommand{Binding: b, Digest: digest})
-	if r == nil {
-		return nil, err
-	}
-	return r.Admission, err
+	return lifecycleapp.For(s).Admit(ctx, b, digest)
 }
 
 func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Handle) error {
-	_, err := s.WithdrawReadIntent(ctx, lifecycleapp.WithdrawReadIntentCommand{Admission: h})
-	return err
+	return lifecycleapp.For(s).Withdraw(ctx, h)
 }
 
 // rootEntries lists everything under a Chat root, so that a refusal can be held

@@ -6,12 +6,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Retention IO occurs outside the owner gate. The store must supply a
 // publication at the same physical Chat root. Late/lost replies are fenced in
 // both owners; no reload or compensating Retain can make the outcome known.
-func (s *Service) retainResult(ctx context.Context, m *mutation, request store.RetainRequest) error {
+func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload []byte, metadata conversation.Retained) error {
+	s := m.handle.owner
+	request := store.RetainRequest{Binding: m.handle.fixed, Result: result, Payload: append([]byte(nil), payload...), Conversation: metadata}
 	receipt, err := s.deps.Results.Retain(ctx, request)
 	s.deps.Gate.Lock()
 	current := s.current(ctx, m)

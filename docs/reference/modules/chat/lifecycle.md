@@ -46,8 +46,10 @@ The native journal and handoff writers take the shared
 [Chat root lock](../../../startup-recovery.md#chat-root-lock) before they create a
 claim, so neither shares a Chat root with a fresh session.
 
-The ordinary request owner calls `Admit` using its trusted admitted owner/session/
-task/TaskEpoch/participant/turn/operation identity and intent digest. These fields
+Composition obtains an `Owner` with `lifecycle.For(service)`. It opens conversations
+with `Owner.Create` or `Owner.Authorized` and starts a successor with `Owner.Follow`.
+`Owner.Admit` opens a bare read intent using the trusted owner/session/task/
+TaskEpoch/participant/turn/operation identity and intent digest. These fields
 must come from the real ordinary Chat request lifecycle, not be copied from an
 incoming Computer body, provider status or an ambient latest-task lookup. The
 profile/backend must match the captured scope. The actual queue admission and a
@@ -90,7 +92,7 @@ receipt.
 
 This guard grants no Computer access and creates no read intent, model engine or
 registry. File-derived conversations retain their existing Computer/disclosure
-guard. `CreateAuthorized` captures the function port before journal admission;
+guard. `Owner.Authorized` captures the function port before journal admission;
 legacy unguarded admission cannot replay that binding. A late invalid callback or
 context clears an earlier positive disclosure check under the owning gate.
 
@@ -107,16 +109,17 @@ another Follow of the same predecessor takes its place, and the replaced turn ca
 no longer be queued. Its exact replay keeps the creator's error. A restart holds
 no latest turn of its own and continues from the last completed predecessor.
 
-Nothing will start a conversation turn whose creator was refused the queueing,
-replaced or not, so `Retire` records it as cancelled with `NOT_DISPATCHED` before
-it checks the registry: a `cancel` and an `acknowledge` entry, one durable write
-each in operation ID order, and no release, since the turn never had a view.
+`Retire` settles conversation turns that never entered the queue and pending
+turns without a reservation. It writes `cancel` with `NOT_DISPATCHED` and
+`acknowledge` in operation ID order. These turns have no view to release.
+If another writer intervenes after a known cancellation, the same owner can
+resume the missing acknowledgement on the next retirement pass.
 `FreezeAdmissions` alone records nothing, and a turn whose creator is still
 queueing it is left alone and keeps retirement `Unsettled`. A write that is not
 confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
-model policy, mints the private account approval and calls `CreateAuthorized`.
+model policy, mints the private account approval and calls `Conversations.CreateAuthorized`.
 `apps/engine/modules/chat/inbound/rpc/turn` serves it;
 `apps/engine/modules/chat/app/services/turn` owns the handle registry and its order.
 It returns the original handle and immutable selection before Prepare or Send.
@@ -160,7 +163,7 @@ A read intent is a bare admission that a Computer preview reads through before
 anything is sent. Its promotion takes two steps, because the consumer still has
 checks of its own left after Chat has returned the turn:
 
-1. `StageConversation` captures the immutable input, selection and final Send
+1. `Owner.Stage` captures the immutable input, selection and final Send
    check on the exact admitted handle. It writes nothing and the turn stays
    `Admitted`, outside the queue. An exact repeat returns the same staged
    conversation; changed input conflicts.
@@ -172,16 +175,17 @@ checks of its own left after Chat has returned the turn:
    a refused turn. Repeating it after known writes does nothing. A lost write of
    either entry fences the owner and is never repeated.
 
-A staged turn cannot be reserved, so `PrepareNext` serves the other queued turns
-in their order. It refuses Send, Cancel, withdrawal, every other transition and
+A staged turn keeps its bare admission. `Service.PrepareNext` serves other queued
+turns in order. The staged turn refuses Send, `Owner.Withdraw`, transitions and
 delivery reads with `CHAT_TRANSITION` (`CHAT_LIFECYCLE_UNSETTLED` once the owner
-is unknown), keeps its admission, so nothing is admitted in its place, and keeps
-retirement `Unsettled`. It has no expiry and never becomes refused or cancelled
-by itself. It is not durable: the journal holds only the admission, and a restart
-restores no queue. `PromoteConversation`, for a consumer without checks of its
-own, does both steps under one hold of the Chat gate.
+is unknown). It blocks retirement and has no expiry. The journal holds only the
+admission and a restart restores no queue.
 
-The context of `Confirm` bounds only the wait for the writer. Once a write
+Consumers without a final check call `Owner.Promote` on the bare handle. It
+stages the queue entry under the gate, releases the gate for the journal write
+and publishes the conversation on a known receipt.
+
+The context of `Conversation.Confirm` bounds only the wait for the writer. Once a write
 starts, neither entry receives the caller's deadline or cancellation; `live` is
 what sees a gone caller. A crash between the two entries leaves a
 `promote-conversation` without its `cancel`. Replay holds that turn as it holds
@@ -200,15 +204,15 @@ while Chat's writer is held. That cannot deadlock. The Chat gate is free while
 `live` runs, so a holder of the fence or of the effects gate can still enter Chat.
 The writer is not a lock: nothing blocks on it. A caller that finds it taken gets
 `CHAT_LIFECYCLE_BUSY`, an observation reply included, whose event the desktop
-takes again; `Cancel` and `Finish` fence the owner instead. The only Go code that repeats on Busy is this promotion, which
-holds the effects gate and runs its stage and confirm in sequence. So no holder
+takes again. The promotion adapter repeats a Busy response while it holds
+the effects gate and runs stage and confirm in sequence. So no holder
 of a Computer lock waits for the writer. The writer is held for as long as the
 fence check takes, and overtaking it fences Chat as with any pending write.
 
 ### Waiting for another write
 
-Another conversation's write holds Chat's one writer. `StageConversation` and
-`Confirm` then answer `CHAT_LIFECYCLE_BUSY` before writing or changing anything.
+Another conversation's write holds Chat's one writer. `Owner.Stage` and
+`Conversation.Confirm` then answer `CHAT_LIFECYCLE_BUSY` before any change.
 Computer's peer adapter repeats exactly that answer every 10 ms until the
 caller's context ends or two seconds pass, holding Computer's effects gate and no
 Chat gate. Every other answer is final. The writer is held for a whole browser
@@ -261,11 +265,10 @@ identities and 128 unique Computer calls per turn.
 3. Check the same pending object, route, fence, context and committed revision
    before and after IO. Only the exact known receipt publishes the candidate.
    A success after withdrawal/cancellation cannot restore positive membership.
-4. Completion and Cancel serialize with the entire current callback. An accepted
-   idle completion/cancel withdraws membership before retention/journal IO. If a
-   closure overtakes an in-flight transaction, it immediately closes that route
-   and poisons the owner's unresolved transaction. It starts no parallel write or
-   compensating browser call. The late reply cannot publish its candidate.
+4. Completion serializes with the entire current callback. A terminal write
+   withdraws membership before retention or journal IO. A valid observation
+   cancelled during the browser read returns `Cancelled` before applying the
+   event. The cursor and another turn's pending write stay current.
 
 The initial owner permits one transaction in flight, including its coordinated
 browser effect. Other changes return classified `Busy` before IO. Pending or
@@ -339,33 +342,35 @@ unknown; even a later successful reply cannot restore membership. Browser errors
 and raw adapter diagnostics never become journal text. There is no eval, script,
 URL, cookie or storage capability. No second Chromium/DOM engine is introduced.
 
-`Apply` accepts a closed content-free transition set: Enqueue, Accept, AwaitOwner,
-Resume, Delta, Request/ResolveComputer, Acknowledge, Settle/SettlePrepared and
-Release. Irrelevant fields and crossed identities are refused before persistence.
-It records metadata only and executes no Computer operation or browser call.
-`Conversation.Observe` validates one bounded semantic event and maps it to those
-transitions. Cancel/Dispose use the existing browser port and exact reservation.
-Every incoming event must bind the captured view/document generation; body
-correlation cannot select another live handle. Source and controlled-port checks
-do not qualify all native cancellation and disposal outcomes.
+`Conversation.Send`, `Conversation.Observe` and `Conversation.Acknowledge` operate
+on the original turn. The private `Handle.transition` accepts Enqueue, Accept,
+AwaitOwner, Delta, Acknowledge, Settle and Release. It checks the fields and
+route before writing metadata. `Conversation.Observe` validates one event
+against the captured view and document generation. The handle can record
+provider identity on first acceptance and uses `Handle.finish` for terminal events.
+
+Historical journals can contain `resume`, `request-computer`, `resolve-computer`
+and `settle-prepared`. Replay validates these entries. The general cancellation
+helper `cancelOn` exists only in tests. Live cancellation belongs to specific
+paths such as `Owner.Withdraw`, a refused promotion, an undispatched Prepare
+and retirement of a turn that never started.
 
 ## Result, delivery and slot reuse
 
-`Finish` derives terminal state under the gate, withdraws membership, copies only
-bounded result bytes into the accepted retention port, then commits metadata.
+`Handle.finish` derives terminal state under the gate, withdraws membership and
+copies bounded result bytes into the retention port before committing metadata.
 Known retention must match route, result and byte count. Unknown retention or its
-late reply cannot publish result-ready or settled absence. Repeated Finish cannot
+late reply cannot publish result-ready or settled absence. Repeated completion cannot
 repeat retention. Normal startup uses the bounded durable result store. The
 journal retains exact publication metadata, not prompt/answer/raw error text;
 Activity remains content-free. Retirement re-reads the retained bytes before
 publishing its handoff. A stored file alone cannot establish a completed result,
 delivery ACK, settled lifecycle or reusable worker.
 
-Cancellation before Send retains the original known-cancel policy, including
-separate positive cleanup for a reserved surface. Cancellation after Send stays
-Unknown. Client ACK and positive exact lifecycle settlement are separate; both
-are required for Release. Historical identity/binding remains unchanged after
-slot reuse, and the old route cannot open the new document.
+`Conversation.Acknowledge` records delivery of the exact result. A bound turn
+also needs confirmed quiescence from `Conversation.Observe`. Whichever arrives
+last triggers release. A turn with an unknown outcome keeps its reservation.
+After slot reuse the old binding cannot open the new document.
 
 Result acknowledgement and frame acknowledgement remain different operations.
 The lifecycle generates bounded Responses frames; the external HTTP adapter is

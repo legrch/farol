@@ -272,7 +272,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversation.New(service)
+	facade := conversation.New(chatlifecycle.For(service))
 	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turnsvc.Dispatched{Turns: turns}, Clock: chatClock{}})
 	if err != nil {
 		t.Fatal(err)

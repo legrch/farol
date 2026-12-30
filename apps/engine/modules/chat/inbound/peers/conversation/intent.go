@@ -21,11 +21,10 @@ func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	admitted, err := f.service.Admit(ctx, lifecycle.AdmitCommand{Binding: toBinding(binding), Digest: digest})
+	h, err := f.service.Admit(ctx, toBinding(binding), digest)
 	if err != nil {
 		return nil, failure(err)
 	}
-	h := admitted.Admission
 	s, err := admissionsvc.New(h)
 	if err != nil {
 		return nil, failure(err)
@@ -45,19 +44,18 @@ func (f *Facade) PromoteReadIntent(ctx context.Context, r *ReadIntent, input Inp
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	promoted, err := f.service.PromoteConversation(ctx, lifecycle.PromoteConversationCommand{Admission: r.actual, Input: toInput(input)})
+	promoted, err := f.service.Promote(ctx, r.actual, toInput(input))
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: promoted.Conversation}, nil
+	return &Handle{facade: f, current: promoted}, nil
 }
 
 func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
 		return failure(lifecycle.Invalid)
 	}
-	_, err := f.service.WithdrawReadIntent(ctx, lifecycle.WithdrawReadIntentCommand{Admission: r.actual})
-	return failure(err)
+	return failure(f.service.Withdraw(ctx, r.actual))
 }
 
 // Admission captures the existing current-owner projection from THIS handle.

@@ -16,27 +16,27 @@ func (c *Conversation) Live() Live { return Live{c} }
 
 // Conversations is this owner as the service of live turns asks for it. It
 // names in the port's words the failures that lose nothing.
-type Conversations struct{ owner *Service }
+type Conversations struct{ owner Owner }
 
 var _ capability.Conversations = (*Conversations)(nil)
 
 // NewConversations returns the port over owner.
-func NewConversations(owner *Service) *Conversations { return &Conversations{owner: owner} }
+func NewConversations(owner *Service) *Conversations { return &Conversations{owner: For(owner)} }
 
 func (c *Conversations) Create(ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
-	created, err := c.owner.CreateConversation(ctx, CreateConversationCommand{Input: input})
+	created, err := c.owner.Create(ctx, input)
 	if created == nil {
 		return nil, err
 	}
-	return created.Conversation.Live(), err
+	return created.Live(), err
 }
 
 func (c *Conversations) CreateAuthorized(ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (capability.LiveConversation, error) {
-	created, err := c.owner.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
+	created, err := c.owner.Authorized(ctx, input, authorization)
 	if created == nil {
 		return nil, err
 	}
-	return created.Conversation.Live(), err
+	return created.Live(), err
 }
 
 // Follow refuses a conversation that this owner did not admit.
@@ -45,11 +45,11 @@ func (c *Conversations) Follow(ctx context.Context, previous capability.LiveConv
 	if !ok {
 		return nil, Invalid
 	}
-	followed, err := c.owner.FollowConversation(ctx, FollowConversationCommand{Previous: live.Conversation, Input: input})
+	followed, err := c.owner.Follow(ctx, live.Conversation, input)
 	if followed == nil {
 		return nil, err
 	}
-	return followed.Conversation.Live(), err
+	return followed.Live(), err
 }
 
 // PrepareNext names the turn that the reserved page belongs to. Only the refusal
