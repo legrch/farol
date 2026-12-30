@@ -335,9 +335,10 @@ type machine struct {
 	// changes numbers what the window asked for.
 	changes int
 	// before says how the last engine ended: "", "retired" or "killed".
-	before string
-	engine *engine
-	chat   *line
+	before    string
+	engine    *engine
+	chat      *line
+	execution wire.ComputerConnectorExecution
 	// version is the Codex the owner chose, and controls the further controls its
 	// schema proves.
 	version  string
@@ -587,6 +588,7 @@ func (m *machine) connect() {
 	must(t, err)
 	binding := launch.Opened.Endpoint.Binding
 	m.chat = newLine(t, stream, stream)
+	m.execution = launch.Opened.Execution
 	shake := m.chat.call("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
 	if shake.Status != "ok" {
 		t.Fatal("the connector's handshake ", shake.Status, text(shake.Code))

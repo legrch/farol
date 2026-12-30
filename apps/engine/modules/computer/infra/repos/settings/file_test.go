@@ -73,6 +73,37 @@ func TestSaveReplacesOnePrivateFile(t *testing.T) {
 	}
 }
 
+func TestAConfirmationAndAnInterruptedCheckSurviveReopening(t *testing.T) {
+	root, file, first := folder(t)
+	const proof = `{"tunnelId":"tunnel_fixture","connectorGeneration":2,"confirmedAt":"2026-12-20T10:00:00.000Z"}`
+	value, err := document.Decode([]byte(proof))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "connectors.secureMcp."
+	current := first.With(key+"generation", 2.0).With(key+"tunnelId", "tunnel_fixture").
+		With(key+"credential", "stored").With(key+"confirmed", value).
+		With("setup.verify.outcomeUnknown", true)
+	if _, err := file.Save(current, repo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	before := saved(t, root)
+	reopened, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := reopened.Load()
+	if err != nil || loaded == nil {
+		t.Fatal(err)
+	}
+	if !loaded.Flag("setup.verify.outcomeUnknown") || string(document.Compact(loaded.At(key+"confirmed"))) != proof {
+		t.Fatal("lost the interrupted check or the connector confirmation")
+	}
+	if _, err := reopened.Save(loaded, repo.DocumentFence{}); err != nil || saved(t, root) != before {
+		t.Fatal("the saved settings changed on restart", err)
+	}
+}
+
 func TestARefusedFenceWritesNothing(t *testing.T) {
 	root, file, first := folder(t)
 	if _, err := file.Save(first, repo.DocumentFence{}); err != nil {
