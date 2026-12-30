@@ -13,12 +13,14 @@ import (
 )
 
 func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T) {
-	f := newFixture(t)
-	first := f.turn()
-	f.selected(t, first)
-	second := first
-	second.Scope.TaskID = "other"
-	f.selected(t, second)
+	f := newHandoffFixture(t)
+	// The client of a task's effect and the observing one, over two routes.
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.handoff.Read(context.Background(), f.scope("other"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
 	clientErr, journalErr := errors.New("client unknown"), errors.New("journal unknown")
 	f.opened[0].err, f.journalErr = clientErr, journalErr
 	ctx := context.Background()
@@ -62,10 +64,12 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 }
 
 func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
-	f := newFixture(t)
+	f := newHandoffFixture(t)
 	ctx := context.Background()
 	f.open = func(c client.ProfileClient) (client.ProfileClient, error) { return c, nil }
-	f.selected(t, f.turn())
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
 	var absent *Service
 	for name, refused := range map[string]func() (*CloseResult, error){
 		"absent":  func() (*CloseResult, error) { return absent.Close(ctx, CloseCommand{}) },

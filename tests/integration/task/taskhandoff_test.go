@@ -85,8 +85,11 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	} else {
 		effect.DispatchID = "create"
 	}
-	grant := f.grant
-	return f.handoff.Dispatch(ctx, capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, effect)
+	grant, turn := f.grant, f.scope(1)
+	if action == task.Continue {
+		turn = f.scope(2) // A follow-up is its own turn.
+	}
+	return f.handoff.Dispatch(ctx, capability.HandoffScope{Turn: turn, Grant: &grant}, effect)
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
@@ -190,6 +193,65 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 	if err != nil || again != op.Receipt {
 		t.Fatal("replacement effect", again, err)
 	}
+}
+
+// observe records what the provider tells of one turn, as the handoff does when
+// it reads a task.
+func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
+	t.Helper()
+	grant := f.grant
+	err := f.handoff.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+		before, err := route.Read(ctx, "task")
+		if err != nil {
+			return err
+		}
+		seen, err := turn.Observe(ctx, before.Task.Binding, at)
+		if err != nil {
+			return err
+		}
+		next, err := before.Task.Observe(seen.Reference, seen.Lifecycle, seen.Result)
+		if err != nil {
+			return err
+		}
+		return route.Observe(ctx, *before, next)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTaskHandoffParticipantWithdrawalDuringContinueHistoryPreventsNewTurn(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	ctx := context.Background()
+	created, err := f.send(t, ctx, task.Create, "create")
+	if err != nil || created.State != task.Known {
+		t.Fatal(created, err)
+	}
+	f.task.Pipe.Complete("turn-1")
+	f.observe(t, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"})
+	launches := f.task.Pipe.Launches.Load()
+	var listed atomic.Bool
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
+		if q.Method == "thread/turns/list" {
+			listed.Store(true)
+			f.withdrawn.Store(true)
+		}
+		return nil
+	}
+	receipt, err := f.send(t, ctx, task.Continue, "follow")
+	if !listed.Load() {
+		t.Fatal("did not reach the history of the thread", receipt, err)
+	}
+	f.wrote(t, 1, 1)
+	// A new turn has a client of its own, and the refusal calls for no second one.
+	if f.task.Pipe.Launches.Load() != launches+1 {
+		t.Fatal("replacement client", f.task.Pipe.Launches.Load(), launches)
+	}
+	op, lookup := f.task.Store.Lookup(ctx, "follow")
+	if lookup != nil || op == nil || op.Intent.Expected.ThreadID != "thread-exact" || op.Intent.Expected.TurnID != "turn-1" || receipt != op.Receipt {
+		t.Fatal("original exact parent lost", op, lookup, receipt, err)
+	}
+	f.keptBack(t, "follow")
 }
 
 func TestTaskHandoffDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
