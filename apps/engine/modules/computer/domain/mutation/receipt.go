@@ -7,21 +7,7 @@ import (
 
 // Matches checks the preimage and result while the requested content is still available.
 func (r Receipt) Matches(op Operation) bool {
-	return ValidNativeReceipt(r, op) && preimageMatches(op, r.BeforeSHA256) && resultMatches(op, r)
-}
-
-func preimageMatches(op Operation, observed *string) bool {
-	switch v := op.(type) {
-	case Scratch:
-		return observed == nil
-	case Write:
-		return v.ExpectedSHA256 == nil && observed == nil || v.ExpectedSHA256 != nil && observed != nil && *v.ExpectedSHA256 == *observed
-	case Edit:
-		return observed != nil && v.ExpectedSHA256 == *observed
-	case Remove:
-		return observed != nil && v.ExpectedSHA256 == *observed
-	}
-	return false
+	return ValidNativeReceipt(r, op) && checkVersion(op, r.BeforeSHA256) == nil && resultMatches(op, r)
 }
 
 // resultMatches says whether the receipt tells of the file that the operation asked

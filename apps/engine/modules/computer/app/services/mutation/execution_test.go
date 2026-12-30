@@ -23,7 +23,8 @@ func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
 		out.Receipt.AfterSHA256 = "changed"
 	}
 	b := f.store.record.Binding()
-	if b.Identity != f.selection.identity() || b.Connector != f.selection.Origin || f.connector.engine.terminal.Binding() != b || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
+	retained, _, err := f.connector.engine.inspect(nil)
+	if err != nil || retained == nil || b.Identity != f.selection.identity() || b.Connector != f.selection.Origin || retained.Binding() != b || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
 		t.Fatal("replayed effect or changed stored origin")
 	}
 	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
@@ -380,7 +381,8 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			prepared := connectorPreparedRecord(t, f)
 			f.store.record = prepared
 			out, err := f.connector.Execute(context.Background(), f.request)
-			if err != nil || out == nil || out.Phase != "outcome_unknown" || f.connector.engine.terminal.Phase() != state.Prepared {
+			peer, _, peerErr := f.connector.engine.attempt.Begin(prepared.Binding())
+			if err != nil || out == nil || out.Phase != "outcome_unknown" || peerErr != nil || peer == nil || peer.Phase() != state.Prepared {
 				t.Fatalf("prepared peer not retained read-only: %#v %v", out, err)
 			}
 			f.clock.now = f.lease.deadline
@@ -425,7 +427,8 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 				}
 				requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 			}
-			if guard.calls != 4 || f.store.loads != 2 || f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 || *f.connector.engine.binding != prepared.Binding() {
+			original, _, inspectErr := f.connector.engine.inspect(prepared)
+			if inspectErr != nil || original == nil || original.Binding() != prepared.Binding() || guard.calls != 4 || f.store.loads != 2 || f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
 				t.Fatal("prepared observation rebound, published or executed")
 			}
 		})

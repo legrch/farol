@@ -333,8 +333,8 @@ func TestOwnerObservationPathMustMatchEveryPhaseAndPublication(t *testing.T) {
 					t.Fatal(err)
 				}
 				f.store.record = record
-				f.service.engine.terminal = record
-				f.service.engine.publication = publication
+				f.service.engine.attempt.Begin(b)
+				f.service.engine.attempt.Finish(record, publication, nil)
 				_, err = f.service.Observe(context.Background(), OwnerObservation{"work", "other.md"})
 				requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 				observer, _ := NewOwnerObserver(f.selected, f.store)
@@ -370,5 +370,33 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
 	if f.native.calls != 1 || f.store.record.Phase() != state.Failed {
 		t.Fatal("owner policy change admitted old effect")
+	}
+}
+
+func TestOwnerInspectionRejectsChangedRequestDigest(t *testing.T) {
+	f := newOwnerFixture(t)
+	b := state.Binding{Identity: f.selected.identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
+	prepared, err := state.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.record = prepared
+	out, err := f.service.Execute(context.Background(), f.request)
+	if err != nil || out.Phase != "outcome_unknown" {
+		t.Fatal(out, err)
+	}
+	b.RequestDigest = strings.Repeat("b", 64)
+	other, err := state.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.record, err = other.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.Observe(context.Background(), OwnerObservation{"work", "note.md"})
+	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+	if f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
+		t.Fatal("inspection had effects")
 	}
 }

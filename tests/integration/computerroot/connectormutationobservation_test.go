@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -13,7 +14,7 @@ import (
 
 // Real connector/execution/read policy with injected journal, clock and endpoint.
 // No filesystem, socket, process, application, provider or write effect is run.
-func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *connectorMutationObservation, state.Identity) {
+func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, capability.CurrentMutationObservation, state.Identity) {
 	t.Helper()
 	s, journal, _, _, in := newConnectorFixture(t)
 	journal.approval.Capabilities = append(journal.approval.Capabilities, authority.Read)
@@ -147,10 +148,6 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 
 // mutationObservation admits one READ lease on the live slot, as the
 // self-test observations wire it.
-func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
-	out, err := mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Observation(ctx, mutationsvc.ObservationQuery{})
-	if err != nil {
-		return nil, err
-	}
-	return out.Observation, nil
+func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (capability.CurrentMutationObservation, error) {
+	return (mutationsvc.SelfTestSlot{Connector: s.Edits().Connector, Slot: s.SlotPort(slot)}).Disclosure(ctx)
 }

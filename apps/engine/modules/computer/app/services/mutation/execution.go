@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -12,24 +13,34 @@ func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*Co
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	if err := validateOwnerRequest(OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
+	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
+	if err != nil {
 		return nil, err
 	}
-	op := convert(r.Operation)
-	if op.Kind() != s.selected.Origin.Operation {
+	return s.execute(ctx, edit)
+}
+
+func (s *ConnectorService) execute(ctx context.Context, edit folder.Edit) (*ConnectorResult, error) {
+	if edit.Kind() != s.selected.Origin.Operation {
 		return nil, invalid()
 	}
-	digest, err := s.engine.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
-	if err != nil || !state.SHA256(digest) {
-		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
+	binding, err := s.engine.bind(edit, s.selected.identity(), s.selected.ComputerGeneration, s.selected.Origin)
+	if err != nil {
+		return nil, err
 	}
-	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: r.WorkspaceID,
-		ComputerGeneration: s.selected.ComputerGeneration, RelativePath: op.Path(), Connector: s.selected.Origin, RequestDigest: digest}
-	out, err := s.engine.executeBound(ctx, binding, op, nil)
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
 	if err != nil {
 		return nil, err
 	}
 	return connectorResponse(binding, out), nil
+}
+
+func (s *Service) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
+	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
+	if err != nil || !state.SHA256(digest) {
+		return state.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
+	}
+	return edit.Binding(id, generation, origin, digest), nil
 }
 
 // refusedAsHeld reports that the engine's one attempt ran nothing because the

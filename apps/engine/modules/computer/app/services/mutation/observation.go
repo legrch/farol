@@ -10,15 +10,8 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// ObservationQuery admits one READ lease on the slot.
-type ObservationQuery struct{}
-
-// ObservationResult is the admitted read authority.
-type ObservationResult struct{ Observation *Observation }
-
-// Observation admits one READ lease on the slot's route. A missing slot is
-// the Unavailable refusal.
-func (on Slotted) Observation(ctx context.Context, _ ObservationQuery) (*ObservationResult, error) {
+// observation admits one read lease for this slot.
+func (on Slotted) observation(ctx context.Context) (capability.CurrentMutationObservation, error) {
 	c := on.c
 	if c == nil || on.slot == nil || !on.slot.Routed() {
 		return nil, c.unavailable()
@@ -27,22 +20,20 @@ func (on Slotted) Observation(ctx context.Context, _ ObservationQuery) (*Observa
 	if err != nil {
 		return nil, err
 	}
-	return &ObservationResult{Observation: &Observation{profile: c.d.ProfileID, owner: c.d.OwnerID,
-		computer: c.d.ComputerID, lease: lease, clock: c.d.Clock, valid: c.d.Valid}}, nil
+	return &observation{profile: c.d.ProfileID, owner: c.d.OwnerID,
+		computer: c.d.ComputerID, lease: lease, clock: c.d.Clock, valid: c.d.Valid}, nil
 }
 
-// Observation is one ordinary READ lease protecting a retained receipt
+// observation is one ordinary READ lease protecting a retained receipt
 // lookup. It is unrelated to the original write lease and cannot dispatch
 // another mutation. The trusted root selects the live connector and stable
 // profile before any request lookup.
-type Observation struct {
+type observation struct {
 	profile, owner, computer string
 	lease                    Execution
 	clock                    port.Clock
 	valid                    func(string) bool
 }
-
-var _ capability.CurrentMutationObservation = (*Observation)(nil)
 
 func (c *Connector) unavailable() error {
 	if c == nil || c.d.Unavailable == nil {
@@ -53,7 +44,7 @@ func (c *Connector) unavailable() error {
 
 // WithMutationObservation runs inspect once under the lease's current READ
 // authority for path in workspace.
-func (s *Observation) WithMutationObservation(ctx context.Context, identity state.Identity, workspace, path string, inspect func() error) error {
+func (s *observation) WithMutationObservation(ctx context.Context, identity state.Identity, workspace, path string, inspect func() error) error {
 	if s == nil || s.lease == nil || s.clock == nil || s.valid == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
 		!state.ValidIdentity(identity) || identity.Scope != state.ScopeConnector || identity.OwnerID != s.owner ||
 		identity.ProfileID != s.profile || identity.ComputerID != s.computer || !s.valid(workspace) || !state.RelativePath(path) {
