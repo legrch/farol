@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
@@ -12,7 +14,7 @@ type Lifecycle struct{}
 
 // Frame writes each frame as an object with sorted keys. The message item is
 // always output 0, with its one content part 0.
-func (Lifecycle) Frame(e capability.ResponseEvent) ([]byte, error) {
+func (Lifecycle) Frame(e stream.ResponseEvent) ([]byte, error) {
 	frame := map[string]any{"type": e.Type, "sequence_number": e.Sequence}
 	switch e.Type {
 	case "response.created", "response.completed", "response.failed":
@@ -37,7 +39,7 @@ func (Lifecycle) Frame(e capability.ResponseEvent) ([]byte, error) {
 	return json.Marshal(frame)
 }
 
-func responseRecord(r capability.ResponseSnapshot, failed bool) map[string]any {
+func responseRecord(r stream.ResponseSnapshot, failed bool) map[string]any {
 	items := []any{}
 	if r.Message != nil {
 		items = append(items, messageItem(*r.Message))
@@ -53,7 +55,7 @@ func textPart(text string) map[string]any {
 	return map[string]any{"type": "output_text", "text": text, "annotations": []any{}}
 }
 
-func messageItem(m capability.ResponseMessage) map[string]any {
+func messageItem(m stream.ResponseMessage) map[string]any {
 	content := []any{}
 	if m.Text != "" {
 		content = append(content, textPart(m.Text))

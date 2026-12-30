@@ -20,7 +20,7 @@ func (h *Handle) cancelUnstarted(ctx context.Context) error {
 		after, err := q.Cancel(h.fixed.Identity(), h.fixed.OperationID)
 		if err == nil {
 			frames = h.frames.Clone()
-			err = failureFrames(h, after.Result.Code, frames)
+			err = h.responses(frames).Failed(h.output, after.Result.Code)
 		}
 		if err == nil {
 			h.closed, h.retirementCancel = true, true

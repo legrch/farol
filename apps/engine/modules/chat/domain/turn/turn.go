@@ -202,6 +202,12 @@ func (s Snapshot) Live() (bool, error) {
 // sent the message.
 const NotSent = "SEND_NOT_SENT"
 
+// Bare reports an admission that nothing has moved yet: not queued, without a
+// page, a Send, a result or an outstanding call.
+func (s Snapshot) Bare() bool {
+	return s.Phase == Admitted && !s.Reserved && !s.Bound && !s.SendIntent && !s.HasResult && s.OutstandingCallID == ""
+}
+
 // Unsent reports whether the turn ended without its message: it was cancelled
 // before its Send, or its page is known not to have sent it. A turn that was
 // accepted was sent, whatever its result says.

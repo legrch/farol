@@ -49,7 +49,7 @@ func TestReadIntentWithdrawalRefusesOtherOwnersAndNonBareTurns(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "queued":
-				applyOK(t, s, h, Change{Action: Enqueue})
+				applyOK(t, s, h, change{Action: actionEnqueue})
 			case "sent":
 				running(t, s, h)
 			case "completed":

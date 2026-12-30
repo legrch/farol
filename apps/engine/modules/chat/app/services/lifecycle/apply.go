@@ -8,20 +8,20 @@ import (
 )
 
 // Metadata changes never dispatch browser work or retain bytes.
-type Action string
+type action string
 
 const (
-	Enqueue     Action = "enqueue"
-	Accept      Action = "accept"
-	AwaitOwner  Action = "await-owner"
-	Delta       Action = "delta"
-	Acknowledge Action = "acknowledge"
-	Settle      Action = "settle"
-	Release     Action = "release"
+	actionEnqueue     action = "enqueue"
+	actionAccept      action = "accept"
+	actionAwaitOwner  action = "await-owner"
+	actionDelta       action = "delta"
+	actionAcknowledge action = "acknowledge"
+	actionSettle      action = "settle"
+	actionRelease     action = "release"
 )
 
-type Change struct {
-	Action      Action
+type change struct {
+	Action      action
 	Binding     turn.Binding
 	Reservation turn.Reservation
 	Sequence    uint64
@@ -29,11 +29,11 @@ type Change struct {
 	Quiescence  turn.QuiescenceEvidence
 }
 
-func (h *Handle) transition(ctx context.Context, change Change) (*turn.Snapshot, error) {
+func (h *Handle) transition(ctx context.Context, c change) (*turn.Snapshot, error) {
 	s := h.owner
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := apply(q, h.fixed, change)
-		return repo.JournalEntry{Binding: h.fixed, Kind: string(change.Action), Before: before, After: after, Quiescence: change.Quiescence, Closed: h.closed}, err
+		after, err := apply(q, h.fixed, c)
+		return repo.JournalEntry{Binding: h.fixed, Kind: string(c.Action), Before: before, After: after, Quiescence: c.Quiescence, Closed: h.closed}, err
 	})
 	if err != nil {
 		return nil, err

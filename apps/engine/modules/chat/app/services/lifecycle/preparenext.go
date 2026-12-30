@@ -137,7 +137,7 @@ func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn
 	frames := h.frames
 	if err == nil && h.conversation != nil {
 		frames = h.frames.Clone()
-		err = failureFrames(h, after.Result.Code, frames)
+		err = h.responses(frames).Failed(h.output, after.Result.Code)
 	}
 	if err != nil {
 		s.unknown = true

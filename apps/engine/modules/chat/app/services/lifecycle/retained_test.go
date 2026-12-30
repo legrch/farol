@@ -97,7 +97,7 @@ func TestRetainedContinuationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
-	w.before = func() { applyOK(t, s, s.handles[i.Binding.OperationID], Change{Action: Enqueue}) }
+	w.before = func() { applyOK(t, s, s.handles[i.Binding.OperationID], change{Action: actionEnqueue}) }
 	c, err := continued(s, ctx, w, i, retainedGuard)
 	if c == nil || err != Unavailable || j.count() != 2 {
 		t.Fatal("creator lost its own refusal", c, err, j.count())

@@ -525,42 +525,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Accept"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Acknowledge"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Action"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses AwaitOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
       "detail": "No other production package uses Cancelled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Change"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Delta"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Enqueue"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -571,21 +536,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/lifecycle",
       "detail": "No other production package uses Mismatch"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses PromptBytesLimit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Release"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Settle"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

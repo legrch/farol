@@ -2,8 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"errors"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -14,7 +12,7 @@ import (
 
 // The first text serving subset has explicit bounds, with no invented usage or
 // tools. A connector selection proves binding only, not a tool execution round.
-const PromptBytesLimit = 8192
+const promptBytesLimit = 8192
 const OutputBytesLimit = 8192
 
 // Conversation is minted from actual admission, never from a provider URL/ID.
@@ -43,105 +41,6 @@ func (c *Conversation) member() bool {
 
 type observationKey struct{}
 
-func (s *Service) createConversation(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
-	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
-	return s.createConversationFrom(ctx, input, target, nil, authorization, nil)
-}
-
-func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *continuation) (*Conversation, error) {
-	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
-		return nil, Invalid
-	}
-	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
-		return nil, Unavailable
-	}
-	if s.deps.Browser == nil {
-		return nil, Unavailable
-	}
-	if err := retained.current(ctx); err != nil {
-		return nil, err
-	}
-	digest, err := s.conversationDigest(input.Binding, target, input.Prompt, retained)
-	if err != nil {
-		return nil, err
-	}
-	s.deps.Gate.Lock()
-	if err := s.available(ctx); err != nil {
-		s.deps.Gate.Unlock()
-		return nil, err
-	}
-	if h := s.handles[input.Binding.OperationID]; h != nil {
-		defer s.deps.Gate.Unlock()
-		if !h.replays(input.Binding, digest, &Conversation{target: target, sendAuthorization: authorization, retained: retained}) {
-			return nil, turn.Conflict
-		}
-		// Exact known replay keeps the original guard and performs no new Send.
-		// Nothing here queues the turn, so an unqueued one is never a success.
-		return h.conversation, h.unqueued
-	}
-	s.deps.Gate.Unlock()
-	c := &Conversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization, retained: retained}
-	if previous == nil {
-		c.root = c
-	} else {
-		c.root = previous.root
-	}
-	h, err := s.admit(ctx, input.Binding, digest, c)
-	if err != nil {
-		return nil, err
-	}
-	if h.conversation != c {
-		// An exact twin admitted this turn after the lookup above. It queues it.
-		s.deps.Gate.Lock()
-		defer s.deps.Gate.Unlock()
-		return h.conversation, h.unqueued
-	}
-	if err := retained.current(ctx); err != nil {
-		return c, s.keepUnqueued(h, err)
-	}
-	_, err = h.transition(ctx, Change{Action: Enqueue})
-	if err != nil {
-		return c, s.keepUnqueued(h, err)
-	}
-	return c, nil
-}
-
-// replays reports whether an admission asks for exactly this handle's turn. The
-// owner's gate is held.
-func (h *Handle) replays(binding turn.TurnBinding, digest string, c *Conversation) bool {
-	return h.fixed == binding && h.digest == digest && h.conversation != nil && h.target == c.target &&
-		sameRetained(h.conversation.retained, c.retained) && (h.sendAuthorization == nil) == (c.sendAuthorization == nil)
-}
-
-// keepUnqueued records the answer an exact replay repeats and returns it. A
-// queueing already published by another writer stays. The creator gives up
-// here, so another write that held the owner is not reported as Busy: that
-// would promise a queueing that nobody is doing.
-func (s *Service) keepUnqueued(h *Handle, err error) error {
-	if errors.Is(err, Busy) {
-		err = Unavailable
-	}
-	s.deps.Gate.Lock()
-	defer s.deps.Gate.Unlock()
-	if h.unqueued != nil {
-		h.unqueued = err
-	}
-	return err
-}
-func (s *Service) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
-	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
-		return "", Unavailable
-	}
-	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
-	if err != nil {
-		return "", Invalid
-	}
-	digest, err := s.deps.IntentDigests.Digest(bytes)
-	if err != nil {
-		return "", Invalid
-	}
-	return digest, nil
-}
 func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return Invalid
@@ -180,7 +79,7 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 			return Mismatch
 		}
 		frames := h.frames.Clone()
-		if err := failureFrames(h, view.Result.Code, frames); err != nil {
+		if err := h.responses(frames).Failed(h.output, view.Result.Code); err != nil {
 			s.unknown = true
 			return Unsettled
 		}
@@ -266,7 +165,7 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if !member {
 		return Mismatch
 	}
-	view, err := h.transition(ctx, Change{Action: Acknowledge, ResultID: resultID})
+	view, err := h.transition(ctx, change{Action: actionAcknowledge, ResultID: resultID})
 	if err != nil {
 		return err
 	}
@@ -284,7 +183,7 @@ func (h *Handle) releaseIfReady(ctx context.Context, view turn.Snapshot) error {
 	if released {
 		return nil
 	}
-	_, err := h.transition(ctx, Change{Action: Release, Reservation: view.Reservation})
+	_, err := h.transition(ctx, change{Action: actionRelease, Reservation: view.Reservation})
 	return err
 }
 

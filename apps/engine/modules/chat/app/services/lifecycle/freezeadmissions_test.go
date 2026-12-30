@@ -38,9 +38,9 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel"})
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}})
-	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "cancel"})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}})
+	applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
 	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +56,8 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "result"); err != nil {
 		t.Fatal("original Send settlement blocked", err)
 	}
-	applyOK(t, s, h, Change{Action: Accept, Binding: b})
-	applyOK(t, s, h, Change{Action: Delta, Binding: b, Sequence: 1})
+	applyOK(t, s, h, change{Action: actionAccept, Binding: b})
+	applyOK(t, s, h, change{Action: actionDelta, Binding: b, Sequence: 1})
 	if err := historical(context.Background(), h, RequestComputer, b, "new-call"); !errors.Is(err, Frozen) {
 		t.Fatal("new Computer effect after freeze", err)
 	}

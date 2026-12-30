@@ -26,7 +26,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conv
 		return nil, Mismatch
 	}
 	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
-	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
+	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
@@ -104,7 +104,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conv
 // bare reads an admission that nothing has moved yet. The caller holds Gate.
 func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
 	view, err := s.queue.Snapshot(h.fixed.Identity())
-	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || !bareReadAdmission(view) {
+	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || !view.Bare() {
 		return turn.Snapshot{}, turn.Transition
 	}
 	return view, nil

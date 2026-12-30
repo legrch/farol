@@ -17,7 +17,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	handles := make([]*Handle, 6)
 	for n := range handles {
 		handles[n] = admit(t, s, fmt.Sprint(n))
-		applyOK(t, s, handles[n], Change{Action: Enqueue})
+		applyOK(t, s, handles[n], change{Action: actionEnqueue})
 	}
 	for n := 0; n < 5; n++ {
 		if _, err := prepareOn(s, context.Background(), 1000); err != nil {
@@ -37,20 +37,20 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failure"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Accept, Binding: binding})
-	applyOK(t, s, h, Change{Action: Delta, Binding: binding, Sequence: 1})
+	applyOK(t, s, h, change{Action: actionAccept, Binding: binding})
+	applyOK(t, s, h, change{Action: actionDelta, Binding: binding, Sequence: 1})
 	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := applyOn(s, context.Background(), h, Change{Action: Release, Reservation: binding.Reservation}); !errors.Is(err, turn.Unsettled) {
+	if _, err := applyOn(s, context.Background(), h, change{Action: actionRelease, Reservation: binding.Reservation}); !errors.Is(err, turn.Unsettled) {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})
-	if _, err := applyOn(s, context.Background(), h, Change{Action: Release, Reservation: binding.Reservation}); !errors.Is(err, turn.Unsettled) {
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "result"})
+	if _, err := applyOn(s, context.Background(), h, change{Action: actionRelease, Reservation: binding.Reservation}); !errors.Is(err, turn.Unsettled) {
 		t.Fatal("ACK alone released slot", err)
 	}
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 2, Confirmed: true}})
-	applyOK(t, s, h, Change{Action: Release, Reservation: binding.Reservation})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 2, Confirmed: true}})
+	applyOK(t, s, h, change{Action: actionRelease, Reservation: binding.Reservation})
 	next, err := prepareOn(s, context.Background(), 1000)
 	if err != nil || next.Lease.SlotOrdinal != binding.Reservation.Ordinal || next.Lease.SlotGeneration != binding.Reservation.Generation+1 || next.Lease.Identity.TaskID != handles[5].fixed.TaskID {
 		t.Fatal(next, err)
@@ -74,12 +74,12 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Accept, Binding: binding})
-	applyOK(t, s, h, Change{Action: AwaitOwner, Binding: binding})
+	applyOK(t, s, h, change{Action: actionAccept, Binding: binding})
+	applyOK(t, s, h, change{Action: actionAwaitOwner, Binding: binding})
 	expectCurrent(t, h, true)
 	historicalOK(t, h, Resume, binding, "")
 	historicalOK(t, h, RequestComputer, binding, "call")
-	if _, err := applyOn(s, context.Background(), h, Change{Action: Delta, Binding: binding, Sequence: 1}); !errors.Is(err, turn.Transition) {
+	if _, err := applyOn(s, context.Background(), h, change{Action: actionDelta, Binding: binding, Sequence: 1}); !errors.Is(err, turn.Transition) {
 		t.Fatal("output crossed outstanding call", err)
 	}
 	historicalOK(t, h, ResolveComputer, binding, "call")
@@ -88,7 +88,7 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 	}
 }
 
-func applyOn(s *Service, ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
+func applyOn(s *Service, ctx context.Context, h *Handle, change change) (*turn.Snapshot, error) {
 	if h.owner != s {
 		return nil, Invalid
 	}
@@ -98,24 +98,24 @@ func applyOn(s *Service, ctx context.Context, h *Handle, change Change) (*turn.S
 // Only old journals include resumptions and Computer calls. Exercise the
 // owner's normal writer and retirement proof without a public transition API.
 const (
-	Resume          Action = "resume"
-	RequestComputer Action = "request-computer"
-	ResolveComputer Action = "resolve-computer"
+	Resume          action = "resume"
+	RequestComputer action = "request-computer"
+	ResolveComputer action = "resolve-computer"
 )
 
-func historicalOK(t *testing.T, h *Handle, action Action, binding turn.Binding, callID string) {
+func historicalOK(t *testing.T, h *Handle, step action, binding turn.Binding, callID string) {
 	t.Helper()
-	if err := historical(context.Background(), h, action, binding, callID); err != nil {
+	if err := historical(context.Background(), h, step, binding, callID); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func historical(ctx context.Context, h *Handle, action Action, binding turn.Binding, callID string) error {
+func historical(ctx context.Context, h *Handle, step action, binding turn.Binding, callID string) error {
 	s := h.owner
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		entry := repo.JournalEntry{Kind: string(action), Binding: h.fixed, Before: before, CallID: callID}
+		entry := repo.JournalEntry{Kind: string(step), Binding: h.fixed, Before: before, CallID: callID}
 		var err error
-		switch action {
+		switch step {
 		case Resume:
 			entry.After, err = q.Resume(binding)
 		case RequestComputer:
@@ -139,8 +139,8 @@ func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
 	const answer = "fixture private answer"
 	s, j, _, results := owner(t)
 	h := admit(t, s, "1")
-	apply := func(change Change) { t.Helper(); applyOK(t, s, h, change) }
-	apply(Change{Action: Enqueue})
+	apply := func(change change) { t.Helper(); applyOK(t, s, h, change) }
+	apply(change{Action: actionEnqueue})
 	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -149,18 +149,18 @@ func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := view.Binding
-	apply(Change{Action: Accept, Binding: b})
+	apply(change{Action: actionAccept, Binding: b})
 	historicalOK(t, h, RequestComputer, b, "call")
 	historicalOK(t, h, ResolveComputer, b, "call")
-	apply(Change{Action: AwaitOwner, Binding: b})
+	apply(change{Action: actionAwaitOwner, Binding: b})
 	historicalOK(t, h, Resume, b, "")
-	apply(Change{Action: Delta, Binding: b, Sequence: 1})
+	apply(change{Action: actionDelta, Binding: b, Sequence: 1})
 	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte(answer)); err != nil {
 		t.Fatal(err)
 	}
-	apply(Change{Action: Acknowledge, ResultID: "result"})
-	apply(Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 2, Confirmed: true}})
-	apply(Change{Action: Release, Reservation: b.Reservation})
+	apply(change{Action: actionAcknowledge, ResultID: "result"})
+	apply(change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 2, Confirmed: true}})
+	apply(change{Action: actionRelease, Reservation: b.Reservation})
 
 	want := []string{"admit", "enqueue", "reserve", "prepared", "dispatch", "send-settled", "accept", "request-computer", "resolve-computer", "await-owner", "resume", "delta", "finish", "acknowledge", "settle", "release"}
 	if j.count() != len(want) || results.calls != 1 || string(results.payload) != answer {

@@ -112,7 +112,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	refuseEnqueue := func(j *journalFixture) {
 		j.hook = func(w repo.JournalWrite) {
-			if w.Entry.Kind == string(Enqueue) {
+			if w.Entry.Kind == string(actionEnqueue) {
 				j.fault = "error"
 			}
 		}
@@ -191,7 +191,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 				t.Fatal(err)
 			}
 			refused() // Free space queues nothing by itself.
-			applyOK(t, s, c.handle, Change{Action: Enqueue})
+			applyOK(t, s, c.handle, change{Action: actionEnqueue})
 			writes := j.count()
 			if again, err := create(); again != c || err != nil || j.count() != writes {
 				t.Fatal("replay of a queued turn still refused", again == c, err)

@@ -468,3 +468,14 @@ func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAnUntouchedAdmissionIsBare(t *testing.T) {
+	if !(Snapshot{Phase: Admitted}).Bare() {
+		t.Fatal("untouched admission")
+	}
+	for _, moved := range []Snapshot{{Phase: Pending}, {Phase: Admitted, Reserved: true}, {Phase: Admitted, Bound: true}, {Phase: Admitted, SendIntent: true}, {Phase: Admitted, HasResult: true}, {Phase: Admitted, OutstandingCallID: "call"}} {
+		if moved.Bare() {
+			t.Fatalf("bare after it moved: %+v", moved)
+		}
+	}
+}

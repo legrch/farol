@@ -187,7 +187,7 @@ const pureSelectors = new Map([
 const words = new Set(
   `access account admission approval archive authority boot browse browser
   catalogue checkpoint claude client clock codex connector container control
-  conversation desktop domain egress execution farol filesystem gate git guard handoff id inference
+  conversation desktop domain egress execution farol filesystem gate git guard handle handoff id inference
   intent ipc journal lease lifecycle main migration mutation observation output
   parent policy port process provider rejection release repo reservation resolver response
   result state stream task turn update workflow workspace
