@@ -1,6 +1,8 @@
 package journal
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,44 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
+
+func TestACallIsRecordedTwice(t *testing.T) {
+	o := newOwner()
+	j, _, _ := opened(t, o)
+	end := j.Begin(client.JournalCall{Source: "ChatGPT", Kind: "computer_workspace_list", Target: client.JournalTarget{WorkspaceID: "w"}})
+	end(ok())
+	writer, counts, stored := j.Flush(context.Background(), time.Minute)
+	if writer != j.writer || !stored || string(counts) != `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}` {
+		t.Error(writer, string(counts), stored)
+	}
+	var phases []string
+	for _, body := range o.bodies(methodAppend) {
+		if _, told := body.Member("diagnostics"); told || body.Text("writer") != j.writer {
+			t.Errorf("%s", document.Compact(body))
+		}
+		for _, entry := range body.List("entries") {
+			phases = append(phases, entry.(*document.Object).Text("event.lifecycle.id")+" "+entry.(*document.Object).Text("event.lifecycle.phase"))
+		}
+	}
+	if strings.Join(phases, ",") != "id-2 started,id-2 observed" {
+		t.Error(phases)
+	}
+}
+
+// A call that cannot be recorded is counted and still served.
+func TestACallWithoutAnIDIsCounted(t *testing.T) {
+	o := newOwner()
+	j, _, ids := opened(t, o)
+	ids.err = errors.New("no randomness")
+	j.Begin(client.JournalCall{})(ok())
+	_, counts, _ := j.Flush(context.Background(), time.Minute)
+	if len(o.bodies(methodAppend)) == 0 || !strings.Contains(string(counts), `"droppedEntries":1,"unrecordedUncertainEntries":1`) {
+		t.Errorf("%s", counts)
+	}
+	if _, err := New(j.deps).Open(context.Background(), o, bound); err == nil {
+		t.Error("opened without a name")
+	}
+}
 
 func decoded(t *testing.T, text string) *document.Object {
 	t.Helper()

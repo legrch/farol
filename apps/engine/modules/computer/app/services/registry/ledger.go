@@ -1,6 +1,10 @@
 package registry
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
 
 // kept bounds what is remembered of the operations of one connection. One that
 // fell out is taken for new, as after a reconnect.
@@ -35,4 +39,18 @@ func (l *ledger[T]) drop(id string, value *T) {
 	}
 	delete(l.held, id)
 	l.order = slices.DeleteFunc(l.order, func(held string) bool { return held == id })
+}
+
+// start is one command, without its text or its input.
+type start struct {
+	asked  string
+	handle string
+	target client.JournalTarget
+}
+
+// locked runs one step on the commands that were started.
+func (r *Registry) locked(step func(*ledger[start])) {
+	held := <-r.state
+	step(held)
+	r.state <- held
 }

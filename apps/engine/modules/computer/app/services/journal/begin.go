@@ -15,6 +15,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+// Begin records that a call began.
+func (j *Journal) Begin(call client.JournalCall) func(*document.Object) {
+	began := j.deps.Clock.Now()
+	id, err := j.deps.IDs.NewID()
+	if err != nil {
+		j.lose()
+		return func(*document.Object) {}
+	}
+	event := lifecycle{id: id, call: call, binding: j.binding, began: began}
+	j.record(event.started(), false)
+	return func(answer *document.Object) { j.record(event.observed(answer, j.deps.Clock.Now()), true) }
+}
+
 // lifecycle is one call from its beginning to its end.
 type lifecycle struct {
 	id      string

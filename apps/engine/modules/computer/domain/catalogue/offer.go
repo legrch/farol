@@ -2,9 +2,11 @@ package catalogue
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // What an engine that offers an unusable set of methods is refused with. None
@@ -15,9 +17,9 @@ var (
 	ErrProcesses = failure.New(failure.Refused, "connector_process_capabilities_invalid")
 	ErrCodex     = failure.New(failure.Refused, "selected_codex_read_selection_invalid")
 	ErrTasks     = failure.New(failure.Refused, "TASK_CAPABILITY_UNAVAILABLE")
-	// ErrGeneration refuses a launch without a connector generation for an
+	// errGeneration refuses a launch without a connector generation for an
 	// engine that offers changes or commands.
-	ErrGeneration = failure.New(failure.Refused, "invalid_connector_generation")
+	errGeneration = failure.New(failure.Refused, "invalid_connector_generation")
 )
 
 const selectedRead = "task.codex.selected.read"
@@ -73,6 +75,33 @@ func Judge(capabilities []string, codex bool) (Offer, error) {
 	offer := Offer{served: map[string]bool{}}
 	for name := range times {
 		offer.served[name] = true
+	}
+	return offer, nil
+}
+
+// Eligible is what the engine offers to a connection that was opened so, where
+// that can be served.
+func Eligible(capabilities []string, opened connector.Opened) (Offer, error) {
+	offer, err := Judge(capabilities, opened.CodexRead != nil)
+	if err != nil {
+		return Offer{}, err
+	}
+	if read := opened.CodexRead; read != nil &&
+		(read.Binding.Provider != "codex" || read.Binding.HostID != "codex" || read.Binding.ProfileID != opened.Endpoint.Binding.ProfileID) {
+		return Offer{}, ErrCodex
+	}
+	// The engine tells the connector of a change or of a command by its
+	// generation, so zero names none. Compared as a number: "00" is zero too.
+	generation, err := strconv.ParseUint(opened.Endpoint.Binding.ConnectorGeneration, 10, 64)
+	if (offer.Serves("computer.workspace.write") || offer.Serves("computer.process.start")) && (err != nil || generation == 0) {
+		return Offer{}, errGeneration
+	}
+	if opened.Commands == authority.FullCommands && offer.Serves("computer.process.start") && !offer.Serves("computer.process.list") {
+		return Offer{}, ErrProcesses
+	}
+	offer.Commands = opened.Commands
+	if opened.ShellRefusal != nil {
+		offer.ShellRefusal = *opened.ShellRefusal
 	}
 	return offer, nil
 }

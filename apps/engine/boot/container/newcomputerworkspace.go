@@ -248,8 +248,8 @@ func ComputerHost(buildID string) *run.Service {
 // client of the Model Context Protocol.
 func ComputerServer() (*dispatch.Service, error) {
 	clock, ids := systemclock.System{}, connectorinfra.IDs{}
-	journals := journal.NewEntry(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
-	tools := registry.NewEntry(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
+	journals := journal.New(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
+	tools := registry.New(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
 	return dispatch.New(dispatch.Dependencies{Entry: connectorinfra.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
 }
 
