@@ -93,6 +93,7 @@ function build(init: Partial<Fixture> = {}) {
     buildIdentity,
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
+    trustedTemp: () => "/synthetic/temp",
     buildEnvironment: "owner-preview",
     settings,
     computerId,
@@ -122,6 +123,7 @@ describe("argument object", () => {
     const selection = selections[0]!;
     expect(Object.keys(selection)).toEqual([
       "abandon",
+      "codexRead",
       "compiledArtifact",
       "compiledResources",
       "compiledShell",
@@ -137,6 +139,7 @@ describe("argument object", () => {
       "browser",
     ]);
     expect(selection).toMatchObject({
+      codexRead: { hostId: "codex", trustedTemp: "/synthetic/temp" },
       compiledArtifact: "artifact",
       compiledResources: "resources",
       previousHostDrainConfirmed: true,
@@ -194,6 +197,7 @@ describe("argument object", () => {
     const selection = selections[0]!;
     expect(Object.keys(selection)).toEqual([
       "abandon",
+      "codexRead",
       "compiledArtifact",
       "compiledResources",
       "compiledShell",

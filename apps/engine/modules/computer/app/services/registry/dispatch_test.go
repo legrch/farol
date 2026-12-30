@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -160,4 +161,44 @@ func replayed(t *testing.T, line *document.Object) int {
 		}
 	}
 	return len(calls)
+}
+
+// Only the Task route expires. The Computer member stays connected.
+type expiringRoute struct {
+	*engine
+	clock   *clock
+	expires time.Time
+}
+
+func (r expiringRoute) Call(ctx context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+	if call.Method == "task.handoff.result" && !r.clock.Now().Before(r.expires) {
+		return client.MemberAnswer{Status: "unavailable", Code: "TASK_UNAVAILABLE"}, nil
+	}
+	answer, err := r.engine.Call(ctx, call)
+	if call.Method == "task.handoff.status" {
+		r.clock.Timer(time.Second)
+	}
+	return answer, err
+}
+
+func TestCombinedReadWithholdsStatusOnTaskExpiry(t *testing.T) {
+	success := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
+	for _, next := range success.exchanges {
+		if next.method != "task.handoff.status" {
+			continue
+		}
+		s := open(t, success.capabilities, []exchange{next})
+		s.session.Member = expiringRoute{s.engine, s.clock, s.clock.Now().Add(time.Second)}
+		raw, err := s.Call(context.Background(), "coding_task_status", document.Compact(document.New(pair("taskId", next.reply.Text("data.row.taskId")), pair("includeEvidence", true), pair("includeResult", true))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := document.Decode(raw)
+		answer := object(decoded).At("structuredContent")
+		if err != nil || answer.Text("status") != "unavailable" || answer.Text("code") != "TASK_UNAVAILABLE" || answer.At("data") != nil || s.engine.ended {
+			t.Fatal(string(raw), err)
+		}
+		return
+	}
+	t.Fatal("no recorded status")
 }

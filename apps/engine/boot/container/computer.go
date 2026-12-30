@@ -28,6 +28,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -44,6 +45,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -310,7 +312,7 @@ func peerOf(held rootinfra.Root) wire.Context {
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
-	return bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
+	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route.Issuer)), Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
 		}}))

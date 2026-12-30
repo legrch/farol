@@ -789,3 +789,28 @@ it.each([
     expect(selected.onEffectUnknown).not.toHaveBeenCalled();
   },
 );
+
+it("withholds the status if the task grant expires before the result", async () => {
+  let now = 0;
+  const expires = 1;
+  const selected = await mcp(every, (out, sent) => {
+    if (sent.method === "task.handoff.status") now = expires;
+    if (sent.method === "task.handoff.result" && now >= expires) {
+      out.status = "unavailable";
+      out.code = "TASK_UNAVAILABLE";
+      delete out.data;
+    }
+    return out;
+  });
+  const checked = await selected.call("coding_task_status", {
+    taskId,
+    includeResult: true,
+  });
+  expect(selected.sent).toHaveLength(2);
+  expect(checked.content).toMatchObject({
+    status: "unavailable",
+    code: "TASK_UNAVAILABLE",
+    requestId: selected.sent[0]!.options.id,
+  });
+  expect(checked.content).not.toHaveProperty("data");
+});

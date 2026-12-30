@@ -43,13 +43,23 @@ const (
 	tunnelName = "tunnel-client"
 )
 
-// switched is what the production source has no switch for: which rights a launch
-// gives. Only these lines differ between the engine of the journeys and the
-// released one.
+// The test launch chooses the handoff rights. Without a packaged restricted
+// shell, compose a test producer that refuses every launch before dispatch.
+// This exercises the real admission and grant, never native shell execution.
 var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/infra/launch/launch.go", "TrustedTemp: temp.Value}",
-		`TrustedTemp: temp.Value, Handoff: HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}}`},
+	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff.See = true",
+		`selected.Handoff = HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}`},
+	{"apps/engine/boot/container/slot.go", "import (\n", "import (\n\t\"os\"\n"},
+	{"apps/engine/boot/container/slot.go", "return s.processes }", `
+			if os.Getenv("HANDOFF_WITHHOLD_SHELL") == "1" {
+				return nil
+			}
+			if s.processes == nil {
+				return new(shellinfra.Factory).Select
+			}
+			return s.processes
+		}`},
 }
 
 var journeyEngine struct {
@@ -253,6 +263,17 @@ func (l *line) ask(method string, body any, operation string) <-chan *wire.Respo
 	return out
 }
 
+// await fails as soon as the engine answers without reaching the held request.
+// ask also bounds the wait if the engine never answers.
+func (m *machine) await(arrived <-chan struct{}, asked <-chan *wire.Response) {
+	m.t.Helper()
+	select {
+	case <-arrived:
+	case answer := <-asked:
+		m.t.Fatal("the request ended before reaching Codex: ", told(answer))
+	}
+}
+
 // told is an answer as a failure shows it.
 func told(response *wire.Response) string {
 	switch {
@@ -316,12 +337,13 @@ func must(t *testing.T, err error) {
 // machine is one Mac: the engine's profile, the owner's project and the Codex
 // that runs beside it. It outlives every engine.
 type machine struct {
-	t       *testing.T
-	root    string
-	rights  string
-	binary  string
-	codex   *appServer
-	project string
+	withholdShell bool
+	t             *testing.T
+	root          string
+	rights        string
+	binary        string
+	codex         *appServer
+	project       string
 	// What the owner selects: the proxy, where its server listens, the project of
 	// the route and the tunnel client.
 	executable, socket string
@@ -449,6 +471,9 @@ func (m *machine) launch(name string, flags ...string) *exec.Cmd {
 	m.t.Helper()
 	command := exec.Command(m.binary, append([]string{name}, flags...)...)
 	command.Env = []string{"HOME=" + m.at("home"), "PATH=/usr/bin:/bin", rightsName + "=" + m.rights}
+	if m.withholdShell {
+		command.Env = append(command.Env, "HANDOFF_WITHHOLD_SHELL=1")
+	}
 	command.Dir = m.at("home")
 	return command
 }

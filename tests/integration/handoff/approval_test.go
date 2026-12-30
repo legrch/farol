@@ -78,6 +78,7 @@ func (m *machine) approve() {
 	if m.folder = text(added.WorkspaceId); added.Status != "done" || m.folder == "" {
 		t.Fatal("the folder ", added.Status, " ", text(added.Code))
 	}
+	m.decide("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"})
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": "workspace"})
 	selected := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.change", "SettingsDocumentAnswer",
 		*asked("", "selectClient", map[string]any{"executablePath": m.tunnel.Path, "executableSha256": m.tunnel.Sha256, "version": "1.0.0",

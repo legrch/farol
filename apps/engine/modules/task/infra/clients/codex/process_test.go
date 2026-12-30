@@ -764,6 +764,40 @@ func TestNativeBoundariesOfOneCompositionShareOnlyTheReading(t *testing.T) {
 	}
 }
 
+func TestJournalChecksFoldersWithoutChangingThePinnedSocket(t *testing.T) {
+	s, _ := pinnedScratchSelection(t)
+	ctx := context.Background()
+	b := NativeBoundary().(*nativeBoundary)
+	if err := b.Verify(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(s.SocketPath, s.SocketPath+".old"); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		if err := b.VerifyJournal(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+			t.Fatal("journal access changed provider authority", err)
+		}
+	}
+	check()
+	listener, err := net.Listen("unix", s.SocketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	check()
+	if err := os.Rename(s.Binding.Project.GitCommonDirectory, s.Binding.Project.GitCommonDirectory+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.VerifyJournal(ctx, s); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("accepted a detached project", err)
+	}
+}
+
 func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 	// Each change keeps the size and the modification time.
 	changes := map[string]func(path string, data []byte, at time.Time) error{

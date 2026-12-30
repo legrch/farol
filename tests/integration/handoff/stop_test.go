@@ -47,7 +47,7 @@ func TestAStopDoesNotWaitForCodex(t *testing.T) {
 				}
 				arrived, run := m.codex.delay(change.vendor)
 				call := m.chat.ask("task.handoff."+name, change.body(m, made), "effect")
-				<-arrived
+				m.await(arrived, call)
 				answers := time.After(slow)
 
 				watching := m.chat.ask("computer.member.observe", wire.Empty{}, "")
