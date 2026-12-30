@@ -176,6 +176,28 @@ type Snapshot struct {
 	LifecycleSettled     bool
 }
 
+// Live reports whether the turn is still under way. An unknown effect is
+// Unsettled; a phase that disagrees with the presence of a result is Invalid.
+func (s Snapshot) Live() (bool, error) {
+	if s.Phase == Unknown || (s.HasResult && s.Result.Outcome == UnknownOutcome) {
+		return false, Unsettled
+	}
+	switch s.Phase {
+	case Admitted, Pending, Running, AwaitingOwner:
+		if s.HasResult {
+			return false, Invalid
+		}
+		return true, nil
+	case ResultReady, Delivered, Cancelled:
+		if !s.HasResult {
+			return false, Invalid
+		}
+		return false, nil
+	default:
+		return false, Invalid
+	}
+}
+
 // NotSent is the code of a turn that Failed because its page is known not to have
 // sent the message.
 const NotSent = "SEND_NOT_SENT"

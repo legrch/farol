@@ -6,7 +6,7 @@ import (
 
 // Reject irrelevant fields as well as crossed route evidence before any IO.
 func apply(q *turn.Queue, fixed turn.TurnBinding, c Change) (turn.Snapshot, error) {
-	i := identity(fixed)
+	i := fixed.Identity()
 	canonical := Change{Action: c.Action}
 	switch c.Action {
 	case Enqueue:

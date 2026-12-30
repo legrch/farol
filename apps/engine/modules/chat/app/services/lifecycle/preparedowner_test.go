@@ -40,7 +40,7 @@ func TestReadIntentUnconfirmedPromotionNeverTakesAnotherPreparation(t *testing.T
 	if _, err := prepareOn(s, ctx, 100); !errors.Is(err, turn.NotFound) {
 		t.Fatal("an unconfirmed turn was reserved", err)
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || view.Phase != turn.Admitted || view.Reserved || view.HasResult {
 		t.Fatal(view, err)
 	}

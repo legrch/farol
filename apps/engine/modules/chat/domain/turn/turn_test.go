@@ -443,3 +443,28 @@ func TestOneHomeAcceptanceAdoptsCIDWithoutChangingPhysicalIdentity(t *testing.T)
 		}
 	}
 }
+
+func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
+	for _, c := range []struct {
+		snapshot Snapshot
+		live     bool
+		err      error
+	}{
+		{Snapshot{Phase: Admitted}, true, nil},
+		{Snapshot{Phase: Pending}, true, nil},
+		{Snapshot{Phase: Running}, true, nil},
+		{Snapshot{Phase: AwaitingOwner}, true, nil},
+		{Snapshot{Phase: ResultReady, HasResult: true}, false, nil},
+		{Snapshot{Phase: Delivered, HasResult: true}, false, nil},
+		{Snapshot{Phase: Cancelled, HasResult: true}, false, nil},
+		{Snapshot{Phase: Unknown}, false, Unsettled},
+		{Snapshot{Phase: Running, HasResult: true, Result: Result{Outcome: UnknownOutcome}}, false, Unsettled},
+		{Snapshot{Phase: Running, HasResult: true}, false, Invalid},
+		{Snapshot{Phase: Delivered}, false, Invalid},
+		{Snapshot{Phase: "provider-ready"}, false, Invalid},
+	} {
+		if live, err := c.snapshot.Live(); live != c.live || err != c.err {
+			t.Fatal(c.snapshot.Phase, c.snapshot.HasResult, live, err)
+		}
+	}
+}

@@ -236,7 +236,7 @@ func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
 				if h == nil {
 					return
 				}
-				view, err := s.queue.Snapshot(identity(h.fixed))
+				view, err := s.queue.Snapshot(h.fixed.Identity())
 				if err != nil || view.Phase != turn.Admitted {
 					return
 				}
@@ -336,7 +336,7 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 			return
 		}
 		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-			after, err := q.Cancel(identity(other.handle.fixed), "cancel-other")
+			after, err := q.Cancel(other.handle.fixed.Identity(), "cancel-other")
 			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 		})
 		if err != nil {

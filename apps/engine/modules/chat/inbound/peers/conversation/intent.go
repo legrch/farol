@@ -3,7 +3,7 @@ package conversation
 import (
 	"context"
 
-	admissionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
@@ -25,7 +25,7 @@ func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 	if err != nil {
 		return nil, failure(err)
 	}
-	s, err := admissionsvc.New(h)
+	s, err := admissioncap.New(h)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -64,7 +64,7 @@ func (h *Handle) Admission() (*admission.Current, error) {
 	if h == nil || h.current == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	service, err := admissionsvc.New(h.current.AdmissionOwner())
+	service, err := admissioncap.New(h.current.AdmissionOwner())
 	if err != nil {
 		return nil, failure(lifecycle.Unavailable)
 	}

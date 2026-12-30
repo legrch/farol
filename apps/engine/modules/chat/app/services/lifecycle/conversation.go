@@ -210,7 +210,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 	if h.observing {
 		return Busy
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		return err
 	}
@@ -246,7 +246,7 @@ func (c *Conversation) Result(ctx context.Context) (*conversation.Result, error)
 	if h.observing {
 		return nil, Busy
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		return nil, err
 	}

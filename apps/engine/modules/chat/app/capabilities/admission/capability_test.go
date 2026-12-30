@@ -26,7 +26,7 @@ type ownerFixture struct {
 	ignore    bool
 }
 
-func fixture(t *testing.T) (*ownerFixture, *Guard) {
+func fixture(t *testing.T) (*ownerFixture, *Capability) {
 	t.Helper()
 	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
@@ -36,17 +36,17 @@ func fixture(t *testing.T) (*ownerFixture, *Guard) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := q.Admit(identity(fixed), strings.Repeat("a", 64))
+	view, err := q.Admit(fixed.Identity(), strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
 	owner := &ownerFixture{fixed: fixed, queue: q, callbacks: 1,
 		current: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
-	service, err := New(owner)
+	bound, err := New(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return owner, service
+	return owner, bound
 }
 
 func (o *ownerFixture) Binding() turn.TurnBinding { return o.fixed }
@@ -73,16 +73,16 @@ func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*capability.C
 }
 
 func TestCancelledAndInvalidReaderCannotInspect(t *testing.T) {
-	_, service := fixture(t)
+	_, bound := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := service.WithCurrent(ctx, func(*TaskBinding) error { t.Fatal("cancelled inspect"); return nil }); !errors.Is(err, Cancelled) {
+	if err := bound.WithCurrent(ctx, func(*TaskBinding) error { t.Fatal("cancelled inspect"); return nil }); !errors.Is(err, Cancelled) {
 		t.Fatal(err)
 	}
-	if err := service.WithCurrent(context.Background(), nil); !errors.Is(err, Invalid) {
+	if err := bound.WithCurrent(context.Background(), nil); !errors.Is(err, Invalid) {
 		t.Fatal(err)
 	}
-	if err := service.WithCurrent(nil, func(*TaskBinding) error { return nil }); !errors.Is(err, Invalid) {
+	if err := bound.WithCurrent(nil, func(*TaskBinding) error { return nil }); !errors.Is(err, Invalid) {
 		t.Fatal(err)
 	}
 	if s, err := New(nil); s != nil || !errors.Is(err, Unavailable) {

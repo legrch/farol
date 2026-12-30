@@ -46,7 +46,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 				return repo.JournalEntry{}, Mismatch
 			}
 		}
-		binding, err := q.ActiveBinding(identity(h.fixed))
+		binding, err := q.ActiveBinding(h.fixed.Identity())
 		if err != nil {
 			return repo.JournalEntry{}, err
 		}

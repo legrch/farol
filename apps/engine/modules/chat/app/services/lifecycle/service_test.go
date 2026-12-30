@@ -8,11 +8,11 @@ import (
 	"sync"
 	"testing"
 
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	admissionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -250,7 +250,7 @@ func applyOK(t *testing.T, s *Service, h *Handle, c Change) *turn.Snapshot {
 }
 func current(t *testing.T, h *Handle) (*admissioncontract.TaskBinding, error) {
 	t.Helper()
-	service, err := admissionsvc.New(h)
+	service, err := admissioncap.New(h)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func prepared(t *testing.T, s *Service, h *Handle) turn.Binding {
 	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func running(t *testing.T, s *Service, h *Handle) turn.Binding {
 func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 	s, j, _, _ := owner(t)
 	h := admit(t, s, "1")
-	service, _ := admissionsvc.New(h)
+	service, _ := admissioncap.New(h)
 	contract := admissioncontract.New(service)
 	entered, release := make(chan struct{}), make(chan struct{})
 	readDone := make(chan error, 1)

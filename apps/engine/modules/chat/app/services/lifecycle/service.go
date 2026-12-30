@@ -6,7 +6,6 @@ import (
 	"context"
 	"math"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -163,7 +162,7 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 	if s.handles[h.fixed.OperationID] != h {
 		return Mismatch
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		return Unsettled
 	}
@@ -224,7 +223,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	// A terminal turn has nothing left to close. Its late cancellation must
 	// not fence the next turn's writer. An in-flight close is still pending.
 	if closing && h.closed && !s.unknown {
-		if view, err := s.queue.Snapshot(identity(h.fixed)); err == nil && view.HasResult {
+		if view, err := s.queue.Snapshot(h.fixed.Identity()); err == nil && view.HasResult {
 			return nil, turn.Transition
 		}
 	}
@@ -246,7 +245,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
-	before, err := s.queue.Snapshot(identity(h.fixed))
+	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		return nil, err
 	}
@@ -441,17 +440,4 @@ func (s *Service) fail(m *mutation) error {
 		s.unknown = true
 	}
 	return Unsettled
-}
-
-func identity(b turn.TurnBinding) turn.Identity {
-	return turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
-}
-
-func validBinding(b turn.TurnBinding) bool {
-	for _, value := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
-		if !opaque.Valid(value) {
-			return false
-		}
-	}
-	return b.TurnGeneration > 0
 }

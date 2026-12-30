@@ -3,7 +3,6 @@
 package admission
 
 import (
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -28,8 +27,8 @@ type TaskBinding struct {
 	ParticipantID, TurnID      string
 }
 
-// Guard pins the original owner for each synchronous inspection.
-type Guard struct {
+// Capability pins the original owner for each synchronous inspection.
+type Capability struct {
 	owner capability.BoundTurn
 	fixed turn.TurnBinding
 }
@@ -37,30 +36,13 @@ type Guard struct {
 // New captures the owner handle and its immutable route correlation. Neither
 // construction nor Binding alone grants current admission; every phase calls
 // WithCurrent again. Trusted composition supplies the actual owning handle.
-func New(owner capability.BoundTurn) (*Guard, error) {
+func New(owner capability.BoundTurn) (*Capability, error) {
 	if owner == nil {
 		return nil, Unavailable
 	}
 	fixed := owner.Binding()
-	if !validBinding(fixed) {
+	if !fixed.Named() {
 		return nil, Invalid
 	}
-	return &Guard{owner: owner, fixed: fixed}, nil
-}
-
-func identity(binding turn.TurnBinding) turn.Identity {
-	return turn.Identity{ProfileID: binding.ProfileID, OwnerID: binding.OwnerID,
-		SessionID: binding.SessionID, TaskID: binding.TaskID, TurnID: binding.TurnID,
-		OperationID: binding.OperationID, Generation: binding.TurnGeneration}
-}
-
-func validBinding(binding turn.TurnBinding) bool {
-	for _, value := range []string{binding.ProfileID, binding.BackendGeneration,
-		binding.OwnerID, binding.SessionID, binding.TaskID, binding.ParticipantID,
-		binding.TurnID, binding.OperationID} {
-		if !opaque.Valid(value) {
-			return false
-		}
-	}
-	return binding.TurnGeneration > 0
+	return &Capability{owner: owner, fixed: fixed}, nil
 }

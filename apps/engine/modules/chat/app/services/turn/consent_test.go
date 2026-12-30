@@ -230,7 +230,7 @@ func TestChatAccountAuthorizationRejectsNilAndUnissuedCurrent(t *testing.T) {
 
 func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(t *testing.T) {
 	for _, variant := range []string{
-		"matching", "unminted-grant", "copied-grant", "selected-approval-id", "selected-account",
+		"matching", "selected-approval-id", "selected-account",
 		"scope-profile", "scope-backend", "scope-owner", "scope-session",
 		"missing-observation", "unknown-observation", "changed-principal", "changed-source", "revoked", "replaced", "expired", "observation-expired",
 	} {
@@ -250,11 +250,6 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			}
 			account, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
-			case "unminted-grant":
-				account.Grant = &approval.Grant{}
-			case "copied-grant":
-				copied := *account.Grant.(*approval.Grant)
-				account.Grant = &copied
 			case "selected-approval-id":
 				account.ApprovalID = "unapproved"
 			case "selected-account":

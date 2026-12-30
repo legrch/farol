@@ -2,6 +2,7 @@ package admission
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -9,8 +10,8 @@ import (
 
 // WithCurrent is a synchronous, no-IO guard. The inspect callback must be pure,
 // non-reentrant and complete under the owner's gate, including final disclosure.
-func (s *Guard) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
-	if s == nil || s.owner == nil || ctx == nil || inspect == nil {
+func (c *Capability) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
+	if c == nil || c.owner == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
 	if ctx.Err() != nil {
@@ -19,7 +20,7 @@ func (s *Guard) WithCurrent(ctx context.Context, inspect func(*TaskBinding) erro
 	calls := 0
 	var rejected error
 	var inspected error
-	err := s.owner.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
+	err := c.owner.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
 		calls++
 		if calls != 1 {
 			rejected = Unavailable
@@ -29,7 +30,7 @@ func (s *Guard) WithCurrent(ctx context.Context, inspect func(*TaskBinding) erro
 			rejected = Cancelled
 			return rejected
 		}
-		binding, err := s.project(current)
+		binding, err := c.project(current)
 		if err != nil {
 			rejected = err
 			return err
@@ -57,36 +58,28 @@ func (s *Guard) WithCurrent(ctx context.Context, inspect func(*TaskBinding) erro
 	return nil
 }
 
-func (s *Guard) project(current *capability.CurrentTurn) (*TaskBinding, error) {
+func (c *Capability) project(current *capability.CurrentTurn) (*TaskBinding, error) {
 	if current == nil {
 		return nil, nil
 	}
-	if current.Binding != s.fixed || current.Turn.Identity != identity(s.fixed) {
+	if current.Binding != c.fixed || current.Turn.Identity != c.fixed.Identity() {
 		return nil, Mismatch
 	}
 	if current.Persistence != capability.Committed {
 		return nil, Unsettled
 	}
-	view := current.Turn
-	if view.Phase == turn.Unknown || (view.HasResult && view.Result.Outcome == turn.UnknownOutcome) {
+	// A live phase restricts a real admission; it never creates one from
+	// provider status. The injected live owner is the source of membership.
+	live, err := current.Turn.Live()
+	switch {
+	case errors.Is(err, turn.Unsettled):
 		return nil, Unsettled
-	}
-	switch view.Phase {
-	case turn.Admitted, turn.Pending, turn.Running, turn.AwaitingOwner:
-		if view.HasResult {
-			return nil, Invalid
-		}
-		// These phases restrict a real admission; they never create one from
-		// provider status. The injected live owner is the source of membership.
-	case turn.ResultReady, turn.Delivered, turn.Cancelled:
-		if !view.HasResult {
-			return nil, Invalid
-		}
-		return nil, nil
-	default:
+	case err != nil:
 		return nil, Invalid
+	case !live:
+		return nil, nil
 	}
-	return &TaskBinding{OwnerID: s.fixed.OwnerID, SessionID: s.fixed.SessionID,
-		TaskID: s.fixed.TaskID, TaskEpoch: s.fixed.TaskEpoch,
-		ParticipantID: s.fixed.ParticipantID, TurnID: s.fixed.TurnID}, nil
+	return &TaskBinding{OwnerID: c.fixed.OwnerID, SessionID: c.fixed.SessionID,
+		TaskID: c.fixed.TaskID, TaskEpoch: c.fixed.TaskEpoch,
+		ParticipantID: c.fixed.ParticipantID, TurnID: c.fixed.TurnID}, nil
 }
