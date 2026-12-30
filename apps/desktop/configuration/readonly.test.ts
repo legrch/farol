@@ -1,3 +1,4 @@
+import { BridgeError } from "../bridge/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   scriptedChatgptPorts,
@@ -567,4 +568,74 @@ describe("readonly submit after a busy Chat", () => {
     expect(failureOf(await s.submit(1))).toBe("CHATGPT_CONVERSATION_BUSY");
     expect(s.state.conversation).toBe(successor);
   });
+});
+
+describe("the next click belongs to the answered preview", () => {
+  it.each([
+    [busy, "busy"],
+    [over("CHATGPT_CONVERSATION_REFUSED"), "send"],
+    [answered("refused", "CHATGPT_CONVERSATION_REFUSED"), "preserved"],
+    [answered("refused", busyCode), "preserved"],
+    [over(busyCode, true), "dropped"],
+    [over("CHATGPT_TASK_REQUIRES_REVIEW", true), "dropped"],
+    [over("SETTINGS_UNAVAILABLE"), "preserved"],
+  ] as const)("carries the exact decision for %s", async (reply, next) => {
+    const s = submitting();
+    s.state.replies = [reply];
+    const first = await s.submit(1);
+    expect(first).toMatchObject({
+      ok: false,
+      readPreview: { operationId, next },
+    });
+    expect(failureOf(first) === busyCode).toBe(next === "busy");
+    expect(s.asked()).toBe(1);
+    if (next === "send") {
+      expect(await s.submit(1)).toEqual(first);
+      expect(s.asked()).toBe(1);
+      expect(await s.submit(2)).toMatchObject({ ok: true });
+      expect(s.asked()).toBe(2);
+    }
+  });
+
+  it("holds the exact preview for review even without a conversation", async () => {
+    const s = submitting();
+    s.state.replies = [answered("unknown", "CHATGPT_TASK_REQUIRES_REVIEW")];
+    const first = await s.submit(1);
+    expect(first).toMatchObject({
+      readPreview: { operationId, next: "review" },
+    });
+    expect(await s.submit(2)).toEqual(first);
+    expect(s.asked()).toBe(1);
+    expect(await s.cancel()).toMatchObject({ ok: true });
+  });
+
+  it("holds a started turn even if a later read says refused", async () => {
+    const s = submitting();
+    s.chat.state.mockRejectedValue(new BridgeError("refused", busyCode));
+    const first = await s.submit(1);
+    expect(first).toMatchObject({
+      readPreview: { operationId, next: "given" },
+    });
+    expect(await s.submit(2)).toEqual(first);
+    expect(s.asked()).toBe(1);
+  });
+});
+
+it("does not submit after an unresolved discard, even with a fresh click", async () => {
+  const s = scene();
+  s.state.pending = pending();
+  s.state.kept = "CHATGPT_TASK_REQUIRES_REVIEW";
+  await s.handler.configureReadonly({
+    kind: "chatgpt.cancel-readonly-task",
+    operationId,
+  });
+  const result = await s.handler.configureReadonly({
+    kind: "chatgpt.submit-readonly-task",
+    operationId,
+    attemptId: attempt(1),
+  });
+  expect(result).toMatchObject({
+    readPreview: { operationId, next: "review" },
+  });
+  expect(s.events).toEqual(["discard"]);
 });

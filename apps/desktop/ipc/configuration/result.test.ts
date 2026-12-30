@@ -90,3 +90,22 @@ it("keeps a lost guide step unknown and rejects malformed answers", () => {
       }).success,
     ).toBe(false);
 });
+
+it("never retires a preview on a lost reply or invites a send on an unrelated refusal", () => {
+  const operationId = "11111111-1111-4111-8111-111111111111";
+  for (const [next, error] of [
+    ["dropped", "CHATGPT_CONVERSATION_UNCONFIRMED"],
+    ["send", "CHATGPT_TASK_REQUIRES_REVIEW"],
+    ["busy", "CHATGPT_CONVERSATION_REFUSED"],
+    ["given", "SETTINGS_UNAVAILABLE"],
+    ["review", "CHATGPT_CONVERSATION_BUSY"],
+  ]) {
+    expect(
+      ProductConfigurationReceiptSchema.safeParse({
+        ...failure,
+        error,
+        readPreview: { operationId, next },
+      }).success,
+    ).toBe(false);
+  }
+});

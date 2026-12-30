@@ -19,14 +19,13 @@ export const accountIntention = (
 export const sendIntention = (operationId: string): string =>
   `chat-readonly:send:${operationId}`;
 
-/**
- * Only a settled busy refusal proves the preview was not sent. A lost, unknown
- * or generic refused submission keeps its one attempt.
- */
+/** Busy has a dedicated refusal. A shared refusal needs the exact verdict. */
 export function sendableAgain(submission: Intent): boolean {
+  if (submission.state !== "refused") return false;
   return (
-    submission.state === "refused" &&
-    submission.code === "CHATGPT_CONVERSATION_BUSY"
+    submission.code === "CHATGPT_CONVERSATION_BUSY" ||
+    (submission.readPreview?.next === "send" &&
+      submission.code === "CHATGPT_CONVERSATION_REFUSED")
   );
 }
 
@@ -77,13 +76,20 @@ export function unresolvedPrepare(snapshot: WindowSnapshot): boolean {
       ].includes(intent.code ?? "");
     return !Object.values(snapshot.intents).some(
       (discard) =>
-        discard.id.startsWith(`${discardPrefix}${intent.id}:`) &&
-        discard.state === "applied",
+        (discard.id.startsWith(`${discardPrefix}${intent.id}:`) &&
+          discard.state === "applied") ||
+        (discard.readPreview?.next === "dropped" &&
+          discard.readPreview.prepareIntention === intent.id),
     );
   });
 }
 
 function discarded(snapshot: WindowSnapshot, operationId: string): boolean {
+  if (
+    snapshot.intents[sendIntention(operationId)]?.readPreview?.next ===
+    "dropped"
+  )
+    return true;
   const suffix = `:${operationId}`;
   return Object.values(snapshot.intents).some((intent) => {
     if (
@@ -142,7 +148,8 @@ export function previewControls(snapshot: WindowSnapshot) {
   const retained = unresolvedPrepare(snapshot) || visiblePreview !== null;
   const discardAttempt = current && snapshot.intents[discardIntention(current)];
   const discardAttempted = Boolean(
-    discardAttempt && !discardableAgain(discardAttempt),
+    submission?.readPreview?.next === "given" ||
+    (discardAttempt && !discardableAgain(discardAttempt)),
   );
   const accountAttempted = (action: "inspect" | "approve") =>
     Boolean(current && snapshot.intents[accountIntention(action, current)]);
@@ -154,6 +161,7 @@ export function previewControls(snapshot: WindowSnapshot) {
     submission,
     retained,
     discardAttempted,
+    discarding: Boolean(discardAttempt),
     inspectAttempted: accountAttempted("inspect"),
     approveAttempted: accountAttempted("approve"),
   };

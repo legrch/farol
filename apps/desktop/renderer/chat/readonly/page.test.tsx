@@ -433,6 +433,82 @@ describe("ChatReadonly bounded component", () => {
       });
     return { ...h, attempts, answer };
   }
+  it("allows one new click for a proven pre-queue refusal across remount", async () => {
+    const h = await approvedPreview();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "CHATGPT_CONVERSATION_REFUSED",
+      snapshot: h.configuration,
+      readPreview: { operationId, next: "send" },
+    });
+    await h.click("Send to ChatGPT");
+    await h.render("preserved");
+    expect(h.host.textContent).toContain("Nothing was queued.");
+    expect(h.attempts()).toHaveLength(1);
+    expect(h.button("Send to ChatGPT").disabled).toBe(false);
+    vi.mocked(h.f.api.configure).mockRejectedValueOnce(new Error("lost"));
+    await h.click("Send to ChatGPT");
+    await h.render("lost");
+    await h.click("Send to ChatGPT");
+    expect(h.attempts()).toHaveLength(2);
+    expect(new Set(h.attempts()).size).toBe(2);
+  });
+
+  it.each([
+    ["preserved", "CHATGPT_CONVERSATION_BUSY", operationId],
+    ["given", "CHATGPT_CONVERSATION_REFUSED", operationId],
+    ["review", "CHATGPT_TASK_REQUIRES_REVIEW", operationId],
+    ["send", "CHATGPT_CONVERSATION_REFUSED", otherOperationId],
+    ["send", "CHATGPT_CONVERSATION_UNCONFIRMED", operationId],
+    ["busy", "CHATGPT_CONVERSATION_REFUSED", operationId],
+  ])("holds %s with %s on %s", async (next, error, id) => {
+    const h = await approvedPreview();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error,
+      snapshot: h.configuration,
+      readPreview: { operationId: id, next },
+    });
+    await h.click("Send to ChatGPT");
+    await h.render("held");
+    expect(h.button("Send to ChatGPT").disabled).toBe(true);
+    await h.click("Send to ChatGPT");
+    expect(h.attempts()).toHaveLength(1);
+    if (next === "given")
+      expect(h.button("Discard preview").disabled).toBe(true);
+  });
+
+  it("retires the exact dropped preparation without asking for Discard", async () => {
+    const h = await approvedPreview();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "CHATGPT_TASK_REQUIRES_REVIEW",
+      snapshot: h.configuration,
+      readPreview: { operationId, next: "dropped" },
+    });
+    await h.click("Send to ChatGPT");
+    expect(h.c.getSnapshot().readPreview).toBeNull();
+    expect(h.host.textContent).not.toContain(operationId);
+    expect(h.button("Choose file…").disabled).toBe(false);
+    await h.render("dropped");
+    expect(h.host.textContent).not.toContain(operationId);
+    expect(h.attempts()).toHaveLength(1);
+    expect(
+      h.calls().filter((c) => c.kind === "chatgpt.cancel-readonly-task"),
+    ).toHaveLength(0);
+  });
+
+  it("never revives Send after a discard under review", async () => {
+    const h = await approvedPreview();
+    h.answer("CHATGPT_TASK_REQUIRES_REVIEW");
+    await h.click("Discard preview");
+    await h.render("withdrawal");
+    expect(h.button("Discard preview").disabled).toBe(false);
+    expect(h.button("Send to ChatGPT").disabled).toBe(true);
+    await h.click("Send to ChatGPT");
+    expect(h.attempts()).toHaveLength(0);
+  });
+
   const BUSY =
     "ChatGPT is busy with another request. Nothing was sent. You can send this preview again.";
   it("offers the same preview again after a confirmed busy Chat, including remount", async () => {

@@ -120,6 +120,16 @@ export function createConfigure(
       )
         return outcomeUnknown(intention);
     } else if (result.guide) return outcomeUnknown(intention);
+    const preview = !result.ok && result.readPreview;
+    if (
+      preview &&
+      (command.kind !== "chatgpt.submit-readonly-task" ||
+        command.operationId !== preview.operationId ||
+        before.readPreview?.value.operationId !== preview.operationId ||
+        before.readPreview.value.account?.state !== "approved" ||
+        snapshot().readPreview !== before.readPreview)
+    )
+      return outcomeUnknown(intention);
     const evidence = result.ok ? result.evidence : undefined;
     const answer = (revision: number | null = null): Answer => ({
       before,
@@ -149,6 +159,15 @@ export function createConfigure(
       if (lost) return lost;
     }
     const intent = configurationIntent(intention, outcome, steps.carries);
+    if (preview && before.readPreview) {
+      const { prepareIntention } = before.readPreview;
+      if (
+        preview.next === "dropped" &&
+        snapshot().readPreview === before.readPreview
+      )
+        patch({ readPreview: null });
+      return { ...intent, readPreview: { ...preview, prepareIntention } };
+    }
     if (intent.guide?.step === "stop" && intent.state === "unknown") {
       const current = snapshot();
       patch(

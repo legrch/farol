@@ -26,6 +26,31 @@ function submitted(data: unknown): ChatReadonlySubmitted | null {
     : null;
 }
 
+// A refused envelope has no preview verdict. Only the answered command
+// proves both that no turn was queued and that the preview still stands.
+export function readSubmission(answer: LedgerAnswer<ChatReadonlySubmitted>) {
+  if (answer.status !== "done") {
+    if (answer.code === "CHATGPT_TASK_REQUIRES_REVIEW")
+      return { next: "review", code: answer.code } as const;
+    if (answer.status === "unknown") return { next: "unknown" } as const;
+    return { next: "preserved", code: answer.code } as const;
+  }
+  const { started, code, dropped } = answer.value;
+  if (started) return { next: "started", started } as const;
+  if (!code) return { next: "unknown" } as const;
+  if (dropped) return { next: "dropped", code } as const;
+  switch (code) {
+    case "CHATGPT_TASK_REQUIRES_REVIEW":
+      return { next: "review", code } as const;
+    case "CHATGPT_CONVERSATION_BUSY":
+      return { next: "busy", code } as const;
+    case "CHATGPT_CONVERSATION_REFUSED":
+      return { next: "send", code } as const;
+    default:
+      return { next: "preserved", code } as const;
+  }
+}
+
 /**
  * The desktop's client of the Go owner of the read-only ChatGPT task: one
  * command each to preview a picked file, to approve the confirmed account, to

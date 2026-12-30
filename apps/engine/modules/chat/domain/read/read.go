@@ -7,6 +7,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -86,4 +87,31 @@ type Publication struct {
 type Turn struct {
 	HandleID string
 	Binding  turn.TurnBinding
+}
+
+// BeforeQueue keeps the task owner's verdict first. Only an otherwise current
+// preview can expire with its conversation or lack account approval.
+func BeforeQueue(verdict task.Verdict, saved, approved bool) task.Verdict {
+	switch {
+	case verdict.Code != "":
+		return verdict
+	case !saved:
+		return task.Refused(ErrExpired, true)
+	case !approved:
+		return task.Refused(ErrAccount, false)
+	default:
+		return verdict
+	}
+}
+
+// StartFailure decides whether a failed resolution or promotion left the
+// preview available. A busy indication cannot override an uncertain effect.
+func StartFailure(cause error, busy bool) *failure.Error {
+	if failure.Of(cause) != failure.Refused {
+		return failure.Wrap(failure.Unknown, ErrUnconfirmed.Code(), cause)
+	}
+	if busy {
+		return ErrConversationBusy
+	}
+	return ErrRefused
 }

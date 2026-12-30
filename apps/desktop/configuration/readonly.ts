@@ -5,6 +5,8 @@ import {
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import { workspaceDeniedPaths } from "./computer/denied";
+import { readSubmission } from "../bridge/chat/readonly";
+import type { ReadPreviewDecision } from "../ipc/configuration/result";
 import { BridgeError } from "../bridge/errors";
 import type { ChatStarted, ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/account/commands";
@@ -91,6 +93,27 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     ReadAccountConfirmation,
   } = ports;
 
+  // A withdrawal under review has no conversation client, but it must
+  // still prevent a new submit for this exact preview.
+  const reviewing = new WeakSet<PendingChatGptReadonlyTask>();
+
+  function previewFailure(
+    operationId: string,
+    next: ReadPreviewDecision["next"],
+    code: Parameters<typeof configurationFailure>[0],
+  ): ProductConfigurationResult {
+    // Reserve the dedicated busy reply for the writer's answered refusal.
+    // A name on an envelope or a dropped preview does not prove that.
+    const result = configurationFailure(
+      code === "CHATGPT_CONVERSATION_BUSY" && next !== "busy"
+        ? "CHATGPT_CONVERSATION_REFUSED"
+        : code,
+    );
+    return result.ok
+      ? result
+      : { ...result, readPreview: { operationId, next } };
+  }
+
   const facts = (): ChatTaskFacts =>
     taskFacts(configuration()?.snapshot(), buildIdentity.buildId);
 
@@ -170,6 +193,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                 evidence: chatGptReadonlyTaskPreview(pending),
               });
             }
+            reviewing.add(pending);
             const discarded = await discardPreparedReadonlyTask(pending);
             if (discarded.status !== "done") {
               return configurationFailure(discarded.code);
@@ -341,6 +365,12 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           if (!pending || pending.operationId !== command.operationId) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_NOT_FOUND");
           }
+          if (reviewing.has(pending))
+            return previewFailure(
+              pending.operationId,
+              "review",
+              "CHATGPT_TASK_REQUIRES_REVIEW",
+            );
           if (!operationLedger.open())
             return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
           const snapshot = configuration()!.snapshot();
@@ -371,8 +401,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
           const client = new ReadConversationClient(core.chat);
           const held = facts();
-          // Why Go started no turn; null while it may have.
-          let unsent: string | null = null;
+          let decision: ReturnType<typeof readSubmission> | undefined;
           const saved = retainedConversation.holds(pending.conversationMark);
           const confirmed =
             readonlyAccountConfirmations.get(pending)?.projection()?.state ===
@@ -389,23 +418,15 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               profiles: captured.snapshot.profiles,
               requested: {},
             });
-            if (answer.status !== "done") {
-              const { status, code } = answer;
-              // A drop whose intent stayed sent nothing either.
-              if (
-                status === "refused" ||
-                code === "CHATGPT_TASK_REQUIRES_REVIEW"
-              )
-                unsent = code;
-              throw new BridgeError(status, code);
-            }
-            const { started, code, dropped } = answer.value;
-            if (!started) {
-              if (dropped && pendingChatGptReadonlyTask() === pending)
-                setPendingChatGptReadonlyTask(null);
-              unsent = code!;
-              throw new BridgeError("refused", code!);
-            }
+            decision = readSubmission(answer);
+            if (decision.next === "unknown")
+              throw new BridgeError(
+                "unknown",
+                "CHATGPT_CONVERSATION_UNCONFIRMED",
+              );
+            if (decision.next !== "started")
+              throw new BridgeError("refused", decision.code);
+            const { started } = decision;
             if (started.handle.binding.taskId !== pending.operationId)
               throw new BridgeError("unknown", "read_chat_owner_crossed");
             return started;
@@ -423,28 +444,39 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                   ),
                 });
               } catch (error) {
-                // Nothing was queued or sent. Forget this client so the next
-                // click runs every check again, unless the stored conversation
-                // is no longer the one this attempt stored. Whatever is not
-                // known to be unsent keeps its attempt.
-                if (unsent) {
-                  if (goReadonlyConversation() === conversation)
-                    setGoReadonlyConversation(null);
-                  // An intent that stayed is what the owner has to review,
-                  // whatever the saved conversation says beside it.
-                  const reason = readonlyReason(unsent);
-                  return configurationFailure(
-                    (saved || reason === "CHATGPT_TASK_REQUIRES_REVIEW"
-                      ? null
-                      : retainedConversation.refusal()) ??
-                      reason ??
-                      "CHATGPT_TASK_JOURNAL_FAILED",
-                  );
+                if (
+                  !decision ||
+                  decision.next === "started" ||
+                  decision.next === "unknown"
+                ) {
+                  const failure =
+                    error instanceof BridgeError && error.state === "refused"
+                      ? "CHATGPT_CONVERSATION_REFUSED"
+                      : "CHATGPT_CONVERSATION_UNCONFIRMED";
+                  return decision?.next === "started"
+                    ? previewFailure(pending.operationId, "given", failure)
+                    : configurationFailure(failure);
                 }
-                return configurationFailure(
-                  error instanceof BridgeError && error.state === "refused"
-                    ? "CHATGPT_CONVERSATION_REFUSED"
-                    : "CHATGPT_CONVERSATION_UNCONFIRMED",
+                const { next, code } = decision;
+                if (next === "review") reviewing.add(pending);
+                if (
+                  next === "dropped" &&
+                  pendingChatGptReadonlyTask() === pending
+                )
+                  setPendingChatGptReadonlyTask(null);
+                if (goReadonlyConversation() === conversation)
+                  setGoReadonlyConversation(null);
+                const reason = readonlyReason(code);
+                const refusal =
+                  (saved || reason === "CHATGPT_TASK_REQUIRES_REVIEW"
+                    ? null
+                    : retainedConversation.refusal()) ??
+                  reason ??
+                  "CHATGPT_TASK_JOURNAL_FAILED";
+                return previewFailure(
+                  pending.operationId,
+                  refusal === code || next === "dropped" ? next : "preserved",
+                  refusal,
                 );
               } finally {
                 chatAdmission.release();
@@ -488,6 +520,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         try {
           const refused = await chatAdmission.refusal();
           if (refused) return configurationFailure(refused);
+          reviewing.add(pending);
           const discarded = await discardPreparedReadonlyTask(pending);
           if (discarded.status !== "done")
             return configurationFailure(discarded.code);
