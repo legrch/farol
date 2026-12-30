@@ -19,10 +19,10 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	case s.busy <- struct{}{}:
 		defer func() { <-s.busy }()
 	default:
-		return refusal(Failed), nil
+		return refusal(rollbackFailed), nil
 	}
 	if ctx.Err() != nil {
-		return refusal(Failed), nil
+		return refusal(rollbackFailed), nil
 	}
 	current, err := s.file.Read()
 	defer s.file.Close()
@@ -30,14 +30,14 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		return refusal(config.ErrLink.Error()), nil
 	}
 	if err != nil {
-		return refusal(Failed), nil
+		return refusal(rollbackFailed), nil
 	}
 	edit, err := config.Rollback(current.Text)
 	if err != nil {
 		return refusal(config.ErrMalformed.Error()), nil
 	}
 	if ctx.Err() != nil {
-		return refusal(Failed), nil
+		return refusal(rollbackFailed), nil
 	}
 	if edit.Selection || edit.Block {
 		if err = s.file.Save(current, edit.Text); err != nil {
@@ -45,7 +45,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 				return refusal(config.ErrLink.Error()), nil
 			}
 			if errors.Is(err, config.ErrChanged) {
-				return refusal(Failed), nil
+				return refusal(rollbackFailed), nil
 			}
 			return uncertain(), nil
 		}
@@ -59,8 +59,8 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	return &RollbackResult{Status: "done", Block: edit.Block, Selection: edit.Selection}, nil
 }
 
-const Failed = "MODEL_CONFIG_ROLLBACK_FAILED"
-const Unknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
+const rollbackFailed = "MODEL_CONFIG_ROLLBACK_FAILED"
+const rollbackUnknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
 func refusal(code string) *RollbackResult { return &RollbackResult{Status: "refused", Code: code} }
-func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: Unknown} }
+func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: rollbackUnknown} }

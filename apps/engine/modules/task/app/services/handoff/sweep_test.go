@@ -12,7 +12,7 @@ import (
 
 func unfinished(t *testing.T, e *engine) bool {
 	t.Helper()
-	out, err := e.Collect(context.Background(), CollectCommand{})
+	out, err := e.sweep(context.Background(), sweepCommand{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestCollectRequiresTheCurrentProfileGrant(t *testing.T) {
 	e = e.restart()
 	ctx := context.Background()
 	e.grant.Control = false
-	if _, err := e.Collect(ctx, CollectCommand{}); err != task.ErrUnavailable {
+	if _, err := e.sweep(ctx, sweepCommand{}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
 	e.grant.Control = true
@@ -214,11 +214,11 @@ func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 	e.codex.lost = ""
 	e.created(second)
 	e.codex.end(second, task.Completed, "answer")
-	look, err := e.Collect(t.Context(), CollectCommand{})
+	look, err := e.sweep(t.Context(), sweepCommand{})
 	if err != nil || !look.Unfinished || look.Last != e.taskID(first) {
 		t.Fatal(look, err)
 	}
-	if next, err := e.Collect(t.Context(), CollectCommand{After: look.Last}); err != nil || !next.Unfinished {
+	if next, err := e.sweep(t.Context(), sweepCommand{After: look.Last}); err != nil || !next.Unfinished {
 		t.Fatal(next, err)
 	}
 	op, err := e.store.Lookup(t.Context(), second)

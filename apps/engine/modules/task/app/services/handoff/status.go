@@ -20,7 +20,7 @@ type StatusQuery struct {
 //
 // Evidence is what Codex reported of the ended turn that Reference names; Farol
 // has checked none of it. EvidenceState says what became of an asked read and is
-// empty without one. Evidence is there only when it is EvidenceRead: none never
+// empty without one. Evidence is there only when it is evidenceRead: none never
 // means that the turn did nothing.
 type StatusResult struct {
 	Row             Row
@@ -54,13 +54,13 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: s.now(ctx, grant, found),
 		MayNeedApproval: found.Task.Lifecycle == task.Running && grant.ApprovalPolicy != "never"}
 	if q.IncludeEvidence {
-		out.EvidenceState = EvidenceTurnNotSeenEnded
+		out.EvidenceState = evidenceTurnNotSeenEnded
 		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
-			out.EvidenceState = EvidenceUnreadable
+			out.EvidenceState = evidenceUnreadable
 			if grant.Control {
 				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil && grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
-					out.Evidence, out.EvidenceState = &read, EvidenceRead
+					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
 		}
@@ -81,10 +81,10 @@ func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 type EvidenceState string
 
 const (
-	EvidenceRead EvidenceState = "read"
+	evidenceRead EvidenceState = "read"
 	// The turn ended, and what it reported could not be read now: another read
 	// runs, the call had too little time left, or Codex could not be read.
-	EvidenceUnreadable EvidenceState = "unreadable"
+	evidenceUnreadable EvidenceState = "unreadable"
 	// Nothing was read, for no end of the turn is seen.
-	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
+	evidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
 )

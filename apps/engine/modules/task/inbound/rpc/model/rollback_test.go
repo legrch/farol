@@ -15,7 +15,7 @@ func (r result) Rollback(context.Context, app.RollbackCommand) (*app.RollbackRes
 }
 
 func TestReceipt(t *testing.T) {
-	for _, answer := range []result{{Status: "done", Block: true}, {Status: "done", Selection: true}, {Status: "refused", Code: "MODEL_CONFIG_SYMLINK"}, {Status: "unknown", Code: app.Failed}} {
+	for _, answer := range []result{{Status: "done", Block: true}, {Status: "done", Selection: true}, {Status: "refused", Code: "MODEL_CONFIG_SYMLINK"}, {Status: "unknown", Code: "MODEL_CONFIG_ROLLBACK_FAILED"}} {
 		got, err := New(answer).Rollback(t.Context(), &taskv1.ModelRollback{})
 		if err != nil || got.Status != answer.Status || got.GetCode() != answer.Code || got.GetProviderBlockRestored() != answer.Block || got.GetProviderSelectionRestored() != answer.Selection || (got.Code == nil) != (answer.Status == "done") {
 			t.Fatal(got, err)
