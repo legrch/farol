@@ -36,3 +36,11 @@ func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResu
 	}
 	return &DeliverResult{Report: s.report(ctx, p, v)}, nil
 }
+
+func (e Engine) Deliver(ctx context.Context, p wf.Plan) (wf.Report, error) {
+	out, err := e.service.Deliver(ctx, DeliverCommand{Plan: p})
+	if out == nil {
+		return wf.Report{}, err
+	}
+	return out.Report, err
+}

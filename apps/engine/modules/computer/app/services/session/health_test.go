@@ -6,80 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/pkg/fake"
 )
-
-// observerDouble is the slot owner's observations. A call is logged with a
-// trailing "*" while the connector admission is held.
-type observerDouble struct {
-	calls     *calls
-	admission *fake.Admission
-
-	health, stopped *client.ConnectorHealth
-	polling         *client.ConnectorPolling
-	healthErr       error
-	stoppedErr      error
-	pollingErr      error
-	onStopped       func()
-	onPolling       func()
-
-	healthQuery     client.ConnectorHealthQuery
-	stoppedInstance string
-	pollingQuery    client.ConnectorPollingQuery
-}
-
-func (o *observerDouble) step(format string, args ...any) {
-	if enters, leaves := o.admission.Counts(); enters > leaves {
-		format += "*"
-	}
-	o.calls.add(format, args...)
-}
-
-func millis(v uint64) *uint64 { return &v }
-
-func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
-	o.step("observe health %s", a.name)
-	o.healthQuery = q
-	if o.healthErr != nil {
-		return nil, o.healthErr
-	}
-	if o.health != nil {
-		return o.health, nil
-	}
-	return &client.ConnectorHealth{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: millis(10), ValidUntilMillis: millis(20),
-		LastPollSuccessMillis: millis(30), LastResponseAcceptedMillis: millis(40), NextRetryMillis: millis(50)}, nil
-}
-func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*client.ConnectorHealth, error) {
-	o.step("observe stopped %s", a.name)
-	o.stoppedInstance = expected
-	if o.onStopped != nil {
-		o.onStopped()
-	}
-	if o.stoppedErr != nil {
-		return nil, o.stoppedErr
-	}
-	if o.stopped != nil {
-		return o.stopped, nil
-	}
-	return &client.ConnectorHealth{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}, nil
-}
-func (o *observerDouble) ObservePolling(_ context.Context, a parts, q client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
-	o.step("observe polling %s", a.name)
-	o.pollingQuery = q
-	if o.onPolling != nil {
-		o.onPolling()
-	}
-	if o.pollingErr != nil {
-		return nil, o.pollingErr
-	}
-	if o.polling != nil {
-		return o.polling, nil
-	}
-	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 7, Cycles: millis(1), Errors: millis(2), AgeSeconds: millis(3)}, nil
-}
 
 func (h *harness) health(q HealthQuery) (*HealthResult, error) {
 	return h.service.Health(context.Background(), q)
@@ -87,35 +16,6 @@ func (h *harness) health(q HealthQuery) (*HealthResult, error) {
 
 func (h *harness) healthQuery() HealthQuery {
 	return HealthQuery{Binding: h.binding, ExpectedInstanceID: "instance", Snapshot: &connection.Sample{RuntimeInstanceID: "instance", SnapshotAtMillis: 5}}
-}
-
-func (h *harness) requireAdmissionFree() {
-	h.t.Helper()
-	if enters, leaves := h.admission.Counts(); enters != leaves {
-		h.t.Fatal("the admission was kept", enters, leaves)
-	}
-}
-
-// observeState is everything an observation could touch.
-type observedState struct {
-	current                         *Slot[parts]
-	closing, uncertain              bool
-	closed                          Closed[parts]
-	hasClosed, hasRetained          bool
-	opens                           int
-	digest, closedParent, operation string
-}
-
-func (h *harness) state() observedState {
-	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
-		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
-	if slot := state.current; slot != nil {
-		state.closing, state.uncertain = slot.Closing(), slot.StartupUncertain()
-	}
-	if closed := h.service.closed; closed != nil {
-		state.closed, state.hasClosed = *closed, true
-	}
-	return state
 }
 
 // The current slot answers through its own attachment, under the admission,

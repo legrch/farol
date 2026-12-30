@@ -50,3 +50,15 @@ func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
 		t.Fatal("an overtaken call forgot the confirmation", proof, err)
 	}
 }
+
+func TestANewerStopDuringAProofLeavesItUnconfirmed(t *testing.T) {
+	s, repo, _ := fixture(t)
+	stop(t, s)
+	repo.releasing = func(string) { stop(t, s) }
+	if err := confirm(s, 0); !errors.Is(err, domain.ErrStop) {
+		t.Fatal(err)
+	}
+	if got := observe(t, s); !got.Unconfirmed {
+		t.Fatal(got)
+	}
+}

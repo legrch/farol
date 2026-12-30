@@ -10,11 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
-
-type noIdentity struct{ repo.Lifecycle }
 
 // A member lives by its lock and by nothing its marker says: one whose marker is
 // cut short is not overlooked.

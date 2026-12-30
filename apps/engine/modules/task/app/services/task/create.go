@@ -60,3 +60,7 @@ func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult,
 	}
 	return &CreateResult{result.OperationID, result.TaskID, result.Receipt}, nil
 }
+
+func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot) (*mutationResult, error) {
+	return s.executeWithDispatch(ctx, req, intent, before, "")
+}

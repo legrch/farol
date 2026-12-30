@@ -111,15 +111,3 @@ func (s *Service) copyTask(out map[string]*RetainedTask, id string, every bool) 
 func (t turn) retained() RetainedTurn {
 	return RetainedTurn{Route: t.route, Parent: t.authority.parent, Control: t.control, ChatHandle: t.chatHandle}
 }
-
-// route finds the journal of one exactly selected turn, or nil. The gate covers
-// the two map lookups only and nothing is copied.
-func (s *Service) route(scope task.CurrentBinding) repo.SelectedJournal {
-	s.d.Gate.Lock()
-	defer s.d.Gate.Unlock()
-	record := s.tasks[scope.TaskID]
-	if record == nil {
-		return nil
-	}
-	return record.turns[scope].route
-}

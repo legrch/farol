@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"time"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -44,36 +43,9 @@ func (c *Connection) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, err
 	}
 }
 
-const (
-	// attention is how long one waiting read is held. The member asks again.
-	attention = 5 * time.Second
-	// watch is how often a waiting read and a search look for a Stop that another
-	// owner of this launch root marked.
-	watch = 250 * time.Millisecond
-)
-
-// stopping reports a standing Stop. A marker that cannot be read counts as one.
-func (c *Connection) stopping(ctx context.Context) bool {
-	now, err := c.lifetime.Observe(ctx, ObserveQuery{})
-	return err != nil || now.Stopping
-}
-
-// endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
-// Stop is only its marker, so that is looked at as well.
-func (c *Connection) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
-	look, stop := c.Timers.Ticker(watch)
-	defer stop()
-	for {
-		select {
-		case <-raised:
-		case <-look:
-			if !c.stopping(ctx) {
-				continue
-			}
-		case <-ctx.Done():
-			return
-		}
-		end()
-		return
-	}
+// joined reports a member that has not left.
+func (c *Connection) joined() bool {
+	c.Gate.Lock()
+	defer c.Gate.Unlock()
+	return c.member != nil && !c.left
 }

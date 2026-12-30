@@ -8,19 +8,7 @@ import (
 	"time"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
-
-// faults is the real repo with failures and interruptions at chosen steps.
-type faults struct {
-	*markers.Repo
-	sync, unmark, release error
-	// Each runs once: before a mark, and before the lock is given up.
-	marking, releasing func(name string)
-	// Each runs once: before the exclusive lock is asked for, after a lock was
-	// given up, as the fenced work is read, and after a marker was read.
-	locking, unlocked, fenced, marked func()
-}
 
 func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *testing.T) {
 	for name, fail := range map[string]func(*faults){

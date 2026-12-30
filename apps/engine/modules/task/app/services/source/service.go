@@ -1,3 +1,7 @@
+// Package source derives saved Task source metadata without authority,
+// IO, ambient clocks, catalogue selection or execution. Full ProductSettings
+// parsing remains at the transport boundary; reduced facts cannot certify
+// omitted Settings fields.
 package source
 
 import (

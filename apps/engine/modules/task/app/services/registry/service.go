@@ -6,6 +6,11 @@
 package registry
 
 import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -101,4 +106,216 @@ func changed(state registry.Registry, id string) Change {
 		}
 	}
 	return result
+}
+
+// The refusals this service decides; the rules of a change refuse with the
+// domain's errors. The codes are the desktop app's own words where it has one.
+var (
+	// ErrUnavailable: the change needs a state that is not open, can no longer be
+	// changed or was not saved. Nothing changed.
+	ErrUnavailable = failure.New(failure.Refused, "TASK_STATE_UNAVAILABLE")
+	// ErrUnready: Open has no state directory, or cannot read what it holds.
+	ErrUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
+	// ErrExcluded: another process holds the admission lease or took it over.
+	ErrExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")
+	// ErrIdentity: an identity the caller brought cannot be a task's, or cannot
+	// be carried back as it is.
+	ErrIdentity = failure.New(failure.Refused, "TASK_IDENTITY_INVALID")
+	// ErrDraining: the service was drained and takes no new work.
+	ErrDraining = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
+	// ErrUnconfirmed: the change may be stored. It is not published, and no later
+	// change is taken until a restart reads the file.
+	ErrUnconfirmed = failure.New(failure.Unknown, "TASK_STATE_UNCONFIRMED")
+)
+
+// The context kept of a task's conversation is not the registry's. A launch
+// asks once that it be recovered, each task then shows what was found, and it is
+// removed only for a task that is gone. The close ends both at their waits and
+// joins them.
+
+// errContextsOpen: a recovery or a removal has not returned and may still write.
+var errContextsOpen = errors.New("context_session_close_unconfirmed")
+
+// contextWork is the recoveries and removals under way.
+type contextWork struct {
+	// held guards the fields below it.
+	held    chan struct{}
+	sealed  bool
+	next    int
+	running map[int]context.CancelFunc
+	idle    chan struct{}
+	// recovering is held by the one recovery: a later call answers after it.
+	recovering chan struct{}
+}
+
+func newContextWork() *contextWork {
+	return &contextWork{held: make(chan struct{}, 1), running: map[int]context.CancelFunc{},
+		idle: make(chan struct{}), recovering: make(chan struct{}, 1)}
+}
+
+// enter begins one call, whose context the seal ends too. None begins after it.
+func (w *contextWork) enter(ctx context.Context) (context.Context, func(), error) {
+	w.held <- struct{}{}
+	defer func() { <-w.held }()
+	if w.sealed {
+		return nil, nil, ErrUnavailable
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	w.next++
+	id := w.next
+	w.running[id] = cancel
+	return ctx, func() {
+		cancel()
+		w.held <- struct{}{}
+		defer func() { <-w.held }()
+		delete(w.running, id)
+		if w.sealed && len(w.running) == 0 {
+			close(w.idle)
+		}
+	}, nil
+}
+
+// change is one transition of the state and what it needs to be made.
+type change struct {
+	// leased holds the promotion lease from before the save to after it.
+	leased bool
+	// drained: the change is still taken after Drain.
+	drained    bool
+	transition func(registry.Registry) (registry.Registry, error)
+	// committed runs, if given, once the next state is the state, before another
+	// change can see it.
+	committed func()
+}
+
+// admitted refuses a change before it takes or creates anything. The gate is
+// held.
+func (s *Service) admitted(c change) error {
+	switch {
+	case !s.opened, s.fenced:
+		return ErrUnavailable
+	case s.draining && !c.drained:
+		return ErrDraining
+	}
+	return nil
+}
+
+// apply makes one change: the next state from the domain, then the save, and
+// only then the state. It answers with the state the change left.
+func (s *Service) apply(ctx context.Context, c change) (registry.Registry, error) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	var none registry.Registry
+	if err := s.admitted(c); err != nil {
+		return none, err
+	}
+	var hold client.Hold
+	if c.leased {
+		held, busy, err := s.parts.Lease.Acquire(ctx)
+		if err != nil {
+			return none, ErrUnavailable
+		}
+		if busy {
+			return none, ErrExcluded
+		}
+		defer s.release(held)
+		hold = held
+	}
+	next, err := c.transition(s.state)
+	if err != nil {
+		return none, err
+	}
+	stored := next.Stored()
+	if !portable(stored) {
+		return none, ErrIdentity
+	}
+	// A transition that leaves the file as it is has nothing to save.
+	if !same(stored, s.state.Stored()) {
+		if err := s.write(ctx, stored, hold); err != nil {
+			return none, err
+		}
+	}
+	s.state = next
+	if c.committed != nil {
+		c.committed()
+	}
+	return next, nil
+}
+
+// release gives the lease up. A failure here comes after the save was answered,
+// so it cannot change that answer.
+func (s *Service) release(hold client.Hold) {
+	if err := hold.Release(); err != nil {
+		s.parts.Log.Println("live task lease release failed")
+	}
+}
+
+// write makes the file hold next. It returns nil only when that is proven, and
+// ErrUnconfirmed only after fencing the service. The gate is held, and hold is
+// nil for a change that takes no lease.
+func (s *Service) write(ctx context.Context, next registry.Stored, hold client.Hold) error {
+	err := s.held.Save(ctx, next, s.parts.Clock.Now(), hold)
+	switch {
+	case err == nil:
+	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
+		if errors.Is(err, client.ErrLeaseLost) {
+			return ErrExcluded
+		}
+		return ErrUnavailable
+	default:
+		// A caller that gave up does not make the file less readable.
+		if err := s.confirm(context.WithoutCancel(ctx), next); err != nil {
+			return err
+		}
+	}
+	s.stored = &next
+	return nil
+}
+
+// confirm asks the repository once what a save of unknown outcome left. Only a
+// durable new state or the old one settles it: anything else, a new state that
+// is visible and not durable among it, fences the service.
+func (s *Service) confirm(ctx context.Context, next registry.Stored) error {
+	err := s.held.Confirm(ctx, next, s.stored)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
+		return ErrUnavailable
+	}
+	s.fenced = true
+	return ErrUnconfirmed
+}
+
+// portable reports that every identity of the state can be answered with.
+func portable(state registry.Stored) bool {
+	return !slices.ContainsFunc(state.Tasks, func(t registry.Task) bool { return !t.Portable() })
+}
+
+func same(a, b registry.Stored) bool {
+	return a.Revision == b.Revision && slices.Equal(a.Tasks, b.Tasks)
+}
+
+// A command about a task names it by its identity and by TurnID, which its
+// admission answered with.
+
+// admission refuses a command about an admission that is not the live one.
+func admission(r registry.Registry, id, turnID string) error {
+	task, found := r.Task(id)
+	switch {
+	case !found:
+		return registry.ErrMissing
+	case task.TurnID != turnID:
+		return registry.ErrStale
+	}
+	return nil
+}
+
+// of makes a transition of one admission only.
+func of(id, turnID string, next func(registry.Registry) (registry.Registry, error)) func(registry.Registry) (registry.Registry, error) {
+	return func(r registry.Registry) (registry.Registry, error) {
+		if err := admission(r, id, turnID); err != nil {
+			return r, err
+		}
+		return next(r)
+	}
 }

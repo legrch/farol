@@ -87,3 +87,13 @@ func TestAFailureKeepsItsClass(t *testing.T) {
 		}
 	}
 }
+
+func TestOneHostForABackend(t *testing.T) {
+	s := serve(t)
+	s.owned()
+	other := host
+	other.Root = "/other"
+	if got := s.probe(ProbeCommand{Host: other}); got.Refused != unusable || len(s.owner.said()) != 0 {
+		t.Fatal(got, s.owner.said())
+	}
+}

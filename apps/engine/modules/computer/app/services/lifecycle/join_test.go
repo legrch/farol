@@ -12,39 +12,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
-
-// A Stop that arrives while a preparation waits for a member wins: admission
-// stays closed and the new contract is never published.
-func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
-	s, _, _ := fixture(t)
-	if err := prepare(s, a); err != nil {
-		t.Fatal(err)
-	}
-	member := join(t, s, a)
-	done := make(chan error, 1)
-	go func() { done <- prepare(s, b) }()
-	time.Sleep(60 * time.Millisecond)
-	stop(t, s)
-	if _, err := s.Leave(ctx, LeaveCommand{Member: member}); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, domain.ErrStopped) {
-		t.Fatal(err)
-	}
-	if got := observe(t, s); !got.Stopping || !got.Unconfirmed {
-		t.Fatal(got)
-	}
-	for _, digest := range []string{a, b} {
-		if _, err := s.Join(ctx, JoinCommand{Digest: digest}); err == nil {
-			t.Fatal("joined", digest)
-		}
-	}
-}
 
 func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	s, repo, _ := fixture(t)
@@ -213,3 +184,6 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 		}
 	}
 }
+
+// onItsOwn marks the process that runs one test by itself.
+const onItsOwn = "FAROL_TEST_ON_ITS_OWN"

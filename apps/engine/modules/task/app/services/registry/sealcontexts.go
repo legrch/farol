@@ -1,6 +1,8 @@
 package registry
 
-import "context"
+import (
+	"context"
+)
 
 type SealContextsCommand struct{}
 
@@ -16,4 +18,24 @@ func (s *Service) SealContexts(ctx context.Context, _ SealContextsCommand) (*Sea
 		return nil, err
 	}
 	return &SealContextsResult{}, nil
+}
+
+func (w *contextWork) seal(ctx context.Context) error {
+	w.held <- struct{}{}
+	if !w.sealed {
+		w.sealed = true
+		for _, cancel := range w.running {
+			cancel()
+		}
+		if len(w.running) == 0 {
+			close(w.idle)
+		}
+	}
+	<-w.held
+	select {
+	case <-w.idle:
+		return nil
+	case <-ctx.Done():
+		return errContextsOpen
+	}
 }

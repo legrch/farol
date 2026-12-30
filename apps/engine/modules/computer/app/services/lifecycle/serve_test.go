@@ -194,3 +194,13 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	}
 	m.fence.balanced(t, 0)
 }
+
+// balanced requires n admissions, each given up.
+func (o *open) balanced(t *testing.T, n int) {
+	t.Helper()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.admitted != n || o.given != n {
+		t.Fatal("admitted and given up", o.admitted, o.given, "want", n)
+	}
+}

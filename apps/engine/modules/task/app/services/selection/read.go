@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -103,4 +104,53 @@ func (s *Service) initialize(ctx context.Context) {
 	s.unattempted = unattempted
 	close(s.initDone)
 	s.gate.Unlock()
+}
+
+// Read takes one lease, which narrows this one read: it creates no Task or Chat
+// parent, and cannot grow after IO.
+func (s *Slot) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+	deadline, current, err := s.d.Lease(ctx)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	readCtx, cancel := s.d.WithDeadline(ctx, deadline)
+	defer cancel()
+	thread, err := s.fence.Read(readCtx, peer.SelectedLease{Deadline: deadline, Current: current}, query.IncludeResult)
+	if err != nil {
+		return nil, err
+	}
+	return &ReadResult{Thread: *thread}, nil
+}
+
+// current compares the whole grant and the exact pair, then the lease.
+func (f *Fence) current(ctx context.Context, lease peer.SelectedLease) error {
+	now, err := f.owner(ctx)
+	if err != nil || now.Authority != f.published.Authority || now.Reference != f.published.Reference {
+		return task.ErrUnavailable
+	}
+	return lease.Current(ctx)
+}
+
+// Read asks the sealed reader once, between two checks of the publication and
+// lease. An answer that does not match the seal or itself proves nothing.
+func (f *Fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*codex.SelectedThread, error) {
+	if err := f.current(ctx, lease); err != nil {
+		return nil, task.ErrUnavailable
+	}
+	out, err := f.reader.ReadSelected(ctx, includeResult)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.current(ctx, lease); err != nil {
+		return nil, task.ErrUnavailable
+	}
+	if out == nil {
+		return nil, task.ErrUnknown
+	}
+	completed := out.Lifecycle == task.Completed
+	if out.Binding != f.published.Binding || out.Reference != f.published.Reference || out.Retained || (!includeResult && out.Text != "") ||
+		(!completed && (out.Text != "" || out.ResultEvidence != "")) || (completed && out.ResultEvidence != "provider_history") {
+		return nil, task.ErrUnknown
+	}
+	return out, nil
 }

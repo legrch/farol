@@ -123,3 +123,29 @@ func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An earlier version published what a cut write left. A revocation or a member's
+// marker left so does not close the start.
+func TestWhatAnEarlierVersionCutShortLeavesTheStartOpen(t *testing.T) {
+	s, _, root := fixture(t)
+	if err := prepare(s, a); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		domain.Revoked(a): "",
+		domain.Instance("00000000-0000-4000-8000-000000000001"): "",
+		domain.Instance("00000000-0000-4000-8000-000000000002"): "1",
+	} {
+		if err := os.WriteFile(filepath.Join(root, domain.Directory, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, _, _ := at(t, root)
+	if err := errors.Join(freshStart(next), prepare(next, b)); err != nil {
+		t.Fatal(err)
+	}
+	stop(t, next)
+	if err := confirm(next, 0); err != nil {
+		t.Fatal(err)
+	}
+}

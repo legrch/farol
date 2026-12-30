@@ -91,9 +91,3 @@ func healthResultOf(h *client.ConnectorHealth) *HealthResult {
 		LastPollSuccessMillis: h.LastPollSuccessMillis, LastResponseAcceptedMillis: h.LastResponseAcceptedMillis,
 		NextRetryMillis: h.NextRetryMillis, LocalReady: h.LocalReady}
 }
-
-// observable reports that the slot may answer an observation naming binding:
-// no Close has begun, its Open completed, and the binding is its own.
-func (s *Slot[A]) observable(binding wire.Binding) bool {
-	return !s.closing && !s.startupUncertain && s.opened.Endpoint.Binding == binding
-}

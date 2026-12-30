@@ -144,3 +144,34 @@ func (c *Connection) search(ctx context.Context, cmd ServeCommand) error {
 	}
 	return err
 }
+
+// enter counts calls under way, and refuses a new one outside a membership.
+func (c *Connection) enter(calls int) bool {
+	c.Gate.Lock()
+	defer c.Gate.Unlock()
+	if calls > 0 && (c.member == nil || c.left) {
+		return false
+	}
+	c.calls += calls
+	return true
+}
+
+// endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
+// Stop is only its marker, so that is looked at as well.
+func (c *Connection) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
+	look, stop := c.Timers.Ticker(watch)
+	defer stop()
+	for {
+		select {
+		case <-raised:
+		case <-look:
+			if !c.stopping(ctx) {
+				continue
+			}
+		case <-ctx.Done():
+			return
+		}
+		end()
+		return
+	}
+}

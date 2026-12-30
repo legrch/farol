@@ -74,13 +74,16 @@ func (c *Connection) End() {
 	_, _ = c.lifetime.Drop(context.Background(), DropCommand{Member: c.member})
 }
 
-// enter counts calls under way, and refuses a new one outside a membership.
-func (c *Connection) enter(calls int) bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
-	if calls > 0 && (c.member == nil || c.left) {
-		return false
-	}
-	c.calls += calls
-	return true
+const (
+	// attention is how long one waiting read is held. The member asks again.
+	attention = 5 * time.Second
+	// watch is how often a waiting read and a search look for a Stop that another
+	// owner of this launch root marked.
+	watch = 250 * time.Millisecond
+)
+
+// stopping reports a standing Stop. A marker that cannot be read counts as one.
+func (c *Connection) stopping(ctx context.Context) bool {
+	now, err := c.lifetime.Observe(ctx, ObserveQuery{})
+	return err != nil || now.Stopping
 }

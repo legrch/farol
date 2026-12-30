@@ -25,22 +25,6 @@ type PollingResult struct {
 	Cycles, Errors, AgeSeconds *uint64
 }
 
-// Counters lends the local polling query to Connect.
-type Counters struct {
-	Sessions interface {
-		Polling(context.Context, PollingQuery) (*PollingResult, error)
-	}
-}
-
-// ReadPolling reads a local Connect sample on the same slot as Polling.
-func (s Counters) ReadPolling(ctx context.Context, binding wire.Binding, sample *tunnel.Polling) (string, uint64, error) {
-	read, err := s.Sessions.Polling(ctx, PollingQuery{Binding: binding, Cycles: sample.Cycles, Errors: sample.Errors, LastSuccessMillis: sample.LastSuccessMillis})
-	if err != nil {
-		return "", 0, err
-	}
-	return read.State, read.ObservedAtMillis, nil
-}
-
 // Polling reads the polling observation of the current slot of exactly the
 // given binding, under the admission. Inherited host pipe only: it changes no
 // journal, proof, state or lifetime. A slot that is closing, startup
@@ -59,4 +43,20 @@ func (s *Service[A]) Polling(ctx context.Context, q PollingQuery) (*PollingResul
 		return nil, err
 	}
 	return &PollingResult{State: observed.State, ObservedAtMillis: observed.ObservedAtMillis, Cycles: observed.Cycles, Errors: observed.Errors, AgeSeconds: observed.AgeSeconds}, nil
+}
+
+// Counters lends the local polling query to Connect.
+type Counters struct {
+	Sessions interface {
+		Polling(context.Context, PollingQuery) (*PollingResult, error)
+	}
+}
+
+// ReadPolling reads a local Connect sample on the same slot as Polling.
+func (s Counters) ReadPolling(ctx context.Context, binding wire.Binding, sample *tunnel.Polling) (string, uint64, error) {
+	read, err := s.Sessions.Polling(ctx, PollingQuery{Binding: binding, Cycles: sample.Cycles, Errors: sample.Errors, LastSuccessMillis: sample.LastSuccessMillis})
+	if err != nil {
+		return "", 0, err
+	}
+	return read.State, read.ObservedAtMillis, nil
 }

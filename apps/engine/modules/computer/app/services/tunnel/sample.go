@@ -31,17 +31,3 @@ func (s *Service) Sample(ctx context.Context, query SampleQuery) (*SampleResult,
 	_, verdict := sampled(s.snapshot(), query.Runtime, ready)
 	return &SampleResult{Verdict: verdict, Taken: true}, nil
 }
-
-// sampled reads one probe of the runtime the caller supervises. The probe asked
-// whatever runs now: another generation than the one sampled is never ready for
-// it.
-func sampled(state Snapshot, runtime string, ready bool) (bool, connector.Verdict) {
-	if running := state.RuntimeGeneration; running != "" && running != runtime {
-		ready = false
-	}
-	return ready, connector.TransportVerdict(seen(state), runtime, ready)
-}
-
-func seen(state Snapshot) *connector.TunnelObservation {
-	return connector.ObserveTunnel(state.RuntimeGeneration, state.Exit != nil, state.Exit != nil && state.Exit.Exited)
-}

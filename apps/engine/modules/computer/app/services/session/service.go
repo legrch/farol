@@ -14,12 +14,17 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // Root is the root-owned state the Service calls at fixed points of Close
@@ -121,6 +126,171 @@ func (s *Service[A]) enter(ctx context.Context) error {
 		return s.unavailable()
 	}
 	if s.admission.Enter(ctx) != nil {
+		return s.unavailable()
+	}
+	return nil
+}
+
+// Open attempts are bounded per recent window so a launch storm cannot drain
+// the finite pools behind them. Those pools remain: each Open and each Close
+// claims one ingress operation ID that stays claimed for the backend lifetime
+// (no count bound, never evicted; a durable record is deferred). Reconnects of
+// one connector generation reuse one durable participant; a new generation or
+// backend lifetime admits one more, bounded by the access Store.
+const (
+	OpenBurst  = 32
+	OpenWindow = 10 * time.Minute
+)
+
+// reopens is when the oldest attempt of a spent window leaves it.
+func (s *Service[A]) reopens() time.Time {
+	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(OpenWindow)
+}
+
+// openAttemptAvailable forgets claimed attempts older than OpenWindow and
+// reports whether another fits. A clock that moved backwards keeps an attempt
+// (a negative age is inside the window), so it can only delay, never widen.
+func (s *Service[A]) openAttemptAvailable() bool {
+	now := s.clock.Now()
+	kept := s.recentOpens[:0]
+	for _, at := range s.recentOpens {
+		if now.Sub(at) < OpenWindow {
+			kept = append(kept, at)
+		}
+	}
+	s.recentOpens = kept
+	return len(kept) < OpenBurst
+}
+
+// retire removes the files of a slot's closed endpoint where nothing reads them
+// again.
+func (s *Slot[A]) retire(clientGone bool) {
+	if clientGone && s.transport != nil {
+		s.transport.Retire()
+	}
+}
+
+// closeSlot retires the current slot. Negative authority precedes all
+// shutdown IO; the renewal is cancelled and joined before the endpoint closes.
+// retain releases a clean slot's participant for the next Open of the same
+// connector generation instead of revoking it; see Participant.
+func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, retain bool) error {
+	slot := s.current
+	if slot == nil {
+		return nil
+	}
+	if slot.closing {
+		return slot.closeErr
+	}
+	slot.closing = true
+	slot.guard.Close() // Negative authority precedes all shutdown IO.
+	s.root.DetachRenewal(slot.attachment)
+	var failures []error
+	if slot.renewalCancel != nil {
+		slot.renewalCancel()
+		select {
+		case <-slot.renewalDone:
+		case <-ctx.Done():
+			failures = append(failures, ctx.Err())
+		}
+	}
+	if slot.startupUncertain {
+		failures = append(failures, s.unavailable())
+	}
+	if slot.transport != nil {
+		failures = append(failures, slot.transport.Close(ctx))
+	}
+	released := false
+	if slot.owner != nil {
+		switch {
+		case originalStopParent != "":
+			failures = append(failures, slot.owner.WithdrawOriginalStop(ctx, originalStopParent))
+		// Release only when every earlier close step acknowledged; otherwise
+		// the one durable revocation attempt below is kept, as before.
+		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
+			released = true
+		default:
+			failures = append(failures, slot.owner.Withdraw(ctx))
+		}
+	}
+	slot.closeErr = errors.Join(failures...)
+	if slot.closeErr == nil {
+		s.current = nil
+		if released {
+			s.retained = slot.participant
+		}
+	}
+	return slot.closeErr
+}
+
+// observable reports that the slot may answer an observation naming binding:
+// no Close has begun, its Open completed, and the binding is its own.
+func (s *Slot[A]) observable(binding wire.Binding) bool {
+	return !s.closing && !s.startupUncertain && s.opened.Endpoint.Binding == binding
+}
+
+// recoveryAuthority inspects current consent for one closed slot and never
+// refreshes it or freezes retirement: normal Open's own renewal and authority
+// guards still own Settings revocation and publication. The approval is
+// judged under its hold, which is released before any ledger is taken.
+func (s *Service[A]) recoveryAuthority(ctx context.Context, origin client.ConnectorRecoveryOrigin) bool {
+	id := s.home.Identity()
+	if s.lifetime.Err() != nil || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
+		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration || origin.Binding.BuildID != id.BuildID {
+		return false
+	}
+	return s.settings.WithApproval(ctx, origin.Publication, func(approval *authority.Approval) error {
+		if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
+			return s.unavailable()
+		}
+		return nil
+	}) == nil
+}
+
+// originalLedger is the ledger the composition selects now, and whether it is
+// the very one the origin's Close named. A replacement never stands in.
+func (s *Service[A]) originalLedger(origin client.ConnectorRecoveryOrigin) (repo.ConnectorLedger, bool) {
+	current := s.home.Ledger()
+	return current, current != nil && origin.Ledger == current
+}
+
+// recoveryDisposition classifies the recovery of one closed slot: current
+// consent first, then the original ledger. reserved asks for the view of the
+// Open that holds the reservation.
+func (s *Service[A]) recoveryDisposition(ctx context.Context, origin client.ConnectorRecoveryOrigin, reserved bool) string {
+	if !s.recoveryAuthority(ctx, origin) {
+		return "authority_unknown"
+	}
+	current, original := s.originalLedger(origin)
+	if !original {
+		return string(ledger.Unavailable)
+	}
+	disposition, err := current.RecoveryDisposition(ctx, reserved)
+	if err != nil {
+		return string(ledger.Unavailable)
+	}
+	return string(disposition)
+}
+
+// reserveRecovery reserves the closed slot's ledger for one recovery Open
+// while consent is current and the ledger is settled.
+func (s *Service[A]) reserveRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
+	if !s.recoveryAuthority(ctx, origin) {
+		return s.unavailable()
+	}
+	current, original := s.originalLedger(origin)
+	if !original {
+		return s.unavailable()
+	}
+	if reserved, err := current.ReserveRecovery(ctx); err != nil || !reserved {
+		return s.unavailable()
+	}
+	return nil
+}
+
+// recheckRecovery rechecks that the reserved ledger is still settled.
+func (s *Service[A]) recheckRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
+	if s.recoveryDisposition(ctx, origin, true) != string(ledger.SettledLedger) {
 		return s.unavailable()
 	}
 	return nil

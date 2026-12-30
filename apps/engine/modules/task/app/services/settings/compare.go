@@ -63,26 +63,6 @@ func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResu
 	return &CompareResult{Changed: !equal}, nil
 }
 
-const MaxSnapshotBytes = 1 << 20
-
-const Invalid = "TASK_CURRENT_SETTINGS_INVALID"
-
-const Unavailable = "TASK_CURRENT_SETTINGS_UNAVAILABLE"
-
-type Failure struct{ Code string }
-
-func (f *Failure) Error() string { return f.Code }
-
-type Service struct {
-	decoder    client.TaskCurrentSettingsDecoder
-	policy     capability.TaskSettingsPolicyIdentityResolver
-	comparator capability.TaskSettingsComparator
-}
-
-func New(decoder client.TaskCurrentSettingsDecoder, policy capability.TaskSettingsPolicyIdentityResolver, comparator capability.TaskSettingsComparator) *Service {
-	return &Service{decoder: decoder, policy: policy, comparator: comparator}
-}
-
 func (s *Service) project(f client.TaskCurrentSettingsFacts) (capability.TaskSettingsProjection, error) {
 	var none capability.TaskSettingsProjection
 	if f.Status == "settings-invalid" {

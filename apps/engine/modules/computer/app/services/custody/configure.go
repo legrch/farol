@@ -59,12 +59,6 @@ type Setup struct {
 	Recovery *Recovery
 }
 
-// runtimeUnknown is a connector process of unknown outcome.
-func runtimeUnknown(record connector.Settings) bool {
-	runtime := record.Connector.Runtime
-	return runtime != nil && runtime.State == connector.RuntimeUnknown
-}
-
 func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outcome {
 	var binding *connector.KeyBinding
 	if command.Setup != nil {
@@ -264,4 +258,67 @@ func (s *Service) unrecorded(ctx context.Context, recorded connector.Recorded) O
 		return s.unknown(ctx, recorded.Code)
 	}
 	return s.unknown(ctx, codeCredential)
+}
+
+func (r *Recovery) same(other *Recovery) bool {
+	if r == nil || other == nil {
+		return r == other
+	}
+	if r.Generation != other.Generation || r.Revision != other.Revision || (r.TunnelID == nil) != (other.TunnelID == nil) {
+		return false
+	}
+	return r.TunnelID == nil || *r.TunnelID == *other.TunnelID
+}
+
+// standing is the fence of a key change in the document as it is, whoever set
+// it; nil where there is none, or where it is not the only thing unknown.
+func (s *Service) standing(ctx context.Context) *retained {
+	current := s.deps.Records.Current(ctx)
+	if current == nil {
+		return nil
+	}
+	record, err := settings.Held(current)
+	if err != nil || !record.CredentialFenced() {
+		return nil
+	}
+	return &retained{generation: record.Connector.Generation, revision: record.Revision}
+}
+
+// adopt puts a new key behind a fence whose own change nobody can finish any
+// more, or whose key the owner gave up. The new key replaces what that one left,
+// whatever it is, and nothing of the old change can still land, since the calls of a
+// change end before its owner lets go of the gate or of the profile. The fence
+// falls only over a file that is known to hold the new key.
+func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
+	// The question for a client that was left takes its time, and the settings
+	// may have moved on.
+	if now := s.standing(ctx); now == nil || *now != left {
+		return s.refused(ctx, codeStale)
+	}
+	err := s.deps.Keys.Store(key)
+	if errors.Is(err, repo.CredentialKept) {
+		// This attempt wrote nothing. The fence is the earlier change's and stays.
+		return s.refused(ctx, codeStore)
+	}
+	// What was retained names the key the file held before.
+	s.retain(nil)
+	if err != nil {
+		return s.unknown(ctx, codeCredential)
+	}
+	digest, stored, err := s.deps.Keys.Digest()
+	if err != nil || !stored || digest != key.Digest() {
+		return s.unknown(ctx, codeCredential)
+	}
+	left.complete, left.digest, left.tunnelID = true, digest, tunnelID
+	return s.settle(ctx, left)
+}
+
+func (s *Service) unknown(ctx context.Context, code string) Outcome {
+	return s.answer(ctx, Unknown, code)
+}
+
+func (s *Service) retain(next *retained) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.retained = next
 }

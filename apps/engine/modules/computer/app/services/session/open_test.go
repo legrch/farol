@@ -827,3 +827,235 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 		t.Fatal("the publication kept the old recovery opportunity")
 	}
 }
+
+// Without a lifecycle root nothing is encoded or launched, and without write
+// composition the policy is read-only.
+func TestOpenWithoutALifecycleRootPublishesNoLaunch(t *testing.T) {
+	h := newHarness(t)
+	out, err := h.openWith(h.openCommand("open"))
+	if err != nil || out.Opened.LaunchFile != nil || out.Opened.LaunchSHA256 != nil || out.Opened.CodexRead != nil {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, h.calls.take(), "claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*",
+		"ceiling*", "route opened id-4*", "start opened runtime*", "reconnect*", "attach renewal opened*", "gate free")
+	if h.ports.launch.Participant.MutationOwnership != authority.NoOwnership {
+		t.Fatal("read-only launch", h.ports.launch)
+	}
+}
+
+// The retained participant decision: a participant that is no longer live is
+// forgotten; a failed liveness read refuses and keeps it; a live one of
+// another generation is revoked once, and an unacknowledged revocation
+// refuses this Open and every later one that reads the participant live,
+// without another revocation; an exact live match is resumed under its
+// identity.
+func TestOpenRetainedParticipantDecision(t *testing.T) {
+	retain := func(t *testing.T) (*harness, authority.Participant) {
+		h := newHarness(t)
+		if _, err := h.openWith(h.openCommand("first")); err != nil {
+			t.Fatal(err)
+		}
+		launch := h.ports.launch
+		grant, err := authority.Derive(launch.Approval, launch.Admission, h.clock.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seal, err := authority.Create(*grant, launch.Participant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.service.current.participant.Seal = seal.Clone()
+		if _, err = h.close("close", nil); err != nil || h.service.retained == nil {
+			t.Fatal("not retained", err)
+		}
+		h.calls.take()
+		h.ports.ids = 10
+		return h, *seal
+	}
+	t.Run("not live", func(t *testing.T) {
+		h, _ := retain(t)
+		if _, err := h.openWith(h.openCommand("next")); err != nil || h.service.retained != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); !slices.Contains(log, "snapshot id-4*") || !slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
+			t.Fatal(log)
+		}
+	})
+	t.Run("snapshot failure", func(t *testing.T) {
+		h, _ := retain(t)
+		h.ports.snapshotErr = errors.New("store")
+		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.snapshotErr) || unknownPublication(err) || h.service.retained == nil {
+			t.Fatal(err)
+		}
+		log := h.calls.take()
+		if !slices.Equal(log[len(log)-3:], []string{"snapshot id-4*", "guard close", "gate free"}) {
+			t.Fatal(log)
+		}
+		// A plain refusal after the claim: it consumed its attempt and
+		// installed no slot (boot TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly).
+		if len(h.service.recentOpens) != 2 || h.service.current != nil {
+			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
+		}
+	})
+	t.Run("other generation", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		out, err := h.openWith(cmd)
+		if err != nil || out.Opened.Execution.ParticipantID != "id-14" || h.service.retained != nil {
+			t.Fatal(out, err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || slices.Index(log, "withdraw retained id-4") > slices.Index(log, "owner id-14*") {
+			t.Fatal(log)
+		}
+	})
+	t.Run("unknown revocation", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.root.withdrawErr = errors.New("lost reply")
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		if _, err := h.openWith(cmd); !errors.Is(err, h.root.withdrawErr) {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "guard close") != 1 || slices.Contains(log, "publish*") {
+			t.Fatal(log)
+		}
+		if len(h.service.recentOpens) != 2 || h.service.current != nil {
+			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
+		}
+		// A later Open which still reads it live asks one revocation more, and
+		// never resumes it, though it names the same generation.
+		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, h.root.withdrawErr) || h.service.current != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "publish*") != 0 || countOf(log, "resume*") != 0 {
+			t.Fatal(log)
+		}
+		h.root.withdrawErr = nil
+		if _, err := h.openWith(h.openCommand("after")); err != nil || h.service.retained != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "publish*") != 1 || countOf(log, "resume*") != 0 {
+			t.Fatal(log)
+		}
+	})
+	t.Run("unknown revocation that was written", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.root.withdrawErr = errors.New("lost reply")
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		if _, err := h.openWith(cmd); !errors.Is(err, h.root.withdrawErr) {
+			t.Fatal(err)
+		}
+		h.calls.take()
+		// The read says so, and no Stop is needed.
+		h.ports.live = nil
+		if _, err := h.openWith(h.openCommand("later")); err != nil || h.service.retained != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 0 || countOf(log, "publish*") != 1 {
+			t.Fatal(log)
+		}
+	})
+	// The identity is forgotten before Resume runs and the slot is installed,
+	// so a failed Resume leaves the startup uncertain slot for its own Close
+	// and never falls back to Publish or retains the participant again.
+	t.Run("resume failure", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.ports.participant.resumeErr = errors.New("resume lost")
+		if _, err := h.openWith(h.openCommand("next")); !errors.Is(err, h.ports.participant.resumeErr) {
+			t.Fatal(err)
+		}
+		log := h.calls.take()
+		if countOf(log, "resume*") != 1 || countOf(log, "publish*") != 0 || countOf(log, "guard close") != 1 || countOf(log, "withdraw retained id-4") != 0 {
+			t.Fatal(log)
+		}
+		if h.service.retained != nil {
+			t.Fatal("a failed resume kept the retained participant")
+		}
+		if slot := h.service.current; slot == nil || !slot.StartupUncertain() {
+			t.Fatal("the failed resume did not leave its startup uncertain slot", slot)
+		}
+		if _, err := h.openWith(h.openCommand("again")); !errors.Is(err, errUnavailable) {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "resume*") != 0 || countOf(log, "publish*") != 0 {
+			t.Fatal("a second Open reached the owner", log)
+		}
+	})
+	t.Run("resume", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		out, err := h.openWith(h.openCommand("next"))
+		if err != nil || out.Opened.Execution.ParticipantID != "id-4" || out.Opened.Execution.SessionID != "id-1" || out.Opened.Execution.TurnID != "id-15" ||
+			h.service.retained != nil {
+			t.Fatal(out, err)
+		}
+		if log := h.calls.take(); !slices.Contains(log, "resume*") || slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
+			t.Fatal(log)
+		}
+	})
+}
+
+// The started slot renews once per tick with its own attachment until a
+// failed attempt ends the renewal; its Close stops the ticker and joins it.
+func TestOpenRenewalTicksUntilAFailedAttempt(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.openWith(h.openCommand("open")); err != nil {
+		t.Fatal(err)
+	}
+	_, done := h.renewal()
+	for i := range 2 {
+		if !h.ports.timers.Fire(0, time.UnixMilli(int64(i))) {
+			t.Fatal("tick not delivered")
+		}
+		select {
+		case a := <-h.ports.renewed:
+			if a.name != "opened" {
+				t.Fatal("renewed", a)
+			}
+		case <-time.After(wait):
+			t.Fatal("no renewal")
+		}
+	}
+	h.ports.renewErr = errors.New("expired")
+	for !h.ports.timers.Fire(0, time.UnixMilli(3)) {
+		time.Sleep(time.Millisecond)
+	}
+	<-h.ports.renewed
+	select {
+	case <-done:
+	case <-time.After(wait):
+		t.Fatal("a failed renewal did not end it")
+	}
+	if !h.ports.timers.Stopped(0) {
+		t.Fatal("ticker kept")
+	}
+	if _, err := h.close("close", nil); err != nil || h.service.current != nil {
+		t.Fatal(err)
+	}
+}
+
+// Shutdown cancels the lifetime before it joins the renewal.
+func TestOpenRenewalIsJoinedByShutdown(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.openWith(h.openCommand("open")); err != nil {
+		t.Fatal(err)
+	}
+	_, done := h.renewal()
+	if _, err := h.service.Shutdown(context.Background(), ShutdownCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	default:
+		t.Fatal("Shutdown returned before the renewal join")
+	}
+	if h.lifetime.Err() == nil || !h.ports.timers.Stopped(0) {
+		t.Fatal("lifetime or ticker")
+	}
+}
