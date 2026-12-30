@@ -1,7 +1,7 @@
 {
   "schema": "farol.release-signed-cases/1",
   "about": [
-    "What a profile and a release say of a signed copy, read by Go (domain/install, domain/selection, infra/native/install) and by the desktop (apps/desktop/update/adoption, src/modules/release/app/github-release). The teams are made up.",
+    "Profile and release data for signed packages. The teams are fictional.",
     "`baseline` and `publisher` are the exact bytes of adopted-baseline.json and publisher.json, absent without the member; <slot> and <profile> are the ones of the reader, <product> and <bundle> the identity it knows. `signed`: an unsigned package may not follow. `confirmed`: a build of `team` goes on from them.",
     "`manifests` change `manifest`; `read`: a build of `team` reads it as a record.",
     "`submission` is a notary submission as the signing tool writes it, which is how Go reads it."
