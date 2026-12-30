@@ -6,6 +6,12 @@ import (
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
+// AcknowledgeCommand is the initiating host's explicit acknowledgement.
+type AcknowledgeCommand struct{ ACK domainhandoff.ACK }
+
+// AcknowledgeResult is the durable ACK head digest.
+type AcknowledgeResult struct{ Digest [32]byte }
+
 // Acknowledge returns a durable ACK head digest for the initiating host to retain
 // before terminal observation. It is never inferred from receipt publication.
 func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
@@ -32,9 +38,3 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	}
 	return &AcknowledgeResult{Digest: out.Digest}, nil
 }
-
-// AcknowledgeCommand is the initiating host's explicit acknowledgement.
-type AcknowledgeCommand struct{ ACK domainhandoff.ACK }
-
-// AcknowledgeResult is the durable ACK head digest.
-type AcknowledgeResult struct{ Digest [32]byte }

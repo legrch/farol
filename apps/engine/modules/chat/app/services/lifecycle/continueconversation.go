@@ -11,54 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// A retained continuation keeps provenance and its original read witness apart
-// from the mandatory fresh disclosure guard. It restores no live handle.
-type retainedContinuation struct {
-	witness capability.HistoryPredecessor
-	view    capability.HistoryPredecessorView
-}
-
-func predecessorView(ctx context.Context, witness capability.HistoryPredecessor) (capability.HistoryPredecessorView, error) {
-	var view capability.HistoryPredecessorView
-	if ctx == nil || witness == nil {
-		return view, Invalid
-	}
-	calls := 0
-	err := witness.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
-		calls++
-		view = v
-		return nil
-	})
-	if err != nil {
-		return capability.HistoryPredecessorView{}, err
-	}
-	if calls != 1 || ctx.Err() != nil {
-		return capability.HistoryPredecessorView{}, Unavailable
-	}
-	return view, nil
-}
-
-func (r *retainedContinuation) current(ctx context.Context) error {
-	if r == nil {
-		return nil
-	}
-	v, err := predecessorView(ctx, r.witness)
-	if err != nil {
-		return err
-	}
-	if v != r.view {
-		return Mismatch
-	}
-	return nil
-}
-
-func sameRetained(a, b *retainedContinuation) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return a.view == b.view
-}
-
 // ContinueConversationCommand continues a retained predecessor. The witness and
 // the authorization of the one send are both required.
 type ContinueConversationCommand struct {
@@ -191,4 +143,52 @@ func (c *retainedSendCurrent) AccountSnapshot(ctx context.Context) (approval.Acc
 		return approval.AccountObservation{}, err
 	}
 	return out, nil
+}
+
+// A retained continuation keeps provenance and its original read witness apart
+// from the mandatory fresh disclosure guard. It restores no live handle.
+type retainedContinuation struct {
+	witness capability.HistoryPredecessor
+	view    capability.HistoryPredecessorView
+}
+
+func predecessorView(ctx context.Context, witness capability.HistoryPredecessor) (capability.HistoryPredecessorView, error) {
+	var view capability.HistoryPredecessorView
+	if ctx == nil || witness == nil {
+		return view, Invalid
+	}
+	calls := 0
+	err := witness.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
+		calls++
+		view = v
+		return nil
+	})
+	if err != nil {
+		return capability.HistoryPredecessorView{}, err
+	}
+	if calls != 1 || ctx.Err() != nil {
+		return capability.HistoryPredecessorView{}, Unavailable
+	}
+	return view, nil
+}
+
+func (r *retainedContinuation) current(ctx context.Context) error {
+	if r == nil {
+		return nil
+	}
+	v, err := predecessorView(ctx, r.witness)
+	if err != nil {
+		return err
+	}
+	if v != r.view {
+		return Mismatch
+	}
+	return nil
+}
+
+func sameRetained(a, b *retainedContinuation) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.view == b.view
 }
