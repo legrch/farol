@@ -89,6 +89,8 @@ func saves(t *testing.T, checked capability.CodexChecked) *document.Object {
 	return recorded.Document
 }
 
+var clearCodex = requested("clearCodexHost", `{}`)
+
 func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 	s, _, p, at := choosing(t, verified(t))
 	p.answer = handing("/x/codex", chosenDigest)
@@ -127,9 +129,7 @@ func TestNothingIsHeldWhileTheProgramRuns(t *testing.T) {
 		if p.runs.Load() != 1 || !p.bounded || w.order() != "" {
 			t.Fatal("not running", p.runs.Load())
 		}
-		made := change(t, s, ChangeCommand{Rule: settings.Change(func(d *document.Object) (*document.Object, error) {
-			return d.With("computer.name", "Other").With("revision", d.Count("revision")+1), nil
-		})})
+		made := change(t, s, requested("rename", `{"name":"Other"}`))
 		outcome(t, made, Done, "")
 		close(p.let)
 		if next := saves(t, <-over); next.Text("computer.name") != "Other" || next.Text("nativeHosts.codex.executablePath") != "/x/codex" {
@@ -191,7 +191,7 @@ func TestACheckEndsWithItsCaller(t *testing.T) {
 // whatever order the picks reached the engine: the late one is refused and he sees it.
 func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
 	remove := func(t *testing.T, s *Service) {
-		outcome(t, change(t, s, ChangeCommand{Rule: settings.ClearHost, Host: true}), Done, "")
+		outcome(t, change(t, s, clearCodex), Done, "")
 	}
 	choose := func(path string) func(*testing.T, *Service) {
 		return func(t *testing.T, s *Service) {
@@ -235,7 +235,7 @@ func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
 		s, w, p, _ := choosing(t, routed(t))
 		p.answer = handing("/z/codex", otherDigest)
 		late := pick(t, s, path)
-		outcome(t, change(t, s, ChangeCommand{Rule: settings.ClearHost, Host: true}), Done, "")
+		outcome(t, change(t, s, clearCodex), Done, "")
 		s.lose()
 		if got, err := late.Apply(ByOwner(t.Context())); err != nil || got.Status == connector.RecordDone {
 			t.Fatal(name, got.Status, err)
@@ -272,14 +272,12 @@ func TestNoCodexRunsOverAnUnreadFile(t *testing.T) {
 func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 	for name, row := range map[string]struct {
 		fails error
-		edit  settings.Change
+		path  string
 	}{
-		"another file":         {nil, codexAt("/y/codex")},
-		"another file, failed": {&settings.CodexFailure{Code: settings.CodexUnsafe}, codexAt("/y/codex")},
-		"chosen again": {nil, func(d *document.Object) (*document.Object, error) {
-			return d.With("nativeHosts.generation", d.Count("nativeHosts.generation")+1).With("revision", d.Count("revision")+1), nil
-		}},
-		"forgotten": {nil, settings.ClearHost},
+		"another file":         {nil, "/y/codex"},
+		"another file, failed": {&settings.CodexFailure{Code: settings.CodexUnsafe}, "/y/codex"},
+		"chosen again":         {nil, "/x/codex"},
+		"forgotten":            {nil, ""},
 	} {
 		s, _, p, _ := choosing(t, chosenCodex(t))
 		p.answer, p.fails = handing("/x/codex", chosenDigest), row.fails
@@ -287,8 +285,11 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 		if p.asked.Path != "/x/codex" || p.asked.Expected != nil {
 			t.Fatal("asked", p.asked)
 		}
-		if made := change(t, s, ChangeCommand{Edit: row.edit, Host: true}); made.Status != Done {
-			t.Fatal(made.Status, made.Code)
+		if row.path == "" {
+			outcome(t, change(t, s, clearCodex), Done, "")
+		} else {
+			p.answer, p.fails = handing(row.path, chosenDigest), nil
+			saves(t, pick(t, s, row.path))
 		}
 		saved, controls := s.held, provenOf(t, s)
 		if checked.Unchanged != nil && checked.Unchanged(t.Context()) {
@@ -302,9 +303,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 	s, _, p, _ := choosing(t, chosenCodex(t))
 	p.answer = handing("/x/codex", chosenDigest)
 	checked := pick(t, s, "")
-	change(t, s, ChangeCommand{Rule: settings.Change(func(d *document.Object) (*document.Object, error) {
-		return d.With("computer.name", "Other").With("revision", d.Count("revision")+1), nil
-	})})
+	change(t, s, requested("rename", `{"name":"Other"}`))
 	saves(t, checked)
 }
 
@@ -383,11 +382,7 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 	p.answer, at.gone = lacking("/y/codex", otherDigest), []string{"/x/codex"}
 	checked := pick(t, s, "/y/codex")
 	p.answer = handing("/z/codex", chosenDigest)
-	host, err := settings.HostOf(p.answer, s.deps.BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	change(t, s, ChangeCommand{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Host: true})
+	saves(t, pick(t, s, "/z/codex"))
 	if got := applies(t, checked); got.Status != connector.RecordRefused {
 		t.Error("over another proven one", got.Status)
 	}

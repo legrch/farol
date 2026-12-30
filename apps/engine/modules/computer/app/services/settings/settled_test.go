@@ -23,7 +23,7 @@ func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
 		s, w := open(t, verified(t))
 		if row.unread {
 			w.on = map[string]func(){"saved": func() { w.loads = 1 << 20 }}
-			change(t, s, ChangeCommand{Edit: narrow})
+			change(t, s, excluding("/a/b"))
 		}
 		looks := 0
 		s.deps.Changing = func() bool {

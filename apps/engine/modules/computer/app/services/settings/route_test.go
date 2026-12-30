@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // A superseding change moves the revision also where it changes nothing, so
@@ -15,8 +15,14 @@ func TestASupersedingChangeMovesTheRevision(t *testing.T) {
 	w.ready = true
 	before := w.file
 	over := before.Count("revision")
-	clear := ChangeCommand{Edit: rules.ClearRoute, Supersedes: true}
-	outcome(t, change(t, s, clear), Done, "")
+	clear := func() {
+		t.Helper()
+		got, err := (Changes{Settings: s}).ForgetRoute(t.Context())
+		if err != nil || got.Status != connector.RecordDone || got.Code != "" {
+			t.Fatal(got, err)
+		}
+	}
+	clear()
 	if w.file.Count("revision") != over+1 || !document.Same(w.file.With("revision", over), before) {
 		t.Fatal("without a route: ", string(document.Compact(w.file)))
 	}
@@ -30,7 +36,7 @@ func TestASupersedingChangeMovesTheRevision(t *testing.T) {
 	}
 	s, w = open(t, verified(t).With("nativeHosts.taskRoute", document.New()))
 	over = w.file.Count("revision")
-	outcome(t, change(t, s, clear), Done, "")
+	clear()
 	if w.file.Count("revision") != over+1 || w.file.At("nativeHosts.taskRoute") != nil {
 		t.Fatal("with a route: ", string(document.Compact(w.file)))
 	}

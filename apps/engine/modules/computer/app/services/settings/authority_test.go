@@ -104,7 +104,11 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 					t.Fatal(got, err)
 				}
 			} else {
-				outcome(t, owned(t, s, ChangeCommand{Edit: settings.Visit("verify")}), Done, "")
+				visit, err := s.Record(ctx, RecordCommand{Asked: Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				outcome(t, visit.Outcome, Done, "")
 			}
 			saved := w.file
 			moved := saved.Count("computer.generation") != generation
@@ -289,11 +293,15 @@ func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.submit = errPort
-		policy, err := s.Change(ctx, filePolicy(authority.RootScopedFiles))
+		setPolicy, err := changes.Applied(authority.Change{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if policy.Status != Unknown || w.file.Text("computer.filePolicy") != "approved-roots-v1" {
+		policy, err := setPolicy(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if policy.Status != connector.RecordUnknown || w.file.Text("computer.filePolicy") != "approved-roots-v1" {
 			t.Fatal("expected a committed policy change with a lost answer", policy.Status)
 		}
 		w.submit = nil

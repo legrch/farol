@@ -150,11 +150,9 @@ func TestALookThatFindsNothingLeavesTheCheckToTheNextPublication(t *testing.T) {
 			t.Fatal("checked without a route")
 		}
 		w.on = nil
-		if made := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-			return d.With("nativeHosts.taskRoute", route(t, "1")).With("revision", d.Count("revision")+1), nil
-		}}); made.Status != Done {
-			t.Fatal(made.Status, made.Code)
-		}
+		// This fixture has no Git metadata for route admission. Install the
+		// already approved route before asking for the next publication.
+		outcome(t, change(t, s, ChangeCommand{Edit: Routed(route(t, "1"))}), Done, "")
 		s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 		if got := publishes(t, s); got.Status != Refused {
 			t.Fatal(got.Status)
@@ -184,27 +182,27 @@ func TestAPublicationWaitsForNoLookAtTheJournal(t *testing.T) {
 	})
 }
 
+// Keep the route and invalidate just the executable digest while the
+// launch probe is pending. A successful owner check would also install controls.
+func replaceDigest(t *testing.T, s *Service) {
+	t.Helper()
+	outcome(t, change(t, s, ChangeCommand{Host: true, Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
+	}}), Done, "")
+}
+
 // The look at the journal may last. Only what is chosen when it answers may run, and
 // a Codex that the owner had measured meanwhile needs no run.
 func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
-	edit := func(made func(*document.Object) (*document.Object, error)) func(*testing.T, *Service) {
-		return func(t *testing.T, s *Service) {
-			if got := change(t, s, ChangeCommand{Edit: made, Host: true}); got.Status != Done {
-				t.Fatal(got.Status, got.Code)
-			}
-		}
-	}
 	for name, now := range map[string]struct {
 		meanwhile func(*testing.T, *Service)
 		runs      string
 	}{
 		"nothing changed": {func(*testing.T, *Service) {}, chosenDigest},
-		"cleared":         {edit(settings.ClearHost), ""},
-		"another file": {edit(func(d *document.Object) (*document.Object, error) {
-			return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
-		}), otherDigest},
-		"his own check": {func(t *testing.T, s *Service) { s.beside(measuredOf(chosenDigest, true))() }, ""},
-		"unread":        {func(_ *testing.T, s *Service) { s.unread = true }, ""},
+		"cleared":         {func(t *testing.T, s *Service) { outcome(t, change(t, s, clearCodex), Done, "") }, ""},
+		"another file":    {replaceDigest, otherDigest},
+		"his own check":   {func(t *testing.T, s *Service) { s.beside(measuredOf(chosenDigest, true))() }, ""},
+		"unread":          {func(_ *testing.T, s *Service) { s.unread = true }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -238,15 +236,9 @@ func TestWhatTheOwnerDidMeanwhileStands(t *testing.T) {
 		"his own check": func(t *testing.T, s *Service) {
 			s.beside(measuredOf(chosenDigest, true))()
 		},
-		"another file": func(t *testing.T, s *Service) {
-			if made := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-				return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
-			}}); made.Status != Done {
-				t.Fatal(made.Status, made.Code)
-			}
-		},
+		"another file": replaceDigest,
 		"no file": func(t *testing.T, s *Service) {
-			if made := change(t, s, ChangeCommand{Edit: settings.ClearHost, Host: true}); made.Status != Done {
+			if made := change(t, s, clearCodex); made.Status != Done {
 				t.Fatal(made.Status, made.Code)
 			}
 		},
@@ -369,7 +361,7 @@ func TestOnlyACheckOfTheVeryChosenCodexIsTaken(t *testing.T) {
 		t.Fatal("replaced what was held")
 	}
 	w.gone = false
-	if _, err := s.Change(t.Context(), ChangeCommand{Edit: opensComputer}); err != nil || w.order() != "save amend" || s.behind() {
+	if _, err := s.Record(t.Context(), launch("computer")); err != nil || w.order() != "save amend" || s.behind() {
 		t.Fatal("not told with the next write", err)
 	}
 }

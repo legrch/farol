@@ -2,8 +2,11 @@ package settings
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // What the owner hands out is a value: writing into it changes nothing held.
@@ -18,9 +21,15 @@ func TestNoConsumerCanWriteIntoTheHeldDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, given := range []*document.Object{shown.Document, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-		return d, nil
-	}}).Document} {
+	apply, err := (Changes{Settings: s}).Applied(authority.Change{Kind: "keep", Input: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := apply(t.Context())
+	if err != nil || result.Status != connector.RecordDone {
+		t.Fatal(result, err)
+	}
+	for _, given := range []*document.Object{shown.Document, result.Document} {
 		folders := given.List("computer.workspaces")
 		folders[0] = document.New()
 		given.Keys()[0] = "written"

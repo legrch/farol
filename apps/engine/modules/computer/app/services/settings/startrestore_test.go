@@ -10,7 +10,7 @@ import (
 // Forgetting the chosen Codex takes something away like any other reduction,
 // though no comparison of approvals shows it.
 func TestAForgottenCodexThatIsNotSavedStaysHeld(t *testing.T) {
-	forget := ChangeCommand{Edit: rules.ClearHost, Host: true}
+	forget := clearCodex
 	for name, fail := range map[string]func(*Service, *world){
 		"a failed save": func(_ *Service, w *world) { w.save = errPort },
 		"a writer lost during the change": func(s *Service, w *world) {

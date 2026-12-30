@@ -3,6 +3,7 @@ package settings
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -15,25 +16,35 @@ func TestAProvenCodexStaysWhereAFailedSaveHidIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := rules.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
-		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
-	gone := other
-	gone.MissingPath = "/x/codex"
-	choose := func(host rules.Host) ChangeCommand {
-		return ChangeCommand{Rule: rules.RecordHost(host, now), Saved: host.Replaces, Host: true}
+	s, w, p, at := choosing(t, saved)
+	p.answer = lacking("/y/codex", otherDigest)
+	p.answer.Version = "1.2.4"
+	at.gone = []string{"/x/codex"}
+	choose := func() connector.Recorded {
+		t.Helper()
+		got, err := pick(t, s, "/y/codex").Apply(ByOwner(t.Context()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	s, w := open(t, saved)
 	w.save = errPort
-	failed := owned(t, s, choose(gone))
-	if failed.Status == Done || s.floor == 0 || failed.Document.At("nativeHosts.codex.taskSource") != nil || !document.Same(w.file, saved) {
+	failed := choose()
+	if failed.Status == connector.RecordDone || s.floor == 0 || failed.Document.At("nativeHosts.codex.taskSource") != nil || !document.Same(w.file, saved) {
 		t.Fatal("the failed save hides nothing", failed.Status, failed.Code, s.floor)
 	}
 	w.save, w.asked = nil, nil
-	outcome(t, owned(t, s, choose(other)), Refused, "CODEX_HOST_INCOMPATIBLE")
+	at.gone = nil
+	if got := choose(); got.Status != connector.RecordRefused || got.Code != "CODEX_HOST_INCOMPATIBLE" {
+		t.Fatal(got)
+	}
 	if !document.Same(w.file, saved) || w.order() != "" {
 		t.Fatal("the file was written", w.order())
 	}
-	outcome(t, owned(t, s, choose(gone)), Done, "")
+	at.gone = []string{"/x/codex"}
+	if got := choose(); got.Status != connector.RecordDone || got.Code != "" {
+		t.Fatal(got)
+	}
 	if w.file.Text("nativeHosts.codex.executablePath") != "/y/codex" {
 		t.Fatal("a Codex that is gone was kept")
 	}

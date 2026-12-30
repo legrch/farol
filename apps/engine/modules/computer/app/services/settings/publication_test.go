@@ -3,7 +3,6 @@ package settings
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -15,9 +14,9 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		s, w := open(t, verified(t))
 		behind(s, "a")
 		w.withdraw, w.amend = errPort, failure
-		outcome(t, change(t, s, ChangeCommand{Beside: func() func() { return nil }, Edit: func(d *document.Object) (*document.Object, error) {
-			return d.With("general.openAtLaunch", "computer"), nil
-		}}), Done, "")
+		command := requested("general", string(launch("computer").Input))
+		command.Beside = func() func() { return nil }
+		outcome(t, change(t, s, command), Done, "")
 		if order := w.order(); order != "save amend" || s.doubted != nil || s.lost() || w.published.Text("general.openAtLaunch") != "computer" {
 			t.Fatal(name, order)
 		}
