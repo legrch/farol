@@ -17,7 +17,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
 // Memory ports qualify policy only, not native durability, processes or host ACK.
@@ -391,7 +394,12 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			b := binding()
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
-			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, lifecycle.Dependencies{Gate: g, Journal: j})
+			deps := lifecycle.Dependencies{Gate: g, Journal: j}
+			if name == "queued-cancel" {
+				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
+				deps.Codec, deps.IntentDigests, deps.ResultBytesLimit = codec.Lifecycle{}, intent.SHA256{}, lifecycle.OutputBytesLimit
+			}
+			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -400,25 +408,35 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if name == "multiple" {
 				ids = []string{"operation-z", "operation-a"}
 			}
+			var handles []capability.BoundTurn
 			for _, id := range ids {
 				fixed.OperationID, fixed.TurnID = id, id
+				if name == "queued-cancel" {
+					i := domainconversation.Input{Binding: fixed, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "fixture"}
+					c, err := createOn(actual, ctx, i)
+					if err != nil {
+						t.Fatal(err)
+					}
+					handles = append(handles, c.AdmissionOwner())
+					continue
+				}
 				h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if name == "queued-cancel" {
-					if _, err := applyOn(actual, ctx, h, lifecycle.Change{Action: lifecycle.Enqueue}); err != nil {
-						t.Fatal(err)
-					}
-					if _, err := cancelOn(actual, ctx, h, "result"); err != nil {
-						t.Fatal(err)
-					}
-					if _, err := applyOn(actual, ctx, h, lifecycle.Change{Action: lifecycle.Acknowledge, ResultID: "result"}); err != nil {
-						t.Fatal(err)
-					}
-				} else if err := withdrawOn(actual, ctx, h); err != nil {
+				if err := withdrawOn(actual, ctx, h); err != nil {
 					t.Fatal(err)
 				}
+				handles = append(handles, h)
+			}
+			origin, err := retired(actual, ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "queued-cancel" && (len(j.writes) != 4 || j.writes[1].Entry.Kind != "enqueue" || j.writes[2].Entry.Kind != "cancel") {
+				t.Fatal("the queued turn was not cancelled before handoff")
+			}
+			for _, h := range handles {
 				if err := h.WithCurrent(ctx, func(c *capability.CurrentTurn) error {
 					if c != nil {
 						t.Fatal("closed read remained current")
@@ -427,10 +445,6 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-			}
-			origin, err := retired(actual, ctx)
-			if err != nil {
-				t.Fatal(err)
 			}
 			m := &memoryStore{inside: &g.inside}
 			s, _ := New(m)
@@ -641,27 +655,7 @@ func terminateReceipt(t *testing.T, s *Service, b handoff.Binding, id string, va
 }
 
 func admitOn(s *lifecycle.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycle.Handle, error) {
-	r, err := s.Admit(ctx, lifecycle.AdmitCommand{Binding: b, Digest: digest})
-	if r == nil {
-		return nil, err
-	}
-	return r.Admission, err
-}
-
-func applyOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle, change lifecycle.Change) (*turn.Snapshot, error) {
-	r, err := s.Apply(ctx, lifecycle.ApplyCommand{Admission: h, Change: change})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
-}
-
-func cancelOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle, resultID string) (*turn.Snapshot, error) {
-	r, err := s.Cancel(ctx, lifecycle.CancelCommand{Admission: h, ResultID: resultID})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
+	return lifecycle.For(s).Admit(ctx, b, digest)
 }
 
 func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
@@ -673,24 +667,15 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*bro
 }
 
 func createOn(s *lifecycle.Service, ctx context.Context, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return lifecycle.For(s).Create(ctx, input)
 }
 
 func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return lifecycle.For(s).Follow(ctx, previous, input)
 }
 
 func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) error {
-	_, err := s.WithdrawReadIntent(ctx, lifecycle.WithdrawReadIntentCommand{Admission: h})
-	return err
+	return lifecycle.For(s).Withdraw(ctx, h)
 }
 
 // The helpers below keep each operation's value shape for the cases and hold the

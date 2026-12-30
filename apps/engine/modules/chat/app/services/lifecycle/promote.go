@@ -13,25 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// PromoteConversationCommand names the bare admission to promote and its input.
-type PromoteConversationCommand struct {
-	Admission *Handle
-	Input     conversation.Input
-}
-
-// PromoteConversationResult is the queued conversation.
-type PromoteConversationResult struct{ Conversation *Conversation }
-
-// PromoteConversation binds conversation intent to the actual bare admission.
-// The original queue admission digest remains admission-only deduplication;
-// the promoted handle's digest is the full canonical intent used by Send.
-// No browser operation occurs here, and no replacement turn/handle is minted.
-func (s *Service) PromoteConversation(ctx context.Context, cmd PromoteConversationCommand) (*PromoteConversationResult, error) {
-	c, err := s.promoteConversation(ctx, cmd.Admission, cmd.Input, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &PromoteConversationResult{Conversation: c}, nil
+// Promote queues the conversation on the original bare admission.
+func (o Owner) Promote(ctx context.Context, h *Handle, input conversation.Input) (*Conversation, error) {
+	return o.promoteConversation(ctx, h, input, nil)
 }
 
 func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {

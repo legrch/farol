@@ -434,6 +434,8 @@ func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 }
 
 func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
+	t.Run("original handle replaced", commitCannotPublishAfterTheOriginalHandleIsReplaced)
+
 	s, j, _, _ := owner(t)
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -597,7 +599,10 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 }
 
 func sendOn(s *Service, ctx context.Context, h *Handle, prompt string, deadline uint64, failureResultID string) (*turn.Snapshot, error) {
-	r, err := s.Send(ctx, SendCommand{Admission: h, Prompt: prompt, DeadlineMillis: deadline, FailureResultID: failureResultID})
+	if h.owner != s {
+		return nil, Invalid
+	}
+	r, err := h.send(ctx, prompt, deadline, failureResultID)
 	if r == nil {
 		return nil, err
 	}
@@ -621,35 +626,35 @@ func ownerOn(s *Service, ctx context.Context, binding browser.Binding) (turn.Tur
 }
 
 func createOn(s *Service, ctx context.Context, input conversation.Input) (*Conversation, error) {
-	r, err := s.CreateConversation(ctx, CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return For(s).Create(ctx, input)
 }
 
 func followOn(s *Service, ctx context.Context, previous *Conversation, input conversation.Input) (*Conversation, error) {
-	r, err := s.FollowConversation(ctx, FollowConversationCommand{Previous: previous, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return For(s).Follow(ctx, previous, input)
 }
 
 func promoteOn(s *Service, ctx context.Context, h *Handle, input conversation.Input) (*Conversation, error) {
-	r, err := s.PromoteConversation(ctx, PromoteConversationCommand{Admission: h, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return For(s).Promote(ctx, h, input)
 }
 
 func withdrawOn(s *Service, ctx context.Context, h *Handle) error {
-	_, err := s.WithdrawReadIntent(ctx, WithdrawReadIntentCommand{Admission: h})
-	return err
+	return For(s).Withdraw(ctx, h)
 }
 
 func freezeOn(s *Service, ctx context.Context) error {
 	_, err := s.FreezeAdmissions(ctx, FreezeAdmissionsCommand{})
 	return err
+}
+
+func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
+	s, j, _, _ := owner(t)
+	h := admit(t, s, "1")
+	copy := *h
+	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
+	if _, err := h.transition(context.Background(), Change{Action: Enqueue}); err != Unsettled {
+		t.Fatal("the late receipt published over another handle", err)
+	}
+	if s.handles[h.fixed.OperationID] != &copy || !s.unknown || s.revision != 1 || j.count() != 2 {
+		t.Fatal("the old writer reclaimed its slot")
+	}
 }

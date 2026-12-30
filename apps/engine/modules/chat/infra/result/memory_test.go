@@ -640,17 +640,9 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 }
 
 func createOn(s *lifecycle.Service, ctx context.Context, input conversation.Input) (*lifecycle.Conversation, error) {
-	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return lifecycle.For(s).Create(ctx, input)
 }
 
 func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input conversation.Input) (*lifecycle.Conversation, error) {
-	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return lifecycle.For(s).Follow(ctx, previous, input)
 }

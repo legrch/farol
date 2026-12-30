@@ -11,6 +11,8 @@ import (
 )
 
 func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T) {
+	t.Run("late cancellation during the next admission", lateCancellationLeavesTheNextWriterAlone)
+
 	s, j, _, _ := owner(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -80,9 +82,34 @@ func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 }
 
 func cancelOn(s *Service, ctx context.Context, h *Handle, resultID string) (*turn.Snapshot, error) {
-	r, err := s.Cancel(ctx, CancelCommand{Admission: h, ResultID: resultID})
-	if r == nil {
+	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		after, err := q.Cancel(identity(h.fixed), resultID)
+		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+	})
+	if err != nil {
 		return nil, err
 	}
-	return &r.Turn, err
+	if err := s.commit(ctx, m, true); err != nil {
+		return nil, err
+	}
+	return &m.entry.After, nil
+}
+
+func lateCancellationLeavesTheNextWriterAlone(t *testing.T) {
+	s, j, _, _ := owner(t)
+	ctx := context.Background()
+	old := admit(t, s, "1")
+	if _, err := cancelOn(s, ctx, old, "cancel"); err != nil {
+		t.Fatal(err)
+	}
+	j.hook = func(w repo.JournalWrite) {
+		if _, err := cancelOn(s, ctx, old, "late"); err != turn.Transition {
+			t.Fatal("late cancellation reached another turn", err)
+		}
+	}
+	next := admit(t, s, "2")
+	expectCurrent(t, next, true)
+	if s.unknown || j.count() != 3 {
+		t.Fatal("the next admission lost its journal write")
+	}
 }

@@ -120,9 +120,8 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 }
 
 func finishOn(s *Service, ctx context.Context, h *Handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
-	r, err := s.Finish(ctx, FinishCommand{Admission: h, Binding: binding, Result: result, Payload: payload})
-	if r == nil {
-		return nil, err
+	if h.owner != s {
+		return nil, Invalid
 	}
-	return &r.Turn, err
+	return h.finish(ctx, binding, result, payload, nil)
 }

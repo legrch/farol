@@ -9,31 +9,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// StageConversationCommand names the bare admission to promote, its input and
-// the consumer's check of every Send, which is required.
-type StageConversationCommand struct {
-	Admission     *Handle
-	Input         conversation.Input
-	Authorization capability.SendAuthorization
-}
-
-// StageConversationResult is the staged conversation, which Confirm queues.
-type StageConversationResult struct{ Conversation *Conversation }
-
-// StageConversation is the first of two steps of a promotion whose consumer
-// still has checks of its own to pass. It captures the final disclosure check
-// with this same turn, which even a direct Handle.Send cannot bypass, and writes
-// nothing: the turn stays a bare admission, so no preparation can reserve it.
-// Only Conversation.Confirm queues it; until then it takes no other transition.
-func (s *Service) StageConversation(ctx context.Context, cmd StageConversationCommand) (*StageConversationResult, error) {
-	if cmd.Authorization == nil {
+// Stage binds the guard to the original bare admission. Only Confirm can
+// queue it after the consumer has finished its own checks.
+func (o Owner) Stage(ctx context.Context, h *Handle, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
+	if authorization == nil {
 		return nil, Invalid
 	}
-	c, err := s.promoteConversation(ctx, cmd.Admission, cmd.Input, cmd.Authorization)
-	if err != nil {
-		return nil, err
-	}
-	return &StageConversationResult{Conversation: c}, nil
+	return o.promoteConversation(ctx, h, input, authorization)
 }
 
 // Confirm queues a staged conversation and keeps Chat's writer until live has

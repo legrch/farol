@@ -223,7 +223,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	facade := conversation.New(chat)
+	facade := conversation.New(chatlifecycle.For(chat))
 	return &ChatIngress{Turns: conversation.NewTurns(facade, turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 

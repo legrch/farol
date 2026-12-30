@@ -10,29 +10,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// CreateConversationAuthorizedCommand is a first turn and the final disclosure
-// guard of its one send.
-type CreateConversationAuthorizedCommand struct {
-	Input         conversation.Input
-	Authorization capability.SendAuthorization
-}
-
-// CreateConversationAuthorizedResult accompanies an error too: a turn that was
-// admitted but not queued stays owned by its caller.
-type CreateConversationAuthorizedResult struct{ Conversation *Conversation }
-
-// CreateConversationAuthorized captures the final disclosure guard before the
-// same create/admit engine publishes this turn. Exact replay keeps that guard.
-func (s *Service) CreateConversationAuthorized(ctx context.Context, cmd CreateConversationAuthorizedCommand) (*CreateConversationAuthorizedResult, error) {
-	input, authorization := cmd.Input, cmd.Authorization
+// Authorized captures the final disclosure guard before admission. An exact
+// replay keeps the original guard even when queueing failed.
+func (o Owner) Authorized(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	if authorization == nil {
 		return nil, Invalid
 	}
-	c, err := s.createConversation(ctx, input, conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, authorization)
-	if c == nil {
-		return nil, err
-	}
-	return &CreateConversationAuthorizedResult{Conversation: c}, err
+	return o.createConversation(ctx, input, authorization)
 }
 
 // This private capability refers to the original live mutation, never replayed

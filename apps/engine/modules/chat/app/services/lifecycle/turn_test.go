@@ -14,7 +14,7 @@ func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
 	if _, err := applyOn(s, context.Background(), h, Change{Action: "dispatch"}); !errors.Is(err, Invalid) {
 		t.Fatal("arbitrary dispatch admitted", err)
 	}
-	if _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue, CallID: "unused"}); !errors.Is(err, Invalid) {
+	if _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue, ResultID: "unused"}); !errors.Is(err, Invalid) {
 		t.Fatal("irrelevant input accepted", err)
 	}
 	other := turn.Binding{Reservation: turn.Reservation{Identity: identity(route("other"))}}

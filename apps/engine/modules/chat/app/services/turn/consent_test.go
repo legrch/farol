@@ -92,15 +92,14 @@ func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input domainc
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.
-	admitted, err := f.service.Admit(ctx, lifecycle.AdmitCommand{Binding: input.Binding, Digest: strings.Repeat("a", 64)})
+	admitted, err := lifecycle.For(f.service).Admit(ctx, input.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal("private Chat admission", err)
 	}
-	staged, err := f.service.StageConversation(ctx, lifecycle.StageConversationCommand{Admission: admitted.Admission, Input: input, Authorization: a})
-	if err != nil || staged.Conversation == nil {
-		t.Fatal("capture final Send authorization", staged, err)
+	h, err := lifecycle.For(f.service).Stage(ctx, admitted, input, a)
+	if err != nil || h == nil {
+		t.Fatal("capture final Send authorization", h, err)
 	}
-	h := staged.Conversation
 	if err := h.Confirm(ctx, func() bool { return true }); err != nil {
 		t.Fatal("queue the captured turn", err)
 	}
