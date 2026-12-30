@@ -83,7 +83,7 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 ### 3. Composition root
 
 - `boot/boot.go` selects the engine role. `boot/bind` holds the typed calls in
-  `chat.go`, `computer.go`, `release.go` and `task.go`. The only subpackages are
+  `chat.go`, `computer.go` and `task.go`. The only subpackages are
   `boot/bind` and `boot/container`. Tests and test data for the whole graph
   belong under `tests/`.
 - In `boot/container`, `container.go` records what the engine holds,
