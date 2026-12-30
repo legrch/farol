@@ -24,9 +24,7 @@ func Rename(state State, name string) (Delta, error) {
 // SetCommands changes the command authority, which withdraws every folder's Git
 // history grant: it was given under the previous authority.
 func SetCommands(state State, commands authority.Commands) (Delta, error) {
-	switch commands {
-	case authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands:
-	default:
+	if !commands.Valid() {
 		return Delta{}, InputInvalid
 	}
 	if state.Computer.Commands == commands {

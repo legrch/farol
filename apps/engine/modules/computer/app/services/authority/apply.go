@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -39,7 +40,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	if command.Codex != nil {
 		return result, s.choose(ctx, command, result)
 	}
-	change, read := s.read(command, result)
+	change, read := s.read(ctx, command, result)
 	if !read {
 		result.Status, result.Code = Refused, codeInput
 		return result, nil
@@ -75,7 +76,7 @@ func (s *Service) admitted(ctx context.Context, change ChangeCommand, result *Ap
 // read reads one command; false where it is none. A command names what is admitted
 // and recorded in the stop's journal, and the change beside it what is then
 // written, so both have to say the same. The owner of the folders fills result.
-func (s *Service) read(asked ApplyCommand, result *ApplyResult) (ChangeCommand, bool) {
+func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (ChangeCommand, bool) {
 	command, ok := request.Effect(asked).Validate()
 	if !ok {
 		return ChangeCommand{}, false
@@ -87,12 +88,20 @@ func (s *Service) read(asked ApplyCommand, result *ApplyResult) (ChangeCommand, 
 	case asked.Verify != nil:
 		out.Apply = s.verify(*asked.Verify, result)
 	default:
-		apply, err := s.deps.Changes.Applied(*asked.Change)
+		change := *asked.Change
+		// The guide already classified its steps. For a direct command the
+		// displayed choice selects a writer, never permission to increase.
+		if change.Kind == "commands" && !change.ReduceOnly && change.Generation == nil && s.deps.Records != nil {
+			saved := s.deps.Records.Current(ctx)
+			change.ReduceOnly = admission.WithdrawsCommands(command.Text("commands"), saved.Text("computer.commands"))
+		}
+		out.reduceCommands = change.ReduceOnly
+		apply, err := s.deps.Changes.Applied(change)
 		if err != nil {
 			return ChangeCommand{}, false
 		}
 		out.Apply = apply
-		out.Announce = s.deps.Changes.Announced(*asked.Change)
+		out.Announce = s.deps.Changes.Announced(change)
 	}
 	return out, true
 }

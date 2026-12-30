@@ -1,6 +1,9 @@
 package authority
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 func capabilitiesInclude(parent, child []Capability) bool {
 	for _, requested := range child {
@@ -22,15 +25,37 @@ func capabilitiesInclude(parent, child []Capability) bool {
 	}
 	return true
 }
-func networkIncludes(parent, child Network) bool {
-	return (parent == NoNetwork || parent == ApprovedNetwork) && (child == NoNetwork || child == ApprovedNetwork) && (parent == ApprovedNetwork || child == NoNetwork)
+
+var commandOrder = []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands}
+
+func (c Commands) Valid() bool { return slices.Contains(commandOrder, c) }
+
+// Includes rejects unknown choices on either side of the grant.
+func (c Commands) Includes(child Commands) bool {
+	rank := slices.Index(commandOrder, child)
+	return rank >= 0 && rank <= slices.Index(commandOrder, c)
 }
-func commandsInclude(parent, child Commands) bool {
-	if parent != NoCommands && parent != VerificationCommands && parent != WorkspaceCommands {
-		return false
+
+func (c Commands) Reduces(parent Commands) bool {
+	return c != parent && parent.Includes(c)
+}
+
+func (c Commands) Network() Network {
+	if c == FullCommands {
+		return ApprovedNetwork
 	}
-	return child == NoCommands || child == parent || (parent == WorkspaceCommands && child == VerificationCommands)
+	return NoNetwork
 }
+
+func (c Commands) ValidNetwork(network Network) bool {
+	return c.Valid() && c.Network() == network
+}
+
+// IncludesGrant checks both dimensions. Reducing full also removes its network.
+func (c Commands) IncludesGrant(network Network, child Commands, requested Network) bool {
+	return c.Includes(child) && c.ValidNetwork(network) && child.ValidNetwork(requested)
+}
+
 func approvalPolicy(a Approval) Policy {
 	scopes := make([]Scope, len(a.Workspaces))
 	for i, workspace := range a.Workspaces {
@@ -52,7 +77,7 @@ func Derive(a Approval, admission Admission, now time.Time) (*Grant, error) {
 		return nil, fail("AUTHORITY_INFLATION_DENIED", ComputerApprovalSource)
 	}
 	// File modes are distinct meanings, not ordered levels of permission.
-	if !admission.FilePolicy.Valid() || admission.FilePolicy != a.FilePolicy || admission.ExpiresAt.After(a.ExpiresAt) || !capabilitiesInclude(a.Capabilities, admission.Capabilities) || !networkIncludes(a.Network, admission.Network) || !commandsInclude(a.Commands, admission.Commands) || !scopesSubset(approvalPolicy(a).Workspaces, admission.Workspaces) || !exclusionsValid(admission.Workspaces, admission.ExcludedPaths) {
+	if !admission.FilePolicy.Valid() || admission.FilePolicy != a.FilePolicy || admission.ExpiresAt.After(a.ExpiresAt) || !capabilitiesInclude(a.Capabilities, admission.Capabilities) || !a.Commands.IncludesGrant(a.Network, admission.Commands, admission.Network) || !scopesSubset(approvalPolicy(a).Workspaces, admission.Workspaces) || !exclusionsValid(admission.Workspaces, admission.ExcludedPaths) {
 		return nil, fail("AUTHORITY_INFLATION_DENIED", TaskAdmissionSource)
 	}
 	p := clonePolicy(admission.Policy)
@@ -69,14 +94,15 @@ func validParticipant(a ParticipantAdmission) bool {
 	return (a.Role == Main || a.Role == Agent || a.Role == Critic) && (a.MutationOwnership == NoOwnership || a.MutationOwnership == TaskOwnership)
 }
 func Create(g Grant, admission ParticipantAdmission) (*Participant, error) {
-	if !g.FilePolicy.Valid() || !validParticipant(admission) || (admission.MutationOwnership == TaskOwnership && !capabilitiesInclude(g.Capabilities, []Capability{Write})) {
+	mutates := slices.Contains(g.Capabilities, Write) || g.Commands == FullCommands && slices.Contains(g.Capabilities, Shell)
+	if !g.FilePolicy.Valid() || !validParticipant(admission) || admission.MutationOwnership == TaskOwnership && !mutates {
 		return nil, Fail("AUTHORITY_INFLATION_DENIED", "role")
 	}
 	return &Participant{ParticipantID: admission.ParticipantID, Role: admission.Role, MutationOwnership: admission.MutationOwnership, Grant: g.Clone()}, nil
 }
 func Narrow(g Grant, n Narrowing) (*Grant, error) {
 	// Narrowing cannot select another file mode; the captured mode is retained.
-	if !g.FilePolicy.Valid() || !capabilitiesInclude(g.Capabilities, n.Capabilities) || !networkIncludes(g.Network, n.Network) || !commandsInclude(g.Commands, n.Commands) || !scopesSubset(g.Workspaces, n.Workspaces) || !exclusionsValid(n.Workspaces, n.ExcludedPaths) {
+	if !g.FilePolicy.Valid() || !capabilitiesInclude(g.Capabilities, n.Capabilities) || !g.Commands.IncludesGrant(g.Network, n.Commands, n.Network) || !scopesSubset(g.Workspaces, n.Workspaces) || !exclusionsValid(n.Workspaces, n.ExcludedPaths) {
 		return nil, fail("AUTHORITY_INFLATION_DENIED", OwnerRestrictionSource)
 	}
 	out := g.Clone()

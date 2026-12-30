@@ -17,14 +17,17 @@ import {
   ConnectorTunnelIdSchema,
   SecureMcpAppSelectionSchema,
 } from "./connector.ts";
-import { ProductGeneralSettingsSchema } from "./settings.ts";
+import {
+  ComputerCommandsSchema,
+  ProductGeneralSettingsSchema,
+} from "./settings.ts";
 import { SetupStepIdSchema } from "./setup.ts";
 
 // Only a submission carries a scope. An observation can name only the
 // operation and the workspace whose window receipt it is answering.
 export const GuideScopeSchema = z.object({
   access: z.enum(["read", "write"]).optional(),
-  commands: z.enum(["none", "verification", "workspace"]).optional(),
+  commands: ComputerCommandsSchema.optional(),
   filePolicy: z.literal("approved-roots-v1").optional(),
   gitHistoryApproved: z.boolean().optional(),
   continues: z.enum(["addition", "removal"]).optional(),
@@ -215,6 +218,11 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
       .array(ProductRelativePathSchema)
       .max(32)
       .refine((paths) => paths.length === new Set(paths).size),
+  }),
+  // Full consent can outlive the last folder. This route can only withdraw it.
+  z.strictObject({
+    kind: z.literal("computer.update-commands"),
+    commands: z.literal("none"),
   }),
   guideCommand,
   z.strictObject({ kind: z.literal("computer.keep-settings") }),

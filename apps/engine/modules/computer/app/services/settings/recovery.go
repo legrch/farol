@@ -84,7 +84,7 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 	case errors.Is(err, settings.HostIncompatible):
 		// The rule refuses it over this document, so the saved Codex stays chosen.
 	case errors.Is(err, settings.AuthorityMoved):
-		// It was decided over a Codex that is not the saved one any more.
+		// The saved choice already excludes the requested grant.
 	case err != nil:
 		s.withhold(true)
 	case settings.TakesAway(before, candidate):

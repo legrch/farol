@@ -377,13 +377,13 @@ func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
 			}
 		})
 	}
-	// What became of the withdrawal is told, whatever ended the run before it.
+	// Stale consent remains the first failure even if the withdrawal loses its answer.
 	f := setup(t)
 	f.req.Access, f.req.Commands = "", "none"
 	f.req.Generation++
 	f.fail, f.status = "commands", "unknown"
 	f.ask()
-	if a := f.wait(t); a.State != "unknown" || a.Step != "commands" || fmt.Sprint(f.calls) != "[commands]" {
+	if a := f.wait(t); a.State != "changed" || a.Code != reason("changed") || fmt.Sprint(f.calls) != "[commands]" {
 		t.Fatal(a, f.calls)
 	}
 	f = setup(t)
@@ -544,5 +544,37 @@ func TestCachedOrReplacedFolderCannotConfirmStop(t *testing.T) {
 		if f.ask() != "unknown" || fmt.Sprint(f.calls) != "[stop]" {
 			t.Fatal(id, f.calls)
 		}
+	}
+}
+
+func TestWithdrawalsPrecedeGrantsAndSurviveLostAnswers(t *testing.T) {
+	for _, tc := range []struct{ lost, want string }{
+		{"stop", "[stop access commands git]"},
+		{"access", "[stop access commands git]"},
+		{"commands", "[stop access commands]"},
+		{"policy", "[stop access commands policy]"},
+	} {
+		t.Run(tc.lost, func(t *testing.T) {
+			f := setup(t)
+			list := f.d.List("computer.workspaces")
+			list[0] = list[0].(*document.Object).With("access", "write").With("gitHistoryApproved", true)
+			f.d = f.d.With("computer.workspaces", list).With("computer.commands", "full")
+			f.req.Access, f.req.GitHistoryApproved = "read", new(false)
+			f.fail, f.status = tc.lost, "unknown"
+			f.before = func(step access.Step) {
+				if step.Kind == "commands" && step.Generation != nil {
+					t.Error("generation-bound withdrawal")
+				}
+			}
+			f.ask()
+			a := f.wait(t)
+			if a.State != "unknown" || a.Step != tc.lost || a.Code != "lost" || fmt.Sprint(f.calls) != tc.want {
+				t.Fatal(a, f.calls)
+			}
+			w := f.d.List("computer.workspaces")[0].(*document.Object)
+			if w.Text("access") != "read" || w.Flag("gitHistoryApproved") || f.d.Text("computer.commands") != "workspace" {
+				t.Fatal("lost withdrawal")
+			}
+		})
 	}
 }

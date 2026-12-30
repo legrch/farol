@@ -111,6 +111,11 @@ describe("configuration computer", () => {
     [{ kind: "computer.rename", name: "a" }, "rename", { name: "a" }],
     [{ kind: "computer.keep-settings" }, "keep", {}],
     [
+      { kind: "computer.update-commands", commands: "none" },
+      "commands",
+      { commands: "none" },
+    ],
+    [
       { kind: "computer.remove-workspace", workspaceId },
       "remove",
       { workspaceId },

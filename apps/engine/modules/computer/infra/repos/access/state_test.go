@@ -254,3 +254,18 @@ func TestReaderBridgeRejectsMalformedNoAccessSnapshots(t *testing.T) {
 		})
 	}
 }
+
+func TestFullWithoutFoldersRoundTrip(t *testing.T) {
+	full := strings.NewReplacer(`"capabilities":null`, `"capabilities":["workspace.shell"]`, `"commands":"none"`, `"commands":"full"`, `"network":"none"`, `"network":"approved"`)
+	approval, policy := full.Replace(bridgeApproval), full.Replace(bridgePolicy)
+	raw := bridgeDocument(approval, "8", `"main":`+bridgeParticipant("main", "", "8", policy, false))
+	b := Binding{"profile", "owner", "computer"}
+	s, err := decodeState(b, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := encodeState(b, s)
+	if err != nil || !bytes.Equal(again, raw) || !s.Approval.WithoutFolders() {
+		t.Fatal(err, string(again))
+	}
+}

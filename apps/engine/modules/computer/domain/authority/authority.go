@@ -40,6 +40,7 @@ const (
 	NoCommands           Commands = "none"
 	VerificationCommands Commands = "verification"
 	WorkspaceCommands    Commands = "workspace"
+	FullCommands         Commands = "full"
 )
 
 type Role string

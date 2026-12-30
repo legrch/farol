@@ -52,9 +52,9 @@ func Consent(computer snapshot.Computer) []byte {
 		if computer.Commands != authority.NoCommands {
 			limits = append(limits, string(authority.Verify))
 		}
-		if computer.Commands == authority.WorkspaceCommands && computer.FilePolicy == authority.RootScopedFiles {
-			limits = append(limits, string(authority.Shell))
-		}
+	}
+	if computer.Commands == authority.FullCommands || (len(workspaces) > 0 && computer.Commands == authority.WorkspaceCommands && computer.FilePolicy == authority.RootScopedFiles) {
+		limits = append(limits, string(authority.Shell))
 	}
 	if write {
 		limits = append(limits, string(authority.Write))
@@ -62,7 +62,7 @@ func Consent(computer snapshot.Computer) []byte {
 	out = append(out, `],"capabilityLimits":`...)
 	out = list(out, limits)
 	out = append(out, `,"network":`...)
-	out = codec.Quote(out, string(authority.NoNetwork))
+	out = codec.Quote(out, string(computer.Commands.Network()))
 	out = append(out, `,"commands":`...)
 	out = codec.Quote(out, string(computer.Commands))
 	out = append(out, `,"filePolicy":`...)

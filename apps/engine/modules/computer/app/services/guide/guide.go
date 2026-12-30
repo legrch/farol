@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -51,14 +52,14 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		req.NewlyAdded = true
 		plan, state = access.New(req, s.deps.BuildID, d, owed)
 	}
-	reduction, reduces := access.Reduction(req)
-	if state != "" && (!reduces || state == "refused") {
+	pendingSteps := access.Reductions(req, d)
+	if state != "" && (len(pendingSteps) == 0 || state == "refused") {
 		answer.State = state
 		answer.Code = reason(state)
 		s.finish(r, answer)
 		return &GuideResult{answer}, nil
 	}
-	go s.follow(r, answer, plan, state, reduction, owed)
+	go s.follow(r, answer, plan, state, pendingSteps, owed)
 	return &GuideResult{answer}, nil
 }
 
@@ -75,17 +76,15 @@ func reason(state string) string {
 	}
 }
 
-func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, reduction access.Step, owed bool) {
+func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, pending []access.Step, owed bool) {
 	ctx := context.Background()
 	defer func() {
-		// Even stale consent can withdraw rights. Never retry a dispatched withdrawal.
-		if reduction.Kind != "" && a.State != "done" && s.begin(r, reduction) {
-			outcome := s.execute(ctx, reduction, r.stops)
-			// An earlier unknown step stays the one that is told.
-			if outcome.Status == "unknown" && (a.State != "unknown" || a.Step == "") {
-				a.State, a.Code = "unknown", outcome.Code
-				a.Step, a.WorkspaceID = reduction.Kind, reduction.WorkspaceID
+		// Preserve the first failure. Only undispatched withdrawals may follow it.
+		for _, step := range pending {
+			if a.State == "done" || !s.begin(r, step) {
+				break
 			}
+			s.execute(ctx, step, r.stops)
 		}
 		a.LeftStopped = owed && !a.Reconnected && s.deps.Connection.OwnerStops() == r.stops
 		s.finish(r, a)
@@ -113,8 +112,8 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			a.State, a.Step = "done", ""
 			return
 		}
-		if step == reduction {
-			reduction = access.Step{}
+		if i := slices.Index(pending, step); i >= 0 {
+			pending = slices.Delete(pending, i, i+1)
 		}
 		outcome := s.execute(ctx, step, r.stops)
 		if step.Kind == "stop" {
@@ -144,6 +143,10 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		if end = plan.Accept(step, before, after); end != "" {
 			a.State, a.Code = end, reason(end)
 			return
+		}
+		// Accept checked the saved Git withdrawal implicit in either change.
+		if step.Kind == "access" || step.Kind == "commands" {
+			pending = slices.DeleteFunc(pending, func(s access.Step) bool { return s.Kind == "git" })
 		}
 		if step.Kind == "start" {
 			a.Reconnected = true

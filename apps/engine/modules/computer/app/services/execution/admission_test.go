@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
@@ -202,4 +203,33 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 		t.Fatal("cancelled observation admitted")
 	}
 	refused(t, err, "WORKSPACE_REQUEST_CANCELLED")
+}
+
+func TestFullCatalogueWithoutFolders(t *testing.T) {
+	for _, shell := range []bool{false, true} {
+		f := emptyFixture(t)
+		a, p := &f.ceiling.Approval, &f.ceiling.Participant
+		a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
+		p.Grant.Policy, p.MutationOwnership = connector.LaunchPolicy(*a, true, shell)
+		f.access.PutApproval(*a)
+		f.access.PutParticipant(*p)
+		issuer, err := executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)
+		if err != nil {
+			t.Fatal(err)
+		}
+		route := &executionsvc.Route{Issuer: issuer}
+		lease, err := route.AdmitCatalogue(t.Context())
+		if err != nil || lease == nil || observe(lease) != nil || lease.Participant().Grant.Policy.WithoutFolders() != shell {
+			t.Fatal(shell, err)
+		}
+		for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write} {
+			value, err := route.Admit(t.Context(), kind)
+			if value != nil {
+				t.Fatal("granted", kind)
+			}
+			refused(t, err, "AUTHORITY_CAPABILITY_DENIED")
+		}
+		f.access.RevokeApproval(a.ComputerID)
+		refused(t, observe(lease), "COMPUTER_APPROVAL_NOT_FOUND")
+	}
 }

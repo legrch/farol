@@ -180,19 +180,23 @@ func TestSequence(t *testing.T) {
 	}
 }
 
-func TestReduction(t *testing.T) {
-	for _, tc := range []struct {
-		req  Request
-		kind string
-	}{
-		{Request{Access: "read", Commands: "none"}, "access"},
-		{Request{Commands: "none"}, "commands"},
-		{Request{Access: "write"}, ""},
-		{Request{GitHistoryApproved: new(false)}, ""},
-	} {
-		if step, ok := Reduction(tc.req); ok != (tc.kind != "") || step.Kind != tc.kind {
-			t.Fatal(step, ok)
+func TestReductions(t *testing.T) {
+	d, r := fixture(t, "a")
+	d = d.With("computer.commands", "full")
+	for _, value := range []string{"none", "verification", "workspace"} {
+		r.Commands, r.FilePolicy, r.Access = value, "approved-roots-v1", "write"
+		step, state := begin(t, d, r, false).Next(d)
+		if state != "" || step != (Step{Kind: "commands", Value: value}) {
+			t.Fatal("withdrawal must precede grants and need no generation", step, state)
 		}
+	}
+	if steps := Reductions(r, d.With("computer.commands", "none")); len(steps) != 0 {
+		t.Fatal("widened stale consent", steps)
+	}
+	r.Access, r.Commands, r.GitHistoryApproved = "read", "none", new(false)
+	want := []Step{{Kind: "access", WorkspaceID: "a", Value: "read"}, {Kind: "commands", Value: "none"}, {Kind: "git", WorkspaceID: "a", Value: "false"}}
+	if got := Reductions(r, nil); !slices.Equal(got, want) {
+		t.Fatal(got)
 	}
 }
 

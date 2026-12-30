@@ -172,3 +172,17 @@ func TestTimesStayWithinAJavaScriptDate(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedCommandBytes(t *testing.T) {
+	first, err := Default(firstComputer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"none", "verification", "workspace", "full"} {
+		want := strings.Replace(string(File(first)), `"commands": "none"`, `"commands": "`+value+`"`, 1)
+		saved, err := Read([]byte(want))
+		if err != nil || saved.Text("computer.commands") != value || string(File(saved)) != want {
+			t.Fatal(value, err)
+		}
+	}
+}

@@ -1,6 +1,10 @@
 package document
 
-import "math"
+import (
+	"math"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
 
 // The inputs of the changes of config.json, as the desktop's boundary has
 // always read them: a closed object per kind, with its limits.
@@ -34,7 +38,7 @@ func integer() check {
 
 func anyText() check { return text(func(string) bool { return true }) }
 
-var commandsChoice = oneOf("none", "verification", "workspace")
+var commandsChoice = text(func(s string) bool { return authority.Commands(s).Valid() })
 
 // chatGptSighting is one observation of the signed-in browser.
 var chatGptSighting = either(

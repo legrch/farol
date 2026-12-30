@@ -9,3 +9,9 @@ func (p Policy) NoAccess() bool {
 }
 
 func (a Approval) NoAccess() bool { return approvalPolicy(a).NoAccess() }
+
+// WithoutFolders identifies the shell-only approval independent of folder access.
+func (a Approval) WithoutFolders() bool { return approvalPolicy(a).WithoutFolders() }
+func (p Policy) WithoutFolders() bool {
+	return len(p.Workspaces) == 0 && len(p.ExcludedPaths) == 0 && p.Commands == FullCommands && p.Network == ApprovedNetwork && len(p.Capabilities) == 1 && p.Capabilities[0] == Shell
+}

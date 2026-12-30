@@ -102,8 +102,8 @@ func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*Lease, e
 	return r.Issuer.admit(ctx, kind, false)
 }
 
-// AdmitCatalogue joins the pre-admission step and permits an explicitly empty
-// approval without file access. Nonempty catalogues still require List.
+// AdmitCatalogue permits discovery without List only for an explicitly empty
+// or shell-only approval with no folders.
 func (r *Route) AdmitCatalogue(ctx context.Context) (*Lease, error) {
 	if err := r.join(ctx); err != nil {
 		return nil, err

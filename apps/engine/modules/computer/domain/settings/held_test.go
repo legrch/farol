@@ -86,6 +86,7 @@ func TestFewerCommandsReadsTheChoice(t *testing.T) {
 		fewer         bool
 	}{
 		"none for all": {"workspace", "none", true}, "some for all": {"workspace", "verification", true},
+		"full to workspace": {"full", "workspace", true}, "full to verification": {"full", "verification", true}, "no automatic full": {"workspace", "full", false},
 		"the same": {"none", "none", false}, "more": {"none", "verification", false},
 	} {
 		if fewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
@@ -100,11 +101,31 @@ func TestNothingIsHeldOnlyWithoutBoth(t *testing.T) {
 	}
 }
 
-func TestRecoverCommandsIgnoresIncidentalInvalidationsOnAGrant(t *testing.T) {
+func TestReduceCommandsRefusesAGrant(t *testing.T) {
 	saved := rich(t).With("computer.commands", "none")
 	proposed := saved.With("computer.commands", "verification").Without("setup.computer.verified")
-	got, err := RecoverCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
-	if err != nil || got != saved {
+	got, err := ReduceCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
+	if err != AuthorityMoved || got != nil {
 		t.Fatal("a wider choice changed the saved document", err)
+	}
+}
+
+func TestFullWithdrawalSurvivesUncertainSave(t *testing.T) {
+	before := rich(t).With("computer.commands", "full")
+	for _, value := range []string{"none", "verification", "workspace"} {
+		lower := before.With("computer.commands", value)
+		withdrawal := Reduction{Before: before, Lowered: lower}
+		if !OnlyTakes(before, lower) || !withdrawal.Takes(before) {
+			t.Fatalf("unheld reduction to %s", value)
+		}
+		current, err := withdrawal.Over(before)
+		if err != nil || current.Text("computer.commands") != value {
+			t.Fatal(value, err)
+		}
+		saved := before.With("computer.commands", "none")
+		current, err = withdrawal.Over(saved)
+		if err != nil || current.Text("computer.commands") != "none" {
+			t.Fatal("restored commands", value, err)
+		}
 	}
 }

@@ -277,3 +277,49 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
+	for _, intervenes := range []bool{false, true} {
+		s, w := open(t, verified(t).With("computer.commands", "full").Without("computer.filePolicy"))
+		ctx := ByOwner(t.Context())
+		changes := Changes{Settings: s}
+		withdraw := authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"workspace"}`)}
+		apply, err := changes.Applied(withdraw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.submit = errPort
+		policy, err := s.Change(ctx, filePolicy(authority.RootScopedFiles))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if policy.Status != Unknown || w.file.Text("computer.filePolicy") != "approved-roots-v1" {
+			t.Fatal("expected a committed policy change with a lost answer", policy.Status)
+		}
+		w.submit = nil
+		if intervenes {
+			lower, err := changes.Applied(authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"none"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := lower(ctx); err != nil || got.Status != connector.RecordDone {
+				t.Fatal(got.Status, got.Code, err)
+			}
+		}
+		changes.Announced(withdraw)(ctx)
+		if (s.announced != nil) == intervenes {
+			t.Fatal("marked the wrong withdrawal")
+		}
+		got, err := apply(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if intervenes {
+			if got.Status != connector.RecordRefused || got.Code != codeAuthority || w.file.Text("computer.commands") != "none" {
+				t.Fatal("widened a later withdrawal", got.Status, got.Code)
+			}
+		} else if got.Status != connector.RecordDone || w.file.Text("computer.commands") != "workspace" {
+			t.Fatal("lost the withdrawal", got.Status, got.Code)
+		}
+	}
+}

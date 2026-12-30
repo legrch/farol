@@ -19,18 +19,27 @@ type Changes struct{ Settings *Service }
 
 var _ capability.AuthorityChanges = Changes{}
 
-func askedChange(change authority.Change) Asked {
-	return Asked{Kind: change.Kind, Now: change.Now, Revision: change.Revision, Input: change.Input}
+// command binds the same rule for announcement and the eventual write.
+func (c Changes) command(change authority.Change) (ChangeCommand, error) {
+	asked := Asked{Kind: change.Kind, Now: change.Now, Revision: change.Revision, Input: change.Input}
+	command, err := ParseChange(asked, c.Settings.deps.BuildID)
+	if err != nil || !admission.Applied(asked.Kind) || change.ReduceOnly && change.Kind != "commands" {
+		return ChangeCommand{}, request.ErrInput
+	}
+	if change.ReduceOnly {
+		command.Rule = settings.ReduceCommands(command.Rule)
+	} else {
+		command.Generation = change.Generation
+	}
+	return command, nil
 }
 
 // Applied reads one change.
 func (c Changes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
-	asked := askedChange(change)
-	command, err := ParseChange(asked, c.Settings.deps.BuildID)
-	if err != nil || !admission.Applied(asked.Kind) {
-		return nil, request.ErrInput
+	command, err := c.command(change)
+	if err != nil {
+		return nil, err
 	}
-	command.Generation = change.Generation
 	return c.Settings.applying(command), nil
 }
 
@@ -48,11 +57,11 @@ func (s *Service) applying(command ChangeCommand) func(context.Context) (connect
 
 // Announced announces one change and takes it back.
 func (c Changes) Announced(change authority.Change) func(context.Context) (unmade func(refused bool) (code string)) {
-	decided, err := askedChange(change).Decided()
+	command, err := c.command(change)
 	if err != nil {
 		return func(context.Context) func(bool) string { return func(bool) string { return "" } }
 	}
-	return c.Settings.announcing(AnnounceCommand{Change: decided, Generation: change.Generation})
+	return c.Settings.announcing(AnnounceCommand{Change: command.change(), Generation: command.Generation})
 }
 
 // announcing announces what was decided and takes it back.

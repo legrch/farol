@@ -406,7 +406,7 @@ func exclusions(v []authority.Exclusion) bool {
 	return true
 }
 func permissions(c []authority.Capability, n authority.Network, cmd authority.Commands) bool {
-	if len(c) == 0 || len(c) > 7 || (n != authority.NoNetwork && n != authority.ApprovedNetwork) || (cmd != authority.NoCommands && cmd != authority.VerificationCommands && cmd != authority.WorkspaceCommands) {
+	if len(c) == 0 || len(c) > 7 || !cmd.ValidNetwork(n) {
 		return false
 	}
 	seen := map[authority.Capability]bool{}
@@ -428,7 +428,7 @@ func validPolicy(p authority.Policy) bool {
 		return false
 	}
 	if len(p.Workspaces) == 0 {
-		return p.NoAccess()
+		return p.NoAccess() || p.WithoutFolders()
 	}
 	if !permissions(p.Capabilities, p.Network, p.Commands) {
 		return false
@@ -465,7 +465,7 @@ func validApproval(a authority.Approval, b Binding) bool {
 		return false
 	}
 	if len(a.Workspaces) == 0 {
-		return a.Generation > 0 && a.NoAccess()
+		return a.Generation > 0 && (a.NoAccess() || a.WithoutFolders())
 	}
 	if !permissions(a.Capabilities, a.Network, a.Commands) {
 		return false

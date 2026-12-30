@@ -70,12 +70,31 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
           {add.blocked}
         </p>
       )}
-      <p className="description">
-        Commands lets ChatGPT run Git, tests and builds in approved workspaces,
-        including Git history, hooks and your Git configuration. ChatGPT manages
-        action confirmations; Farol enforces your approved access. Command
-        access is shared by all workspaces.
-      </p>
+      {commands.note === "full" ? (
+        <p className="description">
+          Full command access is saved, but this version cannot run commands.{" "}
+          <button
+            type="button"
+            className="text-button"
+            disabled={commands.held !== null}
+            onClick={() =>
+              void actions.run({
+                kind: "computer.update-commands",
+                commands: "none",
+              })
+            }
+          >
+            Withdraw command access
+          </button>
+        </p>
+      ) : (
+        <p className="description">
+          Commands lets ChatGPT run Git, tests and builds in approved
+          workspaces, including Git history, hooks and your Git configuration.
+          ChatGPT manages action confirmations; Farol enforces your approved
+          access. Command access is shared by all workspaces.
+        </p>
+      )}
       {page.commandsUnavailable && (
         <p className="description" role="status">
           {page.commandsUnavailable}

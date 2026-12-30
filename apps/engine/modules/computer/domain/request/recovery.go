@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -174,7 +175,7 @@ func (op Operation) read() (decision, bool) {
 		}
 		c.withdraw = !input.Flag("approved")
 	case "commands":
-		c.withdraw = input.Text("commands") != "workspace"
+		c.withdraw = authority.Commands(input.Text("commands")) != authority.FullCommands
 	case "rename":
 		if input.Text("name") == "" {
 			return decision{}, false
@@ -211,7 +212,7 @@ func (op Operation) guided() (decision, bool) {
 			d.open = !r.Unrun && !(r.Status == "refused" && r.Code == "SETTINGS_INPUT_INVALID")
 		}
 	}
-	// The plan can contain all three. Reduction selects only the first fallback.
+	// Recover each requested withdrawal independently.
 	add := func(kind, folder string, input map[string]any, withdraw bool) {
 		raw, err := json.Marshal(input)
 		if err != nil {
@@ -223,7 +224,7 @@ func (op Operation) guided() (decision, bool) {
 		add("access", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "access": q.Access}, q.Access == "read")
 	}
 	if q.Commands != "" {
-		add("commands", "", map[string]any{"commands": q.Commands}, q.Commands != "workspace")
+		add("commands", "", map[string]any{"commands": q.Commands}, authority.Commands(q.Commands) != authority.FullCommands)
 	}
 	if q.GitHistoryApproved != nil {
 		add("history", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "approved": *q.GitHistoryApproved}, !*q.GitHistoryApproved)

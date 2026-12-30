@@ -21,7 +21,10 @@ func TestActionBoundariesAndCurrentRevocation(t *testing.T) {
 		{"approval expiration", "AUTHORITY_EXPIRED", "computer-policy", func(p *Participant, a *Approval, x *Action) { a.ExpiresAt = now.Add(-time.Second) }},
 		{"revoked capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *Participant, a *Approval, x *Action) { a.Capabilities = nil }},
 		{"revoked root", "AUTHORITY_PATH_DENIED", "computer-policy", func(p *Participant, a *Approval, x *Action) { a.Workspaces = nil }},
-		{"revoked network", "AUTHORITY_NETWORK_DENIED", "computer-policy", func(p *Participant, a *Approval, x *Action) { a.Network = NoNetwork; x.Operation.Kind = NetworkUse }},
+		{"revoked network", "AUTHORITY_NETWORK_DENIED", "computer-policy", func(p *Participant, a *Approval, x *Action) {
+			p.Grant.Commands, p.Grant.Network = FullCommands, ApprovedNetwork
+			x.Operation.Kind = NetworkUse
+		}},
 		{"task network", "AUTHORITY_NETWORK_DENIED", "task-grant", func(p *Participant, a *Approval, x *Action) {
 			p.Grant.Network = NoNetwork
 			x.Operation.Kind = NetworkUse
@@ -66,4 +69,31 @@ func TestActionBoundariesAndCurrentRevocation(t *testing.T) {
 	failure(t, AuthorizeNativeHost(p, host, action(p, Write, "/work/a"), now), "AUTHORITY_CAPABILITY_DENIED", "native-host")
 	host.TaskEpoch++
 	failure(t, AuthorizeNativeHost(p, host, action(p, Read, "/work/a"), now), "AUTHORITY_TASK_MISMATCH", "native-host")
+}
+
+func TestFullShellWithoutFolders(t *testing.T) {
+	a, _, p := fixtures(t)
+	a.Commands, p.Grant.Commands = FullCommands, FullCommands
+	a.Network, p.Grant.Network = ApprovedNetwork, ApprovedNetwork
+	a.Workspaces, p.Grant.Workspaces = nil, nil
+	call := action(p, Shell, "")
+	if err := AuthorizeComputer(p, a, call, now); err != nil {
+		t.Fatal(err)
+	}
+	if AuthorizeComputer(p, a, action(p, Read, "/work"), now) == nil {
+		t.Fatal("file outside grant")
+	}
+	host := NativeHost{OwnerID: p.Grant.OwnerID, TaskID: p.Grant.TaskID, TaskEpoch: p.Grant.TaskEpoch, Policy: p.Grant.Policy}
+	host.Commands = WorkspaceCommands
+	if AuthorizeNativeHost(p, host, call, now) == nil {
+		t.Fatal("restricted host under full grant")
+	}
+	a.Commands = WorkspaceCommands
+	if AuthorizeComputer(p, a, call, now) == nil {
+		t.Fatal("withdrawn full command")
+	}
+	p.MutationOwnership = NoOwnership
+	if AuthorizeTask(p, call, now) == nil {
+		t.Fatal("full shell without mutation ownership")
+	}
 }

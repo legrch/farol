@@ -1968,3 +1968,45 @@ socket computer.workspace.remove true | refused invalid_ingress_request | refuse
 socket computer.workspace.search false | refused invalid_search_request | refused invalid_search_request
 socket computer.workspace.write true | refused invalid_ingress_request | refused invalid_ingress_request
 `
+
+func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
+	for _, shell := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shell=%t", shell), func(t *testing.T) {
+			s, access, _, endpoint, input := newConnectorFixture(t)
+			t.Cleanup(func() { _ = s.Shutdown() })
+			a := &access.approval
+			a.Workspaces, a.ExcludedPaths = nil, nil
+			a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
+			access.PutApproval(*a)
+			s.root.known().Approval = a.Clone()
+			deps, _, _ := chatMutationDependencies()
+			var err error
+			if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
+				t.Fatal(err)
+			}
+			if shell {
+				s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+					t.Fatal("discovery requested a shell")
+					return nil, nil, errors.New("unexpected shell")
+				}
+			}
+			access.onPublish = func(launch computerrepo.ConnectorLaunch) {
+				if launch.Admission.Policy.WithoutFolders() != shell || launch.Admission.Policy.NoAccess() == shell {
+					t.Fatal("wrong participant policy")
+				}
+			}
+			opened := connectorOpen(t, s, "open", input)
+			e := opened.Execution
+			out := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
+				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
+			if out.Status != "ok" {
+				t.Fatal(out.Status, out.Code)
+			}
+			binding := opened.Endpoint.Binding
+			result, err := verificationInvoke(t, endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: binding})
+			if verificationState(t, result, err).Binding != binding {
+				t.Fatal("wrong connection")
+			}
+		})
+	}
+}

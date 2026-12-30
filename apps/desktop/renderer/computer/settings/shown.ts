@@ -7,6 +7,7 @@ const shownBySettings = new Set<Kind>([
   "computer.rename",
   "computer.add-workspace",
   "computer.remove-workspace",
+  "computer.update-commands",
   "computer.update-exclusions",
   "computer.keep-settings",
   "host.select-codex",
