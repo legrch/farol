@@ -988,5 +988,48 @@
       }
     ],
     "blocking": []
+  },
+  {
+    "name": "one use case on several receivers: the types, the inner call, its door, the helpers",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\ntype ReadResult struct{}\nfunc (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\nfunc helper() {}\ntype Slot struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/stop.go": "package turn\nimport \"context\"\ntype StopCommand struct{}\ntype StopResult struct{}\nfunc (c oneCall) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\nfunc (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\ntype oneCall struct{}\ntype Connector struct{}\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "one name with another input on a second receiver",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Service) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Slot) Read(ctx context.Context, q SlotQuery) error { return nil }\ntype Slot struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Service.Read, Slot.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a second name beside the same input",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Peek(ctx context.Context, q ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Peek"
+      }
+    ],
+    "blocking": []
   }
 ]

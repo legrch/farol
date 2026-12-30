@@ -2650,16 +2650,30 @@ function topLevel(tokens, functions) {
   ].sort((a, b) => a.at - b.at);
 }
 
+// One operation name with one input is one use case, on whatever receivers it
+// stands: the inner call and its door.
+const oneUseCase = ([first, ...others]) =>
+  others.every(
+    ({ fn, inputs }) =>
+      fn.receiver &&
+      first.fn.receiver &&
+      fn.name === first.fn.name &&
+      inputs.length > 0 &&
+      inputs.join() === first.inputs.join(),
+  );
+
 // A use case file reads: Command or Query, Result, the operation, the rest.
-function orderReports(file, tokens, declared, operation, report) {
+function orderReports(file, tokens, declared, operations, report) {
   const row = numbered("GO_USECASE_ORDER", file, report);
+  const [operation] = operations;
   const { fn, inputs } = operation;
   const commands = new Set([`${fn.name}Command`, `${fn.name}Query`, ...inputs]);
   const results = new Set([
     `${fn.name}Result`,
-    ...operationNames(tokens, operation).filter((name) =>
-      name.endsWith("Result"),
-    ),
+    ...operations
+      .filter((other) => other.fn.name === fn.name)
+      .flatMap((other) => operationNames(tokens, other))
+      .filter((name) => name.endsWith("Result")),
   ]);
   let result;
   for (const item of declared) {
@@ -2677,7 +2691,7 @@ function orderReports(file, tokens, declared, operation, report) {
   }
 }
 
-// A use case file holds one operation, whatever its receiver, and an operation
+// A use case file holds one use case, whatever its receiver, and an operation
 // of another receiver keeps its input and result. Two methods of Service and
 // their types are GO_ROLE_FILE, which blocks everywhere.
 function useCaseFileReports(files, report) {
@@ -2695,7 +2709,11 @@ function useCaseFileReports(files, report) {
         users.get(type).files.add(name);
       }
     }
-    if (operations.length > 1 && !operations.every(({ method }) => method))
+    if (
+      operations.length > 1 &&
+      !operations.every(({ method }) => method) &&
+      !oneUseCase(operations)
+    )
       report(
         "GO_USECASE_ORDER",
         name,
@@ -2739,7 +2757,7 @@ function serviceFileReports(directory, files, report) {
         name,
         tokens,
         topLevel(tokens, functions),
-        operations[0],
+        operations,
         report,
       );
   }
