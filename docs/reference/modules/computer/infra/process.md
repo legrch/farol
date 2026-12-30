@@ -881,12 +881,12 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v37`. This candidate changes
-tool discovery, Git helper selection, offline cache access, scratch cache
-cleanup and the command budget. Native qualification is pending. In addition
-to the v36 checks below, run
-`GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`
-for Finder login and repeated builds through the scratch owner.
+`macos-26A434-arm64-engine-watchdog-v37`. It changes tool discovery, Git helper
+selection, offline cache access, scratch cache cleanup and the command budget.
+The four commands below, `task dev:test:tools` and the v36 check passed for it
+on 30 December 2026 on the owner's Mac outside any sandbox. So did
+`go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`,
+which covers the Finder login and repeated builds through the scratch owner.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v36`. Workspace only
