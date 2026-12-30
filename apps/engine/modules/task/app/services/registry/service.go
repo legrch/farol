@@ -295,6 +295,9 @@ func same(a, b registry.Stored) bool {
 	return a.Revision == b.Revision && slices.Equal(a.Tasks, b.Tasks)
 }
 
+// A command about a task names it by its identity and by TurnID, which its
+// admission answered with.
+
 // admission refuses a command about an admission that is not the live one.
 func admission(r registry.Registry, id, turnID string) error {
 	task, found := r.Task(id)
