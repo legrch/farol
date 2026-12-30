@@ -14,12 +14,12 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -556,7 +556,7 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			if out != nil || !errors.As(err, &refused) || refused.Outcome != "outcome_unknown" || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
-			if disposition, err := s.mutations().Records.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
+			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
 			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
@@ -731,7 +731,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

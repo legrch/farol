@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -18,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -42,12 +42,12 @@ func ownerWrites() computercapability.MutationOwners {
 type ownerInputs struct {
 	mutationsvc.Root
 	Claim  func(string) error
-	Claims *operationsvc.Service
+	Claims *claimcap.Capability
 }
 
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
 		Valid: func(string) bool { return true }, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 		},
 		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
 		Claim: func(id string) error {
-			_, err := claims.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: id})
+			_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
 			return err
 		},
 		Claims: claims}
@@ -100,7 +100,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owner.Records == nil || owner.SelfTest == nil || !owner.Ready() {
+	if owner.Capability == nil || owner.SelfTest == nil || !owner.Ready() {
 		t.Fatal("a complete root composed no ledger")
 	}
 	owner.Writes.Digester = nil

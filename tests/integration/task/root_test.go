@@ -14,12 +14,12 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
@@ -51,7 +51,7 @@ type ComputerIngress struct {
 	root       *publication.Service
 	published  *publicationct.Contract
 	intents    *intentsvc.Service
-	operations *operationsvc.Service
+	operations *claimcap.Capability
 	route      *execution.Holder
 	typed      workspacerpc.Typed
 
@@ -73,7 +73,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *operationsvc.Service { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
 	if err != nil {
 		panic(err)
 	}
@@ -95,7 +95,7 @@ func (s *ComputerIngress) publishOver(held rootinfra.Root) (err error) {
 }
 
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	return err
 }
 

@@ -9,7 +9,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
@@ -18,7 +20,6 @@ import (
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/journal"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/registry"
@@ -53,7 +54,7 @@ import (
 )
 
 // WriteOwner joins the root to one ledger after checking the required engines.
-func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *operationsvc.Service) (*writeOwner, error) {
+func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *claimcap.Capability) (*writeOwner, error) {
 	root.Gate = func() mutationsvc.Gate { return &sync.Mutex{} }
 	if err := root.Complete(envelope.ValidID); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
@@ -69,14 +70,14 @@ func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *operati
 // self-test state first, which the ledger's rules read under its lock, then the
 // ledger over its own lock and its root's claim set, then the service over its
 // own view of that ledger.
-func (o *writeOwner) compose(claim func(string) error, claims *operationsvc.Service) error {
+func (o *writeOwner) compose(claim func(string) error, claims *claimcap.Capability) error {
 	gate := func() selftestsvc.Gate { return &sync.Mutex{} }
 	state, err := selftestsvc.NewState(gate)
 	if err != nil {
 		return err
 	}
-	o.Records, err = operationsvc.NewRecords[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt](operationsvc.LedgerDependencies{Gate: new(sync.Mutex), Claims: claims,
-		Staging: operationsvc.Staging{Ready: o.Ready, Pending: state.Pending, Parent: state.Parent, Retire: state.Retire}}, claim)
+	o.Capability, err = ledgercap.New[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt](ledgercap.Dependencies{Gate: new(sync.Mutex), Claims: claims,
+		Staging: ledgercap.Staging{Ready: o.Ready, Pending: state.Pending, Parent: state.Parent, Retire: state.Retire}}, claim)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (o *writeOwner) own() *writeOwner { return assembly.Optional(o) }
 // A nil owner has one that refuses.
 func (o *writeOwner) Edits() *computerdelivery.Edits {
 	o = o.own()
-	return computerdelivery.NewEdits(computerdelivery.EditDependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
+	return computerdelivery.NewEdits(computerdelivery.EditDependencies{Ledger: o.Capability, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() computerclient.MutationDigester { return o.Writes.Digester },
 		Engine: func() computercapability.SettingsEngine { return o.Settings() }})
 }
@@ -115,14 +116,14 @@ func (o *writeOwner) Scratch() selftestsvc.Scratch {
 // has none of them.
 func (o *writeOwner) EditWriter(root mutationsvc.RootID) mutationsvc.Writer {
 	o = o.own()
-	return mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes)
+	return mutationsvc.WriterOf(o.Capability, o.Serves(root), o.Writes)
 }
 
 // CommandWriter is this owner as the commands of a connector write through it
 // now. A nil owner has none.
 func (o *writeOwner) CommandWriter() processsvc.Writer {
 	o = o.own()
-	return processsvc.WriterOf(o.Records, o.Writes.Repository)
+	return processsvc.WriterOf(o.Capability, o.Writes.Repository)
 }
 
 // Joined reports that this owner serves exactly root.
@@ -132,7 +133,7 @@ func (o *writeOwner) Joined(root mutationsvc.RootID) bool { return o.own().Serve
 // to retire.
 func (o *writeOwner) Retire() error {
 	return desktoplifetime.Owned(o, func(o *writeOwner) error {
-		return o.Records.Retire(context.Background(), o.retirement())
+		return o.Capability.Retire(context.Background(), o.retirement())
 	})()
 }
 

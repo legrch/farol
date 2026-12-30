@@ -675,7 +675,7 @@ func recoveryOrigin(t *testing.T, s *computerConnector) computerclient.Connector
 		t.Fatal("no closed origin")
 	}
 	closed := connectorRecoveryOrigin{Binding: mapping.BindingFromWire(e.kept.Endpoint.Binding), Publication: mapping.PublicationFromWire(e.request.Publication),
-		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Capability}
 	return closed.Recovery()
 }
 
@@ -880,9 +880,9 @@ func recoveryStackWaitsForLedger(stack, operation string) bool {
 	ledgerMethod := ""
 	switch operation {
 	case "ReserveRecovery":
-		ledgerMethod = "ReserveRecovery"
+		ledgerMethod = "reserveRecovery"
 	case "CheckRecovery":
-		ledgerMethod = "RecoveryDisposition"
+		ledgerMethod = "recoveryDisposition"
 	default:
 		return false
 	}
@@ -894,7 +894,7 @@ func recoveryStackWaitsForLedger(stack, operation string) bool {
 		wrapper, ledger := false, false
 		for _, line := range strings.Split(g, "\n") {
 			wrapper = wrapper || strings.Contains(line, "/app/services/session.Fixture[") && strings.Contains(line, "]."+operation+"(")
-			ledger = ledger || strings.Contains(line, "/app/services/operation.(*Ledger[") && strings.Contains(line, "])."+ledgerMethod+"(")
+			ledger = ledger || strings.Contains(line, "/app/capabilities/ledger.(*book[") && strings.Contains(line, "])."+ledgerMethod+"(")
 		}
 		if wrapper && ledger {
 			return true
@@ -905,14 +905,14 @@ func recoveryStackWaitsForLedger(stack, operation string) bool {
 
 func TestRecoveryWaitsForLedger(t *testing.T) {
 	for _, tc := range []struct{ wrapper, method string }{
-		{"ReserveRecovery", "ReserveRecovery"},
-		{"CheckRecovery", "RecoveryDisposition"},
+		{"ReserveRecovery", "reserveRecovery"},
+		{"CheckRecovery", "recoveryDisposition"},
 	} {
 		t.Run(tc.wrapper, func(t *testing.T) {
 			blocked := "goroutine 42 [sync.Mutex.Lock]:\n"
 			wrapper := "github.com/legrch/farol/apps/engine/modules/computer/app/services/session.Fixture[...]." + tc.wrapper + "(\n"
-			ledger := "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation.(*Ledger[...])." + tc.method + "(\n"
-			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation.(*Ledger[...]).ReleaseRecovery(\n"
+			ledger := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...])." + tc.method + "(\n"
+			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...]).releaseRecovery(\n"
 			for _, test := range []struct {
 				name, stack string
 				want        bool

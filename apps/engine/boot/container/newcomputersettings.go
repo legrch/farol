@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -15,7 +16,6 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -302,7 +302,7 @@ func SettingsDocuments(held rootinfra.Root, root *publication.Service, source pu
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.MutationOwners) (*writeOwner, error) {
+func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *claimcap.Capability, writes computercapability.MutationOwners) (*writeOwner, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}

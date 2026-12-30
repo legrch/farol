@@ -19,6 +19,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -26,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -57,7 +57,7 @@ type ComputerIngress struct {
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
-	operations          *operationsvc.Service // claim set of this lifetime over mu
+	operations          *claimcap.Capability // claim set of this lifetime over mu
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	// The late parts: trusted composition assigns them after the connector is
@@ -74,7 +74,7 @@ func (s *ComputerIngress) shared() rootinfra.Root {
 }
 
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	return err
 }
 
@@ -155,7 +155,7 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsMutationIngress{writeOwner: owner, Records: owner.Records, computer: computer, held: &owner.Root, dependencies: &owner.Writes, selftest: owner.SelfTest}, nil
+	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Root, dependencies: &owner.Writes, selftest: owner.SelfTest}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {

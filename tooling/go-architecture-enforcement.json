@@ -589,6 +589,16 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/claim",
+      "detail": "No other production package uses Fixture"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/claim",
+      "detail": "No other production package uses FixtureOf"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses Change"
     },
@@ -656,6 +666,21 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses TextEdit"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/ledger",
+      "detail": "No other production package uses Fixture"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/ledger",
+      "detail": "No other production package uses Fixture.Put"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/ledger",
+      "detail": "No other production package uses FixtureOf"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -851,71 +876,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Access"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Admission"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Ledger"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Ledger.CheckSettingsEdit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses NewLedger"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses NewView"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses Record"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses RecordsFixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses RecordsFixture.Put"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses RecordsFixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/operation",
-      "detail": "No other production package uses View"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1861,81 +1821,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
       "detail": "ConnectorResult belongs with ConnectorService.Execute in execution.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func Fields.Entry stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func NewRecords stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func Records.Mutations stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func Records.Processes stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func Records.Stages stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func access stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func row.Entry stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func row.Finish stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "func row.Rest stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type Fields stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type Records stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type mutating stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type row stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type supervised stands before Records.Freeze"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/operation/registry.go",
-      "detail": "type targeted stands before Records.Freeze"
     },
     {
       "code": "GO_USECASE_ORDER",

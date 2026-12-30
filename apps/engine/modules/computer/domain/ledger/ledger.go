@@ -2,7 +2,7 @@
 // original mutation, process and scratch attempts of one backend lifetime. It
 // knows record phases, the ceiling on those in memory and which may leave it,
 // which admissions a ledger refuses and how settled it is for a connector
-// recovery. It holds no records and takes no lock; the operation service owns
+// recovery. It holds no records and takes no lock; the ledger capability owns
 // both.
 package ledger
 

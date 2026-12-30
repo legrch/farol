@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -14,7 +15,6 @@ import (
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -163,7 +163,7 @@ func (s *ComputerIngress) compose() (err error) {
 		return err
 	}
 	s.published = publicationct.New(publication.Borrow(s.root))
-	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *operationsvc.Service { return s.operations })
+	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.operations })
 	return err
 }
 
@@ -172,10 +172,10 @@ func (s *ComputerIngress) compose() (err error) {
 // acknowledged time-only Store changes with Settings, and fence is the
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
-func ComputerPublication(held rootinfra.Root) (root *publication.Service, operations *operationsvc.Service, err error) {
+func ComputerPublication(held rootinfra.Root) (root *publication.Service, operations *claimcap.Capability, err error) {
 	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
 		Claims: func(state publication.Gate, revoked func() bool) (_ publication.Claims, err error) {
-			operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+			operations, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 			return publication.ClaimFunc(held.Claim), err
 		},
 		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
@@ -197,7 +197,7 @@ func heldStore(held rootinfra.Root) accessrepo.Publication {
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	return err
 }
 
@@ -226,10 +226,10 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication service, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held rootinfra.Root, root *publication.Service, claims func() *operationsvc.Service) (*intentsvc.Service, *execution.Holder, error) {
+func ComputerIntents(held rootinfra.Root, root *publication.Service, claims func() *claimcap.Capability) (*intentsvc.Service, *execution.Holder, error) {
 	holder := execution.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
-		ClaimAdmission: operationsvc.AdmissionClaim(claims, publication.Borrow(root).AdmissionBarred),
+		ClaimAdmission: claimcap.AdmissionClaim(claims, publication.Borrow(root).AdmissionBarred),
 		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
 		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})

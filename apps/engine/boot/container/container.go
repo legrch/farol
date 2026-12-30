@@ -22,7 +22,9 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -39,7 +41,6 @@ import (
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -209,7 +210,7 @@ type ComputerIngress struct {
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
-	operations          *operationsvc.Service // claim set of this lifetime over the state lock
+	operations          *claimcap.Capability // claim set of this lifetime over the state lock
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
@@ -329,6 +330,6 @@ type writeOwner struct {
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock; the self-test service owns the self-test state that lock
 	// guards and reaches it only through its own view.
-	*operationsvc.Records[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 	SelfTest *selftestsvc.Service
 }
