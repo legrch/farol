@@ -80,3 +80,197 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		t.Fatal("published without an owner", refused)
 	}
 }
+
+func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
+	s, _ := open(t)
+	hold := Reservation{Authority: s}.hold
+	start, _ := hold(ConnectorStart)
+	if start == nil {
+		t.Fatal("a free reservation was refused")
+	}
+	// Nothing waits: this returns while the first still holds.
+	if release, second := hold(AuthorityChange); release != nil || second.HeldBy != ConnectorStart {
+		t.Fatal("two holders", second.HeldBy)
+	}
+	start()
+	change, _ := hold(AuthorityChange)
+	if change == nil {
+		t.Fatal("a released reservation was refused")
+	}
+	// A release of the earlier hold releases nothing of the later one.
+	start()
+	if release, third := hold(ConnectorStart); release != nil || third.HeldBy != AuthorityChange {
+		t.Fatal("a stale release freed the reservation", third.HeldBy)
+	}
+}
+
+func TestAHoldNeedsAKnownHolder(t *testing.T) {
+	s, _ := open(t)
+	hold := Reservation{Authority: s}.hold
+	for _, holder := range []Holder{"", "someone", "agent-admission"} {
+		got, _ := hold(holder)
+		if got != nil {
+			t.Fatal("held for", holder)
+		}
+	}
+	for _, holder := range []Holder{AuthorityChange, ConnectorStart} {
+		got, _ := hold(holder)
+		if got == nil {
+			t.Fatal("refused for", holder)
+		}
+		got()
+	}
+}
+
+func TestAStartHoldsTheOneReservation(t *testing.T) {
+	ctx := context.Background()
+	owner := New(Dependencies{})
+	reservation := Reservation{Authority: owner}
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
+		t.Fatal("a fresh owner holds nothing")
+	}
+	release, ok := reservation.HoldStart(ctx)
+	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
+		t.Fatal("a start did not take a free reservation")
+	}
+	free, other := reservation.hold(AuthorityChange)
+	if free != nil || other.HeldBy != ConnectorStart {
+		t.Fatal(other)
+	}
+	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
+		t.Fatal("it was given twice")
+	}
+	release()
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
+		t.Fatal("the released reservation is still held")
+	}
+	// Held by another, a start is refused, and its old release frees nothing.
+	change, _ := reservation.hold(AuthorityChange)
+	if change == nil {
+		t.Fatal("change refused")
+	}
+	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
+		t.Fatal("a second holder was let in")
+	}
+	release()
+	if !reservation.Held(ctx) {
+		t.Fatal("a stale release freed another's hold")
+	}
+}
+
+func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
+	s, w := open(t)
+	ctx := context.Background()
+	release, reserved := (Reservation{Authority: s}).ReserveKeyChange(ctx)
+	if reserved.Status != Done || release == nil || !w.claimed {
+		t.Fatal(reserved)
+	}
+	if other := change(t, s, w, rename); other.Status != Refused || other.Code != codeTransition || other.HeldBy != AuthorityChange {
+		t.Fatal("a change beside the key change", other.Status, other.Code)
+	}
+	if release, again := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || again.Code != codeTransition {
+		t.Fatal("two key changes", again.Code)
+	}
+	release()
+	if w.claimed {
+		t.Fatal("the slot is kept")
+	}
+	// Also where the journal can no longer be read.
+	for _, unread := range []bool{false, true} {
+		w.pending, w.failures["status"] = true, unread
+		if release, refused := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || refused.Code != codeStopUnfinished || w.claimed {
+			t.Fatal("over an unfinished stop", refused.Code)
+		}
+	}
+	w.pending = false
+	if release, refused := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || refused.Code != codeTransition || w.claimed {
+		t.Fatal("over a journal that cannot be read", refused.Code)
+	}
+	w.failures["status"] = false
+	w.busy = true
+	if release, refused := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || refused.Code != codeRunning {
+		t.Fatal("beside a connector task", refused.Code)
+	}
+	w.busy = false
+	if release, free := (Reservation{Authority: s}).ReserveKeyChange(ctx); release == nil {
+		t.Fatal("a refused key change kept the authority", free.Code)
+	}
+}
+
+// A panic of a port leaves neither the authority nor the slot held, on the way
+// to the reservation, at its release, and where the release of the slot panics.
+func TestAPanicFreesTheReservation(t *testing.T) {
+	panics := func(run func()) {
+		defer func() {
+			if recover() == nil {
+				t.Error("no panic")
+			}
+		}()
+		run()
+	}
+	for _, point := range []string{"status", "read", "freed"} {
+		s, w := open(t)
+		w.on[point] = func() { panic(point) }
+		panics(func() {
+			release, _ := (Reservation{Authority: s}).ReserveKeyChange(context.Background())
+			release()
+		})
+		if point == "read" {
+			panics(func() { _, _ = (Reservation{Authority: s}).HoldPublication(context.Background()) })
+		}
+		if held, _ := (Reservation{Authority: s}).hold(ConnectorStart); held == nil {
+			t.Error(point, "the authority is kept")
+		}
+		if point != "freed" && w.claimed {
+			t.Error(point, "the slot is kept")
+		}
+	}
+}
+
+// A publication and a start of the connector exclude each other whichever comes
+// first, and none is made over a connector that runs.
+func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
+	ctx := context.Background()
+	for name, row := range map[string]struct {
+		given func(*world, *Service)
+		code  string
+	}{
+		"running":  {func(w *world, _ *Service) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"starting": {func(w *world, _ *Service) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
+		"a start that holds the authority": {func(_ *world, s *Service) {
+			_, _ = (Reservation{Authority: s}).hold(ConnectorStart)
+		}, "CONNECTOR_STOP_REQUIRED"},
+		// The owner's Connect starts under the hold of its key change.
+		"a start under a key change": {func(w *world, s *Service) {
+			_, _ = (Reservation{Authority: s}).ReserveKeyChange(ctx)
+			w.starting = true
+		}, "CONNECTOR_STOP_REQUIRED"},
+		"a key change": {func(_ *world, s *Service) { _, _ = (Reservation{Authority: s}).ReserveKeyChange(ctx) }, codeTransition},
+		"another change": {func(_ *world, s *Service) {
+			_, _ = (Reservation{Authority: s}).hold(AuthorityChange)
+		}, codeTransition},
+	} {
+		s, w := open(t)
+		row.given(w, s)
+		before := s.taken()
+		if release, code := (Reservation{Authority: s}).HoldPublication(ctx); code != row.code || release != nil || s.taken() != before {
+			t.Error(name, code, s.taken())
+		}
+	}
+
+	// A new host publishes before the desktop said what it knows, and beside a
+	// check, which holds the slot alone.
+	s, w := open(t)
+	w.closed, w.checking = true, true
+	release, code := (Reservation{Authority: s}).HoldPublication(ctx)
+	if code != "" || release == nil {
+		t.Fatal(code)
+	}
+	if start, _ := (Reservation{Authority: s}).hold(ConnectorStart); start != nil {
+		t.Fatal("a start beside a publication")
+	}
+	release()
+	if start, _ := (Reservation{Authority: s}).hold(ConnectorStart); start == nil {
+		t.Fatal("the publication kept the authority")
+	}
+}

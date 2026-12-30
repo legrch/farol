@@ -18,8 +18,12 @@ var errStopUnconfirmed = errors.New(string(connector.RefusedStopUnconfirmed))
 // owner of the authority is composed before it, so it may come later.
 type Starts interface {
 	State(context.Context, StateQuery) (*StateResult, error)
-	Halt(context.Context, HaltCommand) (*HaltResult, error)
+	forHalt(func(context.Context) bool) halter
 	StopIdle(context.Context, StopIdleCommand) (*StopIdleResult, error)
+}
+
+type halter interface {
+	Halt(context.Context, HaltCommand) (*HaltResult, error)
 }
 
 // Connector is the connector as a change of the authority asks about it, over
@@ -75,7 +79,7 @@ func (c Connector) Binding() (wire.Binding, bool) { return c.Session.Binding() }
 
 // Halt asks the start owner for its halt under the original stop.
 func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
-	result, err := c.Starts.Halt(ctx, HaltCommand{Parent: halt.Parent, Admit: halt.Admit})
+	result, err := c.Starts.forHalt(halt.Admit).Halt(ctx, HaltCommand{Parent: halt.Parent})
 	if err != nil {
 		return capability.Halted{}, err
 	}

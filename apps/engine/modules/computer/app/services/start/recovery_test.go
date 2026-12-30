@@ -26,7 +26,12 @@ func lost(t *testing.T) (*world, *Service, Transport) {
 
 func recovery(t *testing.T, s *Service, command RecoverCommand) *RecoverResult {
 	t.Helper()
-	result, err := s.Recover(context.Background(), command)
+	return recoverOnce(t, ForRecovery(s, nil, nil), command)
+}
+
+func recoverOnce(t *testing.T, attempt recovering, command RecoverCommand) *RecoverResult {
+	t.Helper()
+	result, err := attempt.Recover(context.Background(), command)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,25 +76,24 @@ func TestARecoveryOpensFromTheOldBinding(t *testing.T) {
 }
 
 func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
-	for name, change := range map[string]func(*world, *Transport, *RecoverCommand){
-		"another revision": func(_ *world, o *Transport, _ *RecoverCommand) { o.Revision++ },
-		"another binding":  func(_ *world, o *Transport, _ *RecoverCommand) { o.Binding.RuntimeID = "other" },
-		"another runtime": func(_ *world, o *Transport, _ *RecoverCommand) {
+	for name, change := range map[string]func(*world, *Transport, *recovering){
+		"another revision": func(_ *world, o *Transport, _ *recovering) { o.Revision++ },
+		"another binding":  func(_ *world, o *Transport, _ *recovering) { o.Binding.RuntimeID = "other" },
+		"another runtime": func(_ *world, o *Transport, _ *recovering) {
 			o.RuntimeGeneration = strings.Repeat("0", 64)
 		},
-		"an expired observation": func(_ *world, _ *Transport, c *RecoverCommand) {
-			c.Observed = func() bool { return false }
+		"an expired observation": func(_ *world, _ *Transport, c *recovering) {
+			c.observed = func() bool { return false }
 		},
-		"a held slot":        func(w *world, _ *Transport, _ *RecoverCommand) { w.claimed = true },
-		"a held reservation": func(w *world, _ *Transport, _ *RecoverCommand) { w.reserved = true },
-		"a Quit":             func(w *world, _ *Transport, _ *RecoverCommand) { w.closed = true },
-		"a configuration":    func(w *world, _ *Transport, _ *RecoverCommand) { w.configuring = true },
+		"a held slot":        func(w *world, _ *Transport, _ *recovering) { w.claimed = true },
+		"a held reservation": func(w *world, _ *Transport, _ *recovering) { w.reserved = true },
+		"a Quit":             func(w *world, _ *Transport, _ *recovering) { w.closed = true },
+		"a configuration":    func(w *world, _ *Transport, _ *recovering) { w.configuring = true },
 	} {
 		w, s, original := lost(t)
-		command := RecoverCommand{}
-		change(w, &original, &command)
-		command.Original = original
-		result := recovery(t, s, command)
+		attempt := ForRecovery(s, nil, nil)
+		change(w, &original, &attempt)
+		result := recoverOnce(t, attempt, RecoverCommand{Original: original})
 		if result.Status != Refused || result.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
 			t.Fatal(name, result.Status, result.Code, w.calls())
 		}
@@ -103,14 +107,13 @@ func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
 		awake := true
 		w.hooks["close-session"] = func() { awake = false }
 		paused := false
-		result := recovery(t, s, RecoverCommand{Original: original, Observed: func() bool { return awake },
-			Resumed: func(context.Context) func() bool {
-				paused = w.called("stopped") && !w.called("open")
-				if !resumes {
-					return nil
-				}
-				return func() bool { return true }
-			}})
+		result := recoverOnce(t, ForRecovery(s, func() bool { return awake }, func(context.Context) func() bool {
+			paused = w.called("stopped") && !w.called("open")
+			if !resumes {
+				return nil
+			}
+			return func() bool { return true }
+		}), RecoverCommand{Original: original})
 		if result.Status != want || !paused || w.called("open") != resumes {
 			t.Fatal(resumes, result.Status, result.Code, w.calls())
 		}

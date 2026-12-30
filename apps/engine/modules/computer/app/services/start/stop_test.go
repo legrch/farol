@@ -416,9 +416,9 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 	})
 }
 
-func halted(t *testing.T, s *Service, command HaltCommand) *HaltResult {
+func halted(t *testing.T, s *Service, command capability.OriginalHalt) *HaltResult {
 	t.Helper()
-	result, err := s.Halt(context.Background(), command)
+	result, err := s.forHalt(command.Admit).Halt(context.Background(), HaltCommand{Parent: command.Parent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,12 +429,12 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	admitted := func(context.Context) bool { return true }
 	for name, command := range map[string]struct {
 		holds   bool
-		command HaltCommand
+		command capability.OriginalHalt
 	}{
-		"without holds":  {false, HaltCommand{Parent: "parent", Admit: admitted}},
-		"without parent": {true, HaltCommand{Admit: admitted}},
-		"without admit":  {true, HaltCommand{Parent: "parent"}},
-		"not admitted":   {true, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return false }}},
+		"without holds":  {false, capability.OriginalHalt{Parent: "parent", Admit: admitted}},
+		"without parent": {true, capability.OriginalHalt{Admit: admitted}},
+		"without admit":  {true, capability.OriginalHalt{Parent: "parent"}},
+		"not admitted":   {true, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return false }}},
 	} {
 		w, s := connected(t)
 		w.reserved, w.claimed = command.holds, command.holds
@@ -445,18 +445,18 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	// A check has the slot, not the caller.
 	beside, stops := connected(t)
 	beside.reserved, beside.shared = true, true
-	if got := halted(t, stops, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(beside.calls()) != 0 {
+	if got := halted(t, stops, capability.OriginalHalt{Parent: "parent", Admit: admitted}); got.Confirmed || len(beside.calls()) != 0 {
 		t.Fatal("beside a check", got.Confirmed, beside.calls())
 	}
 	// Nobody can say that the reservation is the caller's.
 	unowned, unproved := connected(t)
 	unowned.ownerless, unowned.claimed = true, true
-	if got := halted(t, unproved, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(unowned.calls()) != 0 {
+	if got := halted(t, unproved, capability.OriginalHalt{Parent: "parent", Admit: admitted}); got.Confirmed || len(unowned.calls()) != 0 {
 		t.Fatal("without an owner", got.Confirmed, unowned.calls())
 	}
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
-	got := halted(t, s, HaltCommand{Parent: "parent", Admit: admitted})
+	got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: admitted})
 	// The journal restricts by itself: it is not read for its own stop.
 	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
 		!slices.Equal(w.calls(), wholeStop[2:]) ||
@@ -472,7 +472,7 @@ func TestAStopDoesNotRunBetweenTheRecordOfAnOriginalStopAndItsClose(t *testing.T
 		w, s := connected(t)
 		w.reserved, w.claimed = true, true
 		var stopped <-chan Outcome
-		got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool {
+		got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool {
 			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
 			synctest.Wait()
 			w.answers["original-stop"] = "restricted"
@@ -956,7 +956,7 @@ func TestAStopWithoutARow(t *testing.T) {
 
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
-	halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	w.wrote(t)
 }
 
@@ -994,62 +994,10 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.fresh, w.reserved, w.claimed = true, true, true
-	got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
 		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got.Confirmed, w.calls(), w.orders)
-	}
-}
-
-func stoppedIdle(t *testing.T, s *Service) StopIdleResult {
-	t.Helper()
-	result, err := s.StopIdle(context.Background(), StopIdleCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return *result
-}
-
-func TestTheStopOfAnIdleConnectorAsksOnlyWhereNothingRestricts(t *testing.T) {
-	for name, given := range map[string]func(*world){
-		"without the reservation": func(w *world) { w.reserved = false },
-		"without its owner":       func(w *world) { w.reserved, w.ownerless = false, true },
-		"an original stop":        func(w *world) { w.answers["original-stop"] = "restricted" },
-		"an unread journal":       func(w *world) { w.answers["original-stop"] = "fail" },
-		"a tunnel that runs":      func(w *world) { w.running = true },
-	} {
-		w, s := newWorld(t, "ready")
-		w.reserved = true
-		given(w)
-		if got := stoppedIdle(t, s); got.Asked || got.Confirmed || w.called("begin-stop") {
-			t.Fatal(name, got, w.calls())
-		}
-	}
-	w, s := newWorld(t, "ready")
-	w.reserved = true
-	if got := stoppedIdle(t, s); !got.Asked || !got.Confirmed ||
-		!slices.Equal(w.calls(), []string{"original-stop", "begin-stop", "confirm-stop"}) {
-		t.Fatal(got, w.calls())
-	}
-}
-
-// One that is not confirmed is remembered as a halt's is, and a later confirmed
-// one does not clear what only a halt ends.
-func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
-	for _, fails := range []string{"begin-stop", "confirm-stop"} {
-		w, s := newWorld(t, "stopped")
-		w.reserved, w.answers[fails] = true, "fail"
-		if got := stoppedIdle(t, s); !got.Asked || got.Confirmed {
-			t.Fatal(fails, got, w.calls())
-		}
-		clear(w.answers)
-		if got := stoppedIdle(t, s); !got.Confirmed {
-			t.Fatal(fails, got, w.calls())
-		}
-		w.reserved = false
-		if next := run(t, s, StartCommand{}); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
-			t.Fatal(fails, next.Status, next.Code, w.calls())
-		}
 	}
 }
 

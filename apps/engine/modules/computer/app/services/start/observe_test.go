@@ -118,11 +118,9 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 	waiting, answered := make(chan struct{}), make(chan *RecoverResult)
 	resumed := s.resumed(epoch)
 	go func() {
-		answered <- recovery(t, s, RecoverCommand{Original: original,
-			Observed: func() bool { return s.standing(epoch) },
-			Resumed: func(ctx context.Context) func() bool {
-				return resumed(waited{ctx, &sync.Once{}, waiting})
-			}})
+		answered <- recoverOnce(t, ForRecovery(s, func() bool { return s.standing(epoch) }, func(ctx context.Context) func() bool {
+			return resumed(waited{ctx, &sync.Once{}, waiting})
+		}), RecoverCommand{Original: original})
 	}()
 	select {
 	case <-waiting:

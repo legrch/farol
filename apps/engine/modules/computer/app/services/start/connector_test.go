@@ -22,7 +22,7 @@ type owners struct {
 	tunnel tunnel.State
 	state  StateResult
 	halted HaltResult
-	asked  HaltCommand
+	asked  capability.OriginalHalt
 	idle   StopIdleResult
 	err    error
 	// unbound: no session is open.
@@ -34,8 +34,12 @@ type owners struct {
 func (o *owners) State(context.Context, StateQuery) (*StateResult, error) {
 	return &o.state, o.err
 }
+func (o *owners) forHalt(admit func(context.Context) bool) halter {
+	o.asked.Admit = admit
+	return o
+}
 func (o *owners) Halt(_ context.Context, command HaltCommand) (*HaltResult, error) {
-	o.asked = command
+	o.asked.Parent = command.Parent
 	return &o.halted, o.err
 }
 func (o *owners) StopIdle(context.Context, StopIdleCommand) (*StopIdleResult, error) {

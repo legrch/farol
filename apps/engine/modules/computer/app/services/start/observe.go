@@ -186,7 +186,7 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 			if !current() || !s.spend(original.key()) {
 				return
 			}
-			recovered, _ := s.Recover(ctx, RecoverCommand{Original: original, Observed: observed, Resumed: s.resumed(epoch)})
+			recovered, _ := ForRecovery(s, observed, s.resumed(epoch)).Recover(ctx, RecoverCommand{Original: original})
 			report := Report{Binding: original.Binding, ComputerGeneration: original.ComputerGeneration,
 				ConnectorGeneration: original.ConnectorGeneration, Code: recovered.Code, Disposition: recovered.Disposition}
 			if recovered.Status == Done {

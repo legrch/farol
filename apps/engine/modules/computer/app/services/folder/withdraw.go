@@ -12,9 +12,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// WithdrawCommand is the check of the saved folders at launch. Facts is asked
-// once the authority is held, so that no start begins after it.
-type WithdrawCommand struct{ Facts func() Facts }
+// For binds the desktop facts for one launch. Withdrawal reads them only
+// after taking the authority, so that no start begins after the read.
+func For(s *Service, facts func() Facts) withdrawal {
+	return withdrawal{folders: s, facts: facts}
+}
+
+type withdrawal struct {
+	folders *Service
+	facts   func() Facts
+}
+
+// WithdrawCommand checks the saved folders at launch.
+type WithdrawCommand struct{}
 
 // WithdrawResult is its answer.
 type WithdrawResult struct {
@@ -40,7 +50,8 @@ type WithdrawResult struct {
 // inode at the same path keeps the check, and so does a failed or unfinished
 // measurement, which proves nothing. It never retries and never reads a failed
 // withdrawal as anything else: the caller must then not resume.
-func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*WithdrawResult, error) {
+func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawResult, error) {
+	s := w.folders
 	out := &WithdrawResult{}
 	release, held := s.deps.Authority.HoldChange(ctx)
 	if !held {
@@ -48,7 +59,7 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 		return out, nil
 	}
 	defer release()
-	facts := command.Facts()
+	facts := w.facts()
 	state, shown := s.state(ctx)
 	if !shown {
 		out.Outcome = refused(rules.CodeUnavailable)

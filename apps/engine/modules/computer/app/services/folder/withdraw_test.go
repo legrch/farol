@@ -14,7 +14,7 @@ import (
 
 func withdraw(t *testing.T, s *Service, facts Facts) *WithdrawResult {
 	t.Helper()
-	return must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { return facts }}))
+	return must[*WithdrawResult](t)(For(s, func() Facts { return facts }).Withdraw(context.Background(), WithdrawCommand{}))
 }
 
 func TestVanishedFoldersAreWithdrawnInOneChange(t *testing.T) {
@@ -99,7 +99,7 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 	for range 2 {
 		answered := make(chan *WithdrawResult, 1)
 		go func() {
-			result, err := s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { return Facts{} }})
+			result, err := For(s, func() Facts { return Facts{} }).Withdraw(context.Background(), WithdrawCommand{})
 			if err != nil {
 				result = nil
 			}
@@ -132,7 +132,7 @@ func TestAWithdrawalEndsItsLooksWithTheCaller(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, leave)
 	began := time.Now()
-	result := must[*WithdrawResult](t)(s.Withdraw(ctx, WithdrawCommand{Facts: func() Facts { return Facts{} }}))
+	result := must[*WithdrawResult](t)(For(s, func() Facts { return Facts{} }).Withdraw(ctx, WithdrawCommand{}))
 	if took := time.Since(began); took > 10*time.Second || result.Vanished != 0 || !slices.Contains(result.Unmeasured, folderA) || w.called("withdraw") != 0 || w.holding != 0 {
 		t.Fatalf("%+v after %s", result, took)
 	}
@@ -148,7 +148,7 @@ func TestAWithdrawalHoldsTheAuthorityToItsEnd(t *testing.T) {
 		}
 	}
 	w.writing = func() { held("written") }
-	result := must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { held("asked"); return Facts{} }}))
+	result := must[*WithdrawResult](t)(For(s, func() Facts { held("asked"); return Facts{} }).Withdraw(context.Background(), WithdrawCommand{}))
 	if !result.Withdrawn || w.called("withdraw") != 1 || w.holding != 0 {
 		t.Fatalf("%+v %v held %d", result, w.calls, w.holding)
 	}
@@ -166,7 +166,7 @@ func TestNothingIsLookedAtWhileAnotherHoldsTheAuthority(t *testing.T) {
 	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
 	delete(w.disk, "/farol-folders/a")
 	w.taken = true
-	result := must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { t.Error("asked"); return Facts{} }}))
+	result := must[*WithdrawResult](t)(For(s, func() Facts { t.Error("asked"); return Facts{} }).Withdraw(context.Background(), WithdrawCommand{}))
 	expect(t, result.Outcome, Refused, rules.CodeAuthority)
 	if result.Settled || result.Withdrawn || result.Drifts != nil || w.looked.Load() != 0 || w.called("withdraw") != 0 {
 		t.Fatalf("%+v %v", result, w.calls)
