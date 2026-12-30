@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -121,5 +122,19 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 		if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(restarted, "refused for good", out, err)
 		}
+	}
+}
+
+func TestContinueCannotReuseThePreviousCommandGrant(t *testing.T) {
+	e := start(t)
+	id := e.created("first")
+	e.codex.end("first", task.Completed, "saved")
+	e.project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		access := publication.AgentAccess{Allowed: true, Commands: "workspace", Read: true, Write: true}
+		return access.Covers(q.Sandbox), nil
+	}
+	out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "first", "next")))
+	if err != task.ErrUnsupported || out != nil || e.codex.sent() != 1 {
+		t.Fatal(out, err, e.codex.sent())
 	}
 }

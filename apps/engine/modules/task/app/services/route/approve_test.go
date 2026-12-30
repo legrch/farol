@@ -96,8 +96,12 @@ func TestApproveRefusals(t *testing.T) {
 		"writing in a read one":  {func(w *world, c *ApproveCommand) { folder(w)["access"] = "read"; c.Sandbox = "workspace-write" }, *codex.RefuseRoute("workspace_identity"), "model"},
 		"history not approved":   {func(w *world, _ *ApproveCommand) { folder(w)["gitHistoryApproved"] = false }, *codex.RefuseRoute("git_history"), "model"},
 		"history never approved": {func(w *world, _ *ApproveCommand) { folder(w)["gitHistoryApproved"] = nil }, *codex.RefuseRoute("git_history"), "model"},
-		"excluded paths":         {func(w *world, _ *ApproveCommand) { folder(w)["excludedPaths"] = []any{"private"} }, *codex.RefuseRoute("excluded_paths"), "model"},
-		"a linked folder":        {func(w *world, _ *ApproveCommand) { delete(w.folders, writer) }, *codex.RefuseRoute("workspace_identity"), "model"},
+		"excluded paths": {func(w *world, _ *ApproveCommand) {
+			folder(w)["excludedPaths"] = []any{"/Shop/customers"}
+			folder(w)["gitHistoryApproved"] = false
+			verified(w)["configRevision"] = 10
+		}, *codex.RefuseRoute(`This agent cannot keep the excluded folder "customers" private.`), "model"},
+		"a linked folder": {func(w *world, _ *ApproveCommand) { delete(w.folders, writer) }, *codex.RefuseRoute("workspace_identity"), "model"},
 		"another repository": {func(w *world, _ *ApproveCommand) {
 			w.folders[writer] = task.Root{Path: writer, Device: "5", Inode: "10", GitCommonDirectory: "/else"}
 		}, *codex.RefuseRoute("git_identity"), "shares " + writer},

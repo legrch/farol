@@ -12,6 +12,7 @@ func Published(in *publication.Publication) *AuthoritySnapshot {
 		return nil
 	}
 	x := Selection{
+		FullShell:      in.FullShell,
 		Binding:        in.Binding,
 		ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 		SocketPath: in.SocketPath, ExpectedCodexHome: in.ExpectedCodexHome,
@@ -26,6 +27,10 @@ func Published(in *publication.Publication) *AuthoritySnapshot {
 		VerifiedWorkspaceID: in.VerifiedWorkspaceID, VerifiedComputerGeneration: in.VerifiedComputerGeneration,
 		Handoff: HandoffQualification{ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 			Protocol: in.Protocol, SchemaSHA256: in.SchemaSHA256, HostGeneration: in.HostGeneration, ProjectBoundCreateStatus: true},
+	}
+	if in.JournalOnly {
+		out.State, out.Approved = AuthorityJournal, false
+		return out
 	}
 	if q := in.Followup; q != nil {
 		out.Followup = FollowupQualification{Selection: x, Witness: FollowupSchemaWitness{

@@ -62,7 +62,7 @@ func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *do
 	p.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 11,
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Access: folder.Access,
 			RootIdentity: folder.RootIdentity, GitMetadata: folder.GitMetadata, GitHistoryApproved: folder.GitHistoryApproved}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands,
 		ExpiresAt: time.UnixMilli(sourceFixtureNow + 2*60*60*1000).UTC()}
 	return p, &documentpeer.DocumentFacts{Snapshot: raw, NowMillis: sourceFixtureNow}
 }

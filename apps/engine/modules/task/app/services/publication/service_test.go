@@ -11,7 +11,7 @@ import (
 // sourcesFunc answers as the owner of the saved source.
 type sourcesFunc func(context.Context, []byte, int64) (*publication.Source, *publication.Read, error)
 
-func (f sourcesFunc) Source(ctx context.Context, snapshot []byte, now int64) (*publication.Source, *publication.Read, error) {
+func (f sourcesFunc) Source(ctx context.Context, snapshot []byte, now int64, _ bool) (*publication.Source, *publication.Read, error) {
 	return f(ctx, snapshot, now)
 }
 

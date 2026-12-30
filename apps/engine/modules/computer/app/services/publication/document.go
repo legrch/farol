@@ -18,11 +18,12 @@ var errApprovalInvalid = errors.New("COMPUTER_APPROVAL_INPUT_INVALID")
 // beside their root. Gate is a lock of their own, under which nothing is called.
 // Tasks derives what a publication carries for the owner of the tasks.
 type DocumentDependencies struct {
-	Root  *Service
-	Gate  Gate
-	Tasks peer.DocumentCarrier
-	NewID func() (string, error)
-	Now   func() time.Time
+	Root      *Service
+	Gate      Gate
+	Tasks     peer.DocumentCarrier
+	Published func()
+	NewID     func() (string, error)
+	Now       func() time.Time
 }
 
 // Documents serves the approval of the saved settings for their one writer.
@@ -77,6 +78,9 @@ func (d *Documents) Amend(ctx context.Context, saved *document.Object, measured 
 	if err != nil {
 		return false, err
 	}
+	if out.Amended && d.Published != nil {
+		d.Published()
+	}
 	return out.Amended, nil
 }
 
@@ -130,6 +134,9 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 		served.Kind = settings.ServedGranted
 	}
 	d.serve(served)
+	if d.Published != nil {
+		d.Published()
+	}
 	return true, nil
 }
 

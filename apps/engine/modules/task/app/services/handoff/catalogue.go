@@ -33,9 +33,13 @@ func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRes
 	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
+	available := controls(grant)
+	if revision == "" {
+		available.Create = false
+	}
 	return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
 		Provider: b.Provider, Model: b.Model, Sandbox: grant.Sandbox, ApprovalPolicy: grant.ApprovalPolicy, ExpiresAt: grant.ExpiresAt,
-		See: grant.See, Control: grant.Control, Capabilities: controls(grant)}}, nil
+		See: grant.See, Control: grant.Control, Capabilities: available}}, nil
 }
 
 // Project is what the owner granted. Revision is empty when it cannot be read;

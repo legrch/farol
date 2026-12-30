@@ -187,3 +187,30 @@ func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestShortPagingBudgetLeavesFinalAnswerForAnotherObservation(t *testing.T) {
+	c, f := newFixture(t)
+	c.message = messageQualification(c.selection)
+	short, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	deadline, _ := short.Deadline()
+	first := true
+	f.handle = func(q fixtureRequest) (any, bool) {
+		if q.method == "thread/items/list" && string(q.params["cursor"]) == "null" {
+			if first {
+				first = false
+				// Return inside the reserve left for membership checks.
+				time.Sleep(time.Until(deadline.Add(-time.Second)))
+			}
+			return map[string]any{"data": []any{}, "nextCursor": "final"}, false
+		}
+		return f.response(q)
+	}
+	if seen, err := c.Observe(short, c.selection.Binding, completeRef()); err != task.ErrUnknown || seen.Lifecycle.Terminal() || seen.Unreadable {
+		t.Fatalf("short read settled the turn: %+v %v", seen, err)
+	}
+	seen, err := c.Observe(t.Context(), c.selection.Binding, completeRef())
+	if err != nil || seen.Lifecycle != task.Completed || seen.Result != "source-only final" || len(f.seen("thread/items/list")) != 3 {
+		t.Fatal(seen, err)
+	}
+}

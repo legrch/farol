@@ -185,6 +185,7 @@ delivered
 done
 existing
 installed
+journal
 known
 listened
 listening

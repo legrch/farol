@@ -14,6 +14,10 @@ import (
 // Its trusted handoff schema digest covers create/status/steer, but does not
 // identify an account or qualify the independent descending-history follow-up.
 type Selection struct {
+	// FullShell comes only from the joined Computer approval. Its zero value
+	// permits observation and stopping, never a new command or turn.
+	// It is live authority and must never be restored from a saved record.
+	FullShell                                                                    bool `json:"-"`
 	Binding                                                                      task.Binding
 	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome, ScratchRoot string
 	Protocol, SchemaSHA256                                                       string

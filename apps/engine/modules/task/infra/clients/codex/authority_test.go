@@ -26,7 +26,7 @@ func authoritySnapshot() AuthoritySnapshot {
 	// Exact taskPolicyIdentity bytes for an explicit, single-model TS policy.
 	policy := `["farol-task-policy/1","codex",[["codex","selected",[["selected","fixture-model","high"]]]]]`
 	hash := sha256.Sum256([]byte(policy))
-	s := Selection{
+	s := Selection{FullShell: true,
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "cpu-profile", HostID: "cpu-host",
 			ProjectID: "saved-project", WorkspaceID: "writer", ModelAlias: "selected", Model: "fixture-model",
 			Effort: "high", ConfigDigest: hex.EncodeToString(hash[:]),
@@ -194,6 +194,7 @@ func authorityChanges() map[string]func(*AuthoritySnapshot) {
 		"unavailable":               func(s *AuthoritySnapshot) { s.State = AuthorityUnavailable },
 		"unknown-state":             func(s *AuthoritySnapshot) { s.State = "invented" },
 		"approval-withdrawn":        func(s *AuthoritySnapshot) { s.Approved = false },
+		"full-shell-withdrawn":      func(s *AuthoritySnapshot) { s.Selection.FullShell = false },
 		"write-access-withdrawn":    func(s *AuthoritySnapshot) { s.Access = WorkspaceRead },
 		"unknown-access":            func(s *AuthoritySnapshot) { s.Access = "unknown" },
 		"host-generation":           func(s *AuthoritySnapshot) { s.HostGeneration++ },

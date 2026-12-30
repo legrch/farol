@@ -142,7 +142,7 @@ func newFixture(t *testing.T) *fixture {
 	socket := filepath.Join(root, "codex.sock")
 	serve(t, socket, server)
 	granted := time.Now().Add(-time.Minute)
-	selection := codex.Selection{
+	selection := codex.Selection{FullShell: true,
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "fixture-profile", HostID: "fixture-host", ProjectID: server.projectID,
 			WorkspaceID: "writer", Project: rooted, Writer: rooted, ModelAlias: "selected", Model: server.model, Effort: server.effort,
 			ConfigDigest: strings.Repeat("a", 64)},

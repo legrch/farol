@@ -34,7 +34,7 @@ func (call Call) Message(ctx context.Context, c MessageCommand) (*MessageResult,
 }
 
 func (c *Connector) Message(ctx context.Context, d MessageCommand) (*MessageResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*MessageResult, error) {
+	return changed(ctx, c, d.DeadlineMillis, task.Message, func(ctx context.Context, calls calls) (*MessageResult, error) {
 		return calls.Message(ctx, d)
 	})
 }

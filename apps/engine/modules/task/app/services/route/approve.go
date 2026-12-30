@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -194,13 +195,22 @@ func (s *Service) followed(ctx context.Context, attached client.CodexConnection,
 }
 
 // admitted is the chosen folder where the settings allow a route over it. The
-// last two checks are those without which a saved route is no Task source.
+// exclusion check precedes verification because changing exclusions clears it.
 func admitted(facts client.TaskCurrentSettingsFacts, choice codex.Choice) (*client.TaskCurrentWorkspace, error) {
 	at := slices.IndexFunc(facts.Computer.Workspaces, func(w client.TaskCurrentWorkspace) bool { return w.WorkspaceID == choice.WorkspaceID })
 	if at < 0 {
 		return nil, codex.RefuseRoute(codex.WorkspaceIdentity)
 	}
 	folder := &facts.Computer.Workspaces[at]
+	// The shared server can read outside the writer too. Give the owner
+	// only the folder name, without disclosing its absolute path.
+	for _, w := range facts.Computer.Workspaces {
+		if len(w.ExcludedPaths) != 0 {
+			excluded := strings.TrimRight(w.ExcludedPaths[0], "/")
+			name := strconv.Quote(excluded[strings.LastIndexByte(excluded, '/')+1:])
+			return nil, codex.RefuseRoute("This agent cannot keep the excluded folder " + name + " private.")
+		}
+	}
 	verified := member(facts.Setup.Verified)
 	if member(folder.RootIdentity) == nil || text(folder.GitMetadata, "commonDirectory") == "" ||
 		text(verified, "workspaceId") != choice.WorkspaceID || !counts(verified["configRevision"], facts.Computer.Generation) ||
@@ -209,9 +219,6 @@ func admitted(facts client.TaskCurrentSettingsFacts, choice codex.Choice) (*clie
 	}
 	if folder.GitHistoryApproved == nil || !*folder.GitHistoryApproved {
 		return nil, codex.RefuseRoute(codex.GitHistory)
-	}
-	if len(folder.ExcludedPaths) != 0 {
-		return nil, codex.RefuseRoute(codex.ExcludedPaths)
 	}
 	return folder, nil
 }

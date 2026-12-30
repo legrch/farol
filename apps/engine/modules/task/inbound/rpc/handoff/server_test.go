@@ -129,6 +129,7 @@ func (s *scripted) Stop(ctx context.Context, c handoffsvc.StopCommand) (*handoff
 func methods(tasks Tasks) map[string]envelope.Method {
 	return served(New(tasks).Register, func(opened map[string]rpc.Method) map[string]envelope.Method {
 		all := Reads(opened)
+		maps.Copy(all, Starts(opened))
 		maps.Copy(all, Changes(opened))
 		return all
 	}, procedures...)
@@ -176,7 +177,7 @@ func said(t *testing.T, out *envelope.Outcome, status, code string) {
 	}
 }
 
-func TestReadsAndChangesAreTwoSets(t *testing.T) {
+func TestReadsStartsAndChangesAreSeparate(t *testing.T) {
 	tasks, nine := &scripted{}, map[string]rpc.Method{}
 	served(New(tasks).Register, func(opened map[string]rpc.Method) map[string]envelope.Method {
 		nine = opened
@@ -185,7 +186,10 @@ func TestReadsAndChangesAreTwoSets(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(Reads(nine))); !slices.Equal(got, reads) {
 		t.Fatal(got)
 	}
-	if got := slices.Sorted(maps.Keys(Changes(nine))); !slices.Equal(got, changes) {
+	if got := slices.Collect(maps.Keys(Starts(nine))); !slices.Equal(got, []string{"task.handoff.create"}) {
+		t.Fatal(got)
+	}
+	if got := slices.Sorted(maps.Keys(Changes(nine))); !slices.Equal(got, []string{"task.handoff.continue", "task.handoff.message", "task.handoff.stop"}) {
 		t.Fatal(got)
 	}
 	for name, method := range methods(tasks) {

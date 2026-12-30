@@ -2021,3 +2021,38 @@ func TestEveryCallerIsAnsweredByTheOneOpening(t *testing.T) {
 		t.Fatal("opened", opens)
 	}
 }
+
+func TestStartLaunchServesNoFurtherChanges(t *testing.T) {
+	s := served(Rights{See: true, Create: true}, nil)
+	c := s.connector()
+	if !c.Creates() || c.Controls() || s.create() != nil {
+		t.Fatal("start was not selected independently")
+	}
+	for _, name := range []string{"message", "continue", "stop"} {
+		if _, err := changes[name](context.Background(), c); err != task.ErrUnsupported {
+			t.Fatal(name, err)
+		}
+	}
+	if s.scripted.called != 1 {
+		t.Fatal(s.scripted.called)
+	}
+}
+
+func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
+	s := served(Rights{See: true, Create: true}, nil)
+	s.grants.sandbox = "read-only"
+	s.tasks = opened(func() (tasks, error) {
+		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
+			for _, sandbox := range []string{"read-only", "workspace-write"} {
+				ok, err := project(context.Background(), projectdomain.AgentProject{Sandbox: sandbox})
+				if ok != (sandbox == "read-only") || (err == nil) != ok {
+					t.Fatal(sandbox, ok, err)
+				}
+			}
+			return s.scripted.For(caller, project)
+		}, nil
+	})
+	if err := s.create(); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
+		t.Fatal(err, s.slotted.kinds)
+	}
+}
