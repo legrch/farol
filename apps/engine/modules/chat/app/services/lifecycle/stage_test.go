@@ -53,7 +53,7 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		"send":            func() error { return staged.Send(ctx, 100) },
 		"raw cancel":      func() error { _, err := cancelOn(s, ctx, h, "cancelled"); return err },
 		"withdraw":        func() error { return withdrawOn(s, ctx, h) },
-		"resume":          func() error { _, err := applyOn(s, ctx, h, Change{Action: Resume}); return err },
+		"resume":          func() error { return historical(ctx, h, Resume, turn.Binding{}, "") },
 		"acknowledge":     func() error { return staged.Acknowledge(ctx, "operation-1") },
 		"events":          func() error { _, err := staged.Events(ctx, 0); return err },
 		"acknowledge one": func() error { _, err := staged.AcknowledgeFrame(ctx, 1); return err },

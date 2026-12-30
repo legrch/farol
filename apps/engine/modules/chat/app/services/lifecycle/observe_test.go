@@ -12,6 +12,8 @@ import (
 )
 
 func TestLateObservationCancellationCannotPublish(t *testing.T) {
+	t.Run("original handle replaced", observationCannotPublishToAReplacementHandle)
+
 	s, b, _, _ := conversationOwner(t)
 	c, _ := createPrepared(t, s)
 	b.events = observations("user-1", "reply-1", "pear")
@@ -123,6 +125,8 @@ func observed(t *testing.T, c *Conversation, j *journalFixture) ([]stream.Frame,
 // The browser only read the event, so another turn's write is no uncertainty:
 // the same event is asked for again and taken once, as if nothing had collided.
 func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
+	t.Run("repeated completion", repeatedCompletionCannotRetainOrPublishTwice)
+
 	_, plain, _, plainJournal := sentConversation(t)
 	for range 4 {
 		observeOK(t, plain)
@@ -318,5 +322,47 @@ func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
 	}
 	if err := closes(s); err != nil {
 		t.Fatal("the close has a fault:", err)
+	}
+}
+
+func observationCannotPublishToAReplacementHandle(t *testing.T) {
+	s, c, b, j := sentConversation(t)
+	writes := j.count()
+	b.observeHook = func(browser.ObserveRequest) {
+		replacement := *c.handle
+		s.handles[replacement.fixed.OperationID] = &replacement
+	}
+	if err := c.Observe(context.Background(), 100); err != Mismatch {
+		t.Fatal(err)
+	}
+	if s.unknown || c.handle.sourceSequence != 0 || j.count() != writes {
+		t.Fatal("stale read changed the owner")
+	}
+}
+
+func repeatedCompletionCannotRetainOrPublishTwice(t *testing.T) {
+	s, b, j, results := conversationOwner(t)
+	c, _ := createPrepared(t, s)
+	ctx := context.Background()
+	events := observations("user-1", "reply-1", "pear")
+	b.events = []browser.Observation{events[0], events[1], events[2], events[2], events[3]}
+	if err := c.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		observeOK(t, c)
+	}
+	frames, kinds := observed(t, c, j)
+	observeOK(t, c)
+	again, written := observed(t, c, j)
+	if !reflect.DeepEqual(frames, again) || !reflect.DeepEqual(kinds, written) || results.calls != 1 || len(b.sent) != 1 || c.handle.sourceSequence != 4 {
+		t.Fatal("a repeated completion changed delivery or retention")
+	}
+	if err := c.Acknowledge(ctx, c.handle.fixed.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	observeOK(t, c)
+	if c.handle.releasedRevision == 0 {
+		t.Fatal("the original turn was not released")
 	}
 }

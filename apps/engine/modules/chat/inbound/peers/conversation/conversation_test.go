@@ -65,7 +65,7 @@ func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journa
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversation.New(s), b, j, memory, input
+	return conversation.New(lifecycle.For(s)), b, j, memory, input
 }
 func runningHandle(t *testing.T) (*conversation.Handle, *runningBrowser, *journal, *retained.Memory, conversation.Binding) {
 	t.Helper()

@@ -220,6 +220,13 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 		}
 		return nil, turn.Transition
 	}
+	// A terminal turn has nothing left to close. Its late cancellation must
+	// not fence the next turn's writer. An in-flight close is still pending.
+	if closing && h.closed && !s.unknown {
+		if view, err := s.queue.Snapshot(identity(h.fixed)); err == nil && view.HasResult {
+			return nil, turn.Transition
+		}
+	}
 	if h.observing && ctx.Value(observationKey{}) != h {
 		if closing {
 			h.closed = true
@@ -364,6 +371,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "promote-conversation":
 			m.publishPromotion()
 		case "admit":
+			s.handles[m.handle.fixed.OperationID] = m.handle
 			if c := m.handle.conversation; c != nil {
 				// A latest turn that c does not follow was never queued.
 				if c.previous != nil && c.root.latest != c.previous {
@@ -401,9 +409,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "release":
 			m.handle.releasedRevision = write.Revision
 		}
-		if s.handles[m.handle.fixed.OperationID] == nil {
-			s.handles[m.handle.fixed.OperationID] = m.handle
-		}
 		s.pending = nil
 	}
 	return nil
@@ -414,7 +419,14 @@ func (s *Service) current(ctx context.Context, m *mutation) error {
 		s.unknown = true
 		return Cancelled
 	}
-	if s.unknown || s.pending != m || s.fence != m.fence || s.revision == math.MaxUint64 {
+	// Admission alone starts with an empty slot. Every later write must
+	// still own the original handle, even after an unlocked call.
+	want := m.handle
+	if m.entry.Kind == "admit" {
+		want = nil
+	}
+	if s.unknown || s.pending != m || s.fence != m.fence || s.revision == math.MaxUint64 ||
+		m.handle.owner != s || m.handle.fixed != m.entry.Binding || s.handles[m.entry.Binding.OperationID] != want {
 		s.unknown = true
 		return Unsettled
 	}

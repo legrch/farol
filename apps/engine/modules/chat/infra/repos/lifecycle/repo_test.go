@@ -17,7 +17,6 @@ import (
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
@@ -263,7 +262,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = cancelOn(s, context.Background(), h, "cancel"); err != nil {
+		if err = withdrawOn(s, context.Background(), h); err != nil {
 			t.Fatal(err)
 		}
 		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
@@ -275,7 +274,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		record, err := decode(p.raw, r.owner.limits)
-		if err != nil || len(record.Writes) != 2 || record.Writes[1].Entry.Kind != "cancel" {
+		if err != nil || len(record.Writes) != 3 || record.Writes[1].Entry.Kind != "cancel" || record.Writes[2].Entry.Kind != "acknowledge" {
 			t.Fatal("actual lifecycle not recorded", err)
 		}
 	}
@@ -317,18 +316,6 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 // Browser/retention fixtures provide exact values only; no DOM/native IO occurs.
 type exactBrowser struct{}
 
-func (exactBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	return &client.PrepareResponse{Readiness: client.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
-}
-func (exactBrowser) VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error) {
-	panic("unused fixture")
-}
-func (exactBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
-	return &client.SendResponse{Binding: r.Binding, Status: client.Submitted}, nil
-}
-func (exactBrowser) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
-	panic("unused fixture")
-}
 func (exactBrowser) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
 	panic("unused fixture")
 }
@@ -359,49 +346,69 @@ func exactPublication() journal.ResultPublication {
 	return journal.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
 }
 
-func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
-	p := &physicalFixture{}
-	r, err := claimFixture(t, p)
+// Earlier journals can contain Computer requests and resumptions that the
+// live browser no longer issues. Build them with domain transitions, without
+// exposing a second way to drive a live turn.
+func storedCall(t *testing.T, unresolved bool) (*Repository, *physicalFixture) {
+	t.Helper()
+	r, p := fresh(t)
+	q, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := admitOn(s, context.Background(), binding(), digest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	apply := func(c app.Change) *turn.Snapshot {
+	id := identity(binding())
+	must := func(v turn.Snapshot, err error) turn.Snapshot {
 		t.Helper()
-		view, err := applyOn(s, context.Background(), h, c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return view
+		return v
 	}
-	apply(app.Change{Action: app.Enqueue})
-	if _, err = prepareOn(s, context.Background(), 1000); err != nil {
-		t.Fatal(err)
+	var before turn.Snapshot
+	var n uint64
+	write := func(entry repo.JournalEntry, after turn.Snapshot) {
+		t.Helper()
+		entry.Binding, entry.Before, entry.After, entry.Closed = binding(), before, after, after.HasResult
+		w := repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: entry}
+		if receipt, err := r.Commit(context.Background(), w); err != nil || receipt == nil || receipt.Write != w {
+			t.Fatal(entry.Kind, err)
+		}
+		before, n = after, n+1
 	}
-	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
+	write(repo.JournalEntry{Kind: "admit", IntentDigest: digest}, must(q.Admit(id, digest)))
+	write(repo.JournalEntry{Kind: "enqueue"}, must(q.Enqueue(id)))
+	reservation, err := q.Reserve()
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := view.Binding
-	apply(app.Change{Action: app.Accept, Binding: b})
-	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "call"})
-	apply(app.Change{Action: app.ResolveComputer, Binding: b, CallID: "call"})
-	apply(app.Change{Action: app.AwaitOwner, Binding: b})
-	apply(app.Change{Action: app.Resume, Binding: b})
-	apply(app.Change{Action: app.Delta, Binding: b, Sequence: 1})
-	if _, err = finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+	write(repo.JournalEntry{Kind: "reserve", Effect: "prepare"}, must(q.Snapshot(id)))
+	write(repo.JournalEntry{Kind: "prepared"}, must(q.Bind(reservation, turn.Document{ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"})))
+	b := before.Binding
+	write(repo.JournalEntry{Kind: "dispatch", Effect: "send"}, must(q.Dispatch(b)))
+	write(repo.JournalEntry{Kind: "send-settled"}, before)
+	write(repo.JournalEntry{Kind: "accept"}, must(q.Accept(b)))
+	write(repo.JournalEntry{Kind: "request-computer", CallID: "call"}, must(q.RequestComputer(b, "call")))
+	result := turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}
+	if !unresolved {
+		write(repo.JournalEntry{Kind: "resolve-computer", CallID: "call"}, must(q.ResolveComputer(b, "call")))
+		write(repo.JournalEntry{Kind: "await-owner"}, must(q.AwaitOwner(b)))
+		write(repo.JournalEntry{Kind: "resume"}, must(q.Resume(b)))
+		write(repo.JournalEntry{Kind: "delta"}, must(q.Delta(b, 1)))
+		result = turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}
+	}
+	write(repo.JournalEntry{Kind: "finish", ResultPublication: exactPublication()}, must(q.Finish(b, result)))
+	write(repo.JournalEntry{Kind: "acknowledge"}, must(q.Acknowledge(id, result.ID)))
+	e := turn.QuiescenceEvidence{Binding: b, ResultID: result.ID, Sequence: 2, Confirmed: true}
+	write(repo.JournalEntry{Kind: "settle", Quiescence: e}, must(q.Settle(e)))
+	if err := q.Release(reservation); err != nil {
 		t.Fatal(err)
 	}
-	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
-	apply(app.Change{Action: app.Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 2, Confirmed: true}})
-	apply(app.Change{Action: app.Release, Reservation: b.Reservation})
+	write(repo.JournalEntry{Kind: "release"}, must(q.Snapshot(id)))
+	return r, p
+}
+
+func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
+	r, p := storedCall(t, false)
 	stored, err := decode(p.raw, r.owner.limits)
 	if err != nil || len(stored.Writes) != 16 {
 		t.Fatal("journal parity", len(stored.Writes), err)
@@ -449,43 +456,7 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 }
 
 func admitOn(s *app.Service, ctx context.Context, b turn.TurnBinding, digest string) (*app.Handle, error) {
-	r, err := s.Admit(ctx, app.AdmitCommand{Binding: b, Digest: digest})
-	if r == nil {
-		return nil, err
-	}
-	return r.Admission, err
-}
-
-func applyOn(s *app.Service, ctx context.Context, h *app.Handle, change app.Change) (*turn.Snapshot, error) {
-	r, err := s.Apply(ctx, app.ApplyCommand{Admission: h, Change: change})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
-}
-
-func cancelOn(s *app.Service, ctx context.Context, h *app.Handle, resultID string) (*turn.Snapshot, error) {
-	r, err := s.Cancel(ctx, app.CancelCommand{Admission: h, ResultID: resultID})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
-}
-
-func finishOn(s *app.Service, ctx context.Context, h *app.Handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
-	r, err := s.Finish(ctx, app.FinishCommand{Admission: h, Binding: binding, Result: result, Payload: payload})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
-}
-
-func sendOn(s *app.Service, ctx context.Context, h *app.Handle, prompt string, deadline uint64, failureResultID string) (*turn.Snapshot, error) {
-	r, err := s.Send(ctx, app.SendCommand{Admission: h, Prompt: prompt, DeadlineMillis: deadline, FailureResultID: failureResultID})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Turn, err
+	return app.For(s).Admit(ctx, b, digest)
 }
 
 func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
@@ -497,32 +468,19 @@ func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.B
 }
 
 func createOn(s *app.Service, ctx context.Context, input domainconversation.Input) (*app.Conversation, error) {
-	r, err := s.CreateConversation(ctx, app.CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return app.For(s).Create(ctx, input)
 }
 
 func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input domainconversation.Input) (*app.Conversation, error) {
-	r, err := s.FollowConversation(ctx, app.FollowConversationCommand{Previous: previous, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return app.For(s).Follow(ctx, previous, input)
 }
 
 func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input domainconversation.Input) (*app.Conversation, error) {
-	r, err := s.PromoteConversation(ctx, app.PromoteConversationCommand{Admission: h, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
+	return app.For(s).Promote(ctx, h, input)
 }
 
 func withdrawOn(s *app.Service, ctx context.Context, h *app.Handle) error {
-	_, err := s.WithdrawReadIntent(ctx, app.WithdrawReadIntentCommand{Admission: h})
-	return err
+	return app.For(s).Withdraw(ctx, h)
 }
 
 func freezeOn(s *app.Service, ctx context.Context) error {

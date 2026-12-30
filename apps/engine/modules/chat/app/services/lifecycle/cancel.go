@@ -4,32 +4,30 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// CancelCommand names the admitted turn and the result its cancellation takes.
-// Only tests cancel here: they write the entries that a stored journal can hold.
-type CancelCommand struct {
-	Admission *Handle
-	ResultID  string
-}
-
-type CancelResult struct{ Turn turn.Snapshot }
-
-// Cancel withdraws membership under Gate before journal IO. If it overtakes a
-// pending write/effect, it fences that write and leaves the owner unresolved;
-// no second journal writer, compensating effect or optimistic absence is started.
-func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
-	h, resultID := cmd.Admission, cmd.ResultID
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := q.Cancel(identity(h.fixed), resultID)
+// Retirement can wait for an occupied writer. It ends a never-started turn
+// with its terminal frame in the same publication.
+func (h *Handle) cancelUnstarted(ctx context.Context) error {
+	s := h.owner
+	var frames *stream.Buffer
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		if before.Reserved || before.SendIntent {
+			return repo.JournalEntry{}, turn.Transition
+		}
+		after, err := q.Cancel(identity(h.fixed), h.fixed.OperationID)
+		if err == nil {
+			frames = h.frames.Clone()
+			err = failureFrames(h, after.Result.Code, frames)
+		}
+		h.closed = h.closed || err == nil
 		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := s.commit(ctx, m, true); err != nil {
-		return nil, err
-	}
-	return &CancelResult{Turn: m.entry.After}, nil
+	m.frames = frames
+	return s.commit(ctx, m, true)
 }

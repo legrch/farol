@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -57,7 +58,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	}
 	applyOK(t, s, h, Change{Action: Accept, Binding: b})
 	applyOK(t, s, h, Change{Action: Delta, Binding: b, Sequence: 1})
-	if _, err := applyOn(s, context.Background(), h, Change{Action: RequestComputer, Binding: b, CallID: "new-call"}); !errors.Is(err, Frozen) {
+	if err := historical(context.Background(), h, RequestComputer, b, "new-call"); !errors.Is(err, Frozen) {
 		t.Fatal("new Computer effect after freeze", err)
 	}
 }
@@ -65,6 +66,8 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 // Pure service regression: a committed intent is not evidence of physical Send.
 // All browser/journal/result ports are in-memory fixtures.
 func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
+	t.Run("freeze during journal write", freezeDuringIntentWriteStopsTheBrowserBeforeHandoff)
+
 	for _, boundary := range []string{"unguarded-verification", "guarded-verification", "before-final-guard", "after-final-guard"} {
 		t.Run(boundary, func(t *testing.T) {
 			s, browser, _, _ := conversationOwner(t)
@@ -121,6 +124,43 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			}
 			if err := c.Send(ctx, 100); err != Frozen || len(browser.sent) != 0 {
 				t.Fatal("frozen Send was retried", err)
+			}
+		})
+	}
+}
+
+func freezeDuringIntentWriteStopsTheBrowserBeforeHandoff(t *testing.T) {
+	for _, kind := range []string{"reserve", "dispatch"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			s, b, j, results := conversationOwner(t)
+			c, err := For(s).Create(ctx, input("1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			j.hook = func(w repo.JournalWrite) {
+				if w.Entry.Kind == kind {
+					if err := freezeOn(s, ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			_, err = prepareOn(s, ctx, 100)
+			if kind == "reserve" {
+				if err != Unavailable || len(b.prepares) != 0 || results.calls != 0 {
+					t.Fatal(err)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.Send(ctx, 100); err != nil || results.calls != 1 {
+					t.Fatal(err)
+				}
+			}
+			view := queueView(t, s, c)
+			if !view.HasResult || !view.Unsent() || len(b.verifies)+len(b.sent) != 0 || s.pending != nil || s.unknown {
+				t.Fatal("frozen intent reached the browser or lost its known outcome", view)
 			}
 		})
 	}

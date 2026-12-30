@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -62,33 +63,110 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 }
 
 func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
+	t.Run("journal through slot release", lifecycleWritesThroughSlotRelease)
+
 	s, _, browser, _ := owner(t)
 	h := admit(t, s, "1")
 	browser.prepareFault = "owner"
 	binding := prepared(t, s, h)
 	expectCurrent(t, h, true)
-	applyOK(t, s, h, Change{Action: Resume, Binding: binding})
+	historicalOK(t, h, Resume, binding, "")
 	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Accept, Binding: binding})
 	applyOK(t, s, h, Change{Action: AwaitOwner, Binding: binding})
 	expectCurrent(t, h, true)
-	applyOK(t, s, h, Change{Action: Resume, Binding: binding})
-	applyOK(t, s, h, Change{Action: RequestComputer, Binding: binding, CallID: "call"})
+	historicalOK(t, h, Resume, binding, "")
+	historicalOK(t, h, RequestComputer, binding, "call")
 	if _, err := applyOn(s, context.Background(), h, Change{Action: Delta, Binding: binding, Sequence: 1}); !errors.Is(err, turn.Transition) {
 		t.Fatal("output crossed outstanding call", err)
 	}
-	applyOK(t, s, h, Change{Action: ResolveComputer, Binding: binding, CallID: "call"})
-	if _, err := applyOn(s, context.Background(), h, Change{Action: RequestComputer, Binding: binding, CallID: "call"}); !errors.Is(err, turn.Conflict) {
+	historicalOK(t, h, ResolveComputer, binding, "call")
+	if err := historical(context.Background(), h, RequestComputer, binding, "call"); !errors.Is(err, turn.Conflict) {
 		t.Fatal("used call lost across candidates", err)
 	}
 }
 
 func applyOn(s *Service, ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
-	r, err := s.Apply(ctx, ApplyCommand{Admission: h, Change: change})
-	if r == nil {
-		return nil, err
+	if h.owner != s {
+		return nil, Invalid
 	}
-	return &r.Turn, err
+	return h.transition(ctx, change)
+}
+
+// Only old journals include resumptions and Computer calls. Exercise the
+// owner's normal writer and retirement proof without a public transition API.
+const (
+	Resume          Action = "resume"
+	RequestComputer Action = "request-computer"
+	ResolveComputer Action = "resolve-computer"
+)
+
+func historicalOK(t *testing.T, h *Handle, action Action, binding turn.Binding, callID string) {
+	t.Helper()
+	if err := historical(context.Background(), h, action, binding, callID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func historical(ctx context.Context, h *Handle, action Action, binding turn.Binding, callID string) error {
+	s := h.owner
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		entry := repo.JournalEntry{Kind: string(action), Binding: h.fixed, Before: before, CallID: callID}
+		var err error
+		switch action {
+		case Resume:
+			entry.After, err = q.Resume(binding)
+		case RequestComputer:
+			entry.After, err = q.RequestComputer(binding, callID)
+		case ResolveComputer:
+			entry.After, err = q.ResolveComputer(binding, callID)
+		default:
+			return repo.JournalEntry{}, Invalid
+		}
+		return entry, err
+	})
+	if err != nil {
+		return err
+	}
+	return s.commit(ctx, m, true)
+}
+
+// This sequence also has a stored journal fixture in the repository tests.
+func lifecycleWritesThroughSlotRelease(t *testing.T) {
+	s, j, _, results := owner(t)
+	h := admit(t, s, "1")
+	apply := func(change Change) { t.Helper(); applyOK(t, s, h, change) }
+	apply(Change{Action: Enqueue})
+	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
+		t.Fatal(err)
+	}
+	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := view.Binding
+	apply(Change{Action: Accept, Binding: b})
+	historicalOK(t, h, RequestComputer, b, "call")
+	historicalOK(t, h, ResolveComputer, b, "call")
+	apply(Change{Action: AwaitOwner, Binding: b})
+	historicalOK(t, h, Resume, b, "")
+	apply(Change{Action: Delta, Binding: b, Sequence: 1})
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+		t.Fatal(err)
+	}
+	apply(Change{Action: Acknowledge, ResultID: "result"})
+	apply(Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 2, Confirmed: true}})
+	apply(Change{Action: Release, Reservation: b.Reservation})
+
+	want := []string{"admit", "enqueue", "reserve", "prepared", "dispatch", "send-settled", "accept", "request-computer", "resolve-computer", "await-owner", "resume", "delta", "finish", "acknowledge", "settle", "release"}
+	if j.count() != len(want) || results.calls != 1 || string(results.payload) != "fixture private answer" {
+		t.Fatal("incomplete terminal publication")
+	}
+	for n, kind := range want {
+		if w := j.writes[n]; w.Entry.Kind != kind || w.Entry.Binding != h.fixed || w.Revision != uint64(n+1) {
+			t.Fatal("unexpected transaction", n, w)
+		}
+	}
 }

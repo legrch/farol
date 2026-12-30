@@ -190,7 +190,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	s, j, _ = retiringOwner(t)
 	h = admit(t, s, "1")
 	b = running(t, s, h)
-	applyOK(t, s, h, Change{Action: RequestComputer, Binding: b, CallID: "actual-call"})
+	historicalOK(t, h, RequestComputer, b, "actual-call")
 	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
 		t.Fatal(err)
 	}

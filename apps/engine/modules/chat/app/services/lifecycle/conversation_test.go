@@ -759,7 +759,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if _, err := applyOn(s, ctx, c.handle, Change{Action: Resume, Binding: before.Binding}); !errors.Is(err, Unsettled) {
+	if err := historical(ctx, c.handle, Resume, before.Binding, ""); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted Resume: %v", err)
 	}
 	if err := c.Send(ctx, 100); !errors.Is(err, Unsettled) {

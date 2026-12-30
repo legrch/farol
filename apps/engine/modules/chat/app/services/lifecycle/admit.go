@@ -9,21 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// AdmitCommand is one new turn's route correlation and intent digest.
-type AdmitCommand struct {
-	Binding turn.TurnBinding
-	Digest  string
-}
+// Owner opens live turns on one service. A caller keeps the original object
+// across steps. No command, result or journal entry can recreate it.
+type Owner struct{ *Service }
 
-// AdmitResult is the live handle only this owner mints.
-type AdmitResult struct{ Admission *Handle }
+func For(s *Service) Owner { return Owner{s} }
 
-func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
-	h, err := s.admit(ctx, cmd.Binding, cmd.Digest, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &AdmitResult{Admission: h}, nil
+// Admit opens a bare read intent on this owner.
+func (o Owner) Admit(ctx context.Context, binding turn.TurnBinding, digest string) (*Handle, error) {
+	return o.Service.admit(ctx, binding, digest, nil)
 }
 
 func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
@@ -51,7 +45,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		}
 		return existing, nil
 	}
-	if conversation != nil && conversation.previous != nil && !conversation.previous.followable() {
+	if conversation != nil && conversation.previous != nil && (!conversation.previous.member() || !conversation.previous.followable()) {
 		s.deps.Gate.Unlock()
 		return nil, turn.Conflict
 	}
