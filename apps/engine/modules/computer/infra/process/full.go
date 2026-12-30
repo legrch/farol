@@ -57,6 +57,14 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	if err != nil || !dir.IsDir() {
 		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
 	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
+	}
+	resolved, err := os.Stat(cwd)
+	if err != nil || !os.SameFile(dir, resolved) {
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
+	}
 	engine, err := os.Executable()
 	if err != nil {
 		return nil, refused
@@ -64,14 +72,14 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	if runtime.GOOS == "linux" {
 		engine = "/proc/self/exe"
 	}
-	command := Command{WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true}
+	command := copyCommand(Command{WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true})
 	id, err := fullDigest(command)
 	seal := processdomain.Seal{Digest: id, Full: true, Write: true, Cwd: cwd, WorkspaceID: input.WorkspaceID}
 	if err != nil || !seal.Recordable() {
 		return nil, refused
 	}
 	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: clock, host: fullHost{}}}
-	prepared := &Prepared{command: copyCommand(command), seal: seal, boundary: boundary, clock: clock, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
+	prepared := &Prepared{command: command, seal: seal, boundary: boundary, clock: clock, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
 	return &fullLaunch{prepared, s.Participant.Clone(), s.Approval.Clone()}, nil
 }
 

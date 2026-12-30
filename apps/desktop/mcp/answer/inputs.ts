@@ -1,3 +1,4 @@
+import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { validate, validUnicode } from "../../bridge/wire.ts";
 
@@ -127,6 +128,50 @@ export const ProcessStartSchema = z.strictObject({
     .optional(),
   write: z.boolean(),
 });
+const FullStartSchema = ProcessStartSchema.omit({ write: true }).extend({
+  workspaceId: IdentifierSchema.optional(),
+  relativeCwd: z
+    .string()
+    .min(1)
+    .refine(
+      (value) =>
+        validUnicode(value) &&
+        !value.includes("\0") &&
+        Buffer.byteLength(value, "utf8") <= 4096,
+      "Expected at most 4096 bytes of UTF-8 without NUL",
+    ),
+  access: z.literal("full"),
+});
+type Start =
+  z.infer<typeof ProcessStartSchema> | z.infer<typeof FullStartSchema>;
+
+// The SDK normally turns a schema error into plain text. A stale tool needs a
+// classified refusal before the call gate, without weakening the listed schema.
+export function startSchema(
+  full: boolean,
+): StandardSchemaWithJSON<unknown, Start | null> {
+  const schema = full ? FullStartSchema : ProcessStartSchema;
+  const standard = schema["~standard"];
+  return {
+    "~standard": {
+      ...standard,
+      validate(value) {
+        if (
+          value !== null &&
+          typeof value === "object" &&
+          (full
+            ? !("access" in value) ||
+              value.access !== "full" ||
+              Object.hasOwn(value, "write")
+            : Object.hasOwn(value, "access"))
+        )
+          return { value: null };
+        return standard.validate(value);
+      },
+    },
+  };
+}
+
 export const WriteInputSchema = z.strictObject({
   ...MutationTargetSchema,
   content: MutationTextSchema,

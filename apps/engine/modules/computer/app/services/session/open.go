@@ -264,6 +264,9 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 	if err != nil {
 		return connector.Opened{}, err
 	}
+	// Start handlers can check the command form as soon as the socket opens.
+	// Publish this field before routing and never replace the whole report.
+	slot.opened.Commands = ceiling.Participant.Grant.Commands
 	codexRead, err := s.parts.Route(slot.attachment, slot, *ceiling)
 	if err != nil {
 		return connector.Opened{}, err
@@ -284,9 +287,9 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 	if endpoint.Binding != binding || !s.codec.ValidEndpoint(endpoint) {
 		return connector.Opened{}, s.unavailable()
 	}
-	slot.opened = connector.Opened{Endpoint: endpoint, AdmissionOperationID: cmd.OperationID, CodexRead: codexRead,
-		Execution: wire.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
-			TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}}
+	slot.opened.Endpoint, slot.opened.AdmissionOperationID, slot.opened.CodexRead = endpoint, cmd.OperationID, codexRead
+	slot.opened.Execution = wire.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
+		TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}
 	if launch.Approval.Commands == authority.WorkspaceCommands && launch.Admission.Policy.Commands == authority.NoCommands {
 		word := string(process.ParseNativeRefusalReason(string(reason)))
 		slot.opened.ShellRefusal = &word

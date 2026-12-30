@@ -1655,6 +1655,7 @@ const processOpened: ComputerConnectorOpened = {
     generation: "1",
   },
   admissionOperationId: "admission",
+  commands: "workspace" as const,
 };
 const processInput = {
   operationId: "original",

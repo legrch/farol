@@ -931,3 +931,12 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 		t.Fatal("the command outlived its cancel", pid)
 	}
 }
+
+func TestWatchdogMissingProcess(t *testing.T) {
+	for _, p := range []*nativeWatchdogProcess{nil, {}, {command: &exec.Cmd{}}} {
+		var failure *processsvc.NativeFailure
+		if p.killed() || !errors.As(p.Wait(), &failure) || !failure.Unknown {
+			t.Fatal("missing handle reported a known exit")
+		}
+	}
+}

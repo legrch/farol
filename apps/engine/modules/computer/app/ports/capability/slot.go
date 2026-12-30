@@ -21,6 +21,8 @@ type Slot interface {
 	// Sealed is the slot's own approval ceiling, kept only to explain a
 	// refusal its route already made; it never admits or widens anything.
 	Sealed() authority.Approval
+	// Commands is the participant level sealed when this connection opened.
+	Commands() authority.Commands
 	// Routed reports that the slot has an execution route of its root's
 	// issuer, enough to admit a read.
 	Routed() bool

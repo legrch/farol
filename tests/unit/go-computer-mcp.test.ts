@@ -127,6 +127,7 @@ async function setup(
     lifecycle?: GoComputerMcpLifecycle;
     mutations?: GoComputerMcpOptions["mutations"];
     removal?: GoComputerMcpOptions["removal"];
+    commands?: GoComputerMcpOptions["commands"];
     processes?: GoComputerMcpOptions["processes"];
     workspaceLabel?: GoComputerMcpOptions["workspaceLabel"];
     refreshWorkspaceLabels?: GoComputerMcpOptions["refreshWorkspaceLabels"];
@@ -168,6 +169,7 @@ async function setup(
       ...(options.lifecycle ? { lifecycle: options.lifecycle } : {}),
       ...(options.mutations ? { mutations: options.mutations } : {}),
       ...(options.removal ? { removal: options.removal } : {}),
+      ...(options.commands ? { commands: options.commands } : {}),
       ...(options.processes ? { processes: options.processes } : {}),
       ...(options.workspaceLabel
         ? { workspaceLabel: options.workspaceLabel }
@@ -423,6 +425,106 @@ describe("selected Go process MCP projection", () => {
         }),
       ),
     }) satisfies Processes;
+
+  it.each(["full", "workspace"] as const)(
+    "lists and dispatches the sealed %s command contract",
+    async (commands) => {
+      const processes = ports();
+      const { client } = await setup({ processes, commands });
+      const name = "computer_shell_start";
+      const tool = (await client.listTools()).tools.find(
+        (item) => item.name === name,
+      )!;
+      const full = commands === "full";
+      const args = {
+        operationId: "original",
+        command: "true",
+        relativeCwd: ".",
+        access: "full",
+      };
+      const ask = (input: Record<string, unknown>) =>
+        client.callTool({ name, arguments: input });
+      if (full) {
+        for (const term of [
+          "login shell",
+          "login environment",
+          "writes anywhere",
+          "network",
+          "12 hours",
+        ])
+          expect(tool.description).toContain(term);
+        expect(tool.description).not.toContain("write=false");
+        expect(tool.inputSchema.properties).not.toHaveProperty("write");
+        expect(tool.inputSchema.properties?.access).toMatchObject({
+          const: "full",
+        });
+        expect(tool.inputSchema.required).toContain("access");
+        expect(tool.inputSchema.required).not.toContain("workspaceId");
+      } else {
+        expect(tool.description).toContain("write=false");
+        expect(tool.inputSchema.required).toEqual(
+          expect.arrayContaining(["workspaceId", "write"]),
+        );
+        expect(tool.inputSchema.properties).not.toHaveProperty("access");
+      }
+      const stale = full
+        ? [
+            { ...startInput, operationId: "original" },
+            { ...args, write: false },
+            { ...args, write: true },
+            { operationId: "original", command: "true", relativeCwd: "." },
+          ]
+        : [args];
+      for (const input of stale) {
+        const result = await ask(input);
+        expect(result.structuredContent).toMatchObject({
+          status: "refused",
+          code: "PROCESS_ACCESS_MISMATCH",
+          retry: "never",
+          message: expect.stringContaining("Refresh the tools"),
+        });
+      }
+      for (const relativeCwd of full
+        ? ["", "bad\0path", "é".repeat(2049), "\ud800"]
+        : ["/tmp", "../outside"]) {
+        expect(
+          (await ask({ ...(full ? args : startInput), relativeCwd })).isError,
+        ).toBe(true);
+      }
+      if (!full)
+        expect(
+          (
+            await ask({
+              operationId: "original",
+              relativeCwd: ".",
+              command: "true",
+              write: false,
+            })
+          ).isError,
+        ).toBe(true);
+      expect(processes.start).not.toHaveBeenCalled();
+      const valid = full
+        ? [
+            args,
+            { ...args, relativeCwd: "/tmp", operationId: "absolute" },
+            { ...args, relativeCwd: "../outside", operationId: "outside" },
+            {
+              ...args,
+              workspaceId: "work",
+              relativeCwd: "link/../dest",
+              operationId: "folder",
+            },
+          ]
+        : [{ ...startInput, operationId: "original" }];
+      for (const [i, request] of valid.entries()) {
+        await ask(request);
+        const { operationId, ...input } = request;
+        expect(processes.start.mock.calls[i]?.[0]).toStrictEqual(input);
+        expect(processes.start.mock.calls[i]?.[1]).toBe(operationId);
+      }
+      expect(processes.start).toHaveBeenCalledTimes(valid.length);
+    },
+  );
 
   it("records distinct start and cancel identities without command data", async () => {
     const beginExecution = vi.fn((_metadata, _references) => vi.fn());
@@ -2278,6 +2380,7 @@ it.each([
           },
           execution: binding,
           admissionOperationId: "admission",
+          commands: "workspace" as const,
         },
         context,
       );

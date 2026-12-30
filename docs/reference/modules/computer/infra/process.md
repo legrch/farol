@@ -8,6 +8,14 @@ journal. A failed preparation never changes mode. A missing start answer or
 unknown settlement never authorizes replay. A restart can read a published
 result under fresh authority. It cannot restore control from a PID.
 
+The connector-open answer carries the participant's sealed `commands` level.
+Both MCP registries use that level for `tools/list` and `tools/call`. A Full
+start takes `access: "full"` and forbids `write`. A Workspace start requires
+an explicit boolean `write`, a workspace and a workspace-relative directory.
+The start wire preserves which fields were present. The engine compares them
+with the slot before admission. A stale form returns `PROCESS_ACCESS_MISMATCH`
+and asks the caller to refresh the tools. It consumes no operation ID.
+
 ### Full commands
 
 Full requires the shared writer and explicit Full authority on both the
@@ -19,11 +27,20 @@ The engine looks up the account by UID with `dscacheutil` on macOS and
 account identity and home, the inherited environment without private transport
 variables, and normal login startup files. An omitted `workspaceId` selects
 home as the base for `relativeCwd`. A named folder selects its approved path.
-Full accepts an absolute directory or a relative path outside that base. OS
+Full accepts an absolute directory or a relative path outside that base.
+The input takes 1 to 4096 UTF-8 bytes without NUL. The filesystem traverses
+the original components, including links before `..`. The engine checks that
+the resolved path names the same directory and seals that path. OS
 permissions apply to files and network. Full uses neither tool pins nor the
 restricted filesystem and network policies.
 
 The Full seal always records a write and carries no physical workspace witness.
+The reservation and the watchdog order derive their digest from the same
+frozen command, including when standard input is empty. A watchdog start
+that establishes no process returns a classified failure and keeps the
+reservation consumed. Only a real process handle gets a waiter. An ambiguous
+start remains unknown.
+
 The engine sends one `prepare-full` order to its own watchdog. Its deadline is
 at most 12 hours from admission, capped by approval expiry. A fresh observation
 lease checks current Full authority before releasing output. The original
@@ -844,7 +861,10 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v32`. On
+`macos-26A434-arm64-engine-watchdog-v33`. The updated Full
+preparation and watchdog start await native qualification.
+
+**Last qualified record.** `macos-26A434-arm64-engine-watchdog-v32`. On
 30 December 2026 the four commands below and `task dev:test:tools` passed for it on the
 owner's Mac outside any sandbox.
 Image parents must belong to root or the current user. None may be world-writable.

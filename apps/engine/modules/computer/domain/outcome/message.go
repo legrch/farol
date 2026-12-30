@@ -17,8 +17,11 @@ var link = words([][2]string{
 	{"connector_unavailable handshake_required backend_unavailable connector_closed connector_timeout connector_transport_closed connector_transport_ended connector_transport_failed connector_truncated_frame connector_protocol_violation connector_protocol_refused connector_already_used crossed_connector_ack invalid_connector_ack invalid_connector_hello invalid_backend_identity wrong_backend_identity crossed_response_id crossed_response_context invalid_connector_response uncorrelated_effect_response response_timeout computer_transport_failed COMPUTER_CONNECTOR_UNAVAILABLE", "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."},
 })
 
+const AccessMismatch = "Command access has changed. Refresh the tools before starting a command."
+
 // causes is why a call failed and the next step, by code.
 var causes = words([][2]string{
+	{"PROCESS_ACCESS_MISMATCH", AccessMismatch},
 	{"COMPUTER_MCP_STOPPING", "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac."},
 	{"computer_mcp_aborted_before_dispatch computer_mcp_aborted_after_dispatch WORKSPACE_REQUEST_CANCELLED WORKSPACE_MUTATION_CANCELLED TASK_REQUEST_CANCELLED PROCESS_CANCELLED", "The call was cancelled before it finished."},
 	{"computer_mcp_handler_failed owner_outcome_unknown", "Farol failed while handling this call."},

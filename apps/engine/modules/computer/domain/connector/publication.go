@@ -55,6 +55,7 @@ type Opened struct {
 	Endpoint             Endpoint
 	Execution            wire.Execution
 	AdmissionOperationID string
+	Commands             authority.Commands
 	CodexRead            *CodexRead
 	ShellRefusal         *string
 	LaunchFile           *string

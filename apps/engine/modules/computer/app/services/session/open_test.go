@@ -259,7 +259,9 @@ func (d *participantDouble) ExecutionCeiling(context.Context) (*connector.Execut
 	if d.ceiling != nil {
 		return d.ceiling, nil
 	}
-	return &connector.ExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
+	p := authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}
+	p.Grant.Policy = d.p.launch.Admission.Policy
+	return &connector.ExecutionCeiling{Participant: p}, nil
 }
 
 func (d *participantDouble) Reconnect(context.Context) (*authority.Binding, error) {
@@ -1075,6 +1077,9 @@ func TestOpenReportsOnlyWithheldWorkspaceCommands(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if out.Opened.Commands != h.ports.launch.Admission.Policy.Commands {
+			t.Fatal("wrong effective commands")
+		}
 		reason := out.Opened.ShellRefusal
 		if (reason == nil) != (tc.want == "") || reason != nil && *reason != tc.want {
 			t.Fatalf("on %t selected %t: %v", tc.on, tc.selected, reason)
@@ -1095,7 +1100,7 @@ func TestOpenFullWithoutFoldersOrRestrictedSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Opened.ShellRefusal != nil || !h.ports.launch.Admission.Policy.WithoutFolders() || h.ports.launch.Participant.MutationOwnership != authority.TaskOwnership {
+	if out.Opened.Commands != authority.FullCommands || out.Opened.ShellRefusal != nil || !h.ports.launch.Admission.Policy.WithoutFolders() || h.ports.launch.Participant.MutationOwnership != authority.TaskOwnership {
 		t.Fatal("full shell depends on restricted support")
 	}
 }

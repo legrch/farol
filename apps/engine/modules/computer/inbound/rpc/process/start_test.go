@@ -26,11 +26,37 @@ func TestOnlyFullCanOmitWorkspaceOrLeaveIt(t *testing.T) {
 			r := routeWith(t, slotStub{commands: commands})
 			body := startBody()
 			body.WorkspaceId = nil
+			if commands == authority.FullCommands {
+				body.Access, body.Write = new("full"), nil
+			}
 			body.RelativeCwd = cwd
 			out, err := r.call(t, t.Context(), "computer.process.start", "operation", encoded(t, body))
 			if err != nil || out.Status != "refused" || (r.checked == 1) != (commands == authority.FullCommands) {
 				t.Fatal(commands, cwd, err, out)
 			}
+		}
+	}
+}
+
+func TestStartRefusesStaleAccessBeforeAdmission(t *testing.T) {
+	for _, test := range []struct {
+		commands authority.Commands
+		access   *string
+		write    *bool
+	}{
+		{authority.FullCommands, nil, new(false)},
+		{authority.FullCommands, nil, new(true)},
+		{authority.FullCommands, nil, nil},
+		{authority.FullCommands, new("full"), new(false)},
+		{authority.WorkspaceCommands, new("full"), nil},
+		{authority.WorkspaceCommands, new("full"), new(true)},
+	} {
+		r := routeWith(t, slotStub{commands: test.commands})
+		body := startBody()
+		body.Access, body.Write = test.access, test.write
+		out, err := r.call(t, t.Context(), "computer.process.start", "operation", encoded(t, body))
+		if err != nil || out.Status != "refused" || out.Code != "PROCESS_ACCESS_MISMATCH" || r.checked != 0 || r.built != 0 {
+			t.Fatal("stale command reached owner", out, err)
 		}
 	}
 }

@@ -39,7 +39,9 @@ message ConnectorProcessStart {
   // Private to the caller: no error or log repeats it, or the input.
   string command = 5;
   optional string stdin = 6;
-  bool write = 7;
+  // Workspace requires write. Full requires access = "full" and no write.
+  optional bool write = 7;
+  optional string access = 8;
 }
 
 message ConnectorProcessStarted {

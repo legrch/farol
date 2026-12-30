@@ -6,9 +6,10 @@ import {
   effectAnnotations,
   ProcessIDSchema,
   ProcessOffsetSchema,
-  ProcessStartSchema,
+  startSchema,
   ProcessTargetSchema,
 } from "../answer/inputs.ts";
+import { accessMismatch } from "../answer/answers.ts";
 import { explainAnswer } from "../answer/partial.ts";
 import { operationTarget } from "../answer/target.ts";
 import { waited } from "../call/wait.ts";
@@ -27,21 +28,43 @@ export function registerCommandTools(context: ToolContext): void {
 }
 
 function registerStart(
-  { server, run }: ToolContext,
+  { server, run, options }: ToolContext,
   processes: Processes,
   starts: ReturnType<typeof commandStarts>,
 ): void {
+  const full = options.commands === "full";
   server.registerTool(
     "computer_shell_start",
     {
-      title: "Start an approved workspace command",
-      description:
-        "Start one command once, as bash -c without profile files, and get a handle; read its result with computer_shell_read. Supply a new stable operationId, exact workspaceId, relativeCwd and explicit write. The owner must have Commands on, and write=true needs a Read & write workspace. It has no network, no files outside the approved workspaces (system tools and Git settings aside) and none of the owner's environment variables, stops after 10 minutes at most or when its output reaches 4 MiB, and with write=false cannot change workspace files. A process it leaves in the background with & or nohup is ended when the command ends, so start no server or watcher to use afterwards. command takes at most 64 KiB and stdin 256 KiB. Ask the owner to run what needs more, and do not report such a failure as a fact about the project. UNKNOWN must never be retried with the same or another ID.",
-      inputSchema: ProcessStartSchema,
+      title: full
+        ? "Start a command with Full access"
+        : "Start an approved workspace command",
+      description: full
+        ? 'Start one command once in the owner\'s login shell, including login startup files and the login environment. Full access allows network use and writes anywhere the owner can write. Commands can run for up to 12 hours with a 4 MiB output limit. Acknowledge with access="full" and supply a new operationId. relativeCwd accepts an absolute path or a path relative to the optional workspaceId (home by default), including .., up to 4096 UTF-8 bytes without NUL. command takes up to 64 KiB and stdin 256 KiB. Read the handle with computer_shell_read. Never repeat an UNKNOWN start with any ID.'
+        : "Start one command once, as bash -c without profile files, and get a handle; read its result with computer_shell_read. Supply a new stable operationId, exact workspaceId, relativeCwd and explicit write. The owner must have Commands on, and write=true needs a Read & write workspace. It has no network, no files outside the approved workspaces (system tools and Git settings aside) and none of the owner's environment variables, stops after 10 minutes at most or when its output reaches 4 MiB, and with write=false cannot change workspace files. A process it leaves in the background with & or nohup is ended when the command ends, so start no server or watcher to use afterwards. command takes at most 64 KiB and stdin 256 KiB. Ask the owner to run what needs more, and do not report such a failure as a fact about the project. UNKNOWN must never be retried with the same or another ID.",
+      inputSchema: startSchema(full),
       annotations: effectAnnotations,
     },
-    async ({ operationId, stdin, ...input }, ctx) =>
-      run(
+    async (args, ctx) => {
+      if (args === null) {
+        const refusal = {
+          status: "refused",
+          code: "PROCESS_ACCESS_MISMATCH",
+          retry: "never",
+          message: accessMismatch,
+        };
+        return {
+          isError: true,
+          structuredContent: refusal,
+          content: [{ type: "text" as const, text: JSON.stringify(refusal) }],
+        };
+      }
+      const { operationId, stdin, workspaceId, ...rest } = args;
+      const input = {
+        ...(workspaceId === undefined ? {} : { workspaceId }),
+        ...rest,
+      };
+      return run(
         {
           source: "ChatGPT",
           kind: "computer_shell_start",
@@ -77,7 +100,7 @@ function registerStart(
                   "This operationId already started this command: do not start it again. Read it with computer_shell_read by this operationId and the handle here.",
               };
             return explainAnswer("computer_shell_start", result, {
-              write: input.write,
+              write: "write" in input && input.write,
               resent,
             });
           } catch (error) {
@@ -89,7 +112,8 @@ function registerStart(
         operationId,
         undefined,
         true,
-      ),
+      );
+    },
   );
 }
 

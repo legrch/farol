@@ -15,6 +15,7 @@ import (
 type ShellCommand struct {
 	OperationID, CallID string
 	Input               process.ShellInput
+	Full                bool
 	// Confirm confirms the request's execution still names this live slot.
 	Confirm func(context.Context) error
 	Run     *Run
@@ -27,8 +28,11 @@ type ShellResult struct{ Response *DispatchResult }
 // command and starts the selected launch whose seal matches the input.
 func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
 	c, in := on.c, cmd.Input
+	if on.slot != nil && cmd.Full != (on.slot.Commands() == authority.FullCommands) {
+		return nil, refuse("PROCESS_ACCESS_MISMATCH")
+	}
 	if ctx == nil || on.slot == nil || on.selected == nil || strings.ContainsRune(in.Command, 0) ||
-		!authority.RelativeCwd(in.RelativeCwd) && !authority.CommandCwd(in.RelativeCwd, on.slot.Sealed().Commands == authority.FullCommands) {
+		!authority.CommandCwd(in.RelativeCwd, cmd.Full) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	if cmd.Run != nil && (in.WorkspaceID != cmd.Run.Workspace || in.RelativeCwd != "." || in.Write) {
@@ -40,7 +44,7 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 	if err := cmd.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	full := on.slot.Sealed().Commands == authority.FullCommands
+	full := cmd.Full
 	// Full commands can print the entire login environment. Keep only the mode.
 	var command AuditCommand
 	if full {
@@ -59,7 +63,7 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 			if in.RelativeCwd != "." {
 				cwd += "/" + in.RelativeCwd
 			}
-			if seal.Full != full || seal.WorkspaceID != in.WorkspaceID || seal.Write != in.Write || !full && seal.Cwd != cwd || full && strings.HasPrefix(in.RelativeCwd, "/") && seal.Cwd != in.RelativeCwd {
+			if seal.Full != full || seal.WorkspaceID != in.WorkspaceID || seal.Write != in.Write || !full && seal.Cwd != cwd {
 				return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
 			}
 			return prepared, workspace, nil

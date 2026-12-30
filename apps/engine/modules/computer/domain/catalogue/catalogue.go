@@ -7,6 +7,7 @@ package catalogue
 import (
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/input"
 )
@@ -107,6 +108,22 @@ func withScope(tool Tool, offer Offer) Tool {
 	return tool
 }
 
+func withCommands(tool Tool, offer Offer) Tool {
+	folder, cwd, mode := field("workspaceId", workspace), field("relativeCwd", scope), field("write", flag)
+	if offer.Commands == authority.FullCommands {
+		tool.Title = "Start a command with Full access"
+		tool.Description = "Start one command once in the owner's login shell, including login startup files and the login environment. Full access allows network use and writes anywhere the owner can write. Commands can run for up to 12 hours with a 4 MiB output limit. Acknowledge with access=\"full\" and supply a new operationId. relativeCwd accepts an absolute path or a path relative to the optional workspaceId (home by default), including .., up to 4096 UTF-8 bytes without NUL. command takes up to 64 KiB and stdin 256 KiB. Read the handle with computer_shell_read. Never repeat an UNKNOWN start with any ID."
+		folder.Optional = true
+		cwd = field("relativeCwd", ruled(1, "Expected at most 4096 bytes of UTF-8 without NUL", func(text string) bool { return plain(text, 4096) }))
+		mode = field("access", input.Schema{Kind: input.Text, Literal: "full"})
+	}
+	tool.Input = object(field("operationId", id), folder, cwd,
+		field("command", ruled(1, commandRule, func(text string) bool { return plain(text, 64<<10) })),
+		optional("stdin", ruled(0, stdinRule, func(text string) bool { return utf8.ValidString(text) && len(text) <= window })),
+		mode)
+	return tool
+}
+
 // table is every tool, in the order they are listed.
 var table = []Tool{
 	{
@@ -150,12 +167,7 @@ var table = []Tool{
 		Description: "Start one command once, as bash -c without profile files, and get a handle; read its result with computer_shell_read. Supply a new stable operationId, exact workspaceId, relativeCwd and explicit write. The owner must have Commands on, and write=true needs a Read & write workspace. It has no network, no files outside the approved workspaces (system tools and Git settings aside) and none of the owner's environment variables, stops after 10 minutes at most or when its output reaches 4 MiB, and with write=false cannot change workspace files. A process it leaves in the background with & or nohup is ended when the command ends, so start no server or watcher to use afterwards. command takes at most 64 KiB and stdin 256 KiB. Ask the owner to run what needs more, and do not report such a failure as a fact about the project. UNKNOWN must never be retried with the same or another ID.",
 		Method:      "computer.process.start", Family: Process, Kind: Start,
 		Asks: "ComputerConnectorProcessStart", Answers: "ComputerConnectorProcessStarted",
-		Input: object(
-			field("operationId", id), field("workspaceId", workspace), field("relativeCwd", scope),
-			field("command", ruled(1, commandRule, func(text string) bool { return plain(text, 64<<10) })),
-			optional("stdin", ruled(0, stdinRule, func(text string) bool { return utf8.ValidString(text) && len(text) <= window })),
-			field("write", flag),
-		),
+		adapt: withCommands,
 	},
 	{
 		Name: "computer_shell_read", Title: "Read an owned command result",

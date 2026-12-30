@@ -122,3 +122,37 @@ func TestFullDeadlineIsBoundToLoginOrder(t *testing.T) {
 	order.Args = order.Args[1:]
 	check(false)
 }
+
+func TestFullMissingDirectoryBeforeSpawn(t *testing.T) {
+	cwd := t.TempDir()
+	launch := prepareFull(t, cwd, cwd, "true")
+	seal := launch.Seal()
+	must(t, os.Remove(cwd))
+	checks := 0
+	request := processsvc.SpawnRequest{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
+	child, err := launch.Spawn(t.Context(), request)
+	var failure *processdomain.NativeFailure
+	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != processdomain.RefusalHelperPreflight || checks == 0 {
+		t.Fatal("missing directory did not fail before start", err)
+	}
+	first := checks
+	if child, err = launch.Spawn(t.Context(), request); child != nil || err == nil || checks != first || launch.Seal() != seal || launch.(*fullLaunch).retained != nil {
+		t.Fatal("failed start lost its seal, retained a child or tried again")
+	}
+}
+
+func TestFullWatchdogDigestMatchesReservation(t *testing.T) {
+	home := t.TempDir()
+	p := &authority.Participant{}
+	p.Grant.Commands = authority.FullCommands
+	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	for _, input := range []processdomain.ShellInput{{Command: "true"}, {Command: "true", Stdin: ""}, {Command: "true", Stdin: "hello"}} {
+		prepared, err := Full(t.Context(), anchorClock{}, snapshot, input, home, "/bin/bash", []string{"HOME=" + home})
+		must(t, err)
+		id, err := fullDigest(copyCommand(prepared.(*fullLaunch).command))
+		must(t, err)
+		if id != prepared.Seal().Digest {
+			t.Fatal("watchdog and reservation disagree")
+		}
+	}
+}

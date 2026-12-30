@@ -19,7 +19,7 @@ func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	kind := authority.Read
-	if on.slot.Sealed().Commands == authority.FullCommands {
+	if on.slot.Commands() == authority.FullCommands {
 		kind = capability.FullObservation
 	}
 	lease, err := on.slot.Admit(ctx, kind)

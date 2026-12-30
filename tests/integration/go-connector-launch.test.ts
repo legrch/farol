@@ -154,6 +154,7 @@ function fixture(transform: (bytes: Buffer) => Buffer = (bytes) => bytes) {
         generation: "9007199254740997",
       },
       admissionOperationId: "synthetic-admission",
+      commands: "workspace" as const,
     },
   };
   const bytes = transform(Buffer.from(JSON.stringify(launch), "utf8"));

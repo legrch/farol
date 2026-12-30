@@ -152,7 +152,8 @@ func (s slotDouble) Execution() wire.Execution { return wire.Execution{Generatio
 
 func (s slotDouble) Binding() wire.Binding { return wire.Binding{} }
 
-func (s slotDouble) Sealed() authority.Approval { return authority.Approval{Commands: s.commands} }
+func (s slotDouble) Commands() authority.Commands { return s.commands }
+func (s slotDouble) Sealed() authority.Approval   { return authority.Approval{Commands: s.commands} }
 
 func (s slotDouble) Routed() bool { return s.ready }
 

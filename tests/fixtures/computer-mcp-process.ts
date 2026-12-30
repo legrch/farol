@@ -89,6 +89,7 @@ export async function connectorRoot<Engine extends { close(): unknown }>(
           generation: "1",
         },
         admissionOperationId: "admission",
+        commands: "workspace" as const,
       },
     }),
     { mode: 0o600 },

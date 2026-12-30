@@ -153,7 +153,7 @@ func compose(t *testing.T) *product {
 }
 
 func opened(endpoint domain.Endpoint) domain.Opened {
-	return domain.Opened{Endpoint: endpoint, AdmissionOperationID: "admission",
+	return domain.Opened{Endpoint: endpoint, AdmissionOperationID: "admission", Commands: "workspace",
 		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
 }
 

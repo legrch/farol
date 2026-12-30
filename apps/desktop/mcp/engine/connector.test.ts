@@ -1730,6 +1730,7 @@ it("carries an actual process bridge start through the socket adapter", async ()
   const opened = {
     endpoint: endpoint(),
     admissionOperationId: "admission",
+    commands: "workspace" as const,
     execution: {
       ownerId: "owner",
       sessionId: "session",

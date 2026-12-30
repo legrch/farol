@@ -38,7 +38,7 @@ func TestAMemberHearsAStopWhateverItHasUnderWay(t *testing.T) {
 		},
 		"a command": func(c *connector) []string {
 			return []string{c.start("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-				WorkspaceId: new(c.folder), RelativeCwd: ".", Command: "sleep 60", Write: true}, "command")}
+				WorkspaceId: new(c.folder), RelativeCwd: ".", Command: "sleep 60", Write: new(true)}, "command")}
 		},
 	} {
 		for _, taken := range []bool{false, true} {

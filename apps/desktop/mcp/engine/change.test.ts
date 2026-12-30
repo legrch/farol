@@ -41,6 +41,7 @@ const opened: ComputerConnectorOpened = {
     generation: "2",
   },
   admissionOperationId: "admission",
+  commands: "workspace" as const,
 };
 const call = { requestId: "current-call", context };
 const input = {

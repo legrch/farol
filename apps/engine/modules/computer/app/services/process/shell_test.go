@@ -89,6 +89,10 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				return f.launch, nil, nil
 			})
 			cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{Command: "private", RelativeCwd: "/outside"}, Confirm: func(context.Context) error { return nil }}
+			if _, err := on.Shell(t.Context(), cmd); failureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.claims) != 0 {
+				t.Fatal("stale request reached admission")
+			}
+			cmd.Full = true
 			out, err := on.Shell(t.Context(), cmd)
 			if phase == "normal" && (err != nil || out == nil) || phase != "normal" && (err == nil || out != nil) {
 				t.Fatal("unexpected start", err)

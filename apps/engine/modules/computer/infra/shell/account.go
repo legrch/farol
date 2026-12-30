@@ -139,7 +139,8 @@ func fullSelection(lifetime context.Context, clock port.Clock, lookup func(conte
 		}
 		cwd := in.RelativeCwd
 		if !filepath.IsAbs(cwd) {
-			cwd = filepath.Join(root, cwd)
+			// Leave parent components intact until the filesystem follows symlinks.
+			cwd = root + "/" + cwd
 		}
 		prepared, err := native.Full(lifetime, clock, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
 		return prepared, nil, err

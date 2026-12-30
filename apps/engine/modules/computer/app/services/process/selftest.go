@@ -58,7 +58,7 @@ func (s selected) Start(ctx context.Context, run *capability.SelfTestRun) (*self
 		owned = &Run{Workspace: run.Workspace, Owner: run.Owner, Owns: run.Owns}
 	}
 	out, err := For(s.Connector(), s.Slot, s.launch).Shell(ctx, ShellCommand{OperationID: s.command.OperationID, CallID: s.command.CallID, Input: s.command.Input,
-		Run: owned, Confirm: s.confirm})
+		Full: s.Slot.Commands() == authority.FullCommands, Run: owned, Confirm: s.confirm})
 	if err != nil {
 		return nil, shellFailure(err)
 	}

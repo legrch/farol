@@ -35,6 +35,7 @@ func (slotStub) Execution() connectorwire.Execution {
 	return connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
 func (slotStub) Binding() connectorwire.Binding                  { return connectorwire.Binding{} }
+func (s slotStub) Commands() authority.Commands                  { return s.commands }
 func (s slotStub) Sealed() authority.Approval                    { return authority.Approval{Commands: s.commands} }
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
@@ -84,7 +85,7 @@ var current = wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "sess
 
 func startBody() wire.ComputerConnectorProcessStart {
 	input := private
-	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: private, Stdin: &input}
+	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: private, Stdin: &input, Write: new(false)}
 }
 
 func readBody() wire.ComputerConnectorProcessRead {

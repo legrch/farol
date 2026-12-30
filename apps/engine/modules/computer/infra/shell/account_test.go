@@ -2,6 +2,8 @@ package shell
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -43,6 +45,10 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	input := process.ShellInput{Command: "true", RelativeCwd: "."}
 	check := func(want string) {
 		t.Helper()
+		want, err := filepath.EvalSymlinks(want)
+		if err != nil {
+			t.Fatal(err)
+		}
 		got, workspace, err := full(t.Context(), l, input)
 		if err != nil || got == nil || workspace != nil || got.Seal().Cwd != want || !got.Seal().Write || !got.Seal().Full {
 			t.Fatal("wrong preparation", err)
@@ -54,9 +60,26 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	check(work)
 	input.RelativeCwd = outside
 	check(outside)
-	input.RelativeCwd = outside + "/missing"
-	if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
-		t.Fatal("missing directory")
+	for _, path := range []string{outside + "/nested", outside + "/dest", work + "/dest"} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside+"/nested", work+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(work+"/regular", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"link/../dest", work + "/link/../dest"} {
+		input.RelativeCwd = path
+		check(outside + "/dest")
+	}
+	for _, path := range []string{outside + "/missing", "missing/..", "regular/.."} {
+		input.RelativeCwd = path
+		if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
+			t.Fatal("invalid directory", path)
+		}
 	}
 	p.Grant.Commands = authority.WorkspaceCommands
 	input.RelativeCwd = "."

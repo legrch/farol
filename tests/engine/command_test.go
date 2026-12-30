@@ -21,7 +21,7 @@ import (
 func ended(t *testing.T, c *connector, operation, line string) (result wire.ComputerConnectorProcessResult, stdout, stderr string) {
 	t.Helper()
 	return followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line}, operation))
+		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(false)}, operation))
 }
 
 // followed reads a command that start answered for to the ends of its streams.

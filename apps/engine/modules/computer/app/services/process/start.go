@@ -43,7 +43,7 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	// Self-test scratch runs always require the restricted path.
-	if cmd.Run != nil && on.slot.Sealed().Commands == authority.FullCommands {
+	if cmd.Run != nil && on.slot.Commands() == authority.FullCommands {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	operation := cmd.OperationID
