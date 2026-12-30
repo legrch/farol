@@ -25,23 +25,6 @@ const (
 	Deliver  Action = "deliver"
 )
 
-type Lifecycle string
-
-const (
-	Unknown     Lifecycle = "outcome_unknown"
-	Running     Lifecycle = "running"
-	Completed   Lifecycle = "completed"
-	Failed      Lifecycle = "failed"
-	Interrupted Lifecycle = "interrupted"
-	NeedsInput  Lifecycle = "needs_input"
-	Refused     Lifecycle = "refused"
-)
-
-func (l Lifecycle) Terminal() bool {
-	return l == Completed || l == Failed || l == Interrupted || l == NeedsInput
-}
-func (l Lifecycle) Valid() bool { return l == Unknown || l == Running || l == Refused || l.Terminal() }
-
 // Physical identities are measured by the authority adapter, never inferred here.
 type Root struct{ Path, Device, Inode, GitCommonDirectory string }
 type Binding struct {
@@ -121,19 +104,13 @@ func (c Capabilities) Supports(a Action) bool {
 	return false
 }
 
-// Task is the journal record. A Turn takes a checked copy before applying an effect.
+// Task is the journal record. An Operation takes a checked copy before applying an effect.
 type Task struct {
 	Admission ExecutionAdmission
 	ID        string
 	Binding   Binding
 	Parent    Parent
-	Reference Reference
-	Lifecycle Lifecycle
-	Result    string
-	// Result belongs to one dispatch, even while a later follow-up is admitted.
-	DispatchID         string
-	CancelRequested    bool
-	DeliveryDispatchID string
+	Run
 }
 
 func (t Task) Allows(a Action, c Capabilities) bool {
@@ -142,9 +119,9 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 	}
 	switch a {
 	case Continue:
-		return t.Binding.Provider == Codex && (t.Lifecycle == Completed || t.Lifecycle == Failed || t.Lifecycle == Interrupted)
+		return t.Binding.Provider == Codex && t.CanContinue()
 	case Resume:
-		return t.Binding.Provider == Claude && (t.Lifecycle == Completed || t.Lifecycle == Failed || t.Lifecycle == Interrupted)
+		return t.Binding.Provider == Claude && t.CanContinue()
 	case Message, Cancel:
 		return t.Lifecycle == Running && !t.CancelRequested
 	}
@@ -164,19 +141,6 @@ func (t Task) Occupies(folder Root, pending string) bool {
 func overlap(a, b string) bool {
 	a, b = strings.TrimRight(a, "/")+"/", strings.TrimRight(b, "/")+"/"
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
-}
-
-type Intent struct {
-	// Omit zero to preserve fingerprints of the existing unowned preparation.
-	Admission                   AdmissionBinding `json:",omitzero"`
-	OperationID, TaskID, Digest string
-	Action                      Action
-	Binding                     Binding
-	Parent                      Parent
-	Expected                    Reference
-	// ExactDispatchID is opt-in Cancel/Deliver scope. Expected already retains
-	// its full provider reference. Omit zero preserves all legacy journal bytes.
-	ExactDispatchID string `json:",omitzero"`
 }
 
 var ErrInvalid = errors.New("TASK_INVALID")
@@ -200,7 +164,7 @@ func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
 		return Task{}, ErrInvalid
 	}
-	return Task{ID: id, Binding: binding, Parent: parent, Lifecycle: Unknown}, nil
+	return Task{ID: id, Binding: binding, Parent: parent, Run: Run{Lifecycle: Unknown}}, nil
 }
 
 // The journal checks links to other records and the canonical encoding.

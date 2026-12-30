@@ -238,8 +238,8 @@ func goldenImage(t *testing.T) *filesystemImage {
 	}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
 		Tasks: map[string]repo.Snapshot{
-			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}},
-			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Lifecycle: task.Unknown}},
+			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}}},
+			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Run: task.Run{Lifecycle: task.Unknown}}},
 		},
 		Operations: map[string]filesystemOperation{
 			"create": {

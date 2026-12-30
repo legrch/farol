@@ -75,7 +75,7 @@ func filesystemBinding(p task.Provider) task.Binding {
 }
 func filesystemCreate(p task.Provider) (task.Intent, task.Task) {
 	i := task.Intent{OperationID: "create", TaskID: "task", Action: task.Create, Binding: filesystemBinding(p), Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, Digest: strings.Repeat("a", 64)}
-	return i, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Lifecycle: task.Unknown, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}}
+	return i, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}}
 }
 func filesystemReference(p task.Provider, id string) task.Reference {
 	if p == task.Codex {

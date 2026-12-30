@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -19,5 +20,52 @@ func TestACompletedResultWithoutATextIsNotRetained(t *testing.T) {
 		if err != nil || out.Lifecycle != end || out.Retained != retained || !out.Observed || out.Text != "" {
 			t.Fatal(end, out, err)
 		}
+	}
+}
+
+func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
+	ctx := context.Background()
+	e := start(t)
+	id := e.created("first")
+	runs := []struct {
+		id     string
+		state  task.Lifecycle
+		answer string
+	}{
+		{"first", task.Completed, "original answer"},
+		{"second", task.Failed, "failure details"},
+		{"third", task.Interrupted, "partial answer"},
+	}
+	for i, run := range runs {
+		if i > 0 {
+			cmd := ContinueCommand(following(id, runs[i-1].id, run.id))
+			out, err := For(e.Service, allowed).Continue(ctx, cmd)
+			if err != nil || out.DispatchID != run.id {
+				t.Fatal(out, err)
+			}
+			current, err := For(e.Service, allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
+			if err != nil || current.Lifecycle != task.Running || current.Text != "" || current.Retained {
+				t.Fatal("inherited an answer", current, err)
+			}
+		}
+		e.codex.end(run.id, run.state, run.answer)
+		if row := e.status(id).Row; row.DispatchID != run.id || row.Lifecycle != run.state {
+			t.Fatal(row)
+		}
+	}
+	e = e.restart()
+	call := For(e.Service, allowed)
+	if _, err := call.Continue(ctx, ContinueCommand(following(id, "first", "stale"))); !errors.Is(err, ErrDispatch) {
+		t.Fatal("accepted a stale run", err)
+	}
+	e.codex.down = true
+	for _, run := range runs {
+		got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
+		if err != nil || got.TaskID != id || got.DispatchID != run.id || got.Lifecycle != run.state || !got.Retained || got.Text != run.answer {
+			t.Fatal(run, got, err)
+		}
+	}
+	if e.codex.sent() != len(runs) {
+		t.Fatal("unexpected launch count", e.codex.sent())
 	}
 }

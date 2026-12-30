@@ -9,7 +9,7 @@ func TestProviderSemanticsStayDistinct(t *testing.T) {
 		if p == Claude {
 			ref = Reference{SessionID: "session", InvocationID: "invocation"}
 		}
-		value := Task{Binding: Binding{Provider: p}, Reference: ref, Lifecycle: Completed}
+		value := Task{Binding: Binding{Provider: p}, Run: Run{Reference: ref, Lifecycle: Completed}}
 		if value.Allows(Continue, caps) != (p == Codex) || value.Allows(Resume, caps) != (p == Claude) || value.Allows(Message, caps) {
 			t.Fatal(p)
 		}
@@ -31,7 +31,7 @@ func TestLineageOnlyExtendsSameIdentity(t *testing.T) {
 }
 func TestUnknownAndNeedsInputDoNotAuthorizeContinuation(t *testing.T) {
 	for _, state := range []Lifecycle{Unknown, NeedsInput, Refused} {
-		value := Task{Binding: Binding{Provider: Codex}, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: state}
+		value := Task{Binding: Binding{Provider: Codex}, Run: Run{Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: state}}
 		if value.Allows(Continue, Capabilities{Continue: true}) {
 			t.Fatal(state)
 		}
@@ -59,11 +59,11 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 		}
 	}
 	for lifecycle, pending := range map[Lifecycle]string{Running: "", Unknown: "", Completed: "operation"} {
-		if !(Task{Binding: b, Lifecycle: lifecycle}).Occupies(renumbered.Writer, pending) {
+		if !(Task{Binding: b, Run: Run{Lifecycle: lifecycle}}).Occupies(renumbered.Writer, pending) {
 			t.Fatal("the folder is free beside", lifecycle, pending)
 		}
 	}
-	if (Task{Binding: b, Lifecycle: Completed}).Occupies(root, "") || (Task{Binding: b, Lifecycle: Running}).Occupies(Root{Path: "/other"}, "") {
+	if (Task{Binding: b, Run: Run{Lifecycle: Completed}}).Occupies(root, "") || (Task{Binding: b, Run: Run{Lifecycle: Running}}).Occupies(Root{Path: "/other"}, "") {
 		t.Fatal("the folder is taken by nobody")
 	}
 }
@@ -81,7 +81,7 @@ func TestATaskOccupiesTheFoldersInsideAndAroundItsOwn(t *testing.T) {
 		{"/a/b", "/a/B", false},
 	} {
 		for _, pair := range [][2]string{{c.one, c.other}, {c.other, c.one}} {
-			running := Task{Binding: Binding{Writer: Root{Path: pair[0]}}, Lifecycle: Running}
+			running := Task{Binding: Binding{Writer: Root{Path: pair[0]}}, Run: Run{Lifecycle: Running}}
 			if running.Occupies(Root{Path: pair[1]}, "") != c.want {
 				t.Fatal(pair, "want", c.want)
 			}

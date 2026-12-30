@@ -259,10 +259,11 @@ func filesystemImageValid(image *filesystemImage) bool {
 			}
 		} else {
 			op, found := image.Operations[t.DispatchID]
-			if !found || !op.Settled || op.Intent.TaskID != id || !(op.Intent.Action == task.Create || op.Intent.Action == task.Continue || op.Intent.Action == task.Resume) || op.Receipt.State != task.Known || !t.Reference.Complete(t.Binding.Provider) || op.Receipt.Reference != t.Reference {
+			run, err := op.Intent.Launch(op.Receipt)
+			if !found || !op.Settled || op.Intent.TaskID != id || err != nil || run.DispatchID != t.DispatchID || run.Reference != t.Reference || run.Lifecycle != t.Lifecycle {
 				return false
 			}
-			if t.Lifecycle.Terminal() && (op.Receipt.Lifecycle != t.Lifecycle || op.Receipt.Result != t.Result) {
+			if t.Lifecycle.Terminal() && run.Result != t.Result {
 				return false
 			}
 		}
@@ -270,9 +271,6 @@ func filesystemImageValid(image *filesystemImage) bool {
 			return false
 		}
 		if t.Lifecycle == task.Refused && (snapshot.Pending != "" || !creation[id].Settled || creation[id].Receipt.State != task.Rejected) {
-			return false
-		}
-		if t.Lifecycle == task.Running && image.Operations[t.DispatchID].Receipt.Lifecycle != task.Running {
 			return false
 		}
 		if t.DeliveryDispatchID != "" {

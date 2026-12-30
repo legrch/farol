@@ -20,7 +20,7 @@ func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i tas
 		if !before.Allows(i.Action, task.Capabilities{Continue: true, Resume: true}) {
 			return task.ErrState
 		}
-		if owned && (prepared.Admission.State != task.AdmissionActive || !i.Admission.Advances(before.Admission.Binding) || before.Admission.State == task.AdmissionActive) {
+		if owned && (prepared.Admission.State != task.AdmissionActive || !before.CanAdvance(i.Admission, image.Tasks[i.TaskID].Pending)) {
 			return task.ErrState
 		}
 	case task.Message, task.Cancel:
@@ -67,8 +67,11 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 	} else {
 		switch i.Action {
 		case task.Create, task.Continue, task.Resume:
-			expected.Reference, expected.Lifecycle, expected.Result = r.Reference, r.Lifecycle, r.Result
-			expected.DispatchID, expected.DeliveryDispatchID, expected.CancelRequested = i.OperationID, "", false
+			run, err := i.Launch(r)
+			if err != nil {
+				return err
+			}
+			expected.Run = run
 		case task.Message:
 		case task.Cancel:
 			expected.CancelRequested = true

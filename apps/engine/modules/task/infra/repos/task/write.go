@@ -53,7 +53,7 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 			if before != nil {
 				return nil, task.ErrConflict
 			}
-		} else if before == nil || before.Pending != "" || !r.binding.Advances(before.Task.Admission.Binding) || before.Task.Admission.State == task.AdmissionActive || !(before.Task.Lifecycle == task.Completed || before.Task.Lifecycle == task.Failed || before.Task.Lifecycle == task.Interrupted) {
+		} else if before == nil || !before.Task.CanAdvance(r.binding, before.Pending) {
 			return nil, task.ErrState
 		}
 	} else if before == nil || before.Task.Admission.Binding != r.binding {
