@@ -1,0 +1,642 @@
+package task_test
+
+// The handoff twins of the shared proofs that otherwise run only through the
+// delegation path. Root lifetime, handoff lifetime, Task service and the concrete
+// Codex RPC client are real; the journal, the grant's authority and the provider
+// behind a net.Pipe stay controlled. Withdrawal of the participant that made the
+// call stands where withdrawal of the Chat parent stands there.
+import (
+	"context"
+	"errors"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	"github.com/legrch/farol/tests/support/taskfixture"
+)
+
+type taskHandoffFixture struct {
+	*taskProfileTestFixture
+	handoff *profile.Handoff
+	build   capability.HandoffBuild
+	grant   capability.HandoffGrant
+	// caller is the participant of the call: its publication and lease.
+	caller    capability.HandoffCaller
+	withdrawn atomic.Bool
+}
+
+func taskHandoffSetup(t *testing.T, drop bool) *taskHandoffFixture {
+	t.Helper()
+	f := &taskHandoffFixture{taskProfileTestFixture: taskProfileTestSetup(t, drop)}
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		selection := selected.Selection
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Message: selected.Message, Boundary: f.task.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+	}
+	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: budget.New(time.Now, context.WithDeadline)}
+	f.build = turns.Build
+	handoff, err := profile.NewHandoff(f.profile.lifetime, func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+		return f.build(route, over, authority, effects)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.handoff = handoff
+	message := codexclient.MessageQualification{Selection: f.input.Selection, Witness: codexclient.MessageSchemaWitness{Kind: codexclient.MessageSchemaKind, Protocol: f.input.Selection.Protocol, BaseSchemaSHA256: f.input.Selection.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
+	f.grant = capability.HandoffGrant{Origin: codex.ProfileOrigin{ProfileID: f.profile.peer.ProfileId, BackendGeneration: f.profile.peer.BackendGeneration, OwnerID: "owner"},
+		Selection: codexclient.ProfileSelection{Selection: f.input.Selection, Followup: f.input.Followup, Message: message},
+		Authority: f.task.Authority, See: true, Control: true}
+	f.caller = func(context.Context) error {
+		if f.withdrawn.Load() {
+			return task.ErrUnavailable
+		}
+		return nil
+	}
+	return f
+}
+
+// send claims the operation for the participant and dispatches it once, as the
+// handoff service does.
+func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task.Action, operation string) (task.Receipt, error) {
+	t.Helper()
+	release, err := f.handoff.Claim(operation, f.caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	effect := capability.HandoffEffect{Action: action, OperationID: operation, TaskID: "task", Message: "handed off " + operation}
+	if action == task.Create {
+		b := f.input.Selection.Binding
+		effect.Selection = task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+	} else {
+		effect.DispatchID = "create"
+	}
+	grant := f.grant
+	return f.handoff.Dispatch(ctx, capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, effect)
+}
+
+// keptBack requires that the stored operation says nothing of it was sent.
+func (f *taskHandoffFixture) keptBack(t *testing.T, operation string) {
+	t.Helper()
+	op, err := f.task.Store.Lookup(context.Background(), operation)
+	if err != nil || op == nil || !op.Settled || op.Receipt.State != task.Rejected || op.Receipt.Code != task.NotSent {
+		t.Fatal("the write was not kept back as not sent", op, err)
+	}
+}
+
+func (f *taskHandoffFixture) wrote(t *testing.T, threads, turns int) {
+	t.Helper()
+	if f.task.Pipe.Count("thread/start") != threads || f.task.Pipe.Count("turn/start") != turns {
+		t.Fatalf("provider writes: thread=%d turn=%d, want %d %d", f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"), threads, turns)
+	}
+}
+
+// hooked runs hook in place of the write boundary of every client opened from now
+// on, with the boundary itself to call.
+func (f *taskHandoffFixture) hooked(hook func(context.Context, task.Intent, func(context.Context, task.Intent) error) error) {
+	factory := f.profile.clients.New
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
+			return hook(ctx, original, dispatch)
+		})
+	}
+}
+
+func TestTaskHandoffCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	j := &taskProfileBlockedAdmission{TaskRuntimeTestMemory: f.task.Store, entered: make(chan struct{}), release: make(chan struct{})}
+	f.profile.journal.Journal = j
+	done := make(chan task.Receipt, 1)
+	go func() {
+		receipt, _ := f.send(t, context.Background(), task.Create, "create")
+		done <- receipt
+	}()
+	select {
+	case <-j.entered:
+	case <-time.After(time.Second):
+		t.Fatal("admission not entered")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := f.profile.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	close(j.release)
+	select {
+	case receipt := <-done:
+		if receipt.State == task.Known {
+			t.Fatal("late admission accepted", receipt)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("late admission did not settle")
+	}
+	f.wrote(t, 0, 0)
+}
+
+func TestTaskHandoffParticipantWithdrawalDuringProviderQualificationPreventsSend(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	var catalogues atomic.Int32
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
+		// The first catalogue is the service's qualification. The second is inside
+		// the concrete client after the durable admission.
+		if q.Method == "model/list" && catalogues.Add(1) == 2 {
+			f.withdrawn.Store(true)
+		}
+		return nil
+	}
+	receipt, err := f.send(t, context.Background(), task.Create, "create")
+	if catalogues.Load() != 2 {
+		t.Fatalf("did not reach concrete post-admission qualification: %d", catalogues.Load())
+	}
+	f.wrote(t, 0, 0)
+	if err != nil || receipt.Code != task.NotSent {
+		t.Fatal("withdrawn participant was answered as sent", receipt, err)
+	}
+	f.keptBack(t, "create")
+}
+
+func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThread(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
+		if q.Method == "thread/start" {
+			f.withdrawn.Store(true)
+		}
+		return nil
+	}
+	receipt, err := f.send(t, context.Background(), task.Create, "create")
+	f.wrote(t, 1, 0)
+	op, lookup := f.task.Store.Lookup(context.Background(), "create")
+	if lookup != nil || op == nil || op.Intent.OperationID != "create" || op.Lineage.ThreadID != "thread-exact" || receipt != op.Receipt {
+		t.Fatal("original partial effect lost", op, lookup, receipt, err)
+	}
+	f.keptBack(t, "create")
+	f.withdrawn.Store(false)
+	again, err := f.send(t, context.Background(), task.Create, "create")
+	_, _ = f.send(t, context.Background(), task.Create, "changed-id")
+	f.wrote(t, 1, 0)
+	if err != nil || again != op.Receipt {
+		t.Fatal("replacement effect", again, err)
+	}
+}
+
+func TestTaskHandoffDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
+	for _, field := range []string{"task", "turn", "operation", "parent", "digest", "action"} {
+		t.Run(field, func(t *testing.T) {
+			f := taskHandoffSetup(t, false)
+			f.hooked(func(ctx context.Context, original task.Intent, boundary func(context.Context, task.Intent) error) error {
+				changed := original
+				switch field {
+				case "task":
+					changed.TaskID = "other-task"
+					changed.Admission.TaskID = "other-task"
+				case "turn":
+					changed.Admission.TurnID = "other-turn"
+				case "operation":
+					changed.OperationID = "other-operation"
+				case "parent":
+					changed.Parent = task.Parent{ThreadID: "other-thread", TurnID: "other-parent"}
+				case "digest":
+					changed.Digest = "other-digest"
+				case "action":
+					changed.Action = task.Continue
+				}
+				return boundary(ctx, changed)
+			})
+			receipt, err := f.send(t, context.Background(), task.Create, "create")
+			f.wrote(t, 0, 0)
+			op, lookup := f.task.Store.Lookup(context.Background(), "create")
+			if lookup != nil || op == nil || op.Intent.OperationID != "create" || op.Intent.TaskID != "task" || receipt != op.Receipt {
+				t.Fatal("original intent replaced or told as sent", op, lookup, receipt, err)
+			}
+			f.keptBack(t, "create")
+		})
+	}
+}
+
+// taskHandoffBoundary marks the context of the one write boundary under
+// observation: what the lifetime asks beside it is not part of its order.
+type taskHandoffBoundary struct{}
+
+// taskHandoffOrder observes the ports the write boundary crosses, in order. None
+// of them is called under the profile lock.
+type taskHandoffOrder struct {
+	repo.AdmissionJournal
+	clientport.ProfileAuthority
+	t      *testing.T
+	f      *taskHandoffFixture
+	calls  []string
+	asked  int
+	onCall func(call string, asked int)
+}
+
+func taskHandoffObserve(t *testing.T, f *taskHandoffFixture) *taskHandoffOrder {
+	o := &taskHandoffOrder{AdmissionJournal: f.task.Store, ProfileAuthority: f.task.Authority, t: t, f: f}
+	f.profile.journal.Journal, f.grant.Authority = o, o
+	caller := f.caller
+	f.caller = func(ctx context.Context) error {
+		o.log(ctx, "caller")
+		return caller(ctx)
+	}
+	return o
+}
+
+func (o *taskHandoffOrder) log(ctx context.Context, call string) {
+	if ctx.Value(taskHandoffBoundary{}) == nil {
+		return
+	}
+	if !o.f.profile.gate.TryLock() {
+		o.t.Error("profile lock held across a port call", call)
+	} else {
+		o.f.profile.gate.Unlock()
+	}
+	o.calls = append(o.calls, call)
+	if call == "caller" {
+		o.asked++
+	}
+	if o.onCall != nil {
+		o.onCall(call, o.asked)
+	}
+}
+
+func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+	o.log(ctx, "lookup")
+	return o.AdmissionJournal.Lookup(ctx, id)
+}
+
+func (o *taskHandoffOrder) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+	o.log(ctx, "read")
+	return o.AdmissionJournal.Read(ctx, id)
+}
+
+func (o *taskHandoffOrder) Recheck(ctx context.Context, b task.Binding) error {
+	o.log(ctx, "recheck")
+	return o.ProfileAuthority.Recheck(ctx, b)
+}
+
+// The participant is asked last, before the route answers from memory. Before the
+// first write it is asked once with the grant too.
+func TestTaskHandoffDispatchRecheckOrder(t *testing.T) {
+	for _, cut := range []string{"create", "message", "fenced-by-authority", "closed-by-participant", "cancelled"} {
+		t.Run(cut, func(t *testing.T) {
+			f := taskHandoffSetup(t, false)
+			order := taskHandoffObserve(t, f)
+			action := task.Create
+			if cut == "message" {
+				action = task.Message
+			}
+			checked := make(chan error, 1)
+			var reached bool
+			f.hooked(func(ctx context.Context, original task.Intent, boundary func(context.Context, task.Intent) error) error {
+				if original.Action != action || reached {
+					return boundary(ctx, original)
+				}
+				reached = true
+				ctx = context.WithValue(ctx, taskHandoffBoundary{}, true)
+				if cut == "cancelled" {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithCancel(ctx)
+					cancel()
+				}
+				err := boundary(ctx, original)
+				checked <- err
+				return err
+			})
+			switch cut {
+			case "fenced-by-authority":
+				order.onCall = func(call string, _ int) {
+					if call == "recheck" {
+						f.route(t, f.scope(1)).Fence()
+					}
+				}
+			case "closed-by-participant":
+				order.onCall = func(call string, asked int) {
+					if call == "caller" && asked == 2 {
+						go func() { _ = f.profile.Close(context.Background()) }()
+						for !f.profile.closed.Load() {
+							runtime.Gosched()
+						}
+					}
+				}
+			}
+			_, _ = f.send(t, context.Background(), task.Create, "create")
+			if cut == "message" {
+				_, _ = f.send(t, context.Background(), task.Message, "steer")
+			}
+			var result error
+			select {
+			case result = <-checked:
+			case <-time.After(3 * time.Second):
+				t.Fatal("dispatch recheck not reached")
+			}
+			want := map[string]string{"create": "lookup recheck caller caller", "message": "lookup read recheck caller caller",
+				"fenced-by-authority": "lookup recheck caller", "closed-by-participant": "lookup recheck caller caller", "cancelled": ""}[cut]
+			if got := strings.Join(order.calls, " "); got != want {
+				t.Fatalf("dispatch recheck order %q, want %q", got, want)
+			}
+			switch cut {
+			case "create", "message":
+				if result != nil {
+					t.Fatal(result)
+				}
+			default:
+				withdrawn := errors.Is(result, task.ErrUnavailable) || cut == "closed-by-participant" && errors.Is(result, context.Canceled)
+				if !withdrawn || f.task.Pipe.Count("thread/start") != 0 {
+					t.Fatal("withdrawn lifetime dispatched", result)
+				}
+			}
+		})
+	}
+}
+
+// The participant's read is the last wait before a provider write. Whatever
+// withdraws the route during it stops that write.
+func TestTaskHandoffWithholdsTheWriteWhenTheRouteBreaksDuringTheParticipantRead(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		writes, asked int
+		cut           func(*testing.T, *taskHandoffFixture)
+	}{
+		{"unreadable", 0, 2, func(_ *testing.T, f *taskHandoffFixture) { f.task.Store.Broken.Store(true) }},
+		{"fenced", 0, 2, func(t *testing.T, f *taskHandoffFixture) { f.route(t, f.scope(1)).Fence() }},
+		{"revoked", 0, 2, func(t *testing.T, f *taskHandoffFixture) {
+			if err := f.route(t, f.scope(1)).Revoke(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"between-thread-and-turn", 1, 1, func(t *testing.T, f *taskHandoffFixture) { f.route(t, f.scope(1)).Fence() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := taskHandoffSetup(t, false)
+			order := taskHandoffObserve(t, f)
+			rechecks, cut := 0, false
+			f.hooked(func(ctx context.Context, original task.Intent, boundary func(context.Context, task.Intent) error) error {
+				rechecks++
+				if rechecks == c.writes+1 {
+					order.asked = 0
+					ctx = context.WithValue(ctx, taskHandoffBoundary{}, true)
+				}
+				return boundary(ctx, original)
+			})
+			order.onCall = func(call string, asked int) {
+				if call == "caller" && asked == c.asked {
+					cut = true
+					c.cut(t, f)
+				}
+			}
+			receipt, err := f.send(t, context.Background(), task.Create, "create")
+			if !cut {
+				t.Fatal("the participant read was not reached")
+			}
+			f.wrote(t, c.writes, 0)
+			f.task.Store.Broken.Store(false)
+			// An unreadable journal records no refusal: the intention stays unknown.
+			if c.name != "unreadable" {
+				f.keptBack(t, "create")
+				return
+			}
+			op, lookup := f.task.Store.Lookup(context.Background(), "create")
+			if lookup != nil || op == nil || op.Settled || receipt.State == task.Known || err == nil && receipt.State != task.Uncertain {
+				t.Fatal("pending intention settled", op, lookup, receipt, err)
+			}
+		})
+	}
+}
+
+// The unfinished close is unknown to who does not wait, and its one outcome stays.
+func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	ctx := context.Background()
+	if receipt, err := f.send(t, ctx, task.Create, "create"); err != nil || receipt.State != task.Known {
+		t.Fatal(receipt, err)
+	}
+	client, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
+		t.Fatal("connected original not observable", err)
+	}
+	original := errors.New("controlled-journal-close-unknown")
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.profile.journal.Retire = func() error {
+		if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
+			t.Error("journal closed before its client")
+		}
+		if err := f.route(t, f.scope(1)).WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); err == nil {
+			t.Error("journal closed before admission fenced")
+		}
+		close(entered)
+		<-release
+		return original
+	}
+	first := make(chan error, 1)
+	go func() { first <- f.profile.Close(ctx) }()
+	select {
+	case <-entered:
+	case err := <-first:
+		t.Fatal("journal not retired", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := f.profile.Close(cancelled); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("unfinished cleanup was not unknown", err)
+	}
+	close(release)
+	if err := <-first; !errors.Is(err, original) {
+		t.Fatal(err)
+	}
+	for range 20 {
+		if err := f.profile.Close(cancelled); !errors.Is(err, original) {
+			t.Fatal("retained cleanup replaced by cancelled read", err)
+		}
+	}
+}
+
+// taskHandoffProvider replaces the qualification or the dispatch of the concrete
+// client the handoff composes its turn over.
+type taskHandoffProvider struct {
+	clientport.ProfileClient
+	// support runs first and names the context the concrete client qualifies in.
+	support  func(context.Context) (context.Context, error)
+	dispatch func(context.Context, func(task.Reference) error) (task.Receipt, error)
+}
+
+func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+	if p.support != nil {
+		var err error
+		if ctx, err = p.support(ctx); err != nil {
+			return task.Capabilities{}, err
+		}
+	}
+	return p.ProfileClient.Supports(ctx, b)
+}
+
+func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	if p.dispatch != nil {
+		return p.dispatch(ctx, progress)
+	}
+	return p.ProfileClient.DispatchObserved(ctx, d, progress, event)
+}
+
+func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
+	build := f.build
+	f.build = func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+		wrapped.ProfileClient = over
+		return build(route, wrapped, authority, effects)
+	}
+}
+
+// taskHandoffBudget is the context of a change whose execution ends in 100 ms,
+// with the end of that execution.
+func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{}) {
+	t.Helper()
+	budgets := budget.New(time.Now, context.WithDeadline)
+	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
+	ctx, cancel, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cancel)
+	execution, end := budgets.Execution(ctx)
+	t.Cleanup(end)
+	return ctx, deadline.Add(-2 * time.Second), execution.Done()
+}
+
+type taskHandoffSettlement struct {
+	repo.AdmissionJournal
+	t        *testing.T
+	finished bool
+}
+
+func (j *taskHandoffSettlement) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {
+	if ctx.Err() != nil {
+		j.t.Error("the end of the execution cancelled settlement", ctx.Err())
+	}
+	j.finished = true
+	return j.AdmissionJournal.Finish(ctx, id, receipt, next)
+}
+
+func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testing.T) {
+	for _, mode := range []string{"ack-before-execution", "ack-after-execution", "lost-ack"} {
+		t.Run(mode, func(t *testing.T) {
+			f := taskHandoffSetup(t, false)
+			journal := &taskHandoffSettlement{AdmissionJournal: f.task.Store, t: t}
+			f.profile.journal.Journal = journal
+			ctx, end, _ := taskHandoffBudget(t)
+			reference := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+			dispatched := 0
+			bounded := func(execution context.Context) (context.Context, error) {
+				if actual, ok := execution.Deadline(); !ok || !actual.Equal(end) {
+					t.Error("the provider got another execution deadline", actual, end)
+				}
+				return execution, nil
+			}
+			f.provider(taskHandoffProvider{support: bounded, dispatch: func(execution context.Context, record func(task.Reference) error) (task.Receipt, error) {
+				dispatched++
+				_, _ = bounded(execution)
+				if err := record(reference); err != nil {
+					return task.Receipt{}, err
+				}
+				if mode != "ack-before-execution" {
+					select {
+					case <-execution.Done():
+					case <-time.After(3 * time.Second):
+						t.Error("the execution of the provider does not end")
+					}
+				}
+				if mode == "lost-ack" {
+					return task.Receipt{}, execution.Err()
+				}
+				return task.Receipt{State: task.Known, Reference: reference, Lifecycle: task.Running}, nil
+			}})
+			receipt, err := f.send(t, ctx, task.Create, "create")
+			if dispatched != 1 {
+				t.Fatal("not dispatched once", dispatched, receipt, err)
+			}
+			if mode != "lost-ack" {
+				if err != nil || receipt.State != task.Known || !journal.finished {
+					t.Fatal("valid ACK lost its settlement", receipt, err)
+				}
+				return
+			}
+			if receipt.State != task.Uncertain || journal.finished {
+				t.Fatal("lost ACK falsely settled or refused", receipt, err)
+			}
+			op, err := f.task.Store.Lookup(context.Background(), "create")
+			if err != nil || op == nil || op.Settled || op.Lineage.ThreadID != "thread-exact" {
+				t.Fatal(op, err)
+			}
+			_, _ = f.send(t, context.Background(), task.Create, "create")
+			if dispatched != 1 {
+				t.Fatal("unknown operation replayed")
+			}
+		})
+	}
+}
+
+// The deadline was fixed before the change waited. One whose execution is over
+// when it arrives, or ends while the provider is qualified, stores and sends
+// nothing, also where the provider answers all the same.
+func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
+	for _, mode := range []string{"queued-create", "queued-message", "qualification-ends", "qualification-answers-late"} {
+		t.Run(mode, func(t *testing.T) {
+			f := taskHandoffSetup(t, false)
+			ctx := context.Background()
+			action, operation := task.Create, "create"
+			if mode == "queued-message" {
+				if receipt, err := f.send(t, ctx, task.Create, "create"); err != nil || receipt.State != task.Known {
+					t.Fatal(receipt, err)
+				}
+				action, operation = task.Message, "steer"
+			}
+			before, err := f.task.Store.Read(ctx, "task")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writes := len(f.task.Pipe.Methods())
+			bounded, _, over := taskHandoffBudget(t)
+			if strings.HasPrefix(mode, "queued") {
+				<-over
+			} else {
+				f.provider(taskHandoffProvider{support: func(execution context.Context) (context.Context, error) {
+					select {
+					case <-execution.Done():
+					case <-time.After(3 * time.Second):
+						t.Error("the execution of the qualification does not end")
+					}
+					if mode == "qualification-ends" {
+						return execution, execution.Err()
+					}
+					// The provider succeeds although its deadline has passed.
+					return context.WithoutCancel(execution), nil
+				}})
+			}
+			receipt, err := f.send(t, bounded, action, operation)
+			after, readErr := f.task.Store.Read(ctx, "task")
+			admitted, lookup := f.task.Store.Lookup(ctx, operation)
+			if readErr != nil || lookup != nil || receipt.State == task.Known || err == nil {
+				t.Fatal("expired change was not refused", receipt, err, readErr, lookup)
+			}
+			if admitted != nil {
+				t.Fatal("expired change was admitted", admitted)
+			}
+			if (before == nil) != (after == nil) || before != nil && before.Revision != after.Revision {
+				t.Fatal("expired change moved the task", before, after)
+			}
+			if f.task.Pipe.Count("turn/steer") != 0 || mode != "queued-message" && f.task.Pipe.Count("thread/start") != 0 {
+				t.Fatal("expired change reached the provider", f.task.Pipe.Methods()[writes:])
+			}
+		})
+	}
+}
