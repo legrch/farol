@@ -72,9 +72,15 @@ export async function sendGuide(
   const answer = dispatch.result?.guide;
   const matched = answer?.operationId === operationId;
   const grant = command.commands === "full" || command.commands === "workspace";
+  // The access of this Full is saved, so it is not in doubt.
+  const restoring = dispatch.result?.code === "SETTINGS_SAVED_NOT_RESTORED";
   if (
     (!matched && (!dispatch.result || dispatch.result.state === "unknown")) ||
-    (matched && grant && answer.state === "unknown" && answer.step !== "stop")
+    (matched &&
+      grant &&
+      !restoring &&
+      answer.state === "unknown" &&
+      answer.step !== "stop")
   ) {
     flow.unconfirmed = true;
     if (grant) flow.unconfirmedCommands = operationId;

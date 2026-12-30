@@ -109,6 +109,8 @@ const said = (): Record<string, string[]> => ({
     `after ${go("domain/authority/lifetime", "ProcessExecutionLifetime = N \\* time\\.Minute")} minutes`,
     `reaches ${size(output())}`,
     `command takes at most ${size(commandBytes())} and stdin ${size(stdinBytes())}`,
+    `up to ${go("domain/authority/lifetime", "FullExecutionLifetime = N \\* time\\.Hour")} hours`,
+    `the last ${size(output() / 2)} of each stream`,
   ],
   computer_shell_read: [
     `up to ${size(window())} of each`,

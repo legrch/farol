@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   EditInputSchema,
   ListInputSchema,
-  ProcessStartSchema,
   ReadInputSchema,
   RemoveInputSchema,
   SearchInputSchema,
   WriteInputSchema,
   relativePath,
+  startSchema,
 } from "./inputs.ts";
 
 const digest = "a".repeat(64);
@@ -110,16 +110,30 @@ describe("input schemas", () => {
       }).success,
     ).toBe(true);
   });
-  it("requires a boolean write flag for processes", () => {
+  it("holds a start to the form of the mode in force", async () => {
     const base = {
       operationId: id,
       workspaceId: "w",
       relativeCwd: ".",
       command: "ls",
     };
-    expect(ProcessStartSchema.safeParse(base).success).toBe(false);
+    const sent = async (full: boolean, value: object) => {
+      const checked = await startSchema(full)["~standard"].validate(value);
+      return checked.issues ? "invalid" : checked.value;
+    };
+    expect(await sent(false, base)).toBeNull();
+    expect(await sent(false, { ...base, write: "no" })).toBe("invalid");
+    expect(await sent(false, { ...base, write: false })).toEqual({
+      ...base,
+      write: false,
+    });
+    expect(await sent(true, base)).toBeNull();
     expect(
-      ProcessStartSchema.safeParse({ ...base, write: false }).success,
-    ).toBe(true);
+      await sent(true, { ...base, access: "full", write: false }),
+    ).toBeNull();
+    expect(await sent(true, { ...base, access: "full" })).toEqual({
+      ...base,
+      access: "full",
+    });
   });
 });

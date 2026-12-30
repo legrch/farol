@@ -88,10 +88,29 @@ func TestEveryRowIsWhole(t *testing.T) {
 	}
 }
 
-func TestOnlyAFullStartReachesTheOpenWorld(t *testing.T) {
-	for level, open := range map[authority.Commands]bool{authority.WorkspaceCommands: false, authority.FullCommands: true} {
-		if got := withCommands(Tool{}, Offer{Commands: level}).OpenWorld; got != open {
-			t.Errorf("%s: %v", level, got)
+// A client keeps the list it was given, so the mode of the connection shapes no
+// tool that both modes serve.
+func TestOneCommandListInEveryMode(t *testing.T) {
+	offer, err := Judge(set(processes, jobs), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[authority.Commands]string{}
+	for _, level := range []authority.Commands{authority.WorkspaceCommands, authority.FullCommands} {
+		offer.Commands = level
+		var both []Tool
+		for _, tool := range Served(offer) {
+			if tool.Method == jobs[0] || tool.Method == jobs[1] {
+				continue
+			}
+			if tool.Kind == Start && !tool.OpenWorld {
+				t.Error(level, "a start stays inside the folders")
+			}
+			both = append(both, tool)
 		}
+		listed[level] = string(List(both))
+	}
+	if listed[authority.WorkspaceCommands] != listed[authority.FullCommands] {
+		t.Errorf("the lists differ:\n%s\n%s", listed[authority.WorkspaceCommands], listed[authority.FullCommands])
 	}
 }

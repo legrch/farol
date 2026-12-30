@@ -35,7 +35,7 @@ type Step struct {
 	Binding *rules.Binding
 }
 
-// CommitsFull marks the final write. Its result settles the choice.
+// CommitsFull marks the write of Full. Its result alone settles the choice.
 func (s Step) CommitsFull() bool { return s.Kind == "commands" && s.Value == "full" }
 
 // Plan advances only after the caller acknowledges the effect and supplies its
@@ -161,11 +161,16 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if req.CommandGeneration != nil {
 		req.CommandGeneration = new(*req.CommandGeneration)
 	}
-	// A change that found no connection takes over none that an earlier one ended.
-	p := &Plan{request: req, saved: d, owed: req.PreviousRuntime != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
+	// A change that found no connection takes over none that an earlier one
+	// ended. Full continues no change, so the owner's choice of it takes it over.
+	p := &Plan{request: req, saved: d, owed: (req.Commands == "full" || req.PreviousRuntime != "") && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
 	p.prepare(d, target)
 	return p, ""
 }
+
+// Owe takes up a permission to resume that the plan's own stop gained. Only
+// Full does: its write withdraws the checks of a runtime that was not ready too.
+func (p *Plan) Owe() { p.owed = p.owed || p.request.Commands == "full" }
 
 // FolderSet describes the current publication candidates. Add checks the
 // length of the entire saved list, including folders without an identity.
@@ -224,6 +229,10 @@ func (p *Plan) prepare(d, target *document.Object) {
 	}
 	if req.Commands == "full" {
 		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands, CommandGeneration: req.CommandGeneration})
+		// Full approves no Git history. Only the check it withdraws comes back.
+		if id := identified(d, target); id != "" {
+			p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id})
+		}
 		return
 	}
 	accessChanged := req.Access != "" && req.Access != target.Text("access")
@@ -274,6 +283,17 @@ func (p *Plan) prepare(d, target *document.Object) {
 	}
 }
 
+// identified prefers the target. Verifying a folder without an identity would
+// bind it, which the choice of Full access never asked for.
+func identified(d, target *document.Object) string {
+	for _, w := range append([]*document.Object{target}, folders(d)...) {
+		if w.At("rootIdentity") != nil {
+			return w.Text("workspaceId")
+		}
+	}
+	return ""
+}
+
 func uncertain(d *document.Object) bool {
 	return d.Flag("setup.connect.outcomeUnknown") || settings.Unsettled(d)
 }
@@ -306,7 +326,8 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 		return Step{}, "unknown"
 	}
 	for _, w := range state.Computer.Workspaces {
-		if !checked(d, state, w, p.request.BuildID) {
+		unbound := p.request.Commands == "full" && w.RootIdentity == nil
+		if !unbound && !checked(d, state, w, p.request.BuildID) {
 			return Step{Kind: "check", WorkspaceID: w.WorkspaceID}.bound(d), ""
 		}
 	}

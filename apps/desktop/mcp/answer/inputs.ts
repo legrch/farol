@@ -103,11 +103,23 @@ export const ProcessOffsetSchema = z
   .number()
   .int()
   .min(0)
-  .max(4 * 1024 * 1024);
+  .max(Number.MAX_SAFE_INTEGER);
+// The most a Workspace only command may write.
+export const workspaceOutput = 4 * 1024 * 1024;
+// One form for both modes: the mode in force says which fields are valid.
 export const ProcessStartSchema = z.strictObject({
   operationId: ProcessIDSchema,
-  workspaceId: IdentifierSchema,
-  relativeCwd: ScopePathSchema,
+  workspaceId: IdentifierSchema.optional(),
+  relativeCwd: z
+    .string()
+    .min(1)
+    .refine(
+      (value) =>
+        validUnicode(value) &&
+        !value.includes("\0") &&
+        Buffer.byteLength(value, "utf8") <= 4096,
+      "Expected at most 4096 bytes of UTF-8 without NUL",
+    ),
   command: z
     .string()
     .min(1)
@@ -126,47 +138,48 @@ export const ProcessStartSchema = z.strictObject({
       "Expected at most 256 KiB of UTF-8",
     )
     .optional(),
-  write: z.boolean(),
-});
-const FullStartSchema = ProcessStartSchema.omit({ write: true }).extend({
-  workspaceId: IdentifierSchema.optional(),
-  relativeCwd: z
+  write: z.boolean().exactOptional(),
+  access: z
     .string()
-    .min(1)
-    .refine(
-      (value) =>
-        validUnicode(value) &&
-        !value.includes("\0") &&
-        Buffer.byteLength(value, "utf8") <= 4096,
-      "Expected at most 4096 bytes of UTF-8 without NUL",
-    ),
-  access: z.literal("full"),
+    .regex(/^(full|workspace)$/u)
+    .optional(),
+  keepStdinOpen: z.boolean().optional(),
 });
-type Start =
-  z.infer<typeof ProcessStartSchema> | z.infer<typeof FullStartSchema>;
+type Start = z.infer<typeof ProcessStartSchema>;
+/** A start as the engine takes it. */
+type Fitted = Omit<Start, "access"> & { access?: "full" };
 
-// The SDK normally turns a schema error into plain text. A stale tool needs a
-// classified refusal before the call gate, without weakening the listed schema.
+function fits(full: boolean, value: Start): boolean {
+  if (full) return value.access === "full" && value.write === undefined;
+  return (
+    value.access !== "full" &&
+    value.write !== undefined &&
+    value.workspaceId !== undefined &&
+    value.keepStdinOpen === undefined &&
+    relativePath(value.relativeCwd, true)
+  );
+}
+
+// The SDK normally turns a schema error into plain text. A call in the other
+// mode's form needs a classified refusal before the call gate, without changing
+// the listed schema.
 export function startSchema(
   full: boolean,
-): StandardSchemaWithJSON<unknown, Start | null> {
-  const schema = full ? FullStartSchema : ProcessStartSchema;
-  const standard = schema["~standard"];
+): StandardSchemaWithJSON<unknown, Fitted | null> {
+  const standard = ProcessStartSchema["~standard"];
   return {
     "~standard": {
-      ...standard,
-      validate(value) {
-        if (
-          value !== null &&
-          typeof value === "object" &&
-          (full
-            ? !("access" in value) ||
-              value.access !== "full" ||
-              Object.hasOwn(value, "write")
-            : Object.hasOwn(value, "access"))
-        )
-          return { value: null };
-        return standard.validate(value);
+      version: standard.version,
+      vendor: standard.vendor,
+      jsonSchema: standard.jsonSchema,
+      async validate(value) {
+        const checked = await standard.validate(value);
+        if (checked.issues) return checked;
+        if (!fits(full, checked.value)) return { value: null };
+        // The engine takes no access for Workspace only.
+        const rest: Omit<typeof checked.value, "access"> = { ...checked.value };
+        Reflect.deleteProperty(rest, "access");
+        return { value: full ? { ...rest, access: "full" as const } : rest };
       },
     },
   };

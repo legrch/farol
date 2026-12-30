@@ -88,9 +88,19 @@ document proves are rules of `domain/settings/access`.
   it rereads. Invalid input and closing the service admit no further step.
 - After every folder passes, a guide may return a ready connection it stopped.
   Only the continuation of a change that itself found a connection can return the
-  one that change stopped.
+  one that change stopped. An explicit switch to Full continues no change, so
+  it also returns a connection that an earlier change left stopped, and one
+  that its own stop ended although it was not ready.
   The resume owner spends this permission before starting. A plain check can
-  still report that an earlier change left the connection stopped.
+  still report that an earlier change left the connection stopped. An owner's
+  Disconnect takes precedence over every such start.
+- Full first stops a live connection and writes the command level. Only a
+  confirmed write without a caveat restores anything: the check of each folder
+  that has an identity, without binding another or approving Git history, then
+  the connection. A scope that moved right after the write restores nothing and
+  the run ends as `done`. From then on an end that is not `done` names the
+  step of the restoration, `verify`, `check` or `start`. The desktop reads any
+  of these three under Full as saved and reports only what was not restored.
 - A lost answer ends the run as `unknown`. No step is repeated. A new request
   reads the settings owner's current document. Only a lost Stop holds later
   requests until the owner confirms a Disconnect registered after that Stop.

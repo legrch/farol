@@ -156,8 +156,10 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideO
 	}
 	list := f.d.List("computer.workspaces")
 	i := 0
-	if s.WorkspaceID == "two" {
-		i = 1
+	for j, m := range list {
+		if m.(*document.Object).Text("workspaceId") == s.WorkspaceID {
+			i = j
+		}
 	}
 	w := list[i].(*document.Object)
 	g := float64(f.d.Count("computer.generation"))

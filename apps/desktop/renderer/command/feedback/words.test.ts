@@ -97,6 +97,50 @@ describe("actionFeedback", () => {
   });
 
   it.each([
+    [
+      "failed",
+      "check",
+      "refused",
+      "Full access is saved, but the folder check was not restored. Check the folder again.",
+    ],
+    [
+      "unknown",
+      "verify",
+      "unknown",
+      "Full access is saved, but Farol could not confirm the folder check. Refresh status to see it. Do not repeat it.",
+    ],
+    [
+      "changed",
+      "check",
+      "refused",
+      "Full access is saved, but the folders or settings changed, so the folder check was not restored. Check the folder again.",
+    ],
+    [
+      "failed",
+      "start",
+      "refused",
+      "Full access is saved, but the connection was not restored. Choose Connect.",
+    ],
+  ] as const)(
+    "says that Full is saved after a %s %s",
+    (state, step, outcome, message) => {
+      const result = {
+        ...guide,
+        state: outcome,
+        code: "SETTINGS_SAVED_NOT_RESTORED",
+        guide: {
+          operationId: "op1",
+          state,
+          step,
+          reconnected: false,
+          leftStopped: true,
+        },
+      };
+      expect(actionFeedback(result)).toBe(message);
+    },
+  );
+
+  it.each([
     [intent("a", "pending"), "Saving or checking…"],
     [intent("a", "unknown"), /could not confirm/],
     [

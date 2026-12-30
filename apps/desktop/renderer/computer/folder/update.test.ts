@@ -272,6 +272,48 @@ describe("updating a folder", () => {
     expect(w.flow.unconfirmed).toBe(false);
   });
 
+  it.each([
+    ["full", "verify", false],
+    ["full", "check", false],
+    ["full", "start", false],
+    ["full", "commands", true],
+    ["workspace", "verify", true],
+  ] as const)(
+    "after %s, an unknown %s leaves the command access unconfirmed: %s",
+    async (commands, step, unconfirmed) => {
+      const w = folderWindow();
+      await updateFolder(
+        {
+          ...w.port,
+          runClassified: async (command) => {
+            if (command.kind !== GUIDE) throw Error("Missing guide");
+            const { operationId } = command;
+            return {
+              state: "attempted",
+              result: {
+                id: "settings:computer.guide-folder:" + fixtureWorkspaceId,
+                state: "unknown",
+                code: unconfirmed ? null : "SETTINGS_SAVED_NOT_RESTORED",
+                guideOperationId: operationId,
+                guide: {
+                  operationId,
+                  state: "unknown",
+                  step,
+                  leftStopped: true,
+                  reconnected: false,
+                },
+              },
+            };
+          },
+        },
+        fixtureWorkspaceId,
+        { commands },
+      );
+      expect(Boolean(w.flow.unconfirmedCommands)).toBe(unconfirmed);
+      expect(Boolean(w.flow.unconfirmed)).toBe(unconfirmed);
+    },
+  );
+
   it("settles both lost operations while only the latest can name the stop", async () => {
     const w = folderWindow();
     w.answers[GUIDE] = () => null;

@@ -194,6 +194,10 @@ function mutation(found: FolderMutation): Evidence {
 }
 
 export function createFolderCommands(ports: FolderCommandPorts) {
+  // The guides sent for Full, so that a later observation reads as the first
+  // answer does.
+  const fullGuides = new Set<string>();
+
   function ok(
     evidence?: Evidence,
     caveat?: ReturnType<typeof caveatOf>,
@@ -331,6 +335,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     }
     const { generation, connectorGeneration, folderIds, buildId, credential } =
       GuideScopeSchema.parse(command);
+    if (command.commands === "full") fullGuides.add(command.operationId);
     return progressOf(
       await ports.authority.guide.submit({
         operationId: command.operationId,
@@ -403,8 +408,15 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         guide: progress,
       });
     const known = ProductConfigurationResultSchema.options[1].shape.error;
-    const error =
-      state === "changed" || state === "busy"
+    // Go restores only after the write of Full is confirmed. With Full, an end
+    // at one of these steps therefore means that the access is saved, and it
+    // is never said to be unchanged.
+    const saved =
+      fullGuides.has(operationId) &&
+      (step === "verify" || step === "check" || step === "start");
+    const error = saved
+      ? "SETTINGS_SAVED_NOT_RESTORED"
+      : state === "changed" || state === "busy"
         ? (known.safeParse(code).data ?? "SETTINGS_UNAVAILABLE")
         : authorityFailure({
             status:
