@@ -72,9 +72,17 @@ export async function sendGuide(
   const answer = dispatch.result?.guide;
   const matched = answer?.operationId === operationId;
   const grant = command.commands === "full" || command.commands === "workspace";
+  // These steps of Full follow its confirmed write: the access is not in doubt.
+  const restoring =
+    command.commands === "full" &&
+    ["verify", "check", "start"].includes(answer?.step ?? "");
   if (
     (!matched && (!dispatch.result || dispatch.result.state === "unknown")) ||
-    (matched && grant && answer.state === "unknown" && answer.step !== "stop")
+    (matched &&
+      grant &&
+      !restoring &&
+      answer.state === "unknown" &&
+      answer.step !== "stop")
   ) {
     flow.unconfirmed = true;
     if (grant) flow.unconfirmedCommands = operationId;

@@ -471,3 +471,27 @@ func TestStartAfterPickRequiresAnotherRuntime(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFullCommitIsAcceptedThenOnlyChecks(t *testing.T) {
+	d, r := fixture(t, "a", "b")
+	r.Commands, r.PreviousCommands, r.CommandGeneration = "full", "none", new(uint64(0))
+	p := begin(t, d, r, false)
+	commit, _ := p.Next(d)
+	after, err := expected(commit, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := commit
+	other.Revision = new(*commit.Revision + 1)
+	if got := p.Accept(other, d, after); got != "changed" {
+		t.Fatal("another revision", got)
+	}
+	// The plan binds the revision anew each time, so only its value compares.
+	if got := p.Accept(commit, d, after); got != "" {
+		t.Fatal(got)
+	}
+	verify, state := p.Next(after)
+	if state != "" || verify.Kind != "verify" || verify.WorkspaceID != "a" {
+		t.Fatal(verify, state)
+	}
+}

@@ -116,3 +116,45 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 		}
 	}
 }
+
+// The write of Full pins a revision, and the check it withdrew is made again
+// through the ordinary owners.
+func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
+	folders, a, _ := checking(t)
+	ctx := t.Context()
+	authority := authorityapp.New(authorityapp.Dependencies{
+		Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
+		Folders: folderapp.Approvals{Folders: folders.Folders}, Changes: app.Changes{Settings: a.owner},
+		Commanded: func(context.Context, bool) {}, Now: time.Now,
+	})
+	build := strings.Repeat("a", 64)
+	n := 0
+	s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: authorityapp.NewGuide(authority, func(string) {}),
+		Folder: folderapp.NewGuide(folders.Folders), Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
+		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
+	d := a.Current(ctx)
+	answer, err := s.Guide(ctx, guide.GuideCommand{Request: access.Request{
+		OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
+		ConnectorGeneration: d.Count("connectors.secureMcp.generation"), Credential: d.Text("connectors.secureMcp.credential"), BuildID: build,
+		Commands: "full", PreviousCommands: d.Text("computer.commands"), CommandGeneration: new(d.Count("computer.commandGeneration")),
+	}})
+	if err != nil || answer.State != "running" {
+		t.Fatal(answer, err)
+	}
+	defer s.Close(ctx, guide.CloseCommand{})
+	until := time.Now().Add(5 * time.Second)
+	got, _ := s.Observe(ctx, guide.ObserveQuery{OperationID: "guide"})
+	for got.State == "running" && time.Now().Before(until) {
+		time.Sleep(time.Millisecond)
+		got, _ = s.Observe(ctx, guide.ObserveQuery{OperationID: "guide"})
+	}
+	state, err := settings.Read(a.Current(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := state.Computer.Workspaces[0]
+	if got.State != "done" || got.Step != "" || got.Code != "" || string(state.Computer.Commands) != "full" || !a.verified(t) ||
+		w.GitHistoryApproved != nil && *w.GitHistoryApproved {
+		t.Fatal(got, w)
+	}
+}

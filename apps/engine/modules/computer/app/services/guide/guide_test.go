@@ -28,7 +28,7 @@ func TestFullChoiceUsesOnlyTheScopeShown(t *testing.T) {
 			before := f.d
 			got := f.ask()
 			if state == "done" {
-				if got != "running" || f.wait(t).State != "done" || f.d.Text("computer.commands") != "full" || !slices.Equal(f.calls, []string{"stop", "commands"}) {
+				if got != "running" || f.wait(t).State != "done" || f.d.Text("computer.commands") != "full" || !slices.Equal(f.calls, []string{"stop", "commands", "verify", "check", "start"}) {
 					t.Fatal(got, f.calls)
 				}
 			} else if got != state || len(f.calls) != 0 || !document.Same(before, f.d) {
@@ -39,13 +39,13 @@ func TestFullChoiceUsesOnlyTheScopeShown(t *testing.T) {
 }
 
 func TestFullCommit(t *testing.T) {
-	for _, tc := range []struct{ name, state, saved string }{
-		{"unbound", "done", "full"},
-		{"refusal", "refused", "none"},
-		{"moved", "changed", "none"},
-		{"writer", "refused", "none"},
-		{"lost", "unknown", "full"},
-		{"later", "done", "full"},
+	for _, tc := range []struct{ name, state, saved, calls string }{
+		{"unbound", "done", "full", "[stop commands verify start]"},
+		{"refusal", "refused", "none", "[stop commands]"},
+		{"moved", "changed", "none", "[stop]"},
+		{"writer", "refused", "none", "[stop commands]"},
+		{"lost", "unknown", "full", "[stop commands]"},
+		{"later", "done", "full", "[stop commands]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)
@@ -81,7 +81,7 @@ func TestFullCommit(t *testing.T) {
 			grant := approval.Derive(state.Computer, state.Step, time.Time{}).Approval
 			if a.State != tc.state || string(state.Computer.Commands) != tc.saved || string(grant.Commands) != tc.saved ||
 				slices.Contains(grant.Capabilities, authority.Shell) != (tc.saved == "full") ||
-				len(grant.Workspaces) != 1 || grant.Workspaces[0].GitHistoryApproved || len(f.calls) > 2 {
+				len(grant.Workspaces) != 1 || grant.Workspaces[0].GitHistoryApproved || fmt.Sprint(f.calls) != tc.calls {
 				t.Fatal(a, f.calls, state.Computer.Commands, grant)
 			}
 		})
@@ -667,5 +667,185 @@ func TestStaleWorkspaceGrantLeavesNewFullDecision(t *testing.T) {
 	f.ask()
 	if a := f.wait(t); a.State != "changed" || len(f.calls) != 0 || f.d.Text("computer.commands") != "full" {
 		t.Fatal(a, f.calls, f.d.Text("computer.commands"))
+	}
+}
+
+func full(t *testing.T) *fixture {
+	f := setup(t)
+	f.req.Access, f.req.FilePolicy, f.req.Commands = "", "", "full"
+	return f
+}
+
+func TestFullRestoresChecksAndConnection(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		edit  func(*fixture)
+		calls string
+	}{
+		{"connected", func(*fixture) {}, "[stop commands verify check start]"},
+		{"disconnected", func(f *fixture) { f.d = f.d.With(runtimePath, nil) }, "[commands verify check]"},
+		{"several folders", func(f *fixture) {
+			list := f.d.List("computer.workspaces")
+			f.d = f.d.With("computer.workspaces", append(list, list[1].(*document.Object).With("workspaceId", "three").With("root", "/three")))
+			f.req.FolderIDs = append(f.req.FolderIDs, "three")
+		}, "[stop commands verify check check start]"},
+		{"already saved", func(f *fixture) {
+			f.d = f.d.With("computer.commands", "full")
+			f.req.PreviousCommands = "full"
+		}, "[stop commands verify check start]"},
+		{"unbound target", func(f *fixture) {
+			list := f.d.List("computer.workspaces")
+			list[0] = list[0].(*document.Object).Without("rootIdentity")
+			f.d = f.d.With("computer.workspaces", list)
+		}, "[stop commands verify start]"},
+		{"no identified folder", func(f *fixture) {
+			list := f.d.List("computer.workspaces")
+			for i, item := range list {
+				list[i] = item.(*document.Object).Without("rootIdentity")
+			}
+			f.d = f.d.With("computer.workspaces", list)
+		}, "[stop commands start]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := full(t)
+			tc.edit(f)
+			before := f.d.List("computer.workspaces")
+			f.ask()
+			a := f.wait(t)
+			connected := slices.Contains(f.calls, "start")
+			if a.State != "done" || a.Step != "" || a.Code != "" || a.Reconnected != connected || a.LeftStopped ||
+				fmt.Sprint(f.calls) != tc.calls || slices.Contains(f.calls, "git") {
+				t.Fatal(a, f.calls)
+			}
+			for i, item := range f.d.List("computer.workspaces") {
+				w := item.(*document.Object)
+				if !document.Same(before[i].(*document.Object).Get("rootIdentity"), w.Get("rootIdentity")) ||
+					w.Flag("gitHistoryApproved") || (w.At("accessCheck") != nil) != (w.At("rootIdentity") != nil) {
+					t.Fatal("bound or approved", w.Text("workspaceId"))
+				}
+			}
+		})
+	}
+}
+
+func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
+	for _, tc := range []struct{ kind, status, state, id, calls string }{
+		{"verify", "refused", "failed", "one", "[stop commands verify]"},
+		{"check", "refused", "failed", "two", "[stop commands verify check]"},
+		{"verify", "unknown", "unknown", "one", "[stop commands verify]"},
+		{"check", "unknown", "unknown", "two", "[stop commands verify check]"},
+		{"start", "failed", "failed", "", "[stop commands verify check start]"},
+		{"start", "refused", "done", "", "[stop commands verify check start]"},
+		{"start", "unknown", "unknown", "", "[stop commands verify check start]"},
+	} {
+		t.Run(tc.kind+"/"+tc.status, func(t *testing.T) {
+			f := full(t)
+			f.withResume(t)
+			f.fail, f.status = tc.kind, tc.status
+			f.ask()
+			a := f.wait(t)
+			// A start that lost its answer left a runtime, which retires the notice.
+			if a.State != tc.state || a.Step != tc.kind || a.WorkspaceID != tc.id || a.Code == "" || a.Reconnected ||
+				a.LeftStopped == access.Live(f.d) ||
+				f.d.Text("computer.commands") != "full" || fmt.Sprint(f.calls) != tc.calls {
+				t.Fatal(a, f.calls)
+			}
+		})
+	}
+}
+
+func TestSavedFullWithACaveatRestoresNothing(t *testing.T) {
+	f := full(t)
+	f.fail, f.status = "commands", "done"
+	f.ask()
+	if a := f.wait(t); a.State != "done" || a.Code != "denied" || fmt.Sprint(f.calls) != "[stop commands]" {
+		t.Fatal(a, f.calls)
+	}
+}
+
+func TestOwnerStopDuringAFullRestoreWins(t *testing.T) {
+	for _, kind := range []string{"commands", "verify", "check"} {
+		t.Run(kind, func(t *testing.T) {
+			f := full(t)
+			f.before = func(s access.Step) {
+				if s.Kind == kind {
+					f.stops++
+				}
+			}
+			f.ask()
+			a := f.wait(t)
+			if a.State != "done" || a.Reconnected || a.LeftStopped || slices.Contains(f.calls, "start") || f.d.Text("computer.commands") != "full" {
+				t.Fatal(a, f.calls)
+			}
+		})
+	}
+}
+
+func TestChangedScopeEndsAFullRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*document.Object) *document.Object
+	}{
+		{"disconnect", func(d *document.Object) *document.Object { return d.With("connectors.secureMcp.credential", "missing") }},
+		{"identity", func(d *document.Object) *document.Object {
+			list := d.List("computer.workspaces")
+			list[1] = list[1].(*document.Object).With("rootIdentity.inode", "999")
+			return d.With("computer.workspaces", list)
+		}},
+		{"commands", func(d *document.Object) *document.Object { return d.With("computer.commands", "none") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := full(t)
+			moved := false
+			f.read = func() {
+				// The first read after the verification was accepted.
+				if !moved && len(f.calls) == 3 && f.d.At("setup.computer.verified") != nil {
+					f.read = func() {
+						if !moved {
+							moved, f.d = true, tc.edit(f.d)
+						}
+					}
+				}
+			}
+			f.ask()
+			a := f.wait(t)
+			if a.State != "changed" || a.Reconnected || fmt.Sprint(f.calls) != "[stop commands verify]" {
+				t.Fatal(a, f.calls)
+			}
+		})
+	}
+}
+
+func TestClosingAfterTheFullWriteKeepsItsOutcome(t *testing.T) {
+	f := full(t)
+	f.before = func(s access.Step) {
+		if s.Kind == "commands" {
+			_, _ = f.Close(context.Background(), CloseCommand{SealOnly: true})
+		}
+	}
+	f.ask()
+	if a := f.wait(t); a.State != "done" || a.Step != "" || a.Code != "" || fmt.Sprint(f.calls) != "[stop commands]" {
+		t.Fatal(a, f.calls)
+	}
+}
+
+// Off and Workspace only already restored what their own write withdrew.
+func TestEveryCommandSwitchRestores(t *testing.T) {
+	for _, tc := range []struct{ from, to, calls string }{
+		{"full", "workspace", "[stop commands verify git verify verify git verify check start]"},
+		{"none", "workspace", "[stop commands verify git verify verify git verify check start]"},
+		{"full", "none", "[stop commands verify check start]"},
+		{"none", "full", "[stop commands verify check start]"},
+		{"workspace", "full", "[stop commands verify check start]"},
+	} {
+		t.Run(tc.from+"-"+tc.to, func(t *testing.T) {
+			f := full(t)
+			f.d = f.d.With("computer.commands", tc.from).With("computer.filePolicy", "approved-roots-v1")
+			f.req.Commands, f.req.PreviousCommands = tc.to, tc.from
+			f.ask()
+			if a := f.wait(t); a.State != "done" || !a.Reconnected || fmt.Sprint(f.calls) != tc.calls {
+				t.Fatal(a, f.calls)
+			}
+		})
 	}
 }

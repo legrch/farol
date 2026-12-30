@@ -79,6 +79,8 @@ func reason(state string) string {
 
 func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, pending []access.Step, owed bool) {
 	ctx := context.Background()
+	// Full is saved: what follows only restores what that write withdrew.
+	saved := false
 	defer func() {
 		// Preserve the first failure. Only undispatched withdrawals may follow it.
 		for _, step := range pending {
@@ -106,6 +108,10 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		}
 		a.Step, a.WorkspaceID = step.Kind, step.WorkspaceID
 		if !s.begin(r, step) {
+			if saved {
+				a.State, a.Step = "done", ""
+				return
+			}
 			a.State, a.Code = "refused", "SETTINGS_UNAVAILABLE"
 			return
 		}
@@ -122,16 +128,23 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			return
 		}
 		if step.CommitsFull() {
-			// A later read or reconnect cannot change the outcome of this write.
 			a.State, a.Code = outcome.Status, outcome.Code
 			switch a.State {
 			case "done":
 				a.Step = ""
 			case "refused":
+				return
 			default:
 				a.State = "unknown"
+				return
 			}
-			return
+			// A saved write with a caveat restores nothing. Nor does one whose
+			// scope moved, and no later reading changes what became of the write.
+			if a.Code != "" || plan.Accept(step, before, s.deps.Settings.GuideDocument(ctx)) != "" {
+				return
+			}
+			saved = true
+			continue
 		}
 		if step.Kind == "stop" {
 			owed = owed || s.deps.Resume.OwesGuide()

@@ -111,6 +111,9 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 	if issued.Generation != nil && comparable.Generation != nil && *issued.Generation == *comparable.Generation {
 		comparable.Generation = issued.Generation
 	}
+	if issued.Revision != nil && comparable.Revision != nil && *issued.Revision == *comparable.Revision {
+		comparable.Revision = issued.Revision
+	}
 	if issued != comparable {
 		return "changed"
 	}
@@ -152,8 +155,9 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 		if err != nil || !grantsMatch(want, after, "") || after.Count("computer.generation") != want.Count("computer.generation") {
 			return "changed"
 		}
-		sameOff := step.Kind == "commands" && step.Value == "none" && before.Text("computer.commands") == "none"
-		if step.Kind != "stop" && step.Kind != "start" && !sameOff && after.Count("computer.generation") != generation+1 {
+		// Off and Full are written even where the saved level already says so.
+		same := step.Kind == "commands" && step.Value == before.Text("computer.commands")
+		if step.Kind != "stop" && step.Kind != "start" && !same && after.Count("computer.generation") != generation+1 {
 			return "changed"
 		}
 	}
