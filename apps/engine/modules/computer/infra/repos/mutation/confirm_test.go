@@ -23,6 +23,11 @@ func TestStreamRecheckReadsAgainWhatItsTimesCannotShow(t *testing.T) {
 			time.Sleep(2 * stampMargin)
 			fresh := filepath.Join(root.Path, "mutations", entries[3].key)
 			write(t, fresh, entries[3].raw, 0600)
+			// Stamped ahead, it stays recent however slowly the read comes.
+			ahead := time.Now().Add(time.Hour)
+			if err := os.Chtimes(fresh, ahead, ahead); err != nil {
+				t.Fatal(err)
+			}
 			stamps, err := o.stream(func(string, []byte) error { return nil })
 			if err != nil {
 				t.Fatal(err)
