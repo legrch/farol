@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 )
@@ -126,4 +127,12 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 		return &TickResult{Report: out}, ctx.Err()
 	}
 	return &TickResult{Report: out}, nil
+}
+
+func (e Engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode wf.Mode) (wf.Report, error) {
+	out, err := e.service.Tick(ctx, TickCommand{Plan: p, Budget: budget, Mode: mode})
+	if out == nil {
+		return wf.Report{}, err
+	}
+	return out.Report, err
 }

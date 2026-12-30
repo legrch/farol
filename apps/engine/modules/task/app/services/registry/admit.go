@@ -31,28 +31,3 @@ func (s *Service) Admit(ctx context.Context, _ AdmitCommand) (*AdmitResult, erro
 	}
 	return &AdmitResult{changed(next, id)}, nil
 }
-
-// A command about a task names it by its identity and by TurnID, which its
-// admission answered with.
-
-// admission refuses a command about an admission that is not the live one.
-func admission(r registry.Registry, id, turnID string) error {
-	task, found := r.Task(id)
-	switch {
-	case !found:
-		return registry.ErrMissing
-	case task.TurnID != turnID:
-		return registry.ErrStale
-	}
-	return nil
-}
-
-// of makes a transition of one admission only.
-func of(id, turnID string, next func(registry.Registry) (registry.Registry, error)) func(registry.Registry) (registry.Registry, error) {
-	return func(r registry.Registry) (registry.Registry, error) {
-		if err := admission(r, id, turnID); err != nil {
-			return r, err
-		}
-		return next(r)
-	}
-}

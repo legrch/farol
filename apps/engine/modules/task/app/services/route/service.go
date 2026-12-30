@@ -55,17 +55,6 @@ type Service struct {
 // New is inert.
 func New(d Dependencies) *Service { return &Service{d: d, lane: make(chan struct{}, 1)} }
 
-// enter takes the lane without waiting for it; nil says that an approval is under
-// way.
-func (s *Service) enter() (leave func()) {
-	select {
-	case s.lane <- struct{}{}:
-		return func() { <-s.lane }
-	default:
-		return nil
-	}
-}
-
 // Outcome is what became of one change. Detail narrows some codes by another
 // closed word. Unknown is never retried here: the route may be saved.
 type Outcome struct {

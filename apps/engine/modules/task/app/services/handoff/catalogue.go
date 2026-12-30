@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -50,10 +49,8 @@ type Project struct {
 	Capabilities                             task.Capabilities
 }
 
-// controls are the granted actions: none without the right to control.
-func controls(grant *capability.HandoffGrant) task.Capabilities {
-	if !grant.Control {
-		return task.Capabilities{}
-	}
-	return grant.Capabilities
+func (c *Connector) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*CatalogueResult, error) {
+		return calls.Catalogue(ctx, q)
+	})
 }

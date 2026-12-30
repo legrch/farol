@@ -248,3 +248,14 @@ func counts(value any, generation string) bool {
 	expected, bad := strconv.ParseUint(generation, 10, 53)
 	return err == nil && bad == nil && expected > 0 && read == float64(expected)
 }
+
+// enter takes the lane without waiting for it; nil says that an approval is under
+// way.
+func (s *Service) enter() (leave func()) {
+	select {
+	case s.lane <- struct{}{}:
+		return func() { <-s.lane }
+	default:
+		return nil
+	}
+}

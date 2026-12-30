@@ -3,7 +3,6 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -82,107 +81,8 @@ const (
 	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
 )
 
-// now is what the granted actions come to for a task as it stands: only a stop
-// while an outcome is unknown, no message after a restart or an unknown outcome,
-// which both end the admission, and none for a task of a volume that was
-// renumbered since: Codex is written to only under the binding the task was
-// started with. A turn whose end was reported takes no stop, although Codex may
-// still list it as running.
-func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
-	if found.Task.Binding != grant.Selection.Binding() {
-		return task.Capabilities{}
-	}
-	granted, settled := controls(grant), found.Pending == ""
-	return task.Capabilities{
-		Continue: settled && found.Task.Allows(task.Continue, granted),
-		Message:  settled && found.Task.Allows(task.Message, granted) && s.d.Lifetime.Standing(ctx, scope(grant, found.Task.Admission.Binding).Turn),
-		Cancel:   found.Task.Allows(task.Cancel, granted) && !s.reported(ctx, found.Task.DispatchID),
-	}
-}
-
-// reported says that the journal has the end of a turn, or cannot say that it has
-// not.
-func (s *Service) reported(ctx context.Context, dispatchID string) bool {
-	op, err := s.d.Journal.Lookup(ctx, dispatchID)
-	return err != nil || op != nil && op.Events.Reported().Terminal()
-}
-
-type ResultQuery struct {
-	TaskID, DispatchID string
-}
-
-// ResultResult is of one dispatch, also after a later one. Text is final only
-// when Retained, which a completed turn whose text could not be read is not.
-// Observed is that of StatusResult.
-type ResultResult struct {
-	TaskID, DispatchID string
-	Lifecycle          task.Lifecycle
-	Retained, Observed bool
-	Text               string
-}
-
-func (call Call) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
-	s := call.s
-	grant, err := s.enter(ctx, call.caller)
-	if err != nil {
-		return nil, err
-	}
-	_, observed, err := s.latest(ctx, grant, q.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	op, err := s.operation(ctx, grant, q.DispatchID)
-	if err != nil {
-		return nil, err
-	}
-	if op.Intent.TaskID != q.TaskID || op.Intent.Action != task.Create && op.Intent.Action != task.Continue {
-		return nil, task.ErrNotFound
-	}
-	if !op.Settled {
-		return nil, task.ErrUnknown
-	}
-	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID, Lifecycle: op.Receipt.Lifecycle, Retained: op.Receipt.Lifecycle.Terminal(), Observed: observed || op.Receipt.Lifecycle.Terminal(), Text: op.Receipt.Result}
-	// Codex always ends a completed turn with a text: none here was not read.
-	if op.Receipt.Lifecycle == task.Completed && op.Receipt.Result == "" {
-		out.Retained = false
-	}
-	if op.Receipt.State == task.Rejected {
-		out.Lifecycle, out.Observed = task.Refused, true
-	}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-type OperationQuery struct {
-	OperationID string
-}
-
-// OperationResult is always Accepted: an operation that is not in the journal
-// answers task.ErrNotFound.
-type OperationResult struct {
-	OperationID, TaskID string
-	Action              task.Action
-	Accepted            bool
-	Receipt             task.Receipt
-}
-
-// Operation is how a caller learns what became of an answer it never got. It asks
-// no provider: a status is what settles an unknown outcome.
-func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	s := call.s
-	grant, err := s.enter(ctx, call.caller)
-	if err != nil {
-		return nil, err
-	}
-	op, err := s.operation(ctx, grant, q.OperationID)
-	if err != nil {
-		return nil, err
-	}
-	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: op.Receipt}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
-		return nil, err
-	}
-	return out, nil
+func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
+		return calls.Status(ctx, q)
+	})
 }
