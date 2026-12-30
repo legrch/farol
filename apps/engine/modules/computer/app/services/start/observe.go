@@ -88,42 +88,6 @@ func (s *Service) restart() bool {
 	return allowed
 }
 
-// InheritCommand hands over what the cores before this one started of a lost
-// connector. Successor says that the launch's own start takes the place of one of
-// theirs.
-type InheritCommand struct {
-	Restarts  connector.Restarts
-	Successor bool
-}
-
-// InheritResult is its answer.
-type InheritResult struct{}
-
-// Inherit counts those starts with this core's own: the limit is one, whichever
-// core made them. It is asked before the launch starts anything.
-func (s *Service) Inherit(_ context.Context, command InheritCommand) (*InheritResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.supervision.Inherit(command.Restarts, s.deps.Now())
-	s.succeeds = command.Successor
-	return &InheritResult{}, nil
-}
-
-// LaunchedCommand says that the launch started what it was to start, or nothing.
-type LaunchedCommand struct{}
-
-// LaunchedResult is its answer.
-type LaunchedResult struct{}
-
-// Launched ends the launch: no later automatic start takes the place of one that
-// a lost core ran.
-func (s *Service) Launched(context.Context, LaunchedCommand) (*LaunchedResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.succeeds = false
-	return &LaunchedResult{}, nil
-}
-
 // succession counts an automatic start made in the place of one that a lost core
 // ran, once; false where it may not be made.
 func (s *Service) succession() bool {
@@ -278,62 +242,4 @@ func (s *Service) resumed(epoch connector.Epoch) func(context.Context) func() bo
 			}
 		}
 	}
-}
-
-// Signal is one event of the host or the owner for the supervision.
-type Signal uint8
-
-const (
-	// Suspended expires what was observed; an admitted recovery waits.
-	Suspended Signal = iota + 1
-	Resumed
-	// Invalidated: a Stop, a settings change, or a Quit.
-	Invalidated
-	// Suppressed invalidates and never acts on the present runtime.
-	Suppressed
-	// Closed ends the supervision.
-	Closed
-	// Abandoned: the desktop is gone. It admits nothing more in this process.
-	Abandoned
-)
-
-// SignalCommand passes one event.
-type SignalCommand struct{ Signal Signal }
-
-// SignalResult is its answer.
-type SignalResult struct{}
-
-// Signal applies the event. It starts no observation.
-func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalResult, error) {
-	s.mu.lock()
-	switch command.Signal {
-	case Suspended:
-		s.supervision.Suspend()
-		s.again = false
-		s.mu.unlock()
-		return &SignalResult{}, nil
-	case Resumed:
-		s.supervision.Resume()
-	case Invalidated, Suppressed:
-		s.supervision.Invalidate()
-		s.again = false
-	case Abandoned:
-		s.abandoned = true
-	case Closed:
-		s.supervision.Close()
-		s.again = false
-		s.closes++
-	}
-	close(s.wake)
-	s.wake = make(chan struct{})
-	s.mu.unlock()
-	if command.Signal == Closed {
-		s.endLeftOnClose()
-	}
-	if command.Signal == Suppressed {
-		if original, captured := s.capture(ctx); captured {
-			s.spend(original.key())
-		}
-	}
-	return &SignalResult{}, nil
 }
