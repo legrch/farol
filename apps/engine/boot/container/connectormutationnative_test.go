@@ -20,6 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/taskfixture"
+	"github.com/legrch/farol/tests/support/temporary"
 )
 
 // Real normal Go composition, private Darwin socket, journal and filesystem.
@@ -47,7 +49,7 @@ func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(root) != temporaryParent() || !strings.HasPrefix(filepath.Base(root), "farol-mcp-") {
+	if filepath.Dir(root) != temporary.Parent() || !strings.HasPrefix(filepath.Base(root), "farol-mcp-") {
 		t.Fatal("unexpected owned socket root")
 	}
 	t.Cleanup(func() {
@@ -92,7 +94,7 @@ func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wi
 		t.Fatal("native socket auth failed")
 	}
 	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: opened.Endpoint.Binding.BuildId, ProfileId: opened.Endpoint.Binding.ProfileId})
-	writeNativeMutationJSON(t, stream, wire.Request{Jsonrpc: "2.0", Id: wireTestID(1), Method: "core.handshake", Params: wire.Call{Body: hello}})
+	writeNativeMutationJSON(t, stream, wire.Request{Jsonrpc: "2.0", Id: taskfixture.WireTestID(1), Method: "core.handshake", Params: wire.Call{Body: hello}})
 	raw, err = ipc.ReadFrame(stream)
 	var response wire.Response
 	var identity wire.Identity
@@ -121,7 +123,7 @@ func writeNativeMutationJSON(t *testing.T, stream net.Conn, value any) {
 func (p *nativeMutationPeer) call(t *testing.T, method, operation string, body any) *wire.Outcome {
 	t.Helper()
 	p.next++
-	id := wireTestID(p.next)
+	id := taskfixture.WireTestID(p.next)
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)

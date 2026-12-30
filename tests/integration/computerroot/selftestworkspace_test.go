@@ -13,6 +13,7 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 	"golang.org/x/sys/unix"
 )
 
@@ -104,7 +105,7 @@ func (n *selfTestWorkspaceNative) Inspect(ctx context.Context, in computerstore.
 }
 
 func (n *selfTestWorkspaceNative) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
-	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"check.txt"}}, nil
+	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: workspacefixture.Witness, ApprovedPhysical: workspacefixture.Witness}, Entries: []string{"check.txt"}}, nil
 }
 
 func (n *selfTestWorkspaceNative) ListScratch(ctx context.Context, in computerstore.ListRequest, _ computerstore.ScratchReadBinding) (*computerstore.ListResponse, error) {

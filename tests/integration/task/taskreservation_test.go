@@ -18,22 +18,23 @@ import (
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskReservationTestMemory struct {
-	*taskRuntimeTestMemory
+	*taskfixture.TaskRuntimeTestMemory
 	calls int
 	mode  string
 	last  task.NativeReservation
 }
 
 func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.Mu.Lock()
+	defer j.Mu.Unlock()
 	j.calls++
 	j.last = in
-	op, ok := j.ops[in.OperationID]
-	if !ok || !in.Matches(op.Intent) || j.snapshot == nil || j.snapshot.Pending != in.OperationID {
+	op, ok := j.Ops[in.OperationID]
+	if !ok || !in.Matches(op.Intent) || j.Snapshot == nil || j.Snapshot.Pending != in.OperationID {
 		return nil, task.ErrIdentity
 	}
 	if op.Reservation != (task.NativeReservation{}) {
@@ -43,7 +44,7 @@ func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.Nat
 		return nil, task.ErrUnknown
 	}
 	op.Reservation = in
-	j.ops[in.OperationID] = op
+	j.Ops[in.OperationID] = op
 	if j.mode == "after" {
 		return nil, task.ErrUnknown
 	}
@@ -63,7 +64,7 @@ func taskReservationDefault(t *testing.T, f *taskClaudeFixture) {
 func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTestMemory) {
 	t.Helper()
 	f := taskClaudeSetup(t)
-	j := &taskReservationTestMemory{taskRuntimeTestMemory: f.task.journal}
+	j := &taskReservationTestMemory{TaskRuntimeTestMemory: f.task.journal}
 	var err error
 	f.task.owner, err = taskrepo.New(j, "task")
 	if err != nil {
@@ -86,7 +87,7 @@ func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
 func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 	f, j := taskReservationSetup(t)
 	first := taskWireTestConnect(t, f.ingress)
-	taskWireTestData[wire.TaskMutation](t, first.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, first.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
 	if j.calls != 1 || f.native.starts != 1 || f.native.reservations != 0 || !f.native.deadline.Equal(time.Unix(0, j.last.DeadlineUnixNano)) {
 		t.Fatal("missing same-owner reservation", j.calls, f.native.starts)
 	}
@@ -99,8 +100,8 @@ func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 	if err != nil || retained == nil || retained.Status != processsvc.Existing || j.calls != 1 {
 		t.Fatal("repeat granted another publication", retained, err)
 	}
-	taskWireTestData[wire.TaskStatus](t, first.call("task.observe", "", "{}"), "TaskStatus")
-	completed := taskWireTestData[wire.TaskDispatch](t, first.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	taskfixture.TaskWireTestData[wire.TaskStatus](t, first.Call("task.observe", "", "{}"), "TaskStatus")
+	completed := taskfixture.TaskWireTestData[wire.TaskDispatch](t, first.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !completed.Retained || completed.Text != "Retained Claude result" {
 		t.Fatal(completed)
 	}
@@ -110,15 +111,15 @@ func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 	f.selectInvocation("resume-2", true)
 	taskReservationDefault(t, f)
 	next := taskWireTestConnect(t, f.ingress)
-	mutation := taskWireTestData[wire.TaskMutation](t, next.call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`), "TaskMutation")
+	mutation := taskfixture.TaskWireTestData[wire.TaskMutation](t, next.Call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`), "TaskMutation")
 	if mutation.Receipt.Reference.SessionId == nil || *mutation.Receipt.Reference.SessionId != taskClaudeSession || mutation.Receipt.Reference.InvocationId == nil || *mutation.Receipt.Reference.InvocationId != "resume-2" {
 		t.Fatal("provider identity changed", mutation)
 	}
 	if j.calls != 2 || j.last.OperationID != "resume-2" || j.last.Admission.TaskEpoch != 2 || j.last.DeadlineUnixNano <= original.DeadlineUnixNano || f.native.starts != 1 || f.native.reservations != 0 || old.starts != 1 {
 		t.Fatal("resume reminted old reservation")
 	}
-	taskWireTestData[wire.TaskStatus](t, next.call("task.observe", "", "{}"), "TaskStatus")
-	final := taskWireTestData[wire.TaskDispatch](t, next.call("task.result", "", `{"dispatchId":"resume-2"}`), "TaskDispatch")
+	taskfixture.TaskWireTestData[wire.TaskStatus](t, next.Call("task.observe", "", "{}"), "TaskStatus")
+	final := taskfixture.TaskWireTestData[wire.TaskDispatch](t, next.Call("task.result", "", `{"dispatchId":"resume-2"}`), "TaskDispatch")
 	if !final.Retained || final.Text != "Retained resumed result" || len(f.outputs) != 2 {
 		t.Fatal("resume did not preserve streamed and final results", final)
 	}
@@ -131,7 +132,7 @@ func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 			j.mode = mode
 			p := taskWireTestConnect(t, f.ingress)
 			for _, op := range []string{"create-1", "create-1", "replacement-2"} {
-				out := p.call("task.create", op, `{"message":"initial"}`)
+				out := p.Call("task.create", op, `{"message":"initial"}`)
 				if out.Result == nil || out.Result.Status == "ok" {
 					t.Fatal("publication unknown was accepted", out)
 				}
@@ -170,7 +171,7 @@ func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.T) {
 	f, j := taskReservationSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
-	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
 	adapter, err := container.TaskReservation(f.task.route)
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +209,7 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 	}
 	f, j := taskReservationSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
-	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
 	adapter, err := container.TaskReservation(f.task.route)
 	if err != nil {
 		t.Fatal(err)

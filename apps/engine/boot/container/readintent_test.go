@@ -26,17 +26,20 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/readintent"
+	"github.com/legrch/farol/tests/support/taskfixture"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // readOnlyPeer is the desktop's side of one read-only ChatGPT task over the real
 // owners: the prepared task in a state directory, Computer's intent and read
 // route, Chat's turns and the pipe.
 type readOnlyPeer struct {
-	*taskWireTestPeer
+	*taskfixture.TaskWireTestPeer
 	ingress *ComputerIngress
 	f       *chatComputerFixture
 	store   *chatComputerStore
-	files   *computerWorkspaceFixture
+	files   *workspacefixture.Workspace
 	facts   wire.ChatTaskFacts
 	at      wire.ComputerAuthorityPublication
 }
@@ -50,15 +53,15 @@ func newReadOnlyPeer(t *testing.T) *readOnlyPeer {
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	computer.setAccountClock(&accountSendClock{now: 1})
-	f.physical.account = accountSendSnapshot()
+	computer.setAccountClock(&readintent.Clock{Now: 1})
+	f.physical.account = readintent.Snapshot()
 	directory := t.TempDir()
 	state := func(open func(string) error) error { return open(directory) }
 	r := owners{conversations: f.ingress, ingress: computer}
 	if err := r.openOperations(state, "test"); err != nil {
 		t.Fatal(err)
 	}
-	return &readOnlyPeer{taskWireTestPeer: chatComputerWireConnectOwned(t, f, computer, &r), ingress: computer, f: f, store: store, files: native, at: computer.receipt(), facts: readOnlyFacts()}
+	return &readOnlyPeer{TaskWireTestPeer: chatComputerWireConnectOwned(t, f, computer, &r), ingress: computer, f: f, store: store, files: native, at: computer.receipt(), facts: readOnlyFacts()}
 }
 
 // readOnlyFacts is the desktop's saying of a verified setup over "work".
@@ -69,31 +72,31 @@ func readOnlyFacts() wire.ChatTaskFacts {
 }
 
 func (p *readOnlyPeer) prepare() wire.ChatReadonlyPrepared {
-	return taskWireTestData[wire.ChatReadonlyPrepared](p.t, p.call("chat.readonly.prepare", "readonly-prepare", chatComputerWireJSON(p.t, wire.ChatReadonlyPrepare{
+	return taskfixture.TaskWireTestData[wire.ChatReadonlyPrepared](p.T, p.Call("chat.readonly.prepare", "readonly-prepare", chatComputerWireJSON(p.T, wire.ChatReadonlyPrepare{
 		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: p.at, Facts: p.facts,
 	})), "ChatReadonlyPrepared")
 }
 
 func (p *readOnlyPeer) approve() {
-	in := readAccountInput(intentdomain.Receipt{})
-	taskWireTestData[wire.Empty](p.t, p.call("chat.readonly.approve", "readonly-approve", chatComputerWireJSON(p.t, wire.ChatReadonlyApprove{
+	in := readintent.Account(intentdomain.Receipt{})
+	taskfixture.TaskWireTestData[wire.Empty](p.T, p.Call("chat.readonly.approve", "readonly-approve", chatComputerWireJSON(p.T, wire.ChatReadonlyApprove{
 		OperationId: readOnlyTaskID, ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, Observation: in.Observation})), "Empty")
 }
 
 func (p *readOnlyPeer) asked(operation string) wire.Response {
-	in := readSelectionInput(intentdomain.Receipt{})
-	return p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
+	in := readintent.Model(intentdomain.Receipt{})
+	return p.Call("chat.readonly.submit", operation, chatComputerWireJSON(p.T, wire.ChatReadonlySubmit{
 		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested}))
 }
 
 func (p *readOnlyPeer) submit(operation string) wire.ChatReadonlySubmitted {
-	return taskWireTestData[wire.ChatReadonlySubmitted](p.t, p.asked(operation), "ChatReadonlySubmitted")
+	return taskfixture.TaskWireTestData[wire.ChatReadonlySubmitted](p.T, p.asked(operation), "ChatReadonlySubmitted")
 }
 
 func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 	p := newReadOnlyPeer(t)
-	if got := p.prepare(); got.Bytes != "4" || got.ContextCharacters != 4 || p.files.calls != 1 || p.f.physical.prepares != 0 {
-		t.Fatal(got, p.files.calls)
+	if got := p.prepare(); got.Bytes != "4" || got.ContextCharacters != 4 || p.files.Calls != 1 || p.f.physical.prepares != 0 {
+		t.Fatal(got, p.files.Calls)
 	}
 	if got := p.submit("without-account"); got.Code == nil || *got.Code != "CHATGPT_ACCOUNT_CONFIRMATION_INVALID" || got.Started != nil || got.Dropped {
 		t.Fatal(got)
@@ -117,11 +120,11 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 	}
 	// Its progress only looks at the page.
 	deadline := envelope.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
-	taskWireTestData[wire.Empty](t, p.call("chat.conversation.observe", "again", chatComputerWireJSON(t, wire.ChatAction{HandleId: got.Started.Handle.HandleId, DeadlineMillis: deadline})), "Empty")
+	taskfixture.TaskWireTestData[wire.Empty](t, p.Call("chat.conversation.observe", "again", chatComputerWireJSON(t, wire.ChatAction{HandleId: got.Started.Handle.HandleId, DeadlineMillis: deadline})), "Empty")
 	if p.f.physical.prepares != 1 || p.f.physical.sends != 1 || p.f.physical.observes != 1 {
 		t.Fatal(p.f.physical.prepares, p.f.physical.sends, p.f.physical.observes)
 	}
-	discard := p.call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID}))
+	discard := p.Call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID}))
 	if discard.Result == nil || discard.Result.Status != "refused" || discard.Result.Code == nil || *discard.Result.Code != "CHATGPT_CONVERSATION_REFUSED" {
 		t.Fatal(discard)
 	}
@@ -130,7 +133,7 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 func TestADiscardedReadOnlyTaskLeavesNoIntent(t *testing.T) {
 	p := newReadOnlyPeer(t)
 	p.prepare()
-	taskWireTestData[wire.Empty](t, p.call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID})), "Empty")
+	taskfixture.TaskWireTestData[wire.Empty](t, p.Call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID})), "Empty")
 	if p.f.count("cancel") != 1 || p.f.count("acknowledge") != 1 {
 		t.Fatal("the intent was not withdrawn")
 	}
@@ -149,10 +152,10 @@ func TestAReadOnlyTaskOfAnUnsupportedModelIsNotSent(t *testing.T) {
 	p := newReadOnlyPeer(t)
 	p.prepare()
 	p.approve()
-	in := readSelectionInput(intentdomain.Receipt{})
+	in := readintent.Model(intentdomain.Receipt{})
 	in.Profiles[0].RuntimeModel = "unsupported"
 	writes := len(p.f.journal.entries)
-	got := taskWireTestData[wire.ChatReadonlySubmitted](t, p.call("chat.readonly.submit", "unsupported", chatComputerWireJSON(t, wire.ChatReadonlySubmit{
+	got := taskfixture.TaskWireTestData[wire.ChatReadonlySubmitted](t, p.Call("chat.readonly.submit", "unsupported", chatComputerWireJSON(t, wire.ChatReadonlySubmit{
 		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested})), "ChatReadonlySubmitted")
 	if got.Code == nil || *got.Code != "CHATGPT_CONVERSATION_REFUSED" || got.Started != nil || got.Dropped || len(p.f.journal.entries) != writes || p.f.physical.sends != 0 {
 		t.Fatal(got)
@@ -197,7 +200,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	computer.setAccountClock(&accountSendClock{now: 1})
+	computer.setAccountClock(&readintent.Clock{Now: 1})
 	// The composed runtime shares Chat before the first admission.
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
@@ -211,12 +214,12 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := taskWireTestConnectMethods(t, methods, peer)
+	p := taskfixture.TaskWireTestConnectMethods(t, methods, peer)
 	replies := make(chan wire.Response, 8)
 	go func() {
 		defer close(replies)
 		for {
-			raw, err := ipc.ReadFrame(p.out)
+			raw, err := ipc.ReadFrame(p.Out)
 			if err != nil {
 				return
 			}
@@ -228,12 +231,12 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		}
 	}()
 	send := func(method, operation string, body any) string {
-		id, at := p.nextID(), peer
-		raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &at, OperationId: taskWireOptional(operation), Body: []byte(chatComputerWireJSON(t, body))}})
+		id, at := p.NextID(), peer
+		raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &at, OperationId: taskfixture.TaskWireOptional(operation), Body: []byte(chatComputerWireJSON(t, body))}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := ipc.WriteFrame(p.in, raw); err != nil {
+		if err := ipc.WriteFrame(p.In, raw); err != nil {
 			t.Fatal("write", err)
 		}
 		return id
@@ -267,7 +270,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	}
 	await(send("chat.readonly.prepare", "readonly-prepare", wire.ChatReadonlyPrepare{
 		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: computer.receipt(), Facts: readOnlyFacts()}))
-	account := readAccountInput(intentdomain.Receipt{})
+	account := readintent.Account(intentdomain.Receipt{})
 	await(send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTaskID, ConfirmedPrincipalKey: account.ConfirmedPrincipalKey, Observation: account.Observation}))
 	earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
 	if err != nil {
@@ -309,7 +312,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 				Observed:           wire.BrowserSelectionFacts{Model: fact(check.Requested.ModelId), Effort: fact(check.Requested.Effort), Mode: fact(check.Requested.Mode), Connector: wire.BrowserControlFact{Source: "unknown"}, ObservedAtMillis: "1"},
 				PreviousUserTurnId: check.PreviousUserTurnId, PreviousReplyId: check.PreviousReplyId, IntentDigest: check.IntentDigest, EvidenceId: "proof-" + check.Binding.Lease.Identity.OperationId}}
 			// The read-only turn is sent only for the account that was approved.
-			if seen := readAccountInput(intentdomain.Receipt{}).Observation; check.Requested.AccountId == seen.PrincipalKey {
+			if seen := readintent.Account(intentdomain.Receipt{}).Observation; check.Requested.AccountId == seen.PrincipalKey {
 				verified := answered.(wire.BrowserVerified)
 				verified.Verification.Account = &seen
 				answered = verified
@@ -337,7 +340,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		t.Fatal("first command", held.Kind)
 	}
 	// The preparation now holds Chat's writer until the browser answers.
-	model := readSelectionInput(intentdomain.Receipt{})
+	model := readintent.Model(intentdomain.Receipt{})
 	promotion := send("chat.readonly.submit", "submit", wire.ChatReadonlySubmit{OperationId: readOnlyTaskID, Facts: readOnlyFacts(), Saved: true, Confirmed: true, Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested})
 	await(answer(held))
 	for len(sends) < 1 {
@@ -380,20 +383,9 @@ type (
 		SessionId, TaskId, TurnId string
 		WorkspaceIds              []string
 	}
-	readAccountConfirmation struct {
-		Admission             intentdomain.Receipt
-		Observation           wire.BrowserAccountObservation
-		ConfirmedPrincipalKey string
-	}
 	readApproved struct {
 		Admission                intentdomain.Receipt
 		ApprovalId, PrincipalKey string
-	}
-	readSelection struct {
-		Admission intentdomain.Receipt
-		Policy    wire.ChatModelPolicy
-		Requested wire.ChatModelRequest
-		Profiles  []wire.ChatBrowserModelProfile
 	}
 	readResolved struct {
 		Admission  intentdomain.Receipt

@@ -21,13 +21,14 @@ import (
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskProfileTestFixture struct {
 	profile *TaskProfile
 	chat    *chatComputerFixture
 	parent  conversation.Turn
-	task    *taskIngressTestFixture
+	task    *taskfixture.TaskIngressTestFixture
 	input   CodexTaskTurn
 	clients *codexclient.ProfileClients
 	closed  atomic.Int32
@@ -37,16 +38,16 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	t.Helper()
 	chat := newChatComputerFixture(t)
 	parent := chat.start(t, "parent", chatComputerInput(true))
-	f := taskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId)
+	f := taskfixture.TaskIngressTestSetupProfile(t, NewTaskIngress, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f, clients: codexclient.NewNative().Clients}
-	journal := &taskrepo.Profile{Journal: f.store, Retire: func() error { x.closed.Add(1); return nil }}
+	journal := &taskrepo.Profile{Journal: f.Store, Retire: func() error { x.closed.Add(1); return nil }}
 	x.profile = NewTaskProfile(TaskLifetime(chat.ingress.Peer(), "owner", chat.ingress, journal, x.clients, &sync.Mutex{}, &atomic.Bool{}), chat.ingress, journal)
-	followup := codexclient.FollowupQualification{Selection: f.pipe.selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.pipe.selection.Protocol, BaseSchemaSHA256: f.pipe.selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
+	followup := codexclient.FollowupQualification{Selection: f.Pipe.Selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.Pipe.Selection.Protocol, BaseSchemaSHA256: f.Pipe.Selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	x.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
-	x.input = CodexTaskTurn{Scope: f.route.Selection(), Selection: f.pipe.selection, Followup: followup, Authority: f.authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	x.input = CodexTaskTurn{Scope: f.Route.Selection(), Selection: f.Pipe.Selection, Followup: followup, Authority: f.Authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -72,7 +73,7 @@ func (in CodexTaskTurn) turn() capability.ProfileTurn {
 		Authority: in.Authority, Delivery: in.Delivery, ChatHandle: in.ChatHandle, Parent: task.Parent(in.Parent)}
 }
 
-func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIngress {
+func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *taskfixture.TaskIngress {
 	t.Helper()
 	in := f.input
 	in.Scope.TaskEpoch = epoch

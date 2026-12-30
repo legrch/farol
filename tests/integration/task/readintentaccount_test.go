@@ -7,17 +7,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/readintent"
 )
-
-func readAccountInput(a intent.Receipt) readAccountConfirmation {
-	return readAccountConfirmation{Admission: a, ConfirmedPrincipalKey: strings.Repeat("c", 64), Observation: wire.BrowserAccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: "1", ExpiresAtMillis: "100"}}
-}
 
 func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a intent.Receipt) *readApproved {
 	t.Helper()
-	computer.setAccountClock(&accountSendClock{now: 1})
-	receipt, err := computer.approveReadAccount(context.Background(), "explicit-account", readAccountInput(a))
+	computer.setAccountClock(&readintent.Clock{Now: 1})
+	receipt, err := computer.approveReadAccount(context.Background(), "explicit-account", readintent.Account(a))
 	if err != nil || receipt == nil {
 		t.Fatal("explicit account approval", receipt, err)
 	}
@@ -34,19 +30,19 @@ func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 		t.Fatal("missing approval is not a known refusal", out, mapped)
 	}
 	r := approveReadAccountFixture(t, computer, a)
-	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {
+	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readintent.Account(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("approval changed owner, journal or browser", r)
 	}
 	claims = computer.claims().Len()
 	want := *r
 	r.ApprovalId = "caller-mutated"
 	for _, operation := range []string{"explicit-account", "duplicate-confirmation"} {
-		got, err := computer.approveReadAccount(ctx, operation, readAccountInput(a))
+		got, err := computer.approveReadAccount(ctx, operation, readintent.Account(a))
 		if err != nil || got == nil || *got != want || computer.claims().Len() != claims {
 			t.Fatal("exact replay did not retain original private grant", got, err)
 		}
 	}
-	changed := readAccountInput(a)
+	changed := readintent.Account(a)
 	changed.Observation.ObservedAtMillis = "2"
 	if _, err := computer.approveReadAccount(ctx, "refresh-by-replay", changed); err == nil || computer.claims().Len() != claims {
 		t.Fatal("approval silently refreshed", err)
@@ -61,11 +57,11 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 	for _, variant := range []string{"principal-mismatch", "owner", "session", "task", "turn", "participant", "operation", "store-revision", "stale", "future", "expired", "unsafe-time", "withdrawn", "authority-withdrawn", "cancelled"} {
 		t.Run(variant, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
-			clock := &accountSendClock{now: 1}
+			clock := &readintent.Clock{Now: 1}
 			computer.setAccountClock(clock)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			in := readAccountInput(a)
+			in := readintent.Account(a)
 			switch variant {
 			case "principal-mismatch":
 				in.ConfirmedPrincipalKey = strings.Repeat("d", 64)
@@ -84,12 +80,12 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			case "store-revision":
 				in.Admission.StoreRevision = "999"
 			case "stale":
-				clock.now = 5002
+				clock.Now = 5002
 				in.Observation.ExpiresAtMillis = "10000"
 			case "future":
 				in.Observation.ObservedAtMillis = "2"
 			case "expired":
-				clock.now = 100
+				clock.Now = 100
 			case "unsafe-time":
 				in.Observation.ExpiresAtMillis = "9007199254740992"
 			case "withdrawn":
@@ -122,7 +118,7 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	computer.setAccountClock(&accountSendClock{now: 1})
+	computer.setAccountClock(&readintent.Clock{Now: 1})
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +131,8 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 
 func TestReadIntentAccountApproval(t *testing.T) {
 	f, computer, a := readAccountAdmitted(t)
-	r, err := computer.approveReadAccount(context.Background(), "account", readAccountInput(a))
-	if err != nil || r.Admission != a || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey {
+	r, err := computer.approveReadAccount(context.Background(), "account", readintent.Account(a))
+	if err != nil || r.Admission != a || r.PrincipalKey != readintent.Account(a).ConfirmedPrincipalKey {
 		t.Fatal("approval crossed", r, err)
 	}
 	if f.physical.sends != 0 {
@@ -153,14 +149,14 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 	for _, variant := range []string{"stale", "expired", "principal"} {
 		t.Run(variant, func(t *testing.T) {
 			f, computer, a := readAccountAdmitted(t)
-			input := readAccountInput(a)
+			input := readintent.Account(a)
 			code := "CHAT_ACCOUNT_APPROVAL_STALE"
 			switch variant {
 			case "stale":
-				computer.setAccountClock(&accountSendClock{now: 5002})
+				computer.setAccountClock(&readintent.Clock{Now: 5002})
 				input.Observation.ExpiresAtMillis = "10000"
 			case "expired":
-				computer.setAccountClock(&accountSendClock{now: 100})
+				computer.setAccountClock(&readintent.Clock{Now: 100})
 			case "principal":
 				input.ConfirmedPrincipalKey = strings.Repeat("d", 64)
 				code = "read_intent_account_invalid"
@@ -189,14 +185,14 @@ func TestReadIntentAccountKeepsLateGrantOutcomeUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	computer.setAccountClock(readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }})
-	got, err := computer.approveReadAccount(context.Background(), "late-withdrawal", readAccountInput(a))
+	got, err := computer.approveReadAccount(context.Background(), "late-withdrawal", readintent.Account(a))
 	if out, mapped := readAccountOutcome(err); got != nil || mapped == nil || out != nil {
 		t.Fatal("late grant outcome upgraded", got, out, mapped)
 	}
 	if c.Account() == nil || c.Approved() != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
 		t.Fatal("late grant was not fenced")
 	}
-	if _, err = computer.approveReadAccount(context.Background(), "replacement", readAccountInput(a)); err == nil {
+	if _, err = computer.approveReadAccount(context.Background(), "replacement", readintent.Account(a)); err == nil {
 		t.Fatal("poisoned account admission retried")
 	}
 }

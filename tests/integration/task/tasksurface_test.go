@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 func taskSurfaceBody(t *testing.T, h *wire.TaskHandle, request any) string {
@@ -83,26 +84,26 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 		t.Fatal(err)
 	}
 	h, err := s.SelectCodex(ctx, f.input)
-	if err != nil || h == nil || len(s.handles) != 1 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if err != nil || h == nil || len(s.handles) != 1 || f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("selection was not lazy", h, err)
 	}
-	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
-	resolution := taskWireTestData[wire.TaskResolution](t, p.call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
+	p := taskfixture.TaskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	resolution := taskfixture.TaskWireTestData[wire.TaskResolution](t, p.Call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
 	if !resolution.Capabilities.Create || !resolution.Capabilities.Continue || resolution.Capabilities.Resume || resolution.Capabilities.Cancel {
 		t.Fatal("routed capability invented", resolution)
 	}
-	created := taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "first routed task"})), "TaskMutation")
+	created := taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "first routed task"})), "TaskMutation")
 	if created.OperationId != "create" || created.Receipt.Reference.ThreadId == nil || created.Receipt.Reference.TurnId == nil {
 		t.Fatal(created)
 	}
 
 	includeResult := true
-	progress := taskWireTestData[wire.TaskObservation](t, p.call("task.observation.read", "", taskSurfaceBody(t, h, wire.TaskObservationRequest{DispatchId: "create", IncludeResult: &includeResult})), "TaskObservation")
-	if progress.Lifecycle != "running" || progress.Retained || progress.Result != "" || len(progress.Events) != 5 || f.task.pipe.count("thread/read") != 0 {
+	progress := taskfixture.TaskWireTestData[wire.TaskObservation](t, p.Call("task.observation.read", "", taskSurfaceBody(t, h, wire.TaskObservationRequest{DispatchId: "create", IncludeResult: &includeResult})), "TaskObservation")
+	if progress.Lifecycle != "running" || progress.Retained || progress.Result != "" || len(progress.Events) != 5 || f.task.Pipe.Count("thread/read") != 0 {
 		t.Fatal("routed progress was lost or promoted to terminal result", progress)
 	}
-	f.task.pipe.complete(*created.Receipt.Reference.TurnId)
-	_ = taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
+	f.task.Pipe.Complete(*created.Receipt.Reference.TurnId)
+	_ = taskfixture.TaskWireTestData[wire.TaskStatus](t, p.Call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
 	in := f.input
 	in.Scope.TaskEpoch = 2
 	in.Scope.TurnID = "follow-up"
@@ -110,29 +111,29 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 	if err != nil || h2 == nil || h2.HandleId == h.HandleId || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("new turn replaced original owner/client", h2, err)
 	}
-	continued := taskWireTestData[wire.TaskMutation](t, p.call("task.continue", "follow", taskSurfaceBody(t, h2, wire.TaskContinue{DispatchId: "create", Message: "same exact task"})), "TaskMutation")
+	continued := taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.continue", "follow", taskSurfaceBody(t, h2, wire.TaskContinue{DispatchId: "create", Message: "same exact task"})), "TaskMutation")
 	if continued.Receipt.Reference.ThreadId == nil || *continued.Receipt.Reference.ThreadId != *created.Receipt.Reference.ThreadId || continued.Receipt.Reference.TurnId == nil || *continued.Receipt.Reference.TurnId != "turn-2" {
 		t.Fatal("routed follow-up changed lineage", continued)
 	}
-	continuedProgress := taskWireTestData[wire.TaskObservation](t, p.call("task.observation.read", "", taskSurfaceBody(t, h2, wire.TaskObservationRequest{DispatchId: "follow"})), "TaskObservation")
+	continuedProgress := taskfixture.TaskWireTestData[wire.TaskObservation](t, p.Call("task.observation.read", "", taskSurfaceBody(t, h2, wire.TaskObservationRequest{DispatchId: "follow"})), "TaskObservation")
 	if len(continuedProgress.Events) != 5 || continuedProgress.Next.StreamId == progress.Next.StreamId {
 		t.Fatal("next facade reused or lost original event stream", continuedProgress)
 	}
-	result := taskWireTestData[wire.TaskDispatch](t, p.call("task.result", "", taskSurfaceBody(t, h2, wire.TaskDispatchRequest{DispatchId: "create"})), "TaskDispatch")
+	result := taskfixture.TaskWireTestData[wire.TaskDispatch](t, p.Call("task.result", "", taskSurfaceBody(t, h2, wire.TaskDispatchRequest{DispatchId: "create"})), "TaskDispatch")
 	if result.Text != "retained turn-1" {
 		t.Fatal("old dispatch result lost", result)
 	}
-	stale := p.call("task.create", "stale", taskSurfaceBody(t, h, wire.TaskCreate{Message: "old facade cannot impersonate next turn"}))
+	stale := p.Call("task.create", "stale", taskSurfaceBody(t, h, wire.TaskCreate{Message: "old facade cannot impersonate next turn"}))
 	if stale.Result == nil || stale.Result.Status == "ok" {
 		t.Fatal("old handle was reselected", stale)
 	}
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 || f.task.pipe.launches.Load() != 1 {
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("routing created another provider lifetime/effect")
 	}
 	if err = f.profile.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	closed := p.call("task.resolve", "", taskSurfaceBody(t, h2, nil))
+	closed := p.Call("task.resolve", "", taskSurfaceBody(t, h2, nil))
 	if closed.Result == nil || closed.Result.Status != "unavailable" {
 		t.Fatal("closed profile exposed facade", closed)
 	}
@@ -142,7 +143,7 @@ func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {
 // it: even a granted selection offers no stop, and asking admits nothing.
 func TestTaskSurfaceNeverOffersStopToAChatTask(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
-	selected := f.task.pipe.selection
+	selected := f.task.Pipe.Selection
 	f.input.Interrupt = codexclient.InterruptQualification{Selection: selected, Witness: codexclient.InterruptSchemaWitness{Kind: codexclient.InterruptSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
 	ctx := context.Background()
 	s, err := NewTaskSurface(f.profile)
@@ -153,17 +154,17 @@ func TestTaskSurfaceNeverOffersStopToAChatTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
-	resolution := taskWireTestData[wire.TaskResolution](t, p.call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
+	p := taskfixture.TaskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	resolution := taskfixture.TaskWireTestData[wire.TaskResolution](t, p.Call("task.resolve", "", taskSurfaceBody(t, h, nil)), "TaskResolution")
 	if !resolution.Capabilities.Create || !resolution.Capabilities.Message || resolution.Capabilities.Cancel {
 		t.Fatal("stop offered to a Chat task", resolution)
 	}
-	_ = taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "running task"})), "TaskMutation")
+	_ = taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create", taskSurfaceBody(t, h, wire.TaskCreate{Message: "running task"})), "TaskMutation")
 	if out, err := s.handles[h.HandleId].Control().Cancel(ctx, controlct.CancelRequest{OperationID: "stop", TaskID: f.input.Scope.TaskID}); err == nil {
 		t.Fatal("stop of a Chat task admitted", out)
 	}
-	status := taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
-	if status.PendingOperationId != nil || status.Lifecycle != "running" || f.task.pipe.count("turn/interrupt") != 0 {
+	status := taskfixture.TaskWireTestData[wire.TaskStatus](t, p.Call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
+	if status.PendingOperationId != nil || status.Lifecycle != "running" || f.task.Pipe.Count("turn/interrupt") != 0 {
 		t.Fatal("refused stop left a trace", status)
 	}
 }
@@ -178,7 +179,7 @@ func TestTaskSurfaceBodiesCannotSelectAuthorityOrAnotherLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	p := taskfixture.TaskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
 	for i, body := range []string{
 		`{"handleId":"missing","request":{"message":"must not dispatch"}}`,
 		`{"handleId":"` + h.HandleId + `","request":{"message":"x","model":"other"}}`,
@@ -186,17 +187,17 @@ func TestTaskSurfaceBodiesCannotSelectAuthorityOrAnotherLifetime(t *testing.T) {
 		`{"handleId":"` + h.HandleId + `","request":{"message":"x"},"handleId":"other"}`,
 		`{"message":"single-facade body must not reach routed surface"}`,
 	} {
-		r := p.call("task.create", string(rune('a'+i)), body)
+		r := p.Call("task.create", string(rune('a'+i)), body)
 		if r.Result != nil && r.Result.Status == "ok" {
 			t.Fatal("unselected authority accepted", body, r)
 		}
 	}
-	p.scope.BackendGeneration = "other-backend"
-	r := p.call("task.create", "crossed", taskSurfaceBody(t, h, wire.TaskCreate{Message: "wrong context"}))
+	p.Scope.BackendGeneration = "other-backend"
+	r := p.Call("task.create", "crossed", taskSurfaceBody(t, h, wire.TaskCreate{Message: "wrong context"}))
 	if r.Result != nil && r.Result.Status == "ok" {
 		t.Fatal("crossed backend accepted", r)
 	}
-	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("invalid body reached provider or published admission")
 	}
 }
@@ -211,15 +212,15 @@ func TestTaskSurfaceLostACKReconnectReadsOriginalWithoutSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
-	_ = p.call("task.create", "lost", taskSurfaceBody(t, h, wire.TaskCreate{Message: "one original effect"}))
-	reconnected := taskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
-	operation := taskWireTestData[wire.TaskOperation](t, reconnected.call("task.operation.status", "", taskSurfaceBody(t, h, wire.TaskOperationRequest{OperationId: "lost"})), "TaskOperation")
+	p := taskfixture.TaskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	_ = p.Call("task.create", "lost", taskSurfaceBody(t, h, wire.TaskCreate{Message: "one original effect"}))
+	reconnected := taskfixture.TaskWireTestConnectMethods(t, s.Methods(), f.profile.peer)
+	operation := taskfixture.TaskWireTestData[wire.TaskOperation](t, reconnected.Call("task.operation.status", "", taskSurfaceBody(t, h, wire.TaskOperationRequest{OperationId: "lost"})), "TaskOperation")
 	if operation.OperationId != "lost" || operation.Receipt.State != "outcome_unknown" {
 		t.Fatal("unknown operation reinterpreted", operation)
 	}
-	_ = reconnected.call("task.create", "changed-id", taskSurfaceBody(t, h, wire.TaskCreate{Message: "never replace unknown"}))
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 || f.task.pipe.launches.Load() != 1 {
+	_ = reconnected.Call("task.create", "changed-id", taskSurfaceBody(t, h, wire.TaskCreate{Message: "never replace unknown"}))
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("routed reconnect retried provider mutation")
 	}
 }
@@ -308,7 +309,7 @@ func TestTaskSurfaceDeadlineRejectsBeforeQualificationOrAdmission(t *testing.T) 
 			}
 		}
 	}
-	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("deadline refusal reached qualification or durable admission")
 	}
 }
@@ -338,7 +339,7 @@ func (b *taskDeadlineCodexBoundary) Verify(ctx context.Context, selected codexcl
 func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	deadline := time.Now().Add(2500 * time.Millisecond).Truncate(time.Millisecond)
-	boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, want: deadline.Add(-2 * time.Second)}
+	boundary := &taskDeadlineCodexBoundary{Boundary: f.task.Pipe, t: t, want: deadline.Add(-2 * time.Second)}
 	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: boundary, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
@@ -359,7 +360,7 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 	if json.Unmarshal(out.Data, &mutation) != nil || mutation.OperationId != "original-operation" || mutation.Receipt.Reference.ThreadId == nil || mutation.Receipt.Reference.TurnId == nil {
 		t.Fatal("deadline mapping changed original operation/lineage", string(out.Data))
 	}
-	if len(boundary.observed) < 2 || len(f.profile.ownedClients()) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+	if len(boundary.observed) < 2 || len(f.profile.ownedClients()) != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 {
 		t.Fatal("qualification/dispatch did not retain original selected client")
 	}
 }
@@ -382,7 +383,7 @@ func (p *taskDeadlineProviderTest) DispatchObserved(ctx context.Context, d clien
 }
 
 type taskDeadlineJournalTest struct {
-	*taskRuntimeTestMemory
+	*taskfixture.TaskRuntimeTestMemory
 	t          *testing.T
 	settlement time.Time
 	execution  time.Time
@@ -406,7 +407,7 @@ func (j *taskDeadlineJournalTest) Finish(ctx context.Context, id string, receipt
 		j.t.Fatal("provider context cancellation cancelled settlement")
 	}
 	j.finish = true
-	return j.taskRuntimeTestMemory.Finish(ctx, id, receipt, next)
+	return j.TaskRuntimeTestMemory.Finish(ctx, id, receipt, next)
 }
 
 func TestTaskSurfaceDeadlineSettlementAndLostACKRetainOriginalOwner(t *testing.T) {
@@ -415,7 +416,7 @@ func TestTaskSurfaceDeadlineSettlementAndLostACKRetainOriginalOwner(t *testing.T
 			f := taskRuntimeTestNewFixture(t, task.Codex)
 			deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
 			executionDeadline := deadline.Add(-2 * time.Second)
-			journal := &taskDeadlineJournalTest{taskRuntimeTestMemory: f.journal, t: t, settlement: deadline, execution: executionDeadline}
+			journal := &taskDeadlineJournalTest{TaskRuntimeTestMemory: f.journal, t: t, settlement: deadline, execution: executionDeadline}
 			owner, err := taskrepo.New(journal, "task")
 			if err != nil {
 				t.Fatal(err)
@@ -448,7 +449,7 @@ func TestTaskSurfaceDeadlineSettlementAndLostACKRetainOriginalOwner(t *testing.T
 				}
 				return task.Receipt{State: task.Known, Reference: taskRuntimeTestRef(task.Codex, "turn-1", "create-1"), Lifecycle: task.Running}, nil
 			}}
-			runtime, err := taskRuntime(TaskRuntimeInputs{Route: route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority}, provider)
+			runtime, err := taskRuntime(taskfixture.TaskRuntimeInputs{Route: route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority}, provider)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -495,11 +496,11 @@ func TestTaskSurfaceQueuedEffectCannotRenewItsOriginalDeadline(t *testing.T) {
 			}
 			methods := s.Methods()
 			if method == "task.message" {
-				if _, err := s.handles[h.HandleId].Create(context.Background(), "create", TaskIngressCreateRequest{Message: "original active task"}); err != nil {
+				if _, err := s.handles[h.HandleId].Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "original active task"}); err != nil {
 					t.Fatal(err)
 				}
 			}
-			before, err := f.task.store.Read(context.Background(), "task")
+			before, err := f.task.Store.Read(context.Background(), "task")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -509,15 +510,15 @@ func TestTaskSurfaceQueuedEffectCannotRenewItsOriginalDeadline(t *testing.T) {
 				<-release
 				return &envelope.Outcome{Status: "unavailable", Code: "controlled_queue_holder"}, nil
 			}}
-			peer := taskWireTestConnectMethods(t, methods, f.profile.peer)
+			peer := taskfixture.TaskWireTestConnectMethods(t, methods, f.profile.peer)
 			write := func(request wire.Request) error {
 				raw, err := json.Marshal(request)
 				if err != nil {
 					return err
 				}
-				return ipc.WriteFrame(peer.in, raw)
+				return ipc.WriteFrame(peer.In, raw)
 			}
-			first := wire.Request{Jsonrpc: "2.0", Id: peer.nextID(), Method: "task.resolve", Params: wire.Call{Context: &peer.scope, Body: json.RawMessage(taskSurfaceBody(t, h, nil))}}
+			first := wire.Request{Jsonrpc: "2.0", Id: peer.NextID(), Method: "task.resolve", Params: wire.Call{Context: &peer.Scope, Body: json.RawMessage(taskSurfaceBody(t, h, nil))}}
 			if err := write(first); err != nil {
 				t.Fatal(err)
 			}
@@ -533,19 +534,19 @@ func TestTaskSurfaceQueuedEffectCannotRenewItsOriginalDeadline(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			queued := wire.Request{Jsonrpc: "2.0", Id: peer.nextID(), Method: method, Params: wire.Call{Context: &peer.scope, OperationId: &op, Body: body}}
+			queued := wire.Request{Jsonrpc: "2.0", Id: peer.NextID(), Method: method, Params: wire.Call{Context: &peer.Scope, OperationId: &op, Body: body}}
 			writeDone := make(chan error, 1)
 			go func() { writeDone <- write(queued) }()
 			timer := time.NewTimer(time.Until(deadline.Add(-2*time.Second)) + 10*time.Millisecond)
 			<-timer.C
 			close(release)
-			if _, err := ipc.ReadFrame(peer.out); err != nil {
+			if _, err := ipc.ReadFrame(peer.Out); err != nil {
 				t.Fatal(err)
 			}
 			if err := <-writeDone; err != nil {
 				t.Fatal(err)
 			}
-			raw, err := ipc.ReadFrame(peer.out)
+			raw, err := ipc.ReadFrame(peer.Out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -553,9 +554,9 @@ func TestTaskSurfaceQueuedEffectCannotRenewItsOriginalDeadline(t *testing.T) {
 			if json.Unmarshal(raw, &response) != nil || response.Id == nil || *response.Id != queued.Id || response.Result == nil || response.Result.Status != "refused" || response.Result.OperationId == nil || *response.Result.OperationId != op {
 				t.Fatal("queue renewed deadline/identity", string(raw))
 			}
-			after, err := f.task.store.Read(context.Background(), "task")
-			admitted, opErr := f.task.store.Lookup(context.Background(), op)
-			if err != nil || opErr != nil || !reflect.DeepEqual(after, before) || admitted != nil || f.task.pipe.count("turn/steer") != 0 || (method == "task.create" && f.task.pipe.launches.Load() != 0) {
+			after, err := f.task.Store.Read(context.Background(), "task")
+			admitted, opErr := f.task.Store.Lookup(context.Background(), op)
+			if err != nil || opErr != nil || !reflect.DeepEqual(after, before) || admitted != nil || f.task.Pipe.Count("turn/steer") != 0 || (method == "task.create" && f.task.Pipe.Launches.Load() != 0) {
 				t.Fatal("expired queued operation reached admission/provider", after, admitted, err, opErr)
 			}
 		})
@@ -586,12 +587,12 @@ func TestTaskSurfaceQualificationConsumesExecutionButNotSettlementReserve(t *tes
 				t.Fatal("expired qualification reached effects")
 				return task.Receipt{}, nil
 			}}
-			runtime, err := taskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority}, provider)
+			runtime, err := taskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority}, provider)
 			if err != nil {
 				t.Fatal(err)
 			}
 			_, err = runtime.Control().Create(ctx, f.createRequest())
-			if err == nil || ctx.Err() != nil || f.journal.snapshot != nil {
+			if err == nil || ctx.Err() != nil || f.journal.Snapshot != nil {
 				t.Fatal("qualification renewed budget, consumed reserve or admitted effect", err, ctx.Err())
 			}
 			// A cancellation is retained as cancellation/unknown, not a fake refusal.
@@ -605,7 +606,7 @@ func TestTaskSurfaceDeadlineKeepsExistingCodexAndGrantCeilings(t *testing.T) {
 		t.Run(cap.String(), func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			deadline := time.Now().Add(29 * time.Second).Truncate(time.Millisecond)
-			boundary := &taskDeadlineCodexBoundary{Boundary: f.task.pipe, t: t, ceiling: cap}
+			boundary := &taskDeadlineCodexBoundary{Boundary: f.task.Pipe, t: t, ceiling: cap}
 			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 				selection := selected.Selection
 				now := selection.GrantedAt.Add(time.Minute)

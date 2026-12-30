@@ -30,6 +30,8 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/taskfixture"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // chatRoot is the scripted physical root that the journal and the results share.
@@ -355,13 +357,13 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 	return participant, nil
 }
 
-func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
+func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatComputerStore, *workspacefixture.Workspace, *computerClockFixture) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
-	native := &computerWorkspaceFixture{}
+	native := &workspacefixture.Workspace{}
 	ingress := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
 	ingress.attachChat(t, f.service)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
@@ -382,7 +384,7 @@ func (f *chatComputerFixture) count(kind string) int {
 
 // chatComputerWireConnectOwned serves r once Chat is shared with the read
 // intents.
-func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskWireTestPeer {
+func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
@@ -390,7 +392,7 @@ func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer
 	return chatComputerWireServe(t, f, *r)
 }
 
-func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskWireTestPeer {
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	browser, err := BrowserExchange(ctx, f.ingress.Peer())
@@ -424,8 +426,8 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) 
 			t.Error("CPU chat/computer server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: f.ingress.Peer()}
-	r := p.call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
+	p := &taskfixture.TaskWireTestPeer{T: t, In: send, Out: receive, Scope: f.ingress.Peer()}
+	r := p.Call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
 	}

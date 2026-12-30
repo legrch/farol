@@ -1,4 +1,4 @@
-package container
+package taskfixture
 
 // CPU aggregate through the actual common framed Server and selected Task
 // facade. Only native provider/storage/authority boundaries are scripted.
@@ -18,7 +18,7 @@ import (
 )
 
 // Framed requests omit an absent operation ID.
-func taskWireOptional(value string) *string {
+func TaskWireOptional(value string) *string {
 	if value == "" {
 		return nil
 	}
@@ -34,20 +34,22 @@ type taskWireTestFrame struct {
 // sequence under one connection nonce; a new connection starts again at 1.
 const wireTestNonce = "c0000000-0000-4000-8000-000000000001"
 
-func wireTestID(sequence int) string {
+func WireTestID(sequence int) string {
 	return "desktop-call:" + wireTestNonce + ":" + strconv.Itoa(sequence)
 }
 
-type taskWireTestPeer struct {
-	frames   []taskWireTestFrame
-	t        *testing.T
-	in       *io.PipeWriter
-	out      *io.PipeReader
+type TaskWireTestPeer struct {
+	Frames   []taskWireTestFrame
+	T        *testing.T
+	In       *io.PipeWriter
+	Out      *io.PipeReader
 	sequence int
-	scope    wire.Context
+	Scope    wire.Context
+	// Rewrite, when set, turns a request body into the one that is sent.
+	Rewrite func(method, body string) string
 }
 
-func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
+func TaskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *TaskWireTestPeer {
 	t.Helper()
 	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
 	if err != nil {
@@ -68,8 +70,8 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 			t.Error("CPU framed server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: peer}
-	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, peer.ProfileId))
+	p := &TaskWireTestPeer{T: t, In: send, Out: receive, Scope: peer}
+	response := p.Call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, peer.ProfileId))
 	if response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("handshake", response)
 	}
@@ -77,47 +79,50 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 }
 
 // nextID consumes the connection's next sequence for a hand-written frame.
-func (p *taskWireTestPeer) nextID() string {
+func (p *TaskWireTestPeer) NextID() string {
 	p.sequence++
-	return wireTestID(p.sequence)
+	return WireTestID(p.sequence)
 }
 
-func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
-	p.t.Helper()
+func (p *TaskWireTestPeer) Call(method, operation, body string) wire.Response {
+	p.T.Helper()
 	p.sequence++
+	if p.Rewrite != nil {
+		body = p.Rewrite(method, body)
+	}
 	var scope *wire.Context
 	if method != "core.handshake" {
-		copy := p.scope
+		copy := p.Scope
 		scope = &copy
 	}
-	request := wire.Request{Jsonrpc: "2.0", Id: wireTestID(p.sequence), Method: method, Params: wire.Call{Context: scope, OperationId: taskWireOptional(operation), Body: json.RawMessage(body)}}
+	request := wire.Request{Jsonrpc: "2.0", Id: WireTestID(p.sequence), Method: method, Params: wire.Call{Context: scope, OperationId: TaskWireOptional(operation), Body: json.RawMessage(body)}}
 	raw, err := json.Marshal(request)
 	if err != nil {
-		p.t.Fatal(err)
+		p.T.Fatal(err)
 	}
-	if err = ipc.WriteFrame(p.in, raw); err != nil {
-		p.t.Fatal("write", err)
+	if err = ipc.WriteFrame(p.In, raw); err != nil {
+		p.T.Fatal("write", err)
 	}
-	raw, err = ipc.ReadFrame(p.out)
+	raw, err = ipc.ReadFrame(p.Out)
 	if err != nil {
-		p.t.Fatal("read", err)
+		p.T.Fatal("read", err)
 	}
 	if ipc.ValidateJSON(raw) != nil || wire.Validate("Response", raw) != nil {
-		p.t.Fatal("invalid response", string(raw))
+		p.T.Fatal("invalid response", string(raw))
 	}
 	var response wire.Response
 	if err = json.Unmarshal(raw, &response); err != nil {
-		p.t.Fatal(err)
+		p.T.Fatal(err)
 	}
 	if response.Id == nil {
 		// An unparseable frame names no request, so it consumed no sequence.
 		p.sequence--
 	}
-	p.frames = append(p.frames, taskWireTestFrame{Method: method, Response: append(json.RawMessage(nil), raw...)})
+	p.Frames = append(p.Frames, taskWireTestFrame{Method: method, Response: append(json.RawMessage(nil), raw...)})
 	return response
 }
 
-func taskWireTestData[T any](t *testing.T, response wire.Response, shape string) T {
+func TaskWireTestData[T any](t *testing.T, response wire.Response, shape string) T {
 	t.Helper()
 	var out T
 	if response.Result == nil || response.Result.Status != "ok" || wire.Validate(shape, response.Result.Data) != nil {

@@ -22,10 +22,11 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskReadVerifier struct {
-	pipe  *taskIngressTestPipe
+	pipe  *taskfixture.TaskIngressTestPipe
 	calls atomic.Int32
 	hook  func(context.Context) error
 }
@@ -95,11 +96,11 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 		t.Fatal(err)
 	}
-	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.pipe}}
+	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.Pipe}}
 	f.chatRevision, f.chatEntries = p.f.chat.journal.revision, len(p.f.chat.journal.entries)
-	f.clock.Store(p.f.task.pipe.selection.GrantedAt.Add(time.Minute).UnixNano())
+	f.clock.Store(p.f.task.Pipe.Selection.GrantedAt.Add(time.Minute).UnixNano())
 	// The scripted boundary accepts only the identity the scratch owner reports.
-	p.f.task.pipe.selection.ScratchDevice, p.f.task.pipe.selection.ScratchInode = 7, 4
+	p.f.task.Pipe.Selection.ScratchDevice, p.f.task.Pipe.Selection.ScratchInode = 7, 4
 	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, ScratchRoot: p.input.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
 		f.clocks.Add(1)
 		return time.Unix(0, f.clock.Load()).UTC()
@@ -114,7 +115,7 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 		return client, err
 	}
 	// Script an already stored completed turn; no Create/Continue establishes it.
-	p.f.task.pipe.turns = []taskIngressTestTurn{{ID: "turn-1", Status: "completed"}}
+	p.f.task.Pipe.Turns = []taskfixture.TaskIngressTestTurn{{ID: "turn-1", Status: "completed"}}
 	return f
 }
 
@@ -133,7 +134,7 @@ func (f *taskReadSourceFixture) noAdmission(t *testing.T) {
 	if p.f.chat.journal.revision != f.chatRevision || len(p.f.chat.journal.entries) != f.chatEntries {
 		t.Fatal("read wrote the Chat journal")
 	}
-	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || p.ingress.consumed() != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
+	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || p.ingress.consumed() != 0 || p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
 		t.Fatal("read adopted Task ownership, admission, journal or provider effects")
 	}
 }
@@ -154,7 +155,7 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 	given := p.f.profile
 	p.f.profile = newTaskProfile(given.peer, given.owner, nil, nil, given.journal.Retire, given.clients)
 	r := f.selectReader(t)
-	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.ownedClients()) != 1 {
+	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.Pipe.Launches.Load() != 0 || len(p.f.task.Pipe.Methods()) != 0 || len(p.f.profile.ownedClients()) != 1 {
 		t.Fatal("construction performed clock, qualification, provider or extra-client work")
 	}
 	if !errors.Is(f.dispatch(context.Background(), task.Intent{}), task.ErrUnsupported) {
@@ -169,7 +170,7 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 		p.f.profile.gate.Unlock()
 		return nil
 	}
-	b := p.f.task.pipe.selection.Binding
+	b := p.f.task.Pipe.Selection.Binding
 	root := func(r task.Root) controlct.Root {
 		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
@@ -187,7 +188,7 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 			t.Fatal("result was not opt-in", out)
 		}
 	}
-	if p.f.task.pipe.launches.Load() != 1 || f.factories.Load() != 1 {
+	if p.f.task.Pipe.Launches.Load() != 1 || f.factories.Load() != 1 {
 		t.Fatal("stored reads replaced the original lifetime")
 	}
 	f.noAdmission(t)
@@ -231,7 +232,7 @@ func TestTaskReadSourceMissingPrerequisitesHaveNoClient(t *testing.T) {
 			if r, err := p.SelectPublishedCodexRead(ctx, input); err == nil || r != nil {
 				t.Fatal("missing prerequisite selected a client", mode, err)
 			}
-			if f.factories.Load() != 0 || len(f.publication.f.profile.ownedClients()) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
+			if f.factories.Load() != 0 || len(f.publication.f.profile.ownedClients()) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.Pipe.Launches.Load() != 0 {
 				t.Fatal("rejected selection performed construction or IO")
 			}
 			f.noAdmission(t)
@@ -292,7 +293,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if f.publication.f.task.pipe.launches.Load() != 1 || f.factories.Load() != 1 {
+	if f.publication.f.task.Pipe.Launches.Load() != 1 || f.factories.Load() != 1 {
 		t.Fatal("concurrent reads reconnected")
 	}
 	f.noAdmission(t)
@@ -356,7 +357,7 @@ func TestTaskReadSourceCapturedAuthorityAndExactRefNeverRetarget(t *testing.T) {
 			if replacement, err := f.publication.f.profile.SelectPublishedCodexRead(context.Background(), f.input); err == nil || replacement != nil {
 				t.Fatal("changed/unknown selection acquired another reader", replacement, err)
 			}
-			if f.factories.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 0 {
+			if f.factories.Load() != 1 || f.publication.f.task.Pipe.Launches.Load() != 0 {
 				t.Fatal("changed source reconstructed or contacted provider")
 			}
 			f.noAdmission(t)
@@ -408,7 +409,7 @@ func TestTaskReadSourceOriginalPublicationAndHostInputsRemainSealed(t *testing.T
 	}
 	duplicate := f.input
 	duplicate.Now = func() time.Time { t.Error("duplicate rebound clock"); return time.Time{} }
-	duplicate.Verifier = &taskReadVerifier{pipe: p.f.task.pipe, hook: func(context.Context) error { t.Error("duplicate rebound verifier"); return task.ErrUnavailable }}
+	duplicate.Verifier = &taskReadVerifier{pipe: p.f.task.Pipe, hook: func(context.Context) error { t.Error("duplicate rebound verifier"); return task.ErrUnavailable }}
 	if got, err := p.f.profile.SelectPublishedCodexRead(context.Background(), duplicate); err != nil || got != r {
 		t.Fatal("identical publication replaced reader", err)
 	}
@@ -430,7 +431,7 @@ func TestTaskReadSourceLateChangesAndExpiryFenceDisclosure(t *testing.T) {
 				p := f.publication
 				var changed atomic.Bool
 				f.verifier.hook = func(context.Context) error {
-					if phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
+					if phase == "after-io" && p.f.task.Pipe.Count("thread/items/list") == 0 {
 						return nil
 					}
 					if changed.Swap(true) {
@@ -444,7 +445,7 @@ func TestTaskReadSourceLateChangesAndExpiryFenceDisclosure(t *testing.T) {
 							a.Selection.Binding.Model = "other-model"
 						})
 					case "expiry":
-						f.clock.Store(p.f.task.pipe.selection.ExpiresAt.UnixNano())
+						f.clock.Store(p.f.task.Pipe.Selection.ExpiresAt.UnixNano())
 					case "withdrawn":
 						_, err := p.ingress.Deactivate(context.Background(), "late-read-withdraw")
 						return err
@@ -459,10 +460,10 @@ func TestTaskReadSourceLateChangesAndExpiryFenceDisclosure(t *testing.T) {
 				if !changed.Load() {
 					t.Fatal("late authority hook was not exercised")
 				}
-				if phase == "before-io" && p.f.task.pipe.launches.Load() != 0 {
+				if phase == "before-io" && p.f.task.Pipe.Launches.Load() != 0 {
 					t.Fatal("authority changed before IO but provider was contacted")
 				}
-				if phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
+				if phase == "after-io" && p.f.task.Pipe.Count("thread/items/list") == 0 {
 					t.Fatal("test did not reach stored result IO")
 				}
 				if f.factories.Load() != 1 {
@@ -477,23 +478,23 @@ func TestTaskReadSourceLateChangesAndExpiryFenceDisclosure(t *testing.T) {
 func TestTaskReadSourceLostClientStaysSticky(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	r := f.selectReader(t)
-	pipe := f.publication.f.task.pipe
+	pipe := f.publication.f.task.Pipe
 	// Invalid history makes the original proxy unknown; it is never replaced.
-	pipe.notifications = func(req taskIngressTestRPC) [][]byte {
+	pipe.Notifications = func(req taskfixture.TaskIngressTestRPC) [][]byte {
 		if req.Method == "thread/read" {
 			return [][]byte{[]byte("{")}
 		}
 		return nil
 	}
 	requireTaskReadRefusal(t, r)
-	before := len(pipe.methods())
+	before := len(pipe.Methods())
 	for i := 0; i < 3; i++ {
 		if duplicate := f.selectReader(t); duplicate != r {
 			t.Fatal("unknown connection selected a replacement reader")
 		}
 		requireTaskReadRefusal(t, r)
 	}
-	if pipe.launches.Load() != 1 || f.factories.Load() != 1 || len(pipe.methods()) != before {
+	if pipe.Launches.Load() != 1 || f.factories.Load() != 1 || len(pipe.Methods()) != before {
 		t.Fatal("lost original reconnected or issued fresh history IO")
 	}
 	f.noAdmission(t)
@@ -535,13 +536,13 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 		t.Fatal("Close lost an original client or journal lifetime")
 	}
 	requireTaskReadRefusal(t, result.reader)
-	if _, err := f.client.Observe(context.Background(), f.publication.f.task.pipe.selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}); err == nil {
+	if _, err := f.client.Observe(context.Background(), f.publication.f.task.Pipe.Selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}); err == nil {
 		t.Fatal("original client survived profile Close")
 	}
 	if r, err := p.SelectPublishedCodexRead(context.Background(), f.input); err == nil || r != nil {
 		t.Fatal("Close allowed replacement selection")
 	}
-	if f.factories.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 0 {
+	if f.factories.Load() != 1 || f.publication.f.task.Pipe.Launches.Load() != 0 {
 		t.Fatal("Close raced into unowned provider work")
 	}
 	f.noAdmission(t)
@@ -566,7 +567,7 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.client.Observe(context.Background(), f.publication.f.task.pipe.selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}); err == nil {
+	if _, err := f.client.Observe(context.Background(), f.publication.f.task.Pipe.Selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}); err == nil {
 		t.Fatal("failed original was not closed")
 	}
 	f.noAdmission(t)
@@ -594,7 +595,7 @@ func TestTaskReadSourceReaderCompositionFailureClosesOriginal(t *testing.T) {
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !p.closed.Load() || f.publication.f.closed.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 0 {
+	if !p.closed.Load() || f.publication.f.closed.Load() != 1 || f.publication.f.task.Pipe.Launches.Load() != 0 {
 		t.Fatal("failed reader escaped original inert cleanup")
 	}
 	f.noAdmission(t)
@@ -620,7 +621,7 @@ func (p *taskReadClosingProcess) Wait(context.Context) error {
 }
 
 type taskReadClosingBoundary struct {
-	pipe                         *taskIngressTestPipe
+	pipe                         *taskfixture.TaskIngressTestPipe
 	started, cancelled, released chan struct{}
 	process                      *taskReadClosingProcess
 }
@@ -640,7 +641,7 @@ func (b *taskReadClosingBoundary) Launch(ctx context.Context, _ codexclient.Sele
 func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication.f.profile
-	b := &taskReadClosingBoundary{pipe: f.publication.f.task.pipe, started: make(chan struct{}), cancelled: make(chan struct{}), released: make(chan struct{}), process: &taskReadClosingProcess{}}
+	b := &taskReadClosingBoundary{pipe: f.publication.f.task.Pipe, started: make(chan struct{}), cancelled: make(chan struct{}), released: make(chan struct{}), process: &taskReadClosingProcess{}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.released) }) })
 	p.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {

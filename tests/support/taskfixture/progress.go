@@ -1,4 +1,4 @@
-package container
+package taskfixture
 
 // Integration fixtures exercise real provider projection, Owner and Service.
 // The existing memory backing models atomic publication only, not native storage.
@@ -8,10 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (j *taskRuntimeTestMemory) RecordEvent(_ context.Context, event task.ExecutionEvent) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	op, ok := j.ops[event.DispatchID]
+func (j *TaskRuntimeTestMemory) RecordEvent(_ context.Context, event task.ExecutionEvent) error {
+	j.Mu.Lock()
+	defer j.Mu.Unlock()
+	op, ok := j.Ops[event.DispatchID]
 	if !ok {
 		return task.ErrNotFound
 	}
@@ -27,8 +27,8 @@ func (j *taskRuntimeTestMemory) RecordEvent(_ context.Context, event task.Execut
 		return err
 	}
 	op.Events = next
-	j.ops[event.DispatchID] = op
-	if j.eventPublicationUnknown {
+	j.Ops[event.DispatchID] = op
+	if j.EventPublicationUnknown {
 		return task.ErrUnknown
 	}
 	return nil

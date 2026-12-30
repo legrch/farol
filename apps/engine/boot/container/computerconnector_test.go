@@ -30,7 +30,11 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
+
+// BuildID matches the development build used by the host and its test peers.
+const BuildID = "development"
 
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
@@ -422,7 +426,7 @@ func (e *connectorEndpointFixture) Close(context.Context) error {
 	return err
 }
 
-func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	root, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)

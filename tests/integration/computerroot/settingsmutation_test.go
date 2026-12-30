@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	rootstate "github.com/legrch/farol/tests/support/publication"
 	"reflect"
 	"strconv"
 	"strings"
@@ -33,6 +32,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
+	rootstate "github.com/legrch/farol/tests/support/publication"
 )
 
 // settingsMutationOperation is the data of one ledger record, which only the
@@ -828,5 +828,18 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("a ledger operation waited for a root lock")
+	}
+}
+
+func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
+	absent, err := container.WriteOwner(mutationsvc.Root{}, nil, nil)
+	if absent != nil || err == nil {
+		t.Fatal(absent, err)
+	}
+	if absent.EditWriter(mutationsvc.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationsvc.RootID{}) {
+		t.Fatal("absent owner admitted a mutation")
+	}
+	if err := absent.Retire(); err != nil {
+		t.Fatal(err)
 	}
 }

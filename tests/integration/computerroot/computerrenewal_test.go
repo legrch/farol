@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"reflect"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -21,6 +21,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Real Root/execution/connector/Settings policy with deterministic Store/native
@@ -235,7 +236,7 @@ func TestComputerRenewalSettingsFixedLeaseAllowsOnlyAcknowledgedTimeChange(t *te
 			s, store, _, _ := renewalFixture(t, true)
 			clock := store.clock
 			clock.now = store.approval.ExpiresAt.Add(-authority.ApprovalRefreshLeadTime - time.Millisecond)
-			s.root.native.(*settingsNativeFixture).after = func() {
+			s.root.native.(*workspacefixture.Settings).After = func() {
 				clock.now = clock.now.Add(2 * time.Millisecond)
 				if change == "withdraw" {
 					_, _ = s.root.rootState().Withdraw()
@@ -439,7 +440,7 @@ func TestComputerRenewalBackwardClockKeepsTypedReadRefusal(t *testing.T) {
 	if got.Status != "refused" || wire.Validate("ComputerReadRefusal", got.Data) != nil ||
 		json.Unmarshal(got.Data, &refusal) != nil || refusal.Request == nil || *refusal.Request != body ||
 		refusal.Source != "authority-store" || refusal.Retry != "never" || store.updates != 0 ||
-		s.root.native.(*settingsNativeFixture).calls != 0 {
+		s.root.native.(*workspacefixture.Settings).Calls != 0 {
 		t.Fatal("known planner refusal lost request or dispatched native IO", got)
 	}
 }
@@ -516,10 +517,10 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 			}
 			got, err := root.settingsReads().List(context.Background(), request)
 			if mode == "current" {
-				if err != nil || got == nil || store.updates != 1 || native.calls != 1 || root.attachedRenewal() != nil {
+				if err != nil || got == nil || store.updates != 1 || native.Calls != 1 || root.attachedRenewal() != nil {
 					t.Fatal("owner-only renewal failed", err)
 				}
-			} else if err == nil || got != nil || store.updates != 0 || native.calls != 0 {
+			} else if err == nil || got != nil || store.updates != 0 || native.Calls != 0 {
 				t.Fatal("invalid owner consent renewed/disclosed", mode, err)
 			}
 		})

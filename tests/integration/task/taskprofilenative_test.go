@@ -23,14 +23,14 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
+	"github.com/legrch/farol/tests/support/taskfixture"
+	"golang.org/x/sys/unix"
 )
 
 // Do not reuse role.First and role.Start: they open unrelated native owners, and
@@ -240,7 +240,7 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 
 func requireTaskProfileNativeRefusal(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *TaskRuntimeFailure
+	var failure *taskfixture.TaskRuntimeFailure
 	if !errors.As(err, &failure) || failure == nil || failure.Code != code || errors.Is(err, task.ErrUnknown) {
 		t.Fatalf("expected classified %s; got %v; retain root", code, err)
 	}

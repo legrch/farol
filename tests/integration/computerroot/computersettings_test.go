@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -16,7 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -35,46 +34,14 @@ func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect fu
 	return err
 }
 
-type settingsNativeFixture struct {
-	files.Unasked
-	calls    int
-	writable bool
-	after    func()
-}
-
-func (*settingsNativeFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
-	return nil, errors.New("unexpected read")
-}
-
-func (n *settingsNativeFixture) List(_ context.Context, request computerstore.ListRequest) (*computerstore.ListResponse, error) {
-	n.calls++
-	if n.after != nil {
-		n.after()
-	}
-	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
-}
-
-// The inspection of a root also reads its Git layout; this folder has none.
-func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
-	return nil, nil
-}
-
-func (n *settingsNativeFixture) Inspect(_ context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
-	n.calls++
-	if n.after != nil {
-		n.after()
-	}
-	return &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness, WritableByOthers: n.writable}, nil
-}
-
-func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *settingsNativeFixture, wire.ComputerSettingsListRequest) {
+func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *workspacefixture.Settings, wire.ComputerSettingsListRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
-	native := &settingsNativeFixture{}
+	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
@@ -98,8 +65,8 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	if err := json.Unmarshal(out.Data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || string(result.Entries) != `["note.md","folder/"]` || native.calls != 1 {
-		t.Fatalf("crossed list: %+v, calls=%d", result, native.calls)
+	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || string(result.Entries) != `["note.md","folder/"]` || native.Calls != 1 {
+		t.Fatalf("crossed list: %+v, calls=%d", result, native.Calls)
 	}
 	if root.reads().Chat() != nil || store.admits != 0 || root.consumed() != 0 || store.revision != 5 || root.reads().Shared() {
 		t.Fatal("Settings fabricated Chat/Task membership or changed authority")
@@ -127,8 +94,8 @@ func TestSettingsListRejectsCrossedPublicationBeforeIO(t *testing.T) {
 				request.WorkspaceId = "outside"
 			}
 			out, err := root.settingsReads().List(context.Background(), request)
-			if err == nil || out != nil || native.calls != 0 {
-				t.Fatalf("crossed %s reached IO: %+v %v calls=%d", field, out, err, native.calls)
+			if err == nil || out != nil || native.Calls != 0 {
+				t.Fatalf("crossed %s reached IO: %+v %v calls=%d", field, out, err, native.Calls)
 			}
 		})
 	}
@@ -138,7 +105,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 	for _, change := range []string{"withdraw", "revision", "root", "exclusion", "owner", "computer", "expiry", "unknown", "publication"} {
 		t.Run(change, func(t *testing.T) {
 			root, store, native, request := settingsFixture(t)
-			native.after = func() {
+			native.After = func() {
 				switch change {
 				case "withdraw":
 					_, _ = root.rootState().Withdraw()
@@ -161,8 +128,8 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				}
 			}
 			out, err := root.settingsReads().List(context.Background(), request)
-			if err == nil || out != nil || native.calls != 1 {
-				t.Fatalf("late %s disclosed: %+v %v calls=%d", change, out, err, native.calls)
+			if err == nil || out != nil || native.Calls != 1 {
+				t.Fatalf("late %s disclosed: %+v %v calls=%d", change, out, err, native.Calls)
 			}
 		})
 	}
@@ -171,13 +138,13 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	root, _, native, request := settingsFixture(t)
 	_, _ = root.rootState().Withdraw()
-	if out, err := root.settingsReads().List(context.Background(), request); err == nil || out != nil || native.calls != 0 {
+	if out, err := root.settingsReads().List(context.Background(), request); err == nil || out != nil || native.Calls != 0 {
 		t.Fatal("withdrawn owner reached IO")
 	}
 	method := root.Methods()["computer.settings.list"]
 	for _, body := range []string{`{}`, `{"publication":null}`, `{"workspaceId":"work","workspaceId":"other"}`} {
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(body)})
-		if err != nil || out == nil || out.Status != "refused" || native.calls != 0 {
+		if err != nil || out == nil || out.Status != "refused" || native.Calls != 0 {
 			t.Fatalf("invalid boundary accepted: %+v %v", out, err)
 		}
 	}
@@ -199,7 +166,7 @@ func TestSettingsListWireWithdrawalWhileNativeWaits(t *testing.T) {
 			close(release)
 		}
 	}()
-	native.after = func() { close(entered); <-release }
+	native.After = func() { close(entered); <-release }
 	p := taskWireTestConnectMethods(t, root.Methods(), root.peer)
 	// Labels name the frames; each takes the connection's next sequence.
 	requestFrame := func(_, method, operation string, body any) []byte {
@@ -240,7 +207,7 @@ func TestSettingsListWireWithdrawalWhileNativeWaits(t *testing.T) {
 	close(release)
 	raw, err := ipc.ReadFrame(p.out)
 	var response wire.Response
-	if err != nil || json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status != "refused" || len(response.Result.Data) != 0 || native.calls != 1 {
+	if err != nil || json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status != "refused" || len(response.Result.Data) != 0 || native.Calls != 1 {
 		t.Fatalf("revoked native listing disclosed: %s %v", raw, err)
 	}
 }
@@ -577,13 +544,13 @@ func TestSettingsAuthorityIssueRefusals(t *testing.T) {
 
 // settingsScriptedNative answers a listing with what a test scripts.
 type settingsScriptedNative struct {
-	settingsNativeFixture
+	workspacefixture.Settings
 	entries []string
 	failure error
 }
 
 func (n *settingsScriptedNative) List(ctx context.Context, r computerstore.ListRequest) (*computerstore.ListResponse, error) {
-	out, err := n.settingsNativeFixture.List(ctx, r)
+	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {
 		return nil, n.failure
@@ -675,9 +642,9 @@ func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
 			case "withdrawn":
 				_, _ = root.rootState().Withdraw()
 			case "late-policy":
-				native.after = func() { store.approval.Capabilities = []authority.Capability{authority.Read} }
+				native.After = func() { store.approval.Capabilities = []authority.Capability{authority.Read} }
 			case "expired":
-				native.after = func() { store.clock.now = store.clock.now.Add(16 * time.Second) }
+				native.After = func() { store.clock.now = store.clock.now.Add(16 * time.Second) }
 			}
 			body, err := json.Marshal(in)
 			if err != nil {
@@ -689,13 +656,13 @@ func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
 			}
 			out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), r)
 			if mode == "allowed" {
-				if err != nil || out == nil || out.Status != "ok" || native.calls != 1 {
+				if err != nil || out == nil || out.Status != "ok" || native.Calls != 1 {
 					t.Fatal("published listing unavailable", out, err)
 				}
 			} else if err == nil && out != nil && out.Status == "ok" {
 				t.Fatal("invalid authority disclosed output", mode)
 			}
-			if mode != "allowed" && mode != "late-policy" && mode != "expired" && native.calls != 0 {
+			if mode != "allowed" && mode != "late-policy" && mode != "expired" && native.Calls != 0 {
 				t.Fatal("refused request dispatched the native listing")
 			}
 			if root.reads().Chat() != nil || root.consumed() != 0 {
@@ -732,8 +699,8 @@ func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
 	if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
 		t.Fatalf("classified failure made an uncertain root known: %+v %v", out, err)
 	}
-	if native.calls != 0 || store.revision != 4 {
-		t.Fatal("refused read reached IO", native.calls, store.revision)
+	if native.Calls != 0 || store.revision != 4 {
+		t.Fatal("refused read reached IO", native.Calls, store.revision)
 	}
 }
 
@@ -743,14 +710,14 @@ func TestSettingsReadsUseThePartsHeldAtTheCall(t *testing.T) {
 	root, _, registered, request := settingsFixture(t)
 	root.rootState().SetActive(true)
 	method := root.Methods()["computer.settings.list"]
-	later := &settingsNativeFixture{}
+	later := &workspacefixture.Settings{}
 	root.native = later
 	body, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
-	if err != nil || out == nil || out.Status != "ok" || registered.calls != 0 || later.calls != 1 {
-		t.Fatal(out, err, registered.calls, later.calls)
+	if err != nil || out == nil || out.Status != "ok" || registered.Calls != 0 || later.Calls != 1 {
+		t.Fatal(out, err, registered.Calls, later.Calls)
 	}
 }
