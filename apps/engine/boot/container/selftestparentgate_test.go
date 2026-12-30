@@ -71,7 +71,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 				if !ledger.beginSelfTestParent(run, cancel) {
 					t.Fatal("parent refused")
 				}
-				rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner, connector: &Connector{}}}
+				rt := &container{computers: computerOwners{mutations: ledger.writeOwner, connector: &Connector{}}}
 				closed := make(chan error, 1)
 				go func() { closed <- rt.Close() }()
 				synctest.Wait()
@@ -156,7 +156,7 @@ func (g *closeLogGate) Unlock() { g.mu.Unlock() }
 // held stage, a run keeping custody that logs its close, and the original
 // parent's quick shell check with its collector still running.
 type closeFixture struct {
-	rt                                *nativeRuntime
+	rt                                *container
 	log                               *closeLog
 	owner                             *stageinfra.Owner
 	ownerActive, stageDone, collector chan struct{}
@@ -190,7 +190,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
 	})
-	f.rt = &nativeRuntime{owners: owners{mutations: ledger.writeOwner, stageOwner: f.owner, connector: connector.Connector}}
+	f.rt = &container{computers: computerOwners{mutations: ledger.writeOwner, stageOwner: f.owner, connector: connector.Connector}}
 	return f
 }
 
@@ -248,7 +248,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		f.start()
 		started := "run cancel,parent gate,parent cancel"
 		f.step(t, "stage owner", started, false)
-		ledger := viewMutations(f.rt.mutations)
+		ledger := viewMutations(f.rt.computer().mutations)
 		ledger.fixture().Gate().Lock()
 		closing := ledger.staging().StageClosed()
 		ledger.fixture().Gate().Unlock()
@@ -273,7 +273,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 func TestRuntimeCloseJoinsAHeldStageAfterTheParentFinished(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newCloseFixture(t)
-		finishParent(viewMutations(f.rt.mutations).selftest, false)
+		finishParent(viewMutations(f.rt.computer().mutations).selftest, false)
 		close(f.ownerActive)
 		f.start()
 		started := "parent gate,run cancel,parent gate"
@@ -325,7 +325,7 @@ func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
 // Historical read authority is revoked first, the lifetime is cancelled next
 // and only then is stage admission closed.
 func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
-	rt := &nativeRuntime{owners: owners{connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(context.Background())}
+	rt := &container{lifetime: desktoplifetime.NewLifetime(context.Background()), computers: computerOwners{connector: &Connector{}}}
 	lifetime := rt.lifetime.Context()
 	var seen []string
 	note := func(step string) {
@@ -345,7 +345,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 	underLedgerGate(ledger, func() {
 		ledger.staging().SetRun(selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { note("stage admission") }))
 	})
-	rt.historyAuthority, rt.mutations = authority, ledger.writeOwner
+	rt.chat().historyAuthority, rt.computer().mutations = authority, ledger.writeOwner
 	if err := rt.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -385,11 +385,11 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.rt.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: admissions, Journal: &chatComputerJournal{}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
+		f.rt.chat().lifecycle, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: admissions, Journal: &chatComputerJournal{}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.rt.results = retained
+		f.rt.chat().results = retained
 		admissions.entered = func() {
 			state := "open"
 			if _, err := retained.Read(context.Background(), store.ResultRead{}); errors.Is(err, result.Unavailable) {
@@ -397,7 +397,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			}
 			f.log.add("chat freeze, results " + state)
 		}
-		finishParent(viewMutations(f.rt.mutations).selftest, false)
+		finishParent(viewMutations(f.rt.computer().mutations).selftest, false)
 		close(f.ownerActive)
 		close(f.stageDone)
 		f.start()
@@ -427,7 +427,7 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := &nativeRuntime{owners: owners{ingress: connector.root, connector: connector.Connector, chat: chat}}
+	rt := &container{chats: chatOwners{lifecycle: chat}, computers: computerOwners{ingress: connector.root, connector: connector.Connector}}
 	if _, err := rt.freezeForRetirement(ctx); err != chatlifecycle.Unavailable {
 		t.Fatal("retirement of a journal without a root", err)
 	}
@@ -484,7 +484,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled, journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}}
+	rt := &container{chats: chatOwners{lifecycle: unsettled, journal: &chatrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}, computers: computerOwners{mutations: ledger.writeOwner, ingress: connector.root, connector: connector.Connector, mutationStore: &mutationrepo.Repository{}}, tasks: taskOwners{codexRead: reader.run.task().codexRead}}
 	closed := rt.Close()
 	want := strings.Join([]string{
 		"custody close unconfirmed",
@@ -514,18 +514,12 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, rt := range map[string]*nativeRuntime{
-		"absent":          nil,
-		"zero":            {},
-		"no ingress":      {owners: owners{conversations: chat.ingress, browser: exchange}},
-		"no browser":      {owners: owners{conversations: chat.ingress, ingress: computer}},
-		"no conversation": {owners: owners{ingress: computer, browser: exchange}},
-	} {
+	for name, rt := range map[string]*container{"absent": nil, "zero": {}, "no ingress": {chats: chatOwners{conversations: chat.ingress, browser: exchange}}, "no browser": {chats: chatOwners{conversations: chat.ingress}, computers: computerOwners{ingress: computer}}, "no conversation": {chats: chatOwners{browser: exchange}, computers: computerOwners{ingress: computer}}} {
 		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
 			t.Fatal(name, len(methods), err)
 		}
 	}
-	var absent *nativeRuntime
+	var absent *container
 	if err := absent.Close(); err != nil {
 		t.Fatal("an absent runtime has nothing to release", err)
 	}
@@ -544,7 +538,7 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	release := sync.OnceFunc(func() { close(active) })
 	defer release()
 	owner := stageinfra.Fixture{Active: active}.Owner()
-	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, stageOwner: owner, journal: &chatrepo.Repository{}, connector: &Connector{}}}
+	rt := &container{chats: chatOwners{conversations: chat.ingress, browser: exchange, journal: &chatrepo.Repository{}}, computers: computerOwners{ingress: computer, stageOwner: owner, connector: &Connector{}}}
 	if methods, err := rt.Methods(); err != nil || len(methods) == 0 {
 		t.Fatal("open runtime refused its methods", err)
 	}

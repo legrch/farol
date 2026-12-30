@@ -48,7 +48,7 @@ import (
 // the one owner of the connector's starts and stops. Each asks the other: a
 // change stops the connector, and a start holds the authority.
 type authorityArea struct {
-	runtime *nativeRuntime
+	runtime *container
 	// directory is the state directory, whose document writer settings is.
 	directory string
 	// home is the account's, where its Codex keeps a profile.
@@ -70,7 +70,7 @@ type authorityArea struct {
 // composed first and asks when a change runs.
 type lateStarts struct{ *startsvc.Service }
 
-func newAuthority(r *nativeRuntime, directory, home string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
+func newAuthority(r *container, directory, home string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
 	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings, folders: folders}
 }
 
@@ -79,16 +79,16 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessionsvc.Starts{Sessions: r.connector.Service, Home: r.connector.Edits(), Publication: publication.Borrow(r.ingress.root).Acknowledged,
+	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: publication.Borrow(r.computer().ingress.root).Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
-	a.slot, a.starts = r.slot, &r.starting
-	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.tunnel }, Host: a.environment().Host,
+	a.slot, a.starts = r.computer().slot, &r.computer().starting
+	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.computer().tunnel }, Host: a.environment().Host,
 		// The folder is known before the desktop names what the client runs in.
 		Unowned: a.environment().Unowned}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.ingress.stopOwner,
-		Continuity: r.ingress.continuity, Lifecycle: lifecycle,
+		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
+		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
@@ -98,10 +98,10 @@ func (a *authorityArea) compose() {
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
-		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: custodysvc.Keys{Custody: r.custody}, Desktop: a.facts,
+		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
+		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
 		MCP:     connectorMCP(),
-		Log:     auditsvc.NewConnectors(r.log, &sync.Mutex{}, profile.NewID, time.Now),
+		Log:     auditsvc.NewConnectors(r.computer().log, &sync.Mutex{}, profile.NewID, time.Now),
 		Root:    a.environment().Root,
 		Held:    tunnelinfra.Held,
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
@@ -168,11 +168,11 @@ func newAdmissions() (*hostservice.Service, *admission.Slot) {
 // startConnection composes the change of the authority and the life of the
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
-func (r *nativeRuntime) startConnection(area *authorityArea) error {
-	area.facts = hostservice.Desktop{Owner: r.desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(contextct.New(r.contexts))}
+func (r *container) startConnection(area *authorityArea) error {
+	area.facts = hostservice.Desktop{Owner: r.computer().desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(contextct.New(r.chat().contexts))}
 	area.compose()
-	r.reserving.Authority, r.client = area.authority, area.tunnel
-	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
+	r.computer().reserving.Authority, r.computer().client = area.authority, area.tunnel
+	r.computer().folders, r.computer().folderAdmissions = area.folders, area.folderAdmissions()
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -183,22 +183,22 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
 	area.resume = resumesvc.Connection{Owner: resume}
-	r.connection = connectionsvc.New(connectionsvc.Dependencies{
+	r.computer().connection = connectionsvc.New(connectionsvc.Dependencies{
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
-		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.connector.Service},
+		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
-		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.custody},
+		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
 		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: foldersvc.Admissions(area.facts.Facts, area.slot.Busy)},
 		Taken: reservation.Busy, Busy: area.slot.Busy,
 		Earlier: area.environment().Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
-	r.folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
+	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
-		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.connection),
+		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.computer().connection),
 		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
 	})
-	r.judge = connectionsvc.TunnelJudge{Owner: r.connection}
-	r.codexRoute = area.codexRoutes(r.window().NotifyCommanded)
+	r.computer().judge = connectionsvc.TunnelJudge{Owner: r.computer().connection}
+	r.task().codexRoute = area.codexRoutes(r.window().NotifyCommanded)
 	return nil
 }

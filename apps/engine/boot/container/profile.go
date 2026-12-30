@@ -23,6 +23,15 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
+// TaskProfile joins one backend's trusted values to Task's profile lifetime,
+// which owns the journal owners, the original clients, the dispatch recheck and
+// close. container must not expose it until trusted selection is connected.
+type TaskProfile struct {
+	lifetime *profilesvc.Service
+	chat     *ChatIngress
+	journal  *taskrepo.Profile
+}
+
 // OpenTaskProfile uses only the selected profile's already qualified fixed Task
 // child, and opens its clients from the composition that holds the grant's check.
 // It never creates a missing profile child or restores active admissions.

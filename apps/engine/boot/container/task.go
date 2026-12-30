@@ -29,9 +29,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
+	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -68,6 +70,17 @@ import (
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
 )
+
+// taskOwners are the owners of Task.
+type taskOwners struct {
+	codexRead     *selection.Service
+	handoff       *handoffsvc.Run
+	modelRollback *modelsvc.Service
+	codexRoute    *routesvc.Service
+}
+
+// task is Task's owners.
+func (r *container) task() *taskOwners { return &r.tasks }
 
 // ServeMethods is the part of the serve registry that needs no native runtime, so
 // a launch-less serve has it too: Task's model policy, model catalogue and search
@@ -139,6 +152,7 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 // qualified native preparation and a fresh route-specific recheck, and composes
 // no host yet.
 func NewClaudeHost(issuer *execution.Service, preparer client.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
+
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
 	return claude.DeferredHost[processsvc.Reservation]{Refusals: taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}, Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
 		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
@@ -158,7 +172,7 @@ func TaskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 }
 
 // NewWorkflow captures a workflow over turns this profile already selected. No
-// production code calls it, and nativeRuntime neither exposes nor activates it.
+// production code calls it, and container neither exposes nor activates it.
 func (p *TaskProfile) NewWorkflow(ctx context.Context, composer capability.WorkflowComposer, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
 	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
 		Composer: composer, Chats: parentpeer.Workflow(func() parentpeer.Registry { return p.chat }),
@@ -173,14 +187,14 @@ type taskCodex struct {
 	native *codexclient.Native
 }
 
-func newTask(lifetime context.Context, owned *owners) *taskArea {
+func newTask(lifetime context.Context, owned *container) *taskArea {
 	return &taskArea{lifetime: lifetime, owned: owned}
 }
 
 // taskArea wires the selected Codex read of this backend and the handoff.
 type taskArea struct {
 	lifetime context.Context
-	owned    *owners
+	owned    *container
 	// read is the launch's selection; only a launch that made one asks for it.
 	read tasklaunch.Read
 
@@ -198,15 +212,17 @@ func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native)
 
 // compose wires the selected read of a launch and, where it turned it on, the
 // handoff beside it, over one lifetime.
-func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
+func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	a.read = read
-	r.codexRead = a.codexRead()
-	read.OfferTurn(func(host string) { r.ingress.codexRead = selectedRead(host, thread.ReaderFunc(r.ReadSelectedCodex)) })
-	r.handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.settings}.Last))
-	r.ingress.handoff = r.handoff
+	r.task().codexRead = a.codexRead()
+	read.OfferTurn(func(host string) {
+		r.computer().ingress.codexRead = selectedRead(host, thread.ReaderFunc(r.ReadSelectedCodex))
+	})
+	r.task().handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.computer().settings}.Last))
+	r.computer().ingress.handoff = r.task().handoff
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	settingssvc.Measures(r.settings, read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
+	settingssvc.Measures(r.computer().settings, read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 func (a *taskArea) codexOf() taskCodex {
@@ -219,7 +235,7 @@ func (a *taskArea) codexOf() taskCodex {
 // sharedLifetime is the run's one Task lifetime and its scratch.
 func (a *taskArea) sharedLifetime() *profilesvc.Shared[*TaskProfile] {
 	return a.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
-		qualified, chats, clients := a.owned.profile, a.owned.conversations, a.codexOf().native.Clients
+		qualified, chats, clients := a.owned.profile, a.owned.chat().conversations, a.codexOf().native.Clients
 		return profilesvc.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (*TaskProfile, error) {
 			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
 		}, context.WithTimeout)
@@ -231,7 +247,7 @@ func (a *taskArea) sharedLifetime() *profilesvc.Shared[*TaskProfile] {
 func (a *taskArea) codexRead() *selection.Service {
 	return a.reads.Get(func() *selection.Service {
 		shared := a.sharedLifetime()
-		return NewCodexRead(a.lifetime, shared.Scratch(), NewTaskReads(a.owned.ingress.published, a.codexOf().read, shared.Open))
+		return NewCodexRead(a.lifetime, shared.Scratch(), NewTaskReads(a.owned.computer().ingress.published, a.codexOf().read, shared.Open))
 	})
 }
 
@@ -245,8 +261,8 @@ func NewCodexRead(ctx context.Context, directory store.SelectedDirectory, profil
 // original TaskProfile reader, which rechecks exact current authority around IO.
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
-func (r *nativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return thread.New(selection.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead })).Read(ctx, request)
+func (r *container) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
+	return thread.New(selection.Current(r, func(r *container) (bool, *selection.Service) { return r.lifetime.Closed(), r.task().codexRead })).Read(ctx, request)
 }
 
 // TaskCurrentSource derives what a publication carries for Task from the saved
@@ -268,7 +284,7 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
 func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
-	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
+	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch(), a.codexOf().native.Verifier, a.codexOf().read.Now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}

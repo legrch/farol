@@ -49,7 +49,7 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 // savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
 // state directory and beside the ledger. It reads nothing until the host asks; a
 // launch without a state directory has none, and its calls are refused.
-func (r *owners) savedChatOwner(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
+func (r *container) savedChatOwner(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := savedrepo.New(directory)
 		if err != nil {
@@ -60,11 +60,11 @@ func (r *owners) savedChatOwner(state func(func(string) error) error) (owned *ch
 			Clock: turnclock.System{}, Log: log.Default(),
 			// The read owner is wired below, before any command can run.
 			Reserve: func() (bool, func(), error) {
-				return chatread.Previews{Owner: r.reads}.Reserve()
+				return chatread.Previews{Owner: r.chat().reads}.Reserve()
 			},
-			Settings: conversationpeer.New(conversationct.New(settingssvc.Conversations{Settings: r.settings})),
+			Settings: conversationpeer.New(conversationct.New(settingssvc.Conversations{Settings: r.computer().settings})),
 		}
-		operationrpc.ConnectConversation(&deps, r.operations)
+		operationrpc.ConnectConversation(&deps, r.chat().operations)
 		owned, err = chatsaved.New(deps)
 		return err
 	})
@@ -113,19 +113,19 @@ func chatOperations(state func(func(string) error) error, buildID string, settin
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
 // the owners of the saved conversation, of the prepared task and of the read-only
 // task. All act when asked.
-func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
-	r.operations, err = chatOperations(state, buildID, r.settings)
+func (r *container) openOperations(state func(func(string) error) error, buildID string) (err error) {
+	r.chat().operations, err = chatOperations(state, buildID, r.computer().settings)
 	if err != nil {
 		return err
 	}
-	r.savedChat, err = r.savedChatOwner(state)
+	r.chat().savedChat, err = r.savedChatOwner(state)
 	if err != nil {
 		return err
 	}
-	r.prepared, err = preparedTask(state, r.operations, r.savedChat)
+	r.chat().prepared, err = preparedTask(state, r.chat().operations, r.chat().savedChat)
 	if err != nil {
 		return err
 	}
-	r.reads, err = readOnlyTask(state, r.prepared, r.conversations, r.ingress)
+	r.chat().reads, err = readOnlyTask(state, r.chat().prepared, r.chat().conversations, r.computer().ingress)
 	return err
 }

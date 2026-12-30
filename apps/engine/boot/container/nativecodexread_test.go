@@ -205,7 +205,7 @@ type nativeCodexReadFixture struct {
 	directory *nativeReadDirectory
 	profiles  *codexReadProfiles
 	opening   *nativeReadOpening
-	run       *nativeRuntime
+	run       *container
 	opens     atomic.Int32
 }
 
@@ -226,7 +226,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 		return f.source.publication.f.profile, nil
 	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
-	f.run = &nativeRuntime{owners: owners{codexRead: NewCodexRead(context.Background(), f.directory, f.opening), connector: &Connector{}}}
+	f.run = &container{computers: computerOwners{connector: &Connector{}}, tasks: taskOwners{codexRead: NewCodexRead(context.Background(), f.directory, f.opening)}}
 	t.Cleanup(func() { _ = f.close() })
 	return f
 }
@@ -269,33 +269,33 @@ func nativeReadRetention(s *scratch.Resource) scratch.Retention { return s.Reten
 // the handoff beside it: no method of either is served, no check of Codex is
 // asked for, nothing measured travels, and its end has nothing to end.
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
-	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{}), connector: &Connector{}}}
-	tasks := &taskArea{lifetime: context.Background(), owned: &r.owners}
+	r := &container{computers: computerOwners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{}), connector: &Connector{}}}
+	tasks := &taskArea{lifetime: context.Background(), owned: r}
 	NativeLaunch{}.CodexRead.Compose(func(read tasklaunch.Read) {
 		t.Error("a launch without a selection composed one", read)
 		tasks.compose(r, read)
 	})
-	if r.codexRead != nil || r.handoff != nil || r.ingress.codexRead != nil || r.ingress.handoff != nil {
+	if r.task().codexRead != nil || r.task().handoff != nil || r.computer().ingress.codexRead != nil || r.computer().ingress.handoff != nil {
 		t.Fatal("composed without a selection")
 	}
-	if r.handoff.Owner() != nil {
+	if r.task().handoff.Owner() != nil {
 		t.Fatal("host pipe")
 	}
 	used := func(context.Context) (time.Time, func(context.Context) error, error) {
 		t.Error("a lease was asked for")
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	sealed := r.ingress.codexRead.Open(context.Background(), selection.SlotDependencies{Lease: used, WithDeadline: context.WithDeadline})
+	sealed := r.computer().ingress.codexRead.Open(context.Background(), selection.SlotDependencies{Lease: used, WithDeadline: context.WithDeadline})
 	methods, err := invocation.Open(bind.Selection(sealed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	selected := selectionrpc.Selection(sealed)
-	served := r.ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	served := r.computer().ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
 	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)
 	}
-	if (settingssvc.Measurements{Settings: r.settings}).Last() != nil {
+	if (settingssvc.Measurements{Settings: r.computer().settings}).Last() != nil {
 		t.Fatal("a measurement was invented")
 	}
 	if err := r.closeCodexRead(); err != nil {
@@ -311,7 +311,7 @@ func TestNativeCodexReadCloseTellsEveryFailure(t *testing.T) {
 	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 	left := errors.New("the handoff left a call")
-	f.run.handoff = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true}, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+	f.run.task().handoff = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true}, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Grants: struct{ capability.HandoffGrants }{}, Budget: budget.New(time.Now, context.WithDeadline),
 		Open:   func() (handoffsvc.Dependencies, error) { return handoffsvc.Dependencies{}, task.ErrUnavailable },
 		Retire: func(context.Context, func(context.Context) bool) error { return left }})
@@ -338,14 +338,14 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 	}
 	// Real retirement handlers with CPU retained state. All later Chat/repository
 	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead}).retirement()
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("unknown original cleanup reached Chat prepare", prepared)
 	}
 	// A publication that exists is not acknowledged over that same reader either.
 	published, store, publication := nativeReadPublished(t)
-	published.run.codexRead = f.run.codexRead
+	published.run.task().codexRead = f.run.task().codexRead
 	ack := retirementCall(t, published.run, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
 	if ack.Status != "unknown" || ack.Code != "NATIVE_RETIREMENT_UNKNOWN" || store.publishes != 1 {
 		t.Fatal("unknown original cleanup reached Chat ACK", ack, store.publishes)
@@ -400,7 +400,7 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 				asked = newNativeCodexReadFixture(t)
 				_, store = nativeReadEmptyRetirement(t, asked)
 			}
-			asked.run.codexRead = f.run.codexRead
+			asked.run.task().codexRead = f.run.task().codexRead
 			published := store.publishes
 			input := wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest}
 			switch reason {
@@ -523,11 +523,11 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
+	f.run.chat().lifecycle, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.browser, err = BrowserExchange(ctx, peer)
+	f.run.chat().browser, err = BrowserExchange(ctx, peer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,8 +536,8 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.ingress = f.source.publication.ingress
-	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.computer().ingress = f.source.publication.ingress
+	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	return journal, store
 }
 
@@ -618,7 +618,7 @@ func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	}
 	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-	var absent *nativeRuntime
+	var absent *container
 	out, err = absent.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {

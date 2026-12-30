@@ -52,23 +52,40 @@ C can be reverted per area until the last packet, which deletes the old struct.
 
 ## Decision
 
-### 1. Layout
+### 1. Files and names
 
 ```text
-boot/boot.go                 build identity, command table, exit code
-boot/container/container.go  owners and required parts
-boot/container/new*.go       module constructors and their subject files (ADR-0002)
+cmd/farol/main.go            process arguments, streams and exit code
+boot/app.go                  build identity and the application: New, Run
+boot/commands.go             command table and the decoding of the Shell launch
+boot/server.go               the pipe server of serve
+boot/container/container.go  what every module shares, and required parts
+boot/container/chat.go       Chat's owners and constructors
+boot/container/computer.go   Computer's owners and constructors
+boot/container/task.go       Task's owners and constructors
+boot/container/<subject>.go  authority, connector, operations, profile, settings, workspace
 boot/container/shared.go     shared components and bindings
-boot/container/serve.go      the serve root: start order and both shutdown protocols
+boot/container/serve.go      the serve root: start order
+boot/container/close.go      the ordinary close and the retirement freeze
+boot/container/commands.go   the one-shot roots
 boot/bind/<module>.go        the typed calls of one module that are opened
 pkg/assembly/                Once and Lazy
 ```
 
-`boot.BuildID`, `boot.Run` and `boot.NewNativeRuntime` keep their names, because
-the build and other packages refer to them. The limits of ADR-0002 stay for both
-packages: no `switch`, `for`, `select` or `go`, `if` only for `err != nil`, at
-most 400 lines per file, no tests and no `testdata`. A file in `boot/container`
-may declare more than one unexported struct.
+`main` builds the application with `boot.New` and runs it. It adds no signal
+handling, logger or configuration. An application that cannot be built knows no
+command, so every call gets the usage line. The application owns nothing, so it
+has no Close; each command closes what it opens.
+
+The composed serve is one struct, `container`. It holds what every module shares
+and one struct of owners for each module, reached by `chat`, `computer` and
+`task`. They cannot fail. A subject file may hold the wiring type of its subject.
+
+`boot.BuildID` and `boot.NewNativeRuntime` keep their names, because the build and
+other packages refer to them. The limits of ADR-0002 stay for both packages: no
+`switch`, `for`, `select` or `go`, `if` only for `err != nil`, at most 400 lines
+per file, no tests and no `testdata`. A file in `boot/container` may declare more
+than one unexported struct.
 
 `pkg/assembly` is exempt from the rule of two consumers: only a composition root
 may import it.
@@ -192,10 +209,10 @@ The checker refuses:
 - `pkg/assembly` imported by anything but `boot`, and `boot/container` or
   `boot/bind` imported by `cmd`;
 - in `boot/container`, a type that is not an unexported struct, except the five
-  wiring structs in `container.go` that integration tests build;
+  wiring structs that integration tests build, each in its own file;
 - in `boot/container`, a struct that declares a field of an area or of
   `pkg/assembly` without being an area, which its name `...Area` says, and a
-  method of the runtime other than `start` that names an area;
+  method of `container` other than `start` that names an area;
 - the statement, condition and line limits of ADR-0002.
 
 A getter is a method of an unexported struct, so only the container can call it.

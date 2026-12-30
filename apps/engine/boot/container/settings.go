@@ -68,7 +68,7 @@ func (a *storageArea) stage() (*stageinfra.Owner, error) {
 // call and runs nothing.
 func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *auditsvc.Lifetime {
 	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
-		Interrupted: func() map[string]time.Time { return a.owned.mutationStore.UnsettledWrites() }}
+		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
 		return nil
@@ -84,7 +84,7 @@ type settingsArea struct {
 	peer      wire.Context
 	stores    *storageArea
 	computers *computerArea
-	owned     *owners
+	owned     *container
 
 	writer *settingssvc.Service
 	owners assembly.Lazy[*writeOwner]
@@ -97,30 +97,30 @@ func (a *settingsArea) selection() mutationrepo.SettledSelection {
 
 // readHistory reads the retained process history a fresh session starts over.
 func (a *settingsArea) readHistory(ctx context.Context) (bool, error) {
-	return a.owned.mutationStore.FreshHistory(ctx, a.owned.fresh != nil, a.selection())
+	return a.owned.computer().mutationStore.FreshHistory(ctx, a.owned.fresh != nil, a.selection())
 }
 
 // readBaseline reads whether the journal admits staging.
 func (a *settingsArea) readBaseline(ctx context.Context) bool {
-	return a.owned.mutationStore.StagingBaseline(ctx, a.selection())
+	return a.owned.computer().mutationStore.StagingBaseline(ctx, a.selection())
 }
 
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*writeOwner, error) {
 	return a.owners.Get(func() (*writeOwner, error) {
-		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.MutationOwners{Repository: a.owned.mutationStore, Native: a.computers.files, Scratch: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.operations, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Scratch: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
 
 // configureSelfTest gives the self-test its baseline, stage owner and lifetime.
 func (a *settingsArea) configureSelfTest(baseline bool) {
-	selftestsvc.Bind(a.owned.mutations.SelfTest, baseline, a.owned.stageOwner, a.lifetime)
+	selftestsvc.Bind(a.owned.computer().mutations.SelfTest, baseline, a.owned.computer().stageOwner, a.lifetime)
 }
 
 // startDocument composes the one writer of the settings document in this state
 // directory, which migrates it before the first command. A file that cannot be
 // read does not fail the start: the writer answers why.
-func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, directory string) error {
+func (r *container) startDocument(ctx context.Context, area *settingsArea, directory string) error {
 	// open: the file and the lease of a guarded edit.
 	files, err := settingsrepo.Open(directory)
 	if err != nil {
@@ -135,26 +135,26 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
+	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
-		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: auditsvc.NewCodex(r.log, time.Now),
+		Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldSettled(ctx) }, Now: time.Now,
+		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: auditsvc.NewCodex(r.computer().log, time.Now),
 		BuildID:     r.buildID,
-		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
+		Publication: func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
-		Changing: r.reserving.Changing})
+		Changing: r.computer().reserving.Changing})
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
 	if err := settingssvc.Initialize(ctx, area.writer, fresh); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := SettingsDocuments(r.ingress.held, r.ingress.root, r.ingress.taskCurrentSource)
-	served.Published = func() { r.handoff.Wake() }
+	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource)
+	served.Published = func() { r.task().handoff.Wake() }
 	settingssvc.Attach(area.writer, served)
-	r.settings, r.settingsClaim = area.writer, settingsrpc.Claims()
+	r.computer().settings, r.computer().settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }
@@ -162,15 +162,15 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 // startCustody composes the one owner of the connector key. The key's folder is
 // private beside the state directory, as the desktop laid it out; no request
 // names it. Nothing is read or written here.
-func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error {
+func (r *container) startCustody(area *settingsArea, directory string) error {
 	keys, err := custodyrepo.Open(filepath.Join(filepath.Dir(directory), "farol-private", "secure-mcp-connector"))
 	if err != nil {
 		return err
 	}
-	r.custody = custodysvc.New(custodysvc.Dependencies{
-		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
-		Process: startsvc.Process{Tunnel: r.currentTunnel().TunnelState, Starts: &r.starting,
-			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
+	r.computer().custody = custodysvc.New(custodysvc.Dependencies{
+		Authority: &r.computer().reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
+		Process: startsvc.Process{Tunnel: r.currentTunnel().TunnelState, Starts: &r.computer().starting,
+			Left: func(ctx context.Context) error { return r.computer().client.Left(ctx) }},
 	})
 	return nil
 }
@@ -178,9 +178,9 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 // Connect joins the backend's tunnel owner with this runtime before anything is
 // served: the key's owner asks what the tunnel holds and the folder commands
 // whether its client runs. The tunnel's owner asks the connection's.
-func (r *nativeRuntime) Connect(tunnel *tunnelsvc.Service) {
-	r.tunnel = tunnel
-	tunnelsvc.Judge(tunnel, r.judge)
+func (r *container) Connect(tunnel *tunnelsvc.Service) {
+	r.computer().tunnel = tunnel
+	tunnelsvc.Judge(tunnel, r.computer().judge)
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
@@ -207,27 +207,27 @@ func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Se
 // stage owner, the mutation owner and the Shell selection. External MCP and
 // Settings share that journal, native owner, retained attempt map and retirement
 // fence; no second executor opens.
-func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+func (r *container) startSettings(ctx context.Context, settings *settingsArea) (err error) {
 	// Each read of a large journal says that it moves, so that the desktop waits
 	// for this start.
 	defer progress.Report(ctx)()
 	// open: the mutation journal.
-	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
+	r.computer().mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
 	if err != nil {
 		return err
 	}
 	// verify: what the journal retains, for a fresh session and for staging.
-	r.historicalProcessUnknown, err = settings.readHistory(ctx)
+	r.computer().historicalProcessUnknown, err = settings.readHistory(ctx)
 	if err != nil {
 		return err
 	}
 	baseline := settings.readBaseline(ctx)
 	// wire: the stage owner and the mutation owner.
-	r.stageOwner, err = settings.stores.stage()
+	r.computer().stageOwner, err = settings.stores.stage()
 	if err != nil {
 		return err
 	}
-	r.mutations, err = settings.mutations()
+	r.computer().mutations, err = settings.mutations()
 	if err != nil {
 		return err
 	}
@@ -238,12 +238,12 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 		return err
 	}
 	// connect: the connector reads both when it is called, never during start.
-	r.ingress.mutations = r.mutations
-	r.ingress.processes, r.connector.shellRefusal = settings.readShell()
+	r.computer().ingress.mutations = r.computer().mutations
+	r.computer().ingress.processes, r.computer().connector.shellRefusal = settings.readShell()
 	return nil
 }
 
-func (r *nativeRuntime) checkRoots() error {
+func (r *container) checkRoots() error {
 	_, _, err := r.profile.Roots()
 	return err
 }
@@ -251,7 +251,7 @@ func (r *nativeRuntime) checkRoots() error {
 // openSettings opens the settings document when this start serves a state
 // directory, its mutation route when the launch qualified one, and the folder
 // commands over both.
-func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) error {
+func (r *container) openSettings(ctx context.Context, area *settingsArea) error {
 	err := area.launch.State(func(directory string) error { return r.startDocument(ctx, area, directory) })
 	if err != nil {
 		return err
@@ -269,26 +269,26 @@ func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) er
 // reads. Where the launch also has a mutation owner, that owner's one delivery
 // takes their edit, and retirement freezes it; elsewhere an edit is refused
 // before anything is saved.
-func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
-	settingssvc.BindShell(area.writer, r.connector.shellRefusal)
-	published := publication.Folders{Root: r.ingress.root}
-	edits, err := computerdelivery.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
+func (r *container) startFolders(area *settingsArea, directory string) error {
+	settingssvc.BindShell(area.writer, r.computer().connector.shellRefusal)
+	published := publication.Folders{Root: r.computer().ingress.root}
+	edits, err := computerdelivery.NewFolders(r.computer().mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
 	if err != nil {
 		return err
 	}
-	r.settingsDelivery = edits.Delivery
+	r.computer().settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
 		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: browsesvc.Folders{Publication: published, Native: r.ingress.native, Clock: r.ingress.publicationClock}, Edits: edits,
+		Browser: browsesvc.Folders{Publication: published, Native: r.computer().ingress.native, Clock: r.computer().ingress.publicationClock}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: r.currentTunnel(), BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
+		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.computer().slot, Authority: &r.computer().reserving,
 	})
 	area.launch.Model(func(build, home string) {
 		target := modelconfig.Path(build, home, directory)
-		r.modelRollback = modelsvc.New(configrepo.Open(target))
+		r.task().modelRollback = modelsvc.New(configrepo.Open(target))
 	})
 	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 }

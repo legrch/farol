@@ -139,14 +139,14 @@ func (idleConnector) Starting() bool { return false }
 func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
-	runtime := &nativeRuntime{owners: owners{connector: &Connector{}}}
-	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
+	runtime := &container{computers: computerOwners{connector: &Connector{}}}
+	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
 	}
 	publish := func(operation string) {
-		out, err := settingsMethods(t, runtime.settings, runtime.settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data), `"status":"done"`) {
 			t.Error("publication", out, err)
 		}
@@ -177,9 +177,9 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
-	runtime := &nativeRuntime{owners: owners{connector: &Connector{}}}
-	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
-	runtime.desktopFacts = hostservice.New(hostservice.Dependencies{})
+	runtime := &container{computers: computerOwners{connector: &Connector{}}}
+	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
+	runtime.computer().desktopFacts = hostservice.New(hostservice.Dependencies{})
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	if ingress.claim("root") == nil {
 		t.Fatal("the closed root still claims")
 	}
-	methods := settingsMethods(t, runtime.settings, runtime.settingsClaim)
+	methods := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)
 	for method, body := range map[string]string{
 		"change":  `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`,
 		"publish": `{}`,
@@ -249,18 +249,18 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 		t.Fatal(err)
 	}
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
-	start := func() *nativeRuntime {
+	start := func() *container {
 		t.Helper()
-		runtime := &nativeRuntime{owners: owners{connector: &Connector{}}}
-		runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
+		runtime := &container{computers: computerOwners{connector: &Connector{}}}
+		runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
 		if err := runtime.startDocument(ctx, area, state); err != nil {
 			t.Fatal(err)
 		}
 		return runtime
 	}
-	call := func(runtime *nativeRuntime, operation string) wire.SettingsDocumentAnswer {
+	call := func(runtime *container, operation string) wire.SettingsDocumentAnswer {
 		t.Helper()
-		out, err := settingsMethods(t, runtime.settings, runtime.settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -297,7 +297,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 
 // owedApproval is a native runtime with one published folder and a write that
 // the disk refused after the approval was withdrawn for it.
-func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
+func owedApproval(t *testing.T) (*container, *settingssvc.Service) {
 	t.Helper()
 	ctx := context.Background()
 	launch, runtime := retirementStorageFixtureAs(t, true, false, "owner-desktop", false, func(l *NativeLaunch) { l.StateDirectory = launchState(t) })
@@ -312,7 +312,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 	if err != nil || pushed.Status != "ok" {
 		t.Fatal(pushed, err)
 	}
-	writer := runtime.settings
+	writer := runtime.computer().settings
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

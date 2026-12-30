@@ -27,15 +27,15 @@ import (
 
 // retiredCopyRuntime opens a normal owner whose profile holds one retired,
 // unconfirmed stored reply that an earlier, closed writer retained.
-func retiredCopyRuntime(t *testing.T) (NativeLaunch, *nativeRuntime, store.RetainRequest) {
+func retiredCopyRuntime(t *testing.T) (NativeLaunch, *container, store.RetainRequest) {
 	t.Helper()
 	launch, current := retirementStorageFixture(t, true)
 	oldLaunch, old := retirementStorageFixture(t, true)
 	q := store.RetainRequest{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
-	if _, err := old.results.Retain(context.Background(), q); err != nil {
+	if _, err := old.chat().results.Retain(context.Background(), q); err != nil {
 		t.Fatal(err)
 	}
-	if err := old.results.Fence(context.Background()); err != nil {
+	if err := old.chat().results.Fence(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {
@@ -144,7 +144,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			// The real authority and the real retired store of this reader,
 			// composed as boot/chat.go composes them, with a pause after I/O.
 			var scope capability.HistoryReadScope
-			lease, err := current.historyAuthority.AdmitHistoryRead(context.Background())
+			lease, err := current.chat().historyAuthority.AdmitHistoryRead(context.Background())
 			if err == nil {
 				err = lease.WithCurrent(context.Background(), func(s capability.HistoryReadScope) error { scope = s; return nil })
 			}
@@ -152,7 +152,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 				t.Fatal(err)
 			}
 			store := &pausedStore{inner: result.NewRetiredArchive(result.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: uint32(os.Getuid())}}), reached: make(chan struct{}), resume: make(chan struct{})}
-			service, err := chatarchive.New(journal.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, chatarchive.Dependencies{Authority: current.historyAuthority, Store: store})
+			service, err := chatarchive.New(journal.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, chatarchive.Dependencies{Authority: current.chat().historyAuthority, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,7 +160,7 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			release := sync.OnceFunc(func() { close(store.resume) })
 			t.Cleanup(release)
 			// Serve through the runtime's own registration, not a fresh adapter map.
-			current.retiredArchive = service
+			current.chat().retiredArchive = service
 			registered, err := current.Methods()
 			if err != nil {
 				t.Fatal(err)

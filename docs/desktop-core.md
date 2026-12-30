@@ -282,7 +282,7 @@ admit at most 4096 Apply operation IDs (`delivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
 cap is separate work. The same package's `Edits` makes the edits and reads
 their outcomes over the engine in `apps/engine/modules/computer/app/services/mutation`;
-`apps/engine/boot/container/newcomputerworkspace.go` only composes them.
+`apps/engine/boot/container/workspace.go` only composes them.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and
@@ -701,7 +701,7 @@ The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` an
 
 A message spells itself where it has the members of its shape. A 64-bit number is a decimal, and a member that is raw JSON (`json` in the schema) is `bytes` in the contract: the JSON of one value, which reaches the method without the spaces between its tokens. The kit compares both messages of a method with their shapes when the engine starts, so a member that one side lacks stops the start and not a call.
 
-The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/inbound/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/newcomputerworkspace.go`, beside the connector that takes it.
+The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/inbound/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/workspace.go`, beside the connector that takes it.
 
 Run `node tooling/generate-rpc.mjs` after a change of a contract. It needs `buf` and builds the two plugins from the versions in `go.mod`; `--check` compares the committed code with the digests in `api/proto/generated.json` and needs neither. Only `apps/engine/modules/*/rpc`, `pkg/invocation`, `boot` and generated code may import these libraries.
 

@@ -384,15 +384,15 @@ func (f *chatComputerFixture) count(kind string) int {
 
 // chatComputerWireConnectOwned serves r once Chat is shared with the read
 // intents.
-func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskfixture.TaskWireTestPeer {
+func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *container) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
 	}
-	return chatComputerWireServe(t, f, *r)
+	return chatComputerWireServe(t, f, r)
 }
 
-func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskfixture.TaskWireTestPeer {
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served *container) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	browser, err := BrowserExchange(ctx, f.ingress.Peer())
@@ -400,8 +400,8 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) 
 		cancel()
 		t.Fatal(err)
 	}
-	served.browser, served.connector = browser, &Connector{}
-	runtime := &nativeRuntime{owners: served}
+	served.chat().browser, served.computer().connector = browser, &Connector{}
+	runtime := served
 	methods, err := runtime.Methods()
 	if err != nil {
 		cancel()

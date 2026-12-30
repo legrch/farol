@@ -37,14 +37,14 @@ func recoveryNativeFixture(t *testing.T) (NativeLaunch, string, mutation.Binding
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = old.mutationStore.Admit(context.Background(), prepared); err != nil {
+	if _, err = old.computer().mutationStore.Admit(context.Background(), prepared); err != nil {
 		t.Fatal(err)
 	}
 	uncertain, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = old.mutationStore.Save(context.Background(), uncertain); err != nil {
+	if err = old.computer().mutationStore.Save(context.Background(), uncertain); err != nil {
 		t.Fatal(err)
 	}
 	if err = old.Close(); err != nil {

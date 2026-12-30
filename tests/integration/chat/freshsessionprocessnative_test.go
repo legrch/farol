@@ -111,7 +111,7 @@ func TestFreshSessionCLIChild(t *testing.T) {
 		os.Exit(2)
 	}
 	boot.BuildID = freshProcessBuild
-	os.Exit(boot.Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(runEngine(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // Real child processes and production CLI/framing on disposable stores. No

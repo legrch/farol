@@ -57,7 +57,7 @@ func newReadOnlyPeer(t *testing.T) *readOnlyPeer {
 	f.physical.account = readintent.Snapshot()
 	directory := t.TempDir()
 	state := func(open func(string) error) error { return open(directory) }
-	r := owners{conversations: f.ingress, ingress: computer}
+	r := container{chats: chatOwners{conversations: f.ingress}, computers: computerOwners{ingress: computer}}
 	if err := r.openOperations(state, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -205,12 +205,12 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
 	}
-	served := owners{conversations: f.ingress, ingress: computer, browser: exchange, connector: &Connector{}}
+	served := &container{chats: chatOwners{conversations: f.ingress, browser: exchange}, computers: computerOwners{ingress: computer, connector: &Connector{}}}
 	directory := t.TempDir()
 	if err := served.openOperations(func(open func(string) error) error { return open(directory) }, "test"); err != nil {
 		t.Fatal(err)
 	}
-	methods, err := (&nativeRuntime{owners: served}).Methods()
+	methods, err := served.Methods()
 	if err != nil {
 		t.Fatal(err)
 	}

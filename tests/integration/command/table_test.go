@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"slices"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/boot"
 )
 
 // applicationRoot is a function that builds the dependencies of one role.
@@ -58,7 +56,7 @@ func TestApplicationRunBuildsOnlyTheCommandItRuns(t *testing.T) {
 		{[]string{"record-native-terminal", "unexpected"}, []string{"ChatInspection"}},
 	} {
 		before := allocated(t)
-		boot.Run(c.args, &applicationInput{}, &applicationOutput{}, io.Discard)
+		runEngine(c.args, &applicationInput{}, &applicationOutput{}, io.Discard)
 		var built []string
 		for name, count := range allocated(t) {
 			if count > before[name] {
@@ -67,7 +65,7 @@ func TestApplicationRunBuildsOnlyTheCommandItRuns(t *testing.T) {
 		}
 		slices.Sort(built)
 		if !slices.Equal(built, c.built) {
-			t.Errorf("boot.Run(%q) built %q, want %q", c.args, built, c.built)
+			t.Errorf("App.Run(%q) built %q, want %q", c.args, built, c.built)
 		}
 	}
 }

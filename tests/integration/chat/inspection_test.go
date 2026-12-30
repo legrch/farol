@@ -1,5 +1,5 @@
 // Package chat_test drives Chat's one-shot commands as they are composed,
-// through the exported surface: boot.Run and the roles of apps/engine/boot/container. Every
+// through the exported surface: App.Run and the roles of apps/engine/boot/container. Every
 // case stops before a profile exists, so none needs a native fixture.
 package chat_test
 
@@ -146,7 +146,7 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 			var diagnostics bytes.Buffer
 			var code int
 			if r.name == "extra-argument" || r.name == "expected-build" || r.name == "missing-receipt-fd" || r.name == "wrong-receipt-fd" {
-				code = boot.Run(append([]string{"record-native-terminal"}, r.args...), terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+				code = runEngine(append([]string{"record-native-terminal"}, r.args...), terminalInput{streams}, terminalOutput{streams}, &diagnostics)
 			} else {
 				// A row past the flags claims descriptor 3, which this process
 				// does not inherit: the composed command takes a stand-in.
@@ -159,4 +159,14 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// runEngine runs one application over these arguments and streams, as
+// apps/engine/cmd/farol does.
+func runEngine(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	app, err := boot.New()
+	if err != nil {
+		app = new(boot.App)
+	}
+	return app.Run(args, in, out, diagnostics)
 }

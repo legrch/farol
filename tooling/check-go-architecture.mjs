@@ -330,38 +330,35 @@ const envelopeNames = new Set(
 // The kit of a one-shot command: the inherited streams.
 const commandKits = new Set(["pipe"]);
 const enforcementFile = "tooling/go-architecture-enforcement.json";
-// Every composition lives in boot/container, so a file beside boot.go is refused.
-const bootFiles = new Set(["boot"]);
+// Every composition lives in boot/container, so boot holds the application, its
+// command table and its server, and nothing else.
+const bootFiles = new Set(["app", "commands", "server"]);
 // boot/bind lists the typed calls that are opened, in one file for each module.
 const bindFiles = modules;
-// ADR-0002 names the owners, the module constructors and their subject splits.
+// ADR-0005 names the container, one file for each module and its subjects, and
+// the start, the close and the one-shot roots.
 const containerFiles = new Set([
+  "authority",
+  "chat",
+  "close",
+  "commands",
+  "computer",
+  "connector",
   "container",
-  "newchat",
-  "newchatoperations",
-  "newcomputer",
-  "newcomputerauthority",
-  "newcomputerconnector",
-  "newcomputersettings",
-  "newcomputerworkspace",
-  "newservices",
-  "newtask",
-  "newtaskprofile",
+  "operations",
+  "profile",
   "serve",
+  "settings",
   "shared",
+  "task",
+  "workspace",
 ]);
 // Fixtures construct these owners. Only their concrete wiring structs are public.
 const serveOwners = new Map([
-  [
-    "boot/container/container.go",
-    [
-      "ChatIngress",
-      "ComputerIngress",
-      "Connector",
-      "ConnectorParts",
-      "TaskProfile",
-    ],
-  ],
+  ["boot/container/chat.go", ["ChatIngress"]],
+  ["boot/container/computer.go", ["ComputerIngress"]],
+  ["boot/container/connector.go", ["Connector", "ConnectorParts"]],
+  ["boot/container/profile.go", ["TaskProfile"]],
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
@@ -602,6 +599,7 @@ function nameReports(file, zone, tokens, report) {
     );
   else if (
     !words.has(stem) &&
+    !(inEngine(directory) === "boot" && bootFiles.has(stem)) &&
     !(inEngine(directory) === "boot/container" && containerFiles.has(stem)) &&
     !namesOwnFunction(tokens, stem)
   )
@@ -2068,7 +2066,7 @@ function openTypes(tokens) {
 
 // ADR-0005: only an area keeps components. An area is a struct named <x>Area;
 // no other struct declares an area or anything of pkg/assembly, and of the
-// runtime's methods only start names an area.
+// container's methods only start names an area.
 function areaReports(tokens, functions, dependencies, count) {
   const keeper = dependencies.find(
     ({ specifier }) => specifier === `${modulePath}/pkg/assembly`,
@@ -2089,10 +2087,10 @@ function areaReports(tokens, functions, dependencies, count) {
       fn.receiver &&
       fn.body &&
       fn.name !== "start" &&
-      receiverType(tokens, fn.receiver) === "nativeRuntime" &&
+      receiverType(tokens, fn.receiver) === "container" &&
       tokens.slice(...fn.body).some(area)
     )
-      count("runtime methods beside start that name an area");
+      count("container methods beside start that name an area");
 }
 
 // Boot composes; it decides nothing. Report each kind of logic per file.

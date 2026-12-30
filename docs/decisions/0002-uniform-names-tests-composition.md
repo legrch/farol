@@ -82,18 +82,17 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 
 ### 3. Composition root
 
-- `boot/boot.go` selects the engine role. `boot/bind` holds the typed calls in
+- `boot` holds `app.go` (the application), `commands.go` (the command table) and
+  `server.go` (the server of serve). `boot/bind` holds the typed calls in
   `chat.go`, `computer.go` and `task.go`. The only subpackages are
   `boot/bind` and `boot/container`. Tests and test data for the whole graph
   belong under `tests/`.
-- In `boot/container`, `container.go` records what the engine holds,
-  `shared.go` wires shared values and `serve.go` orders startup and shutdown.
-  Each module starts in `newchat.go`, `newcomputer.go`, `newservices.go` or
-  `newtask.go`. A constructor over budget splits by subject after its module
-  name. The admitted splits are `newchatoperations.go`,
-  `newcomputerauthority.go`, `newcomputerconnector.go`,
-  `newcomputersettings.go`, `newcomputerworkspace.go` and
-  `newtaskprofile.go`.
+- In `boot/container`, `container.go` records what every module shares,
+  `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
+  shutdown and `commands.go` holds the one-shot roots. Each module has its file,
+  `chat.go`, `computer.go` and `task.go`, and subjects have their own:
+  `authority.go`, `connector.go`, `operations.go`, `profile.go`, `settings.go`
+  and `workspace.go` ([ADR-0005](0005-assembly-container.md)).
 - Module constructors build and connect. Required owners are checked once
   before serving. Modules own decisions and callbacks. The consumer's
   `infra/peers` translates a neighbor's published contracts.
@@ -103,8 +102,8 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `err`, with no nested call, conversion, function literal, `&&` or `||` in
   its arguments). Each file has at most 400 lines. Outside the container
   the module namespace is the only top-level type. The container admits private
-  wiring structs and keeps the five public owners in `container.go` for the
-  whole-graph fixtures.
+  wiring structs and keeps the five public owners, each in the file of its
+  subject, for the whole-graph fixtures.
 - Reusable mechanisms live in `pkg`; decisions live in modules.
 
 ### 4. Operations

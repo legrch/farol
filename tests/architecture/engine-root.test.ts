@@ -51,7 +51,7 @@ function check(...files: string[]) {
 
 describe("the one root of the engine", () => {
   it.each([
-    `${engine}/boot/boot.go`,
+    `${engine}/boot/app.go`,
     `${engine}/kernel/domain/fence/fence.go`,
     ...modules.map((name) => `${engine}/modules/${name}/domain/turn/turn.go`),
     "pkg/limit/limit.go",
@@ -68,7 +68,7 @@ describe("the one root of the engine", () => {
     "apps/backend/modules/chat/domain/turn/turn.go",
     "pkg/modules/chat/turn.go",
     // The other places the engine had.
-    "boot/boot.go",
+    "boot/app.go",
     "boot/container/chat_test.go",
     "cmd/farol/main.go",
     "kernel/domain/fence/fence.go",

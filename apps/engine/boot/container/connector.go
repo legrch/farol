@@ -9,12 +9,14 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -22,6 +24,7 @@ import (
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -36,6 +39,82 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
+
+// What the services answer the session for the slot of a root.
+type (
+	connectorPublications struct {
+		publication.Session[*ConnectorParts]
+	}
+	connectorOwners struct {
+		connectorsvc.Session[*ConnectorParts]
+	}
+	connectorRoutes struct {
+		execution.Session[*ConnectorParts]
+	}
+)
+
+// Connector implements the ports of the one connector session of a backend
+// lifetime over one root. The session service is the only writer of the slot.
+type Connector struct {
+	connectorPublications
+	connectorOwners
+	connectorRoutes
+	// Service is the session of the one slot.
+	Service *sessionsvc.Service[*ConnectorParts]
+	// confirmations records that ChatGPT called over a slot's socket.
+	confirmations settingssvc.Confirmations
+	// Lifetime is the backend lifetime and Cancel ends it.
+	Lifetime context.Context
+	Cancel   context.CancelFunc
+	Native   func() computerstore.Files
+	Journal  computerrepo.ConnectorJournal
+	Clock    computerport.Clock
+	Dial     func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
+	// AuditFilter is selected by trusted composition only; nil makes audit
+	// text unavailable.
+	AuditFilter processsvc.AuditScalarFilter
+	// Observe selects the physical workspace observer of one original seal.
+	Observe func(processsvc.Seal) (computerclient.ObservationWorkspace, error)
+	// Log is the root's operations log: on the host pipe, and to the process
+	// attached to a slot under that slot's path authority.
+	Log auditrpc.Pipes
+
+	// root is the publication state of the root and claims consumes one
+	// ingress operation ID in its one claim set.
+	root     *publication.Service
+	claims   func(string) error
+	identify func() computerclient.ConnectorIdentity
+	// status is the Access Store's current approval generation.
+	status func(context.Context) (uint64, bool, error)
+	// edits and commands are the root's mutation owner as it is now, and shell
+	// the selected shell producer, nil when none was composed.
+	edits        func() mutationsvc.Writer
+	commands     func() processsvc.Writer
+	shell        func() computercapability.ShellSelection
+	shellRefusal processdomain.NativeRefusalReason
+	codex        func() *selection.HostRead
+	handoff      func() *handoffsvc.Run
+	typed        workspacerpc.Typed
+	auditSlots   chan struct{}
+	// home answers the ports of the slots. Composition makes it once: ports
+	// compare it.
+	home *sessionsvc.SlotHome[*ConnectorParts]
+}
+
+// ConnectorParts are the parts of one slot the session service never inspects:
+// the host guard and concrete owner, the route with its socket methods and built
+// renewal scope, and the renewal scope once the slot started. The ports write
+// each field once, in that order.
+type ConnectorParts struct {
+	Guard *publication.Guard
+	Owner *connectorsvc.Service
+	Route *execution.Route
+	// Scratch reads a self-test's fixture in the files Route serves; nil without
+	// a workspace.
+	Scratch computerstore.ScratchReader
+	Methods map[string]envelope.Method
+	publication.Renewals
+}
 
 // connector is the one connector of this root. The late parts are read from the
 // root when called.
@@ -52,6 +131,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // shell, codex and handoff answer with what the root has when the connector is
 // called. A nil originalStop or restriction refuses the Close that needs it.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
+
 	edits func() mutationsvc.Writer, commands func() processsvc.Writer, shell func() computercapability.ShellSelection,
 	codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
@@ -142,7 +222,8 @@ func (c *Connector) Commands() processsvc.Root {
 // Writes and Runs are the operations of the edits and of the commands over the
 // root as it is when they are asked for.
 func (c *Connector) Writes() *mutationsvc.Connector { return c.Edits().Connector() }
-func (c *Connector) Runs() *processsvc.Connector    { return c.Commands().Connector() }
+
+func (c *Connector) Runs() *processsvc.Connector { return c.Commands().Connector() }
 
 // Shutdown settles the slot within five seconds and ends the lifetime.
 func (c *Connector) Shutdown() error {

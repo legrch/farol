@@ -25,7 +25,7 @@ import (
 // The settings document, workspace consent and host terminal/drain facts are
 // explicit fixtures. Real host storage/pipe are qualified separately. This is not
 // an Electron/package/installed or real host retirement observation.
-func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation string, body any) *envelope.Outcome {
+func nativeSettingsCall(t *testing.T, runtime *container, method, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -45,23 +45,23 @@ func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation 
 	}
 	return out
 }
-func nativeSettingsPublication(t *testing.T, runtime *nativeRuntime, workspace string, generation int) wire.ComputerAuthorityPublication {
+func nativeSettingsPublication(t *testing.T, runtime *container, workspace string, generation int) wire.ComputerAuthorityPublication {
 	t.Helper()
 	var stat unix.Stat_t
 	if err := unix.Lstat(workspace, &stat); err != nil {
 		t.Fatal(err)
 	}
 	prefix := fmt.Sprint(generation)
-	fence, err := runtime.ingress.Deactivate(context.Background(), "deactivate-"+prefix)
+	fence, err := runtime.computer().ingress.Deactivate(context.Background(), "deactivate-"+prefix)
 	if err != nil {
 		t.Fatal(err)
 	}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: runtime.ingress.computerID, Generation: uint64(generation),
+	approval := authority.Approval{OwnerID: "owner", ComputerID: runtime.computer().ingress.computerID, Generation: uint64(generation),
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "00000000-0000-4000-8000-000000000004", Root: workspace, Access: authority.WriteAccess,
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
-	publication, err := runtime.ingress.Publish(context.Background(), "publish-"+prefix, publishing{withdrawn: *fence, SettingsRevision: prefix, Approval: approval})
+	publication, err := runtime.computer().ingress.Publish(context.Background(), "publish-"+prefix, publishing{withdrawn: *fence, SettingsRevision: prefix, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 	withDeliveryStore(t, runtime, store)
-	out, err := deliveryRoot{owner: runtime.settingsDelivery}.apply(context.Background(), deliveryOperation, request)
+	out, err := deliveryRoot{owner: runtime.computer().settingsDelivery}.apply(context.Background(), deliveryOperation, request)
 	if err != nil || !offered(out) {
 		t.Fatalf("edit: %+v %v", out, err)
 	}
@@ -104,7 +104,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		t.Fatal("receipt not actual bytes")
 	}
 	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
-	if err != nil || string(before) != string(afterChat) || runtime.ingress.consumed() != 0 {
+	if err != nil || string(before) != string(afterChat) || runtime.computer().ingress.consumed() != 0 {
 		t.Fatal("Settings created synthetic Chat/Task authority")
 	}
 	// Exact mutation root survived actual retirement and a distinct backend owner.
@@ -126,7 +126,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	})
 	// Restore the actual saved pending fixture into the distinct delivery owner.
 	withDeliveryStore(t, next, store)
-	restored := deliveryRoot{owner: next.settingsDelivery}
+	restored := deliveryRoot{owner: next.computer().settingsDelivery}
 	redelivered, err := restored.observe(context.Background(), out.Pending)
 	if err != nil || !offered(redelivered) || redelivered.Outcome.Phase != "completed" || redelivered.Outcome.ComputerGeneration != 1 {
 		t.Fatalf("retained result: %+v %v", redelivered, err)
@@ -163,13 +163,13 @@ func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
 	for _, stage := range []string{"pending", "unknown", "memory_only"} {
 		t.Run(stage, func(t *testing.T) {
 			_, runtime := retirementStorageFixture(t, true)
-			viewMutations(runtime.mutations).fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
+			viewMutations(runtime.computer().mutations).fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
 			ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-uncertain", ReceiptDigest: strings.Repeat("a", 64)})
 			if out.Status != "unknown" || ack.Status != "refused" {
 				t.Fatal("uncertain mutation licensed successor", out, ack)
 			}
-			head, err := runtime.handoffRepo.Load(context.Background())
+			head, err := runtime.chat().handoffRepo.Load(context.Background())
 			if err != nil || head.Record != nil {
 				t.Fatal("retirement publication preceded mutation gate", err)
 			}

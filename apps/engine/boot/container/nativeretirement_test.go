@@ -66,12 +66,12 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.
-func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *nativeRuntime) {
+func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *container) {
 	return retirementStorageFixtureAs(t, mutations, false, "owner", false, func(*NativeLaunch) {})
 }
 
 // retirementStorageFixtureAs changes the launch before its runtime is built.
-func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, change func(*NativeLaunch), desktopName ...string) (NativeLaunch, *nativeRuntime) {
+func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, change func(*NativeLaunch), desktopName ...string) (NativeLaunch, *container) {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
@@ -149,7 +149,7 @@ func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, own
 	})
 	return launch, runtime
 }
-func preparedTerminal(t *testing.T, runtime *nativeRuntime) wire.CoreTerminalObservation {
+func preparedTerminal(t *testing.T, runtime *container) wire.CoreTerminalObservation {
 	t.Helper()
 	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "ok" {
@@ -461,12 +461,12 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified, connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(probe)}
+			state := &container{buildID: BuildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(probe), computers: computerOwners{connector: &Connector{}}}
 			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}
-			got := recorded{delivery: state.settingsDelivery != nil, connected: state.ingress.mutations != nil, history: state.history != nil, read: state.codexRead != nil}
-			if got != row.recorded || (state.ingress.codexRead != nil) != got.read || (state.historyAuthority != nil) != got.history || (state.retiredArchive != nil) != got.history {
+			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().codexRead != nil}
+			if got != row.recorded || (state.computer().ingress.codexRead != nil) != got.read || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
 				t.Errorf("recorded %+v", got)
 			}
 			// The lost claim or the damaged root may also fail Close.
@@ -542,7 +542,7 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 					t.Error(err)
 				}
 			}()
-			if (runtime.ingress.processes != nil) != usable {
+			if (runtime.computer().ingress.processes != nil) != usable {
 				t.Error("Shell selection", usable)
 			}
 		})
@@ -633,12 +633,12 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 				chat, custody = composed.fresh.Root().Path, filepath.Join(chat, "fresh-session.claim")
 			}
 			// The stage owner keeps the close failure of a descriptor it lent.
-			if err := composed.stageOwner.Run(context.Background(), func(_ context.Context, fd int, _ port.Root) error {
+			if err := composed.computer().stageOwner.Run(context.Background(), func(_ context.Context, fd int, _ port.Root) error {
 				return unix.Close(fd)
 			}); err == nil {
 				t.Fatal("lost stage descriptor accepted")
 			}
-			ledger := viewMutations(composed.mutations)
+			ledger := viewMutations(composed.computer().mutations)
 			underLedgerGate(ledger, func() {
 				held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() {})
 				editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
@@ -701,7 +701,7 @@ func requireNoSuccessor(t *testing.T, launch NativeLaunch) {
 
 // requireSpentRetirement requires the one attempt to stay claimed with nothing
 // to acknowledge and no handoff step on disk.
-func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *nativeRuntime) {
+func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *container) {
 	t.Helper()
 	if again := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"}); again.Status != "refused" || again.Code != "CHAT_HANDOFF_REFUSED" {
 		t.Fatal("second prepare", again)
@@ -732,7 +732,7 @@ func statefulLaunch(t *testing.T, launch NativeLaunch) NativeLaunch {
 
 // documentQuiesced asks for a state later than any: only a retired document
 // answers without one.
-func documentQuiesced(t *testing.T, runtime *nativeRuntime) bool {
+func documentQuiesced(t *testing.T, runtime *container) bool {
 	t.Helper()
 	out, err := documentNext(context.Background(), runtime, 100*time.Millisecond)
 	if err != nil {
@@ -752,7 +752,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	const none = 11
 	type owners struct {
 		launch  NativeLaunch
-		runtime *nativeRuntime
+		runtime *container
 		reader  *nativeCodexReadFixture
 		store   *deliveryStoreFixture
 	}
@@ -770,22 +770,22 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 		}},
 		"computer-ingress": {failed: 2, fault: func(_ *testing.T, o *owners) {
-			o.runtime.ingress.held.Fence.Lock()
-			defer o.runtime.ingress.held.Fence.Unlock()
-			o.runtime.ingress.rootState().SetRevision(math.MaxUint64)
+			o.runtime.computer().ingress.held.Fence.Lock()
+			defer o.runtime.computer().ingress.held.Fence.Unlock()
+			o.runtime.computer().ingress.rootState().SetRevision(math.MaxUint64)
 		}},
 		"settings-delivery": {failed: 4, fault: func(t *testing.T, o *owners) {
 			withDeliveryStore(t, o.runtime, deliveryLoadFault{o.store, errors.New("controlled unsettled Settings snapshot")})
 		}},
 		"process-drain": {failed: 5, fault: func(_ *testing.T, o *owners) {
-			ledger := viewMutations(o.runtime.mutations)
+			ledger := viewMutations(o.runtime.computer().mutations)
 			// An attempt without a collector cannot be joined.
 			underLedgerGate(ledger, func() {
 				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: processsvc.Fixture{}.Attempt()})
 			})
 		}},
 		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {
-			parent := viewMutations(o.runtime.mutations).selftest
+			parent := viewMutations(o.runtime.computer().mutations).selftest
 			if !beginParent(parent, "unknown-parent", func() {}) {
 				t.Fatal("parent refused")
 			}
@@ -814,7 +814,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if _, err := unsettled.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err == nil {
 				t.Fatal("unsettled admissions froze")
 			}
-			o.runtime.chat = unsettled
+			o.runtime.chat().lifecycle = unsettled
 		}},
 		"chat-retirement": {failed: 8, fault: func(t *testing.T, o *owners) {
 			refuse, allow := creationRefusal(filepath.Join(o.launch.Profile.Root, "chat"))
@@ -835,10 +835,10 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			var refused error
 			go func() {
 				defer close(done)
-				_, refused = o.runtime.browser.Exchange(ctx, bridge.DisposeCommand{Lease: lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
+				_, refused = o.runtime.chat().browser.Exchange(ctx, bridge.DisposeCommand{Lease: lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
 			}()
 			deadline := time.Now().Add(5 * time.Second)
-			for o.runtime.browser.State().Live == 0 {
+			for o.runtime.chat().browser.State().Live == 0 {
 				select {
 				case <-done:
 					t.Fatal("browser call refused", refused)
@@ -861,7 +861,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = runtime.Close() })
 			o := &owners{launch: launch, runtime: runtime, reader: newNativeCodexReadFixture(t), store: currentDeliveryStore(launch)}
-			runtime.codexRead = o.reader.run.codexRead
+			runtime.task().codexRead = o.reader.run.task().codexRead
 			withDeliveryStore(t, runtime, o.store)
 			journal := chatJournalBytes(t, launch)
 			if row.fault != nil {
@@ -876,10 +876,10 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if out.Status != status || out.Code != code {
 				t.Errorf("answer %q %q", out.Status, out.Code)
 			}
-			ledger := viewMutations(runtime.mutations)
+			ledger := viewMutations(runtime.computer().mutations)
 			ran := map[int]bool{}
-			ran[2] = runtime.ingress.rootState().Retiring()
-			_, admitted := runtime.historyAuthority.AdmitHistoryRead(context.Background())
+			ran[2] = runtime.computer().ingress.rootState().Retiring()
+			_, admitted := runtime.chat().historyAuthority.AdmitHistoryRead(context.Background())
 			ran[3] = admitted != nil
 			ran[4] = o.store.reads > 0
 			ran[5] = ledger.fixture().State().Draining
@@ -892,7 +892,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			ran[6] = !beginParent(ledger.selftest, "probe", func() {})
 			finishParent(ledger.selftest, false)
 			ran[8] = !bytes.Equal(journal, chatJournalBytes(t, launch))
-			ran[9] = runtime.browser.State().Quiesced
+			ran[9] = runtime.chat().browser.State().Quiesced
 			// The last step, the end of the document's waits, has no way to fail.
 			ran[10] = documentQuiesced(t, runtime)
 			if row.failed != 1 {

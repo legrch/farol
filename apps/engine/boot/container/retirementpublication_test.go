@@ -18,9 +18,9 @@ import (
 )
 
 // freshSessionMethods are the methods of the session alone, without the guard.
-func freshSessionMethods(t *testing.T, r *nativeRuntime) map[string]envelope.Method {
+func freshSessionMethods(t *testing.T, r *container) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Session(r.fresh != nil, r.session))
+	methods, err := invocation.Open(bind.Session(r.fresh != nil, r.chat().session))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
 	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("lost publication", out)
@@ -100,7 +100,7 @@ func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("unknown reader close", prepared)
 	}
-	if f.run.ingress.rootState().Retiring() || f.run.browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
+	if f.run.computer().ingress.rootState().Retiring() || f.run.chat().browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
 		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
 	}
 }

@@ -920,7 +920,7 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 		}
 	}
 	// Its one constructor is the only production mention, and nothing calls that.
-	if constructed != nil || !slices.Equal(captured, []string{"../../../apps/engine/boot/container/newtask.go"}) {
+	if constructed != nil || !slices.Equal(captured, []string{"../../../apps/engine/boot/container/task.go"}) {
 		t.Fatal("a production caller composes a workflow", constructed, captured)
 	}
 }

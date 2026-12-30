@@ -193,18 +193,18 @@ func TestNativeFreshShellChild(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if r.ingress.processes == nil || r.mutations == nil {
+	if r.computer().ingress.processes == nil || r.computer().mutations == nil {
 		t.Fatal("full fresh native Shell/mutation composition absent")
 	}
-	if viewMutations(r.mutations).staging().Baseline() != (f.Generation == 1) {
-		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, viewMutations(r.mutations).staging().Baseline())
+	if viewMutations(r.computer().mutations).staging().Baseline() != (f.Generation == 1) {
+		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, viewMutations(r.computer().mutations).staging().Baseline())
 	}
 	// Explicit disposable workspace consent, through the root's publication.
 	var ws unix.Stat_t
 	if err := unix.Lstat(f.Workspace, &ws); err != nil {
 		t.Fatal(err)
 	}
-	fence, err := r.ingress.Deactivate(context.Background(), "shell-deactivate")
+	fence, err := r.computer().ingress.Deactivate(context.Background(), "shell-deactivate")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}, ShellVerified: true}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, FilePolicy: authority.RootScopedFiles,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
-	publication, err := r.ingress.Publish(context.Background(), "shell-publish", publishing{withdrawn: *fence, SettingsRevision: strconv.Itoa(generation), Approval: approval})
+	publication, err := r.computer().ingress.Publish(context.Background(), "shell-publish", publishing{withdrawn: *fence, SettingsRevision: strconv.Itoa(generation), Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,9 +264,9 @@ func TestNativeFreshShellChild(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("original terminal publication missing")
 	}
-	viewMutations(r.mutations).fixture().Gate().Lock()
-	receipt := viewMutations(r.mutations).fixture().Records()[op].Process.Publication()
-	viewMutations(r.mutations).fixture().Gate().Unlock()
+	viewMutations(r.computer().mutations).fixture().Gate().Lock()
+	receipt := viewMutations(r.computer().mutations).fixture().Records()[op].Process.Publication()
+	viewMutations(r.computer().mutations).fixture().Gate().Unlock()
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {
 		t.Fatal("actual Shell write absent", err)

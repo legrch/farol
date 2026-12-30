@@ -18,13 +18,13 @@ type NativeLaunch = launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 
 // Shared wire invocation for CPU and native retirement tests. Native fixtures
 // retain their Darwin build constraints and explicit native-lane admission.
-func retirementCall(t *testing.T, runtime *nativeRuntime, name string, body any) *envelope.Outcome {
+func retirementCall(t *testing.T, runtime *container, name string, body any) *envelope.Outcome {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Retirement: runtime.retirement}))
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Retirement: runtime.chat().retirement}))
 	if err != nil {
 		t.Fatal(err)
 	}

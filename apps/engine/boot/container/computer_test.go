@@ -175,7 +175,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	defer cancel()
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
 	launch := NativeLaunch{OwnerID: "owner", ComputerID: "computer"}
-	owned := &owners{profile: &profile.Qualified{}, store: &accessrepo.Store{}, chat: &chatlifecycle.Service{}, mutationStore: &mutationrepo.Repository{}}
+	owned := &container{profile: &profile.Qualified{}, chats: chatOwners{lifecycle: &chatlifecycle.Service{}}, computers: computerOwners{store: &accessrepo.Store{}, mutationStore: &mutationrepo.Repository{}}}
 	stores := &storageArea{launch: launch, owned: owned}
 	chats := &chatArea{lifetime: ctx, launch: launch, scope: journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}, peer: peer, stores: stores, owned: owned}
 	computers := &computerArea{lifetime: ctx, buildID: "build", launch: launch, peer: peer, stores: stores, owned: owned, files: &filesystem.Policies{}}
@@ -186,30 +186,25 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "retirement", func() (*chathandoff.Retirement, error) { return chats.retirement(), nil })
 	keptOnce(t, "exchange", chats.exchange)
 	keptOnce(t, "browser", chats.physical)
-	owned.conversations = keptOnce(t, "conversations", chats.conversations)
-	owned.ingress = keptOnce(t, "ingress", computers.ingress)
+	owned.chat().conversations = keptOnce(t, "conversations", chats.conversations)
+	owned.computer().ingress = keptOnce(t, "ingress", computers.ingress)
 	keptOnce(t, "connector journal", computers.journal)
-	owned.connector = keptOnce(t, "connector", computers.connector)
+	owned.computer().connector = keptOnce(t, "connector", computers.connector)
 	keptOnce(t, "stop owner", func() (*stop.Capability, error) { return computers.stopOwner(), nil })
 	facts, slot := newAdmissions()
-	run := &nativeRuntime{buildID: "build"}
-	run.ingress, run.store, run.connector = owned.ingress, owned.store, owned.connector
-	run.desktopFacts, run.slot = facts, slot
-	run.custody = new(custodysvc.Service)
+	run := &container{buildID: "build"}
+	run.computer().ingress, run.computer().store, run.computer().connector = owned.computer().ingress, owned.computer().store, owned.computer().connector
+	run.computer().desktopFacts, run.computer().slot = facts, slot
+	run.computer().custody = new(custodysvc.Service)
 	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service), nil)
 	area.compose()
 	keptOnce(t, "stage owner", stores.stage)
-	owned.mutations = keptOnce(t, "mutations", settings.mutations)
+	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 }
 
 func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
-	run := owners{
-		profile: new(profile.Qualified), store: new(accessrepo.Store), journal: new(chatrepo.Repository),
-		browser: new(exchange.Exchange), results: new(result.Native), chat: new(chatlifecycle.Service),
-		conversations: new(ChatIngress), ingress: new(ComputerIngress), connector: new(Connector),
-		tabs: new(registry.Service),
-	}
+	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Service), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
 	if err := run.required(NativeLaunch{}); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +218,7 @@ func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	run.connector = nil
+	run.computer().connector = nil
 	if err := run.required(NativeLaunch{}); err == nil || !strings.Contains(err.Error(), "connector") {
 		t.Fatal(err)
 	}

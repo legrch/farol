@@ -2,8 +2,6 @@ package container
 
 import (
 	"context"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"sync"
 	"time"
 
@@ -16,34 +14,28 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/journal"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
-	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	childinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/child"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
-	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -52,6 +44,21 @@ import (
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/netgex/rpc"
 )
+
+// writeOwner composes a qualified exclusive journal/native owner of one root. Its
+// bounded operation ledger also owns prepared external connector attempts;
+// closing a connector must not discard their uncertainty or retirement fences.
+// It never provisions/migrates storage or translates legacy Settings Task IDs.
+// NativeRuntime owns this journal only in a qualified version 2 profile. The
+// host route and legacy writer cutover have separate acceptance gates.
+type writeOwner struct {
+	mutationsvc.Root
+	// The one ledger owns the records, their admission state and the one
+	// ledger lock; the self-test service owns the self-test state that lock
+	// guards and reaches it only through its own view.
+	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+	SelfTest *selftestsvc.Service
+}
 
 // WriteOwner joins the root to one ledger after checking the required engines.
 func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *claimcap.Capability) (*writeOwner, error) {
@@ -153,8 +160,11 @@ func (o *writeOwner) Delivery(store computerdelivery.Store) (*computerdelivery.C
 func (o *writeOwner) retirement() selftestsvc.Retirement {
 	return selftestsvc.Retirement{SelfTest: o.SelfTest}
 }
-func (o *writeOwner) StopSelfTest() error   { return o.retirement().StopSelfTest() }
-func (o *writeOwner) JoinSelfTest() error   { return o.retirement().JoinSelfTest() }
+
+func (o *writeOwner) StopSelfTest() error { return o.retirement().StopSelfTest() }
+
+func (o *writeOwner) JoinSelfTest() error { return o.retirement().JoinSelfTest() }
+
 func (o *writeOwner) JoinCollectors() error { return o.retirement().JoinCollectors() }
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
@@ -183,6 +193,7 @@ func SelfTestBoundary() selftestsvc.Boundary {
 // ConnectorSelfTest is the self-test of a root over one slot of connector.
 // Everything is read from the root when called.
 func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *Connector, scratch func() selftestsvc.Scratch, joined func() bool,
+
 	shell func() computercapability.ShellSelection) func(*sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
 	return func(slot *sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
@@ -231,33 +242,10 @@ func TypedCalls() (workspacerpc.Typed, error) {
 		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
 }
 
-// SupportReport is the role of the one-shot report, for a computer whose core
-// does not run: it opens no log, no settings and no state.
-func SupportReport() evidencecommand.Dependencies {
-	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
-		Files: evidencerepo.File{}, Timers: systemclock.System{}})
-	return evidencecommand.Dependencies{Export: evidencerpc.Export(publisher)}
-}
-
-// ComputerHost is the service of an engine without a desktop, which starts this
-// binary as its child under the build that runs it.
-func ComputerHost(buildID string) *run.Service {
-	return run.New(run.Dependencies{Engines: childinfra.Entry{BuildID: buildID}, Programs: tunnelinfra.Programs{}, Timers: systemclock.System{}, Now: time.Now})
-}
-
-// ComputerServer is the role of the command that serves the Computer tools to a
-// client of the Model Context Protocol.
-func ComputerServer() (*dispatch.Service, error) {
-	clock, ids := systemclock.System{}, connectorinfra.IDs{}
-	journals := journal.New(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
-	tools := registry.New(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
-	return dispatch.New(dispatch.Dependencies{Entry: connectorinfra.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
-}
-
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *owners) supportOver(log *auditsvc.Service) func() *evidencerpc.Server {
+func (o *computerOwners) supportOver(log *auditsvc.Service) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
 		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: auditsvc.Evidence{Log: log},
 			Settings: settingssvc.Evidence{Settings: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))

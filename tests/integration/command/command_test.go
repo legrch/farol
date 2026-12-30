@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 )
 
-// These tests pin the one-shot command dispatch of boot.Run: which first tokens are
+// These tests pin the one-shot command dispatch of App.Run: which first tokens are
 // recognised, and the exit code, stdout bytes and diagnostics bytes of every
 // command and of serve on inputs that are refused before any filesystem,
 // descriptor or network effect. They are characterization of today's behavior;
@@ -170,7 +170,7 @@ func TestApplicationRunPinsCommandRefusals(t *testing.T) {
 			if len(c.args) > 0 && c.args[0] == "serve" {
 				in, stdout = input, out
 			}
-			code := boot.Run(c.args, in, stdout, &diagnostics)
+			code := runEngine(c.args, in, stdout, &diagnostics)
 			if code != c.code {
 				t.Fatalf("exit code = %d, want %d (diagnostics %q)", code, c.code, diagnostics.String())
 			}
@@ -212,9 +212,9 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 		{"record-native-terminal2", "--profile", "p1"},
 	} {
 		var diagnostics bytes.Buffer
-		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		code := runEngine(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
 		if code != 2 || diagnostics.String() != applicationUsage {
-			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
+			t.Errorf("App.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), applicationUsage)
 		}
 	}
 }
@@ -225,7 +225,7 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
 		var diagnostics bytes.Buffer
-		boot.Run([]string{name, "unexpected"}, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		runEngine([]string{name, "unexpected"}, applicationUntouched{}, applicationUntouched{}, &diagnostics)
 		if diagnostics.String() == applicationUsage {
 			t.Errorf("%s fell through to the unknown-command usage", name)
 		}
@@ -260,8 +260,8 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 	}
 	for _, args := range [][]string{{desktopLauncherCommand}, {desktopLauncherCommand, "unexpected"}} {
 		var diagnostics bytes.Buffer
-		if code := boot.Run(args, read, write, &diagnostics); code != 78 || diagnostics.String() != want {
-			t.Errorf("boot.Run(%q) with files = %d, %q; want 78, %q", args, code, diagnostics.String(), want)
+		if code := runEngine(args, read, write, &diagnostics); code != 78 || diagnostics.String() != want {
+			t.Errorf("App.Run(%q) with files = %d, %q; want 78, %q", args, code, diagnostics.String(), want)
 		}
 	}
 	// The launcher wrote nothing to stdout in either call.
@@ -281,7 +281,7 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		"stdout": {read, applicationUntouched{}},
 	} {
 		var diagnostics bytes.Buffer
-		if code := boot.Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
+		if code := runEngine([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
 			t.Errorf("non-file %s = %d, %q; want 78 and no diagnostics", name, code, diagnostics.String())
 		}
 	}
@@ -455,9 +455,9 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 			var diagnostics bytes.Buffer
 			// A refusal answers a handshake if the peer sent one.
 			in, out := &applicationInput{}, &applicationOutput{}
-			code := boot.Run(c.args, in, out, &diagnostics)
+			code := runEngine(c.args, in, out, &diagnostics)
 			if code != c.code || diagnostics.String() != c.diagnostics {
-				t.Fatalf("boot.Run(%q) = %d, %q; want %d, %q", c.args, code, diagnostics.String(), c.code, c.diagnostics)
+				t.Fatalf("App.Run(%q) = %d, %q; want %d, %q", c.args, code, diagnostics.String(), c.code, c.diagnostics)
 			}
 		})
 	}
@@ -474,7 +474,7 @@ func TestServeChildProcess(t *testing.T) {
 	if err := json.Unmarshal([]byte(encoded), &args); err != nil {
 		t.Fatal(err)
 	}
-	os.Exit(boot.Run(args, os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(runEngine(args, os.Stdin, os.Stdout, os.Stderr))
 }
 
 // serveChild runs serve in a child of this test binary with third as its
@@ -672,7 +672,7 @@ func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 				args := append([]string{"serve", "--state-directory=" + state, "--home=" + state}, strings.Fields(step.args)...)
 				in, out := &applicationInput{}, &applicationOutput{}
 				var diagnostics bytes.Buffer
-				code := boot.Run(args, in, out, &diagnostics)
+				code := runEngine(args, in, out, &diagnostics)
 				if code != step.code || diagnostics.String() != step.diagnostics || out.Len() != 0 {
 					t.Errorf("%s (%s): serve = %d, %q, %q; want %d, %q", step.name, step.args, code, out.String(), diagnostics.String(), step.code, step.diagnostics)
 				}
@@ -784,4 +784,14 @@ func serveDirectory(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return state
+}
+
+// runEngine runs one application over these arguments and streams, as
+// apps/engine/cmd/farol does.
+func runEngine(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	app, err := boot.New()
+	if err != nil {
+		app = new(boot.App)
+	}
+	return app.Run(args, in, out, diagnostics)
 }

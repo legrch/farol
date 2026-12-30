@@ -28,7 +28,6 @@ import (
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -80,7 +79,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	return launchOwners{fence, lifetime}, nil
 }
 
-func (r *owners) openLaunchRoot(directory string) (err error) {
+func (r *container) openLaunchRoot(directory string) (err error) {
 	r.launch, err = newLaunchOwners(directory)
 	return err
 }
@@ -142,7 +141,7 @@ func ContextFences(directory string) (client.ContextFences, error) {
 type storageArea struct {
 	buildID, generation string
 	launch              launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
-	owned               *owners
+	owned               *container
 	// computer and chat are the profile roots the start verified; a fresh
 	// session replaces chat.
 	computer, chat profile.Root
@@ -160,47 +159,47 @@ func (a *storageArea) binding() accessrepo.Binding {
 
 // typed are the methods of the typed contracts, as far as this launch has their
 // services.
-func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
-	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
+func (r *container) typed() (map[string]envelope.Method, error) {
+	claim, state := r.computer().settingsClaim, settingsrpc.New(r.computer().settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
-			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat,
-			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Service, Reads: r.reads, Browser: r.browser,
+			Archive: r.chat().retiredArchive, History: r.chat().history, Operations: r.chat().operations, Saved: r.chat().savedChat,
+			Sender: r.chat().conversations.Sender, Tasks: r.chat().prepared, Retirement: r.chat().retirement,
+			Turns: r.chat().conversations.Service, Reads: r.chat().reads, Browser: r.chat().browser,
 		}),
-		bind.Session(r.fresh != nil, r.session),
-		bind.Route(r.codexRoute, claim),
-		bind.Model(r.modelRollback, claim),
-		bind.Registry(r.tabs),
-		bind.HandoffOwner(r.handoff.Owner()),
+		bind.Session(r.fresh != nil, r.chat().session),
+		bind.Route(r.task().codexRoute, claim),
+		bind.Model(r.task().modelRollback, claim),
+		bind.Registry(r.chat().tabs),
+		bind.HandoffOwner(r.task().handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),
-		bind.Host(r.desktopFacts),
-		bind.Settings(r.settings, claim),
+		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root)),
+		bind.Host(r.computer().desktopFacts),
+		bind.Settings(r.computer().settings, claim),
 		// A launch without a settings document has no owner of the key either.
-		bind.Custody(r.custody, state, claim),
-		bind.Folders(r.folders, state, r.folderAdmissions, claim),
-		bind.Authority(r.reserving.Authority, state, claim),
-		bind.Connection(r.connection, state, claim),
-		bind.Connector(r.connector.Service),
-		bind.SelfTest(r.connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
-			return r.ingress.selfTest(r.connector)
+		bind.Custody(r.computer().custody, state, claim),
+		bind.Folders(r.computer().folders, state, r.computer().folderAdmissions, claim),
+		bind.Authority(r.computer().reserving.Authority, state, claim),
+		bind.Connection(r.computer().connection, state, claim),
+		bind.Connector(r.computer().connector.Service),
+		bind.SelfTest(r.computer().connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
+			return r.computer().ingress.selfTest(r.computer().connector)
 		})),
-		bind.Support(evidencerpc.Where(r.settings != nil && r.support != nil, r.support), claim),
+		bind.Support(evidencerpc.Where(r.computer().settings != nil && r.computer().support != nil, r.computer().support), claim),
 	)
 }
 
 // Methods is the runtime's whole method set, offered only while it is open and
 // holds every owner the set needs.
-func (r *nativeRuntime) Methods() (map[string]envelope.Method, error) {
-	return launchcommand.Offer(r, (*nativeRuntime).ready, (*nativeRuntime).methods)
+func (r *container) Methods() (map[string]envelope.Method, error) {
+	return launchcommand.Offer(r, (*container).ready, (*container).methods)
 }
 
-func (r *nativeRuntime) ready() bool {
-	return launchcommand.Ready(r.lifetime.Closed(), r.ingress != nil, r.browser != nil, r.conversations != nil)
+func (r *container) ready() bool {
+	return launchcommand.Ready(r.lifetime.Closed(), r.computer().ingress != nil, r.chat().browser != nil, r.chat().conversations != nil)
 }
 
-func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
+func (r *container) methods() (map[string]envelope.Method, error) {
 	typed, err := r.typed()
 	if err != nil {
 		return nil, err
@@ -208,22 +207,11 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
-		r.ingress.Methods(),
-		r.connector.Methods())
+		r.computer().ingress.Methods(),
+		r.computer().connector.Methods())
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
-	admitted := sessionrpc.Admitted(r.session, r.lifetime.Closed)
+	admitted := sessionrpc.Admitted(r.chat().session, r.lifetime.Closed)
 	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil
-}
-
-// closeCodexRead shuts the read before the handoff ends the lifetime they share,
-// ends the handoff, which joins its calls, and then ends the read, which lets go
-// of the scratch. Each is asked whatever the one before it said, and what every
-// one of them left is told.
-func (r *nativeRuntime) closeCodexRead() error {
-	_, shut := r.codexRead.Shut(context.Background(), selection.ShutCommand{})
-	retired := r.handoff.Retire(context.Background())
-	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
-	return errors.Join(shut, retired, err)
 }
