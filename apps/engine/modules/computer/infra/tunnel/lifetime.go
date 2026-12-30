@@ -8,7 +8,7 @@ import (
 
 // What is reported about one tunnel's lifetime. A report is a fact for the
 // operations log: it can change no start, stop or ownership. The phase is the
-// one at the moment of the report.
+// one at the moment of the report, unless the report names the one it was seen in.
 
 // lifetime is what reports are tagged with and counted by, guarded by
 // Supervisor.mutex.
@@ -33,22 +33,26 @@ func (s *Supervisor) report(r *run, report tunnel.Report) {
 	key := report.Source + ":" + report.Event
 	seen := r.life.reported[key]
 	r.life.reported[key] = true
-	report.Phase, report.RuntimeGeneration, report.Forced = r.life.phase, r.generation, r.life.forced
+	if report.Phase == "" {
+		report.Phase = r.life.phase
+	}
+	report.RuntimeGeneration, report.Forced = r.generation, r.life.forced
 	s.mutex.Unlock()
 	if !seen {
 		s.config.Report(report)
 	}
 }
 
-// reportClient says what the anchor said of the client, or that it said nothing.
-func (s *Supervisor) reportClient(r *run, said bool, exit tunnel.Exit) {
+// reportClient says what the anchor said of the client, or that it said nothing,
+// in the phase of the moment it was seen.
+func (s *Supervisor) reportClient(r *run, phase string, said bool, exit tunnel.Exit) {
 	switch {
 	case !said:
-		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "disconnect", Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
+		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "disconnect", Phase: phase, Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
 	case !exit.Exited:
-		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "error", Code: "CONNECTOR_TUNNEL_ERROR", Unknown: true})
+		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "error", Phase: phase, Code: "CONNECTOR_TUNNEL_ERROR", Unknown: true})
 	default:
-		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", ExitCode: detached(&exit).Code, Signal: exit.Signal})
+		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Phase: phase, Code: "CONNECTOR_TUNNEL_EXIT", ExitCode: detached(&exit).Code, Signal: exit.Signal})
 	}
 }
 

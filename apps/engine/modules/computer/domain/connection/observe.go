@@ -112,7 +112,7 @@ func Observe(facts Facts, sample *Sample) Observation {
 	}
 	// Component observed_at records a transition, not the time of this read.
 	// Only snapshot_at bounds observation freshness; historical facts never
-	// extend that bound or establish an attachment.
+	// extend that bound or confirm a call from ChatGPT.
 	if poll.State == "stopped" {
 		return withState(observation, StateUnobserved, reasonPollingStopped)
 	}

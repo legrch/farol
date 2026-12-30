@@ -6,7 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -29,7 +30,7 @@ type ConnectResult struct {
 	Outcome
 	Step     Step
 	Recovery *connector.KeyRecovery
-	Polling  *Polling
+	Polling  *domain.Polling
 }
 
 // Effects records what this command did, even when a later health check failed.
@@ -127,10 +128,6 @@ func (r *ConnectResult) finish() {
 // Step is where saving and connecting ended.
 type Step string
 
-func currentRuntime(held connector.Settings, process connector.Process, build string) bool {
-	return process.Running && held.Connector.TunnelClient != nil && held.Connector.TunnelID != nil && held.Connector.Credential == connector.CredentialStored && connector.AdmitHealth(held, build, process.Runtime) == nil
-}
-
 func (s *Service) discover(ctx context.Context, held connector.Settings, fixture string) connector.Recorded {
 	if err := connector.AdmitClient(held, false); err != nil {
 		return connector.Recorded{Status: Refused, Code: err.Error()}
@@ -173,7 +170,7 @@ func (s *Service) discover(ctx context.Context, held connector.Settings, fixture
 	return s.deps.Clients.SaveClient(ctx, chosen, held.Revision)
 }
 
-func (s *Service) health(ctx context.Context, process connector.Process) (*Polling, string) {
+func (s *Service) health(ctx context.Context, process connector.Process) (*domain.Polling, string) {
 	sample, code := s.deps.Health.SampleHealth(ctx, process.Runtime)
 	if code != "" {
 		return nil, code
@@ -185,5 +182,5 @@ func (s *Service) health(ctx context.Context, process connector.Process) (*Polli
 	if err != nil {
 		return nil, "CONNECTOR_POLLING_EXPIRED"
 	}
-	return &Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: state, ObservedAtMillis: at}, ""
+	return &domain.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: state, ObservedAtMillis: at}, ""
 }

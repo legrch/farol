@@ -73,6 +73,8 @@ type Closure struct {
 // Process is the connector process as this process holds it.
 type Process struct {
 	Running, Unresolved, Starting bool
+	// Ended: the end of the client was seen, while its group is still owned.
+	Ended bool
 	// Unrecorded: what is unresolved could not be recorded, so no Stop settles it.
 	Unrecorded bool
 	// Recovering: what starts is the recovery of a lost connector.

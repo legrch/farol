@@ -86,3 +86,12 @@ func TestConnectionStartIntents(t *testing.T) {
 		}
 	}
 }
+
+func TestStateTellsAnEndedClientFromItsOwnedGroup(t *testing.T) {
+	for _, exit := range []*tunnel.Exit{nil, {}, {Exited: true}} {
+		starts := Connection{Owner: New(Dependencies{Slot: new(admission.Slot), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})}
+		if got := starts.State(); !got.Running || got.Ended != (exit != nil) {
+			t.Fatalf("%+v: %+v", exit, got)
+		}
+	}
+}

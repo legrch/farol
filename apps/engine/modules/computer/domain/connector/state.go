@@ -6,11 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// The saved connector settings as the connector rules read them. The desktop
-// stays the only writer of config.json: it sends these values and applies the
-// returned Delta. Field names are the ones the file stores, and every time is
-// canonical text the caller supplies.
-
 // RuntimeState is the last known state of the connector process.
 type RuntimeState string
 
@@ -141,7 +136,8 @@ type Computer struct {
 	Verification *Verification `json:"verified"`
 }
 
-// Settings is one revision of the facts above.
+// Settings is one revision of the facts the connector rules read. The settings
+// writer applies the returned Delta. Times are canonical text from the caller.
 type Settings struct {
 	Revision  uint64    `json:"revision"`
 	Computer  Computer  `json:"computer"`

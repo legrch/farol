@@ -1,6 +1,5 @@
-// Package connection judges the health of the control plane connection and
-// says what is told about it, and holds the facts of one open and of one
-// recovery of the connection.
+// Package connection judges saved connector state, socket calls and live
+// observations of the control plane.
 package connection
 
 import (
@@ -131,7 +130,7 @@ const (
 )
 
 // Observation is presentation only. It cannot clear an unknown effect,
-// authorize recovery, or establish ChatGPT attachment or owner-command success.
+// authorize recovery, or confirm a ChatGPT call or owner-command success.
 type Observation struct {
 	State                      State
 	Reason                     Reason
@@ -160,6 +159,15 @@ func pending(observation Observation, facts Facts, reason Reason) Observation {
 		state = StateReconnecting
 	}
 	return withState(observation, state, reason)
+}
+
+// Polling holds the local observation of the runtime that passed the check.
+type Polling struct {
+	ComputerGeneration uint64
+	Runtime            string
+	Binding            wire.Binding
+	State              string
+	ObservedAtMillis   uint64
 }
 
 // Attempt names an open whose answer was lost, or said that nothing
