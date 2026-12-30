@@ -143,9 +143,14 @@ export async function restoreLaunch(launchFile: string, bytes: Buffer) {
 /** Tells the core what the desktop knows and connects over the stand-in. */
 export async function connectStandIn(
   call: (method: string, body: Json) => Promise<unknown>,
-  input: Readonly<{ root: string; home: string; executable: StandIn }>,
+  input: Readonly<{
+    root: string;
+    home: string;
+    engine: string;
+    executable: StandIn;
+  }>,
 ): Promise<void> {
-  const { root, home, executable } = input;
+  const { root, home, engine, executable } = input;
   // Go recovers before it lets a connector start. This host opens no registry,
   // so the recovery concludes and answers no state.
   await call("task.context.recover", {}).catch(() => undefined);
@@ -156,8 +161,9 @@ export async function connectStandIn(
     configuring: false,
     fresh: false,
     resources: {
-      executable: process.execPath,
-      directory: root,
+      // The headless host runs the engine itself. Go rechecks its bundle.
+      executable: engine,
+      directory: path.dirname(engine),
       home,
       temp: root,
       client: executable,
