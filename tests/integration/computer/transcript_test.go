@@ -6,7 +6,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -200,18 +202,28 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 		t.Fatal(err)
 	}
 	r.stdin = stdin
-	stdout, err := r.cmd.StdoutPipe()
+	// Own the pipe so Wait can observe an early exit without closing the
+	// reader before the last answer has been read.
+	stdout, writer, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.stdout = stdout
+	defer stdout.Close()
+	r.cmd.Stdout = writer
 	r.cmd.Stderr = r
-	if err := r.cmd.Start(); err != nil {
+	err = r.cmd.Start()
+	_ = writer.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
 	accepted := make(chan struct{})
-	// read is closed when stdout has ended, exited when the process has.
-	var read, exited chan struct{}
+	exited := make(chan struct{})
+	go func() {
+		_ = r.cmd.Wait()
+		close(exited)
+	}()
+	var read chan struct{}
 	// However the scene ends, nothing of it outlives it.
 	defer func() {
 		_ = listener.Close()
@@ -221,18 +233,16 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 		if read != nil {
 			<-read
 		}
-		if exited != nil {
-			<-exited
-		} else {
-			_ = r.cmd.Wait()
-		}
+		<-exited
 		r.engine.work.Wait()
 	}()
 	go func() {
 		defer close(accepted)
 		conn, err := listener.Accept()
 		if err != nil {
-			t.Error("accept", err)
+			if !errors.Is(err, net.ErrClosed) {
+				t.Error("accept", err)
+			}
 			return
 		}
 		r.engine.conn = conn
@@ -240,6 +250,8 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 	}()
 	select {
 	case <-accepted:
+	case <-exited:
+		t.Fatalf("%s: the server exited at startup: %s", s.name, r.cmd.ProcessState)
 	case <-time.After(patience):
 		t.Fatal("the server never connected")
 	}
@@ -273,15 +285,11 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 		t.Fatalf("%s: the server's stdout never ended", s.name)
 	}
 	exit := "0"
-	exited = make(chan struct{})
-	go func() {
-		defer close(exited)
-		if err := r.cmd.Wait(); err != nil {
-			exit = err.Error()
-		}
-	}()
 	select {
 	case <-exited:
+		if !r.cmd.ProcessState.Success() {
+			exit = r.cmd.ProcessState.String()
+		}
 	case <-time.After(patience):
 		t.Fatalf("%s: the server never exited", s.name)
 	}

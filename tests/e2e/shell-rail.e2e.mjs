@@ -340,6 +340,9 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
     .locator(".setup-wizard-footer")
     .getByRole("button", { name: "Previous step", exact: true })
     .click();
+  await page
+    .getByRole("heading", { name: "Connect this Mac", level: 1, exact: true })
+    .waitFor();
   await capture(page, "b3-connect-this-mac-reduced");
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setContentSize(620, 760),
@@ -347,6 +350,12 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   await page.waitForFunction(() => innerWidth === 620);
   await captureWalkthrough("b3-connect-this-mac-compact");
   await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page
+    .getByRole("heading", {
+      name: `4. Add ${productName} to ChatGPT`,
+      exact: true,
+    })
+    .waitFor();
   await captureWalkthrough("b3-add-to-chatgpt-compact");
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setContentSize(1100, 760),
