@@ -268,8 +268,9 @@ func compose(t *testing.T) *composed {
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
 	// its record moves the approval.
 	changes := service.Changes{Settings: c.owner}
+	shown := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{}))
 	for _, request := range []authority.Change{
-		{Kind: "commands", Input: []byte(`{"commands":"workspace"}`)},
+		{Kind: "commands", CommandGeneration: new(shown.Document.Count("computer.commandGeneration")), Input: []byte(`{"commands":"workspace"}`)},
 		{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)},
 	} {
 		apply, err := changes.Applied(request)

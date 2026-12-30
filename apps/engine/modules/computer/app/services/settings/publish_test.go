@@ -747,7 +747,15 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 	applied := func(kind, input string) func(*testing.T, *Service) connector.Recorded {
 		return func(t *testing.T, s *Service) connector.Recorded {
 			t.Helper()
-			apply, err := (Changes{Settings: s}).Applied(authority.Change{Kind: kind, Input: []byte(input)})
+			request := authority.Change{Kind: kind, Input: []byte(input)}
+			if kind == "commands" {
+				shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.CommandGeneration = new(shown.Document.Count("computer.commandGeneration"))
+			}
+			apply, err := (Changes{Settings: s}).Applied(request)
 			if err != nil {
 				t.Fatal(err)
 			}
