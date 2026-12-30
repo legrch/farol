@@ -26,24 +26,13 @@ import (
 // descriptor or network effect. They are characterization of today's behavior;
 // a later change of the dispatch mechanism must keep every row byte-identical.
 
-const (
-	desktopLauncherCommand = "run-desktop-launcher"
-)
+const desktopLauncherCommand = "run-desktop-launcher"
 
 const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, serve --profile <id>, or run --state-directory <path> [--home <path>]\n"
 
 // applicationCommands lists every one-shot command in dispatch order.
 var applicationCommands = []string{
 	desktopLauncherCommand,
-	"discover-preserved-profile",
-	"observe-preserved-profile",
-	"prepare-preserved-recovery",
-	"prepare-empty-recovery",
-	"inspect-empty-recovery",
-	"inspect-prepared-empty-recovery",
-	"prepare-installed-empty-recovery",
-	"inspect-native-state",
-	"inspect-terminated-profile",
 	"record-native-terminal",
 	"export-support",
 	"computer-mcp",
@@ -82,25 +71,12 @@ type applicationOutput struct {
 func (s *applicationOutput) Close() error                   { s.closes++; return nil }
 func (*applicationOutput) SetWriteDeadline(time.Time) error { return nil }
 
-func applicationBinding(root string) []string {
-	return []string{"--profile", "p1", "--profile-root", root, "--profile-device", "1", "--profile-inode", "2", "--expected-build", boot.BuildID}
-}
-
 const (
-	applicationDevRoot       = "/nonexistent/Farol Dev/farol-state/go-core"
-	applicationInstalledRoot = "/nonexistent/io.github.legrch.farol/farol-state/go-core"
+	applicationDevRoot = "/nonexistent/Farol Dev/farol-state/go-core"
 )
 
 func applicationTerminalFlags() []string {
 	return []string{"--profile", "p1", "--profile-root", applicationDevRoot, "--profile-device", "1", "--profile-inode", "2"}
-}
-
-func applicationJoin(parts ...[]string) []string {
-	var all []string
-	for _, part := range parts {
-		all = append(all, part...)
-	}
-	return all
 }
 
 type applicationCase struct {
@@ -143,22 +119,6 @@ func applicationCases() []applicationCase {
 	}
 
 	refuse(desktopLauncherCommand, &applicationCase{code: 78}, &applicationCase{code: 78}, nil)
-	for _, command := range []string{"discover-preserved-profile", "observe-preserved-profile", "prepare-preserved-recovery", "prepare-empty-recovery"} {
-		refuse(command, silent, silentExtra, nil, stdinCases(applicationBinding(applicationDevRoot), "")...)
-	}
-	refuse("prepare-installed-empty-recovery", silent, silentExtra, nil, stdinCases(applicationBinding(applicationInstalledRoot), "")...)
-	refuse("inspect-empty-recovery",
-		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"},
-		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"}, nil,
-		stdinCases(applicationBinding(applicationDevRoot), "")...)
-	refuse("inspect-prepared-empty-recovery", silent, silentExtra, nil, stdinCases(applicationBinding(applicationDevRoot), "")...)
-	refuse("inspect-native-state",
-		&applicationCase{code: 2, diagnostics: "NATIVE_STATE_INSPECTION_INPUT_INVALID\n"},
-		&applicationCase{code: 2, diagnostics: "NATIVE_STATE_INSPECTION_INPUT_INVALID\n"}, nil)
-	refuse("inspect-terminated-profile",
-		&applicationCase{code: 2, diagnostics: "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n"},
-		&applicationCase{code: 2, diagnostics: "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n"}, nil,
-		stdinCases(applicationBinding(applicationDevRoot), "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n")...)
 	refuse("record-native-terminal", silent, silentExtra,
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("record-native-terminal", "-profile string\n    \texact backend profile ID\n  -profile-device string\n    \tselected root device, canonical decimal\n  -profile-inode string\n    \tselected root inode, canonical decimal\n  -profile-root string\n    \tselected existing physical private profile root\n  -receipt-fd string\n    \tinherited confirmation descriptor, must be 3\n")},
 		// Without --receipt-fd=3 the command refuses before it reads standard input.
@@ -249,7 +209,6 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 		{" " + desktopLauncherCommand},
 		{strings.ToUpper(desktopLauncherCommand)},
 		{"run-desktop"},
-		{"inspect-native-state\n"},
 		{"record-native-terminal2", "--profile", "p1"},
 	} {
 		var diagnostics bytes.Buffer
@@ -278,8 +237,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 14 {
-		t.Errorf("commands = %d, want 14", len(applicationCommands))
+	if len(applicationCommands) != 5 {
+		t.Errorf("commands = %d, want 5", len(applicationCommands))
 	}
 }
 
@@ -324,35 +283,6 @@ func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 		var diagnostics bytes.Buffer
 		if code := boot.Run([]string{desktopLauncherCommand}, pair.in, pair.out, &diagnostics); code != 78 || diagnostics.Len() != 0 {
 			t.Errorf("non-file %s = %d, %q; want 78 and no diagnostics", name, code, diagnostics.String())
-		}
-	}
-}
-
-func TestApplicationRunTellsTheRecoveryPreparationsApartByNamespace(t *testing.T) {
-	// With a valid binding and a deadline-capable stdin, a command reaches the
-	// read deadline only when its profile root namespace admits the binding. That
-	// is the one pre-effect difference between the two empty-recovery
-	// preparations; the observation commands reach it for the Dev root.
-	for _, c := range []struct {
-		command, root string
-		deadlines     int
-	}{
-		{"prepare-empty-recovery", applicationDevRoot, 1},
-		{"prepare-empty-recovery", applicationInstalledRoot, 0},
-		{"prepare-installed-empty-recovery", applicationInstalledRoot, 1},
-		{"prepare-installed-empty-recovery", applicationDevRoot, 0},
-		{"discover-preserved-profile", applicationDevRoot, 1},
-		{"observe-preserved-profile", applicationDevRoot, 1},
-		{"prepare-preserved-recovery", applicationDevRoot, 1},
-		{"discover-preserved-profile", applicationInstalledRoot, 0},
-		{"inspect-empty-recovery", applicationDevRoot, 0},
-		{"inspect-terminated-profile", applicationDevRoot, 0},
-	} {
-		in, out := &applicationInput{}, &applicationOutput{}
-		var diagnostics bytes.Buffer
-		code := boot.Run(append([]string{c.command}, applicationBinding(c.root)...), in, out, &diagnostics)
-		if code != 2 || in.deadlines != c.deadlines {
-			t.Errorf("%s %s = %d, read deadlines %d; want 2, %d", c.command, c.root, code, in.deadlines, c.deadlines)
 		}
 	}
 }

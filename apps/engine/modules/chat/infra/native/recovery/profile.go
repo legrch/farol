@@ -12,14 +12,6 @@ type Profiles struct{}
 
 var _ client.RecoveryProfiles = Profiles{}
 
-// Valid applies profile.ValidBinding.
-func (Profiles) Valid(p recovery.RecoveryProfile) bool {
-	return profile.ValidBinding(profile.Binding(p))
-}
-
-// ValidPath applies profile.ValidPath.
-func (Profiles) ValidPath(root string) bool { return profile.ValidPath(root) }
-
 // Qualify applies profile.Qualify.
 func (Profiles) Qualify(p recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
 	q, err := profile.Qualify(profile.Binding(p))
@@ -34,11 +26,6 @@ type qualified struct{ q *profile.Qualified }
 func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
 	computer, chat, err := q.q.Roots()
 	return recovery.RecoveryRoot(computer), recovery.RecoveryRoot(chat), err
-}
-
-func (q qualified) TaskRoot() (recovery.RecoveryRoot, error) {
-	task, err := q.q.TaskRoot()
-	return recovery.RecoveryRoot(task), err
 }
 
 func (q qualified) Close() error { return q.q.Close() }

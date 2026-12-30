@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package recovery_test
+package chat_test
 
 import (
 	"bytes"

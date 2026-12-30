@@ -11,7 +11,6 @@ import (
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -118,56 +117,6 @@ func closedInspectionNoStaging(ctx context.Context, d *disk) error {
 	}
 	return nil
 }
-
-func withClosedInspection(ctx context.Context, roots Roots, scope journal.Scope, inspect func(ClosedInspection) error) (err error) {
-	l, err := acquireClosedInspection(ctx, roots, scope)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if l.Close() != nil {
-			err = fail(Unavailable, false)
-		}
-	}()
-	return closedInspectionCallback(ctx, l.value, l.Verify, inspect)
-}
-
-func acquireClosedInspection(ctx context.Context, roots Roots, scope journal.Scope) (_ *ClosedLease, err error) {
-	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
-		_, err := closedInspectionValue(roots, scope, chain)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	value, _ := closedInspectionValue(roots, scope, chain)
-	return &ClosedLease{value: value, verify: verify, close: close}, nil
-}
-
-func acquireInterruptedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
-	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
-		_, err := interruptedRetirementInspectionValue(roots, scope, chain)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	value, _ := interruptedRetirementInspectionValue(roots, scope, chain)
-	return &ClosedLease{value: value, verify: verify, close: close}, nil
-}
-
-func acquireTerminatedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
-	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
-		_, err := terminatedRetirementInspectionValue(roots, scope, chain)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	value, _ := terminatedRetirementInspectionValue(roots, scope, chain)
-	return &ClosedLease{value: value, verify: verify, close: close}, nil
-}
-
 func acquireAcknowledgedInspection(ctx context.Context, roots Roots, expected handoff.Binding, handoffID string) (*AcknowledgedLease, error) {
 	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
 		return acknowledgedInspectionQualify(chain, expected, handoffID)
@@ -178,15 +127,8 @@ func acquireAcknowledgedInspection(ctx context.Context, roots Roots, expected ha
 	return &AcknowledgedLease{head: copyClosedInspectionHead(chain.head), verify: verify, close: close}, nil
 }
 
-// Retain the same read-only disk and complete canonical scanner for each exact
-// predicates. The ordinary public API remains consumed-only.
+// Hold the same disk across the initial scan and every recheck.
 func acquireClosedInspectionChain(ctx context.Context, roots Roots, qualify func(closedInspectionChain) error) (_ closedInspectionChain, verify, close func() error, err error) {
-	return acquireInspectionChain(ctx, roots, closedInspectionEmptyChainScan, qualify)
-}
-
-// Each private caller fixes its canonical scan and qualification policy before
-// IO. Empty-only entrypoints above still use the unchanged empty-chain scanner.
-func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.Context, Roots, func(context.Context, int) ([]byte, bool, error)) (closedInspectionChain, error), qualify func(closedInspectionChain) error) (_ closedInspectionChain, verify, close func() error, err error) {
 	d, err := openClosedInspectionDisk(ctx, roots)
 	if err != nil {
 		return closedInspectionChain{}, nil, nil, err
@@ -238,7 +180,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 		}
 		return raw, true, nil
 	}
-	value, err := scan(ctx, roots, read)
+	value, err := closedInspectionEmptyChainScan(ctx, roots, read)
 	if err != nil {
 		return closedInspectionChain{}, nil, nil, classified(err)
 	}
@@ -250,7 +192,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 		if err := closedInspectionNoStaging(ctx, d); err != nil {
 			return err
 		}
-		current, err := scan(ctx, roots, read)
+		current, err := closedInspectionEmptyChainScan(ctx, roots, read)
 		if err != nil {
 			return err
 		}
@@ -271,16 +213,4 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 	}
 	retained = true
 	return value, recheck, d.close, nil
-}
-
-func acquirePreservationInspection(ctx context.Context, roots Roots, scope journal.Scope) (*PreservationLease, error) {
-	chain, verify, close, err := acquireInspectionChain(ctx, roots, preservationChainScan, func(chain closedInspectionChain) error {
-		_, err := preservationValue(roots, scope, chain)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	value, _ := preservationValue(roots, scope, chain)
-	return &PreservationLease{lifetime: &ClosedLease{verify: verify, close: close}, value: value, ctx: ctx}, nil
 }

@@ -78,7 +78,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if in.Forced {
 		mode = handoff.ForcedStop
 	}
-	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
+	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
 		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
 	return recorder.ObserveTerminal(ctx, handoff.Terminal{
 		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},

@@ -7,12 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -298,22 +296,3 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*doma
 	}
 	return nil
 }
-
-// Retirer retires one fresh lifecycle owner for a closed-profile recovery: it
-// builds the owner over the gate and journal and retires it at once.
-type Retirer struct{}
-
-// Retire returns New's error or the owner's retirement.
-func (Retirer) Retire(ctx context.Context, scope domainjournal.Scope, gate domainowner.Gate, journal repo.Journal) (repo.CleanRetirement, error) {
-	owner, err := New(ctx, scope, Dependencies{Gate: gate, Journal: journal})
-	if err != nil {
-		return nil, err
-	}
-	result, err := owner.Retire(ctx, RetireCommand{})
-	if err != nil {
-		return nil, err
-	}
-	return result.Retirement, nil
-}
-
-var _ capability.RecoveryRetirement = Retirer{}

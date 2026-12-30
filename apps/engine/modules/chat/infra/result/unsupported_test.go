@@ -32,8 +32,6 @@ func TestUnsupportedPlatformNeverRetainsInspectsOrReads(t *testing.T) {
 	}), Unavailable)
 	closed, err := acquireClosedInspection(ctx, root, scope)
 	refused("closed", closed == nil, err, Unavailable)
-	preserved, err := acquirePreservationInspection(ctx, root, scope, limits)
-	refused("preservation", preserved == nil, err, Unavailable)
 	page, err := new(RetiredArchive).ListStoredReplies(ctx, store.ArchiveListSelection{})
 	refused("retired list", page == nil, err, Unavailable)
 	reply, err := new(RetiredArchive).ReadStoredReply(ctx, store.ArchiveReadSelection{})

@@ -780,11 +780,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/inspection/terminated.go",
-      "detail": "TerminatedQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
       "detail": "CreateConversationAuthorizedCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
     },
@@ -960,43 +955,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/preservation/discover.go",
-      "detail": "DiscoverQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/preservation/inspect.go",
-      "detail": "InspectQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/preservation/observe.go",
-      "detail": "ObserveQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/preservation/preserve.go",
-      "detail": "PreserveCommand publishes func at Host: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/chat/app/services/read/submission.go",
       "detail": "SubmitCommand publishes func at Valid: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/recovery/prepare.go",
-      "detail": "PrepareCommand publishes func at Host: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/recovery/prepared.go",
-      "detail": "InspectPreparedCommand publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/recovery/service.go",
-      "detail": "InspectCommand publishes func at Visit: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1092,36 +1052,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/host/quiet.go",
       "detail": "QuietResult publishes func at Release: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectaccess.go",
-      "detail": "InspectAccessQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectclosedempty.go",
-      "detail": "InspectClosedEmptyQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectinterrupted.go",
-      "detail": "InspectInterruptedQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectowner.go",
-      "detail": "InspectOwnerQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectpreserved.go",
-      "detail": "InspectPreservedQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/inspection/inspectsettled.go",
-      "detail": "InspectSettledQuery publishes func at Visit: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

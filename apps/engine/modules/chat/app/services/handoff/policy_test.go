@@ -640,12 +640,6 @@ func terminateReceipt(t *testing.T, s *Service, b handoff.Binding, id string, va
 	return *p
 }
 
-func TestOpenerReturnsNewsOwnerOrError(t *testing.T) {
-	if owner, err := (Opener{}).Open(nil); err != Invalid || owner != nil {
-		t.Fatalf("Open(nil) = %v, %v", owner, err)
-	}
-}
-
 func admitOn(s *lifecycle.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycle.Handle, error) {
 	r, err := s.Admit(ctx, lifecycle.AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {

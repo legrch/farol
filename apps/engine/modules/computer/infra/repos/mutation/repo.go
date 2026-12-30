@@ -23,6 +23,7 @@ func (e *Failure) Error() string        { return e.Code }
 func (e *Failure) Retry() string        { return "never" }
 func (e *Failure) OutcomeUnknown() bool { return e.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" }
 func failure(code string) error         { return &Failure{Code: code} }
+func settledRefusal() error             { return failure("COMPUTER_MUTATION_STORE_NOT_SETTLED") }
 func unavailable() error                { return failure("COMPUTER_MUTATION_STORE_UNAVAILABLE") }
 func unknown() error                    { return failure("WORKSPACE_MUTATION_OUTCOME_UNKNOWN") }
 

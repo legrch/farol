@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
-	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/recovery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
@@ -88,20 +87,9 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
-	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
-		deferred(recoverycommand.NewDiscover, preservation),
-		deferred(recoverycommand.NewObserve, preservation),
-		deferred(recoverycommand.NewPreserve, preservation),
-		deferred(recoverycommand.NewPrepare, recovery),
-		deferred(recoverycommand.NewInspect, recovery),
-		deferred(recoverycommand.NewInspectPrepared, recovery),
-		deferred(recoverycommand.NewPrepareInstalled, recovery),
-		deferred(inspectioncommand.NewState, inspection),
-		deferred(inspectioncommand.NewTerminated, inspection),
 		deferred(inspectioncommand.NewTerminal, inspection),
 		deferred(evidencecommand.New, container.SupportReport),
 		command.Command{Name: servercommand.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {

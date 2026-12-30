@@ -6,12 +6,10 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
 func TestUnsupportedPlatformNeverOpensWritesOrInspects(t *testing.T) {
-	ctx, root, scope, limits := context.Background(), Root{}, journal.Scope{}, Limits{}
+	ctx, root, limits := context.Background(), Root{}, Limits{}
 	refused := func(name string, absent bool, err error) {
 		t.Helper()
 		var failed *Failure
@@ -30,16 +28,6 @@ func TestUnsupportedPlatformNeverOpensWritesOrInspects(t *testing.T) {
 	if err := new(disk).close(); err != nil {
 		t.Fatal("close", err)
 	}
-	refused("visit", true, withClosedInspection(ctx, root, scope, limits, func(ClosedInspection) error {
-		t.Fatal("visited")
-		return nil
-	}))
-	closed, err := acquireClosedInspection(ctx, root, scope, limits)
-	refused("closed", closed == nil, err)
-	interrupted, err := acquireInterruptedRetirementInspection(ctx, root, scope, limits)
-	refused("interrupted", interrupted == nil, err)
 	snapshot, err := inspectClosedSnapshot(ctx, root, limits)
 	refused("snapshot", snapshot == nil, err)
-	preserved, err := acquirePreservationInspection(ctx, root, scope, limits)
-	refused("preservation", preserved == nil, err)
 }

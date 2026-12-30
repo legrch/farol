@@ -67,7 +67,7 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 		}
 		entries = append(entries, settledBytes{key: key, raw: raw})
 	}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	r, err := New(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 
 func TestFreshHistoryOverOldLimitPreservesUnknownAndReopens(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 129)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	for n := 0; n < 2; n++ {
 		r, err := New(context.Background(), root)
@@ -129,7 +129,7 @@ func TestFreshHistoryPastOldBoundsPreservesRecords(t *testing.T) {
 	for _, count := range []int{127, 128, 129, 257, 512, 513} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			selection, entries := freshHistoryBoundaryFixture(t, count)
-			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+			root := settledNativeFixtureForRecords(t, entries)
 			before := settledNativeSnapshot(t, root.Path)
 			r, err := New(context.Background(), root)
 			if err != nil {
@@ -148,8 +148,8 @@ func TestFreshHistoryPastOldBoundsPreservesRecords(t *testing.T) {
 }
 
 func TestFreshHistoryLatePageReplacementRefuses(t *testing.T) {
-	selection, entries := freshHistoryBoundaryFixture(t, 257)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	_, entries := freshHistoryBoundaryFixture(t, 257)
+	root := settledNativeFixtureForRecords(t, entries)
 	d, err := openNativeMode(context.Background(), root, false)
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +197,7 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	for _, chunk := range chunks {
 		entries = append(entries, settledBytes{key: chunk.key, raw: chunk.raw})
 	}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	// The parent and its chunks must lie far apart in the directory's own listing
 	// order, so a page-wise reader would see them on different pages.
 	listed := listedKeys(t, root)
@@ -235,7 +235,7 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 
 func TestFreshHistoryLateCancellationKeepsUnknown(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 129)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -391,7 +391,7 @@ func listedKeys(t *testing.T, root Root) []string {
 
 func freshStoreOver(t *testing.T, selection SettledSelection, entries []settledBytes) (*Repository, Root) {
 	t.Helper()
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	r, err := New(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +440,7 @@ func TestFreshHistoryNamesEveryUnsettledWrite(t *testing.T) {
 	began := time.Unix(1_800_000_000, 5_000_000)
 	for name, unsettled := range map[string][]settledBytes{"none": nil, "one": {first}, "two": {first, second}} {
 		t.Run(name, func(t *testing.T) {
-			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, append(slices.Clone(settled), unsettled...))
+			root := settledNativeFixtureForRecords(t, append(slices.Clone(settled), unsettled...))
 			at := func(key string, when time.Time) {
 				if err := os.Chtimes(filepath.Join(root.Path, "mutations", key), when, when); err != nil {
 					t.Fatal(err)
@@ -573,7 +573,7 @@ func TestNativeProcessRootsBorrowOriginalWriterAndPreserveRecords(t *testing.T) 
 			}
 			key, _ := recordKey(processIdentity(scope, intent.OperationID))
 			selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
-			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, []settledBytes{{key, raw}})
+			root := settledNativeFixtureForRecords(t, []settledBytes{{key, raw}})
 			before := settledNativeSnapshot(t, root.Path)
 			r, err := New(context.Background(), root)
 			if err != nil {
@@ -606,7 +606,7 @@ func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
 	prepared := scratchPrepared(t)
 	b := prepared.Binding()
 	selection := SettledSelection{OwnerID: b.Identity.OwnerID, ProfileID: b.Identity.ProfileID, ComputerID: b.Identity.ComputerID}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, nil)
+	root := settledNativeFixtureForRecords(t, nil)
 	r, err := New(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
@@ -679,7 +679,7 @@ func TestFreshInventoryLowDescriptorLimitStreamsHistory(t *testing.T) {
 		}
 		selection, entries := settledHistoryFixture(t, count)
 		entries = append(entries, unsettledWrite(t))
-		root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+		root := settledNativeFixtureForRecords(t, entries)
 		before := settledNativeSnapshot(t, root.Path)
 		r, err := New(context.Background(), root)
 		if err != nil {
@@ -728,7 +728,7 @@ func TestFreshHistoryAndStagingBaselineFollowRetainedWrites(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, []settledBytes{{key: key, raw: raw}})
+			root := settledNativeFixtureForRecords(t, []settledBytes{{key: key, raw: raw}})
 			r, err := New(context.Background(), root)
 			if err != nil {
 				t.Fatal(err)
@@ -775,7 +775,7 @@ func timeFreshStart(t *testing.T, files int) {
 	for _, entry := range entries {
 		size += len(entry.raw)
 	}
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	entries = nil
 
 	var before runtime.MemStats

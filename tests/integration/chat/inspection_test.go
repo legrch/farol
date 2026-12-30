@@ -5,9 +5,7 @@ package chat_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"path/filepath"
 	"strings"
@@ -16,65 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
-	"github.com/legrch/farol/pkg/profile"
 )
 
-type inspectionCommandCloser struct{ *bytes.Buffer }
-
-func (inspectionCommandCloser) Close() error { return nil }
-
-func inspectionArgs() []string {
-	return []string{"--profile", "profile", "--profile-root", "/private/tmp/inspection-only", "--profile-device", "1", "--profile-inode", "9007199254740993", "--expected-build", boot.BuildID}
-}
-
-// inspect-terminated-profile through Run refuses missing flags as invalid input.
-func TestTerminatedInspectionCommandRunRefusesMissingFlags(t *testing.T) {
-	var out, diagnostic bytes.Buffer
-	if code := boot.Run([]string{"inspect-terminated-profile"}, io.NopCloser(bytes.NewReader(nil)), inspectionCommandCloser{&out}, &diagnostic); code != 2 || out.Len() != 0 || diagnostic.String() != "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID\n" {
-		t.Fatal("Run diagnostic dispatch failed", code)
-	}
-}
-
-// inspect-native-state never touches standard input. A valid binding of a root
-// that does not exist reaches qualification and exits 1 with
-// NATIVE_STATE_INSPECTION_UNAVAILABLE, nothing on stdout. A missing or
-// cancelled context refuses as profile.Invalid before qualification.
-func TestInspectionCommandRunLeavesStdinAndRefusesAnAbsentProfile(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "absent")
-	args := append([]string{"inspect-native-state"}, inspectionArgs()...)
-	args[4] = root
-	var out, diagnostics bytes.Buffer
-	if code := boot.Run(args, inspectionUntouchedInput{t}, inspectionCommandCloser{&out}, &diagnostics); code != 1 || out.Len() != 0 || diagnostics.String() != "NATIVE_STATE_INSPECTION_UNAVAILABLE\n" {
-		t.Fatalf("exit %d, stdout %q, diagnostics %q", code, out.String(), diagnostics.String())
-	}
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	for _, ctx := range []context.Context{nil, cancelled} {
-		value, err := container.ChatInspection(boot.BuildID).State(ctx, chatinspection.StateQuery{Profile: recovery.RecoveryProfile(profile.Binding{ProfileID: "profile", Root: root, Device: 1, Inode: 1})})
-		var failure *profile.Failure
-		if value != nil || !errors.As(err, &failure) || failure.Code != profile.Invalid {
-			t.Fatalf("context refusal changed: %v %v", value, err)
-		}
-	}
-}
-
-// inspectionUntouchedInput fails the test if the command uses standard input.
-type inspectionUntouchedInput struct{ t *testing.T }
-
-func (i inspectionUntouchedInput) Read([]byte) (int, error) {
-	i.t.Error("standard input read")
-	return 0, io.EOF
-}
-
-func (i inspectionUntouchedInput) Close() error {
-	i.t.Error("standard input closed")
-	return nil
-}
-
-// terminalStreams records what the terminal recorder does with its streams.
 type terminalStreams struct {
 	in                io.Reader
 	reads, closedIn   int

@@ -8,21 +8,20 @@ Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for
 
 ## Context
 
-`boot/application.go` dispatched 15 one-shot commands besides `serve`. Their
-code is about 7,000 lines in 44 boot files. They have no desktop methods, so
+The original dispatch table predates retirement of the maintenance commands.
+The current commands are listed below. The original adapters accounted for
+about 7,000 lines in 44 boot files. They have no desktop methods, so
 ADR-0002 decision 5 (`modules/<module>/desktop/<feature>`) gives them no home,
 and ADR-0002 decision 3 leaves `boot` five composition files without logic.
 Argument handling, input decoding, the call into the module, settlement and
 output writing had nowhere to go, and nothing said who may import what.
 
-| Family                         | First arguments                                                                                                           | Owner     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Release helper                 | `run-closed-release-helper`, `run-live-release-helper`                                                                    | `release` |
-| Install                        | `run-install-release-swap`, `publish-installed-slot-binding`                                                              | `release` |
-| Desktop launcher               | `run-desktop-launcher`                                                                                                    | `release` |
-| Empty-profile recovery         | `prepare-empty-recovery`, `inspect-empty-recovery`, `inspect-prepared-empty-recovery`, `prepare-installed-empty-recovery` | `chat`    |
-| Preserved-profile recovery     | `discover-preserved-profile`, `observe-preserved-profile`, `prepare-preserved-recovery`                                   | `chat`    |
-| Native inspection and terminal | `inspect-native-state`, `inspect-terminated-profile`, `record-native-terminal`                                            | `chat`    |
+| Family           | First arguments                                              | Owner     |
+| ---------------- | ------------------------------------------------------------ | --------- |
+| Release helper   | `run-closed-release-helper`, `run-live-release-helper`       | `release` |
+| Install          | `run-install-release-swap`, `publish-installed-slot-binding` | `release` |
+| Desktop launcher | `run-desktop-launcher`                                       | `release` |
+| Terminal record  | `record-native-terminal`                                     | `chat`    |
 
 Facts the move must respect:
 
@@ -31,15 +30,13 @@ Facts the move must respect:
   bytes, inherited-descriptor handling and close order, deadlines and the
   moment each starts, acknowledgement fences. No command is renamed.
 - Exit codes differ per command. `publish-installed-slot-binding` exits 75
-  when its acknowledgement is short; `inspect-native-state` exits 1 with a
-  diagnostic; the closed and live helpers make exactly one attempt and return
+  when its acknowledgement is short. The closed and live helpers make exactly one attempt and return
   the original code; the launcher passes every native code through unchanged. There is
   no shared settlement rule.
 - `pipe.ReadPipe` already consumes and closes its descriptor on every path. The
   launcher passes `*os.File` streams through unchanged; a wrapper that takes
   ownership twice or wraps a stream changes behavior.
-- Five Chat-side recovery and inspection files open Computer infrastructure
-  directly, and four files use `transport/desktop` helpers and the generated
+- Four files use `transport/desktop` helpers and the generated
   wire. Two source-bound checks read boot files by path
   (`tooling/runtime-launch-manifest.mjs`, `tests/e2e/lib/owner-beta-update-pair.mjs`).
 
@@ -62,14 +59,13 @@ its suffix, input decoding, the call into its own module's `contracts` or
 Ownership, by directory (each name is admitted by the checker vocabulary;
 `helper` is a catch-all name and refused, so the release helper uses `updater`):
 
-| Family                                       | Adapter                            |
-| -------------------------------------------- | ---------------------------------- |
-| Release helper                               | `modules/release/command/updater`  |
-| Install                                      | `modules/release/command/install`  |
-| Desktop launcher                             | `modules/release/command/launcher` |
-| Empty-profile and preserved-profile recovery | `modules/chat/command/recovery`    |
-| Native inspection and terminal record        | `modules/chat/command/inspection`  |
-| Trusted serve launch                         | `modules/computer/command/launch`  |
+| Family               | Adapter                            |
+| -------------------- | ---------------------------------- |
+| Release helper       | `modules/release/command/updater`  |
+| Install              | `modules/release/command/install`  |
+| Desktop launcher     | `modules/release/command/launcher` |
+| Terminal record      | `modules/chat/command/inspection`  |
+| Trusted serve launch | `modules/computer/command/launch`  |
 
 A family PR may choose another admitted word; the checker decides.
 
@@ -145,14 +141,8 @@ it has no injection seam.
 - Infrastructure built from an inherited descriptor is reached through a
   consumer-owned factory port in the module's `app/port`; `boot` fills it with
   the infrastructure constructor and holds no logic.
-- Before any recovery or inspection family moves, one seam adds Computer-owned
-  contract operations for the scoped access and mutation observations those
-  files use, Chat-owned values, a Chat consumer port and a Chat `infra/peer`
-  adapter, composed in `boot`. The seam keeps the store's lock order,
-  synchronous visitor, final rechecks and joined cleanup errors, pinned by tests
-  on today's code first.
 - The command table is `netgex/command` and stream setup `pkg/pipe`; the flags of a
-  selected profile are parsed by their owner, `profile.ParseBinding`; Chat
+  selected profile are parsed by the command adapter; Chat
   admission and operation policy to Chat `app`; directory-claim mechanics to
   Chat `infra`. Each shared file moves in the first pull request that depends on
   it, with its consumer list.
@@ -163,15 +153,13 @@ A command's settlement and output rule is its product contract and is pinned
 before the command moves and kept by the move. The contract is per command, not
 shared:
 
-| Command                               | Rule that must survive                                                                                                                                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `publish-installed-slot-binding`      | Exit 0 only after the full `SLOT_BINDING_OK\n` write; a short write or an unknown publication exits 75 and never permits replay                                                                         |
-| `inspect-native-state`                | Exit 1 with a diagnostic line on refusal                                                                                                                                                                |
-| `record-native-terminal`              | Fencing holds while the retirement store is open; the acknowledgement follows the durable attempt; the commit follows only the host's exact echo within the deadline                                    |
-| closed and live release helper        | Exactly one attempt; the original code is returned unchanged                                                                                                                                            |
-| empty and preserved recovery commands | In-scope publication and the exact host acknowledgement precede the final acknowledgement; a missing or crossed one is never treated as delivered                                                       |
-| `run-desktop-launcher`                | Streams pass through unwrapped and stay `*os.File`; every native exit code passes through unchanged; exit 78 with the platform's own diagnostic line for real files, and silently for a non-file stream |
-| the others                            | Characterized from today's behavior, one row each, before any move                                                                                                                                      |
+| Command                          | Rule that must survive                                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publish-installed-slot-binding` | Exit 0 only after the full `SLOT_BINDING_OK\n` write; a short write or an unknown publication exits 75 and never permits replay                                                                         |
+| `record-native-terminal`         | Fencing holds while the retirement store is open; the acknowledgement follows the durable attempt; the commit follows only the host's exact echo within the deadline                                    |
+| closed and live release helper   | Exactly one attempt; the original code is returned unchanged                                                                                                                                            |
+| `run-desktop-launcher`           | Streams pass through unwrapped and stay `*os.File`; every native exit code passes through unchanged; exit 78 with the platform's own diagnostic line for real files, and silently for a non-file stream |
+| the others                       | Characterized from today's behavior, one row each, before any move                                                                                                                                      |
 
 Delivery failures (a full or vanished observer, a short write, a missing or
 crossed acknowledgement) are tested separately from successful output.
@@ -183,12 +171,10 @@ crossed acknowledgement) are tested separately from successful output.
 | 0      | This record; `cli.Command` and `cli.Table`; `boot/application.go` as one table calling today's functions; checker rules; characterization | Every command behaves byte-identically; `tests/integration/command` drives `boot.Run` and pins dispatch, exit codes and bytes on inputs refused before any effect. The literal `"publish-installed-slot-binding"` stays in `boot/application.go` for `tests/e2e/lib/owner-beta-update-pair.mjs`. |
 | R1     | Desktop launcher moves to `release/command/launcher`                                                                                      | The launcher still exits as before with untouched `*os.File` streams; the manifests are updated.                                                                                                                                                                                                 |
 | R2, R3 | Install family, then release helper                                                                                                       | Source-bound manifests and the owner-beta pair point at the new owner in the same pull request; one-attempt semantics and codes unchanged.                                                                                                                                                       |
-| C0     | Chat to Computer recovery seam                                                                                                            | No family moved; lock order, visitor, rechecks and cleanup errors pinned before and after.                                                                                                                                                                                                       |
-| C1-C3  | Empty recovery, preserved recovery, native inspection                                                                                     | Each after C0; shared helpers moved as in decision 5; the per-command contract proven.                                                                                                                                                                                                           |
+| C1     | Terminal recording                                                                                                                        | The terminal command retains its per-command contract.                                                                                                                                                                                                                                           |
 
 No pull request changes an exit code, byte or deadline. A defect found during a
-move gets its own fix pull request with a failing test first. The shared table
-and the shared recovery files have one integrator.
+move gets its own fix pull request with a failing test first. The shared table has one integrator.
 
 ## Rejected options
 
@@ -229,8 +215,7 @@ Each allowance and refusal has a positive and a negative fixture in
   descriptors move to `tests/` with an explicit repository-root fixture; the
   distinction between self-executed Go test binaries, compiled command fixtures
   and packaged witnesses is kept.
-- Not decided here: the descriptor kit (needs two real consumers) and the exact
-  Computer contract shape of the recovery seam; each gets its own brief.
+- The descriptor kit needs two real consumers and gets its own brief.
 
 ## Relation to ADR-0002
 

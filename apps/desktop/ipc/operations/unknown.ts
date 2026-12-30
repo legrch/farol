@@ -196,12 +196,6 @@ export const unknownCodes = [
   "CHAT_BROWSER_BRIDGE_UNKNOWN",
   "CHAT_HANDOFF_STORE_UNKNOWN",
   "CHAT_HANDOFF_UNKNOWN",
-  // An empty recovery preparation may have published before it failed.
-  "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
-  // A preserved recovery preparation may have published before it failed.
-  "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
-  // A preserved observation exit 1 does not confirm what it observed.
-  "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
   // A fresh session claim may have created its files and directories before
   // it was found unconfirmed; the generation is never reused.
   "FRESH_SESSION_CLAIM_UNCONFIRMED",
@@ -216,9 +210,6 @@ export const unknownCodes = [
   // recorded there; its Task and Turn IDs are never reused.
   "CHAT_ADMISSION_UNKNOWN",
   "COMPUTER_ADMISSION_UNKNOWN",
-  // An inspection line whose write failed or fell short may have been read.
-  "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED",
-  "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
   "CHAT_JOURNAL_UNKNOWN",
   "CHAT_LIFECYCLE_UNSETTLED",
   "CHAT_OBSERVE_GAP",
@@ -241,7 +232,6 @@ export const unknownCodes = [
   "CODEX_SHARED_PROXY_EXITED",
   "CODEX_SHARED_PROXY_TIMEOUT",
   "CODEX_TASK_OUTCOME_UNKNOWN",
-  "COMPUTER_MACHINE_RESTART_UNVERIFIED",
   "COMPUTER_MCP_GO_DRAIN_UNCONFIRMED",
   "COMPUTER_MCP_HANDLERS_UNVERIFIED",
   "COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED",

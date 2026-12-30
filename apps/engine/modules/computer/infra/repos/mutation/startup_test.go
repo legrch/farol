@@ -210,7 +210,7 @@ func write(t *testing.T, path string, raw []byte, mode os.FileMode) {
 
 func compareStores(t *testing.T, selection SettledSelection, entries []settledBytes, apply func(*testing.T, string, []settledBytes)) {
 	t.Helper()
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	if apply != nil {
 		apply(t, filepath.Join(root.Path, "mutations"), entries)
 	}
@@ -303,7 +303,7 @@ func TestFreshInspectionRefusalCodeParityUnderMultipleFaults(t *testing.T) {
 	for _, c := range cases {
 		for _, firstFault := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/first-listed=%v", c.name, firstFault), func(t *testing.T) {
-				root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, base)
+				root := settledNativeFixtureForRecords(t, base)
 				c.run(t, filepath.Join(root.Path, "mutations"), firstFault)
 				r, err := New(context.Background(), root)
 				if err != nil {
@@ -338,7 +338,7 @@ func TestFreshInspectionChecksNamesBeforeSelection(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			root, _, _, _ := settledNativeFixtureForRecords(t, invalid, nil, c.entries)
+			root := settledNativeFixtureForRecords(t, c.entries)
 			if c.stage {
 				write(t, filepath.Join(root.Path, "mutations", "."+strings.Repeat("a", 64)+".json.tmp-1"), []byte("x"), 0600)
 			}

@@ -5,7 +5,6 @@ package mutation
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"os"
 	"sort"
@@ -27,62 +26,6 @@ type nativeSettledObservation struct {
 	recordCount int
 	maxBytes    int64           // optional additional memory budget for the bounded staging inspection
 	ctx         context.Context // optional cancellation for borrowed fresh inspection
-}
-
-func inspectSettledExisting(ctx context.Context, root Root, expected [settledRecordCount]ExpectedSettledRecord, visit func(SettledInspection) error) (*SettledInspection, error) {
-	var result *SettledInspection
-	err := inspectSettledNative(ctx, root, settledRecordCount, func(o settledObservation) (err error) {
-		result, err = observeSettled(ctx, expected, o, visit)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func inspectInterruptedChatSettledExisting(ctx context.Context, root Root, expected [interruptedChatSettledRecordCount]ExpectedSettledRecord, visit func(InterruptedChatSettledInspection) error) (*InterruptedChatSettledInspection, error) {
-	var result *InterruptedChatSettledInspection
-	err := inspectSettledNative(ctx, root, interruptedChatSettledRecordCount, func(o settledObservation) (err error) {
-		result, err = observeInterruptedChatSettled(ctx, expected, o, visit)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func inspectSettledNative(ctx context.Context, root Root, count int, observe func(settledObservation) error) (err error) {
-	// Preserve the two named settled policies' exact inventory bounds.
-	if count != settledRecordCount && count != interruptedChatSettledRecordCount {
-		return settledRefusal()
-	}
-	return inspectBoundedNative(ctx, root, count, observe)
-}
-
-// Shared storage observation only; public policy selection remains separate.
-func inspectBoundedNative(ctx context.Context, root Root, count int, observe func(settledObservation) error) (err error) {
-	if ctx == nil || ctx.Err() != nil || count < 1 || count > maxPreservedRecords || observe == nil {
-		return unavailable()
-	}
-	// Existing owner only: no O_CREAT, mkdir, repair, sync or publication.
-	d, err := openNativeMode(ctx, root, false)
-	if err != nil {
-		return err
-	}
-	o := &nativeSettledObservation{d: d, recordCount: count}
-	defer func() {
-		var closeErr error
-		for _, f := range o.files {
-			closeErr = errors.Join(closeErr, f.file.Close())
-		}
-		closeErr = errors.Join(closeErr, d.close())
-		if closeErr != nil || ctx.Err() != nil {
-			err = unavailable()
-		}
-	}()
-	return observe(o)
 }
 
 func (o *nativeSettledObservation) check() error {
@@ -219,10 +162,4 @@ func (o *nativeSettledObservation) recheck(entries []settledBytes) error {
 		}
 	}
 	return o.check()
-}
-
-func (o *nativeSettledObservation) metadata() SettledInspection {
-	d := o.d
-	p := d.pins[len(d.pins)-1].initial
-	return SettledInspection{Root: d.root, MutationsDevice: uint64(p.Dev), MutationsInode: p.Ino, LockDevice: uint64(d.lockIdentity.Dev), LockInode: d.lockIdentity.Ino}
 }

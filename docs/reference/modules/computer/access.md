@@ -47,7 +47,7 @@ lost files restricted is gone with them.
 Every other write of the store makes its file under a private name too
 (`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
 next opening, alone under the lock, removes the private files of exactly those
-names. Anything else stays, for the chat recovery's exact inventory to refuse.
+names. Other files stay in place.
 The exception is the first write of the transition journal, which no product code
 asks for yet: it is made at the journal's own name, and one that was cut short
 refuses the store.
@@ -96,26 +96,6 @@ wins; a later update does not retract bytes already admitted by the callback.
 
 `access.New()` remains the explicitly disposable K1 in-memory fixture. It is not
 an activation fallback for `Create`/`Open`.
-
-## Closed-profile recovery
-
-Chat's recovery and inspection commands require an exact inventory of a closed
-profile's Computer root
-([`ComputerNames` and `ComputerExtra`](../../../../apps/engine/modules/chat/domain/recovery/namespace.go)).
-Always there: `computer-access.json`, the empty `computer-access.lock` and
-`.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
-connection-check history and the predecessor's check journal, each with its
-witness; and the private files of this store's writes, which a killed one leaves
-until the next opening. Recovery reads none of the second group, but refuses by
-name a pair that this store could never open again: a journal without its
-witness, or a witness without its journal or, for the Stop ledger and the check
-history, the bytes of its first write. Everything else
-refuses, the transition journal included: no product code writes it, and its
-mark in the lock refuses the root by itself. The previous release requires the
-first group alone, so it refuses a used profile as it did before.
-
-[A test](../../../../tests/engine/recovery_test.go) reads the names these stores
-spell for their root and fails on one the inventory does not know.
 
 ## Trusted ingress
 

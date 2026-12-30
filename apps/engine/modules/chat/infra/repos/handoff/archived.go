@@ -47,7 +47,7 @@ func ValidateArchivedEmptyRecords(ctx context.Context, roots Roots, selected han
 		}
 		return copy[index-1], true, nil
 	})
-	if err != nil || value.HeadDigest != expectedHead || value.NextBinding != selected || len(value.Stages) != len(records) {
+	if err != nil || value.Digest != expectedHead || value.Record.Consumption.NextBinding != selected {
 		return fail(Refused, false)
 	}
 	return nil

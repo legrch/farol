@@ -437,74 +437,12 @@ Native filesystem/Go composition, renderer tests and assembled hidden Electron
 crash/reopen journeys provide distinct evidence; source implementation alone is
 not an installed-profile migration or live-provider acceptance result.
 
-## Preserved nonempty recovery selection
+## Closed profile evidence
 
-`preservation.SelectNonempty` in `app/services/preservation` compares an independently preselected scope, physical roots and digests with bounded canonical observation metadata for nonempty original Chat. It selects `chat-retired-<OperationID>` and copies only the observed unresolved-results flag. A namespace with zero writes, turns, plans and results qualifies only when results remain unresolved; recorded retirement alone does not qualify. The original empty-recovery and interrupted policies retain their existing predicates.
-
-The original host and child lifetimes may be unobserved. New build, host-lifetime and child-launch IDs identify only future initiating maintenance. Recorded retirement and unresolved results are historical metadata that settle nothing. An initial handoff has zero steps and a zero digest; a nonempty handoff requires a nonzero digest. The existing canonical handoff scanner remains responsible for chain validation. Caller-supplied physical identities and digest equality do not independently prove native identity or custody.
-
-A selected plan is neither recovery, current admission nor successor authority. It manufactures no retirement, ACK, terminal or effect success. Retained locks, complete canonical scans, exact native maintenance and process exclusion, whole-profile custody, and a new real owner's ACK and terminal remain enclosing prerequisites. Deterministic pure tests cover only metadata selection and refusal; native maintenance, archival, assembled restart and live qualification remain separate Lead-owned work.
-
-## Closed nonempty profile composition
-
-The `app/services/preservation` service joins the existing Computer access lock, handoff, lifecycle, results and mutation claims in that order under one captured original absolute deadline. It validates canonical nonempty Chat and exact independently selected completed owner-settings records, or the separately checked empty mutation namespace. Task stays exactly empty. The full parent namespace admits only those three module roots, an optional physically retained `profile.json`, and at most eight pre-existing `chat-retired-<UUID>` archives. Unknown parent or module entries refuse. Prior archives are bounded opaque historical custody, with no effect or current-authority interpretation; every original byte and descendant physical version is rechecked. The existing archive inventory limit remains 2,052 entries, 1 MiB per file and 4 MiB total per archive. Exceeding a bound refuses without deleting or pruning history.
-
-Separately admitted closed maintenance can preserve the original Chat by one exclusive sibling rename under the permanent pending intent, then create and actually retire a fresh empty maintenance generation. The original nonempty or unresolved history receives no manufactured retirement, ACK, terminal or replay permission. One real initiating host must acknowledge the fresh publication, observe its actual child and terminal recorder, and complete the existing marker handoff before normal startup. Lost or late ACK and every effect uncertainty retain the pending fence and original archive; a normal writer remains refused. Original profile metadata and previous archives remain physically unchanged. An unchanged directory/file snapshot is an observation under cooperating locks, not atomic confinement against hostile same-user mutation.
-
-The preserved-profile tests of `tests/integration/recovery`, behind `-ingress-native`, remove every disposable fixture. The actual File edit and ACK, Chat lifecycle/results, Settings file and filesystem claims run through the desktop methods with a controlled browser, picker answer and initiating ACK. Tests cover all claim locks, full namespace/physical custody, final changes, fixed deadline including lagging timers, original UNKNOWN preservation, prior archives, and a withheld normal writer after lost/late ACK. These are Go/filesystem witnesses; automatic desktop selection, Electron child/terminal custody, same-profile writable restart, provider behavior and installed acceptance remain separate unqualified work.
-
-The `inbound/cli/recovery` adapter serves the three Dev-only commands below over
-that service; the native inventory, archive and namespace effects are
-`infra/native/recovery` adapters, and boot only composes them.
-
-The Dev-only `observe-preserved-profile` command returns a canonical selection
-after the same composite's final rechecks and claim closes. Its request must
-leave all three Chat digests zero; only the private read-only entry discovers
-them. The preparation entry always requires independently selected exact
-digests and rechecks the repositories again. Before its first storage effect,
-the preparation command also compares every selected mutation Binding with its
-complete Go wire encoding. Only the four existing optional Identity zero fields
-may be omitted. Missing, empty or partially materialized Connector objects and
-other omitted Binding fields are invalid input; read-only inspection can still
-observe their equivalent typed values without authorizing preparation. This
-refusal happens before the permanent pending intent or archive rename. The host
-retains its strict post-write intent comparison and actual ACK/terminal gates. The inspection reply explicitly
-sets `recoveryAuthorized: false`; metadata is not a historical ACK, process
-receipt or permission to prepare. Both commands retain an original five-second
-absolute budget fixed before parsing or IO, bounded strict frames and actual
-pipe deadlines. A host must additionally observe the original successful child
-close; receiving a complete-looking frame alone does not confirm the operation.
-Disposable native observation tests retain profile/workspace hashes and physical
-metadata, including blocked Unix-pipe reads and writes. They qualify no Electron
-host, promotion/connector exclusion, terminal recorder or writable restart.
-
-The separate Dev-only `discover-preserved-profile` entry accepts an empty
-current backend generation and zero values for all three Chat digests. It uses
-the existing canonical lifecycle inspector to capture the current scope,
-rechecks the selected physical roots and closes that diagnostic qualifier before
-the complete preserved observation reacquires its original claims. One captured
-absolute deadline spans both phases. Profile/physical root identities, access
-digest, the complete selected owner-mutation set and future maintenance
-identities remain independently supplied and verified. The known-scope
-observation and preparation entries retain their existing requirements.
-
-Since 2026-12-23 no TypeScript host starts these commands: the closed Dev and
-installed recovery hosts, their `tooling/` entries and their Desktop adapters
-(`apps/desktop/bridge/{empty,preserved,inspection,recovery}.ts`) are removed, and
-startup never selected them. The Go commands stay, with their own tests. A
-retained `farol-state/go-core.empty-recovery.pending` still stops startup with
-`DESKTOP_EMPTY_RECOVERY_PENDING`; retired Chat archives and UNKNOWN records stay
-where they are.
-
-Go readonly preparation owns its Go admission without creating a Desktop journal
-entry. Earlier releases could move an older duplicate, a `prepared` / `readonly`
-record, into the retired Chat archive as `legacy-chatgpt-prepared.json` and name
-it in the maintenance receipt as `selectedLegacyPreparation`. Startup no longer
-selects or writes either; what an earlier release wrote stays in its archive.
-Legacy record opens use nonblocking file descriptors so an unsafe FIFO is
-refused without waiting for another process. Disposable filesystem tests
-preserve these fixtures and qualify neither a live provider nor installed
-recovery.
+A pending file at `farol-state/go-core.empty-recovery.pending` still blocks
+startup. The archived bytes under `go-core/chat-retired-<operation-id>/`
+and the replacement Chat's lifecycle, results and handoff files remain
+evidence. An unknown outcome grants no authority to retry the operation.
 
 ## Terminal record and host confirmation
 
@@ -562,10 +500,6 @@ Limits of the proof:
   binary requires it.
 
 ## Checks and integration handoff
-
-`infra/repos/lifecycle.AcquirePreservationInspection` retains the original existing read-only claim over a complete canonical snapshot, including nonempty writes, plans, recorded retirement and UNKNOWN history. Its copied `Inspection` contains metadata only. The original caller's absolute deadline is captured once before IO and remains effective even if context timer delivery lags. Every final `Verify` re-decodes the snapshot and checks the original named physical file, claim, scope and digest; failure poisons that lease, while `Close` releases only its descriptors. This separate observation path neither relaxes empty-only inspection nor constructs a lifecycle writer, clean retirement, successor, live handle or replay authority. Whole-profile preservation, original process/Computer settlement and fresh-owner admission remain separate enclosing work. The preservation tests check actual disposable files, flock, byte/metadata preservation, substitution, relocation, cancellation and deadline expiry with synthetic canonical records; they do not prove an assembled writable restart.
-
-`infra/repos/handoff.AcquirePreservationInspection` separately retains the existing handoff claim over an initial empty namespace or a full canonical chain containing nonempty recorded retirements. The same canonical transition, replay and cross-build rules run through the existing no-write/no-poison scanner facade. Original empty-only callers retain their original scanner and predicates. Observation copies scalar/stage metadata without retirement receipts or live origin/terminal capabilities; a chain with no records carries no persisted scope binding, so composition must independently bind lifecycle and roots. Each canonical head must otherwise name the selected current scope through its original publication or consumed successor. The original fixed deadline and physical identity/digest rechecks govern the whole retained lease. Corrupt or staged handoff namespaces remain refused and incomplete or UNKNOWN-fenced ones are UNKNOWN, all without repair. This observation is not original host/child closure, whole-profile preservation or admission. Pure chain tests and the preservation tests over disposable files cover all stored stages, complete ancestor validation, cross-build/replay refusal, lock retention, substitution, relocation and expiry; recorded synthetic ACK/terminal values are not actual process receipts.
 
 Targeted race tests cover the actual owner and real Mutex gate: journal publication
 before lost reply, current withdrawal before IO, whole-callback serialization,

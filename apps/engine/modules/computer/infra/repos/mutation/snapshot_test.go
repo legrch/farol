@@ -11,7 +11,7 @@ import (
 
 func TestFreshInventoryByteBudgetPreservesRecords(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 1)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -29,7 +29,7 @@ func TestFreshInventoryByteBudgetPreservesRecords(t *testing.T) {
 
 func TestFreshInventoryByteBudgetCumulativeBoundary(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 2)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	before := settledNativeSnapshot(t, root.Path)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -50,8 +50,8 @@ func TestFreshInventoryByteBudgetCumulativeBoundary(t *testing.T) {
 }
 
 func TestFreshHistoryCancellationDuringCloseReleasesFilesAndKeepsLock(t *testing.T) {
-	selection, entries := freshHistoryBoundaryFixture(t, 2)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	_, entries := freshHistoryBoundaryFixture(t, 2)
+	root := settledNativeFixtureForRecords(t, entries)
 	r, err := New(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)

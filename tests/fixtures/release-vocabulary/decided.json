@@ -1,6 +1,31 @@
 {
   "computer-journal": [
     {
+      "why": "The retired diagnostic used these in-memory record fields, lock label and refusal codes. The journal codec never stored them.",
+      "gone": [
+        "COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED",
+        "COMPUTER_MUTATION_STORE_NOT_EMPTY",
+        "Key",
+        "LockDevice",
+        "LockInode",
+        "MutationsDevice",
+        "MutationsInode",
+        "Retained",
+        "mutation-directory-inspection"
+      ]
+    },
+    {
+      "why": "Removed closed-profile observers used these diagnostic codes, selection and reply fields, lock label and kernel query. The mutation codec never stored them.",
+      "gone": [
+        "COMPUTER_MACHINE_RESTART_UNVERIFIED",
+        "COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED",
+        "OutputParent",
+        "ReservedProcesses",
+        "closed-empty-mutation-inspection",
+        "kern.bootsessionuuid"
+      ]
+    },
+    {
       "why": "Never saved: the record gets WORKSPACE_PATH_REFUSED, which the release reads (codec.go, durable).",
       "added": ["WORKSPACE_METADATA_NOT_KEPT"]
     },
@@ -51,6 +76,15 @@
     }
   ],
   "computer-access": [
+    {
+      "why": "The retired closed-store reader returned these fields and callback refusal in memory. The access snapshot codec is unchanged.",
+      "gone": [
+        "Binding",
+        "COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED",
+        "Digest",
+        "Status"
+      ]
+    },
     {
       "why": "Words of the release's reader of a consent, which no composition ever built: its proof in memory, a comparison and an error it answered. The store's own members and states are the same.",
       "gone": [
@@ -883,6 +917,10 @@
     }
   ],
   "chat-handoff": [
+    {
+      "why": "These fields belonged to a read-only diagnostic projection. The handoff attempt, commit and fence codecs never serialized that projection.",
+      "gone": ["HeadStage", "Stages"]
+    },
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
       "added": [

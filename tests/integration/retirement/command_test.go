@@ -29,7 +29,6 @@ import (
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
@@ -193,7 +192,7 @@ func (terminalShortCloser) Write(p []byte) (int, error) { return len(p) - 1, nil
 func (terminalShortCloser) Close() error                { return nil }
 
 // terminalHead reads the durable handoff head of the closed profile.
-func terminalHead(t *testing.T, launch role.Launch, generation string) handoffrepo.ClosedInspection {
+func terminalHead(t *testing.T, launch role.Launch, generation string) *handoff.Head {
 	t.Helper()
 	qualified, err := profile.Qualify(launch.Profile)
 	if err != nil {
@@ -204,16 +203,19 @@ func terminalHead(t *testing.T, launch role.Launch, generation string) handoffre
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, chat), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
+	store, err := handoffrepo.New(context.Background(), handoffrepo.RootsOf(launch.Profile, chat))
 	if err != nil {
-		t.Fatal("terminated head unavailable", err)
-	}
-	defer lease.Close()
-	value, err := lease.Observation()
-	if err != nil || lease.Verify() != nil {
 		t.Fatal(err)
 	}
-	return value
+	head, err := store.Load(context.Background())
+	if closeErr := store.Close(); err != nil || closeErr != nil || head == nil || head.Record == nil {
+		t.Fatal(err, closeErr)
+	}
+	b := head.Record.Publication.Binding
+	if !head.EmptyRetirementChain || b.ProfileID != launch.Profile.ProfileID || b.BackendGeneration != generation || b.ParentRoot != handoffrepo.RootsOf(launch.Profile, chat).Parent.Identity || b.ChatRoot != handoffrepo.RootsOf(launch.Profile, chat).Chat.Identity {
+		t.Fatal("terminal chain or roots changed")
+	}
+	return head
 }
 
 // The composed record-native-terminal command over real pipes. The exact
@@ -280,15 +282,15 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				}
 				requireHandoffNames(t, launch, 3, "")
 				head := terminalHead(t, launch, exact.BackendGeneration)
-				terminal := head.Head.Record.Terminal
-				if head.HeadStage != handoff.Terminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != handoff.GracefulStop || terminal.Kind != handoff.NormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
-					t.Fatal("terminal record not durable as observed", head.HeadStage)
+				terminal := head.Record.Terminal
+				if head.Record.Stage != handoff.Terminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != handoff.GracefulStop || terminal.Kind != handoff.NormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
+					t.Fatal("terminal record not durable as observed", head.Record.Stage)
 				}
 				replay := runTerminalCommand(t, launch, exact, "pipe", 0)
 				if replay.code != 1 || replay.stdout != "" || replay.diagnostics != refused {
 					t.Fatalf("replay: exit %d, stdout %q, diagnostics %q", replay.code, replay.stdout, replay.diagnostics)
 				}
-				if again := terminalHead(t, launch, exact.BackendGeneration); again.HeadDigest != head.HeadDigest || len(again.Stages) != len(head.Stages) {
+				if again := terminalHead(t, launch, exact.BackendGeneration); again.Digest != head.Digest {
 					t.Fatal("replay changed the durable head")
 				}
 				return
@@ -379,7 +381,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	dependencies := container.ChatInspection(boot.BuildID)
 	switch stop {
 	case "before-attempt":
-		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, Rules: chatinspection.Rules{BuildID: boot.BuildID}, Now: time.Now})
+		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
 		dependencies.Record = service.Record
 	case "before-reply":
 		record := dependencies.Record
@@ -644,10 +646,8 @@ func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 	_ = role.Refused(t, role.Next(launch, "2"), "generation-2")
 }
 
-// requireTerminalUnknown requires every reopening consumer of a store whose
-// terminal step has its attempt and no commit to refuse as UNKNOWN: the
-// read-only terminated inspection, and a next lifetime even with the host drain
-// confirmed.
+// requireTerminalUnknown checks the durable attempt, the read-only claim and
+// the next lifetime. No caller may reuse an unconfirmed terminal.
 func requireTerminalUnknown(t *testing.T, launch role.Launch, observation wire.CoreTerminalObservation, terminalStep int) {
 	t.Helper()
 	chat := filepath.Join(launch.Profile.Root, "chat")
@@ -666,15 +666,20 @@ func requireTerminalUnknown(t *testing.T, launch role.Launch, observation wire.C
 		qualified.Close()
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffrepo.RootsOf(launch.Profile, root), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	roots := handoffrepo.RootsOf(launch.Profile, root)
+	binding := handoff.Binding{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration, BuildID: boot.BuildID, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+	lease, err := handoffrepo.AcquireAcknowledgedInspection(context.Background(), roots, binding, observation.HandoffId)
 	if lease != nil {
-		lease.Close()
+		t.Error("an unconfirmed terminal was admitted as an acknowledged head")
+		if closeErr := lease.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 	}
 	if err := qualified.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(err, handoffrepo.Unknown) {
-		t.Error("terminated inspection of an unconfirmed terminal was not UNKNOWN:", err)
+		t.Error("reading the prefix of an unconfirmed terminal was not UNKNOWN:", err)
 	}
 	if err := role.Refused(t, role.Next(launch, "2"), "generation-2"); !errors.Is(err, handoffrepo.Unknown) {
 		t.Error("next lifetime refusal was not UNKNOWN:", err)
