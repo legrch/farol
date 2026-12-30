@@ -1,7 +1,10 @@
 // One thing the owner asked for, and what became of it.
 import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 import type { ProductConfigurationEvidence } from "../../ipc/configuration/contract";
-import type { FolderGuideResult } from "../../ipc/configuration/result";
+import type {
+  FolderGuideResult,
+  ReadPreviewDecision,
+} from "../../ipc/configuration/result";
 
 type IntentOutcome = Readonly<{
   state: "pending" | "applied" | "refused" | "unknown";
@@ -13,6 +16,8 @@ type IntentOutcome = Readonly<{
 export type Intent = IntentOutcome &
   Readonly<{
     id: string;
+    /** The exact preparation an answered submission belongs to. */
+    readPreview?: ReadPreviewDecision & { prepareIntention: string };
     /** Current dispatcher promise only; not a settlement or authority receipt. */
     inFlight?: true;
     /** A later read showed what an unconfirmed settings write left. */

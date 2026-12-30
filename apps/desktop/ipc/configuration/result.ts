@@ -221,6 +221,14 @@ const FolderGuideResultSchema = z.strictObject({
 });
 export type FolderGuideResult = z.infer<typeof FolderGuideResultSchema>;
 
+// Only a settled preview decision belongs to this operation.
+const ReadPreviewSchema = z.strictObject({
+  attemptId: IdentifierSchema,
+  operationId: IdentifierSchema,
+  next: z.enum(["busy", "send", "preserved", "dropped", "review", "given"]),
+});
+export type ReadPreviewDecision = z.infer<typeof ReadPreviewSchema>;
+
 export const ProductConfigurationResultSchema = z
   .discriminatedUnion("ok", [
     z.strictObject({
@@ -237,6 +245,7 @@ export const ProductConfigurationResultSchema = z
     z.strictObject({
       ok: z.literal(false),
       error: z.enum(failures.map(([code]) => code)),
+      readPreview: ReadPreviewSchema.optional(),
       snapshot: ProductConfigurationSnapshotSchema,
       guide: FolderGuideResultSchema.optional(),
       connectorAttempt: ConnectorAttemptSchema.optional(),
@@ -249,6 +258,27 @@ export const ProductConfigurationResultSchema = z
     }),
   ])
   .superRefine((result, context) => {
+    if (!result.ok && result.readPreview) {
+      const { next } = result.readPreview;
+      if (
+        (next !== "given" && effects.get(result.error) !== "refused") ||
+        (next === "given" &&
+          result.error !== "CHATGPT_CONVERSATION_UNCONFIRMED") ||
+        (next === "busy") !== (result.error === "CHATGPT_CONVERSATION_BUSY") ||
+        (next === "send" && result.error !== "CHATGPT_CONVERSATION_REFUSED") ||
+        (next === "review" &&
+          result.error !== "CHATGPT_TASK_REQUIRES_REVIEW") ||
+        result.guide ||
+        result.connectorAttempt ||
+        result.connectorSetup ||
+        result.retryAtMillis !== undefined
+      )
+        context.addIssue({
+          code: "custom",
+          path: ["readPreview"],
+          message: "Preview decision is inconsistent.",
+        });
+    }
     const guide = result.guide;
     if (
       guide &&

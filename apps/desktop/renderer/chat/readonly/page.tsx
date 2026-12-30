@@ -39,6 +39,8 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
     submission,
     retained,
     discardAttempted,
+    discarding,
+    replaced,
     inspectAttempted,
     approveAttempted,
   } = previewControls(snapshot);
@@ -111,7 +113,9 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
           <AccountControls
             preview={preview ?? null}
             submission={submission}
-            paused={paused}
+            paused={paused || discarding || replaced}
+            replaced={replaced}
+            discarding={discarding}
             inspectAttempted={inspectAttempted}
             approveAttempted={approveAttempted}
             onOpen={() => facade.navigate({ area: "chatgpt" })}

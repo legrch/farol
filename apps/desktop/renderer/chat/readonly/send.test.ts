@@ -62,8 +62,20 @@ it("sends again after a settled busy refusal", async () => {
         id: "i",
         state: "refused",
         code: "CHATGPT_CONVERSATION_BUSY",
+        readPreview: {
+          operationId: "operation",
+          attemptId: "click",
+          prepareIntention: "prepare",
+          next: "busy" as const,
+        },
       },
     },
   });
   expect(await send(f.facade, f.sending)).toMatchObject({ kind: "answered" });
+});
+
+it("cannot dispatch a stale engine preview directly", async () => {
+  const f = previewFixture({ ...held, engineRestarts: 1 });
+  expect(await send(f.facade, f.sending)).toEqual({ kind: "skipped" });
+  expect(f.log).toEqual([]);
 });

@@ -10,8 +10,22 @@ type Sent = Exclude<Outcome, { kind: "skipped" }>;
 
 export const limitation =
   "This preview's current state is unavailable. Keep it on hold; preparing or discarding it again is unavailable here.";
-export const busySentence =
+const busySentence =
   "ChatGPT is busy with another request. Nothing was sent. You can send this preview again.";
+
+export function submissionSentence(submission: Intent | undefined): string {
+  if (!submission)
+    return "Account confirmed for this preview. Nothing has been sent.";
+  if (submission.state === "pending")
+    return "Submission is pending. Do not send this preview again.";
+  if (sendableAgain(submission))
+    return submission.readPreview?.next === "send"
+      ? "Nothing was queued. You can send this preview again."
+      : busySentence;
+  if (submission.readPreview?.next === "review")
+    return "This preview needs review. Choose Discard preview to check its status.";
+  return "Submission was attempted. Check its result before continuing.";
+}
 
 const undiscarded =
   "It is not known yet whether this preview was discarded. Choose Discard preview to check again. If this message stays, quit and reopen Farol.";
@@ -69,9 +83,14 @@ export const approveSentence = account("");
 export function sendSentence(outcome: Sent): string | null {
   if (outcome.kind === "lost") return unknownResult;
   const { result } = outcome;
-  // A busy refusal is read from the retained intention, not from this
-  // component, so a remount shows the same answer.
-  if (result.state === "applied" || sendableAgain(result)) return null;
+  if (result.readPreview?.next === "dropped")
+    return "This preview was discarded. Choose a file to start again.";
+  if (
+    result.state === "applied" ||
+    sendableAgain(result) ||
+    result.readPreview?.next === "review"
+  )
+    return null;
   return result.state === "unknown"
     ? unknownResult
     : "Send is unavailable for the current account and model route. The file has not been resent.";
