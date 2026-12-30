@@ -259,6 +259,7 @@ var computer = strict(func(c *Object) bool {
 	field{"computerId", identifier},
 	field{"generation", positive()},
 	field{"name", trimmed(1, 80)},
+	field{"commandGeneration", optional(either(exactly(0.0), positive()))},
 	field{"commands", otherwise(func() any { return "none" }, commandsChoice)},
 	field{"filePolicy", optional(oneOf("", "approved-roots-v1"))},
 	field{"workspaces", array(64, workspace)},

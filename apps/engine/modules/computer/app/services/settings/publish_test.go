@@ -1540,7 +1540,7 @@ func TestRecoveryOnlyLowersCommands(t *testing.T) {
 			t.Run(via+"/"+saved, func(t *testing.T) {
 				op := request.Operation{ID: "lost", Engine: 1, Sent: 1}
 				if via == "guide" {
-					op.Guide = &guide.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification"}
+					op.Guide = &guide.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification", PreviousCommands: "workspace"}
 				} else {
 					op.Effect = request.Effect{Command: `{"kind":"computer.update-commands","commands":"verification"}`, Change: &authority.Change{Kind: "commands", Input: []byte(`{"commands":"verification"}`)}}
 				}
@@ -1587,7 +1587,7 @@ func TestKeepAfterEngineLossSettlesAConcurrentWithdrawal(t *testing.T) {
 
 func TestGrantOnlyUnsettledAdmissionAcrossReplacements(t *testing.T) {
 	op := request.Operation{ID: "operation", Engine: 1, Sent: 1,
-		Guide:   &guide.Request{OperationID: "operation", WorkspaceID: folderID, Access: "write", Commands: "workspace", GitHistoryApproved: new(true)},
+		Guide:   &guide.Request{OperationID: "operation", WorkspaceID: folderID, Access: "write", Commands: "workspace", PreviousCommands: "none", GitHistoryApproved: new(true)},
 		Receipt: &request.Receipt{Status: "done", Answered: 2, Guide: &guide.Answer{OperationID: "operation", WorkspaceID: folderID, State: "unknown", Code: "SETTINGS_WRITE_FAILED"}}}
 	s, w := open(t, verified(t))
 	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }

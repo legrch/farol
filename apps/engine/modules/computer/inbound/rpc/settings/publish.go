@@ -47,7 +47,7 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 			return op
 		}
 		op.Guide = &access.Request{OperationID: g.GetOperationId(), WorkspaceID: g.GetWorkspaceId(), Access: g.GetAccess(),
-			Commands: g.GetCommands(), GitHistoryApproved: g.GitHistoryApproved, FilePolicy: g.GetFilePolicy(), Continues: g.GetContinues(), PreviousRuntime: g.GetPreviousRuntime()}
+			Commands: g.GetCommands(), PreviousCommands: g.GetPreviousCommands(), CommandGeneration: g.CommandGeneration, GitHistoryApproved: g.GitHistoryApproved, FilePolicy: g.GetFilePolicy(), Continues: g.GetContinues(), PreviousRuntime: g.GetPreviousRuntime()}
 	}
 	if r := item.GetReceipt(); r != nil {
 		op.Receipt = &request.Receipt{Answered: r.GetAnswered(), Status: r.GetStatus(), Code: r.GetCode(), Unrun: r.GetUnrun(),
@@ -66,7 +66,8 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 func effect(in *computerv1.AuthorityChange) request.Effect {
 	out := request.Effect{Command: in.GetCommand()}
 	if c := in.GetChange(); c != nil {
-		out.Change = &authority.Change{Kind: c.GetKind(), Now: c.GetNow(), Revision: c.Revision, Input: []byte(c.GetInput())}
+		out.Change = &authority.Change{Kind: c.GetKind(), Now: c.GetNow(), Revision: c.Revision,
+			CommandGeneration: c.CommandGeneration, Input: []byte(c.GetInput())}
 	}
 	if add := in.GetAdd(); add != nil {
 		out.Add = &authority.Addition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}

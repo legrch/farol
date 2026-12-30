@@ -209,6 +209,10 @@
   ],
   "config": [
     {
+      "why": "A command withdrawal saves this counter in the Computer settings. Older documents start at zero. The previous strict reader rejects an unknown Computer member, so it cannot load a grant while discarding its withdrawal history.",
+      "added": ["commandGeneration"]
+    },
+    {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
       "added": [
         "continuity.computerId",

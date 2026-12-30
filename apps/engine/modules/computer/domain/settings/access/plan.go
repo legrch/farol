@@ -18,21 +18,25 @@ type Request struct {
 	// Only the engine knows whether the folder is that of the last addition.
 	NewlyAdded                                                   bool
 	Continues                                                    string
-	PreviousRuntime                                              string
+	PreviousRuntime, PreviousCommands                            string
 	OperationID, WorkspaceID, Access, Commands, FilePolicy       string
 	GitHistoryApproved                                           *bool
 	BuildID, TunnelID, Credential, ExecutableSHA256, SelectedApp string
+	CommandGeneration                                            *uint64
 	Generation, ConnectorGeneration                              uint64
 	FolderIDs                                                    []string
 }
 
 // Step is one effect. The caller supplies a fresh CheckID for verify and check.
 type Step struct {
-	Kind, WorkspaceID, Value, CheckID string
-	Generation                        *uint64
+	Kind, WorkspaceID, Value, CheckID       string
+	Generation, Revision, CommandGeneration *uint64
 	// Binding is supplied only by the verification that first bound the folder.
 	Binding *rules.Binding
 }
+
+// CommitsFull marks the final write. Its result settles the choice.
+func (s Step) CommitsFull() bool { return s.Kind == "commands" && s.Value == "full" }
 
 // Plan advances only after the caller acknowledges the effect and supplies its
 // saved result. A settings revision alone says nothing about a folder grant.
@@ -50,7 +54,7 @@ func Reductions(req Request, saved *document.Object) []Step {
 	if req.Access == "read" {
 		steps = append(steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
 	}
-	if admission.WithdrawsCommands(req.Commands, saved.Text("computer.commands")) {
+	if admission.WithdrawsCommands(req.Commands, req.PreviousCommands) && admission.WithdrawsCommands(req.Commands, saved.Text("computer.commands")) {
 		steps = append(steps, Step{Kind: "commands", Value: req.Commands})
 	}
 	if req.GitHistoryApproved != nil && !*req.GitHistoryApproved {
@@ -98,6 +102,12 @@ func folder(d *document.Object, id string) *document.Object {
 
 // Valid checks the choices before looking at a saved document.
 func (req Request) Valid() bool {
+	if req.Commands != "" && req.Commands != "none" && !authority.Commands(req.PreviousCommands).Valid() {
+		return false
+	}
+	if req.Commands == "full" && (req.Access != "" || req.FilePolicy != "" || req.GitHistoryApproved != nil || req.Continues != "") {
+		return false
+	}
 	return (req.Continues == "" || req.Continues == "addition" || req.Continues == "removal") &&
 		(req.PreviousRuntime == "" || req.Continues != "") && req.WorkspaceID != "" &&
 		(req.Access == "" || rules.ValidAccess(authority.Access(req.Access))) &&
@@ -105,10 +115,16 @@ func (req Request) Valid() bool {
 		(req.FilePolicy == "" || req.FilePolicy == string(authority.RootScopedFiles))
 }
 
+// An old command grant without its displayed consent cannot be resumed.
+// Recovery can still read its withdrawal evidence through Valid.
+func (req Request) grantsCommands() bool {
+	return req.Commands != "" && !admission.WithdrawsCommands(req.Commands, req.PreviousCommands)
+}
+
 // New compares consent before even asking for a pause. The listed IDs are a
 // set at admission. Once admitted, the saved order and roots bind every step.
 func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, string) {
-	if !req.Valid() {
+	if !req.Valid() || req.grantsCommands() && req.CommandGeneration == nil {
 		return nil, "refused"
 	}
 	if d == nil {
@@ -123,6 +139,12 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	slices.Sort(ids)
 	consent := slices.Clone(req.FolderIDs)
 	slices.Sort(consent)
+	if req.grantsCommands() && *req.CommandGeneration != d.Count("computer.commandGeneration") {
+		return nil, "changed"
+	}
+	if req.Commands != "" && req.Commands != "none" && req.PreviousCommands != d.Text("computer.commands") {
+		return nil, "changed"
+	}
 	if target == nil || buildID == "" || req.BuildID != buildID || req.Generation != d.Count("computer.generation") ||
 		!req.connected(d) || !slices.Equal(ids, consent) || len(slices.Compact(ids)) != len(ids) {
 		return nil, "changed"
@@ -136,6 +158,9 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if req.GitHistoryApproved == nil && req.Commands == "workspace" {
 		req.GitHistoryApproved = new(true)
 	}
+	if req.CommandGeneration != nil {
+		req.CommandGeneration = new(*req.CommandGeneration)
+	}
 	// A change that found no connection takes over none that an earlier one ended.
 	p := &Plan{request: req, saved: d, owed: req.PreviousRuntime != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
 	p.prepare(d, target)
@@ -147,6 +172,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 type FolderSet struct {
 	Identified, Exclusions, FolderLimit, ExclusionLimit, AddLimit uint32
 	CommandsReady                                                 bool
+	CommandChoices                                                []string
 	ShellRefusal                                                  string
 }
 
@@ -159,6 +185,11 @@ func Describe(d *document.Object) FolderSet {
 		ExclusionLimit: authority.ApprovedExclusions,
 		AddLimit:       authority.ApprovedWorkspaces,
 		CommandsReady:  commandsReady(d, list, Request{}),
+		CommandChoices: []string{string(authority.NoCommands)},
+	}
+	// A grant needs a current guide target. Withdrawal also works without one.
+	if len(list) != 0 && !uncertain(d) {
+		set.CommandChoices = append(set.CommandChoices, string(authority.WorkspaceCommands), string(authority.FullCommands))
 	}
 	for _, w := range list {
 		if w.At("rootIdentity") != nil {
@@ -191,6 +222,10 @@ func (p *Plan) prepare(d, target *document.Object) {
 	if Live(d) {
 		p.steps = append(p.steps, Step{Kind: "stop"})
 	}
+	if req.Commands == "full" {
+		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands, CommandGeneration: req.CommandGeneration})
+		return
+	}
 	accessChanged := req.Access != "" && req.Access != target.Text("access")
 	commandsChanged := req.Commands != "" && req.Commands != d.Text("computer.commands")
 	// Access and Commands also clear Git history. An explicit withdrawal
@@ -200,7 +235,7 @@ func (p *Plan) prepare(d, target *document.Object) {
 	if readOnly {
 		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
 	}
-	if reduceCommands {
+	if reduceCommands || req.Commands == "none" {
 		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
 	}
 	git := req.GitHistoryApproved
@@ -214,7 +249,7 @@ func (p *Plan) prepare(d, target *document.Object) {
 		p.steps = append(p.steps, Step{Kind: "policy", Value: req.FilePolicy})
 	}
 	if commandsChanged && !reduceCommands {
-		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
+		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands, CommandGeneration: req.CommandGeneration})
 	}
 
 	approved := target.Flag("gitHistoryApproved") && !accessChanged && !commandsChanged
@@ -283,6 +318,10 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 
 // Only withdrawals can safely cross a change in scope.
 func (s Step) bound(d *document.Object) Step {
+	if s.CommitsFull() {
+		// Bind the entire scope just checked, including the connector after any stop.
+		s.Revision = new(d.Count("revision"))
+	}
 	switch {
 	case s.Kind == "stop", s.Kind == "access" && s.Value == "read",
 		s.Kind == "commands" && admission.WithdrawsCommands(s.Value, d.Text("computer.commands")),

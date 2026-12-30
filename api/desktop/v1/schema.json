@@ -3699,6 +3699,7 @@
         "kind": { "type": "text" },
         "now": { "type": "string", "maxBytes": 64 },
         "revision": { "type": "decimal", "optional": true },
+        "commandGeneration": { "type": "decimal", "optional": true },
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
@@ -3794,6 +3795,7 @@
         "exclusionLimit": { "type": "uint32" },
         "addLimit": { "type": "uint32" },
         "commandsReady": { "type": "boolean" },
+        "commandChoices": { "type": "text[]" },
         "shellRefusal": {
           "type": "text",
           "optional": true,
@@ -3987,6 +3989,12 @@
         "workspaceId": { "type": "id" },
         "access": { "type": "text", "optional": true },
         "commands": { "type": "text", "optional": true },
+        "commandGeneration": { "type": "decimal", "optional": true },
+        "previousCommands": {
+          "type": "text",
+          "values": ["none", "verification", "workspace", "full"],
+          "optional": true
+        },
         "filePolicy": { "type": "text", "optional": true },
         "gitHistoryApproved": { "type": "boolean", "optional": true },
         "generation": { "type": "decimal" },

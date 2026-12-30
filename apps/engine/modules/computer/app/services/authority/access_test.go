@@ -31,6 +31,11 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 			t.Fatal(asked)
 		}
 	}
+	revision := uint64(12)
+	full, ok := g.request(access.Step{Kind: "commands", Value: "full", Generation: &generation, Revision: &revision})
+	if !ok || full.Change.Revision != &revision || full.Change.Generation != &generation || full.Change.ReduceOnly {
+		t.Fatal("lost the conditions of Full access")
+	}
 	withdraw, ok := g.request(access.Step{Kind: "commands", Value: "workspace"})
 	if !ok || !withdraw.Change.ReduceOnly || withdraw.Change.Generation != nil {
 		t.Fatal("an unbound withdrawal could become a grant")

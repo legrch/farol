@@ -123,7 +123,7 @@ func Withdrawal(observations []Observation) Change {
 // Facts is one revision as the Computer and connector rules are given it: the
 // names the file stores, without what has an owner of its own.
 func Facts(d *document.Object) *document.Object {
-	computer := d.At("computer").Without("pendingEdit")
+	computer := d.At("computer").Without("pendingEdit").Without("commandGeneration")
 	workspaces := []any{}
 	for _, member := range computer.List("workspaces") {
 		workspace, _ := member.(*document.Object)

@@ -1,6 +1,7 @@
 package access
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,18 @@ func fixture(t *testing.T, ids ...string) (*document.Object, Request) {
 	return d, Request{OperationID: "operation", WorkspaceID: ids[0], FolderIDs: ids, BuildID: "build", Generation: 1, ConnectorGeneration: 1, Credential: "missing"}
 }
 
+func TestCommandChoices(t *testing.T) {
+	d, _ := fixture(t, "a")
+	if d.Text("computer.commands") != "none" || !slices.Equal(Describe(d).CommandChoices, []string{"none", "workspace", "full"}) {
+		t.Fatal("default or command choices changed")
+	}
+	for _, held := range []*document.Object{d.With("computer.workspaces", []any{}), d.With("setup.connect.outcomeUnknown", true)} {
+		if !slices.Equal(Describe(held.With("computer.commands", "full")).CommandChoices, []string{"none"}) {
+			t.Fatal("only withdrawal is available without a current guide")
+		}
+	}
+}
+
 func TestCurrentFolderSet(t *testing.T) {
 	d, req := fixture(t, "a", "b")
 	d = d.With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1")
@@ -47,7 +60,7 @@ func TestCurrentFolderSet(t *testing.T) {
 	list := d.List("computer.workspaces")
 	for n := 1; n <= 34; n++ {
 		set := Describe(d.With("computer.workspaces", list))
-		if set != (FolderSet{Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
+		if !reflect.DeepEqual(set, FolderSet{CommandChoices: []string{"none", "workspace", "full"}, Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
 			t.Fatal(n, set)
 		}
 		list = append(list, list[0].(*document.Object).With("excludedPaths", []any{"path"}))
@@ -147,6 +160,10 @@ func TestSequence(t *testing.T) {
 				}
 			}
 			r.Access, r.Commands, r.FilePolicy, r.GitHistoryApproved = tc.edit.Access, tc.edit.Commands, tc.edit.FilePolicy, tc.edit.GitHistoryApproved
+			r.PreviousCommands = d.Text("computer.commands")
+			if r.Commands != "" {
+				r.CommandGeneration = new(d.Count("computer.commandGeneration"))
+			}
 			p := begin(t, d, r, false)
 			for i, want := range strings.Fields(tc.want) {
 				step, state := p.Next(d)
@@ -212,9 +229,69 @@ func TestSequence(t *testing.T) {
 	}
 }
 
+func TestCommandScope(t *testing.T) {
+	d, r := fixture(t, "a")
+	r.Commands = "full"
+	if r.Valid() {
+		t.Fatal("missing displayed level")
+	}
+	r.PreviousCommands = "none"
+	r.CommandGeneration = new(uint64(0))
+	r.GitHistoryApproved = new(true)
+	if r.Valid() {
+		t.Fatal("combined Full and Git grant")
+	}
+	r.GitHistoryApproved = nil
+	r.Commands = "workspace"
+	if _, state := New(r, "build", d.With("computer.commands", "full"), false); state != "changed" {
+		t.Fatal("mismatched displayed level", state)
+	}
+}
+
+func TestCommandGenerationStaysWithTheChoice(t *testing.T) {
+	for _, level := range []string{"full", "workspace"} {
+		d, r := fixture(t, "a")
+		r.Commands, r.PreviousCommands = level, "none"
+		if _, state := New(r, "build", d, false); state != "refused" {
+			t.Fatal(level, state)
+		}
+		r.CommandGeneration = new(uint64(0))
+		moved := d.With("computer.commandGeneration", 1.0)
+		if _, state := New(r, "build", moved, false); state != "changed" {
+			t.Fatal(level, state)
+		}
+		if level == "workspace" {
+			r.FilePolicy = "approved-roots-v1"
+		}
+		plan := begin(t, d, r, false)
+		*r.CommandGeneration = 1
+		if _, state := plan.Next(moved); state != "changed" {
+			t.Fatal(level, state)
+		}
+		step, state := plan.Next(d)
+		if level == "workspace" {
+			after, err := expected(step, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if end := plan.Accept(step, d, after.With("computer.commandGeneration", 1.0)); end != "changed" {
+				t.Fatal(end)
+			}
+			if end := plan.Accept(step, d, after); end != "" {
+				t.Fatal(end)
+			}
+			step, state = plan.Next(after)
+		}
+		if state != "" || step.Kind != "commands" || step.CommandGeneration == nil || *step.CommandGeneration != 0 {
+			t.Fatal(level, step, state)
+		}
+	}
+}
+
 func TestReductions(t *testing.T) {
 	d, r := fixture(t, "a")
 	d = d.With("computer.commands", "full")
+	r.PreviousCommands = "full"
 	for _, value := range []string{"none", "verification", "workspace"} {
 		r.Commands, r.FilePolicy, r.Access = value, "approved-roots-v1", "write"
 		step, state := begin(t, d, r, false).Next(d)

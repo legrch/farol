@@ -5,11 +5,12 @@ package authority
 // over where that matters, and its raw input. The guide binds its steps to
 // the computer generation independently of unrelated settings revisions.
 type Change struct {
-	Kind, Now  string
-	Revision   *uint64
-	Generation *uint64
-	ReduceOnly bool
-	Input      []byte
+	Kind, Now         string
+	Revision          *uint64
+	Generation        *uint64
+	CommandGeneration *uint64
+	ReduceOnly        bool
+	Input             []byte
 }
 
 // Addition approves the pending pick of SelectionID or, without one, what

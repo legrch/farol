@@ -305,7 +305,7 @@ describe("the connection after a folder change", () => {
       await h.over();
       expect(h.connects()).toBe(0);
       expect(h.host.textContent).toContain(
-        "The connection to this Mac was stopped for the folder check and is still stopped.",
+        "The connection to this Mac is still stopped. Choose Connect to start it again.",
       );
       await h.click("Connect");
       expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });

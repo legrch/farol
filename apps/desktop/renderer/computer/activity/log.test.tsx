@@ -98,7 +98,7 @@ it("shows local filtered details and explains withheld output", async () => {
         />,
       ),
     );
-    expect(host.textContent).toContain("Command accessworkspace");
+    expect(host.textContent).toContain("Command accessWorkspace only");
     expect(host.textContent).toContain("git status");
     expect(host.textContent).toContain("short output");
     expect(host.textContent).toContain("Excerpt truncated");
@@ -175,6 +175,9 @@ it("shows terminal evidence without treating a nonzero exit as successful execut
           facade={{} as RendererFacade}
         />,
       ),
+    );
+    expect(host.querySelector("summary")?.textContent).toContain(
+      "Access not recorded",
     );
     expect(host.textContent).toContain("Exit 3");
     expect(
@@ -774,6 +777,15 @@ it("groups only observations bound to the same process and searches the group by
         label: "Process terminal",
         operationRef: ref,
         exit: { kind: "code" as const, value: 126 },
+        executionFacts: {
+          mode: "full" as const,
+          rootWaited: true,
+          outputDrained: true,
+          groupCleanup: "confirmed" as const,
+          descendantCleanup: "confirmed" as const,
+          timedOut: false,
+          authorityLost: false,
+        },
         at: 3,
       },
       {
@@ -799,6 +811,13 @@ it("groups only observations bound to the same process and searches the group by
       ),
     );
     expect(host.querySelectorAll(".operation-group")).toHaveLength(1);
+    expect(
+      host.querySelector(".operation-group > summary")?.textContent,
+    ).toContain("Shell command · Full access");
+    expect(
+      host.querySelector(".operations-activity > .operation-row > summary")
+        ?.textContent,
+    ).toContain("Other process · Access not recorded");
     expect(
       host.querySelectorAll(".operation-group .operation-row"),
     ).toHaveLength(3);

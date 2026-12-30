@@ -38,8 +38,24 @@ and `full`. A missing choice defaults to `none`. Only explicit consent to
 `full` grants a shell with network access independent of folder selection
 and verification. Folder tools still require their own approved paths and
 access. A child grant can only keep or reduce the command level. The
-desktop offers no full selector yet. Full commands run in the owner's login
-shell under the engine's watchdog and need no qualified restricted shell.
+desktop offers Off, Workspace only and Full access in one Commands selector.
+It offers grants when a workspace is listed and the guide has settled state.
+Off remains available while a grant is unconfirmed. Every saved Off advances
+`computer.commandGeneration`, even when the level was already Off. A missing
+number in older settings means zero. A same-level withdrawal preserves folder
+checks and unresolved file evidence. Within one backend lifetime, an identical
+Off request with the same operation ID returns its first answer.
+
+The window sends the displayed level and command generation. The guide keeps
+both in the original request, including in its journal. It checks consent as it
+advances. The serialized settings writer refuses a grant when the number differs.
+An older unfinished grant without a number cannot run. A new choice requires
+the updated snapshot.
+
+Full access requires confirmation and one conditional settings
+write after any required stop. No folder check or Git approval follows that
+write. Reconnecting is a separate action. Workspace only retains its guided
+checks. These source choices do not establish installed qualification.
 
 A reduction blocks new starts before saving. When a save is uncertain, the
 lower choice continues to limit the saved grant until the decision is resolved.

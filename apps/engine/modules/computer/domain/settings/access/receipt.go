@@ -114,6 +114,10 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 	if issued != comparable {
 		return "changed"
 	}
+	if after != nil && (step.Kind != "commands" || step.CommandGeneration != nil) &&
+		before.Count("computer.commandGeneration") != after.Count("computer.commandGeneration") {
+		return "changed"
+	}
 	if after == nil || uncertain(after) {
 		return "unknown"
 	}
@@ -148,7 +152,8 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 		if err != nil || !grantsMatch(want, after, "") || after.Count("computer.generation") != want.Count("computer.generation") {
 			return "changed"
 		}
-		if step.Kind != "stop" && step.Kind != "start" && after.Count("computer.generation") != generation+1 {
+		sameOff := step.Kind == "commands" && step.Value == "none" && before.Text("computer.commands") == "none"
+		if step.Kind != "stop" && step.Kind != "start" && !sameOff && after.Count("computer.generation") != generation+1 {
 			return "changed"
 		}
 	}

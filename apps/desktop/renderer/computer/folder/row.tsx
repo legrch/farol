@@ -1,15 +1,13 @@
-import type { Commands, Folder } from "./model";
+import type { Folder } from "./model";
 import type { FolderPlan } from "./update";
 
 /** One approved folder: its access, its check and its removal. */
 export function FolderRow({
   folder,
-  commands,
   onUpdate,
   onRemove,
 }: {
   folder: Folder;
-  commands: Commands;
   /** Changes the folder as planned and checks it; no plan is a check alone. */
   onUpdate: (plan?: FolderPlan) => void;
   onRemove: () => void;
@@ -38,25 +36,6 @@ export function FolderRow({
           <option value="write">Read &amp; write</option>
         </select>
       </label>
-      {commands.note !== "full" && (
-        <label className="workspace-commands">
-          <input
-            type="checkbox"
-            aria-label={`Commands for ${name}`}
-            checked={commands.ready}
-            disabled={commands.held !== null}
-            onChange={(event) =>
-              onUpdate({
-                commands: event.currentTarget.checked ? "workspace" : "none",
-                ...(event.currentTarget.checked
-                  ? { filePolicy: "approved-roots-v1" as const }
-                  : {}),
-              })
-            }
-          />
-          Commands
-        </label>
-      )}
       <div className="workspace-row-result" role="status">
         {folder.checked ? (
           <>

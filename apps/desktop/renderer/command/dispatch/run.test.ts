@@ -1,4 +1,5 @@
 import { published } from "../../../../../tests/fixtures/steps";
+import { ProductConfigurationCommandSchema } from "../../../ipc/configuration/contract";
 import { describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
@@ -85,18 +86,31 @@ describe("runClassified", () => {
       access: { held: "not-allowed" },
       remove: null,
     });
-    expect(page.commands.held).toBe("not-allowed");
+    expect(
+      page.commands.choices.find(({ level }) => level === "workspace")?.held,
+    ).toBe("not-allowed");
     const check = guideFolder(current, fixtureWorkspaceId)!;
+    const displayed = settings.computer;
+    const scope = {
+      previousCommands: displayed.commands,
+      commandGeneration: displayed.commandGeneration ?? 0,
+    };
     for (const plan of [
       { access: "write" },
-      { commands: "workspace" },
+      { ...scope, commands: "workspace" },
+      { ...scope, commands: "full" },
       { filePolicy: "approved-roots-v1" },
       { gitHistoryApproved: true },
       { continues: "addition" },
-    ] as const)
-      expect(await runClassified(w.port, { ...check, ...plan })).toEqual({
+    ] as const) {
+      const request = { ...check, ...plan };
+      expect(ProductConfigurationCommandSchema.safeParse(request).success).toBe(
+        true,
+      );
+      expect(await runClassified(w.port, request)).toEqual({
         state: "not-sent",
       });
+    }
     expect(w.facade.configure).not.toHaveBeenCalled();
     for (const request of [
       check,

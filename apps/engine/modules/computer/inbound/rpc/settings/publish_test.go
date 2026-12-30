@@ -14,7 +14,7 @@ func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Steps: settings.Steps{Signin: true, Connection: true}, Sequence: 5, Served: granted()}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, publishing, "bare", `{}`),
-		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false}}}`)
+		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}}`)
 	if asked, _ := owner.asked[0].(service.PublishCommand); asked.Withheld || asked.Unanswered != nil {
 		t.Fatalf("a bare publication: %+v", asked)
 	}
@@ -43,9 +43,12 @@ func TestUnsettledGuideAdmissionIsAnAnswer(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Sequence: 5, Served: granted()}}
 	methods := served(t, owner)
 	call(t, methods, publishing, "grant", `{"operations":[{"operationId":"operation","engine":1,"sent":1,
-		"guide":{"operationId":"operation","workspaceId":"folder","generation":"1","connectorGeneration":"1","folderIds":["folder"],"buildId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"missing","access":"write","commands":"full","gitHistoryApproved":true},
+		"guide":{"operationId":"operation","workspaceId":"folder","generation":"1","connectorGeneration":"1","folderIds":["folder"],"buildId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"missing","previousCommands":"none","commands":"workspace","commandGeneration":"7"},
 		"receipt":{"answered":2,"status":"done","guide":{"status":"done","operationId":"operation","state":"unknown","code":"SETTINGS_WRITE_FAILED","workspaceId":"folder","reconnected":false,"leftStopped":false}}}]}`)
 	cmd := owner.asked[0].(service.PublishCommand)
+	if g := cmd.Operations[0].Guide; g == nil || g.CommandGeneration == nil || *g.CommandGeneration != 7 {
+		t.Fatal(g)
+	}
 	answer := cmd.Operations[0].Receipt.Guide
 	if answer == nil || answer.WorkspaceID != "folder" || answer.Code != "SETTINGS_WRITE_FAILED" || answer.State != "unknown" {
 		t.Fatal(answer)

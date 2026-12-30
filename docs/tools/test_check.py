@@ -1,4 +1,4 @@
-"""Synthetic offline regressions for documentation placement and link coverage."""
+"""Offline regressions for documentation placement, reader guidance and links."""
 
 import importlib.util
 import json
@@ -149,6 +149,25 @@ This Mac has folders. Diagnostics can be useful evidence.
         self.write(".gitignore", "node_modules/\n")
         self.write("node_modules/vendor/README.md", "# Vendor\n\n[Original](missing.md)\n")
         self.assertEqual([], self.errors())
+
+
+class CommandAccessTests(unittest.TestCase):
+    def test_command_choices_and_boundaries(self):
+        docs = Path(__file__).resolve().parents[1]
+        for name in ("privacy", "file-and-shell", "folder-access"):
+            with self.subTest(guide=name):
+                guide = (docs / "guides" / f"{name}.md").read_text()
+                for label in ("Off", "Workspace only", "Full access"):
+                    self.assertTrue(f"**{label}**" in guide, f"Missing level {label}")
+                full = next(line for line in guide.splitlines() if "**Full access**" in line)
+                for boundary in ("network", "outside", "exclusions", "read-only"):
+                    self.assertIn(boundary, full.lower())
+        for name in ("settings", "infra/process"):
+            with self.subTest(reference=name):
+                text = (docs / "reference/modules/computer" / f"{name}.md").read_text()
+                self.assertTrue("Full access" in text, "Missing Full access selector")
+                self.assertNotIn("offers no full selector", text)
+                self.assertNotIn("does not yet offer this choice", text)
 
 
 if __name__ == "__main__":

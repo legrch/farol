@@ -428,6 +428,8 @@ describe("a guided withdrawal", () => {
       ...request,
       access: "write",
       commands: "workspace",
+      previousCommands: "none",
+      commandGeneration: "0",
       gitHistoryApproved: true,
     });
     h.authority.guide.observe(

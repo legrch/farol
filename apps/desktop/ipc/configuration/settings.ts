@@ -38,6 +38,7 @@ export const ProductSettingsSchema = z.strictObject({
       generation: z.number().int().positive(),
       name: z.string().trim().min(1).max(80),
       commands: ComputerCommandsSchema.default("none"),
+      commandGeneration: z.number().int().nonnegative().optional(),
       // Missing is the historical protected-files policy, never implicit consent.
       filePolicy: z.enum(["", "approved-roots-v1"]).optional(),
       workspaces: z.array(ApprovedProductWorkspaceSchema).max(64),
@@ -99,6 +100,7 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
           exclusionLimit: z.uint32(),
           addLimit: z.uint32(),
           commandsReady: z.boolean(),
+          commandChoices: z.array(z.enum(["none", "workspace", "full"])),
           shellRefusal: NativeRefusalReasonSchema.optional(),
         })
         .optional(),

@@ -14,6 +14,7 @@ const folderSet = {
   folderLimit: 32,
   exclusionLimit: 32,
   addLimit: 32,
+  commandChoices: ["none", "workspace", "full"],
   commandsReady: false,
 };
 const readySet = { ...folderSet, commandsReady: true };
@@ -98,7 +99,10 @@ const held = (input: Input) => {
   const { access, check, remove } = folders[0]!;
   return {
     access: access.held,
-    commands: commands.held,
+    commands: commands.choices.find(
+      ({ level }) =>
+        level === (commands.value === "workspace" ? "none" : "workspace"),
+    )?.held,
     check,
     remove,
     add: add.held,
@@ -106,10 +110,12 @@ const held = (input: Input) => {
 };
 
 it("uses the reported readiness even where saved approvals look complete", () => {
-  expect(page({ change: allReady, set: folderSet }).commands.ready).toBe(false);
+  expect(page({ change: allReady, set: folderSet }).commands.value).not.toBe(
+    "workspace",
+  );
   expect(
-    page({ set: { ...folderSet, commandsReady: true } }).commands.ready,
-  ).toBe(true);
+    page({ set: { ...folderSet, commandsReady: true } }).commands.value,
+  ).toBe("workspace");
 });
 
 it("permits full withdrawal over an unconfirmed change without reporting readiness", () => {
@@ -121,7 +127,15 @@ it("permits full withdrawal over an unconfirmed change without reporting readine
     denied: ["computer.guide-folder", "computer.update-commands"],
     set: folderSet,
   });
-  expect(commands).toEqual({ ready: false, note: "full", held: null });
+  expect(commands).toEqual({
+    value: "full",
+    note: "full",
+    choices: [
+      { level: "none", held: null },
+      { level: "workspace", held: "unconfirmed" },
+      { level: "full", held: "unconfirmed" },
+    ],
+  });
 });
 
 describe("what holds a control", () => {
@@ -266,7 +280,7 @@ describe("the page's notes", () => {
       page({ change: disconnected, flow: { stopped: true }, ...input })
         .leftStopped;
     expect(left({})).toEqual({
-      said: "The connection to this Mac was stopped for the folder check and is still stopped.",
+      said: "The connection to this Mac is still stopped. Choose Connect to start it again.",
       connect: null,
     });
     expect(left({ refused: "SOMETHING_ELSE" })?.said).toBe(

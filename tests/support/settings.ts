@@ -407,19 +407,24 @@ export class OwnerConfigurationService extends ProductConfigurationService {
  * told first what the desktop knows, and the folder has to exist.
  */
 export function approving(documents: SettingsDocuments): SettingsLink {
+  let shown: SettingsDocumentState | undefined;
   return {
     change: async (kind, now, input, revision) => {
       if (recordedChanges.has(kind))
         return documents.change(kind, now, input, revision);
       const { answer: _, ...reply }: AuthorityReply = await changeAuthority(
         documents,
-        commanded(kind, now, input, revision),
+        commanded(kind, now, input, revision, shown),
       );
       return reply;
     },
     custody: (call, body) => documents.custody(call, body),
     settled: () => documents.settled(),
     refresh: () => documents.refresh(),
-    follow: (...follower) => documents.follow(...follower),
+    follow: (show, announced) =>
+      documents.follow((state) => {
+        shown = state;
+        show(state);
+      }, announced),
   };
 }

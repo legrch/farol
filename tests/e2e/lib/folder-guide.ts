@@ -29,6 +29,10 @@ export function folderGuide(
     operationId: randomUUID(),
     workspaceId,
     ...plan,
+    ...(plan.commands && {
+      previousCommands: computer.commands,
+      commandGeneration: computer.commandGeneration ?? 0,
+    }),
     buildId,
     generation: computer.generation,
     folderIds: computer.workspaces.map((item) => item.workspaceId).sort(),
