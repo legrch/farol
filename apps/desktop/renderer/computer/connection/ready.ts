@@ -1,40 +1,49 @@
 import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import { savedSignIn } from "../../../ipc/computer/readiness";
+import { connectorConfirmed } from "../../../ipc/configuration/selected";
+import { connectorRuntimeUncertain } from "../../../ipc/configuration/uncertainty";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { dependencyFences } from "../../command/admission/fences";
+import { connectionRefused, windowSteps } from "../../checkpoint/completion";
+import { savedSettings } from "../../checkpoint/model";
 
 /** Read-only presentation of existing authority and receipts; never a grant. */
 export function computerSetup(snapshot: WindowSnapshot) {
-  const configuration =
-    snapshot.configuration?.status === "ready" ? snapshot.configuration : null;
-  const settings = configuration?.settings ?? null;
-  const steps = configuration?.steps;
+  const settings = savedSettings(snapshot);
+  const { current, running, checks } = windowSteps(snapshot);
   const buildId = snapshot.buildId ?? "";
-  // A runtime saved as ready is what Farol wants to restore. It is a connection
-  // only while this core observes it running.
-  const running = snapshot.connectionRuntime === "running";
-  const saved = onboardingFacts(settings, buildId);
-  const runtimeCurrent = saved.runtimeCurrent && running;
+  // Go withholds all steps during an edit or uncertain connector change.
+  // Only the tunnel light still needs the saved runtime in that case.
+  const runtimeCurrent =
+    checks.connection ||
+    (current &&
+      running &&
+      settings !== null &&
+      (settings.computer.pendingEdit !== null ||
+        connectorRuntimeUncertain(settings)) &&
+      onboardingFacts(settings, buildId).runtimeCurrent);
   const { pending, unknown } = dependencyFences(snapshot, "computer");
-  const current =
-    snapshot.status === "current" &&
-    snapshot.runtime === "ready" &&
-    settings !== null &&
-    buildId !== "";
-  const admissible =
-    current && !pending && !unknown && !settings?.computer.pendingEdit;
   // The engine checks every saved folder. An empty catalogue needs no access.
   const folderCurrent =
-    settings?.computer.workspaces.length === 0 || steps?.folders === true;
+    settings?.computer.workspaces.length === 0 || checks.folders;
   const localConnectionCurrent =
-    admissible && running && steps?.connection === true;
+    checks.connection &&
+    !pending &&
+    !unknown &&
+    !settings?.computer.pendingEdit;
   // Confirmation survives a stopped runtime and does not require an app label.
-  const confirmed = current && saved.confirmed;
+  const confirmed =
+    current && settings !== null && connectorConfirmed(settings);
   return {
     runtimeCurrent,
-    ready: localConnectionCurrent && folderCurrent && confirmed,
+    ready:
+      localConnectionCurrent &&
+      folderCurrent &&
+      confirmed &&
+      !connectionRefused(snapshot),
     localConnectionCurrent,
     externalAccessVerified: confirmed,
-    embeddedReady: current && savedSignIn(settings, buildId),
+    embeddedReady:
+      current && settings !== null && savedSignIn(settings, buildId),
   };
 }

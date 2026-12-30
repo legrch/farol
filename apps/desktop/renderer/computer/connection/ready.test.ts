@@ -87,6 +87,47 @@ async function snapshot(value = configured()) {
   }
 }
 describe("current Computer setup projection", () => {
+  it("uses the published connection for the tunnel light outside a hold", async () => {
+    const current = await snapshot();
+    const configuration = current.configuration;
+    if (configuration?.status !== "ready" || !configuration.steps)
+      throw new Error("Missing published steps");
+    for (const steps of [
+      undefined,
+      { ...configuration.steps, connection: false },
+    ]) {
+      const setup = computerSetup({
+        ...current,
+        configuration: { ...configuration, steps },
+      });
+      expect(setup.runtimeCurrent).toBe(false);
+      expect(setup.externalAccessVerified).toBe(true);
+    }
+  });
+
+  it("keeps the light but grants nothing while a pending edit holds the steps", async () => {
+    const value = configured();
+    value.computer.pendingEdit = {
+      workspaceId,
+      operationId: "55555555-5555-4555-8555-555555555555",
+      relativePath: "notes.md",
+      computerGeneration: value.computer.generation,
+      submittedAt: timestamp,
+    };
+    const current = await snapshot(value);
+    expect(computerSetup(current)).toMatchObject({
+      ready: false,
+      localConnectionCurrent: false,
+      runtimeCurrent: true,
+      externalAccessVerified: true,
+    });
+    expect(commandAllowed(current, "setup.progress")).toBe(false);
+    expect(
+      computerSetup({ ...current, connectionRuntime: "stopped" })
+        .runtimeCurrent,
+    ).toBe(false);
+  });
+
   it.each(["folders", "connection"] as const)(
     "uses the engine's %s answer even with saved evidence",
     async (step) => {

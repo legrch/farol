@@ -59,7 +59,7 @@ function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
   if (!recovery || snapshot.configuration?.status !== "ready") return false;
   const settings = snapshot.configuration.settings;
   return (
-    settings.setup.connect.outcomeUnknown &&
+    credentialFenced(settings) &&
     settings.connectors.secureMcp.generation === recovery.generation &&
     settings.revision === recovery.revision
   );

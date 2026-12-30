@@ -1,7 +1,3 @@
-import {
-  completionContext,
-  setupCompletionAllowed,
-} from "../../checkpoint/completion";
 import { commandAllowed } from "../../command/admission/allowed";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
@@ -19,8 +15,7 @@ export function setupCompletionKey(
     disposed ||
     state.configuration?.status !== "ready" ||
     state.configuration.settings.setup.journey.dismissed ||
-    !commandAllowed(state, "setup.progress") ||
-    !setupCompletionAllowed(state.configuration.steps, completionContext(state))
+    !commandAllowed(state, "setup.progress")
   )
     return null;
   const settings = state.configuration.settings;

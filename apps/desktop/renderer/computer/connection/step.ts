@@ -4,6 +4,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import { connectorRefusal, connectionRefusal } from "./refusals";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
+import { connectionRefused } from "../../checkpoint/completion";
 import { tellStep } from "../../checkpoint/tell";
 
 /** The actions whose goal the passing step proves. */
@@ -70,7 +71,7 @@ export const connectionStep: StepCheck = (
     checked: connector?.runtime != null,
     // The saved runtime says only that the helper got ready here; what the server
     // answers it since is in the observed transport.
-    turnedAway: snapshot.connectionStatus?.state === "action_required",
+    turnedAway: connectionRefused(snapshot),
   });
   const { refusal, turnedAway } = seen;
   const helperMissing =

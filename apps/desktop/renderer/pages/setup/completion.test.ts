@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { stepWindow } from "../../../../../tests/renderer/setup-fixture";
 import { initial } from "../../window/snapshot";
+import { commandAllowed } from "../../command/admission/allowed";
+import { computerSetup } from "../../computer/connection/ready";
+import { setupChecklist } from "./checklist";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
@@ -18,6 +21,40 @@ const intent = (state: Intent["state"], code: string | null): Intent => ({
 });
 
 describe("setupCompletionKey", () => {
+  it("holds Finish across a missing publication, stale window, refusal and simultaneous Stop", async () => {
+    const state = stepWindow();
+    const configuration = state.configuration;
+    if (configuration?.status !== "ready") throw new Error("Missing settings");
+    const stop = "settings:connector.stop:";
+    let snapshot = state;
+    const configure = vi.fn(async () => intent("unknown", null));
+    const complete = createCompletion({
+      snapshot: () => snapshot,
+      disposed: () => false,
+      configure,
+    });
+    for (const change of [
+      { configuration: { ...configuration, steps: undefined } },
+      { status: "stale" },
+      { connectionRuntime: "stopped" },
+      { connectionStatus: { state: "action_required" } },
+      { intents: { [stop]: { id: stop, state: "pending", code: null } } },
+      { intents: { [stop]: { id: stop, state: "unknown", code: null } } },
+    ]) {
+      snapshot = stepWindow(change);
+      expect(computerSetup(snapshot).ready).toBe(false);
+      expect(setupChecklist(snapshot).ready).toBe(false);
+      expect(commandAllowed(snapshot, "setup.progress")).toBe(false);
+      complete();
+    }
+    expect(configure).not.toHaveBeenCalled();
+    snapshot = state;
+    complete();
+    await Promise.resolve();
+    complete();
+    expect(configure).toHaveBeenCalledTimes(1);
+  });
+
   it("finishes once when this core observes the saved connection running", () => {
     const state = stepWindow();
     const configure = vi.fn(async () => intent("applied", null));
