@@ -269,13 +269,7 @@ func (w *workflow) start() bool {
 	}
 	answer := w.service.run(w.owner, w.held.Connector.Runtime != nil, true)
 	w.result.Outcome = answered(answer)
-	if w.result.Status != Done || w.result.Code != "" {
-		if w.result.Status == Refused && step == connecting && (w.result.Code == "SETTINGS_WRITE_FAILED" || w.result.Code == "SETTINGS_NOT_SAVED") {
-			w.result.Code = "SETTINGS_NOT_SAVED_KEY_SAVED"
-		}
-		return false
-	}
-	return true
+	return w.result.Status == Done && w.result.Code == ""
 }
 
 func (w *workflow) checkHealth() {
@@ -299,9 +293,6 @@ func (w *workflow) checkHealth() {
 	polling, code := w.service.health(w.ctx, process)
 	if code != "" {
 		w.result.Outcome = Outcome{Status: Refused, Code: code}
-		if code == string(connector.RefusedUnknown) || code == codeStep {
-			w.result.Status = Unknown
-		}
 		return
 	}
 	latest, read := w.service.saved(w.ctx)

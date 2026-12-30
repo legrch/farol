@@ -2,6 +2,8 @@ package connection
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -11,6 +13,52 @@ import (
 func windowCommand() ConnectCommand {
 	key := connector.NewSecret("fixture-key-0000000000000000000000000000")
 	return ConnectCommand{ComputerID: first().Text("computer.computerId"), Revision: 1, TunnelID: "tunnel", Key: &key}
+}
+
+func TestConnectAgreesWithDesktopSetupCodes(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/connect.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases map[string]string
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for code, want := range cases {
+		status := Refused
+		if want == "unknown" {
+			status = Unknown
+		}
+		result := ConnectResult{Step: savedConnection, Outcome: Outcome{Status: Refused, Code: code}}
+		// A write with a confirmed refusal has its own code on the wire.
+		if code == "SETTINGS_WRITE_FAILED" {
+			result.Status = Unknown
+		}
+		result.finish()
+		if result.Status != status || result.Code != code || result.Effects().Connection != want {
+			t.Errorf("%s: got %v %s %+v, want %s", code, result.Status, result.Code, result.Effects(), want)
+		}
+	}
+}
+
+func TestStartAdmissionAfterSavingTheKey(t *testing.T) {
+	const code = "CONNECTOR_STOP_UNCONFIRMED"
+	w := &world{
+		document: withClient(first()), key: capability.KeyAnswer{Status: Done},
+		saves: saved("tunnel").With("revision", 3.0),
+		start: capability.ConnectionAnswer{Status: Refused, Code: code},
+	}
+	s := serve(t, w)
+	got, err := s.Connect(t.Context(), windowCommand())
+	if err != nil || got.Step != connecting || got.Status != Unknown || got.Code != code ||
+		got.Effects() != (Effects{Credentials: "saved", Connection: "unknown", RecoveryDisposition: "cleared"}) {
+		t.Fatal(got, err)
+	}
+	expect(t, w, "reserve", "supersede", "changing", "key tunnel", "start held", "release", "answered")
+	view, err := s.Watch(t.Context(), WatchQuery{})
+	if err != nil || view.Step != connecting || view.Outcome != Unknown {
+		t.Fatal(view, err)
+	}
 }
 
 func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
@@ -31,6 +79,8 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
 		"another computer": {func(w *world) { w.saves = saved("tunnel").With("revision", 3.0).With("computer.generation", 9.0) }, Refused, connectAdmission,
 			changed, []string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
+		"write refused before save": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "SETTINGS_WRITE_FAILED"} }, Refused, KeySaved, "SETTINGS_NOT_SAVED",
+			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
 		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, KeySaved, "K",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
 		"start refused": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "S"} }, Refused, connecting, "S",

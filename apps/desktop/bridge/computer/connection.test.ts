@@ -146,7 +146,66 @@ const readBack = async (
   h.of("connector.observe").at(-1)!.answer(seen("1", over));
 };
 
+function setupCommands(h: ReturnType<typeof harness>) {
+  const busy = () => false;
+  return createConnectorCommands({
+    connection: () => h.connection,
+    desktopAdmission: openAdmission({
+      engineDown: busy,
+    }),
+    operationsStore: () => ({ record() {} }) as never,
+    setStartInFlight: () => {},
+    observeStatus: () => {},
+    configurationFailure: (error, connectorAttempt) => ({
+      ok: false,
+      error,
+      snapshot: { status: "ready", settings: settings() },
+      ...(connectorAttempt ? { connectorAttempt } : {}),
+    }),
+  });
+}
+
 describe("the connection client", () => {
+  it("keeps the saved key and the uncertain start through the command", async () => {
+    const h = harness();
+    const commands = setupCommands(h);
+    const work = commands.saveAndConnect(
+      {
+        ...identity,
+        kind: "connector.save-and-connect",
+        revision: 1,
+        computerId: "00000000-0000-4000-8000-000000000001",
+        tunnelId: "tunnel",
+        runtimeKey: "fixture",
+      },
+      () => {},
+    );
+    await settle();
+    const code = "CONNECTOR_STOP_UNCONFIRMED";
+    h.of("connector.connect")[0]!.answer({
+      status: "unknown",
+      code,
+      step: "connection",
+      credentials: "saved",
+      connection: "unknown",
+      recoveryDisposition: "cleared",
+      state: state("3"),
+    });
+    await readBack(h);
+    expect(await work).toMatchObject({
+      ok: false,
+      error: code,
+      connectorSetup: {
+        state: "unknown",
+        stoppedAt: "connection",
+        credentials: "saved",
+        connection: "unknown",
+        code,
+      },
+    });
+    expect(h.of("connector.connect")).toHaveLength(1);
+  });
+
   for (const kind of ["start", "connect"] as const) {
     it.each([
       ["success", "done", false, "done", "done"],
@@ -170,22 +229,7 @@ describe("the connection client", () => {
       kind + " readback during Stop: %s",
       async (_name, status, flag, stopStatus, want) => {
         const h = harness();
-        const busy = () => false;
-        const commands = createConnectorCommands({
-          connection: () => h.connection,
-          desktopAdmission: openAdmission({
-            engineDown: busy,
-          }),
-          operationsStore: () => ({ record() {} }) as never,
-          setStartInFlight: () => {},
-          observeStatus: () => {},
-          configurationFailure: (error, connectorAttempt) => ({
-            ok: false,
-            error,
-            snapshot: { status: "ready", settings: settings() },
-            ...(connectorAttempt ? { connectorAttempt } : {}),
-          }),
-        });
+        const commands = setupCommands(h);
         const work =
           kind === "start"
             ? commands.start(false)

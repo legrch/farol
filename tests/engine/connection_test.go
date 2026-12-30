@@ -147,16 +147,21 @@ func TestOneWindowConnectDiscoversSavesStartsAndChecks(t *testing.T) {
 		return data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(input), operation))
 	}
 	for _, row := range []struct {
-		name  string
-		fresh bool
-	}{{"first", true}, {"check", false}, {"replace", true}} {
+		name, step, credentials, connection, recovery string
+	}{
+		{"first", "complete", "saved", "connected", "cleared"},
+		{"check", "saved-complete", "not-started", "connected", "kept"},
+		{"replace", "complete", "saved", "connected", "cleared"},
+	} {
 		input := saved
-		if !row.fresh {
+		if row.credentials == "not-started" {
 			input.Key = nil
 		}
 		result := ask(input, row.name)
-		if result.Status != "done" || result.Step != "complete" || result.Polling == nil || result.CheckedRuntime == nil || result.CheckedComputer == nil || *result.CheckedComputer == "0" {
-			t.Fatalf("%s: %s %s %s", row.name, result.Status, result.Step, value(result.Code))
+		if result.Status != "done" || result.Step != row.step || result.Credentials != row.credentials ||
+			result.Connection != row.connection || result.RecoveryDisposition != row.recovery ||
+			result.Polling == nil || result.CheckedRuntime == nil || result.CheckedComputer == nil || *result.CheckedComputer == "0" {
+			t.Fatalf("%s: %s %s %s %s %s %s", row.name, result.Status, result.Step, value(result.Code), result.Credentials, result.Connection, result.RecoveryDisposition)
 		}
 		seen := e.connection()
 		if value(seen.Step) != "complete" || value(seen.Outcome) != "done" || value(seen.RuntimeGeneration) != *result.CheckedRuntime {

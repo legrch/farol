@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -92,14 +93,35 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 	if result.Step == connecting || result.Step == savedConnection || result.Step == repair {
 		result.Evidence = nil
 	}
-	if result.Status == Done && result.Step != Connected {
-		result.Outcome = Outcome{Status: Unknown, Code: codeStep}
-	}
+	result.finish()
 	s.progress(result.Step, result.Status)
 	if result.Step == Connected && command.Key == nil {
 		result.Step = savedComplete
 	}
 	return result, nil
+}
+
+// finish classifies the answer before observers and effects read it. A refused
+// write proves nothing was saved by that write. Other uncertain codes cannot
+// establish a refusal, even when start admission refused the request.
+func (r *ConnectResult) finish() {
+	if r.Status == Done && r.Step != Connected {
+		r.Outcome = Outcome{Status: Unknown, Code: codeStep}
+	}
+	if r.Status != Refused {
+		return
+	}
+	switch r.Code {
+	case "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED":
+		if r.Step == connecting {
+			r.Code = "SETTINGS_NOT_SAVED_KEY_SAVED"
+		} else {
+			r.Code = "SETTINGS_NOT_SAVED"
+		}
+	case string(connector.RefusedStopUnconfirmed), client.TunnelEarlierClient, string(connector.RefusedUnknown),
+		string(connector.RefusedAppUnknown), "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", codeStep:
+		r.Status = Unknown
+	}
 }
 
 // Step is where saving and connecting ended.

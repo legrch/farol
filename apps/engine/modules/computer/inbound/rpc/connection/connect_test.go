@@ -20,9 +20,9 @@ const connectMethod = "computer.connector.connect"
 const marker = "fixture-runtime-key-marker-0000000000"
 
 func TestConnectCarriesStopSettlement(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "connection"}
+	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "saved-connection"}
 	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
-		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"connection",`+shownState+`,"stopSettles":true,"credentials":"saved","connection":"unknown","recoveryDisposition":"cleared"}`)
+		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"saved-connection",`+shownState+`,"stopSettles":true,"credentials":"not-started","connection":"unknown","recoveryDisposition":"kept"}`)
 }
 
 func TestConnectRequiresRevisionAndComputerID(t *testing.T) {
@@ -39,13 +39,13 @@ func TestConnectRequiresRevisionAndComputerID(t *testing.T) {
 }
 
 func TestAConnectAnswersTheStepItReached(t *testing.T) {
-	owner := &recorder{}
+	owner := &recorder{step: "saved-complete"}
 	methods := served(t, owner)
-	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"complete",`+shownState+`,"credentials":"saved","connection":"connected","recoveryDisposition":"cleared"}`)
+	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"saved-complete",`+shownState+`,"credentials":"not-started","connection":"connected","recoveryDisposition":"kept"}`)
 	tunnel := "tunnel"
 	owner.outcome, owner.step = made(), service.KeySaved
 	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
-	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
+	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"`+marker+`"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
 			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`,"credentials":"unknown","connection":"not-started","recoveryDisposition":"held"}`)
 	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
@@ -136,7 +136,12 @@ func TestConnectAndObserveCarryEveryPublishedStep(t *testing.T) {
 		owner.step = step
 		owner.watched.Step = step
 		owner.watched.Sequence++
-		made := call(t, methods, connectMethod, string(step), `{"tunnelId":"t","revision":"1","computerId":"desktop"}`)
+		input := `{"tunnelId":"t","revision":"1","computerId":"desktop"}`
+		switch step {
+		case service.KeySaved, "connection-admission", "connection", "health", service.Connected:
+			input = `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"` + marker + `"}`
+		}
+		made := call(t, methods, connectMethod, string(step), input)
 		seen := call(t, methods, observation, "", `{"after":"0","deadlineMillis":"`+soon()+`"}`)
 		if made.Status != "ok" || seen.Status != "ok" {
 			t.Fatal(step, made.Status, seen.Status)
