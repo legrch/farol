@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { fixtureBuildId, guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import {
+  fixtureBuildId,
+  guidedSettingsFixture,
+} from "../fixtures/guided-onboarding";
 import { published } from "../fixtures/steps";
 
 function selected() {
