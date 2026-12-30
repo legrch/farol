@@ -9,10 +9,10 @@ import (
 
 func TestPublishedNamesTheSocketMethodsAndTheWholeProcessSlice(t *testing.T) {
 	published := Published()
-	if len(published) != 13 {
+	if len(published) != 15 {
 		t.Fatal("the published set changed", len(published))
 	}
-	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	for name, required := range published {
 		want := []string(nil)
 		if slices.Contains(process, name) {

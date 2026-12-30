@@ -39,7 +39,11 @@ func (m *machine) settings() {
 // needs it stopped is refused by the engine.
 func (m *machine) change(command, kind string, input map[string]any) wire.ComputerAuthorityChanged {
 	m.t.Helper()
-	return ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged", asked(command, kind, input), m.next("change"))
+	request := asked(command, kind, input)
+	if kind == "commands" {
+		request.Change.CommandGeneration = new(strconv.FormatUint(m.saved().Computer.CommandGeneration, 10))
+	}
+	return ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged", request, m.next("change"))
 }
 
 func asked(command, kind string, input map[string]any) wire.ComputerAuthorityChange {
@@ -294,8 +298,9 @@ func (m *machine) seed(how string, route map[string]any) {
 }
 
 type saved struct {
-	Revision              uint64
-	Computer, NativeHosts struct{ Generation uint64 }
+	Revision    uint64
+	Computer    struct{ Generation, CommandGeneration uint64 }
+	NativeHosts struct{ Generation uint64 }
 }
 
 func (m *machine) saved() (held saved) {

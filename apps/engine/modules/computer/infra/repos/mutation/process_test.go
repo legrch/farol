@@ -790,3 +790,18 @@ func TestFullReservationSurvivesRestart(t *testing.T) {
 		t.Fatal("unbound restricted reservation")
 	}
 }
+
+func TestProcessConnectionRoundTrip(t *testing.T) {
+	_, _, scope, intent := processFixture()
+	for _, id := range []string{"", "chatgpt", "other"} {
+		scope.ConnectionID = id
+		raw, err := encodeProcess(scope, intent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := decodeProcess(raw)
+		if err != nil || got != scope {
+			t.Fatal("lost connection", id, err)
+		}
+	}
+}

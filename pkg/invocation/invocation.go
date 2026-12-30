@@ -6,6 +6,7 @@ package invocation
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -81,6 +82,8 @@ type Call[Body any, Out proto.Message] struct {
 	// Ended is the refusal of a call that ended before its method began, whoever
 	// ended it: nothing was done.
 	Ended func(*Body) error
+	// Replay selects effects whose first answer an identical request may read.
+	Replay func(*Body) bool
 	// Result is an answer as the wire spells it. It is left out where the
 	// message has the members of Response, and then it spells itself.
 	Result func(Out) (any, error)
@@ -253,19 +256,64 @@ func (c Call[Body, Out]) Read(failed Failed) Served { return c.served(false, fai
 // Nothing here deduplicates that name: the desktop resends no call.
 func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, failed) }
 
+type receipt struct {
+	digest  [sha256.Size]byte
+	ready   chan struct{}
+	outcome *envelope.Outcome
+	err     error
+}
+
+// Adapters may annotate their copy of an outcome before sending it.
+func (r *receipt) answer() (*envelope.Outcome, error) {
+	if r.outcome == nil {
+		return nil, r.err
+	}
+	out := *r.outcome
+	out.Data = bytes.Clone(out.Data)
+	return &out, r.err
+}
+
 // Once serves an effect whose operation ID claim spends before the method is
-// asked. A spent one is answered as unknown under repeated: what the call that
-// spent it did is not known here. One that claim does not take is invalid.
+// asked. A spent ID answers unknown unless Replay retained this exact call.
+// A duplicate may wait for the first answer but can never perform the effect.
 func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
 		c.mustServe(method)
+		var mu sync.Mutex
+		receipts := make(map[string]*receipt)
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			body, err := c.Admit(request)
 			if err != nil || request.OperationID == "" {
 				return envelope.InvalidRequest()
 			}
-			switch err := claim(request.OperationID); {
+			if c.Replay != nil && c.Replay(body) {
+				digest := sha256.Sum256(request.Body)
+				mu.Lock()
+				prior := receipts[request.OperationID]
+				if prior != nil && prior.digest == digest {
+					mu.Unlock()
+					select {
+					case <-prior.ready:
+						return prior.answer()
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					}
+				}
+				err = claim(request.OperationID)
+				if err == nil {
+					r := &receipt{digest: digest, ready: make(chan struct{})}
+					receipts[request.OperationID] = r
+					mu.Unlock()
+					defer close(r.ready)
+					r.outcome, r.err = c.answer(ctx, method, request.OperationID, body, failed)
+					return r.answer()
+				}
+				mu.Unlock()
+			} else {
+				err = claim(request.OperationID)
+			}
+			switch {
 			case errors.Is(err, fence.ErrReused):
 				return &envelope.Outcome{Status: "unknown", Code: repeated}, nil
 			case err != nil:

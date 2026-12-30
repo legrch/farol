@@ -51,8 +51,9 @@ it("keeps explicit command choices and defaults only missing settings to none", 
   ]) {
     const value = ProductSettingsSchema.parse({
       ...saved,
-      computer: { ...saved.computer, commands },
+      computer: { ...saved.computer, commands, commandGeneration: 7 },
     });
     expect(value.computer.commands).toBe(commands ?? "none");
+    expect(value.computer.commandGeneration).toBe(7);
   }
 });

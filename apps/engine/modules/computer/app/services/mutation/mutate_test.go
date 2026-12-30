@@ -270,3 +270,5 @@ func (d sizedDigest) RequestSize(in client.MutationDigestInput) (int, error) {
 	*d.measured = in
 	return d.size, d.err
 }
+
+func (*mutationSlot) ConnectionID() string { return "chatgpt" }

@@ -29,7 +29,8 @@ func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
 func asked(in *computerv1.AuthorityChange) service.ApplyCommand {
 	out := service.ApplyCommand{Command: in.GetCommand()}
 	if change := in.GetChange(); change != nil {
-		out.Change = &authority.Change{Kind: change.GetKind(), Now: change.GetNow(), Revision: change.Revision, Input: []byte(change.GetInput())}
+		out.Change = &authority.Change{Kind: change.GetKind(), Now: change.GetNow(), Revision: change.Revision,
+			CommandGeneration: change.CommandGeneration, Input: []byte(change.GetInput())}
 	}
 	if add := in.GetAdd(); add != nil {
 		out.Add = &authority.Addition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}

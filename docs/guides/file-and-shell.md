@@ -4,7 +4,7 @@ Use only capabilities exposed by the connected Farol build. A permission setting
 
 ## Read files
 
-With a checked workspace and attachment, ask ChatGPT to list, search or read within the approved folder. Start with [the sample exercise](../start/first-workspace.md). Review the returned scope and any classified error. Unavailable access is not an empty result.
+With a checked workspace and a connected ChatGPT app, ask ChatGPT to list, search or read within the approved folder. Start with [the sample exercise](../start/first-workspace.md). Review the returned scope and any classified error. Unavailable access is not an empty result.
 
 File contents returned through Farol go to ChatGPT. Do not request secrets or approve a broader folder just because a file was refused. Binary files and PDF transfer are not a promised part of the current public File journey.
 
@@ -20,13 +20,17 @@ Installed beta evidence covers catalogue/bootstrap, reads and specific guarded c
 
 A qualified internal installation has completed real ChatGPT → Farol → native Git commits with an unchanged symlinked `commit-msg` hook using an `env`/Python shebang. Controlled fixtures separately verify accepted and rejected commits, normal configuration, system attributes and linked worktrees. Check [the exact installed build and limits](../reference/status.md); the older public download does not inherit this evidence.
 
-Before using commands, review **Commands** in Setup. It includes Git history, hooks and ordinary user Git settings for the approved workspaces. Those grants can expose repository history and linked Git metadata. Command access is separate from file read/write access, and executable/interpreter resources must be qualified. Existing profiles with older partial command access may need to select **Commands** once to enable its full current scope.
+Review **Commands** in **Setup → Workspaces** before asking ChatGPT to run anything.
+
+- **Off** blocks new commands and leaves the file tools available under their own permissions.
+- **Workspace only** runs restricted commands in checked workspaces without network access. Selecting it approves Git history, hooks and user Git settings across the workspaces. History and linked Git metadata can reveal excluded content. The restricted shell and its executable and interpreter resources require qualification.
+- **Full access** runs your login shell without a sandbox. Commands can use the network and change files outside approved folders with your account's permissions. Folder exclusions and read-only settings still apply to file tools but cannot limit Full commands.
 
 For an authorized repository, begin by asking ChatGPT to run `git status` through Farol. Before a commit, inspect staging again, identify the exact intended paths, and retain the normal hooks and configuration. A hook rejection is a real failure to correct, not permission to bypass the hook. A successful selected Python hook does not authorize arbitrary interpreters or every project's toolchain.
 
-The current generic Shell has no network authority and does not select SSH. Fetch, pull and push require a separate explicitly authorized transport capability; local command grants do not provide it.
+Workspace only cannot fetch, pull or push over the network. Full permits network access, but a permission choice alone does not qualify Git SSH or any particular transport on an installed build.
 
-Command output, cancellation and root-process exit must be interpreted through the exact operation status. Sending a cancellation signal alone does not prove that all descendants stopped. If a command outcome is unknown, preserve its original identity and inspect it; do not start a replacement executor.
+Choosing Off blocks new commands and asks running commands to stop. Once Off is saved, an earlier request cannot turn commands back on. Detached processes may continue even after the original process exits. Inspect an unconfirmed stop or unknown outcome using the original operation ID. Never repeat an unresolved command.
 
 ## Other workflows
 

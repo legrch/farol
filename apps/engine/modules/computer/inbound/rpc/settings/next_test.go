@@ -14,12 +14,12 @@ func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
 	methods := served(t, owner)
 	until := time.Now().Add(10 * time.Second).UnixMilli()
 	deadline := strconv.FormatInt(until, 10)
-	answers(t, call(t, methods, observation, "", `{"after":"5","deadlineMillis":"`+deadline+`"}`), `{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false}}`)
+	answers(t, call(t, methods, observation, "", `{"after":"5","deadlineMillis":"`+deadline+`"}`), `{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
 	if owner.until.UnixMilli() != until || owner.asked[0] != (service.NextQuery{After: 5}) {
 		t.Fatal(owner.until, owner.asked)
 	}
 	answers(t, call(t, methods, observation, "", `{"after":"5","settled":true,"deadlineMillis":"`+deadline+`"}`),
-		`{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false}}`)
+		`{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
 	if owner.asked[1] != (service.NextQuery{After: 5, Settled: true}) {
 		t.Fatal(owner.asked)
 	}

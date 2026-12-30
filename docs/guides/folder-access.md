@@ -13,7 +13,7 @@ Use each row's **Access** control to choose:
 | **Read only**    | Allows supported listing, search and reads in the approved scope.                                                                           |
 | **Read & write** | Allows supported guarded file changes. ChatGPT confirmations depend on its permissions; this does not grant unrestricted command execution. |
 
-When ChatGPT tries to change a file in a **Read only** workspace, nothing is written and the refusal names that workspace and this control. Only you can switch it to **Read & write**; Farol never widens access on its own, and the refused change is not repeated. Other refusals, such as an excluded path, a hard-linked file or an unknown result, have their own reasons and are not fixed by this setting.
+When ChatGPT uses a guarded file tool to change a file in a **Read only** workspace, nothing is written and the refusal names that workspace and this control. Only you can switch it to **Read & write**; Farol never widens access on its own, and the refused change is not repeated. Other refusals, such as an excluded path, a hard-linked file or an unknown result, have their own reasons and are not fixed by this setting.
 
 A changed choice saves and checks access immediately; wait for the confirmed result. There is no separate save or cancel action for this control. Navigating away does not undo an already submitted or uncertain change.
 
@@ -25,7 +25,13 @@ ChatGPT's plugin permissions govern its tool confirmations separately from Farol
 
 Review exclusions and avoid granting a home directory or broad shared root when a project workspace is sufficient. Read-only prevents permitted file changes; it does not make readable content private from ChatGPT. An approved root may contain sensitive files. Path restrictions are not a guarantee against every alias to the same data.
 
-**Commands** is separate from **Access** and shared across all workspaces: changing any row's toggle changes every row. Command access and Git history are broader grants than ordinary file reads. Git history can contain content excluded from current-file access. The current Shell/Git route remains subject to [separate qualification](file-and-shell.md); a visible permission control is not proof that the route is active or accepted.
+One **Commands** selector applies to all workspaces. Choose the narrowest level that fits the task.
+
+- **Off** blocks new commands. You can still use the file tools within each row's saved access.
+- **Workspace only** checks the approved workspaces and allows restricted commands without network access. It includes Git history, hooks and user Git settings. History can contain excluded files.
+- **Full access** lets commands run as you without a sandbox, use the network and change files outside approved folders. Read-only settings and exclusions still govern file tools, but they do not restrict Full commands.
+
+Changing a folder or removing the last workspace does not revoke Full. If a change is unconfirmed, choose Off even if commands were already off. Once saved, Off supersedes any earlier request for command access. If the connection stays stopped after a change, use **Connect** separately. See [Shell and Git qualification](file-and-shell.md) for installed build limits.
 
 ## Narrow or remove access
 

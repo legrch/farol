@@ -20,7 +20,11 @@ and asks the caller to refresh the tools. It consumes no operation ID.
 
 Full requires the shared writer and explicit Full authority on both the
 participant and the current approval. It works without a verified workspace
-or a restricted shell selection. The window does not yet offer this choice.
+or a restricted shell selection. The window offers Full access in the Commands
+selector alongside Off and Workspace only. Full requires explicit confirmation.
+Saving Off also prevents an earlier pending grant from restoring access.
+It requests termination of running commands. Detached processes may continue.
+This source behavior does not establish installed qualification.
 
 The engine looks up the account by UID with `dscacheutil` on macOS and
 `getent passwd` on Linux. It runs the recorded shell with `-l -c`, using
@@ -861,11 +865,13 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v33`. The updated Full
-preparation and watchdog start await native qualification.
+`macos-26A434-arm64-engine-watchdog-v35`. Pending watchdog
+startup now follows cancellation until the ready handoff. The four commands
+below and `task dev:test:tools` passed for it on 30 December 2026.
 
-**Last qualified record.** `macos-26A434-arm64-engine-watchdog-v32`. On
-30 December 2026 the four commands below and `task dev:test:tools` passed for it on the
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v34`, which adds the open input and the
+rolling output of Full commands. On 30 December 2026 the four commands below and `task dev:test:tools` passed for it on the
 owner's Mac outside any sandbox.
 Image parents must belong to root or the current user. None may be world-writable.
 Only `/Applications` owned by root and group admin (UID 0, GID 80) may be

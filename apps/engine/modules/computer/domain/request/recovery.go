@@ -224,7 +224,7 @@ func (op Operation) guided() (decision, bool) {
 		add("access", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "access": q.Access}, q.Access == "read")
 	}
 	if q.Commands != "" {
-		add("commands", "", map[string]any{"commands": q.Commands}, authority.Commands(q.Commands) != authority.FullCommands)
+		add("commands", "", map[string]any{"commands": q.Commands}, admission.WithdrawsCommands(q.Commands, q.PreviousCommands))
 	}
 	if q.GitHistoryApproved != nil {
 		add("history", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "approved": *q.GitHistoryApproved}, !*q.GitHistoryApproved)

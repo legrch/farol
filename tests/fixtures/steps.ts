@@ -18,6 +18,9 @@ function folderSet(computer?: Partial<ProductSettings["computer"]>) {
     folderLimit: 32,
     exclusionLimit: 32,
     addLimit: 32,
+    commandChoices: workspaces.length
+      ? ["none" as const, "workspace" as const, "full" as const]
+      : ["none" as const],
     commandsReady:
       computer?.commands === "workspace" &&
       computer.filePolicy === "approved-roots-v1" &&

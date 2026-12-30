@@ -20,6 +20,7 @@ type ConnectorReservationScope = processdomain.ConnectorScope
 // original operation identity. Different host/admission lifetimes are allowed;
 // owner/profile/computer and the original physical workspace must still match.
 type ConnectorReadScope struct {
+	ConnectionID        string
 	Host                connector.Host
 	OwnerID, ComputerID string
 	ComputerGeneration  uint64
@@ -42,14 +43,14 @@ type ConnectorObservationAuthority interface {
 
 func validConnectorReadScope(s ConnectorReadScope) bool {
 	h := s.Host
-	return identifier(s.OwnerID) && identifier(s.ComputerID) && identifier(h.ProfileID) &&
+	return (s.ConnectionID == "" || identifier(s.ConnectionID)) && identifier(s.OwnerID) && identifier(s.ComputerID) && identifier(h.ProfileID) &&
 		identifier(h.BackendGeneration) && len(h.BackendGeneration) <= 120 &&
 		identifier(h.BuildID) && len(h.BuildID) <= 120 && identifier(h.RuntimeID) && len(h.RuntimeID) <= 120 &&
 		digest.Valid(h.LaunchDigest) && h.ConnectorGeneration > 0 && s.ComputerGeneration <= 9007199254740991
 }
 
 func connectorLease(selected ConnectorReservationScope, lease Execution) (*connectorExecution, error) {
-	if lease == nil || !validConnectorReadScope(ConnectorReadScope{selected.Host, selected.OwnerID, selected.ComputerID, selected.ComputerGeneration}) ||
+	if lease == nil || !validConnectorReadScope(ConnectorReadScope{ConnectionID: selected.ConnectionID, Host: selected.Host, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID, ComputerGeneration: selected.ComputerGeneration}) ||
 		!identifier(selected.CallID) || len(selected.CallID) > 120 {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -126,6 +127,9 @@ func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, wo
 	binding, deadline := current.Binding(), current.Deadline()
 	if selected.OwnerID != original.OwnerID || binding.OwnerID != original.OwnerID {
 		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
+	}
+	if !original.BelongsTo(selected.ConnectionID) {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
 	if selected.Host.ProfileID != original.Host.ProfileID || selected.ComputerID != original.ComputerID {
 		return nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")

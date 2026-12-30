@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -19,15 +20,15 @@ const (
 	watchdogStdinBytes     = 1024 * 1024
 	watchdogLifetimeMillis = int64(authority.ProcessExecutionLifetime / time.Millisecond)
 	fullPrepare            = "prepare-full"
+	openPrepare            = "prepare-full-open"
 )
 
-var (
-	watchdogID           = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	watchdogVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-)
+var watchdogVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // watchdogOrder is one checked prepare: everything the watchdog runs.
 type watchdogOrder struct {
+	interactive         bool
+	full                bool
 	id, executable, cwd string
 	arguments           []string
 	variables           map[string]string
@@ -58,7 +59,7 @@ func watchdogExact(fields map[string]json.RawMessage, names ...string) bool {
 }
 
 func isWatchdogPrepare(fields map[string]json.RawMessage) bool {
-	return string(fields["type"]) == `"prepare"` || string(fields["type"]) == `"prepare-full"`
+	return string(fields["type"]) == `"prepare"` || string(fields["type"]) == `"prepare-full"` || string(fields["type"]) == `"prepare-full-open"`
 }
 
 // parseWatchdogControl accepts exactly {type, id}; the caller compares both.
@@ -83,21 +84,22 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 		Deadline    int64              `json:"deadlineAt"`
 	}
 	fields := watchdogFields(raw)
-	full := string(fields["type"]) == `"prepare-full"`
+	interactive := string(fields["type"]) == `"prepare-full-open"`
+	full := interactive || string(fields["type"]) == `"prepare-full"`
 	budget, variables, limit := watchdogLifetimeMillis, watchdogVariables, watchdogVariableBytes
 	if full {
 		budget, variables, limit = authority.FullExecutionLifetime.Milliseconds(), fullVariables, fullVariableBytes
 	}
 	if !isWatchdogPrepare(fields) ||
 		!watchdogExact(fields, "type", "id", "executable", "args", "cwd", "environment", "stdinBase64", "deadlineAt") ||
-		json.Unmarshal(raw, &message) != nil || !watchdogID.MatchString(message.ID) ||
+		json.Unmarshal(raw, &message) != nil || !digest.Valid(message.ID) ||
 		!watchdogPath(message.Executable) || !watchdogPath(message.Cwd) ||
 		len(message.Args) > watchdogArguments || len(message.Environment) > variables ||
 		len(message.Stdin) > base64.StdEncoding.EncodedLen(watchdogStdinBytes) ||
 		message.Deadline <= now.UnixMilli() || message.Deadline > now.UnixMilli()+budget {
 		return watchdogOrder{}, false
 	}
-	order := watchdogOrder{id: message.ID, executable: message.Executable, cwd: message.Cwd,
+	order := watchdogOrder{interactive: interactive, full: full, id: message.ID, executable: message.Executable, cwd: message.Cwd,
 		variables: map[string]string{}, deadline: time.UnixMilli(message.Deadline)}
 	size := 0
 	for _, argument := range message.Args {
@@ -123,7 +125,7 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 	}
 	stdin, err := base64.StdEncoding.Strict().DecodeString(message.Stdin)
 	// The decoder skips line breaks, which the exact text does not have.
-	if err != nil || len(stdin) > watchdogStdinBytes || base64.StdEncoding.EncodeToString(stdin) != message.Stdin {
+	if err != nil || interactive && len(stdin) > 0 || len(stdin) > watchdogStdinBytes || base64.StdEncoding.EncodeToString(stdin) != message.Stdin {
 		return watchdogOrder{}, false
 	}
 	order.stdin = stdin

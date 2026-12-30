@@ -28,6 +28,10 @@ const (
 	ProcessServiceStartProcedure = "/farol.computer.v1.ProcessService/Start"
 	// ProcessServiceReadProcedure is the procedure name of the ProcessService's Read RPC.
 	ProcessServiceReadProcedure = "/farol.computer.v1.ProcessService/Read"
+	// ProcessServiceListProcedure is the procedure name of the ProcessService's List RPC.
+	ProcessServiceListProcedure = "/farol.computer.v1.ProcessService/List"
+	// ProcessServiceInputProcedure is the procedure name of the ProcessService's Input RPC.
+	ProcessServiceInputProcedure = "/farol.computer.v1.ProcessService/Input"
 	// ProcessServiceCancelProcedure is the procedure name of the ProcessService's Cancel RPC.
 	ProcessServiceCancelProcedure = "/farol.computer.v1.ProcessService/Cancel"
 )
@@ -47,6 +51,20 @@ var (
 			Procedure:  ProcessServiceReadProcedure,
 		}
 	})
+	processServiceListSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_process_proto.Services().ByName("ProcessService").Methods().ByName("List"),
+			Procedure:  ProcessServiceListProcedure,
+		}
+	})
+	processServiceInputSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_process_proto.Services().ByName("ProcessService").Methods().ByName("Input"),
+			Procedure:  ProcessServiceInputProcedure,
+		}
+	})
 	processServiceCancelSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -62,6 +80,10 @@ type ProcessServiceClient interface {
 	Start(context.Context, *v1.ConnectorProcessStart) (*v1.ConnectorProcessStarted, error)
 	// Reads one window of each output with the state of the command.
 	Read(context.Context, *v1.ConnectorProcessRead) (*v1.ConnectorProcessResult, error)
+	// Lists Full commands retained by this engine for the current client.
+	List(context.Context, *v1.ConnectorProcessList) (*v1.ConnectorProcessJobs, error)
+	// Delivers the next stdin segment once, optionally followed by EOF.
+	Input(context.Context, *v1.ConnectorProcessInput) (*v1.ConnectorProcessWritten, error)
 	// Asks a command to end.
 	Cancel(context.Context, *v1.ConnectorProcessCancel) (*v1.ConnectorProcessCancelled, error)
 }
@@ -78,6 +100,10 @@ type ProcessServiceHandler interface {
 	Start(context.Context, *v1.ConnectorProcessStart) (*v1.ConnectorProcessStarted, error)
 	// Reads one window of each output with the state of the command.
 	Read(context.Context, *v1.ConnectorProcessRead) (*v1.ConnectorProcessResult, error)
+	// Lists Full commands retained by this engine for the current client.
+	List(context.Context, *v1.ConnectorProcessList) (*v1.ConnectorProcessJobs, error)
+	// Delivers the next stdin segment once, optionally followed by EOF.
+	Input(context.Context, *v1.ConnectorProcessInput) (*v1.ConnectorProcessWritten, error)
 	// Asks a command to end.
 	Cancel(context.Context, *v1.ConnectorProcessCancel) (*v1.ConnectorProcessCancelled, error)
 }
@@ -89,6 +115,8 @@ func RegisterProcessServiceHandler(server *connect.Server, svc ProcessServiceHan
 	server.Register(
 		connect.Method{Spec: processServiceStartSpec(), Handler: adapter.start},
 		connect.Method{Spec: processServiceReadSpec(), Handler: adapter.read},
+		connect.Method{Spec: processServiceListSpec(), Handler: adapter.list},
+		connect.Method{Spec: processServiceInputSpec(), Handler: adapter.input},
 		connect.Method{Spec: processServiceCancelSpec(), Handler: adapter.cancel},
 	)
 }
@@ -102,6 +130,14 @@ func (UnimplementedProcessServiceHandler) Start(context.Context, *v1.ConnectorPr
 
 func (UnimplementedProcessServiceHandler) Read(context.Context, *v1.ConnectorProcessRead) (*v1.ConnectorProcessResult, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ProcessService.Read is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) List(context.Context, *v1.ConnectorProcessList) (*v1.ConnectorProcessJobs, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ProcessService.List is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) Input(context.Context, *v1.ConnectorProcessInput) (*v1.ConnectorProcessWritten, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.ProcessService.Input is not implemented")
 }
 
 func (UnimplementedProcessServiceHandler) Cancel(context.Context, *v1.ConnectorProcessCancel) (*v1.ConnectorProcessCancelled, error) {
@@ -123,6 +159,22 @@ func (c *processServiceClient) Start(ctx context.Context, req *v1.ConnectorProce
 func (c *processServiceClient) Read(ctx context.Context, req *v1.ConnectorProcessRead) (*v1.ConnectorProcessResult, error) {
 	var res v1.ConnectorProcessResult
 	if err := c.client.CallUnary(ctx, processServiceReadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) List(ctx context.Context, req *v1.ConnectorProcessList) (*v1.ConnectorProcessJobs, error) {
+	var res v1.ConnectorProcessJobs
+	if err := c.client.CallUnary(ctx, processServiceListSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) Input(ctx context.Context, req *v1.ConnectorProcessInput) (*v1.ConnectorProcessWritten, error) {
+	var res v1.ConnectorProcessWritten
+	if err := c.client.CallUnary(ctx, processServiceInputSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -156,6 +208,30 @@ func (h processServiceHandler) read(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Read(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) list(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ConnectorProcessList
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.List(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) input(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ConnectorProcessInput
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Input(ctx, &req)
 	if err != nil {
 		return err
 	}

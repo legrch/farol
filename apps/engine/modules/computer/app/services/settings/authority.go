@@ -26,9 +26,10 @@ func (c Changes) command(change authority.Change) (ChangeCommand, error) {
 	if err != nil || !admission.Applied(asked.Kind) || change.ReduceOnly && change.Kind != "commands" {
 		return ChangeCommand{}, request.ErrInput
 	}
-	if change.ReduceOnly {
-		command.Rule = settings.ReduceCommands(command.Rule)
-	} else {
+	if change.Kind == "commands" {
+		command.Rule = settings.CommandConsent(command.Rule, change.ReduceOnly, change.CommandGeneration)
+	}
+	if !change.ReduceOnly {
 		command.Generation = change.Generation
 	}
 	return command, nil

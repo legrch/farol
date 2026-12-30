@@ -31,11 +31,20 @@ type Prepared interface {
 	Spawn(context.Context, Spawn) (Child, error)
 }
 
-type Window struct{ StdoutOffset, StderrOffset uint64 }
+type Window struct {
+	StdoutOffset, StderrOffset uint64
+	Tail                       bool
+}
 
 type CancelReceipt struct {
 	Handle string
 	Status process.CancelStatus
+}
+
+// ChildInput writes once to the original live child. An error after
+// handoff cannot prove that the command received no bytes.
+type ChildInput interface {
+	Input(context.Context, string, bool) error
 }
 
 type Child interface {

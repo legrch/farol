@@ -24,13 +24,14 @@ const (
 // One change: its kind, the clock, the revision it was decided over where that
 // matters, and the raw JSON of its input.
 type SettingsDocumentChange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Now           string                 `protobuf:"bytes,2,opt,name=now,proto3" json:"now,omitempty"`
-	Revision      *uint64                `protobuf:"varint,3,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
-	Input         string                 `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Kind              string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Now               string                 `protobuf:"bytes,2,opt,name=now,proto3" json:"now,omitempty"`
+	Revision          *uint64                `protobuf:"varint,3,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
+	Input             string                 `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
+	CommandGeneration *uint64                `protobuf:"varint,5,opt,name=command_generation,json=commandGeneration,proto3,oneof" json:"command_generation,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SettingsDocumentChange) Reset() {
@@ -89,6 +90,13 @@ func (x *SettingsDocumentChange) GetInput() string {
 		return x.Input
 	}
 	return ""
+}
+
+func (x *SettingsDocumentChange) GetCommandGeneration() uint64 {
+	if x != nil && x.CommandGeneration != nil {
+		return *x.CommandGeneration
+	}
+	return 0
 }
 
 // The place of one publication of the authority.
@@ -303,6 +311,7 @@ type FolderSet struct {
 	AddLimit       uint32                 `protobuf:"varint,5,opt,name=add_limit,json=addLimit,proto3" json:"add_limit,omitempty"`
 	CommandsReady  bool                   `protobuf:"varint,6,opt,name=commands_ready,json=commandsReady,proto3" json:"commands_ready,omitempty"`
 	ShellRefusal   *string                `protobuf:"bytes,7,opt,name=shell_refusal,json=shellRefusal,proto3,oneof" json:"shell_refusal,omitempty"`
+	CommandChoices []string               `protobuf:"bytes,8,rep,name=command_choices,json=commandChoices,proto3" json:"command_choices,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -384,6 +393,13 @@ func (x *FolderSet) GetShellRefusal() string {
 		return *x.ShellRefusal
 	}
 	return ""
+}
+
+func (x *FolderSet) GetCommandChoices() []string {
+	if x != nil {
+		return x.CommandChoices
+	}
+	return nil
 }
 
 type SetupSteps struct {
@@ -510,13 +526,15 @@ var File_computer_v1_document_proto protoreflect.FileDescriptor
 
 const file_computer_v1_document_proto_rawDesc = "" +
 	"\n" +
-	"\x1acomputer/v1/document.proto\x12\x11farol.computer.v1\"\x82\x01\n" +
+	"\x1acomputer/v1/document.proto\x12\x11farol.computer.v1\"\xcd\x01\n" +
 	"\x16SettingsDocumentChange\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
 	"\x03now\x18\x02 \x01(\tR\x03now\x12\x1f\n" +
 	"\brevision\x18\x03 \x01(\x04H\x00R\brevision\x88\x01\x01\x12\x14\n" +
-	"\x05input\x18\x04 \x01(\tR\x05inputB\v\n" +
-	"\t_revision\"\xfb\x01\n" +
+	"\x05input\x18\x04 \x01(\tR\x05input\x122\n" +
+	"\x12command_generation\x18\x05 \x01(\x04H\x01R\x11commandGeneration\x88\x01\x01B\v\n" +
+	"\t_revisionB\x15\n" +
+	"\x13_command_generation\"\xfb\x01\n" +
 	"\x14AuthorityPublication\x12\x14\n" +
 	"\x05fence\x18\x01 \x01(\tR\x05fence\x12%\n" +
 	"\x0estore_revision\x18\x02 \x01(\tR\rstoreRevision\x12+\n" +
@@ -542,7 +560,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"\x97\x02\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"\xc0\x02\n" +
 	"\tFolderSet\x12\x1e\n" +
 	"\n" +
 	"identified\x18\x01 \x01(\rR\n" +
@@ -554,7 +572,8 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\x0fexclusion_limit\x18\x04 \x01(\rR\x0eexclusionLimit\x12\x1b\n" +
 	"\tadd_limit\x18\x05 \x01(\rR\baddLimit\x12%\n" +
 	"\x0ecommands_ready\x18\x06 \x01(\bR\rcommandsReady\x12(\n" +
-	"\rshell_refusal\x18\a \x01(\tH\x00R\fshellRefusal\x88\x01\x01B\x10\n" +
+	"\rshell_refusal\x18\a \x01(\tH\x00R\fshellRefusal\x88\x01\x01\x12'\n" +
+	"\x0fcommand_choices\x18\b \x03(\tR\x0ecommandChoicesB\x10\n" +
 	"\x0e_shell_refusal\"~\n" +
 	"\n" +
 	"SetupSteps\x12\x16\n" +

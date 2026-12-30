@@ -93,9 +93,9 @@ describe("Setup Folders page", () => {
     expect(add.disabled).toBe(false);
     expect(h.host.textContent).toContain("Add a workspace to continue.");
     expect(h.host.textContent).toContain(
-      "Commands lets ChatGPT run Git, tests and builds in approved workspaces, including Git history, hooks and your Git configuration. ChatGPT manages action confirmations; Farol enforces your approved access. Command access is shared by all workspaces.",
+      "Workspace only lets ChatGPT run Git, tests and builds in all approved workspaces, including Git history, hooks and your Git configuration.",
     );
-    expect(h.host.textContent).not.toContain("Select Commands to enable");
+    expect(h.host.textContent).not.toContain("Choose Workspace only to enable");
     expect(h.host.textContent).not.toContain("earlier access policy");
     expect(h.host.textContent).not.toContain("allows Git checks only");
   });
@@ -124,15 +124,16 @@ describe("Setup Folders page", () => {
       "read",
       "write",
     ]);
-    const commands = row.querySelector<HTMLInputElement>(
-      'input[aria-label="Commands for project"]',
+    const commands = h.host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Commands"]',
     )!;
-    expect(commands.type).toBe("checkbox");
-    expect(commands.checked).toBe(false);
+    expect(texts(commands, "option")).toEqual([
+      "Off",
+      "Workspace only",
+      "Full access",
+    ]);
+    expect(commands.value).toBe("none");
     expect(commands.disabled).toBe(false);
-    expect(row.querySelector("label.workspace-commands")?.textContent).toBe(
-      "Commands",
-    );
     const result = row.querySelector(".workspace-row-result")!;
     expect(result.getAttribute("role")).toBe("status");
     expect(texts(result, "span")).toEqual(["✓ Works"]);
@@ -229,7 +230,7 @@ describe("Setup Folders page", () => {
       {
         checked: false,
         notes: [
-          "Select Commands to enable Git and user settings for the approved workspaces.",
+          "Choose Workspace only to enable Git and your settings in all workspaces.",
         ],
       },
     ],
@@ -239,7 +240,7 @@ describe("Setup Folders page", () => {
       {
         checked: false,
         notes: [
-          "Commands are not enabled by this profile’s earlier access policy. Select Commands above to approve command access and check your workspaces in one step.",
+          "This profile uses an earlier policy. Choose Workspace only to approve and check your workspaces.",
         ],
       },
     ],
@@ -248,9 +249,7 @@ describe("Setup Folders page", () => {
       { commands: "verification", filePolicy: "approved-roots-v1", git: true },
       {
         checked: false,
-        notes: [
-          "This profile currently allows Git checks only. Select Commands to allow workspace commands.",
-        ],
+        notes: ["This profile currently allows Git checks only."],
       },
     ],
   ])("explains the command state: %s", async (_name, plan, expected) => {
@@ -259,14 +258,14 @@ describe("Setup Folders page", () => {
     value.computer.filePolicy = plan.filePolicy as "" | "approved-roots-v1";
     value.computer.workspaces[0]!.gitHistoryApproved = plan.git;
     const h = await folders(value);
-    const box = h.host.querySelector<HTMLInputElement>(
-      'input[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Commands"]',
     )!;
-    expect(box.checked).toBe(expected.checked);
+    expect(choice.value === "workspace").toBe(expected.checked);
     const descriptions = texts(h.host, "p.description").filter(
       (t) =>
-        t?.startsWith("Select Commands") ||
-        t?.startsWith("Commands are not enabled") ||
+        t?.startsWith("Choose Workspace only") ||
+        t?.startsWith("This profile uses") ||
         t?.startsWith("This profile currently"),
     );
     expect(descriptions).toEqual(expected.notes);
@@ -279,7 +278,7 @@ describe("Setup Folders page", () => {
     value.computer.workspaces[0]!.gitHistoryApproved = false;
     const h = await folders(value);
     const note = [...h.host.querySelectorAll("p.description")].find((p) =>
-      p.textContent?.startsWith("Select Commands"),
+      p.textContent?.startsWith("Choose Workspace only"),
     )!;
     expect(note.getAttribute("role")).toBe("status");
   });
@@ -342,17 +341,52 @@ describe("Setup Folders page", () => {
     });
   });
 
-  it("sends the commands change when the checkbox is selected", async () => {
+  it("submits Full access once and shows the saved level after remount", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    const value = quiet();
+    const h = await folders(value);
+    const choice = () =>
+      h.host.querySelector<HTMLSelectElement>('select[aria-label="Commands"]')!;
+    const saved = structuredClone(value);
+    saved.computer.commands = "full";
+    saved.computer.generation++;
+    saved.revision++;
+    h.reply(() => ({ ok: true, snapshot: published(saved) }));
+    await change(choice(), "full");
+    expect(h.sent()).toEqual([]);
+    expect(choice().value).toBe("none");
+    await h.click("Allow full access");
+    expect(h.sent()).toEqual([
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        commands: "full",
+        generation: value.computer.generation,
+        folderIds: [workspaceId, scratchId],
+      }),
+    ]);
+    expect(choice().value).toBe("full");
+    await h.remount();
+    expect(choice().value).toBe("full");
+    expect(h.host.querySelector("dialog")).toBeNull();
+    expect(h.sent()).toHaveLength(1);
+  });
+
+  it("sends the commands change when Workspace only is selected", async () => {
     const h = await folders(quiet(readySettings()));
     const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
       ok: true as const,
       snapshot: h.configuration(),
     }));
     h.reply(reply);
-    const box = h.host.querySelector<HTMLInputElement>(
-      'input[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Commands"]',
     )!;
-    await act(async () => box.click());
+    await change(choice, "workspace");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
       kind: "computer.guide-folder",
@@ -361,7 +395,7 @@ describe("Setup Folders page", () => {
     });
   });
 
-  it("sends the commands change when the checkbox is cleared", async () => {
+  it("sends the commands change when Off is selected", async () => {
     const value = quiet(readySettings());
     value.computer.commands = "workspace";
     value.computer.filePolicy = "approved-roots-v1";
@@ -372,11 +406,11 @@ describe("Setup Folders page", () => {
       snapshot: h.configuration(),
     }));
     h.reply(reply);
-    const box = h.host.querySelector<HTMLInputElement>(
-      'input[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Commands"]',
     )!;
-    expect(box.checked).toBe(true);
-    await act(async () => box.click());
+    expect(choice.value).toBe("workspace");
+    await change(choice, "none");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
     expect(reply.mock.calls[0]![0]).toMatchObject({
       kind: "computer.guide-folder",
@@ -585,7 +619,9 @@ describe("Setup Folders page", () => {
     remove: h.button("Remove scratch")!,
     readOnly: h.row("scratch").querySelector<HTMLSelectElement>("select")!,
     grant: h.row("project").querySelector<HTMLSelectElement>("select")!,
-    commands: h.row("project").querySelector<HTMLInputElement>("input")!,
+    commands: h.host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Commands"]',
+    )!,
     add: h.button("+ Add workspace")!,
   });
   const disabled = (h: Awaited<ReturnType<typeof folders>>) =>
@@ -646,7 +682,7 @@ describe("Setup Folders page", () => {
         };
       });
       if (reduction === "read only") await change(controls(h).readOnly, "read");
-      else await act(async () => controls(h).commands.click());
+      else await change(controls(h).commands, "none");
       await vi.waitFor(() =>
         expect(
           h.c.getSnapshot().intents["settings:connector.stop:folders"]?.state,
@@ -1363,7 +1399,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
         .click(),
     );
     expect(h.host.textContent).toContain(
-      "The connection to this Mac was stopped for the folder check and is still stopped.",
+      "The connection to this Mac is still stopped. Choose Connect to start it again.",
     );
     await h.click("Connect");
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });

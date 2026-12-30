@@ -120,6 +120,7 @@ func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation stri
 		return nil, engine(err)
 	}
 	published := facts.Observation
+	request = request.relative(published)
 	stdout := windowChunks("stdout", kept.stdout, published.StdoutBytes, request.StdoutOffset)
 	stderr := windowChunks("stderr", kept.stderr, published.StderrBytes, request.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)

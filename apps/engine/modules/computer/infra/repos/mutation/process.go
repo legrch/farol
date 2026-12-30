@@ -128,6 +128,7 @@ type processHost struct {
 	ConnectorGeneration string `json:"connectorGeneration"`
 }
 type processScope struct {
+	ConnectionID       string      `json:"connectionId,omitempty"`
 	Host               processHost `json:"host"`
 	OwnerID            string      `json:"ownerId"`
 	ComputerID         string      `json:"computerId"`
@@ -183,7 +184,7 @@ func processIdentifier(v string, max int) bool {
 }
 func validProcessScope(s processdomain.ConnectorScope) bool {
 	h := s.Host
-	return processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
+	return (s.ConnectionID == "" || processdomain.Identifier(s.ConnectionID)) && processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
 		processIdentifier(h.ProfileID, 160) && processIdentifier(h.BackendGeneration, 120) && processIdentifier(h.BuildID, 120) &&
 		processIdentifier(h.RuntimeID, 120) && domain.SHA256(h.LaunchDigest) && h.ConnectorGeneration > 0
 }
@@ -203,7 +204,7 @@ func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]by
 	h, b, seal := s.Host, i.Binding, i.Seal
 	e := processEnvelope{Version: 4, Kind: "workspace_connector_process", Record: processRecord{
 		Scope: processScope{Host: processHost{h.ProfileID, h.BackendGeneration, h.BuildID, h.RuntimeID, h.LaunchDigest, strconv.FormatUint(h.ConnectorGeneration, 10)},
-			OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: strconv.FormatUint(s.ComputerGeneration, 10), Generation: strconv.FormatUint(s.Generation, 10)},
+			ConnectionID: s.ConnectionID, OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: strconv.FormatUint(s.ComputerGeneration, 10), Generation: strconv.FormatUint(s.Generation, 10)},
 		Intent: processIntent{OperationID: i.OperationID, Binding: processBinding{b.OwnerID, b.SessionID, b.TaskID, strconv.FormatUint(b.TaskEpoch, 10), b.ParticipantID, b.TurnID},
 			Seal: processSeal{seal.Digest, seal.WorkspaceID, seal.Root, seal.Cwd, seal.RootIdentity.Device, seal.RootIdentity.Inode, seal.Write, seal.Full}, Deadline: strconv.FormatInt(i.Deadline.UnixNano(), 10)},
 		Phase: "reserved",
@@ -253,7 +254,7 @@ func decodeProcess(raw []byte) (processdomain.ConnectorScope, processdomain.Inte
 	scope := processdomain.ConnectorScope{Host: connector.Host{
 		ProfileID: s.Host.ProfileID, BackendGeneration: s.Host.BackendGeneration, BuildID: s.Host.BuildID, RuntimeID: s.Host.RuntimeID,
 		LaunchDigest: s.Host.LaunchDigest, ConnectorGeneration: generation},
-		OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: computerGeneration, Generation: operationGeneration}
+		ConnectionID: s.ConnectionID, OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: computerGeneration, Generation: operationGeneration}
 	intent := processdomain.Intent{OperationID: i.OperationID,
 		Binding: authority.Binding{Identity: authority.Identity{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: taskEpoch}, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID},
 		Seal: processdomain.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,

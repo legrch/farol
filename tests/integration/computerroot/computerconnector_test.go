@@ -1175,6 +1175,8 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			"computer.process.start":           {id(13), wire.ComputerConnectorProcessStart{Execution: e, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: "probe", Write: new(false)}},
 			"computer.process.read":            {"", wire.ComputerConnectorProcessRead{Execution: e, CallId: "call", OperationId: id(16), Handle: "handle", StdoutOffset: "0", StderrOffset: "0"}},
 			"computer.process.cancel":          {id(14), wire.ComputerConnectorProcessCancel{Execution: e, CallId: "call", OperationId: id(16), Handle: "handle"}},
+			"computer.process.list":            {"", wire.ComputerConnectorProcessList{Execution: e, CallId: "call"}},
+			"computer.process.input":           {id(17), wire.ComputerConnectorProcessInput{Execution: e, CallId: "call", OperationId: id(16), Handle: "handle", Text: "x"}},
 			"computer.connector.verification":  {"", wire.ComputerConnectorVerificationQuery{Binding: b}},
 		}
 	}
@@ -1194,7 +1196,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	var probes map[string]probeCall
 	var used wire.ComputerConnectorExecution
 	synchronous := map[string]connectorGateResult{}
-	asynchronous := make(chan named, 8)
+	asynchronous := make(chan named, 10)
 	s.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("Open does not hold the admission gate while start runs")
@@ -1266,6 +1268,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		"computer.workspace.write": storeRefused, "computer.workspace.edit": storeRefused, "computer.workspace.remove": storeRefused,
 		"computer.workspace.mutation.read": storeRefused, "computer.connector.verification": storeRefused,
 		"computer.process.start": processUnknown, "computer.process.read": processUnknown, "computer.process.cancel": processUnknown,
+		"computer.process.input": processUnknown, "computer.process.list": processUnknown,
 	}
 	// Each queued request then reaches its owner against the finished slot and
 	// answers differently from the in-window refusal. The three mutations take
@@ -1278,6 +1281,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		"computer.workspace.mutation.read": "outcome refused COMPUTER_MUTATION_OPERATION_NOT_FOUND", "computer.connector.verification": "outcome ok ",
 		"computer.process.start": "outcome refused AUTHORITY_CAPABILITY_DENIED", "computer.process.read": "outcome refused PROCESS_RESULT_UNAVAILABLE",
 		"computer.process.cancel": "outcome refused PROCESS_UNAVAILABLE",
+		"computer.process.input":  "outcome refused PROCESS_UNAVAILABLE", "computer.process.list": "outcome refused PROCESS_UNAVAILABLE",
 	}
 	for name, got := range synchronous {
 		if class := connectorGateClass(got); class != inStart[name] {
@@ -1515,6 +1519,8 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	socket := []string{
 		"computer.connector.verification concurrent=false",
 		"computer.process.cancel concurrent=true",
+		"computer.process.input concurrent=true",
+		"computer.process.list concurrent=true",
 		"computer.process.read concurrent=true",
 		"computer.process.start concurrent=true",
 		"computer.workspace.bootstrap concurrent=false",
@@ -1956,6 +1962,8 @@ ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNA
 ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.cancel true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.process.input true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.process.list true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.read true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.start true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.workspace.bootstrap false | refused invalid_bootstrap_request | refused invalid_bootstrap_request

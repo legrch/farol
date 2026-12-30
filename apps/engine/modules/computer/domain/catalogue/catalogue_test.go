@@ -62,10 +62,11 @@ func TestListsAreTheRecordedOnes(t *testing.T) {
 
 // A row holds all that the list, the check and the dispatch need of it.
 func TestEveryRowIsWhole(t *testing.T) {
-	offer, err := Judge(set(mutations, processes, taskReads, taskEffect, []string{selectedRead, "computer.workspace.remove", "computer.connector.verification", "operation.log.lookup"}), true)
+	offer, err := Judge(set(mutations, processes, jobs, taskReads, taskEffect, []string{selectedRead, "computer.workspace.remove", "computer.connector.verification", "operation.log.lookup"}), true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	offer.Commands = authority.FullCommands
 	names := map[string]bool{}
 	for _, tool := range Served(offer) {
 		if names[tool.Name] || tool.Name == "" || tool.Description == "" || tool.Method == "" || tool.Asks == "" && tool.Family != Connection && tool.Family != Codex || tool.Answers == "" ||
@@ -80,7 +81,7 @@ func TestEveryRowIsWhole(t *testing.T) {
 	if len(names) != len(table) {
 		t.Errorf("%d of %d rows", len(names), len(table))
 	}
-	for kind, effect := range map[Kind]bool{Read: false, Change: true, Start: true, Cancel: true, Task: true} {
+	for kind, effect := range map[Kind]bool{Read: false, Change: true, Start: true, Cancel: true, Input: true, Task: true} {
 		if kind.Effect() != effect {
 			t.Error(kind)
 		}

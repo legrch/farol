@@ -336,6 +336,8 @@ func Process(owner func() *processsvc.Connector, slot capability.Slot, check fun
 		Procedures: []string{
 			computerv1connect.ProcessServiceStartProcedure,
 			computerv1connect.ProcessServiceReadProcedure,
+			computerv1connect.ProcessServiceInputProcedure,
+			computerv1connect.ProcessServiceListProcedure,
 			computerv1connect.ProcessServiceCancelProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {

@@ -1,6 +1,8 @@
 package connector
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strconv"
@@ -67,6 +69,17 @@ type Opened struct {
 type Host struct {
 	ProfileID, BackendGeneration, BuildID, RuntimeID, LaunchDigest string
 	ConnectorGeneration                                            uint64
+}
+
+// ConnectionID scopes commands to the configured connection. Settings rotates
+// the connector generation on replacement. Neither the runtime nor any key,
+// launch digest or tunnel credential participates in the identity.
+func (h Host) ConnectionID() string {
+	if h.ProfileID == "" || h.ConnectorGeneration == 0 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("connection\x00" + h.ProfileID + "\x00" + strconv.FormatUint(h.ConnectorGeneration, 10)))
+	return hex.EncodeToString(sum[:])
 }
 
 // Unconfirmed marks a failure that follows an acknowledged or possibly

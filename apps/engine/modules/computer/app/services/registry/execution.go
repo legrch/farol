@@ -38,7 +38,11 @@ func (a *attempt) changes() bool {
 
 // Effect names what the call may leave behind.
 func (a *attempt) Effect() capability.ToolEffect {
-	return capability.ToolEffect{Effect: a.tool.Kind.Effect(), Changes: a.changes(), Family: string(a.tool.Kind), OperationID: a.operationID}
+	id := a.operationID
+	if a.tool.Kind == catalogue.Input {
+		id = a.input.Text("inputOperationId")
+	}
+	return capability.ToolEffect{Effect: a.tool.Kind.Effect(), Changes: a.changes(), Family: string(a.tool.Kind), OperationID: id}
 }
 
 // tried is the call in one attempt. Work that nobody waits for any more keeps an
@@ -95,7 +99,12 @@ func (a *attempt) recorded() client.JournalCall {
 			break
 		}
 		call.OperationID, call.SubjectID = a.input.Text("cancelOperationId"), a.operationID
-		call.Target = a.started()
+		if a.tool.Kind == catalogue.Input {
+			call.OperationID = a.input.Text("inputOperationId")
+		}
+		if a.operationID != "" {
+			call.Target = a.started()
+		}
 	}
 	return call
 }
@@ -159,6 +168,9 @@ func (a *attempt) answer(id string, first bool, verdict response.Verdict) *docum
 	// The tasks' own answer to a look names the operation in its data only.
 	look := first && a.tool.Family == catalogue.Tasks && a.tool.Kind == catalogue.Read
 	add(a.operationID != "" && !look, "operationId", a.operationID)
+	if a.tool.Kind == catalogue.Input {
+		add(true, "inputOperationId", a.input.Text("inputOperationId"))
+	}
 	cancel := a.input.Text("cancelOperationId")
 	add(cancel != "", "cancelOperationId", cancel)
 	add(!first, "status", verdict.Status)

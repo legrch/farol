@@ -11,7 +11,7 @@ import (
 )
 
 func TestOffsetIsCanonicalAndBounded(t *testing.T) {
-	for value, want := range map[string]bool{"0": true, "4194304": true, "4194305": false, "01": false, "-1": false, "": false} {
+	for value, want := range map[string]bool{"0": true, "4194304": true, "4194305": true, "9007199254740992": false, "01": false, "-1": false, "": false} {
 		if _, ok := offset(value); ok != want {
 			t.Fatal(value)
 		}

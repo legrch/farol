@@ -7,10 +7,12 @@ import (
 )
 
 type ReadRequest struct {
+	Tail                       bool
 	Handle                     string
 	StdoutOffset, StderrOffset uint64
 }
 type ReadResponse struct {
+	StdoutDropped, StderrDropped                                                 uint64
 	Supervisor                                                                   SupervisorState
 	Handle                                                                       string
 	State                                                                        State
@@ -29,7 +31,7 @@ func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Output(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := c.service.Output(ctx, processsvc.OutputCommand{Tail: request.Tail, Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }
 
@@ -57,7 +59,8 @@ func observed(out *processsvc.OutputResult) *ReadResponse {
 	return &ReadResponse{Supervisor: SupervisorState(o.Supervisor), Handle: o.Handle, State: State(out.State), RootState: RootState(o.Root), RootWaited: o.Waited,
 		ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: Cleanup(o.GroupCleanup), DescendantCleanup: Cleanup(o.DescendantCleanup),
 		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr),
-		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost,
+		StdoutDropped: o.StdoutDropped, StderrDropped: o.StderrDropped,
+		StdoutOffset: o.StdoutDropped + o.StdoutOffset, StderrOffset: o.StderrDropped + o.StderrOffset, StdoutNext: o.StdoutDropped + o.StdoutNext, StderrNext: o.StderrDropped + o.StderrNext,
+		StdoutBytes: o.StdoutDropped + o.StdoutBytes, StderrBytes: o.StderrDropped + o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost,
 		EndedLeftRunning: o.EndedLeftRunning}
 }

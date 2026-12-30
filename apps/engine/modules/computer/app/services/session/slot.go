@@ -60,6 +60,7 @@ type slotSpec[A any] struct {
 // later owner must Resume through its own host guard. A restart starts a new
 // backend lifetime and a new participant.
 type Participant struct {
+	background  *background
 	Generation  string
 	Publication wire.Publication
 	Admission   authority.Admission
