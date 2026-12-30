@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -14,12 +16,35 @@ import (
 	admissioncontract "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
+// contendedGate reports a Lock that has to wait for the current holder.
+type contendedGate struct {
+	mu      sync.Mutex
+	blocked chan struct{}
+}
+
+func (g *contendedGate) Lock() {
+	if g.mu.TryLock() {
+		return
+	}
+	select {
+	case g.blocked <- struct{}{}:
+	default:
+	}
+	g.mu.Lock()
+}
+
+func (g *contendedGate) Unlock() { g.mu.Unlock() }
+
 func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 	s, j, _, _ := owner(t)
+	gate := &contendedGate{blocked: make(chan struct{}, 1)}
+	s.deps.Gate = gate
 	h := admit(t, s, "1")
 	service, _ := admissioncap.New(h)
 	contract := admissioncontract.New(service)
 	entered, release := make(chan struct{}), make(chan struct{})
+	releaseReader := sync.OnceFunc(func() { close(release) })
+	defer releaseReader()
 	readDone := make(chan error, 1)
 	go func() {
 		readDone <- contract.WithCurrent(context.Background(), func(b *admissioncontract.TaskBinding) error {
@@ -31,24 +56,36 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 			return nil
 		})
 	}()
-	<-entered
-	started, cancelDone := make(chan struct{}), make(chan error, 1)
-	go func() { close(started); _, err := cancelOn(s, context.Background(), h, "cancel"); cancelDone <- err }()
-	<-started
+	bound := time.After(5 * time.Second)
+	select {
+	case <-entered:
+	case err := <-readDone:
+		t.Fatal("disclosure never ran", err)
+	case <-bound:
+		t.Fatal("disclosure never ran")
+	}
+	cancelDone := make(chan error, 1)
+	go func() { _, err := cancelOn(s, context.Background(), h, "cancel"); cancelDone <- err }()
+	select {
+	case <-gate.blocked:
+	case err := <-cancelDone:
+		t.Fatal("cancel crossed gate", err)
+	case <-bound:
+		t.Fatal("cancel never reached the gate")
+	}
 	if j.count() != 1 {
 		t.Fatal("cancel persisted inside final disclosure")
 	}
-	select {
-	case err := <-cancelDone:
-		t.Fatal("cancel crossed gate", err)
-	default:
-	}
-	close(release)
-	if err := <-readDone; err != nil {
-		t.Fatal(err)
-	}
-	if err := <-cancelDone; err != nil {
-		t.Fatal(err)
+	releaseReader()
+	for _, done := range []chan error{readDone, cancelDone} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-bound:
+			t.Fatal("disclosure or cancel never returned")
+		}
 	}
 	expectCurrent(t, h, false)
 	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, turn.Conflict) {
