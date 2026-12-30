@@ -58,6 +58,8 @@ type codex struct {
 	// before the thread is known, "thread" after it was recorded, "turn" once the
 	// turn runs or the control was taken, "recorded" after that was recorded too.
 	lost string
+	// stale names a prior turn acknowledged in place of an unidentifiable launch.
+	stale string
 	// down answers no read, and costs a client that asks its one connection.
 	down bool
 	// hang holds a read of a turn until its context ends, when set.
@@ -140,7 +142,12 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 	}
 	if i.Action == task.Create || i.Action == task.Continue {
 		at.TurnID = "turn-" + i.OperationID
-		c.starts(at, i.OperationID)
+		if c.stale != "" {
+			c.starts(at, "")
+			at.TurnID = c.stale
+		} else {
+			c.starts(at, i.OperationID)
+		}
 		if c.began != nil {
 			c.began()
 		}

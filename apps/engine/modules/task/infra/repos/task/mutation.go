@@ -90,6 +90,15 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 	return nil
 }
 
+func (image *filesystemImage) reusesLaunch(i task.Intent, ref task.Reference) bool {
+	for _, op := range image.Operations {
+		if op.Settled && i.ReusesLaunch(ref, op.Intent, op.Receipt) {
+			return true
+		}
+	}
+	return false
+}
+
 // filesystemSettle ends a pending operation with its receipt and leaves the task
 // as next. The revision is the caller's to raise, once for its whole update.
 func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, next task.Task) error {
@@ -105,7 +114,7 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 		// of before takes a journal with one for a damaged one.
 		op.Lineage = task.Reference{}
 	}
-	if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
+	if !filesystemReceipt(op.Intent, op.Lineage, receipt) || (receipt.State == task.Known && image.reusesLaunch(op.Intent, receipt.Reference)) {
 		return task.ErrIdentity
 	}
 	if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {

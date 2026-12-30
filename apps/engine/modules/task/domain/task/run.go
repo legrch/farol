@@ -42,15 +42,26 @@ func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, erro
 	return t.closed(), nil
 }
 
+// ReusesLaunch reports whether another known launch of this task owns ref.
+// Controls and delivery refer to an existing run without launching one.
+func (i Intent) ReusesLaunch(ref Reference, other Intent, receipt Receipt) bool {
+	if i.TaskID != other.TaskID || i.OperationID == other.OperationID || receipt.State != Known || receipt.Reference != ref {
+		return false
+	}
+	return i.launches() && other.launches() && ref.Complete(i.Binding.Provider)
+}
+
+func (i Intent) launches() bool {
+	return i.Action == Create || i.Action == Continue || i.Action == Resume
+}
+
 // Launch gives a known launch its own identity and evidence. A task keeps its
 // last run until its successor has a known provider reference.
 func (intent Intent) Launch(r Receipt) (Run, error) {
 	if !ID(intent.OperationID) || r.State != Known || !r.Reference.Complete(intent.Binding.Provider) {
 		return Run{}, ErrIdentity
 	}
-	switch intent.Action {
-	case Create, Continue, Resume:
-	default:
+	if !intent.launches() {
 		return Run{}, ErrInvalid
 	}
 	if intent.Binding.Provider == Claude && r.Reference.InvocationID != intent.OperationID {
