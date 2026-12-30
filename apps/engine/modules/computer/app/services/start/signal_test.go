@@ -24,6 +24,3 @@ func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
 		}
 	}
 }
-
-// waited tells when a context is first asked for its end, which a wait does as
-// it begins to wait.

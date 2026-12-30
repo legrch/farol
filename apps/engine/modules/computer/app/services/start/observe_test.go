@@ -75,6 +75,8 @@ func TestALostTransportIsRecoveredOnce(t *testing.T) {
 	}
 }
 
+// waited tells when a context is first asked for its end, which a wait does as
+// it begins to wait.
 type waited struct {
 	context.Context
 	once    *sync.Once
