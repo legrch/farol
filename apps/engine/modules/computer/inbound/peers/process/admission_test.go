@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -56,7 +57,7 @@ type admissionFixture struct {
 func newAdmissionFixture(t *testing.T) *admissionFixture {
 	t.Helper()
 	f := &admissionFixture{access: &admissionAccess{Repository: accessrepo.New()}, clock: &admissionClock{time.UnixMilli(1900000000000)}, reservations: &admissionReservation{},
-		native: &preparationNative{scope: processsvc.Scope{RuntimeID: "cli", WorkspaceID: "code", Root: "/code", Cwd: "/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}
+		native: &preparationNative{scope: client.Scope{RuntimeID: "cli", WorkspaceID: "code", Root: "/code", Cwd: "/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}
 	identity := authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: f.clock.now.Add(12 * time.Hour)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/code", Access: authority.ReadAccess, RootIdentity: f.native.scope.RootIdentity, ShellVerified: true}}, Capabilities: policy.Capabilities, Commands: policy.Commands, Network: policy.Network, ExpiresAt: policy.ExpiresAt}

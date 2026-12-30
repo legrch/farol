@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -88,7 +89,7 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 // NewForInvocation captures the selected runtime scope and SAME admitted lease.
 // It starts no process and supplies no native qualification. New remains the
 // compatibility constructor for an already prepared root-owned command.
-func NewForInvocation(operationID string, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func NewForInvocation(operationID string, lease Execution, preparer client.InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	if !identifier(operationID) || lease == nil || preparer == nil || reservations == nil || gate == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -104,7 +105,7 @@ func NewForInvocation(operationID string, lease Execution, preparer InvocationPr
 	return &Service{lease: lease, preparer: preparer, scope: scope, reservations: reservations, gate: gate, clock: clock, intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
 }
 
-func validScope(s Scope) bool {
+func validScope(s client.Scope) bool {
 	decimal := func(v string) bool {
 		if len(v) < 1 || len(v) > 20 {
 			return false
@@ -119,7 +120,7 @@ func validScope(s Scope) bool {
 	return identifier(s.RuntimeID) && identifier(s.WorkspaceID) && authority.CanonicalPath(s.Root) && authority.CanonicalPath(s.Cwd) && authority.Within(s.Root, s.Cwd) && decimal(s.RootIdentity.Device) && decimal(s.RootIdentity.Inode)
 }
 
-func scopeMatchesSeal(scope Scope, seal Seal) bool {
+func scopeMatchesSeal(scope client.Scope, seal Seal) bool {
 	return seal.Valid() && scope.WorkspaceID == seal.WorkspaceID && scope.Root == seal.Root && scope.Cwd == seal.Cwd && scope.RootIdentity == seal.RootIdentity && scope.Write == seal.Write
 }
 

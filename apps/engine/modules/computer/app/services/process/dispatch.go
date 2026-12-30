@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
@@ -83,7 +84,7 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 	s.gate.Lock()
 	s.spawning = true
 	s.gate.Unlock()
-	child, err := s.prepared.Spawn(ctx, SpawnRequest{Deadline: s.intent.Deadline, Check: s.current})
+	child, err := s.prepared.Spawn(ctx, client.Spawn{Deadline: s.intent.Deadline, Check: s.current})
 	if err != nil {
 		return finish(boundary(err))
 	}

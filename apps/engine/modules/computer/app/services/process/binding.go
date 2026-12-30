@@ -18,7 +18,7 @@ import (
 // consumes the SAME admitted lease, may inspect native inputs and must not
 // reserve, spawn or signal. It returns a fixed physical workspace observer,
 // never a body-selected lookup.
-type Selection func(context.Context, Execution) (Prepared, ObservationWorkspace, error)
+type Selection func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error)
 
 // ConnectorDependencies are the ports of the connector process operations.
 // Without the Ledger, the Journal, Claim, Clock, Timers, Gate or Valid every
@@ -36,7 +36,7 @@ type ConnectorDependencies struct {
 	Journal repo.ProcessJournal
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
-	Observe func(Seal) (ObservationWorkspace, error)
+	Observe func(Seal) (client.ObservationWorkspace, error)
 	Clock   port.Clock
 	Timers  client.Timers
 	// Gate returns a new, unshared Gate for one engine.
@@ -107,7 +107,7 @@ type Attempt struct {
 	generation              uint64
 	execution               command.Execution
 	service                 *Service
-	workspace               ObservationWorkspace
+	workspace               client.ObservationWorkspace
 	capturing               bool
 	publicationDone         chan struct{}
 	cancelling              bool
@@ -204,14 +204,14 @@ func (p *Attempt) Process() ledger.Process {
 // process Failure: an authority refusal keeps its closed code as a refusal.
 func engine(err error) error {
 	if denied, ok := Boundary(err).(*authority.Failure); ok {
-		return &Failure{Code: denied.Code}
+		return &process.Failure{Code: denied.Code}
 	}
 	return Boundary(err)
 }
 
-func refuse(code string) error { return &Failure{Code: code} }
+func refuse(code string) error { return &process.Failure{Code: code} }
 
-func uncertain() error { return &Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
+func uncertain() error { return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
 
 // ready reports the operations' own ports.
 func (c *Connector) ready() bool {
@@ -229,7 +229,7 @@ func (c *Connector) valid(id string) bool { return c != nil && c.d.Valid != nil 
 // does: a process Failure and an authority refusal with a closed code keep
 // their meaning, and anything else is an unknown, unavailable process.
 func Boundary(err error) error {
-	var local *Failure
+	var local *process.Failure
 	var native *authority.Failure
 	if errors.As(err, &local) {
 		return local
@@ -237,7 +237,7 @@ func Boundary(err error) error {
 	if errors.As(err, &native) && validCode(native.Code) {
 		return native
 	}
-	return &Failure{Code: "PROCESS_UNAVAILABLE", Unknown: true}
+	return &process.Failure{Code: "PROCESS_UNAVAILABLE", Unknown: true}
 }
 
 // validCode accepts a closed public code: upper-case letters, then letters,

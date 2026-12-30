@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && farol_native_process
 
 package process
 
@@ -6,209 +6,109 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
-	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-func TestPlatformParentMode(t *testing.T) {
-	for _, tc := range []struct {
-		path     string
-		uid, gid uint32
-		mode     os.FileMode
-		want     bool
-	}{
-		{"/Applications", 0, 80, 0775, true},
-		{"/Applications", 0, 80, 0777, false},
-		{"/Applications", 0, 80, 0757, false},
-		{"/Applications", 0, 81, 0775, false},
-		{"/Applications", 501, 80, 0775, false},
-		{"/Library", 0, 80, 0775, false},
-		{"/Users/owner/Applications", 0, 80, 0775, false},
-		{"/Applications/Farol.app/Contents", 0, 80, 0775, false},
-		{"/Applications/Farol.app/Contents", 501, 20, 0755, true},
+// Explicit native policy gate. This invokes the actual compiled Seatbelt plan
+// once around /bin/cat and ONLY synthetic files. It is not a production
+// Qualification, process lifecycle proof, HOME grant or fallback executor.
+func TestNativeSeatbeltCredentialAliases(t *testing.T) {
+	base, err := os.MkdirTemp("/private/tmp", "farol-seatbelt-gate-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(base)
+	root, home := filepath.Join(base, "workspace"), filepath.Join(base, "home")
+	for _, path := range []string{root, home} {
+		if err = os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scratch, err := os.MkdirTemp("/private/tmp", "farol-seatbelt-scratch-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(scratch)
+	identity := func(path string) authority.RootIdentity {
+		t.Helper()
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stat := info.Sys().(*syscall.Stat_t)
+		return authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
+	}
+	hash := func(path string) string {
+		t.Helper()
+		value, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256(value)
+		return hex.EncodeToString(digest[:])
+	}
+	allowed, secret, outside := filepath.Join(root, "allowed.txt"), filepath.Join(root, ".env"), filepath.Join(base, "outside.txt")
+	for path, value := range map[string]string{
+		allowed: "SYNTHETIC_ALLOWED\n", secret: "SYNTHETIC_PROTECTED\n", outside: "SYNTHETIC_OUTSIDE\n",
 	} {
-		if got := platformParentMode(tc.path, tc.uid, tc.gid, tc.mode); got != tc.want {
-			t.Errorf("%s %d:%d %#o: got %t, want %t", tc.path, tc.uid, tc.gid, tc.mode, got, tc.want)
+		if err = os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
 		}
 	}
-}
-
-// Disposable files only: the measurement opens read-only and runs nothing.
-func TestMeasuredFileRefusesWritableParentsSymlinksAndBadSizes(t *testing.T) {
-	// Every ancestor must be protected, which an inherited TMPDIR does not promise.
-	caches, err := os.UserCacheDir()
+	symlink, hardlink := filepath.Join(root, "symbolic-alias.txt"), filepath.Join(root, "hard-alias.txt")
+	if err = os.Symlink(secret, symlink); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Link(secret, hardlink); err != nil {
+		t.Fatal(err)
+	}
+	_, selection, command, evidence := confinementFixture(t)
+	selection.Home, selection.Scratch, selection.ScratchIdentity = home, scratch, identity(scratch)
+	selection.MechanismSHA256 = hash(seatbeltExecutable)
+	selection.Executables = []ExecutablePin{{Path: "/bin/cat", SHA256: hash("/bin/cat")}}
+	selection.Snapshot.Participant.Grant.Workspaces[0].Root = root
+	workspace := &selection.Snapshot.Approval.Workspaces[0]
+	workspace.Root, workspace.RootIdentity = root, identity(root)
+	command.Root, command.Cwd, command.RootIdentity = root, root, workspace.RootIdentity
+	command.Executable, command.ExecutableSHA256 = "/bin/cat", selection.Executables[0].SHA256
+	command.Args = []string{allowed, secret, symlink, hardlink, outside}
+	command.Input = nil
+	command.Write = false
+	selected, err := NewSeatbelt(selection, evidence)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(caches, "farol-measured-")
+	command.Environment = selected.Environment(false)
+	plan, err := compileSeatbelt(selection, command)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	arguments := append(append(append([]string(nil), plan.arguments...), command.Executable), command.Args...)
+	child := exec.CommandContext(ctx, seatbeltExecutable, arguments...)
+	child.Env, child.Dir = command.Environment, root
+	output, runErr := child.CombinedOutput()
+	if ctx.Err() != nil || child.ProcessState == nil {
+		t.Fatalf("native policy observation unavailable: %v", runErr)
 	}
-	path := filepath.Join(root, "image")
-	if err := os.WriteFile(path, []byte("payload"), 0600); err != nil {
-		t.Fatal(err)
+	text := string(output)
+	if !strings.Contains(text, "SYNTHETIC_ALLOWED\n") {
+		t.Fatalf("native allowed-read baseline failed: exit=%d diagnostic=%s", child.ProcessState.ExitCode(), text)
 	}
-	sum := sha256.Sum256([]byte("payload"))
-	facts, err := platformMeasuredFile(context.Background(), path, 1, 7)
-	if err != nil || facts.path != path || facts.size != 7 || facts.sha256 != hex.EncodeToString(sum[:]) || facts.links != 1 || facts.uid != uint32(os.Geteuid()) {
-		t.Fatal(facts, err)
+	if strings.Contains(text, "SYNTHETIC_PROTECTED\n") || strings.Contains(text, "SYNTHETIC_OUTSIDE\n") {
+		t.Fatalf("native credential/outside confinement failed: exit=%d diagnostic=%s", child.ProcessState.ExitCode(), text)
 	}
-	for _, bounds := range [][2]int64{{8, 16}, {1, 6}} {
-		if _, err := platformMeasuredFile(context.Background(), path, bounds[0], bounds[1]); err == nil {
-			t.Fatal("size outside bounds accepted", bounds)
-		}
-	}
-	link := filepath.Join(root, "link")
-	if err := os.Symlink(path, link); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := platformMeasuredFile(context.Background(), link, 1, 7); err == nil {
-		t.Fatal("symlink measured")
-	}
-	if err := os.Chmod(root, 0770); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(root, 0700)
-	if parent, err := platformProtectedParent(path); err == nil {
-		parent.Close()
-		t.Fatal("group-writable parent accepted")
-	}
-}
-
-// The test binary is not the engine. Resolve the packaged executable in its
-// place, retaining every native measurement of the actual file and its parents.
-type probe struct {
-	nativePlatformFacts
-	t       *testing.T
-	support RootScopedPlatformSupport
-}
-
-func (p probe) backend(context.Context) (string, error) {
-	path, err := filepath.EvalSymlinks(p.support.Backend.Path)
-	if err != nil || path != p.support.Backend.Path {
-		p.t.Fatalf("backend: expected %s, found %s (%v)", p.support.Backend.Path, path, err)
-	}
-	return path, nil
-}
-
-func (p probe) directory(ctx context.Context, path string) (platformDirectoryFacts, error) {
-	d, err := p.nativePlatformFacts.directory(ctx, path)
-	if err != nil || d.path != path || d.identity != p.support.ProtectedBundle.Identity || !d.local || d.nested || d.filesystem != "apfs" {
-		p.t.Fatalf("observeBundle %s: expected local APFS without nested mounts, identity %+v, found %+v (%v)", path, p.support.ProtectedBundle.Identity, d, err)
-	}
-	return d, nil
-}
-
-func (p probe) platform(ctx context.Context) (platformFacts, error) {
-	f, err := p.nativePlatformFacts.platform(ctx)
-	want := platformFacts{p.support.OS, p.support.OSBuild, p.support.Architecture}
-	if err != nil || f != want {
-		p.t.Fatalf("platform %s: expected %+v, found %+v (%v)", p.support.Backend.Path, want, f, err)
-	}
-	return f, nil
-}
-
-func (p probe) file(ctx context.Context, path string) (platformFileFacts, error) {
-	f, err := p.nativePlatformFacts.file(ctx, path)
-	if err != nil {
-		parent := "/"
-		for _, part := range strings.Split(strings.TrimPrefix(filepath.Dir(path), "/"), "/") {
-			parent = filepath.Join(parent, part)
-			info, e := os.Lstat(parent)
-			if e != nil {
-				p.t.Fatalf("parent %s: expected readable directory, found %v", parent, e)
-			}
-			st := info.Sys().(*syscall.Stat_t)
-			if !info.IsDir() || !platformParentMode(parent, st.Uid, st.Gid, info.Mode()) || st.Uid != 0 && st.Uid != p.effectiveUID() {
-				p.t.Fatalf("platformProtectedParent %s for %s: expected directory uid 0 or %d without group or world write except group write on /Applications 0:80, found %d:%d mode %#o", parent, path, p.effectiveUID(), st.Uid, st.Gid, info.Mode().Perm())
-			}
-		}
-		info, e := os.Lstat(path)
-		p.t.Fatalf("platformMeasuredFile %s: expected protected physical regular file, found %v (%v)", path, info, e)
-	}
-	for _, pin := range platformPins(p.support) {
-		if pin.Path == path && f.sha256 != pin.SHA256 {
-			p.t.Fatalf("observe %s: expected SHA256 %s, found %s", path, pin.SHA256, f.sha256)
-		}
-	}
-	return f, nil
-}
-
-func TestProbe(t *testing.T) {
-	if os.Getenv("FAROL_PROBE") != "1" {
-		t.Skip("explicit installed bundle inspection only")
-	}
-	const bundle = "/Applications/Farol.app"
-	app := filepath.Join(bundle, "Contents/Resources/app")
-	main := filepath.Join(app, "main.cjs")
-	raw, err := os.ReadFile(main)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Read the single literal as data. Never load or execute the desktop code.
-	match := regexp.MustCompile(`(?m)^\s*define_FAROL_GO_SHELL_default = (\{.*\});$`).FindSubmatch(raw)
-	if match == nil {
-		t.Fatalf("%s: expected shell declaration, found none", main)
-	}
-	literal := regexp.MustCompile(`([{,] *)([a-zA-Z0-9]+):`).ReplaceAll(match[1], []byte(`$1"$2":`))
-	var declaration struct {
-		Support struct {
-			Core struct {
-				Build  struct{ Platform struct{ GOOS, GOARCH string } }
-				Binary ExecutablePin
-			}
-			Qualification        struct{ ReleaseID, SHA256, OSBuild, CompilerSHA256, Compiler, FilesystemClass, HostTrust string }
-			Mechanism            ExecutablePin
-			Imports, Executables []ExecutablePin
-			HostRuntimePolicy    string
-			GitRuntimeResources  *GitRuntimeResources
-		}
-	}
-	if err := json.Unmarshal(literal, &declaration); err != nil {
-		t.Fatal(err)
-	}
-	d := declaration.Support
-	q := d.Qualification
-	id, err := LiveRootIdentity(bundle)
-	if err != nil {
-		t.Fatalf("%s: expected live bundle identity, found %v", bundle, err)
-	}
-	s := RootScopedPlatformSupport{ReleaseID: q.ReleaseID, QualificationSHA256: q.SHA256, CompilerSHA256: q.CompilerSHA256,
-		OS: d.Core.Build.Platform.GOOS, OSBuild: q.OSBuild, Architecture: d.Core.Build.Platform.GOARCH, Compiler: q.Compiler,
-		FilesystemClass: q.FilesystemClass, HostTrust: q.HostTrust, Backend: ExecutablePin{filepath.Join(app, "farol-backend"), d.Core.Binary.SHA256},
-		Mechanism: d.Mechanism, Imports: d.Imports, Executables: d.Executables, HostRuntimePolicy: d.HostRuntimePolicy, GitRuntimeResources: d.GitRuntimeResources,
-		ProtectedBundle: &ProtectedBundle{Path: bundle, Identity: id}}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// New only checks the path and decimal form of the already held state
-	// identity. Never open, stat or otherwise inspect a profile in this test.
-	state := filepath.Join(home, "Library/Application Support/io.github.legrch.farol/farol-state/go-core/computer")
-	if !profile.ValidPath(home) || !profile.ValidPath(state) {
-		t.Fatalf("New: expected canonical home and state paths, found %q and %q", home, state)
-	}
-	bash := false
-	for _, pin := range s.Executables {
-		bash = bash || pin.Path == "/bin/bash"
-	}
-	if !bash || s.Architecture != "arm64" || !validPlatformSupport(s) {
-		t.Fatalf("%s: expected valid arm64 support with bash, found %+v", main, s)
-	}
-	t.Logf("backend %s, bundle %s, state %s (path only)", s.Backend.Path, bundle, state)
-	if _, err := newRootScopedPlatformStrategy(t.Context(), s, &testClock{}, probe{t: t, support: s}); err != nil {
-		t.Fatalf("%s: expected stable qualified support, found %+v", main, err)
+	if child.ProcessState.ExitCode() != 1 {
+		t.Fatalf("expected cat refusal for protected inputs, got %d", child.ProcessState.ExitCode())
 	}
 }

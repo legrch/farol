@@ -4,7 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Binding is exact provider correlation, not native permission/entitlement.
@@ -22,16 +23,16 @@ type Preparer struct {
 
 func NewPreparer(runtimeID string, template Command, qualification Qualification, clock port.Clock) (*Preparer, error) {
 	if !bindingID(runtimeID) || qualification == nil || clock == nil || !validCommand(template) || len(template.Args) != 0 || len(template.Input) != 0 || template.Binding != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	return &Preparer{runtimeID: runtimeID, template: copyCommand(template), qualification: qualification, clock: clock}, nil
 }
-func (p *Preparer) Scope() processsvc.Scope {
-	return processsvc.Scope{RuntimeID: p.runtimeID, WorkspaceID: p.template.WorkspaceID, Root: p.template.Root, Cwd: p.template.Cwd, RootIdentity: p.template.RootIdentity, Write: p.template.Write}
+func (p *Preparer) Scope() client.Scope {
+	return client.Scope{RuntimeID: p.runtimeID, WorkspaceID: p.template.WorkspaceID, Root: p.template.Root, Cwd: p.template.Cwd, RootIdentity: p.template.RootIdentity, Write: p.template.Write}
 }
-func (p *Preparer) Prepare(ctx context.Context, invocation processsvc.Invocation) (processsvc.Selected, error) {
+func (p *Preparer) Prepare(ctx context.Context, invocation processdomain.Invocation) (client.Selected, error) {
 	if ctx == nil || ctx.Err() != nil || invocation.RuntimeID != p.runtimeID {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	invocation = invocation.Clone()
 	command := copyCommand(p.template)
@@ -44,16 +45,16 @@ func (p *Preparer) Prepare(ctx context.Context, invocation processsvc.Invocation
 	}
 	return prepared, nil
 }
-func (p *Prepared) Invocation() processsvc.Invocation {
+func (p *Prepared) Invocation() processdomain.Invocation {
 	if p.command.Binding == nil {
-		return processsvc.Invocation{}
+		return processdomain.Invocation{}
 	}
 	v := p.command.Binding
-	return processsvc.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), p.command.Args...), Input: append([]byte(nil), p.command.Input...)}
+	return processdomain.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), p.command.Args...), Input: append([]byte(nil), p.command.Input...)}
 }
 
-var _ processsvc.InvocationPreparer = (*Preparer)(nil)
-var _ processsvc.Selected = (*Prepared)(nil)
+var _ client.InvocationPreparer = (*Preparer)(nil)
+var _ client.Selected = (*Prepared)(nil)
 
 func bindingID(value string) bool {
 	if len(value) < 1 || len(value) > 160 {

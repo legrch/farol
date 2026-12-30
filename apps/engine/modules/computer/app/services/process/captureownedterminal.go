@@ -1,6 +1,10 @@
 package process
 
-import "context"
+import (
+	"context"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // CaptureOwnedTerminalCommand retains the one completed child's output.
 type CaptureOwnedTerminalCommand struct{}
@@ -39,7 +43,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 		observed, err := selected.child.Read(ctx, w)
 		if err != nil {
 			classified := boundary(err)
-			if classified.(*Failure).Unknown {
+			if classified.(*processdomain.Failure).Unknown {
 				return nil, s.terminalCaptureUnknown()
 			}
 			if ownerErr := s.ownedCaptureCurrent(ctx, selected); ownerErr != nil {

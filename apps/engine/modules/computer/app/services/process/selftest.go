@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -98,7 +99,7 @@ func (s selected) Cancel(ctx context.Context, handle string) (*selftest.ShellCan
 // does: a Failure keeps its code, refused unless its outcome is unknown; an authority
 // refusal keeps its code; anything else is an unknown outcome.
 func shellFailure(err error) error {
-	var failure *Failure
+	var failure *processdomain.Failure
 	if errors.As(err, &failure) {
 		return &mutation.SelfTestShellFailure{Code: failure.Code, Refused: !failure.Unknown}
 	}

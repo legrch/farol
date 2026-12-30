@@ -3,9 +3,11 @@ package process
 import (
 	"context"
 	"errors"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"os"
 	"syscall"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func (c *Child) stop(timeout bool) {
@@ -63,14 +65,14 @@ func (c *Child) requestStop(timeout bool) <-chan struct{} {
 // a failed control result or a cancellation caller's lost acknowledgement.
 func (c *Child) markStopUnknown() {
 	c.signalUnknown = true
-	c.group, c.descendants = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	c.group, c.descendants = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	if c.supervisor != "" {
-		c.supervisor = processsvc.SupervisorUnknown
+		c.supervisor = processdomain.SupervisorUnknown
 	}
 }
-func (c *Child) Cancel(ctx context.Context) (*processsvc.CancelReceipt, error) {
+func (c *Child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	if settled := c.requestStop(false); settled != nil {
 		select {
@@ -95,15 +97,15 @@ func (c *Child) Cancel(ctx context.Context) (*processsvc.CancelReceipt, error) {
 		if c.signalAttempted && !c.signalTerminal {
 			c.markStopUnknown()
 		}
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
-	status := processsvc.CancelRequested
+	status := processdomain.CancelStatusRequested
 	if c.finished && c.waited && (!c.signalAttempted || c.signalTerminal) && !c.signalUnknown {
 		// The retained Wait already reaped this root. There is no control effect
 		// to attempt or lose; descendant cleanup remains independently observed.
-		status = processsvc.AlreadyTerminal
+		status = processdomain.CancelStatusAlreadyTerminal
 	} else if c.signalTerminal || !c.signalAttempted || !c.signalCompleted || c.signalUnknown {
-		status = processsvc.CancelUnknown
+		status = processdomain.CancelStatusUnknown
 	}
-	return &processsvc.CancelReceipt{Handle: c.handle, Status: status}, nil
+	return &client.CancelReceipt{Handle: c.handle, Status: status}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -36,7 +37,7 @@ func observer(t *testing.T, s *Service, e *execution) *Observer {
 }
 
 type observedWorkspace struct {
-	value  *ObservedWorkspace
+	value  *client.ObservedWorkspace
 	e      *execution
 	calls  int
 	err    error
@@ -45,10 +46,10 @@ type observedWorkspace struct {
 
 func workspaceFixture(s *Service, e *execution) *observedWorkspace {
 	seal := s.intent.Seal
-	return &observedWorkspace{value: &ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, e: e}
+	return &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, e: e}
 }
 
-func (w *observedWorkspace) ObserveWorkspace(context.Context) (*ObservedWorkspace, error) {
+func (w *observedWorkspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
 	if w.e.inCallback {
 		panic("physical workspace IO under authority gate")
 	}

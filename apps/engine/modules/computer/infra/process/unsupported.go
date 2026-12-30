@@ -4,19 +4,20 @@ package process
 
 import (
 	"context"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"io"
 	"os"
 	"os/exec"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func configure(*exec.Cmd) error         { return &processsvc.NativeFailure{} }
+func configure(*exec.Cmd) error         { return &processdomain.NativeFailure{} }
 func exitDetails(*os.ProcessState) exit { return exit{} }
 
 type nativeBoundary struct{ qualification Qualification }
 
 func (nativeBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
-	return nil, &processsvc.NativeFailure{}
+	return nil, &processdomain.NativeFailure{}
 }
 
 func DiscoverInstalledHostRuntime(context.Context) (*HostRuntimePlan, error) {
@@ -28,11 +29,11 @@ func (nativePlatformFacts) hostRuntime(context.Context, *HostRuntimePlan) error 
 }
 
 func measureLaunch(context.Context, Command, *confinedLaunch) (func(), error) {
-	return nil, &processsvc.NativeFailure{}
+	return nil, &processdomain.NativeFailure{}
 }
 
 func retainLaunch(context.Context, Command, *confinedLaunch) (*retainedLaunchMeasurement, error) {
-	return nil, &processsvc.NativeFailure{}
+	return nil, &processdomain.NativeFailure{}
 }
 
 // No fallback, observed-platform approval or emulation route.
@@ -40,24 +41,24 @@ type nativePlatformFacts struct{}
 
 func (nativePlatformFacts) effectiveUID() uint32 { return 0 }
 func (nativePlatformFacts) platform(context.Context) (platformFacts, error) {
-	return platformFacts{}, &processsvc.NativeFailure{}
+	return platformFacts{}, &processdomain.NativeFailure{}
 }
 func (nativePlatformFacts) backend(context.Context) (string, error) {
-	return "", &processsvc.NativeFailure{}
+	return "", &processdomain.NativeFailure{}
 }
 func (nativePlatformFacts) file(context.Context, string) (platformFileFacts, error) {
-	return platformFileFacts{}, &processsvc.NativeFailure{}
+	return platformFileFacts{}, &processdomain.NativeFailure{}
 }
 func (nativePlatformFacts) directory(context.Context, string) (platformDirectoryFacts, error) {
-	return platformDirectoryFacts{}, &processsvc.NativeFailure{}
+	return platformDirectoryFacts{}, &processdomain.NativeFailure{}
 }
 
 func recheckPythonAlias(context.Context, *pythonAliasMeasurement) error {
-	return &processsvc.NativeFailure{}
+	return &processdomain.NativeFailure{}
 }
 
 type nativeWatchdogHost struct{}
 
 func (nativeWatchdogHost) Start(context.Context, ExecutablePin, string, func() error) (watchdogProcess, watchdogChannel, error) {
-	return nil, nil, &processsvc.NativeFailure{}
+	return nil, nil, &processdomain.NativeFailure{}
 }

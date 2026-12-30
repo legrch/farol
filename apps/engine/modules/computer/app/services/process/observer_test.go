@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -25,13 +26,13 @@ func (s *storedDouble) LoadProcessTerminal(_ context.Context, id mutation.Identi
 }
 
 type observedFake struct {
-	ObservationWorkspace
-	original ObservedWorkspace
+	client.ObservationWorkspace
+	original client.ObservedWorkspace
 }
 
 func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
 	refusal := errors.New("unobservable")
-	observe := ObserveOver(func(original ObservedWorkspace) (*observedFake, error) {
+	observe := ObserveOver(func(original client.ObservedWorkspace) (*observedFake, error) {
 		return &observedFake{original: original}, refusal
 	})
 	out, err := observe(Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})

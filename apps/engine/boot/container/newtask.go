@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -137,7 +138,7 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 // the SAME Task admission facade and Computer ceiling; production must supply
 // qualified native preparation and a fresh route-specific recheck, and composes
 // no host yet.
-func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
+func NewClaudeHost(issuer *execution.Service, preparer client.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
 	return claude.DeferredHost[processsvc.Reservation]{Refusals: taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}, Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
 		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
