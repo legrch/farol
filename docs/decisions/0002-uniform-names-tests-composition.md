@@ -125,6 +125,23 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   by exact path in the checker's `sessionPackages` set; none is listed until
   the owner names them.
 
+A service folder is one subject:
+
+- `service.go` holds `Service`, its dependencies and `New`, and no use case. A
+  use case is an exported method of `Service`, or an exported function or method
+  that takes a `Command` or a `Query`. Each has its own file.
+- A use case file reads from top to bottom: `Command` or `Query`, `Result`, the
+  exported operation, then the private helpers and types used only by it.
+- A step shared by several use cases is a private method in a file named after
+  the step. What several subjects need is
+  `app/capabilities/<name>/capability.go`, with at least two consumers. A rule of
+  the thing itself is domain.
+- A name of `app/services` or `app/capabilities` is exported only when another
+  production package uses it, or a used signature, a `Command`, `Query` or
+  `Result`, or an interface needs it. Nothing production exists only for a test.
+- More than 20 production files in a service is a reason to look for a second
+  subject, never an automatic split.
+
 ### 5. Desktop adapters live in modules
 
 Each module owns one inbound desktop adapter directory,
@@ -396,6 +413,25 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_KERNEL_COPY`          | A production Go file outside the kernel spells an expression that a kernel predicate replaces.                                                             |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 
+The rules of a service folder (decision 4) report everywhere and block what is
+new: every offender of the day they landed has its exact baseline row.
+
+| Code                 | Rule                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GO_SERVICE_FILE`    | A service package without `service.go`, or whose `service.go` declares no `Service` or no `New` that returns `*Service`.                                                                          |
+| `GO_USECASE_ORDER`   | In a use case file, a declaration before the operation that is not its input or result, a result before the input, or one of them after the operation. The first operation of the file is judged. |
+| `GO_SERVICE_EXTRA`   | A use case in `service.go`.                                                                                                                                                                       |
+| `GO_INTERNAL_EXPORT` | An exported function, type, constant, variable or method of a service or capability without a user in another production package.                                                                 |
+
+Two more are notes (`NOTE` lines and `notes` in `--json`). They have no baseline
+and never change the exit status:
+
+- `GO_CAPABILITY_USERS`: a capability that fewer than two packages outside
+  `boot` import. Its consumers reach it through ports that `boot` fills, so
+  imports cannot count them, and a blocking rule would refuse correct wiring.
+- `GO_SERVICE_SIZE`: a service package with more than 20 production files. The
+  number asks for a look; it cannot decide ownership.
+
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its
 top-level directory (`boot`, `cmd`, `gen`, `pkg`, `transport`). The
 enforcement file holds:
@@ -529,6 +565,10 @@ and the ban on new source-slicing tests. Behavior inside string literals
   are review concerns; the check counts statements, conditions (the whole `if`
   header must be `err != nil`, optionally after that single call assignment),
   types and lines.
+- Service folders: `GO_INTERNAL_EXPORT` judges a method by its name, so a
+  selector of the same name in any other package, any interface method and the
+  usual standard-library methods count as a use; exported struct fields are not
+  judged. It errs towards silence.
 - Operation shape: only exported methods on `Service` in `app/services` are
   checked. Whether an operation is a `Command` or a `Query` by effect, a
   non-nil result on success and DTO placement stay review concerns. The

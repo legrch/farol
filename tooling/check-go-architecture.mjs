@@ -292,6 +292,11 @@ const migrationCodes = [
   "GO_ROLE_FILE",
   // ADR-0002: a rule of the kernel is written once.
   "GO_KERNEL_COPY",
+  // ADR-0002 decision 4: the shape of a service folder and of its use cases.
+  "GO_SERVICE_FILE",
+  "GO_USECASE_ORDER",
+  "GO_SERVICE_EXTRA",
+  "GO_INTERNAL_EXPORT",
 ];
 const scopes = [
   "boot",
@@ -2592,6 +2597,292 @@ function roleReports(sources, report) {
   }
 }
 
+// ADR-0002 decision 4: a use case is an exported method of Service, or an
+// exported function or method that takes a Command or a Query.
+function operationOf(tokens, fn) {
+  if (!exported(fn.name)) return null;
+  const inputs = listed(tokens, ...fn.params).flatMap(([from, to]) =>
+    tokens
+      .slice(from, to)
+      .filter(
+        ({ value }, at) =>
+          /(?:Command|Query)$/u.test(value) &&
+          tokens[from + at - 1]?.value !== ".",
+      )
+      .map(({ value }) => value),
+  );
+  const method = fn.receiver && receiverType(tokens, fn.receiver) === "Service";
+  if (!method && !inputs.length) return null;
+  const name = fn.receiver
+    ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
+    : fn.name;
+  return { fn, name, inputs };
+}
+
+// Every top-level declaration of a file, in source order.
+function topLevel(tokens, functions) {
+  return [
+    ...typeSpecs(tokens).map(({ name, at }) => ({ kind: "type", name, at })),
+    ...["const", "var"].flatMap((kind) =>
+      specs(tokens, kind).map(([at]) => ({
+        kind,
+        name: tokens[at].value,
+        at,
+      })),
+    ),
+    ...functions.map((fn) => ({
+      kind: "func",
+      name: fn.receiver
+        ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
+        : fn.name,
+      at: fn.at,
+      fn,
+    })),
+  ].sort((a, b) => a.at - b.at);
+}
+
+// A use case file reads: Command or Query, Result, the operation, the rest.
+function orderReports(file, tokens, declared, operation, report) {
+  const row = numbered("GO_USECASE_ORDER", file, report);
+  const { fn, inputs } = operation;
+  const commands = new Set([`${fn.name}Command`, `${fn.name}Query`, ...inputs]);
+  const results = new Set([
+    `${fn.name}Result`,
+    ...tokens
+      .slice(...fn.results)
+      .map(({ value }) => value)
+      .filter((value) => value.endsWith("Result")),
+  ]);
+  let result;
+  for (const item of declared) {
+    const input = item.kind === "type" && commands.has(item.name);
+    const answer = item.kind === "type" && results.has(item.name);
+    const label = `${item.kind} ${item.name}`;
+    if (item.at > fn.at) {
+      if (input || answer) row(`${label} stands after ${operation.name}`);
+      continue;
+    }
+    if (item.at === fn.at) continue;
+    if (answer) result ??= label;
+    else if (!input) row(`${label} stands before ${operation.name}`);
+    else if (result) row(`${result} stands before ${label}`);
+  }
+}
+
+// A service folder has service.go with Service and New and no use case in it;
+// every other use case file is read in one order.
+function serviceFileReports(directory, files, report) {
+  const home = `${directory}/service.go`;
+  let service;
+  for (const { name, tokens } of files) {
+    const { functions } = declarations(tokens);
+    const operations = functions.flatMap((fn) => operationOf(tokens, fn) ?? []);
+    if (name === home) {
+      service = { tokens, functions };
+      for (const operation of operations)
+        report("GO_SERVICE_EXTRA", home, `Use case ${operation.name}`);
+    } else if (operations.length)
+      orderReports(
+        name,
+        tokens,
+        topLevel(tokens, functions),
+        operations[0],
+        report,
+      );
+  }
+  const refuse = (file, detail) => report("GO_SERVICE_FILE", file, detail);
+  if (!service) return refuse(directory, "Missing service.go");
+  const { tokens, functions } = service;
+  if (!typeSpecs(tokens).some((spec) => spec.name === "Service"))
+    refuse(home, "service.go declares no type Service");
+  if (
+    !functions.some(
+      (fn) =>
+        !fn.receiver &&
+        fn.name === "New" &&
+        returnsPointer(tokens, fn, "Service"),
+    )
+  )
+    refuse(home, "service.go declares no New that returns *Service");
+}
+
+const returnsPointer = (tokens, fn, type) =>
+  tokens
+    .slice(...fn.results)
+    .some(
+      ({ value }, at, results) =>
+        value === "*" && results[at + 1]?.value === type,
+    );
+
+// Methods that the standard library calls through its own interfaces.
+const standardMethods = new Set(
+  `As Close Deadline Done Err Error Format GoString Is Len Less MarshalJSON
+  MarshalText Read ServeHTTP String Swap Unwrap UnmarshalJSON UnmarshalText
+  Value Write`.split(/\s+/u),
+);
+
+// What production Go says of the names of other packages: the qualified names of
+// each import, the selectors of each package and the methods of any interface.
+function usage(files) {
+  const names = new Map();
+  const whole = new Set();
+  const selectors = new Map();
+  const methods = new Set(standardMethods);
+  const importers = new Map();
+  const into = (map, key, value) => {
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(value);
+  };
+  for (const { name, tokens, dependencies } of files) {
+    const directory = path.posix.dirname(name);
+    const imported = new Map();
+    const aliases = new Set();
+    for (const { alias, specifier } of dependencies) {
+      aliases.add(alias);
+      if (!specifier.startsWith(`${modulePath}/`)) continue;
+      const target = specifier.slice(modulePath.length + 1);
+      into(importers, target, directory);
+      if (alias === ".") whole.add(target);
+      else imported.set(alias, target);
+    }
+    for (let i = 0; i < tokens.length; i++) {
+      const { value } = tokens[i];
+      if (value === "interface" && tokens[i + 1]?.value === "{") {
+        for (const [start] of statements(tokens, i + 2, closing(tokens, i + 1)))
+          if (tokens[start + 1]?.value === "(")
+            methods.add(tokens[start].value);
+        continue;
+      }
+      if (value !== "." || tokens[i + 1]?.kind !== "identifier") continue;
+      const left = tokens[i - 1]?.value;
+      if (tokens[i - 2]?.value !== "." && aliases.has(left)) {
+        const target = imported.get(left);
+        if (target) into(names, target, tokens[i + 1].value);
+      } else into(selectors, tokens[i + 1].value, directory);
+    }
+  }
+  return { names, whole, selectors, methods, importers };
+}
+
+// The token ranges of a type that a user of it can see: of a struct only its
+// exported and embedded fields.
+function seen(tokens, from, end) {
+  if (tokens[from]?.value !== "struct" || tokens[from + 1]?.value !== "{")
+    return [[from, end]];
+  return statements(tokens, from + 2, closing(tokens, from + 1)).filter(
+    ([start, stop]) => {
+      const next = tokens[start + 1];
+      return (
+        exported(tokens[start].value) ||
+        tokens[start].value === "*" ||
+        stop - start === 1 ||
+        next?.value === "."
+      );
+    },
+  );
+}
+
+// An exported name of a service or a capability has a user in another production
+// package, or a used signature, a Command, Query or Result, or an interface
+// needs it. A method is judged by its name alone, so a namesake elsewhere hides
+// an unused one and nothing used is reported.
+function exportReports(directory, files, used, report) {
+  if (used.whole.has(directory)) return;
+  const declared = new Map();
+  const methods = [];
+  for (const { tokens } of files) {
+    const { functions } = declarations(tokens);
+    for (const { name, at } of typeSpecs(tokens)) {
+      const [, end] = statements(tokens, at, tokens.length)[0];
+      declared.set(name, {
+        tokens,
+        ranges: seen(tokens, specType(tokens, at), end),
+      });
+    }
+    for (const keyword of ["const", "var"])
+      for (const [start, end] of specs(tokens, keyword)) {
+        let k = start;
+        do declared.set(tokens[k].value, { tokens, ranges: [[start, end]] });
+        while (tokens[k + 1]?.value === "," && (k += 2) < end);
+      }
+    for (const fn of functions)
+      if (fn.receiver) methods.push({ tokens, fn });
+      else declared.set(fn.name, { tokens, ranges: [fn.params, fn.results] });
+  }
+  const needed = new Set();
+  const queue = [];
+  const need = (name) => {
+    if (!declared.has(name) || needed.has(name)) return;
+    needed.add(name);
+    queue.push(declared.get(name));
+  };
+  const external = used.names.get(directory) ?? new Set();
+  for (const name of declared.keys())
+    if (external.has(name) || /(?:Command|Query|Result)$/u.test(name))
+      need(name);
+  const unused = [];
+  for (const { tokens, fn } of methods) {
+    if (!exported(fn.name)) continue;
+    const users = used.selectors.get(fn.name);
+    if (
+      used.methods.has(fn.name) ||
+      (users && (users.size > 1 || !users.has(directory)))
+    )
+      queue.push({ tokens, ranges: [fn.params, fn.results] });
+    else unused.push(`${receiverType(tokens, fn.receiver)}.${fn.name}`);
+  }
+  for (const { tokens, ranges } of queue)
+    for (const [start, end] of ranges)
+      for (let k = start; k < end; k++)
+        if (tokens[k - 1]?.value !== ".") need(tokens[k].value);
+  for (const name of declared.keys())
+    if (exported(name) && !needed.has(name)) unused.push(name);
+  for (const name of unused)
+    report(
+      "GO_INTERNAL_EXPORT",
+      directory,
+      `No other production package uses ${name}`,
+    );
+}
+
+// The services and capabilities of the modules. A capability is consumed through
+// a port that boot fills, so its consumers cannot be counted from syntax, and a
+// large service is only worth a look: both are notes that never block.
+const serviceFileBudget = 20;
+function serviceReports(files, report, note) {
+  const packages = new Map();
+  for (const file of files) {
+    const directory = path.posix.dirname(file.name);
+    const zone = classify(directory);
+    if (!zone.service && !zone.capability) continue;
+    if (!packages.has(directory)) packages.set(directory, { zone, files: [] });
+    packages.get(directory).files.push(file);
+  }
+  const used = usage(files);
+  for (const [directory, { zone, files: own }] of packages) {
+    exportReports(directory, own, used, report);
+    if (zone.service) {
+      serviceFileReports(directory, own, report);
+      if (own.length > serviceFileBudget)
+        note(
+          "GO_SERVICE_SIZE",
+          directory,
+          `${own.length} production files, more than ${serviceFileBudget}`,
+        );
+      continue;
+    }
+    const users = [...(used.importers.get(directory) ?? [])].filter(
+      (user) => classify(user).kind !== "boot",
+    );
+    if (users.length < 2)
+      note(
+        "GO_CAPABILITY_USERS",
+        directory,
+        `${users.length} importing packages outside boot: count its consumers in boot`,
+      );
+  }
+}
+
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
@@ -2754,6 +3045,7 @@ export function checkGoArchitecture(root, options = {}) {
   const behavior = new Map();
   const clauses = new Map();
   const sources = [];
+  const parsedFiles = [];
   for (const file of files) {
     const directory = path.posix.dirname(file);
     const zone = classify(directory);
@@ -2808,6 +3100,7 @@ export function checkGoArchitecture(root, options = {}) {
       add("GO_PARSE", file, error.message);
       continue;
     }
+    parsedFiles.push({ name: file, tokens: parsed.tokens, dependencies });
     edges.push({
       directory,
       targets: buildTargets.filter((target) => builtFor(name, source, target)),
@@ -3017,6 +3310,10 @@ export function checkGoArchitecture(root, options = {}) {
   portValueReports(sources, report);
   inboundValueReports(sources, report);
   roleReports(sources, report);
+  const notes = [];
+  serviceReports(parsedFiles, report, (code, file, detail) =>
+    notes.push({ code, file, detail, scope: scopeOf(file) }),
+  );
   const result = enforce(root, reports, add, options.write ?? null);
   return {
     module: modulePath,
@@ -3025,6 +3322,7 @@ export function checkGoArchitecture(root, options = {}) {
     testFiles: files.length - production.length,
     violations,
     report: result,
+    notes,
   };
 }
 
@@ -3069,6 +3367,11 @@ if (
         if (!only || finding.scope === only)
           process.stdout.write(
             `EXCEPTED ${finding.code} ${finding.file}: ${finding.detail} (${finding.reason}; removal: ${finding.removal})\n`,
+          );
+      for (const note of result.notes)
+        if (!only || note.scope === only)
+          process.stdout.write(
+            `NOTE ${note.code} ${note.file}: ${note.detail}\n`,
           );
       process.stdout.write(`\n${enforcement.table(report)}`);
       process.stdout.write(

@@ -571,5 +571,242 @@
       }
     ],
     "blocking": []
+  },
+  {
+    "name": "a service folder with its role file",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a service folder without service.go",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendCommand struct{}\ntype SendResult struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "Missing service.go"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a service.go without Service and New",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Owner struct{}\nfunc Open() *Owner { return &Owner{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no type Service"
+      },
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no New that returns *Service"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a use case file in order",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
+      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendCommand struct{}\ntype SendResult struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\nfunc (s *Service) check() {}\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a use case file out of order",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
+      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\nvar errBusy = 1\ntype SendResult struct{}\ntype SendCommand struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/send.go",
+        "detail": "var errBusy stands before Service.Send"
+      },
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/send.go",
+        "detail": "type SendResult stands before type SendCommand"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a service.go with private steps only",
+    "codes": ["GO_SERVICE_EXTRA"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\nfunc (s *Service) check() {}\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a service.go that holds a use case",
+    "codes": ["GO_SERVICE_EXTRA"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\ntype SendCommand struct{}\ntype SendResult struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_EXTRA",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "Use case Service.Send"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "exports that a user, a signature, a result or an interface needs",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Grant struct{}\ntype Phase struct{}\ntype presenter interface{ Present() }\nfunc New() *Service { return &Service{} }\nfunc (*Service) Issue() (Grant, error) { return Grant{}, nil }\nfunc (Grant) Present() {}\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadQuery struct{}\ntype ReadResult struct{ Phase Phase }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "exports without a user",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Grant struct{}\ntype Phase struct{}\ntype presenter interface{ Present() }\nfunc New() *Service { return &Service{} }\nfunc (*Service) Issue() (Grant, error) { return Grant{}, nil }\nfunc (Grant) Present() {}\ntype Spare struct{}\nfunc Recover() Spare { return Spare{} }\nfunc (Grant) Revision() {}\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadQuery struct{}\ntype ReadResult struct{ Phase Phase }\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n",
+      "apps/engine/boot/container/newchat_test.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc use() { turn.Recover() }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Grant.Revision"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Recover"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Spare"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a capability with two consumers",
+    "codes": ["GO_CAPABILITY_USERS"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/consent/capability.go": "package consent\ntype Capability struct{}\nfunc New() *Capability { return &Capability{} }\n",
+      "apps/engine/modules/chat/inbound/peers/admission/intent.go": "package x\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent\"\n",
+      "apps/engine/modules/chat/inbound/peers/conversation/intent.go": "package x\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent\"\n"
+    },
+    "reports": [],
+    "blocking": [],
+    "notes": []
+  },
+  {
+    "name": "a capability that only boot imports",
+    "codes": ["GO_CAPABILITY_USERS"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/consent/capability.go": "package consent\ntype Capability struct{}\nfunc New() *Capability { return &Capability{} }\n",
+      "apps/engine/boot/container/intent.go": "package x\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent\"\n"
+    },
+    "reports": [],
+    "blocking": [],
+    "notes": [
+      {
+        "code": "GO_CAPABILITY_USERS",
+        "file": "apps/engine/modules/chat/app/capabilities/consent",
+        "detail": "0 importing packages outside boot: count its consumers in boot"
+      }
+    ]
+  },
+  {
+    "name": "a service of twenty files",
+    "codes": ["GO_SERVICE_SIZE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/access.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/account.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/admission.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/approval.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/archive.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/authority.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/boot.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/browse.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/browser.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/catalogue.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/checkpoint.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/claude.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/client.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/clock.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/codex.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/connector.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/container.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/control.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/conversation.go": "package turn\n"
+    },
+    "reports": [],
+    "blocking": [],
+    "notes": []
+  },
+  {
+    "name": "a service of more than twenty files",
+    "codes": ["GO_SERVICE_SIZE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/access.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/account.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/admission.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/approval.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/archive.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/authority.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/boot.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/browse.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/browser.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/catalogue.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/checkpoint.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/claude.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/client.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/clock.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/codex.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/connector.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/container.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/control.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/conversation.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/desktop.go": "package turn\n"
+    },
+    "reports": [],
+    "blocking": [],
+    "notes": [
+      {
+        "code": "GO_SERVICE_SIZE",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "21 production files, more than 20"
+      }
+    ]
   }
 ]
