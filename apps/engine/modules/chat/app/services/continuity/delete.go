@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 // task that is gone has no owner left to observe its summaries.
 func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResult, error) {
 	if !bounded(cmd.TaskID) {
-		return nil, RequestInvalid
+		return nil, requestInvalid
 	}
 	end, err := c.turn(ctx, cmd.TaskID)
 	if err != nil {
@@ -48,11 +48,11 @@ func (c *Continuity) closed(ctx context.Context, binding session.Binding) {
 	if err != nil || !found || !ok || ask.Binding != binding {
 		return
 	}
-	cmd := CompactCommand(ask)
+	cmd := compactCommand(ask)
 	switch {
 	case current.Unconfirmed():
-		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), cmd)
+		_ = c.compaction.giveUp(context.WithoutCancel(ctx), cmd)
 	case current.ConfirmedByHost():
-		_ = c.compaction.Retired(context.WithoutCancel(ctx), cmd)
+		_ = c.compaction.retired(context.WithoutCancel(ctx), cmd)
 	}
 }

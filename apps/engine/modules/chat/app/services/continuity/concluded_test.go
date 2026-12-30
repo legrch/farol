@@ -1,15 +1,18 @@
-package session
+package continuity
 
 import (
 	"context"
 	"testing"
 )
 
-func fenceOf(r *Recovery) *RecoverResult { return r.Concluded(ConcludedQuery{}).Fence }
+func fenceOf(r *Service) *RecoverResult {
+	concluded, _ := r.Concluded(context.Background(), ConcludedQuery{})
+	return concluded.Fence
+}
 
 func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 	store, records := &restorer{}, &fences{}
-	r := NewRecovery(HoldFences(records), store)
+	r := New(HoldFences(records), store)
 	if fenceOf(r) != nil {
 		t.Fatal("concluded before it ran")
 	}
@@ -19,7 +22,7 @@ func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	if len(store.restored) != 0 || records.listed != 1 || fenceOf(r).Status != FenceUntouched {
+	if len(store.restored) != 0 || records.listed != 1 || fenceOf(r).Status != fenceUntouched {
 		t.Fatal(store.restored, records.listed, fenceOf(r))
 	}
 }

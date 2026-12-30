@@ -1,4 +1,6 @@
-package session
+package continuity
+
+import "context"
 
 // ConcludedQuery asks what the recovery concluded of the fence.
 type ConcludedQuery struct{}
@@ -7,15 +9,15 @@ type ConcludedQuery struct{}
 type ConcludedResult struct{ Fence *RecoverResult }
 
 // Concluded answers without waiting for a recovery under way.
-func (r *Recovery) Concluded(ConcludedQuery) ConcludedResult {
+func (r *Service) Concluded(context.Context, ConcludedQuery) (*ConcludedResult, error) {
 	if r == nil {
-		return ConcludedResult{}
+		return &ConcludedResult{}, nil
 	}
 	select {
 	case <-r.concluded:
 		fence := r.fence
-		return ConcludedResult{Fence: &fence}
+		return &ConcludedResult{Fence: &fence}, nil
 	default:
-		return ConcludedResult{}
+		return &ConcludedResult{}, nil
 	}
 }

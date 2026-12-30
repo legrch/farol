@@ -1,4 +1,4 @@
-package session
+package continuity
 
 // The summaries that earlier versions asked for on ChatGPT pages, as their
 // records tell of them. Nothing is sent and no page is read any more. The

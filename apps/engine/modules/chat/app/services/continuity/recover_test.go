@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -13,9 +13,9 @@ func TestRecover(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
 	recover := func(s stored, f *fences) RecoverResult {
 		t.Helper()
-		result, err := Recover(context.Background(), RecoverDependencies{
+		result, err := reconcile(context.Background(), recoverDependencies{
 			Tasks: s, Store: newMemory(), Engine: newEngine(), Fence: f,
-		}, RecoverCommand{})
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,9 +95,9 @@ func TestRecoverConcludes(t *testing.T) {
 			if c.fails {
 				e.fail["conclude"] = failed
 			}
-			result, err := Recover(context.Background(), RecoverDependencies{
+			result, err := reconcile(context.Background(), recoverDependencies{
 				Tasks: stored{tasks: task, attempts: attempts}, Store: store, Engine: e, Fence: f,
-			}, RecoverCommand{})
+			})
 			if err != nil || result.Unresolved != c.open || len(f.reconciled[0]) != c.open {
 				t.Fatal(result, err, f.reconciled)
 			}
@@ -115,10 +115,10 @@ func TestRecoverReadsEverythingFirst(t *testing.T) {
 	store, f := newMemory(), &fences{}
 	store.sessions[binding] = concludable
 	e := newEngine()
-	result, err := Recover(context.Background(), RecoverDependencies{
+	result, err := reconcile(context.Background(), recoverDependencies{
 		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
 		Store: store, Engine: e, Fence: f,
-	}, RecoverCommand{})
+	})
 	if err != nil || result.Status != FenceKept || len(e.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
 		t.Fatal(result, err, e.effects, f.reconciled)
 	}

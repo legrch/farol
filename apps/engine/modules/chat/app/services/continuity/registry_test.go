@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -14,8 +14,9 @@ func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 		{TaskID: "task", View: View{Epoch: 2, Phase: session.Blocked, Source: session.RetainedAgent, Code: "D"}},
 		{TaskID: "odd", View: View{Epoch: -1, Phase: session.Active}},
 	}}}
-	recovery := NewRecovery(HoldFences(&fences{standing: true}), store)
-	got, err := recovery.Recover(context.Background(), []string{"task", "odd"}, true)
+	recovery := New(HoldFences(&fences{standing: true}), store)
+	tabs := Registry{Service: recovery}
+	got, err := tabs.Recover(context.Background(), []string{"task", "odd"}, true)
 	want := map[string]conversation.ContextSummary{
 		"task": {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
 		"odd":  {Presence: conversation.Reported, Phase: conversation.ContextActive},
@@ -23,7 +24,7 @@ func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(store.restored) != 1 || !store.restored[0].Loaded || !reflect.DeepEqual(store.restored[0].Tasks, []string{"task", "odd"}) {
 		t.Fatal(got, store.restored, err)
 	}
-	if err := recovery.Delete(context.Background(), "task"); err != nil || len(store.deleted) != 1 || store.deleted[0].TaskID != "task" {
+	if err := tabs.Delete(context.Background(), "task"); err != nil || len(store.deleted) != 1 || store.deleted[0].TaskID != "task" {
 		t.Fatal(store.deleted, err)
 	}
 }

@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -7,9 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
+// Registry is the recovery of one launch as the tab registry uses it.
+type Registry struct{ Service *Service }
+
 // Recover shows the saved context of each live tab after the launch fence check.
-func (r *Recovery) Recover(ctx context.Context, tasks []string, loaded bool) (client.ContextRecovery, error) {
-	found, err := r.Run(ctx, RunCommand{Tasks: tasks, Loaded: loaded})
+func (r Registry) Recover(ctx context.Context, tasks []string, loaded bool) (client.ContextRecovery, error) {
+	found, err := r.Service.Run(ctx, RunCommand{Tasks: tasks, Loaded: loaded})
 	if err != nil {
 		return client.ContextRecovery{}, err
 	}
@@ -24,7 +27,7 @@ func (r *Recovery) Recover(ctx context.Context, tasks []string, loaded bool) (cl
 }
 
 // Delete forgets the context after the registry proves the tab is gone.
-func (r *Recovery) Delete(ctx context.Context, task string) error {
-	_, err := r.Forget(ctx, ForgetCommand{TaskID: task})
+func (r Registry) Delete(ctx context.Context, task string) error {
+	_, err := r.Service.Forget(ctx, ForgetCommand{TaskID: task})
 	return err
 }

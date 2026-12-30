@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
-// Recover reconciles the connector's execution fence with the store. It fails
+// reconcile reconciles the connector's execution fence with the store. It fails
 // only where the caller's end cut it off.
-func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*RecoverResult, error) {
+func reconcile(ctx context.Context, deps recoverDependencies) (*RecoverResult, error) {
 	kept := func(code string) (*RecoverResult, error) {
 		return &RecoverResult{Status: FenceKept, Code: code}, nil
 	}
@@ -85,16 +85,13 @@ const (
 // connector closed until a later start reconciles.
 var sentinel = client.FencedSummary{OperationID: "farol-fence-recovery-unreconciled", TaskID: "farol-desktop"}
 
-// RecoverDependencies are what the fence recovery reads and writes.
-type RecoverDependencies struct {
+// recoverDependencies are what the fence recovery reads and writes.
+type recoverDependencies struct {
 	Tasks  repo.ContextTasks
 	Store  repo.ContextStore
 	Engine client.ContextEngine
 	Fence  client.ContextFences
 }
-
-// RecoverCommand is empty: the store is the truth.
-type RecoverCommand struct{}
 
 // RecoverResult says what the recovery concluded. Unresolved counts the fences
 // of a reconciled start. Held says of an unreconciled fence whether the
@@ -118,7 +115,7 @@ type unfinished struct {
 // whose completed turn blocked the compaction is finished here, where a process
 // left it before dropping the attempt. One whose result the session holds keeps
 // its attempt until the compaction's retirement, give-up or task takes it.
-func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bool {
+func concluded(ctx context.Context, deps recoverDependencies, one unfinished) bool {
 	current := one.stored
 	if current == nil || current.Operation == nil || current.Operation.OperationID != one.operation {
 		return false

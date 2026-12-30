@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func checkDelete(t *testing.T, c *Continuity, store *memory, f *fences, tasks st
 	if _, err := c.Delete(context.Background(), DeleteCommand{TaskID: "held"}); err == nil || len(f.released) != 0 {
 		t.Fatal("a refused delete keeps the fences", err, f.released)
 	}
-	if _, err := c.Delete(context.Background(), DeleteCommand{}); err != RequestInvalid {
+	if _, err := c.Delete(context.Background(), DeleteCommand{}); err != requestInvalid {
 		t.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-package session
+package continuity
 
 // Continuity of the ChatGPT conversations that earlier versions compacted for a
 // Codex host. What they stored is restored at a start and deleted with its task;
@@ -14,9 +14,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
+type failureCode string
+
+func (c failureCode) Error() string { return string(c) }
+
 const (
-	OptionsInvalid Code = "CODEX_CONTEXT_CONTINUITY_OPTIONS_INVALID"
-	RequestInvalid Code = "HOST_COMPACTION_REQUEST_INVALID"
+	optionsInvalid failureCode = "CODEX_CONTEXT_CONTINUITY_OPTIONS_INVALID"
+	requestInvalid failureCode = "HOST_COMPACTION_REQUEST_INVALID"
+)
+
+// The names under which earlier versions stored contexts. They are part of the
+// key of every stored context: a changed one loses it.
+const (
+	StoredOwner   = "owner-desktop"
+	StoredProfile = "profile-isolated-farol"
+	storedModel   = "chatgpt"
 )
 
 const (
@@ -47,16 +59,16 @@ type ContinuityDependencies struct {
 // Continuity owns the contexts of one provider profile.
 type Continuity struct {
 	deps       ContinuityDependencies
-	compaction *Compaction
+	compaction *compaction
 	// turns lives as long as the process.
 	turns map[string]chan struct{}
 }
 
 func NewContinuity(deps ContinuityDependencies) (*Continuity, error) {
 	if !session.Named(deps.Owner) || !session.Named(deps.Profile) {
-		return nil, OptionsInvalid
+		return nil, optionsInvalid
 	}
-	return &Continuity{deps: deps, turns: map[string]chan struct{}{}, compaction: NewCompaction(CompactionDependencies{
+	return &Continuity{deps: deps, turns: map[string]chan struct{}{}, compaction: newCompaction(compactionDependencies{
 		Store: deps.Store, Summarizer: adapter{deps}, Clock: deps.Clock, IDs: deps.IDs,
 		MaximumContent: contentBytes, Persisted: deps.Persisted,
 	})}, nil
@@ -120,6 +132,6 @@ func (c *Continuity) binding(threadID, modelID string) session.Binding {
 func (c *Continuity) settle(ctx context.Context, binding session.Binding) {
 	current, found, err := c.deps.Store.Load(ctx, binding)
 	if ask, ok := current.SummaryAsk(); err == nil && found && ok && ask.Binding == binding {
-		c.compaction.Settle(ctx, CompactCommand(ask))
+		c.compaction.settle(ctx, compactCommand(ask))
 	}
 }

@@ -1,8 +1,9 @@
-package session
+package continuity
 
 import (
 	"cmp"
 	"context"
+	"regexp"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -18,7 +19,7 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	c.settleAll(ctx, live, bindingFor)
 	result := &RestoreResult{}
 	for _, task := range cmd.Tasks {
-		if view, found := Shown(ctx, c.deps.Store, bindingFor(task)); found {
+		if view, found := shown(ctx, c.deps.Store, bindingFor(task)); found {
 			result.Views = append(result.Views, TaskView{task, view})
 		}
 	}
@@ -27,9 +28,9 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	if err == nil {
 		result.Swept = swept.Deleted
 	}
-	fence, err := Recover(ctx, RecoverDependencies{
+	fence, err := reconcile(ctx, recoverDependencies{
 		Tasks: c.deps.Tasks, Store: c.deps.Store, Engine: c.deps.Engine, Fence: c.deps.Fences,
-	}, RecoverCommand{})
+	})
 	// What a cut off start read is not what the store holds.
 	if err = cmp.Or(err, ctx.Err()); err != nil {
 		return nil, err
@@ -101,4 +102,48 @@ func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
 		recovery.Held = &fence.Held
 	}
 	_ = c.deps.Records.PutRecovery(context.WithoutCancel(ctx), recovery)
+}
+
+const stateUnreadable = "CONTEXT_STATE_UNREADABLE"
+
+// View is what a task shows of its context. An empty Source is none.
+type View struct {
+	Epoch  int64
+	Phase  session.Phase
+	Source session.Source
+	Code   string
+}
+
+// viewOf is the view of a session.
+func viewOf(s session.Session) View {
+	view := View{Epoch: s.Epoch, Phase: s.Phase}
+	switch {
+	case s.Operation != nil:
+		view.Source = s.Operation.Source
+	case s.LastCompletedRequest != nil:
+		view.Source = s.LastCompletedRequest.Source
+	}
+	if (s.Phase == session.Blocked || s.Phase == session.OutcomeUnknown) && s.BlockedCode != nil {
+		view.Code = *s.BlockedCode
+	}
+	return view
+}
+
+var contextCode = regexp.MustCompile(`^CONTEXT_[A-Z_]+$`)
+
+// shown reads what one task shows. A store that cannot be read is shown as
+// blocked, never as nothing; a task without a stored session shows none.
+func shown(ctx context.Context, store repo.ContextStore, binding session.Binding) (View, bool) {
+	current, found, err := store.Load(ctx, binding)
+	if err != nil {
+		code := err.Error()
+		if !contextCode.MatchString(code) {
+			code = stateUnreadable
+		}
+		return View{Epoch: 1, Phase: session.Blocked, Code: code}, true
+	}
+	if !found {
+		return View{}, false
+	}
+	return viewOf(current), true
 }

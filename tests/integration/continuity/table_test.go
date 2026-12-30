@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )

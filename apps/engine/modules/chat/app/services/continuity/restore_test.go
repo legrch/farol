@@ -1,8 +1,9 @@
-package session
+package continuity
 
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -269,7 +270,7 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 							ended = true
 						}
 					}()
-					recovery := NewRecovery(fences, continuity)
+					recovery := New(fences, continuity)
 					if _, err := recovery.Run(context.Background(), RunCommand{Loaded: true}); err != nil {
 						t.Fatal(err)
 					}
@@ -301,4 +302,41 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestViews(t *testing.T) {
+	store := newMemory()
+	if view, found := shown(context.Background(), store, binding); found {
+		t.Fatal(view)
+	}
+	s := session.New(binding)
+	s.Phase, s.BlockedCode = session.OutcomeUnknown, ptr("SUMMARY_SUBMISSION_UNRESOLVED")
+	s.LastCompletedRequest = &session.Request{Source: session.CanonicalHistory}
+	store.sessions[binding] = s
+	want := View{Epoch: s.Epoch, Phase: session.OutcomeUnknown, Source: session.CanonicalHistory, Code: "SUMMARY_SUBMISSION_UNRESOLVED"}
+	if view, found := shown(context.Background(), store, binding); !found || view != want {
+		t.Fatal(view)
+	}
+	s.Phase = session.Active
+	if view := viewOf(s); view.Code != "" {
+		t.Fatal("an active session shows no code", view)
+	}
+	for text, code := range map[string]string{
+		"CONTEXT_SESSION_CORRUPT": "CONTEXT_SESSION_CORRUPT", "open x: denied": stateUnreadable,
+	} {
+		view, found := shown(context.Background(), broken{store, errors.New(text)}, binding)
+		if !found || view != (View{Epoch: 1, Phase: session.Blocked, Code: code}) {
+			t.Fatal(view)
+		}
+	}
+}
+
+// broken is a store that cannot be read.
+type broken struct {
+	*memory
+	err error
+}
+
+func (b broken) Load(context.Context, session.Binding) (session.Session, bool, error) {
+	return session.Session{}, false, b.err
 }

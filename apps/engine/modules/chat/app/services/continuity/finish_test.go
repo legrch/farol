@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -21,7 +21,7 @@ var (
 		ProviderProfileID: "profile-1", ModelID: "chatgpt-web/model-1", Mode: "model-1",
 	}
 	request = session.Request{OperationID: "operation-1", Source: session.RetainedAgent, SourceBoundary: "message-9"}
-	command = CompactCommand{Binding: binding, Request: request}
+	command = compactCommand{Binding: binding, Request: request}
 	failed  = errors.New("port failed")
 )
 
@@ -203,13 +203,13 @@ type harness struct {
 	t       *testing.T
 	store   *memory
 	out     *outside
-	service *Compaction
+	service *compaction
 	states  []session.Phase
 }
 
 func arrange(t *testing.T) *harness {
 	h := &harness{t: t, store: newMemory(), out: newOutside()}
-	h.service = NewCompaction(CompactionDependencies{
+	h.service = newCompaction(compactionDependencies{
 		Store: h.store, Summarizer: h.out, Clock: h.out, IDs: h.out,
 		MaximumContent: contentBytes, Persisted: func(s session.Session) { h.states = append(h.states, s.Phase) },
 	})
@@ -326,7 +326,7 @@ func TestSettle(t *testing.T) {
 			if c.arrange != nil {
 				c.arrange(h)
 			}
-			h.service.Settle(bg, command)
+			h.service.settle(bg, command)
 			h.stands(c.want, c.code)
 			if !slices.Equal(h.out.effects, c.effects) {
 				t.Error(h.out.effects)
@@ -339,7 +339,7 @@ func TestSettle(t *testing.T) {
 func TestASettledSummaryIsStoredStepByStep(t *testing.T) {
 	h := arrange(t)
 	h.at(session.CheckpointRequested)
-	h.service.Settle(bg, command)
+	h.service.settle(bg, command)
 	want := []session.Phase{session.CheckpointRequested, session.Validated, session.DurablyStored}
 	kept, found := h.store.checkpoints[binding.TaskID+"/checkpoint-1"]
 	if !slices.Equal(h.states, want) || !slices.Equal(h.store.saved, want) || !found || kept.SchemaVersion != 2 ||
@@ -357,7 +357,7 @@ func TestGiveUp(t *testing.T) {
 			h := arrange(t)
 			h.store.checkpoints[binding.TaskID+"/checkpoint-1"] = session.Envelope{}
 			h.at(phase)
-			if err := h.service.GiveUp(bg, command); err != nil {
+			if err := h.service.giveUp(bg, command); err != nil {
 				t.Fatal(err)
 			}
 			h.stands(session.Active, "")
@@ -371,20 +371,20 @@ func TestGiveUp(t *testing.T) {
 		at    session.Phase
 		store string
 		out   string
-		want  Code
+		want  failureCode
 	}{
-		"a compaction the host confirmed":   {at: session.HostContextConfirmed, want: TransitionFailed},
-		"what the summary left":             {at: session.HandoffOffered, out: "conclude", want: RepositoryFailed},
-		"the checkpoint":                    {at: session.HandoffOffered, store: "deleteCheckpoint", want: StoreFailed},
-		"the session":                       {at: session.HandoffOffered, store: "save", want: RepositoryFailed},
-		"the lease that is not given":       {at: session.HandoffOffered, store: "admit", want: RepositoryFailed},
-		"the session that cannot be loaded": {at: session.HandoffOffered, store: "load", want: RepositoryFailed},
+		"a compaction the host confirmed":   {at: session.HostContextConfirmed, want: transitionFailed},
+		"what the summary left":             {at: session.HandoffOffered, out: "conclude", want: repositoryFailed},
+		"the checkpoint":                    {at: session.HandoffOffered, store: "deleteCheckpoint", want: storeFailed},
+		"the session":                       {at: session.HandoffOffered, store: "save", want: repositoryFailed},
+		"the lease that is not given":       {at: session.HandoffOffered, store: "admit", want: repositoryFailed},
+		"the session that cannot be loaded": {at: session.HandoffOffered, store: "load", want: repositoryFailed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := arrange(t)
 			h.at(c.at)
 			h.store.fail, h.out.fail[c.out] = c.store, failed
-			if err := h.service.GiveUp(bg, command); !errors.Is(err, c.want) {
+			if err := h.service.giveUp(bg, command); !errors.Is(err, c.want) {
 				t.Error(err)
 			}
 			h.stands(c.at, "")
@@ -407,7 +407,7 @@ func TestRetired(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := arrange(t)
 			arranged(h)
-			if err := h.service.Retired(bg, command); err != nil {
+			if err := h.service.retired(bg, command); err != nil {
 				t.Fatal(err)
 			}
 			h.stands(session.Active, "")
@@ -421,14 +421,14 @@ func TestRetired(t *testing.T) {
 	h := arrange(t)
 	h.at(session.HostContextConfirmed)
 	h.out.fail["conclude"] = failed
-	if err := h.service.Retired(bg, command); !errors.Is(err, RepositoryFailed) {
+	if err := h.service.retired(bg, command); !errors.Is(err, repositoryFailed) {
 		t.Error(err)
 	}
 	h.stands(session.HostContextConfirmed, "")
 	// An offer is no confirmation.
 	h = arrange(t)
 	h.at(session.HandoffOffered)
-	if err := h.service.Retired(bg, command); err != nil || len(h.out.effects) != 0 {
+	if err := h.service.retired(bg, command); err != nil || len(h.out.effects) != 0 {
 		t.Error(err, h.out.effects)
 	}
 	h.stands(session.HandoffOffered, "")
@@ -442,25 +442,25 @@ func TestACompactionEndsOnlyUnderItsOwnLease(t *testing.T) {
 	foreign := command
 	foreign.Binding.OwnerID = "owner-2"
 	for name, c := range map[string]struct {
-		cmd     CompactCommand
+		cmd     compactCommand
 		arrange func(*harness)
-		want    Code
+		want    failureCode
 	}{
-		"another holds it": {command, func(h *harness) { h.store.leased[binding.TaskID] = true }, InProgress},
-		"another request":  {other, func(*harness) {}, TransitionFailed},
+		"another holds it": {command, func(h *harness) { h.store.leased[binding.TaskID] = true }, inProgress},
+		"another request":  {other, func(*harness) {}, transitionFailed},
 		"another request that was admitted": {other, func(h *harness) {
 			h.store.admissions[binding.TaskID+"/1"] = session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
-		}, AdmissionConflict},
+		}, admissionConflict},
 		"another owner": {foreign, func(h *harness) {
 			h.store.admissions[binding.TaskID+"/1"] = session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
-		}, BindingConflict},
-		"a lease that is not given back": {command, func(h *harness) { h.store.fail = "release" }, RepositoryFailed},
+		}, bindingConflict},
+		"a lease that is not given back": {command, func(h *harness) { h.store.fail = "release" }, repositoryFailed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := arrange(t)
 			h.at(session.HandoffOffered)
 			c.arrange(h)
-			if err := h.service.GiveUp(bg, c.cmd); !errors.Is(err, c.want) {
+			if err := h.service.giveUp(bg, c.cmd); !errors.Is(err, c.want) {
 				t.Error(err)
 			}
 		})

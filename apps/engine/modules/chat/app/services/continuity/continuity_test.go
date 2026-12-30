@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -27,7 +27,7 @@ func (e *engine) Conclude(context.Context, session.SummaryAsk) error {
 	return e.fail["conclude"]
 }
 
-func refused(t *testing.T, err error, want Code) {
+func refused(t *testing.T, err error, want failureCode) {
 	t.Helper()
 	if !errors.Is(err, want) {
 		t.Errorf("%v want %s", err, want)
@@ -37,7 +37,7 @@ func refused(t *testing.T, err error, want Code) {
 func TestContinuityNeedsAnOwnerAndAProfile(t *testing.T) {
 	for _, deps := range []ContinuityDependencies{{Owner: "o"}, {Profile: "p"}} {
 		_, err := NewContinuity(deps)
-		refused(t, err, OptionsInvalid)
+		refused(t, err, optionsInvalid)
 	}
 }
 

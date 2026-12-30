@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import "context"
 
@@ -10,7 +10,7 @@ type ForgetResult struct{}
 
 // Forget removes the context of a task that is gone, whether or not the recovery
 // read the store. Before the recovery concluded, its fences wait for that.
-func (r *Recovery) Forget(ctx context.Context, cmd ForgetCommand) (*ForgetResult, error) {
+func (r *Service) Forget(ctx context.Context, cmd ForgetCommand) (*ForgetResult, error) {
 	if r == nil {
 		return nil, errNoStore
 	}

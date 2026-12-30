@@ -1,4 +1,4 @@
-package session
+package continuity
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 	store := &restorer{}
-	r := NewRecovery(HoldFences(&fences{}), store)
+	r := New(HoldFences(&fences{}), store)
 	if _, err := r.Forget(context.Background(), ForgetCommand{TaskID: "task"}); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 func TestARemovalWaitsForTheRecoveryUnderWay(t *testing.T) {
 	reading, finish := make(chan struct{}), make(chan struct{})
 	store := &restorer{during: func() { close(reading); <-finish }}
-	r := NewRecovery(HoldFences(&fences{standing: true}), store)
+	r := New(HoldFences(&fences{standing: true}), store)
 	ran := make(chan error, 1)
 	go func() {
 		_, err := r.Run(context.Background(), RunCommand{})
