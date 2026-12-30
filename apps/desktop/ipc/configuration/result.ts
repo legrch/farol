@@ -223,6 +223,7 @@ export type FolderGuideResult = z.infer<typeof FolderGuideResultSchema>;
 
 // Only a settled preview decision belongs to this operation.
 const ReadPreviewSchema = z.strictObject({
+  attemptId: IdentifierSchema,
   operationId: IdentifierSchema,
   next: z.enum(["busy", "send", "preserved", "dropped", "review", "given"]),
 });
@@ -262,7 +263,6 @@ export const ProductConfigurationResultSchema = z
       if (
         (next !== "given" && effects.get(result.error) !== "refused") ||
         (next === "given" &&
-          result.error !== "CHATGPT_CONVERSATION_REFUSED" &&
           result.error !== "CHATGPT_CONVERSATION_UNCONFIRMED") ||
         (next === "busy") !== (result.error === "CHATGPT_CONVERSATION_BUSY") ||
         (next === "send" && result.error !== "CHATGPT_CONVERSATION_REFUSED") ||

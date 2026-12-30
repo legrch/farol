@@ -26,6 +26,14 @@ function submitted(data: unknown): ChatReadonlySubmitted | null {
     : null;
 }
 
+// task.Current and read.BeforeQueue are the only terminating verdicts.
+const terminating = new Set([
+  "CHATGPT_TASK_PREVIEW_EXPIRED",
+  "CHATGPT_TASK_REQUIRES_REVIEW",
+  "CHATGPT_CONNECTION_NOT_VERIFIED",
+  "WORKSPACE_VERIFICATION_REQUIRED",
+]);
+
 // A refused envelope has no preview verdict. Only the answered command
 // proves both that no turn was queued and that the preview still stands.
 export function readSubmission(answer: LedgerAnswer<ChatReadonlySubmitted>) {
@@ -38,7 +46,10 @@ export function readSubmission(answer: LedgerAnswer<ChatReadonlySubmitted>) {
   const { started, code, dropped } = answer.value;
   if (started) return { next: "started", started } as const;
   if (!code) return { next: "unknown" } as const;
-  if (dropped) return { next: "dropped", code } as const;
+  if (dropped)
+    return terminating.has(code)
+      ? ({ next: "dropped", code } as const)
+      : ({ next: "unknown" } as const);
   switch (code) {
     case "CHATGPT_TASK_REQUIRES_REVIEW":
       return { next: "review", code } as const;

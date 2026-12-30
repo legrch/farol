@@ -38,7 +38,18 @@ it("words what became of a preview", () => {
 it("leaves an applied and a busy send to what already shows them", () => {
   expect(sendSentence(answered("applied"))).toBeNull();
   expect(
-    sendSentence(answered("refused", "CHATGPT_CONVERSATION_BUSY")),
+    sendSentence({
+      kind: "answered",
+      result: {
+        ...answered("refused", "CHATGPT_CONVERSATION_BUSY").result,
+        readPreview: {
+          operationId: "operation",
+          attemptId: "click",
+          prepareIntention: "prepare",
+          next: "busy" as const,
+        },
+      },
+    }),
   ).toBeNull();
   expect(sendSentence(answered("refused"))).toContain("has not been resent");
 });

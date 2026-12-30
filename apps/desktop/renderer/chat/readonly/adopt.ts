@@ -29,6 +29,7 @@ export function readPreviewReceipt(
   return {
     change: {
       readPreview: {
+        engineRestarts: before.engineRestarts ?? 0,
         prepareIntention: intention,
         evidenceIntention: intention,
         buildId: before.buildId,

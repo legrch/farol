@@ -98,13 +98,14 @@ it("never retires a preview on a lost reply or invites a send on an unrelated re
     ["send", "CHATGPT_TASK_REQUIRES_REVIEW"],
     ["busy", "CHATGPT_CONVERSATION_REFUSED"],
     ["given", "SETTINGS_UNAVAILABLE"],
+    ["given", "CHATGPT_CONVERSATION_REFUSED"],
     ["review", "CHATGPT_CONVERSATION_BUSY"],
   ]) {
     expect(
       ProductConfigurationReceiptSchema.safeParse({
         ...failure,
         error,
-        readPreview: { operationId, next },
+        readPreview: { operationId, attemptId: operationId, next },
       }).success,
     ).toBe(false);
   }

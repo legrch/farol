@@ -1,3 +1,5 @@
+import { mappedOperationOutcome } from "../ipc/operations/outcomes";
+import { configurationEffect } from "../ipc/configuration/result";
 import { BridgeError } from "../bridge/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -467,7 +469,15 @@ describe("readonly submit after a busy Chat", () => {
     s.state.replies = [reply, reply];
     const first = await s.submit(1);
     expect(failureOf(first)).toBe(code);
-    expect(await s.submit(2)).toEqual(first);
+    const again = await s.submit(2);
+    expect(again).toEqual(
+      !first.ok && first.readPreview
+        ? {
+            ...first,
+            readPreview: { ...first.readPreview, attemptId: attempt(2) },
+          }
+        : first,
+    );
     expect(s.asked()).toBe(asked);
     expect(s.chat.observe).not.toHaveBeenCalled();
   });
@@ -576,7 +586,7 @@ describe("the next click belongs to the answered preview", () => {
     [over("CHATGPT_CONVERSATION_REFUSED"), "send"],
     [answered("refused", "CHATGPT_CONVERSATION_REFUSED"), "preserved"],
     [answered("refused", busyCode), "preserved"],
-    [over(busyCode, true), "dropped"],
+
     [over("CHATGPT_TASK_REQUIRES_REVIEW", true), "dropped"],
     [over("SETTINGS_UNAVAILABLE"), "preserved"],
   ] as const)("carries the exact decision for %s", async (reply, next) => {
@@ -585,7 +595,7 @@ describe("the next click belongs to the answered preview", () => {
     const first = await s.submit(1);
     expect(first).toMatchObject({
       ok: false,
-      readPreview: { operationId, next },
+      readPreview: { operationId, attemptId: attempt(1), next },
     });
     expect(failureOf(first) === busyCode).toBe(next === "busy");
     expect(s.asked()).toBe(1);
@@ -604,7 +614,10 @@ describe("the next click belongs to the answered preview", () => {
     expect(first).toMatchObject({
       readPreview: { operationId, next: "review" },
     });
-    expect(await s.submit(2)).toEqual(first);
+    expect(await s.submit(2)).toEqual({
+      ...first,
+      readPreview: { operationId, attemptId: attempt(2), next: "review" },
+    });
     expect(s.asked()).toBe(1);
     expect(await s.cancel()).toMatchObject({ ok: true });
   });
@@ -613,8 +626,11 @@ describe("the next click belongs to the answered preview", () => {
     const s = submitting();
     s.chat.state.mockRejectedValue(new BridgeError("refused", busyCode));
     const first = await s.submit(1);
+    expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_UNCONFIRMED");
+    expect(configurationEffect(first)).toBe("unknown");
+    expect(mappedOperationOutcome(failureOf(first))).toBe("unknown");
     expect(first).toMatchObject({
-      readPreview: { operationId, next: "given" },
+      readPreview: { operationId, attemptId: attempt(1), next: "given" },
     });
     expect(await s.submit(2)).toEqual(first);
     expect(s.asked()).toBe(1);
@@ -638,4 +654,21 @@ it("does not submit after an unresolved discard, even with a fresh click", async
     readPreview: { operationId, next: "review" },
   });
   expect(s.events).toEqual(["discard"]);
+});
+
+it.each([
+  "CHATGPT_CONVERSATION_UNCONFIRMED",
+  busyCode,
+  "SETTINGS_UNAVAILABLE",
+  "OTHER",
+])("holds both owners on contradictory drop %s", async (code) => {
+  const s = submitting();
+  const pending = s.state.pending;
+  s.state.replies = [over(code, true)];
+  const first = await s.submit(1);
+  expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_UNCONFIRMED");
+  expect(s.state.pending).toBe(pending);
+  expect(s.state.conversation).toMatchObject({ pending });
+  expect(await s.submit(2)).toEqual(first);
+  expect(s.asked()).toBe(1);
 });

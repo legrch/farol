@@ -19,11 +19,12 @@ export const accountIntention = (
 export const sendIntention = (operationId: string): string =>
   `chat-readonly:send:${operationId}`;
 
-/** Busy has a dedicated refusal. A shared refusal needs the exact verdict. */
+/** Only the decision correlated to this click can offer another Send. */
 export function sendableAgain(submission: Intent): boolean {
   if (submission.state !== "refused") return false;
   return (
-    submission.code === "CHATGPT_CONVERSATION_BUSY" ||
+    (submission.readPreview?.next === "busy" &&
+      submission.code === "CHATGPT_CONVERSATION_BUSY") ||
     (submission.readPreview?.next === "send" &&
       submission.code === "CHATGPT_CONVERSATION_REFUSED")
   );
@@ -38,7 +39,10 @@ export function discardableAgain(attempt: Intent): boolean {
   return (
     attempt.state === "refused" &&
     (attempt.code === "CHATGPT_TASK_REQUIRES_REVIEW" ||
-      attempt.code === "CHATGPT_TASK_IN_PROGRESS")
+      attempt.code === "CHATGPT_TASK_IN_PROGRESS" ||
+      attempt.code === "AUTHORITY_CHANGE_IN_PROGRESS" ||
+      attempt.code === "SETTINGS_UNAVAILABLE" ||
+      attempt.code === "CHATGPT_TASK_JOURNAL_FAILED")
   );
 }
 
@@ -115,6 +119,11 @@ export function previewEvidence(snapshot: WindowSnapshot) {
     : null;
 }
 
+// A replacement can still acknowledge Discard for the old preview.
+export function sameEngine(snapshot: WindowSnapshot, preview: Retained) {
+  return (preview.engineRestarts ?? 0) === (snapshot.engineRestarts ?? 0);
+}
+
 /** The retained preview that may be acted on now. */
 export function boundPreview(snapshot: WindowSnapshot) {
   const retained = snapshot.readPreview;
@@ -162,6 +171,7 @@ export function previewControls(snapshot: WindowSnapshot) {
     retained,
     discardAttempted,
     discarding: Boolean(discardAttempt),
+    replaced: Boolean(current && !sameEngine(snapshot, current)),
     inspectAttempted: accountAttempted("inspect"),
     approveAttempted: accountAttempted("approve"),
   };

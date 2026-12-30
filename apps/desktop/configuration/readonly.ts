@@ -98,7 +98,10 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
   const reviewing = new WeakSet<PendingChatGptReadonlyTask>();
 
   function previewFailure(
-    operationId: string,
+    {
+      operationId,
+      attemptId,
+    }: Extract<ReadonlyCommand, { kind: "chatgpt.submit-readonly-task" }>,
     next: ReadPreviewDecision["next"],
     code: Parameters<typeof configurationFailure>[0],
   ): ProductConfigurationResult {
@@ -111,7 +114,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     );
     return result.ok
       ? result
-      : { ...result, readPreview: { operationId, next } };
+      : { ...result, readPreview: { operationId, attemptId, next } };
   }
 
   const facts = (): ChatTaskFacts =>
@@ -367,7 +370,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           }
           if (reviewing.has(pending))
             return previewFailure(
-              pending.operationId,
+              command,
               "review",
               "CHATGPT_TASK_REQUIRES_REVIEW",
             );
@@ -444,19 +447,18 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                   ),
                 });
               } catch (error) {
-                if (
-                  !decision ||
-                  decision.next === "started" ||
-                  decision.next === "unknown"
-                ) {
-                  const failure =
+                if (decision?.next === "started")
+                  return previewFailure(
+                    command,
+                    "given",
+                    "CHATGPT_CONVERSATION_UNCONFIRMED",
+                  );
+                if (!decision || decision.next === "unknown")
+                  return configurationFailure(
                     error instanceof BridgeError && error.state === "refused"
                       ? "CHATGPT_CONVERSATION_REFUSED"
-                      : "CHATGPT_CONVERSATION_UNCONFIRMED";
-                  return decision?.next === "started"
-                    ? previewFailure(pending.operationId, "given", failure)
-                    : configurationFailure(failure);
-                }
+                      : "CHATGPT_CONVERSATION_UNCONFIRMED",
+                  );
                 const { next, code } = decision;
                 if (next === "review") reviewing.add(pending);
                 if (
@@ -474,7 +476,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                   reason ??
                   "CHATGPT_TASK_JOURNAL_FAILED";
                 return previewFailure(
-                  pending.operationId,
+                  command,
                   refusal === code || next === "dropped" ? next : "preserved",
                   refusal,
                 );

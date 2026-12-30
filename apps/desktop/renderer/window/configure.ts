@@ -125,6 +125,7 @@ export function createConfigure(
       preview &&
       (command.kind !== "chatgpt.submit-readonly-task" ||
         command.operationId !== preview.operationId ||
+        command.attemptId !== preview.attemptId ||
         before.readPreview?.value.operationId !== preview.operationId ||
         before.readPreview.value.account?.state !== "approved" ||
         snapshot().readPreview !== before.readPreview)

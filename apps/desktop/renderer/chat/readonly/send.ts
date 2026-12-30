@@ -4,6 +4,7 @@ import { fenced, type Outcome } from "../conversation/model";
 import {
   boundPreview,
   discardIntention,
+  sameEngine,
   sendableAgain,
   sendIntention,
 } from "./model";
@@ -19,6 +20,7 @@ export async function send(
     fenced(before) ||
     before.readConversation ||
     !owner?.value.sendAvailable ||
+    !sameEngine(before, owner) ||
     before.intents[discardIntention(owner)] ||
     owner?.value.account?.state !== "approved"
   )

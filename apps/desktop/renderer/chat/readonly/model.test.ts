@@ -45,7 +45,16 @@ it("leaves nothing of a discarded preview and keeps every other", () => {
 });
 
 it("allows another send only after a settled busy refusal", () => {
-  const busy = { id: "s", code: "CHATGPT_CONVERSATION_BUSY" };
+  const busy = {
+    id: "s",
+    code: "CHATGPT_CONVERSATION_BUSY",
+    readPreview: {
+      operationId: "operation",
+      attemptId: "click",
+      prepareIntention: "prepare",
+      next: "busy" as const,
+    },
+  };
   expect(sendableAgain({ ...busy, state: "refused" })).toBe(true);
   expect(sendableAgain({ ...busy, state: "unknown" })).toBe(false);
   expect(sendableAgain({ id: "s", code: null, state: "refused" })).toBe(false);

@@ -8,6 +8,7 @@ export function AccountControls({
   preview,
   submission,
   discarding,
+  replaced,
   paused,
   inspectAttempted,
   approveAttempted,
@@ -20,6 +21,7 @@ export function AccountControls({
   preview: Preview | null;
   submission: Intent | undefined;
   discarding?: boolean;
+  replaced?: boolean;
   paused: boolean;
   inspectAttempted: boolean;
   approveAttempted: boolean;
@@ -54,7 +56,9 @@ export function AccountControls({
           <p role="status">
             {discarding
               ? "Discard was requested. Do not send this preview."
-              : submissionSentence(submission)}
+              : replaced
+                ? "The engine restarted. This preview can no longer be sent."
+                : submissionSentence(submission)}
           </p>
           {preview.sendAvailable && (
             <button
