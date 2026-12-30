@@ -18,7 +18,7 @@ import {
 import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/resources/attested.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
-import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch.ts";
+import { readLaunch } from "../support/launch.ts";
 import {
   connectStandIn,
   mcpCommands,
@@ -426,7 +426,7 @@ export async function run(input: {
       },
     );
     diagnostics.step("CONNECTOR_LAUNCH");
-    const { launch, sha256: launchSha256 } = loadConnectorLaunch(launchFile);
+    const { launch, sha256: launchSha256 } = readLaunch(launchFile);
     const opened = launch.opened;
     assert.equal(opened.endpoint.binding.buildId, input.build.buildId);
     socketRoot = path.dirname(opened.endpoint.socketPath);
@@ -868,7 +868,7 @@ export async function run(input: {
       const restored = await restoreLaunch(launchFile, launchBytes);
       try {
         expecting("RESTORED_LAUNCH_DIFFERS", () =>
-          assert.equal(loadConnectorLaunch(launchFile).sha256, launchSha256),
+          assert.equal(readLaunch(launchFile).sha256, launchSha256),
         );
         await endsAtOnce(`${stage}-unserved`);
         const came = await restored.witness();

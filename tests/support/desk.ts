@@ -3,7 +3,7 @@
 // loopback only. Not here are Electron, the page, Codex, live tasks and the local
 // runtime. No account or provider is reached.
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,9 +12,6 @@ import { composeAuthority } from "../../apps/desktop/boot/authority";
 import { composeConfiguration } from "../../apps/desktop/boot/configuration";
 import { composeServices } from "../../apps/desktop/boot/services";
 import { startDesktop } from "../../apps/desktop/boot/startup";
-import { SocketConnectorClient } from "../../apps/desktop/mcp/engine/connector";
-import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch";
-import type { Json } from "../../apps/desktop/bridge/wire";
 import { createLostChat } from "../../apps/desktop/chat/task/lost";
 import { createWorkspaceCommands } from "../../apps/desktop/configuration/computer/files";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/computer/workspace";
@@ -23,7 +20,6 @@ import { createExecutableHost } from "../../apps/desktop/host/computer/executabl
 import { configurationFailures } from "../../apps/desktop/host/startup/failure";
 import { desktopStatePaths } from "../../apps/desktop/host/profile/paths";
 import { hostCells } from "../../apps/desktop/host/state";
-import { ConnectorMember } from "../../apps/desktop/mcp/member";
 import { writeRunMarker } from "../../apps/desktop/recovery/marker";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import type {
@@ -377,37 +373,6 @@ export async function launch(mac: Machine) {
     };
   }
 
-  /** The connector's process, joined as its own entry joins. */
-  async function member() {
-    const { launch: given, sha256 } = loadConnectorLaunch(mac.launchFile());
-    const stream = new SocketConnectorClient(given.opened.endpoint);
-    await stream.connect();
-    const joined = await ConnectorMember.join(stream, sha256);
-    // It leaves when a Stop arrives.
-    void joined.watch(
-      () =>
-        void joined
-          .leave({ effectsUnresolved: false })
-          .catch(none)
-          .finally(() => stream.close()),
-    );
-    const ask = async (method: string, body: Json) => {
-      const answer = await stream.request(method, body);
-      if (answer.status !== "ok") throw new Error(answer.code);
-      return answer;
-    };
-    const call = () => ({
-      requestId: randomUUID(),
-      context: stream.verifiedContext,
-    });
-    return {
-      stream,
-      ask,
-      call,
-      opened: given.opened,
-    };
-  }
-
   const resumes = () =>
     stages.filter((stage) => stage.startsWith("connector-resum")).length;
   await within(async () => {
@@ -481,7 +446,6 @@ export async function launch(mac: Machine) {
     core,
     settings,
     connector,
-    member: () => within(member),
     stops: () => done.connectorStops,
     recovery: () => done.credentialRecovery(),
     /** One command of the window. */

@@ -1,9 +1,7 @@
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
-import type { ComputerReadRequest, Json } from "../bridge/wire";
 import { namesDigest, resolveOperationEntries } from "./target";
 import {
   OperationEntrySchema,
-  WorkspaceReadDiagnosticSchema,
   type OperationEntry,
 } from "../ipc/operations/row";
 import {
@@ -29,15 +27,6 @@ type LogRead = Omit<OperationsSnapshot, keyof Counters | "entries"> &
   }>;
 const readable = (rows: LogRead["rows"]) =>
   rows.filter((row): row is OperationEntry => row !== null);
-type Lookup =
-  | {
-      status: "found";
-      requestId: string;
-      diagnostic: NonNullable<OperationEntry["readDiagnostic"]>;
-    }
-  | { status: "unavailable" | "incomplete" | "not_retained" };
-
-const lookupMs = 5000;
 // How long the startup notice is asked for while no request is taken.
 const noticeMs = 15000;
 
@@ -220,56 +209,5 @@ export class OperationsQuery {
       () => ({}),
       performance.now() + noticeMs,
     );
-  }
-  /** Internal lookup only. The log owner checks the caller's current path
-   * authority itself, before and after the search; this neither grants nor
-   * infers it. */
-  async lookupReadDiagnostic(
-    requestId: string,
-    read: ComputerReadRequest,
-  ): Promise<Lookup> {
-    if (this.writer.buffer.closed) return { status: "unavailable" };
-    const until = performance.now() + lookupMs;
-    // No view that misses this process's own records may prove anything.
-    if (!(await this.writer.flush(lookupMs))) return { status: "incomplete" };
-    const outcome = await this.writer.ask(
-      "operation.log.lookup",
-      // Always: a lookup proves something only over every count, and a saved
-      // one may no longer be on disk.
-      () => ({
-        writer: this.writer.buffer.writerId,
-        diagnostics: this.writer.buffer.diagnostics(),
-        requestId,
-        read: read as unknown as Json,
-      }),
-      until,
-    );
-    // A lookup the core would not serve is not a log without an answer: it
-    // keeps its class and its code.
-    if (
-      (outcome?.status === "refused" || outcome?.status === "unknown") &&
-      outcome.code
-    )
-      throw new BridgeError(outcome.status, outcome.code);
-    if (outcome?.status !== "ok") return { status: "unavailable" };
-    try {
-      const answer = outcome.data as unknown as {
-        status: Lookup["status"];
-        stage?: string;
-        reason?: string;
-      };
-      return answer.status === "found"
-        ? {
-            status: "found",
-            requestId,
-            diagnostic: WorkspaceReadDiagnosticSchema.parse({
-              stage: answer.stage,
-              reason: answer.reason,
-            }),
-          }
-        : { status: answer.status };
-    } catch {
-      return { status: "unavailable" };
-    }
   }
 }

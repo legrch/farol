@@ -224,13 +224,6 @@ await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: ["apps/desktop/mcp/main.ts"],
-    outfile: "_output/build/app/computer-mcp.cjs",
-    platform: "node",
-    format: "cjs",
-  }),
-  build({
-    ...common,
     entryPoints: ["apps/desktop/preload.ts"],
     outfile: "_output/build/app/preload.cjs",
     platform: "node",

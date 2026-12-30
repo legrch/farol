@@ -3,9 +3,10 @@
 Every answer of the Computer MCP that is not `ok` carries a `message` beside its
 `status` and `code`. ChatGPT reads it to decide the next call, so it says what is
 known to have happened and the one next step. The words come from
-[`answers.ts`](../../apps/desktop/mcp/answer/answers.ts);
-[`answers.test.ts`](../../apps/desktop/mcp/answer/answers.test.ts) holds every code
-that the sources can answer with, so a new code without an answer fails there.
+[`failure.go`](../../apps/engine/modules/computer/domain/outcome/failure.go);
+[`failure_test.go`](../../apps/engine/modules/computer/domain/outcome/failure_test.go)
+holds every code that the sources can answer with, so a new code that is not in
+its `testdata/codes.json` fails there.
 
 `retry: "never"` in an answer is about the call that was made: the same operation
 ID is never sent again. The one other word, `corrected`, is described below for
@@ -26,6 +27,7 @@ it broke.
 | `computer_workspace_write`, `_edit`, `_remove` | This call changed nothing.                                                                | The change may have been made: do not send it again. Read it with computer_mutation_read first.                                                                                    |
 | `computer_shell_start`                         | This call started nothing.                                                                | The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner. |
 | `computer_shell_cancel`                        | This call cancelled nothing. Read the command with computer_shell_read for how it stands. | The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.                                                               |
+| `computer_shell_input`                         | This call sent no input. Never resend an earlier write with unknown delivery.             | The command may have received some or all of the input. Do not send it again. Read the command output.                                                                             |
 | `coding_task_create`, `_message`, `_continue`  | This call did not do what was asked.                                                      | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
 | `coding_task_stop`                             | This call did not stop the turn. Read coding_task_status before any other request.        | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
 

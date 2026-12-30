@@ -88,7 +88,6 @@ export class OperationsBuffer implements OperationsRecorder {
   // The log owner counts the entries it refused or could not write.
   private unkept = 0;
   currentLabels: Labels | undefined;
-  private labelRefreshSequence = 0;
   closed = false;
   readonly activeLifecycles = new Set<string>();
   private diagnosticsDirty = false;
@@ -124,7 +123,6 @@ export class OperationsBuffer implements OperationsRecorder {
   }
   private updateLabels(workspaces: Labels): void {
     if (this.closed) return;
-    this.labelRefreshSequence++;
     const labels = workspaces
       .slice(0, 128)
       .map(({ workspaceId, label }) => ({ workspaceId, label }));
@@ -180,21 +178,6 @@ export class OperationsBuffer implements OperationsRecorder {
       same(this.named(before), this.named(after))
     )
       this.queue.splice(after, 1);
-  }
-  /** The current owner label of one workspace, without IO. Unknown is undefined. */
-  workspaceLabel(workspaceId: string): string | undefined {
-    return this.currentLabels?.find(
-      (entry) => entry.workspaceId === workspaceId,
-    )?.label;
-  }
-
-  beginRefresh(): number {
-    return ++this.labelRefreshSequence;
-  }
-  acceptLabels(labels: Labels | undefined, sequence: number | undefined): void {
-    if (sequence === undefined) this.currentLabels ??= labels;
-    else if (labels && sequence === this.labelRefreshSequence && !this.closed)
-      this.currentLabels = labels;
   }
   private beginEntry(
     metadata: OperationMetadata,

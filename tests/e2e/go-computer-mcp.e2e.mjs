@@ -30,10 +30,7 @@ import {
 } from "../../tooling/dependency-digests.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
 import { notRunLine } from "../support/electron.mjs";
-import {
-  linuxConnectorParent,
-  linuxLock,
-} from "../support/linux-app/layout.mjs";
+import { linuxLock } from "../support/linux-app/layout.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -180,9 +177,7 @@ try {
     write: false,
     logLevel: "silent",
     plugins: [
-      ...(testedApplication
-        ? [linuxLock(root), linuxConnectorParent(root)]
-        : []),
+      ...(testedApplication ? [linuxLock(root)] : []),
       {
         name: "candidate-production-inputs",
         setup(context) {

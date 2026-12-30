@@ -11,6 +11,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { TREE_DIGEST_VERSION, treeDigest } from "./artifact-digest.mjs";
 import {
+  BRANDED_BUILD_ENTRIES,
   BUILD_ENTRIES,
   LEGACY_BUILD_ENTRIES,
   verifyBuildEntries,
@@ -85,7 +86,7 @@ export async function verifyPackageContent({
   const entries = layout.core
     ? [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].sort()
     : layout.branded
-      ? BUILD_ENTRIES
+      ? BRANDED_BUILD_ENTRIES
       : LEGACY_BUILD_ENTRIES;
   assertArtifactPath?.();
   requireValue(artifact.product === "Farol", "PACKAGE_PRODUCT_INVALID");

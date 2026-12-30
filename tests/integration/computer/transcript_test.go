@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -23,12 +22,9 @@ import (
 )
 
 // The transcripts hold the Go Computer MCP server to the JavaScript one it
-// replaces: testdata/mcp/sessions.json is what the shipped JavaScript wrote
-// for the scripts below, and the Go server must write the same bytes for the
-// same bytes against the same engine peer. Only request IDs are normalised.
-//
-// FAROL_MCP_RECORD=1 runs the JavaScript server again and rewrites the file; it
-// needs the pinned Node and node_modules.
+// replaced: testdata/mcp/sessions.json is what that one wrote for the scripts
+// below, and the Go server must write the same bytes for the same bytes against
+// the same engine peer. Only request IDs are normalised.
 const transcriptFile = "testdata/mcp/sessions.json"
 
 // serverVariable makes this test binary the Go server under test.
@@ -310,9 +306,6 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 }
 
 func TestTheGoServerWritesWhatTheJavaScriptOneWrote(t *testing.T) {
-	if os.Getenv("FAROL_MCP_RECORD") != "" {
-		record(t)
-	}
 	data, err := os.ReadFile(transcriptFile)
 	if err != nil {
 		t.Fatal(err)
@@ -353,30 +346,4 @@ func underTest(file string) *exec.Cmd {
 	cmd := exec.Command(os.Args[0], "--launch-contract", file)
 	cmd.Env = append(os.Environ(), serverVariable+"=1")
 	return cmd
-}
-
-func record(t *testing.T) {
-	t.Helper()
-	bundled := filepath.Join(t.TempDir(), "server.cjs")
-	bundle := exec.Command("node", "tests/integration/computer/testdata/mcp/bundle.mjs", bundled)
-	bundle.Dir = "../../.."
-	if out, err := bundle.CombinedOutput(); err != nil {
-		t.Fatalf("bundle: %v %s", err, out)
-	}
-	recorded := []transcript{}
-	for _, s := range scenes() {
-		recorded = append(recorded, play(t, s, func(file string) *exec.Cmd {
-			return exec.Command("node", bundled, "--launch-contract", file)
-		}))
-	}
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(recorded); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(transcriptFile, out.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }

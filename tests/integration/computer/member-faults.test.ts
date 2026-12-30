@@ -6,7 +6,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
-  bundleComputerMcp,
+  buildComputerMcp,
   computerMcp,
   connectorRoot,
 } from "../../fixtures/computer-mcp-process.ts";
@@ -23,11 +23,11 @@ const sha256 = (text: string) =>
 // What a caller gets when the process or its engine fails under a call: the
 // bundled Computer MCP process over stdio, its real socket client and framing,
 // and an engine that answers as the script says. No Go engine, tunnel or app.
-let adapter: Awaited<ReturnType<typeof bundleComputerMcp>>;
+let adapter: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
-  adapter = await bundleComputerMcp();
-}, 60_000);
-afterAll(() => adapter.remove());
+  adapter = await buildComputerMcp();
+}, 300_000);
+afterAll(() => adapter?.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -44,7 +44,7 @@ async function chat(answer: (method: string, body: Fields) => Scripted) {
     (path, binding, token) =>
       serveConnector(path, binding, token, methods, answer),
   );
-  return { engine, model: await computerMcp(cleanup, adapter.bundle, launch) };
+  return { engine, model: await computerMcp(cleanup, adapter.command, launch) };
 }
 
 // What Go says of a command that runs and has written nothing.
@@ -138,8 +138,8 @@ it.each(["a Stop", "SIGTERM", "the end of stdin"])(
     );
     // Its own pipes, so that the exit of the process is seen.
     const child = spawn(
-      process.execPath,
-      [adapter.bundle, "--launch-contract", launch],
+      adapter.command[0],
+      [...adapter.command.slice(1), "--launch-contract", launch],
       { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "ignore"] },
     );
     cleanup.push(() => child.kill("SIGKILL"));
@@ -209,8 +209,8 @@ it("writes a large answer out whole to a slow reader before it ends", async () =
   );
   // Its own pipes: the SDK's client takes what is written as it comes.
   const child = spawn(
-    process.execPath,
-    [adapter.bundle, "--launch-contract", launch],
+    adapter.command[0],
+    [...adapter.command.slice(1), "--launch-contract", launch],
     { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "ignore"] },
   );
   cleanup.push(() => child.kill("SIGKILL"));
@@ -284,8 +284,8 @@ it("comes to the address of a restored launch file once and ends", async () => {
   fs.rmSync(path.dirname(launch), { recursive: true });
   const ends = async () => {
     const child = spawn(
-      process.execPath,
-      [adapter.bundle, "--launch-contract", launch],
+      adapter.command[0],
+      [...adapter.command.slice(1), "--launch-contract", launch],
       { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "ignore", "ignore"] },
     );
     cleanup.push(() => child.kill("SIGKILL"));
