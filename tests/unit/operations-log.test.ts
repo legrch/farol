@@ -6,7 +6,6 @@ import { nativeRefusalReason } from "../../apps/desktop/bridge/refusal";
 import type {
   ComputerConnectorProcessResult,
   Outcome,
-  ComputerReadRequest,
 } from "../../apps/desktop/bridge/wire";
 import { createHash } from "node:crypto";
 import {
@@ -115,78 +114,6 @@ it("retains a correlated safe diagnostic on the original read lifecycle", async 
     diagnosticBinding: "a".repeat(64),
   });
 });
-it("asks the log to look up a diagnostic only once its own records are stored", async () => {
-  const { store, log } = setup();
-  const requestId = "07f13182-1414-4e08-b579-f468c6fa2e64";
-  const read = {
-    workspaceId: "workspace",
-    relativePath: "note.md",
-  } as ComputerReadRequest;
-  let answer: unknown = {
-    status: "found",
-    stage: "target",
-    reason: "link_not_supported",
-  };
-  log.intercept = (method) =>
-    method === "operation.log.lookup"
-      ? Promise.resolve(answered(answer))
-      : undefined;
-  store.record(metadata, "done", null, 1);
-  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
-    status: "found",
-    requestId,
-    diagnostic: { stage: "target", reason: "link_not_supported" },
-  });
-  expect(log.calls.map(({ method }) => method)).toEqual([
-    "operation.log.append",
-    "operation.log.flush",
-    "operation.log.lookup",
-  ]);
-  expect(log.calls.at(-1)!.body).toMatchObject({
-    requestId,
-    read,
-    diagnostics: { writeFailures: 0 },
-  });
-  for (const status of ["unavailable", "incomplete", "not_retained"]) {
-    answer = { status };
-    expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
-      status,
-    });
-  }
-  answer = { status: "found", stage: "target", reason: "/private/path" };
-  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
-    status: "unavailable",
-  });
-  // What this process could not store proves nothing about the log.
-  log.intercept = (method) =>
-    method === "operation.log.flush"
-      ? Promise.reject(new BridgeError("unknown", "response_timeout"))
-      : undefined;
-  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
-    status: "incomplete",
-  });
-  log.intercept = undefined;
-  await store.shutdown(5000);
-  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
-    status: "unavailable",
-  });
-});
-it("keeps the class and code of a lookup the core would not serve", async () => {
-  const { store, log } = setup();
-  for (const [status, code] of [
-    ["refused", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
-    ["unknown", "COMPUTER_MCP_STOPPING"],
-  ] as const) {
-    log.intercept = (method) =>
-      method === "operation.log.lookup"
-        ? Promise.resolve({ status, code } as unknown as Outcome)
-        : undefined;
-    await expect(
-      store.lookupReadDiagnostic("request", read),
-    ).rejects.toMatchObject({ state: status, code });
-  }
-});
-
 const table = [
   ["chatgpt.open-sign-in", "Setup"],
   ["chatgpt.observe-sign-in", "Setup"],
@@ -1432,17 +1359,6 @@ it("tells a name change between the entries recorded before and after it", async
     (await store.snapshot(5000)).entries.map((entry) => entry.target),
   ).toEqual([{ workspace: unknownWorkspace }, { workspace: unknownWorkspace }]);
 });
-it("reads the owner's names from the log for a process that does not tell them", async () => {
-  const { store, log } = setup();
-  store.setWorkspaceLabels(ownerLabels);
-  await store.flush(5000);
-  const mcp = setup(undefined, undefined, log).store;
-  await mcp.loadWorkspaceLabels();
-  expect(mcp.workspaceLabel("w")).toBe("Owner Docs");
-  const missing = setup().store;
-  await missing.loadWorkspaceLabels();
-  expect(missing.workspaceLabel("w")).toBeUndefined();
-});
 it("hands sinks the workspace ID as given and refreshes it with enriched finish metadata", () => {
   const record = vi.fn();
   const begin = vi.fn((_metadata: OperationMetadata) => vi.fn());
@@ -1560,62 +1476,6 @@ it.each([
     await store.snapshot(5000);
   },
 );
-
-it("bounds label loading when the log stalls", async () => {
-  const { store, release } = held("operation.log.labels");
-  try {
-    const started = performance.now();
-    await store.loadWorkspaceLabels(10);
-    expect(performance.now() - started).toBeLessThan(500);
-    expect(store.workspaceLabel("w")).toBeUndefined();
-  } finally {
-    release.resolve();
-  }
-});
-it.each(["late", "refused"])(
-  "keeps the names it knows when a refresh is %s",
-  async (mode) => {
-    const { store, log } = setup();
-    store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
-    expect(await store.flush(5000)).toBe(true);
-    log.intercept = (method) =>
-      method !== "operation.log.labels"
-        ? undefined
-        : mode === "late"
-          ? new Promise(() => {})
-          : Promise.reject(new Error("no log"));
-    await store.loadWorkspaceLabels(10, true);
-    expect(store.workspaceLabel("w")).toBe("Docs");
-  },
-);
-it("does not let an older MCP label refresh replace a newer owner update", async () => {
-  const { store } = setup();
-  let finish!: (labels: OperationWorkspaceLabels) => void;
-  const oldRead = new Promise<OperationWorkspaceLabels>((resolve) => {
-    finish = resolve;
-  });
-  const reader = store as unknown as {
-    readLabels(): Promise<OperationWorkspaceLabels>;
-  };
-  const read = vi.spyOn(reader, "readLabels").mockReturnValueOnce(oldRead);
-  const refreshing = store.loadWorkspaceLabels(5000, true);
-  store.setWorkspaceLabels([{ workspaceId: "new", label: "New Docs" }]);
-  finish([{ workspaceId: "old", label: "Old Docs" }]);
-  await refreshing;
-  read.mockRestore();
-  store.record(
-    { ...metadata, target: { workspace: "new", relativePath: "note.md" } },
-    "done",
-    null,
-    1,
-  );
-  expect(await store.flush(5000)).toBe(true);
-  expect((await store.snapshot(5000)).entries[0]!.target).toEqual({
-    workspace: "New Docs",
-    workspaceIdentity: identity("new"),
-    relativePath: "note.md",
-  });
-});
 
 it("preserves the settings producer's unknown effect after failed write readback", () => {
   const value = {
@@ -1880,31 +1740,6 @@ it("sends its counts only when one changed since it was saved", async () => {
   ]);
 });
 
-it("sends its counts with every lookup, saved ones too", async () => {
-  const { store, log } = setup(1);
-  const read = {
-    workspaceId: "ws",
-    relativePath: "note.md",
-  } as ComputerReadRequest;
-  log.intercept = (method) =>
-    method === "operation.log.lookup"
-      ? Promise.resolve(answered({ status: "not_retained" }))
-      : undefined;
-  store.record(metadata, "unknown", null, 1);
-  store.record(metadata, "unknown", null, 2);
-  expect(await store.flush(5000)).toBe(true);
-  await store.lookupReadDiagnostic(
-    "07f13182-1414-4e08-b579-f468c6fa2e64",
-    read,
-  );
-  const lookups = log.calls.filter(
-    ({ method }) => method === "operation.log.lookup",
-  );
-  expect(lookups.map(({ body }) => body.diagnostics?.droppedEntries)).toEqual([
-    1,
-  ]);
-});
-
 it("sends counts the log did not save again", async () => {
   const { store, log } = setup(1);
   log.intercept = (method) =>
@@ -2068,27 +1903,8 @@ it("finishes the batch in flight before the closing flush of Quit", async () => 
   expect(log.sent()).toHaveLength(2);
 });
 
-const read = {
-  workspaceId: "workspace",
-  relativePath: "note.md",
-} as ComputerReadRequest;
 const methods = (log: FakeLog) => log.calls.map(({ method }) => method);
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-it("joins the one batch in flight before it flushes or looks up, with nothing behind it", async () => {
-  const { store, log, entered, release } = held("operation.log.append");
-  store.record(metadata, "done", null, 1);
-  await entered.promise;
-  const flushed = store.flush(5000);
-  const looked = store.lookupReadDiagnostic("request", read);
-  await pause(50);
-  expect(methods(log)).toEqual(["operation.log.append"]);
-  release.resolve();
-  expect(await flushed).toBe(true);
-  await looked;
-  expect(methods(log).indexOf("operation.log.lookup")).toBeGreaterThan(0);
-  expect(methods(log).at(-1)).not.toBe("operation.log.append");
-});
 
 it("does not confirm a flush that joined a batch whose answer was lost", async () => {
   const release = deferred();
@@ -2141,21 +1957,6 @@ it.each(Object.entries(untakenAnswers))(
     expect(log.entries).toHaveLength(1);
   },
 );
-
-it("tries a lookup that was not taken again", async () => {
-  const { store, log } = setup();
-  let refusals = 0;
-  log.intercept = (method) => {
-    if (method !== "operation.log.lookup") return undefined;
-    return refusals++
-      ? Promise.resolve(answered({ status: "not_retained" }))
-      : untakenAnswers["no room in this process"]();
-  };
-  expect(await store.lookupReadDiagnostic("request", read)).toEqual({
-    status: "not_retained",
-  });
-  expect(refusals).toBe(2);
-});
 
 it("gives up a flush that is never taken at its deadline, and at once without a link", async () => {
   const { store, log } = setup();

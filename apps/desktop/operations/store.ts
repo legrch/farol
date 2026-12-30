@@ -1,8 +1,7 @@
-import type { ComputerReadRequest } from "../bridge/wire";
-import type { Labels, OperationsBuffer } from "./buffer";
+import type { OperationsBuffer } from "./buffer";
 import type { OperationsRecorder } from "./recorder";
 import { OperationsQuery } from "./query";
-import { OperationsWriter, within, type OperationsLink } from "./writer";
+import { OperationsWriter, type OperationsLink } from "./writer";
 
 export type { OperationsLink } from "./writer";
 
@@ -46,31 +45,6 @@ export class OperationsStore implements OperationsRecorder {
     return this.writer.buffer.own();
   }
 
-  workspaceLabel(workspaceId: string) {
-    return this.writer.buffer.workspaceLabel(workspaceId);
-  }
-
-  /** The owner index as the log holds it, for a process that does not tell it.
-   * Unanswered keeps the names known, so none before the first answer. */
-  async loadWorkspaceLabels(deadlineMs = 100, refresh = false): Promise<void> {
-    const sequence = refresh ? this.writer.buffer.beginRefresh() : undefined;
-    const labels = await within(this.readLabels(), deadlineMs, undefined);
-    this.writer.buffer.acceptLabels(labels, sequence);
-  }
-  /** Undefined where the log did not answer: not the same as no workspaces. */
-  private async readLabels(): Promise<Labels | undefined> {
-    try {
-      const outcome = await this.writer.call("operation.log.labels", {});
-      if (outcome.status !== "ok") return undefined;
-      const { workspaces } = outcome.data as unknown as {
-        workspaces: readonly { id: string; label: string }[];
-      };
-      return workspaces.map(({ id, label }) => ({ workspaceId: id, label }));
-    } catch {
-      return undefined;
-    }
-  }
-
   flush(deadlineMs = 250) {
     return this.writer.flush(deadlineMs);
   }
@@ -89,9 +63,5 @@ export class OperationsStore implements OperationsRecorder {
 
   noticeInterrupted() {
     return this.query.noticeInterrupted();
-  }
-
-  lookupReadDiagnostic(requestId: string, read: ComputerReadRequest) {
-    return this.query.lookupReadDiagnostic(requestId, read);
   }
 }
