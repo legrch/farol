@@ -72,7 +72,7 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
 	for _, w := range state.Computer.Workspaces {
-		evidence := state.Evidence(w)
+		evidence := state.Evidence(&w)
 		if evidence == nil {
 			continue
 		}

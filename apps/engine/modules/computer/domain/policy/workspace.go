@@ -115,7 +115,8 @@ var choices = map[string]choice{
 		WritableByOthers   bool     `json:"writableByOthers"`
 		At                 string   `json:"at"`
 	}) (settings.Delta, error) {
-		return settings.Check(f.saved(), settings.CheckCommand{WorkspaceID: in.WorkspaceID, ExpectedGeneration: in.ExpectedGeneration,
+		state := f.saved()
+		return settings.Check(state, settings.CheckCommand{WorkspaceID: in.WorkspaceID, Expected: state.Evidence(state.Folder(in.WorkspaceID)), ExpectedGeneration: in.ExpectedGeneration,
 			BuildID: in.BuildID, CheckID: in.CheckID, RootIdentity: in.RootIdentity.value(), Success: in.Success, WritableByOthers: in.WritableByOthers, At: in.At})
 	}),
 	"bind": over(func(f facts, in struct {

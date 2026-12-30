@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
@@ -83,4 +84,52 @@ func TestAHeldSaveIsSaidOverTheFoldersOwnCode(t *testing.T) {
 	delete(w.disk, "/farol-folders/a")
 	w.recorded["withdraw"] = connector.Recorded{Status: Done, Code: held}
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, held)
+}
+
+func TestSubstitutionClearsInheritedCheck(t *testing.T) {
+	w, s := opened(t, "ready")
+	legacy := w.doc.List("computer.workspaces")[0].(*document.Object).Without("accessCheck")
+	w.doc = w.doc.With("computer.workspaces", []any{legacy})
+	if !settings.Assess(w.doc, s.deps.BuildID).Folders {
+		t.Fatal("missing check did not inherit the verification")
+	}
+	w.during = func() { w.disk[legacy.Text("root")] = authority.RootIdentity{Device: "1", Inode: "3"} }
+	expect(t, checkOf(t, s), Done, rules.CodeRootChanged)
+	saved := w.doc.List("computer.workspaces")[0].(*document.Object)
+	if check, present := saved.Member("accessCheck"); !present || check != nil || settings.Assess(w.doc, s.deps.BuildID).Folders {
+		t.Fatal("failed check must explicitly clear the inherited verification")
+	}
+}
+
+func TestOlderInspectionCannotClearANewerCheck(t *testing.T) {
+	w, s := opened(t, "ready")
+	const root = "/farol-folders/a"
+	generation := w.doc.Count("computer.generation")
+	wait := make(chan struct{})
+	w.entered = make(chan struct{})
+	w.during = func() { w.hung = map[string]chan struct{}{root: wait} }
+	older := make(chan *CheckResult, 1)
+	go func() {
+		result, _ := s.Check(t.Context(), CheckCommand{WorkspaceID: folderA})
+		older <- result
+	}()
+	select {
+	case <-w.entered:
+	case <-older:
+		t.Fatal("first check ended before the final measurement")
+	}
+	w.hung = nil
+	w.disk[root] = authority.RootIdentity{Device: "1", Inode: "3"}
+	newer, err := s.Check(t.Context(), CheckCommand{WorkspaceID: folderA, CheckID: "00000000-0000-4000-8000-000000000042"})
+	saved := w.doc
+	close(wait)
+	result := <-older
+	if err != nil || newer == nil || result == nil || saved.Count("computer.generation") != generation {
+		t.Fatal(err, newer, result)
+	}
+	expect(t, newer.Outcome, Done, "")
+	expect(t, result.Outcome, Refused, rules.CodeRootChanged)
+	if w.doc != saved {
+		t.Fatal("older check overwrote the newer receipt")
+	}
 }

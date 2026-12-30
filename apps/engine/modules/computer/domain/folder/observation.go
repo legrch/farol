@@ -7,6 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
+// Binding identifies the first binding acknowledged during one verification.
+// The verification itself can advance the generation again.
+type Binding struct {
+	WorkspaceID, CheckID           string
+	RootIdentity                   authority.RootIdentity
+	Generation, VerifiedGeneration uint64
+}
+
 // Drift is how a saved folder compares with the directory now at its path. It
 // is an observation: folders are bound by path, so it never rebinds, refuses or
 // withdraws by itself.

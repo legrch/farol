@@ -105,6 +105,9 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 	if step.Kind == "verify" || step.Kind == "check" {
 		comparable.CheckID = ""
 	}
+	if step.Kind == "verify" {
+		comparable.Binding = nil
+	}
 	if issued.Generation != nil && comparable.Generation != nil && *issued.Generation == *comparable.Generation {
 		comparable.Generation = issued.Generation
 	}
@@ -120,6 +123,23 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 
 	generation := before.Count("computer.generation")
 	if step.Kind == "verify" || step.Kind == "check" {
+		// Replay only the acknowledged binding. The ordinary receipt must
+		// then account for every change since that generation.
+		if binding := step.Binding; binding != nil {
+			if binding.WorkspaceID != step.WorkspaceID || binding.CheckID != step.CheckID ||
+				binding.VerifiedGeneration != after.Count("computer.generation") {
+				return "changed"
+			}
+			bound, err := settings.Ruled(func(s settings.State) (settings.Delta, error) {
+				return settings.Bind(s, settings.BindCommand{WorkspaceID: step.WorkspaceID,
+					ExpectedRevision: s.Revision, ExpectedRoot: folder(before, step.WorkspaceID).Text("root"),
+					RootIdentity: binding.RootIdentity})
+			})(before)
+			if err != nil || bound.Count("computer.generation") != binding.Generation {
+				return "changed"
+			}
+			before = bound
+		}
 		if !grantsMatch(before, after, step.WorkspaceID) || !receipt(step, before, after, p.request.BuildID) {
 			return "changed"
 		}

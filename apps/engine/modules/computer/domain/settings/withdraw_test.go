@@ -8,7 +8,7 @@ import (
 func TestWithdrawNeverDropsAnUnknownConnectorState(t *testing.T) {
 	state := bound(3)
 	folder := state.Computer.Workspaces[0]
-	observed := []Observation{*state.Evidence(folder)}
+	observed := []Observation{*state.Evidence(&folder)}
 	for _, connector := range []Connector{
 		{Runtime: RuntimeUnknown},
 		{Runtime: RuntimeUnknown, ConnectUnknown: true},

@@ -14,6 +14,7 @@ import (
 type CheckCommand struct {
 	WorkspaceID        string
 	ExpectedGeneration uint64
+	Expected           *Observation
 	BuildID, CheckID   string
 	RootIdentity       authority.RootIdentity
 	Success            bool
@@ -28,7 +29,7 @@ func Check(state State, cmd CheckCommand) (Delta, error) {
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
-	if state.Computer.Generation != cmd.ExpectedGeneration || current.RootIdentity == nil {
+	if state.Computer.Generation != cmd.ExpectedGeneration || !cmd.Expected.matches(current) {
 		return Delta{}, RootChanged
 	}
 	updated := *current
@@ -40,7 +41,13 @@ func Check(state State, cmd CheckCommand) (Delta, error) {
 		})
 	}
 	next := replace(revise(state), updated)
-	return settle(state, advance(state, next)), nil
+	delta := settle(state, advance(state, next))
+	// A missing member inherits legacy verification. Only an explicit null
+	// withdraws it when the typed check was already nil.
+	if !cmd.Success && current.AccessCheck == nil {
+		delta.Folders = append(delta.Folders, Folder{WorkspaceID: current.WorkspaceID, AccessCheck: &Next[snapshot.AccessCheck]{Value: nil}})
+	}
+	return delta, nil
 }
 
 // BindCommand binds a folder saved without an identity to the measured one.

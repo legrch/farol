@@ -18,12 +18,18 @@ type Observation struct {
 
 // Evidence captures the binding and both checks a withdrawal may clear.
 // An unbound folder has no evidence to withdraw.
-func (s State) Evidence(w snapshot.Workspace) *Observation {
-	if w.RootIdentity == nil {
+func (s State) Evidence(w *snapshot.Workspace) *Observation {
+	if w == nil || w.RootIdentity == nil {
 		return nil
 	}
 	return &Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
 		AccessCheck: w.AccessCheck, Verified: s.Step.Verified}
+}
+
+func (o *Observation) matches(w *snapshot.Workspace) bool {
+	return o != nil && w != nil && o.WorkspaceID == w.WorkspaceID && o.Root == w.Root &&
+		w.RootIdentity != nil && *w.RootIdentity == o.RootIdentity &&
+		next(w.AccessCheck, o.AccessCheck, equal[snapshot.AccessCheck]) == nil
 }
 
 // Runtime is the state of the saved connector runtime; empty when none is saved.
@@ -56,9 +62,7 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 	checked := false
 	for _, o := range observations {
 		current := state.Folder(o.WorkspaceID)
-		if current == nil || current.Root != o.Root ||
-			current.RootIdentity == nil || *current.RootIdentity != o.RootIdentity ||
-			next(current.AccessCheck, o.AccessCheck, equal[snapshot.AccessCheck]) != nil ||
+		if !o.matches(current) ||
 			next(state.Step.Verified, o.Verified, sameVerification) != nil {
 			return Delta{}, RootChanged
 		}

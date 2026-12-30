@@ -9,7 +9,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // The owner of the authority has a folder approved as the owner of the folders
@@ -88,5 +91,77 @@ func TestGuideVerificationFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 	got = must[connector.AuthorityVerified](t)(a.Verify(ctx, capability.AuthorityFacts{}, asked))
 	if got.Status != Refused || got.Code != rules.CodeRootChanged || w.called("withdraw") != 0 || w.doc != before {
 		t.Fatal(got, w.calls)
+	}
+}
+
+func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.doc = w.doc.With("computer.workspaces", []any{w.doc.List("computer.workspaces")[1]}).
+		With("computer.filePolicy", "approved-roots-v1").With("setup.computer.verified", nil).
+		With("connectors.secureMcp", document.New().With("generation", 1.0).With("credential", "missing"))
+	before := w.doc
+	req := access.Request{WorkspaceID: folderB, FolderIDs: []string{folderB}, BuildID: s.deps.BuildID,
+		Generation: before.Count("computer.generation"), ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
+		Credential: before.Text("connectors.secureMcp.credential"), Commands: "workspace"}
+	plan, state := access.New(req, req.BuildID, before, false)
+	if state != "" {
+		t.Fatal(state)
+	}
+	for i, kind := range []string{"verify", "git", "verify"} {
+		step, end := plan.Next(w.doc)
+		if end != "" || step.Kind != kind {
+			t.Fatal(step, end)
+		}
+		before = w.doc
+		if kind == "verify" {
+			step.CheckID = s.deps.NewID()
+			got := must[connector.AuthorityVerified](t)(Approvals{Folders: s}.Verify(t.Context(), capability.AuthorityFacts{},
+				authority.Verification{WorkspaceID: folderB, CheckID: step.CheckID, Generation: step.Generation}))
+			if got.Status != Done || got.Code != "" {
+				t.Fatal(got)
+			}
+			step.Binding = got.Binding
+		} else {
+			var err error
+			w.doc, err = settings.Ruled(func(state settings.State) (settings.Delta, error) {
+				return settings.SetHistory(state, folderB, true)
+			})(before)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i == 0 {
+			if step.Binding == nil {
+				t.Fatal("missing binding acknowledgement")
+			}
+			missing := step
+			missing.Binding = nil
+			if end := plan.Accept(missing, before, w.doc); end != "changed" {
+				t.Fatal("unacknowledged binding accepted", end)
+			}
+			foreign := *step.Binding
+			foreign.Generation++
+			missing.Binding = &foreign
+			if end := plan.Accept(missing, before, w.doc); end != "changed" {
+				t.Fatal("foreign binding generation accepted", end)
+			}
+			row := w.doc.List("computer.workspaces")[0].(*document.Object)
+			other := row.With("rootIdentity.inode", "777").With("accessCheck.rootIdentity.inode", "777")
+			for _, changed := range []*document.Object{
+				w.doc.With("computer.workspaces", []any{other}),
+				w.doc.With("computer.generation", w.doc.Count("computer.generation")+1),
+				w.doc.With("computer.commands", "full"),
+			} {
+				if end := plan.Accept(step, before, changed); end != "changed" {
+					t.Fatal("foreign change accepted", end)
+				}
+			}
+		}
+		if end := plan.Accept(step, before, w.doc); end != "" {
+			t.Fatal(kind, end)
+		}
+	}
+	if _, end := plan.Next(w.doc); end != "done" || w.called("bind") != 1 {
+		t.Fatal(end, w.calls)
 	}
 }

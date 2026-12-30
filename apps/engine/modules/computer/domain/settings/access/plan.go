@@ -30,6 +30,8 @@ type Request struct {
 type Step struct {
 	Kind, WorkspaceID, Value, CheckID string
 	Generation                        *uint64
+	// Binding is supplied only by the verification that first bound the folder.
+	Binding *rules.Binding
 }
 
 // Plan advances only after the caller acknowledges the effect and supplies its
@@ -221,11 +223,18 @@ func (p *Plan) prepare(d, target *document.Object) {
 		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "true"}, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
 	}
 	if git != nil && *git && req.Commands == "workspace" {
+		secondary := false
 		for _, w := range folders(d) {
 			id := w.Text("workspaceId")
 			if id != req.WorkspaceID && (commandsChanged || !w.Flag("gitHistoryApproved")) {
 				p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id}, Step{Kind: "git", WorkspaceID: id, Value: "true"})
+				secondary = true
 			}
+		}
+		// Each Git grant clears Computer verification. Restore it once
+		// after the last grant so the remaining checks can grant Shell.
+		if secondary {
+			p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
 		}
 	}
 }

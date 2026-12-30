@@ -4,6 +4,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -126,7 +131,7 @@ func TestSequence(t *testing.T) {
 		granted bool
 		want    string
 	}{
-		{"grant all", Request{Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace"}, false, "stop access:a policy commands verify:a git:a verify:a verify:b git:b check:a check:b start"},
+		{"grant all", Request{Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace"}, false, "stop access:a policy commands verify:a git:a verify:a verify:b git:b verify:a check:b start"},
 		{"explicit no", Request{Commands: "workspace", GitHistoryApproved: new(false)}, false, "stop commands verify:a check:b start"},
 		{"revoke before opening", Request{GitHistoryApproved: new(false)}, true, "stop git:a verify:a check:b start"},
 		{"inherit while editing", Request{Access: "write"}, true, "stop access:a verify:a git:a verify:a check:b start"},
@@ -160,7 +165,24 @@ func TestSequence(t *testing.T) {
 					after = running(d, "fresh")
 				case "check", "verify":
 					step.CheckID = strings.Repeat("x", i+1)
-					after = measured(d, step)
+					var err error
+					after, err = settings.Ruled(func(state settings.State) (settings.Delta, error) {
+						w := state.Folder(step.WorkspaceID)
+						if step.Kind == "verify" {
+							return settings.Verify(state, settings.VerifyCommand{
+								WorkspaceID: w.WorkspaceID, ExpectedGeneration: step.Generation,
+								BuildID: r.BuildID, CheckID: step.CheckID, RootIdentity: *w.RootIdentity,
+							})
+						}
+						return settings.Check(state, settings.CheckCommand{
+							Expected:    state.Evidence(w),
+							WorkspaceID: w.WorkspaceID, ExpectedGeneration: *step.Generation,
+							BuildID: r.BuildID, CheckID: step.CheckID, RootIdentity: *w.RootIdentity, Success: true,
+						})
+					})(d)
+					if err != nil {
+						t.Fatal(err)
+					}
 				default:
 					var err error
 					after, err = expected(step, d)
@@ -175,6 +197,16 @@ func TestSequence(t *testing.T) {
 			}
 			if step, state := p.Next(d); state != "done" {
 				t.Fatal(step, state)
+			}
+			if r.Commands == "workspace" && r.GitHistoryApproved == nil {
+				state, err := settings.Read(d)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := approval.Derive(state.Computer, state.Step, time.Unix(0, 0)).Approval
+				if got.Commands != authority.WorkspaceCommands || !slices.Contains(got.Capabilities, authority.Shell) {
+					t.Fatalf("finished with commands %q and capabilities %v", got.Commands, got.Capabilities)
+				}
 			}
 		})
 	}

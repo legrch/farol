@@ -34,6 +34,7 @@ type VerifyCommand struct {
 // VerifyResult is its answer.
 type VerifyResult struct {
 	Outcome
+	Binding *rules.Binding
 	// WritableByOthers warns that other users of this machine can write.
 	WritableByOthers bool
 	// Drift says how the folder at the path compares with the saved pair.
@@ -66,7 +67,7 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if !shown || w == nil {
 		return v.refuse(rules.CodeNotFound), nil
 	}
-	v.evidence, v.unmarked = state.Evidence(*w), !state.Step.OutcomeUnknown
+	v.evidence, v.unmarked = state.Evidence(w), !state.Step.OutcomeUnknown
 	// Binding a folder is the owner's act: an unattended check only confirms.
 	if command.Confirms != nil && v.evidence == nil {
 		return v.refuse(rules.CodeUnverified), nil
@@ -110,8 +111,14 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		// Binding can itself advance the approval. A guide may follow that
 		// write, but never a later change to the approval.
 		generation = state.Computer.Generation
-		if command.Generation != nil && (bound.Document == nil || bound.Document.Count("computer.generation") != generation) {
-			return v.refuse(rules.CodeRootChanged), nil
+		if command.Generation != nil {
+			saved, err := settings.Read(bound.Document)
+			binding := saved.Folder(command.WorkspaceID)
+			if err != nil || saved.Computer.Generation != generation || binding == nil ||
+				binding.RootIdentity == nil || *binding.RootIdentity != *measured ||
+				w.RootIdentity == nil || *w.RootIdentity != *measured || w.Root != binding.Root {
+				return v.refuse(rules.CodeRootChanged), nil
+			}
 		}
 	}
 	seen, code, lost, failed := s.inspect(ctx, waiting, generation, *w, *measured)
@@ -144,6 +151,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	}
 	// A record that is done with a code says what of it could not be confirmed.
 	out := v.answer(passed(recorded))
+	if v.wrote && command.Generation != nil && recorded.Code == "" {
+		out.Binding = &rules.Binding{WorkspaceID: w.WorkspaceID, CheckID: command.CheckID,
+			RootIdentity: *measured, Generation: generation, VerifiedGeneration: recorded.Document.Count("computer.generation")}
+	}
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
 }

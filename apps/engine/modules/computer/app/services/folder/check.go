@@ -39,7 +39,8 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	if w == nil {
 		return refuse(rules.CodeNotFound)
 	}
-	if w.RootIdentity == nil {
+	evidence := state.Evidence(w)
+	if evidence == nil {
 		return refuse(rules.CodeUnverified)
 	}
 	code, writable := rules.CodeNotFound, false
@@ -70,7 +71,7 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	kept, cancel := s.kept(ctx)
 	defer cancel()
 	recorded := s.deps.Records.Check(kept, settings.CheckCommand{
-		WorkspaceID: w.WorkspaceID, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
+		WorkspaceID: w.WorkspaceID, Expected: evidence, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
 		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: moment(s.deps.Now()),
 	})
 	// A save with a code says what of it could not be recorded, which the owner
