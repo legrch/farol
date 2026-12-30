@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"reflect"
 	"strings"
 	"sync"
@@ -116,12 +117,12 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	want := &app.ResolveResult{Status: app.Available, Read: &app.ReadReference{ThreadID: threadID, TurnID: "turn-exact"}, Source: &app.CodexSource{
-		ProjectID: projectID, WorkspaceID: workspaceID, Project: app.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
-		Writer:     app.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
+	want := &app.ResolveResult{Status: app.Available, Read: &source.ReadReference{ThreadID: threadID, TurnID: "turn-exact"}, Source: &source.CodexSource{
+		ProjectID: projectID, WorkspaceID: workspaceID, Project: source.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
+		Writer:     source.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
 		ModelAlias: "preferred", Model: "fixture-model-v4", Effort: model.Selection.Effort, ConfigDigest: model.Selection.ConfigSHA256,
 		ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: sha("a"), Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("b"), HandoffSchemaSHA256: sha("c"),
-		Followup:   &app.Followup{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("c"), SchemaSHA256: sha("d")},
+		Followup:   &source.Followup{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("c"), SchemaSHA256: sha("d")},
 		SocketPath: "/fixture/proxy.sock", ExpectedCodexHome: "/fixture/codex-home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-04T10:50:00.000Z",
 		HostGeneration: "7", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: workspaceID, VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}}
 	if !reflect.DeepEqual(out, want) {
@@ -412,7 +413,7 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 				r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
 					out := capability.TaskSourceModelResolution{Status: status}
 					if withSelection {
-						out.Selection = &capability.TaskSourceModelSelection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
+						out.Selection = &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
 					}
 					return out, nil
 				})
@@ -446,7 +447,7 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 	d := decodeFunc(func(b []byte) (client.TaskCurrentSettingsFacts, error) { b[0] = '!'; return f, nil })
 	r = resolveFunc(func(_ context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
 		b[0] = '!'
-		return capability.TaskSourceModelResolution{Status: "ready", Selection: &capability.TaskSourceModelSelection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", Effort: &effort, ConfigSHA256: sha("f")}}, nil
+		return capability.TaskSourceModelResolution{Status: "ready", Selection: &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", Effort: &effort, ConfigSHA256: sha("f")}}, nil
 	})
 	original := append([]byte(nil), input...)
 	o, e = app.New(d, r).Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
@@ -593,7 +594,7 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 	for _, field := range []string{"harness", "alias", "model", "digest", "effort"} {
 		t.Run("model "+field, func(t *testing.T) {
 			r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
-				s := &capability.TaskSourceModelSelection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
+				s := &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
 				switch field {
 				case "harness":
 					s.Harness = "other"

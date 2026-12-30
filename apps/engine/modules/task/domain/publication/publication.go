@@ -1,5 +1,6 @@
-// Package publication holds the facts that one publication join exchanges. All
-// are passive copies; none is authority.
+// Package publication holds the facts that one publication join exchanges and
+// the rules that join them. All are passive copies; none is authority. It is
+// pure: no IO, ambient clock, host qualification or Task admission.
 package publication
 
 import (

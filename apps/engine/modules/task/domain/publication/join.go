@@ -1,63 +1,55 @@
 package publication
 
 import (
-	"context"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// JoinQuery carries one publication's Task values. Source and Read are absent
-// for a publication without Task metadata.
-type JoinQuery struct {
-	ProfileID string
-	Source    *publication.Source
-	Read      *publication.Read
-	Grant     publication.Grant
-}
+const (
+	maxGrant        = 12 * time.Hour
+	writeAccess     = "write"
+	writableSandbox = "workspace-write"
+)
 
-// JoinResult owns its values: nothing aliases the query.
-type JoinResult struct {
-	Selection *publication.Publication
-	Read      *publication.Read
-}
-
+// Join joins the Task values of one publication; source and read are absent for
+// a publication without Task metadata. Nothing of the answer aliases them.
 // Join issues no Task admission or physical qualification. The selected metadata
 // is tied to this SAME Computer publication; restricted native scopes which the
 // existing Codex Selection cannot enforce stay unavailable instead of widening.
 // An exact read needs a joined source and exact ASCII IDs; there is no
 // normalization or inferred latest turn.
-func (Service) Join(_ context.Context, query JoinQuery) (*JoinResult, error) {
-	result := &JoinResult{}
-	if query.Source != nil {
-		selection, err := join(query.ProfileID, *query.Source, query.Grant)
+func Join(profileID string, source *Source, read *Read, grant Grant) (*Publication, *Read, error) {
+	var selection *Publication
+	if source != nil {
+		joined, err := join(profileID, *source, grant)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		result.Selection = selection
+		selection = joined
 	}
-	if query.Read != nil {
-		if result.Selection == nil || result.Selection.JournalOnly || !readID(query.Read.ThreadID) || !readID(query.Read.TurnID) {
-			return nil, task.ErrUnavailable
+	var exact *Read
+	if read != nil {
+		if selection == nil || selection.JournalOnly || !readID(read.ThreadID) || !readID(read.TurnID) {
+			return nil, nil, task.ErrUnavailable
 		}
-		read := *query.Read
-		result.Read = &read
+		copied := *read
+		exact = &copied
 	}
-	return result, nil
+	return selection, exact, nil
 }
 
-func join(profile string, in publication.Source, grant publication.Grant) (*publication.Publication, error) {
+func join(profile string, in Source, grant Grant) (*Publication, error) {
 	if !in.ProjectBoundCreateStatus || in.BaseSchemaSHA256 == in.HandoffSchemaSHA256 {
 		return nil, task.ErrUnavailable
 	}
 	var generations [5]uint64
 	for i, v := range []string{in.HostGeneration, in.ComputerGeneration, in.GrantHostGeneration, in.GrantComputerGeneration, in.VerifiedComputerGeneration} {
 		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil || n == 0 && !(grant.JournalOnly && i == 4) || n > maxGeneration {
+		if err != nil || n == 0 && !(grant.JournalOnly && i == 4) || n > MaxGeneration {
 			return nil, task.ErrUnavailable
 		}
 		generations[i] = n
@@ -101,7 +93,7 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 	}
 	// A saved record remains readable when command permission is withdrawn.
 	// Broad provider reads cannot honor an exclusion in another workspace.
-	out := &publication.Publication{
+	out := &Publication{
 		JournalOnly: grant.JournalOnly, FullShell: grant.FullShell && len(grant.Excluded) == 0,
 		Binding: task.Binding{Provider: task.Codex, ProfileID: profile,
 			ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, Project: in.Project, Writer: in.Writer,
@@ -133,7 +125,7 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 // covering keeps the witness of a further control that was measured over the
 // published schema. One that was not proves nothing and is left out: the
 // publication itself stands.
-func covering(in publication.Source, q *publication.Control, kind string) *publication.Control {
+func covering(in Source, q *Control, kind string) *Control {
 	if q == nil || q.Kind != kind || q.Protocol != in.Protocol || q.BaseSchemaSHA256 != in.HandoffSchemaSHA256 || q.SchemaSHA256 == in.HandoffSchemaSHA256 {
 		return nil
 	}

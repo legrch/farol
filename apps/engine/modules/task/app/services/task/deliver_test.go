@@ -224,3 +224,55 @@ func TestNoDeliveryAfterAParentWaitThatOutlivedIt(t *testing.T) {
 		})
 	}
 }
+
+func TestDeliveryIsSeparateFromCompletionAndLostAckCannotResend(t *testing.T) {
+	s, j, a, f, d := setup(task.Codex)
+	create(t, s, task.Codex)
+	complete(t, s)
+	if d.calls != 0 {
+		t.Fatal("completion delivered implicitly")
+	}
+	d.err = errors.New("lost parent acknowledgement")
+	r, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+	if err != nil || r.Receipt.State != task.Uncertain {
+		t.Fatal(r, err)
+	}
+	reconnect := newService(j, a, map[task.Provider]client.Provider{task.Codex: f}, d)
+	r, err = reconnect.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+	if err != nil || r.Receipt.State != task.Uncertain || d.calls != 1 {
+		t.Fatal(r, err, d.calls)
+	}
+	_, err = reconnect.Deliver(ctx, DeliverCommand{"other-delivery", "task-1"})
+	if !errors.Is(err, task.ErrUnknown) || d.calls != 1 || d.parent != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
+		t.Fatal(err, d)
+	}
+}
+
+func TestDeliveryAcknowledgementReplaysWithoutSending(t *testing.T) {
+	s, _, _, _, d := setup(task.Claude)
+	create(t, s, task.Claude)
+	complete(t, s)
+	for n := 0; n < 2; n++ {
+		r, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+		if err != nil || r.Receipt.State != task.Known {
+			t.Fatal(r, err)
+		}
+	}
+	if d.calls != 1 {
+		t.Fatal(d.calls)
+	}
+}
+
+func TestDeliveredResultCannotBeSentWithAnotherKey(t *testing.T) {
+	s, _, _, _, d := setup(task.Codex)
+	create(t, s, task.Codex)
+	complete(t, s)
+	_, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Deliver(ctx, DeliverCommand{"different-delivery", "task-1"})
+	if !errors.Is(err, task.ErrState) || d.calls != 1 {
+		t.Fatal(err, d.calls)
+	}
+}

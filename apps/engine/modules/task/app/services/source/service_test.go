@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
@@ -19,7 +20,7 @@ func (r resolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capab
 	}
 	result := capability.TaskSourceModelResolution{Status: string(out.Status)}
 	if out.Selection != nil {
-		result.Selection = &capability.TaskSourceModelSelection{Harness: out.Selection.Harness, ModelAlias: out.Selection.ModelAlias, Model: out.Selection.Model, Effort: out.Selection.Effort, ConfigSHA256: out.ConfigSHA256}
+		result.Selection = &source.Selection{Harness: out.Selection.Harness, ModelAlias: out.Selection.ModelAlias, Model: out.Selection.Model, Effort: out.Selection.Effort, ConfigSHA256: out.ConfigSHA256}
 	}
 	return result, nil
 }
