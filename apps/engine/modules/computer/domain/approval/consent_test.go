@@ -2,7 +2,9 @@ package approval
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -55,6 +57,19 @@ func TestDigestFollowsOwnerChoicesOnly(t *testing.T) {
 		change(&changed)
 		if Digest(changed) == want {
 			t.Error(name, "did not change the consent")
+		}
+	}
+}
+
+func TestFullCommandsWithoutFolderEvidence(t *testing.T) {
+	for _, folders := range [][]snapshot.Workspace{nil, {{WorkspaceID: "unbound"}}} {
+		computer := snapshot.Computer{Commands: authority.FullCommands, Workspaces: folders}
+		got := Derive(computer, snapshot.Readiness{}, time.Unix(1, 0))
+		if got.Unbound || !got.Approval.WithoutFolders() {
+			t.Fatalf("%+v", got)
+		}
+		if !strings.Contains(string(Consent(computer)), `"network":"approved","commands":"full"`) || !strings.Contains(string(Consent(computer)), `"workspace.shell"`) {
+			t.Fatal(string(Consent(computer)))
 		}
 	}
 }

@@ -56,7 +56,7 @@ func marks(before, after *document.Object) bool {
 // write in one, or the commands, with what each of them took with it.
 func narrows(before, after *document.Object) bool {
 	commands := after.Text("computer.commands")
-	if commands != before.Text("computer.commands") && commands != "none" ||
+	if commands != before.Text("computer.commands") && !fewerCommands(before, after) ||
 		after.Get("computer.filePolicy") != before.Get("computer.filePolicy") {
 		return false
 	}

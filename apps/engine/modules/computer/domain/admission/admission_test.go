@@ -94,3 +94,16 @@ func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandWithdrawalUsesCurrentChoice(t *testing.T) {
+	for _, tc := range []struct {
+		before, after string
+		want          bool
+	}{
+		{"full", "workspace", true}, {"full", "verification", true}, {"full", "none", true}, {"workspace", "full", false}, {"none", "workspace", false}, {"", "workspace", false}, {"", "none", true},
+	} {
+		if Reduces("computer.update-commands", "", tc.after, tc.before) != tc.want {
+			t.Fatal(tc)
+		}
+	}
+}

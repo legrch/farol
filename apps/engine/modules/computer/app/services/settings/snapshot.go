@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -56,7 +57,8 @@ func (s *Service) shown() *SnapshotResult {
 	}
 	doc := settings.Floored(s.held, s.floor)
 	folders := access.Describe(doc)
-	if doc.Text("computer.commands") == "workspace" {
+	switch authority.Commands(doc.Text("computer.commands")) {
+	case authority.WorkspaceCommands, authority.FullCommands:
 		folders.ShellRefusal = string(s.shellRefusal)
 	}
 	return &SnapshotResult{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}

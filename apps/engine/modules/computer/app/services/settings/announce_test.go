@@ -763,3 +763,21 @@ func TestAWriterWithoutAMarkSaysSo(t *testing.T) {
 		t.Fatal("served")
 	}
 }
+
+func TestFullWithdrawalBeforeSaveAndAfterUnknownStop(t *testing.T) {
+	for _, choice := range []authority.Commands{authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands} {
+		t.Run(string(choice), func(t *testing.T) {
+			s, w := open(t, verified(t).With("computer.commands", "full"))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			change := ChangeCommand{Edit: rules.Ruled(func(state rules.State) (rules.Delta, error) { return rules.SetCommands(state, choice) })}
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: change.Edit}))
+			if w.mark.held.None() || w.file.Text("computer.commands") != "full" {
+				t.Fatal("withdrawal missing before save")
+			}
+			answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
+			withheld(t, s, w, true)
+			withheld(t, relaunch(t, w), w, true)
+		})
+	}
+}

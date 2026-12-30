@@ -31,13 +31,11 @@ func (r Reduction) Over(next *document.Object) (*document.Object, error) {
 // None reports that nothing is held.
 func (h HeldAccess) None() bool { return !h.Unknown && len(h.Reductions) == 0 }
 
-// commandChoices are the choices of the commands from the least to the most.
-var commandChoices = []string{"none", "verification", "workspace"}
-
 // fewerCommands reports that the owner's choice of the commands in after is less
 // than the one in before, whatever the folder checks make of either.
 func fewerCommands(before, after *document.Object) bool {
-	return slices.Index(commandChoices, after.Text("computer.commands")) < slices.Index(commandChoices, before.Text("computer.commands"))
+	previous, next := authority.Commands(before.Text("computer.commands")), authority.Commands(after.Text("computer.commands"))
+	return next.Reduces(previous)
 }
 
 // RecoverCommands keeps a wider or equal request from invalidating saved checks.

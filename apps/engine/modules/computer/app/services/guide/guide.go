@@ -51,7 +51,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		req.NewlyAdded = true
 		plan, state = access.New(req, s.deps.BuildID, d, owed)
 	}
-	reduction, reduces := access.Reduction(req)
+	reduction, reduces := access.Reduction(req, d)
 	if state != "" && (!reduces || state == "refused") {
 		answer.State = state
 		answer.Code = reason(state)
@@ -113,7 +113,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			a.State, a.Step = "done", ""
 			return
 		}
-		if step == reduction {
+		if step.Kind == reduction.Kind && step.Value == reduction.Value && step.WorkspaceID == reduction.WorkspaceID {
 			reduction = access.Step{}
 		}
 		outcome := s.execute(ctx, step, r.stops)

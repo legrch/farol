@@ -128,7 +128,13 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// Taking access away waits for no stop that cannot be had, and for nothing
 	// that cannot be read: the settings owner withdraws the approval before it
 	// writes, so what may still run gets nothing it had.
-	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"))
+	var previous string
+	if kind == "computer.update-commands" {
+		if saved := s.deps.Records.Current(ctx); saved != nil {
+			previous = saved.Text("computer.commands")
+		}
+	}
+	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"), previous)
 	var unconfirmed bool
 	var failed error
 	if rule.Drained {

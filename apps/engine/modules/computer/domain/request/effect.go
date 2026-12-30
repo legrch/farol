@@ -101,7 +101,7 @@ func agrees(command *document.Object, asked *authority.Change) bool {
 	}
 	switch asked.Kind {
 	case "commands":
-		return slices.Contains([]string{"none", "verification", "workspace"}, change.Text("commands"))
+		return authority.Commands(change.Text("commands")).Valid()
 	case "history":
 		_, ok := change.Get("approved").(bool)
 		return ok && change.Text("workspaceId") != ""

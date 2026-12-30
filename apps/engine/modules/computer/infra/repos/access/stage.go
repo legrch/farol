@@ -66,13 +66,13 @@ func (s *Store) StageContinuityApproval(ctx context.Context, id string, planned 
 }
 
 func sameStableEffectiveLimits(before, after authority.Approval, selected string) bool {
-	if before.OwnerID != after.OwnerID || before.ComputerID != after.ComputerID || before.Network != after.Network ||
+	if before.OwnerID != after.OwnerID || before.ComputerID != after.ComputerID ||
 		before.FilePolicy != after.FilePolicy || after.ExpiresAt.After(before.ExpiresAt) || len(before.Workspaces) != len(after.Workspaces) ||
 		!reflect.DeepEqual(before.ExcludedPaths, after.ExcludedPaths) {
 		return false
 	}
 	// After native rebind, previous ShellVerified is NOT durable consent. Refuse
-	// any shell presence until fresh current Setup/build/generation checks.
+	// restricted shells until fresh Setup checks. Full shell is folder independent.
 	selectedCount := 0
 	for i, a := range after.Workspaces {
 		b := before.Workspaces[i]
@@ -90,19 +90,7 @@ func sameStableEffectiveLimits(before, after authority.Approval, selected string
 	}
 	// The current effective projection may only LOSE readiness/capabilities;
 	// its owner-granted scope cannot be widened here.
-	rank := func(c authority.Commands) int {
-		switch c {
-		case authority.NoCommands:
-			return 0
-		case authority.VerificationCommands:
-			return 1
-		case authority.WorkspaceCommands:
-			return 2
-		default:
-			return 99
-		}
-	}
-	if selectedCount != 1 || rank(after.Commands) > rank(before.Commands) {
+	if selectedCount != 1 || !before.Commands.IncludesGrant(before.Network, after.Commands, after.Network) {
 		return false
 	}
 	oldCapabilities := map[authority.Capability]bool{}
@@ -110,7 +98,7 @@ func sameStableEffectiveLimits(before, after authority.Approval, selected string
 		oldCapabilities[c] = true
 	}
 	for _, c := range after.Capabilities {
-		if !oldCapabilities[c] || c == authority.Shell {
+		if !oldCapabilities[c] || c == authority.Shell && after.Commands != authority.FullCommands {
 			return false
 		}
 	}

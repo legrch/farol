@@ -116,13 +116,17 @@ func PublicationFence(p wire.Publication) uint64 {
 // keeps its approved access only when write is composed (the shared mutation
 // owner), and is read-only otherwise. List, read, search and verify are kept;
 // write needs write; shell and the approved commands need shell, which is
-// composed only together with write. The connector never gets network. A
-// policy with write gives the participant task mutation ownership.
+// composed only together with write. Only a full shell inherits network. A
+// policy with write or full shell gives the participant task mutation ownership.
 func LaunchPolicy(approval authority.Approval, write, shell bool) (authority.Policy, authority.Ownership) {
 	policy := authority.Policy{FilePolicy: approval.FilePolicy, ExcludedPaths: approval.Clone().ExcludedPaths, Network: authority.NoNetwork,
 		Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}
+	if approval.Commands == authority.FullCommands && !write {
+		shell = false
+	}
 	if shell {
 		policy.Commands = approval.Commands
+		policy.Network = policy.Commands.Network()
 	}
 	for _, workspace := range approval.Workspaces {
 		access := authority.ReadAccess
@@ -138,7 +142,7 @@ func LaunchPolicy(approval authority.Approval, write, shell bool) (authority.Pol
 		}
 	}
 	ownership := authority.NoOwnership
-	if slices.Contains(policy.Capabilities, authority.Write) {
+	if slices.Contains(policy.Capabilities, authority.Write) || policy.Commands == authority.FullCommands {
 		// Existing Computer write-ownership policy, not Task/Chat membership.
 		ownership = authority.TaskOwnership
 	}

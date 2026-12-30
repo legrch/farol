@@ -30,6 +30,19 @@ domain tests replay both, and `domain/policy` replays the settings and connector
 rows of every kind it knows through its own decoding and spelling. `load`, `apply`,
 `retain` and `invalidate` are steps of those rules: no command names them.
 
+## Commands
+
+The saved choices in increasing order are `none`, `verification`, `workspace`
+and `full`. A missing choice defaults to `none`. Only explicit consent to
+`full` grants a shell with network access independent of folder selection
+and verification. Folder tools still require their own approved paths and
+access. A child grant can only keep or reduce the command level. The current
+desktop offers no full selector and the engine refuses full starts before
+reserving an operation.
+
+A reduction blocks new starts before saving. When a save is uncertain, the
+lower choice continues to limit the saved grant until the decision is resolved.
+
 ## How the desktop asks
 
 `config.json` has one writer, in Go. `serve` opens the document in the launch's
@@ -360,7 +373,7 @@ succeeds and says what that file says, unless the file would give back a right
 that a refused write was to take away: what each such write asked for must give
 at least as much as the file (`domain/settings.Covers`). A folder removed or
 changed, read in place of write, a new excluded path, lost Shell evidence, Git
-history or commands turned off and another file mode keep the approval
+history turned off or commands reduced and another file mode keep the approval
 withdrawn. So does a Task route turned off or replaced, and, while the file holds
 a route, a folder verification or read that the write was to withdraw. Held back,
 the approval stays withdrawn over later refused writes, over the writes Farol

@@ -12,6 +12,13 @@ import {
 } from "./connector.ts";
 import { SetupReadinessSchema, SetupStepIdSchema } from "./setup.ts";
 
+export const ComputerCommandsSchema = z.enum([
+  "none",
+  "verification",
+  "workspace",
+  "full",
+]);
+
 export const ProductGeneralSettingsSchema = z.strictObject({
   openAtLaunch: z.enum(["home", "browser", "computer", "activity", "settings"]),
   sidebarDefault: z.enum(["full", "rail"]),
@@ -30,7 +37,7 @@ export const ProductSettingsSchema = z.strictObject({
       computerId: IdentifierSchema,
       generation: z.number().int().positive(),
       name: z.string().trim().min(1).max(80),
-      commands: z.enum(["none", "verification", "workspace"]).default("none"),
+      commands: ComputerCommandsSchema.default("none"),
       // Missing is the historical protected-files policy, never implicit consent.
       filePolicy: z.enum(["", "approved-roots-v1"]).optional(),
       workspaces: z.array(ApprovedProductWorkspaceSchema).max(64),

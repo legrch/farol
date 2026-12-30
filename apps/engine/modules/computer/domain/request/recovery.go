@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -174,7 +175,7 @@ func (op Operation) read() (decision, bool) {
 		}
 		c.withdraw = !input.Flag("approved")
 	case "commands":
-		c.withdraw = input.Text("commands") != "workspace"
+		c.withdraw = authority.Commands(input.Text("commands")) != authority.FullCommands
 	case "rename":
 		if input.Text("name") == "" {
 			return decision{}, false
@@ -223,7 +224,7 @@ func (op Operation) guided() (decision, bool) {
 		add("access", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "access": q.Access}, q.Access == "read")
 	}
 	if q.Commands != "" {
-		add("commands", "", map[string]any{"commands": q.Commands}, q.Commands != "workspace")
+		add("commands", "", map[string]any{"commands": q.Commands}, authority.Commands(q.Commands) != authority.FullCommands)
 	}
 	if q.GitHistoryApproved != nil {
 		add("history", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "approved": *q.GitHistoryApproved}, !*q.GitHistoryApproved)

@@ -1,5 +1,7 @@
+import { guidedSettingsFixture } from "../../../../tests/fixtures/guided-onboarding";
 import { describe, expect, it } from "vitest";
 import {
+  ProductSettingsSchema,
   ProductConfigurationSnapshotSchema,
   ProductGeneralSettingsSchema,
 } from "./settings.ts";
@@ -36,4 +38,21 @@ describe("settings document schemas", () => {
       }).success,
     ).toBe(false);
   });
+});
+
+it("keeps explicit command choices and defaults only missing settings to none", () => {
+  const saved = guidedSettingsFixture();
+  for (const commands of [
+    undefined,
+    "none",
+    "verification",
+    "workspace",
+    "full",
+  ]) {
+    const value = ProductSettingsSchema.parse({
+      ...saved,
+      computer: { ...saved.computer, commands },
+    });
+    expect(value.computer.commands).toBe(commands ?? "none");
+  }
 });

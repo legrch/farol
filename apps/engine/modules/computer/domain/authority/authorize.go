@@ -20,7 +20,7 @@ func authorizePolicy(policy Policy, action Action, now time.Time, source string)
 	}
 	op := action.Operation
 	if op.Kind == NetworkUse {
-		if policy.Network == ApprovedNetwork {
+		if policy.Network == ApprovedNetwork && policy.Commands == FullCommands {
 			return nil
 		}
 		return Fail("AUTHORITY_NETWORK_DENIED", source)
@@ -28,8 +28,11 @@ func authorizePolicy(policy Policy, action Action, now time.Time, source string)
 	if !capabilitiesInclude(policy.Capabilities, []Capability{op.Kind}) {
 		return Fail("AUTHORITY_CAPABILITY_DENIED", source)
 	}
-	if (op.Kind == Verify && policy.Commands != VerificationCommands && policy.Commands != WorkspaceCommands) || (op.Kind == Shell && policy.Commands != WorkspaceCommands) {
+	if (op.Kind == Verify && !policy.Commands.Includes(VerificationCommands)) || (op.Kind == Shell && !policy.Commands.Includes(WorkspaceCommands)) {
 		return Fail("AUTHORITY_COMMAND_DENIED", source)
+	}
+	if op.Kind == Shell && policy.Commands == FullCommands {
+		return nil
 	}
 	if _, denied := deniedBy(policy.ExcludedPaths, op); denied {
 		return excluded(source)
@@ -46,10 +49,11 @@ func AuthorizeTask(p Participant, action Action, now time.Time) error {
 		return err
 	}
 	op := action.Operation
-	if (op.Kind == Write || (op.Kind == Shell && op.Write)) && p.MutationOwnership != TaskOwnership {
+	fullShell := op.Kind == Shell && p.Grant.Commands == FullCommands
+	if (op.Kind == Write || fullShell || op.Kind == Shell && op.Write) && p.MutationOwnership != TaskOwnership {
 		return Fail("AUTHORITY_MUTATION_OWNERSHIP_DENIED", "role")
 	}
-	if op.Kind != NetworkUse {
+	if op.Kind != NetworkUse && !fullShell {
 		if exclusion, denied := deniedBy(p.Grant.ExcludedPaths, op); denied {
 			return excluded(DenialSource(exclusion.RestrictionSource))
 		}
@@ -72,6 +76,9 @@ func AuthorizeComputer(p Participant, a Approval, action Action, now time.Time) 
 	if a.ComputerID != p.Grant.ComputerID || a.Generation != p.Grant.ComputerGeneration || !a.FilePolicy.Valid() || a.FilePolicy != p.Grant.FilePolicy {
 		return Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
+	if action.Operation.Kind == Shell && (p.Grant.Commands == FullCommands) != (a.Commands == FullCommands) {
+		return Fail("AUTHORITY_COMMAND_DENIED", "computer-policy")
+	}
 	return authorizePolicy(approvalPolicy(a), action, now, "computer-policy")
 }
 func AuthorizeNativeHost(p Participant, host NativeHost, action Action, now time.Time) error {
@@ -83,6 +90,9 @@ func AuthorizeNativeHost(p Participant, host NativeHost, action Action, now time
 	}
 	if host.TaskID != action.TaskID || host.TaskEpoch != action.TaskEpoch {
 		return Fail("AUTHORITY_TASK_MISMATCH", "native-host")
+	}
+	if action.Operation.Kind == Shell && (p.Grant.Commands == FullCommands) != (host.Commands == FullCommands) {
+		return Fail("AUTHORITY_COMMAND_DENIED", "native-host")
 	}
 	if !host.FilePolicy.Valid() || host.FilePolicy != p.Grant.FilePolicy {
 		return Fail("AUTHORITY_COMPUTER_MISMATCH", "native-host")

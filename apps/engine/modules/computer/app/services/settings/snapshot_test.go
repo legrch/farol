@@ -189,17 +189,18 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 func TestOnlyAnEnabledWithheldShellIsExplained(t *testing.T) {
 	on := verified(t)
 	off := on.With("computer.commands", "none")
+	full := on.With("computer.commands", "full")
 	for _, first := range []*document.Object{on, off} {
 		s, _ := open(t, first)
 		BindShell(s, "executable_integrity")
-		for _, doc := range []*document.Object{first, on, off, on} {
+		for _, doc := range []*document.Object{first, on, off, full, on} {
 			s.adopt(doc)
 			snapshot, err := s.Snapshot(t.Context(), SnapshotQuery{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			want := ""
-			if doc == on {
+			if doc != off {
 				want = "executable_integrity"
 			}
 			if snapshot.Folders.ShellRefusal != want || snapshot.Folders.CommandsReady != access.Describe(doc).CommandsReady {

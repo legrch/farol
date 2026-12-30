@@ -81,10 +81,10 @@ document proves are rules of `domain/settings/access`.
   cannot restore the wider saved permission. A second guide during a run
   receives a busy refusal, including a withdrawal. The window reports that
   refusal and never queues the request.
-- A requested reduction to read access or no commands is sent once even if
+- A requested reduction to read access or a lower command level is sent once even if
   consent changed or a previous step failed or became uncertain. It preserves
   the original answer, unless its own answer is lost: then the run is `unknown`.
-  Invalid input and closing the service admit no such step.
+  A partial command reduction is bound to the observed generation so it cannot restore a later withdrawal. Invalid input and closing the service admit no such step.
 - After every folder passes, a guide may return a ready connection it stopped.
   Only the continuation of a change that itself found a connection can return the
   one that change stopped.

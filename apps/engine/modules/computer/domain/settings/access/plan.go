@@ -40,12 +40,17 @@ type Plan struct {
 }
 
 // Reduction is the one withdrawal the owner can still ask for over uncertainty.
-func Reduction(req Request) (Step, bool) {
+func Reduction(req Request, saved *document.Object) (Step, bool) {
 	if req.Access == "read" {
 		return Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"}, true
 	}
-	if req.Commands == "none" {
-		return Step{Kind: "commands", Value: "none"}, true
+	choice := authority.Commands(req.Commands)
+	if choice == authority.NoCommands || saved != nil && choice.Reduces(authority.Commands(saved.Text("computer.commands"))) {
+		step := Step{Kind: "commands", Value: req.Commands}
+		if choice != authority.NoCommands {
+			step.Generation = new(saved.Count("computer.generation"))
+		}
+		return step, true
 	}
 	return Step{}, false
 }
@@ -91,7 +96,7 @@ func folder(d *document.Object, id string) *document.Object {
 func (req Request) Valid() bool {
 	return !((req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
 		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
-		(req.Commands != "" && req.Commands != "none" && req.Commands != "verification" && req.Commands != "workspace") ||
+		(req.Commands != "" && !authority.Commands(req.Commands).Valid()) ||
 		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1"))
 }
 

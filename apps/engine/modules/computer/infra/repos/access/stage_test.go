@@ -145,3 +145,17 @@ func TestStageContinuityOnlySelectedRootCanRebindAndNeverExtendsExpiry(t *testin
 		t.Fatal("exact selected root refused", err)
 	}
 }
+
+func TestContinuityCannotUpgradeToFull(t *testing.T) {
+	base := fixtureState(t).approval
+	base.Commands = authority.FullCommands
+	base.Network = authority.ApprovedNetwork
+	base.Capabilities = append(base.Capabilities, authority.Shell)
+	reduced := base.Clone()
+	reduced.Commands = authority.VerificationCommands
+	reduced.Network = authority.NoNetwork
+	reduced.Capabilities = reduced.Capabilities[:len(reduced.Capabilities)-1]
+	if !sameStableEffectiveLimits(base, base, "work") || !sameStableEffectiveLimits(base, reduced, "work") || sameStableEffectiveLimits(reduced, base, "work") {
+		t.Fatal("command limit changed during rebind")
+	}
+}

@@ -77,6 +77,10 @@
   ],
   "computer-access": [
     {
+      "why": "The previous release rejects an unknown command choice when reading an approval or a grant. Only explicit full consent writes this choice. Existing command choices retain their exact encoding.",
+      "added": ["full"]
+    },
+    {
       "why": "The retired closed-store reader returned these fields and callback refusal in memory. The access snapshot codec is unchanged.",
       "gone": [
         "Binding",

@@ -43,6 +43,10 @@ func (s *Service) withCurrent(ctx context.Context, disclose func() error) error 
 			inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 			return inspected
 		}
+		if a.Commands == authority.FullCommands || p.Grant.Commands == authority.FullCommands {
+			inspected = fail("PROCESS_UNAVAILABLE", false)
+			return inspected
+		}
 		action := authority.Action{Identity: s.intent.Binding.Identity, Operation: authority.Operation{Kind: authority.Shell, WorkspaceID: s.intent.Seal.WorkspaceID, Path: s.intent.Seal.Cwd, Write: s.intent.Seal.Write}}
 		inspected = authority.AuthorizeComputer(p, a, action, now)
 		if inspected != nil {

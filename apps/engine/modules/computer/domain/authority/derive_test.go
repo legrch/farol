@@ -11,8 +11,8 @@ var now = time.Unix(1000, 0)
 
 func fixtures(t *testing.T) (Approval, Admission, Participant) {
 	t.Helper()
-	a := Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []Capability{Read, List, Search, Verify, Write, Shell}, Network: ApprovedNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Hour)}
-	admission := Admission{Identity: Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 3, Policy: Policy{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Subtree, Access: WriteAccess}}, Capabilities: append([]Capability(nil), a.Capabilities...), Network: ApprovedNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Minute)}}
+	a := Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []Capability{Read, List, Search, Verify, Write, Shell}, Network: NoNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Hour)}
+	admission := Admission{Identity: Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 3, Policy: Policy{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Subtree, Access: WriteAccess}}, Capabilities: append([]Capability(nil), a.Capabilities...), Network: NoNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Minute)}}
 	g, err := Derive(a, admission, now)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestDeriveRejectsInflationAndStaleIdentity(t *testing.T) {
 		{"expired approval", "AUTHORITY_EXPIRED", "task-admission", func(a *Approval, n *Admission) { a.ExpiresAt = now.Add(-time.Second) }},
 		{"extended deadline", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { n.ExpiresAt = a.ExpiresAt.Add(time.Second) }},
 		{"capability", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { a.Capabilities = []Capability{Read} }},
-		{"network", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { a.Network = NoNetwork }},
+		{"network", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { n.Network = ApprovedNetwork }},
 		{"commands", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { a.Commands = VerificationCommands }},
 		{"unknown network", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { n.Network = "unknown" }},
 		{"root escape", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { n.Workspaces[0].Root = "/work/../outside" }},
@@ -158,5 +158,46 @@ func TestRestrictionProvenance(t *testing.T) {
 		missing := action(p, Read, "/work/a")
 		missing.Operation.WorkspaceID = "missing"
 		failure(t, AuthorizeTask(p, missing, now), "AUTHORITY_PATH_DENIED", "task-grant")
+	}
+}
+
+func TestFullCanOnlyNarrow(t *testing.T) {
+	a, admission, p := fixtures(t)
+	admission.Commands, admission.Network = FullCommands, ApprovedNetwork
+	if _, err := Derive(a, admission, now); err == nil {
+		t.Fatal("inflated grant")
+	}
+	a.Commands, a.Network = FullCommands, ApprovedNetwork
+	admission.Network = NoNetwork
+	if _, err := Derive(a, admission, now); err == nil {
+		t.Fatal("full without its network policy")
+	}
+	admission.Network = ApprovedNetwork
+	g, err := Derive(a, admission, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := Narrowing{Commands: WorkspaceCommands, Network: ApprovedNetwork}
+	if _, err = Narrow(*g, n); err == nil {
+		t.Fatal("restricted command kept full network")
+	}
+	n.Network = NoNetwork
+	if _, err = Narrow(*g, n); err != nil {
+		t.Fatal(err)
+	}
+	n.Commands, n.Network = FullCommands, ApprovedNetwork
+	if _, err = Narrow(p.Grant, n); err == nil {
+		t.Fatal("inflated child")
+	}
+}
+
+func TestCommandOrder(t *testing.T) {
+	ordered := []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands, "unknown"}
+	for i, parent := range ordered {
+		for j, child := range ordered {
+			if parent.Includes(child) != (i < 4 && j <= i) {
+				t.Fatalf("%s includes %s", parent, child)
+			}
+		}
 	}
 }

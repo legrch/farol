@@ -8,7 +8,11 @@
 // is stopped: stop first, then revoke.
 package admission
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
 
 // Command is the kind of an owner command, as the desktop names it.
 type Command string
@@ -160,8 +164,8 @@ func Applied(change string) bool {
 
 // Reduces reports a command that only takes access away: a folder, the right to
 // write in one, the commands, or the chosen Codex.
-func Reduces(command Command, access, commands string) bool {
-	return Revokes(command, access) || command == "computer.update-commands" && commands == "none" ||
+func Reduces(command Command, access, commands, previous string) bool {
+	return Revokes(command, access) || command == "computer.update-commands" && (authority.Commands(commands) == authority.NoCommands || authority.Commands(commands).Reduces(authority.Commands(previous))) ||
 		command == "host.remove-codex"
 }
 

@@ -205,7 +205,7 @@ func approval() Approval {
 			GitHistoryApproved: true, ShellVerified: true}},
 		ExcludedPaths: []Exclusion{{WorkspaceID: "a", Path: "/a/x", RestrictionSource: ComputerApprovalSource}},
 		Capabilities:  []Capability{List, Read, Search, Verify, Shell, Write},
-		Network:       ApprovedNetwork, Commands: WorkspaceCommands, ExpiresAt: time.UnixMilli(2000),
+		Network:       NoNetwork, Commands: WorkspaceCommands, ExpiresAt: time.UnixMilli(2000),
 	}
 }
 
@@ -229,7 +229,7 @@ func TestCoversWhatGrantsNoLess(t *testing.T) {
 		"a shorter expiry":      {func(a *Approval) { a.ExpiresAt = time.UnixMilli(1000) }, true, false},
 		"commands off":          {func(a *Approval) { a.Commands = NoCommands }, true, false},
 		"verification only":     {func(a *Approval) { a.Commands = VerificationCommands }, true, false},
-		"network off":           {func(a *Approval) { a.Network = NoNetwork }, true, false},
+		"network without full":  {func(a *Approval) { a.Network = ApprovedNetwork }, false, false},
 		"another file mode":     {func(a *Approval) { a.FilePolicy = LegacyProtectedFiles }, false, false},
 		"another folder object": {func(a *Approval) { a.Workspaces[0].RootIdentity.Inode = "3" }, false, false},
 		"another root":          {func(a *Approval) { a.Workspaces[0].Root, a.ExcludedPaths = "/a/x", nil }, false, false},

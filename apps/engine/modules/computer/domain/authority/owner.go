@@ -55,11 +55,11 @@ func ownerApprovalValid(a Approval) bool {
 	ms := a.ExpiresAt.UnixMilli()
 	if !a.FilePolicy.Valid() || ms <= 0 || ms > 9007199254740991 || !a.ExpiresAt.Equal(time.UnixMilli(ms)) ||
 		len(a.Workspaces) > ApprovedWorkspaces || len(a.Capabilities) > 7 ||
-		!networkIncludes(a.Network, a.Network) || !commandsInclude(a.Commands, a.Commands) {
+		!a.Commands.ValidNetwork(a.Network) {
 		return false
 	}
 	if len(a.Workspaces) == 0 {
-		return a.Generation > 0 && a.NoAccess()
+		return a.Generation > 0 && (a.NoAccess() || a.WithoutFolders())
 	}
 	capabilities := map[Capability]bool{}
 	for _, c := range a.Capabilities {

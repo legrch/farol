@@ -181,6 +181,19 @@ func TestSequence(t *testing.T) {
 }
 
 func TestReduction(t *testing.T) {
+	d, _ := fixture(t, "a")
+	for _, value := range []string{"none", "verification", "workspace", "full"} {
+		step, ok := Reduction(Request{Commands: value}, d.With("computer.commands", "full"))
+		if ok != (value != "full") || ok && step.Value != value {
+			t.Fatal(value, step)
+		}
+		if ok && value != "none" && (step.Generation == nil || *step.Generation != d.Count("computer.generation")) {
+			t.Fatal("unbound partial reduction")
+		}
+		if _, ok := Reduction(Request{Commands: value}, d.With("computer.commands", "none")); ok && value != "none" {
+			t.Fatal("widened stale consent")
+		}
+	}
 	for _, tc := range []struct {
 		req  Request
 		kind string
@@ -190,7 +203,7 @@ func TestReduction(t *testing.T) {
 		{Request{Access: "write"}, ""},
 		{Request{GitHistoryApproved: new(false)}, ""},
 	} {
-		if step, ok := Reduction(tc.req); ok != (tc.kind != "") || step.Kind != tc.kind {
+		if step, ok := Reduction(tc.req, nil); ok != (tc.kind != "") || step.Kind != tc.kind {
 			t.Fatal(step, ok)
 		}
 	}

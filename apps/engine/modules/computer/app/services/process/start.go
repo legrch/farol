@@ -42,6 +42,11 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
+	// Full commands have no native execution route yet. Refuse before the
+	// ledger consumes the operation ID.
+	if on.slot.Sealed().Commands == authority.FullCommands {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
 	operation := cmd.OperationID
 	attempt := newAttempt(on.slot, generation, cmd.Audit)
 	var owner *ledger.RunToken
