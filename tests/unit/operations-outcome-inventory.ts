@@ -132,10 +132,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
     // the log still holds, neither an operation outcome. Their generic values
     // must not be promoted into the operation result mapping.
     const nonOutcomeProperties: { start: number; end: number }[] = [];
-    if (
-      file === "apps/desktop/bridge/wire.ts" ||
-      file === "apps/desktop/mcp/call/options.ts"
-    )
+    if (file === "apps/desktop/bridge/wire.ts")
       walk(tree, (node) => {
         if (
           node.type === "TSInterfaceDeclaration" &&
@@ -165,14 +162,6 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
                 end: property.end,
               });
           });
-        if (
-          file === "apps/desktop/mcp/call/options.ts" &&
-          node.type === "TSPropertySignature" &&
-          (node.key as Node)?.name === "diagnosticLookup" &&
-          typeof node.start === "number" &&
-          typeof node.end === "number"
-        )
-          nonOutcomeProperties.push({ start: node.start, end: node.end });
       });
     walk(tree, (node) => {
       if (

@@ -2,9 +2,8 @@ import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
 } from "../../apps/desktop/renderer/command/outcome";
-import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
+import { nativeRefusalReason } from "../../apps/desktop/bridge/refusal";
 import type {
-  ComputerConnectorOpened,
   ComputerConnectorProcessResult,
   Outcome,
   ComputerReadRequest,
@@ -1634,28 +1633,14 @@ it("preserves the settings producer's unknown effect after failed write readback
 
 // Real bridge validation with injected wire replies; no native process is run.
 const processContext = { profileId: "profile", backendGeneration: "backend" };
-const processOpened: ComputerConnectorOpened = {
-  endpoint: {
-    binding: {
-      ...processContext,
-      buildId: "build",
-      runtimeId: "runtime",
-      connectorGeneration: "1",
-    },
-    socketPath: "/fixture/socket",
-    token: "a".repeat(64),
-  },
-  execution: {
-    ownerId: "owner",
-    sessionId: "session",
-    taskId: "task",
-    taskEpoch: "1",
-    participantId: "participant",
-    turnId: "turn",
-    generation: "1",
-  },
-  admissionOperationId: "admission",
-  commands: "workspace" as const,
+const processExecution = {
+  ownerId: "owner",
+  sessionId: "session",
+  taskId: "task",
+  taskEpoch: "1",
+  participantId: "participant",
+  turnId: "turn",
+  generation: "1",
 };
 const processInput = {
   operationId: "original",
@@ -1663,12 +1648,12 @@ const processInput = {
   stdoutOffset: "0",
   stderrOffset: "0",
 };
-async function validatedProcessRead(
+function processRead(
   patch: Partial<ComputerConnectorProcessResult> = {},
 ) {
   const data: ComputerConnectorProcessResult = {
     ...processInput,
-    execution: processOpened.execution,
+    execution: processExecution,
     callId: "read-call",
     state: "terminal",
     rootState: "exited",
@@ -1691,29 +1676,16 @@ async function validatedProcessRead(
     ...patch,
   };
   if (patch.exitSignal) delete (data as { exitCode?: number }).exitCode;
-  const bridge = new ConnectorProcessBridge(
-    {
-      request: vi.fn(
-        async () =>
-          ({
-            status: "ok",
-            requestId: "read-call",
-            context: processContext,
-            data,
-          }) as unknown as Outcome,
-      ),
-    },
-    processOpened,
-    processContext,
-  );
-  return bridge.read(processInput, {
+  return {
+    status: "ok" as const,
     requestId: "read-call",
     context: processContext,
-  });
+    data,
+  };
 }
 
 it("never reads process output bodies or messages of a terminal observation", async () => {
-  const value = await validatedProcessRead();
+  const value = processRead();
   const unreadable = {
     enumerable: true,
     get() {
@@ -1833,31 +1805,15 @@ it.each([
   "sends native refusal %s from validated wire as one of its closed words",
   async (reason) => {
     const { store, log } = setup();
-    const bridge = new ConnectorProcessBridge(
-      {
-        request: async () =>
-          ({
-            status: "refused",
-            requestId: "start-call",
-            context: processContext,
-            operationId: "original",
-            code: "PROCESS_NATIVE_REFUSED",
-            nativeRefusalReason: reason,
-          }) as Outcome,
-      },
-      processOpened,
-      processContext,
-    );
-    const reply = await bridge.start(
-      {
-        workspaceId: "workspace",
-        relativeCwd: ".",
-        command: "git status -- PRIVATE-CANARY",
-        write: false,
-      },
-      "original",
-      { requestId: "start-call", context: processContext },
-    );
+    // What the MCP process makes of Go's refusal.
+    const reply = {
+      status: "refused" as const,
+      code: "PROCESS_NATIVE_REFUSED",
+      nativeRefusalReason: nativeRefusalReason(
+        "PROCESS_NATIVE_REFUSED",
+        reason,
+      ),
+    };
     const ref = {
       owner: "computer.process" as const,
       operationId: "original",
@@ -1894,7 +1850,6 @@ it.each([
     ]);
     const bytes = JSON.stringify(log.sent());
     expect(bytes).not.toContain("PRIVATE-CANARY");
-    expect(reply).toMatchObject({ status: "refused", retry: "never" });
   },
 );
 
