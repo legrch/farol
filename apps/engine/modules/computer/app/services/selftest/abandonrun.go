@@ -7,8 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-// AbandonRunCommand abandons Run.
-type AbandonRunCommand struct{ Run *Run }
+// AbandonRunCommand abandons the bound run.
+type AbandonRunCommand struct{}
 
 // AbandonRunResult is empty: the run's fence is released.
 type AbandonRunResult struct{}
@@ -16,8 +16,8 @@ type AbandonRunResult struct{}
 // AbandonRun releases a run that admitted nothing. It never removes a fixture
 // or settles a journal entry: a run that reached admission keeps its fence
 // until an actual cleanup owner exists.
-func (v *Service) AbandonRun(_ context.Context, cmd AbandonRunCommand) (*AbandonRunResult, error) {
-	run := cmd.Run
+func (on BoundRun) AbandonRun(_ context.Context, _ AbandonRunCommand) (*AbandonRunResult, error) {
+	v, run := on.service, on.run
 	if run == nil || run.state != v.s {
 		return nil, ErrUnavailable
 	}

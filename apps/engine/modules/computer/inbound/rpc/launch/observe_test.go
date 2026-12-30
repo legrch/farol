@@ -46,7 +46,7 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 	_, err = p.lifetime.Stop(ctx, app.StopCommand{})
 	check(err)
 	observed(`"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false,"fenced":false}`)
-	_, err = p.lifetime.Leave(ctx, app.LeaveCommand{Member: member.Member})
+	_, err = app.ForMember(p.lifetime, member.Member).Leave(ctx, app.LeaveCommand{})
 	check(err)
 	// A wait proves nothing for good: the tunnel may still be running.
 	_, err = p.lifetime.Wait(ctx, app.WaitCommand{})

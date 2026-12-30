@@ -18,7 +18,7 @@ func TestBeginRunAdmitsOneRunAtATime(t *testing.T) {
 	if second, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: other, Workspace: "work"}); second != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("second concurrent run admitted")
 	}
-	if _, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: run}); err != nil {
+	if _, err := ForRun(h.v, run).AbandonRun(context.Background(), AbandonRunCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -29,7 +29,7 @@ func TestBeginRunAdmitsOneRunAtATime(t *testing.T) {
 	if run.Context().Err() == nil {
 		t.Fatal("abandoned run still live")
 	}
-	if _, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: run}); !errors.Is(err, ErrUnavailable) {
+	if _, err := ForRun(h.v, run).AbandonRun(context.Background(), AbandonRunCommand{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("abandoned twice")
 	}
 	if next, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: other, Workspace: "work"}); err != nil || next.Run == nil {
@@ -89,7 +89,7 @@ func TestAdmittedRunKeepsItsFence(t *testing.T) {
 		}
 		h.admit(t, run, original)
 		call.End()
-		if _, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: run}); !errors.Is(err, ErrUnavailable) {
+		if _, err := ForRun(h.v, run).AbandonRun(context.Background(), AbandonRunCommand{}); !errors.Is(err, ErrUnavailable) {
 			t.Fatal("run that admitted its scratch was abandoned")
 		}
 		cancel()
