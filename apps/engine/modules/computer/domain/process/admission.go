@@ -33,11 +33,23 @@ const MaximumArguments = 256
 const MaximumArgumentBytes = 64 * 1024
 
 func (v Invocation) Valid() bool {
-	if !Identifier(v.RuntimeID) || !Identifier(v.SessionID) || !Identifier(v.ModelID) || !Identifier(v.AdmissionID) || len(v.Arguments) > MaximumArguments || len(v.Input) > MaximumInput {
+	if !Identifier(v.RuntimeID) || !Identifier(v.SessionID) || !Identifier(v.ModelID) || !Identifier(v.AdmissionID) || len(v.Input) > MaximumInput {
 		return false
 	}
+	return ValidArguments(v.Arguments)
+}
+
+// ValidArguments charges only the script for the fixed workspace shell invocation.
+// Other invocations have no producer prefix and pay for every argument.
+func ValidArguments(args []string) bool {
+	if len(args) > MaximumArguments {
+		return false
+	}
+	if len(args) == 4 && slices.Equal(args[:3], []string{"--noprofile", "--norc", "-c"}) {
+		args = args[3:]
+	}
 	size := 0
-	for _, arg := range v.Arguments {
+	for _, arg := range args {
 		if !utf8.ValidString(arg) || strings.ContainsRune(arg, 0) {
 			return false
 		}

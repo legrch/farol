@@ -27,12 +27,11 @@ const hostRuntimeMaxBytes int64 = 384 << 20
 // ancestry nor atomic execution against another process of the same account.
 type HostRuntimePlan struct{ frozen *hostRuntimeSnapshot }
 type hostRuntimeSnapshot struct {
-	Assurance                                                          string
-	Installations                                                      []hostRuntimeInstallation
-	Nodes                                                              []hostRuntimeNode
-	ExecFiles, ReadFiles, ReadTrees, DeniedTrees, Path, MutableParents []string
-	GitExecPath, GitTemplateDirectory                                  string
-	Unavailable                                                        []hostRuntimeUnavailable
+	Assurance                                                    string
+	Installations                                                []hostRuntimeInstallation
+	Nodes                                                        []hostRuntimeNode
+	ExecFiles, ReadFiles, ReadTrees, DeniedTrees, MutableParents []string
+	Unavailable                                                  []hostRuntimeUnavailable
 }
 type hostRuntimeUnavailable struct{ Kind, Code string }
 
@@ -54,8 +53,8 @@ type hostRuntimeFilesystem interface {
 	uid() uint32
 }
 type hostRuntimeLayout struct {
-	kind, alias, root string
-	trees             []string
+	root  string
+	trees []string
 }
 type hostRuntimeBuilder struct {
 	context        context.Context
@@ -65,6 +64,14 @@ type hostRuntimeBuilder struct {
 	visited        map[string]bool
 	bytes          int64
 	mainExecutable string
+}
+
+// GitBin is an optional search directory. Each Git resolves its own helpers.
+func (p *HostRuntimePlan) GitBin() string {
+	if p != nil && p.frozen != nil && len(p.frozen.Installations) > 0 {
+		return filepath.Dir(p.frozen.Installations[0].Image)
+	}
+	return ""
 }
 
 func (p *HostRuntimePlan) MarshalJSON() ([]byte, error) {
@@ -110,7 +117,7 @@ func (p *HostRuntimePlan) valid() bool {
 		}
 		nodes[n.Path], last = n, n.Path
 	}
-	for _, paths := range [][]string{p.frozen.ReadFiles, p.frozen.ExecFiles, p.frozen.ReadTrees, p.frozen.DeniedTrees, p.frozen.Path, p.frozen.MutableParents} {
+	for _, paths := range [][]string{p.frozen.ReadFiles, p.frozen.ExecFiles, p.frozen.ReadTrees, p.frozen.DeniedTrees, p.frozen.MutableParents} {
 		if len(paths) > hostRuntimeMaxNodes {
 			return false
 		}
@@ -137,21 +144,9 @@ func (p *HostRuntimePlan) valid() bool {
 			return false
 		}
 	}
-	for _, path := range p.frozen.Path {
-		if n, ok := nodes[path]; !ok || n.Kind != "directory" {
-			return false
-		}
-	}
 	for _, installation := range p.frozen.Installations {
-		if (installation.Kind != "git" && installation.Kind != "python") || !absolutePolicyPath(installation.Root) || !insidePolicy(installation.Root, installation.Image) || !slices.Contains(p.frozen.ExecFiles, installation.Image) {
+		if installation.Kind != "git" || !absolutePolicyPath(installation.Root) || !insidePolicy(installation.Root, installation.Image) || !slices.Contains(p.frozen.ExecFiles, installation.Image) {
 			return false
-		}
-	}
-	for _, path := range []string{p.frozen.GitExecPath, p.frozen.GitTemplateDirectory} {
-		if path != "" {
-			if n, ok := nodes[path]; !ok || n.Kind != "directory" || !n.Listed {
-				return false
-			}
 		}
 	}
 	return true
@@ -499,169 +494,98 @@ func (p *HostRuntimePlan) digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-func hostRuntimeCandidates(kind string) []string {
-	if kind == "git" {
-		return []string{"/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"}
-	}
-	return []string{"/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/Current/bin/python3", "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/Current/bin/python3"}
+func hostRuntimeCandidates() []string {
+	return []string{"/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"}
 }
-func hostRuntimeLayoutFor(kind, alias, physical string) (hostRuntimeLayout, []string, error) {
+
+func hostRuntimeLayoutFor(physical string) (hostRuntimeLayout, []string, error) {
 	for _, prefix := range []string{"/opt/homebrew", "/usr/local"} {
-		base := prefix + "/Cellar/"
+		base := prefix + "/Cellar/git/"
 		if !strings.HasPrefix(physical, base) {
 			continue
 		}
-		parts := strings.Split(strings.TrimPrefix(physical, base), "/")
-		if len(parts) < 4 || parts[0] == "" || parts[1] == "" || strings.HasPrefix(parts[1], ".") {
+		version, suffix, ok := strings.Cut(strings.TrimPrefix(physical, base), "/")
+		if !ok || version == "" || strings.HasPrefix(version, ".") || suffix != "bin/git" {
 			return hostRuntimeLayout{}, nil, errHostRuntime
 		}
-		keg := filepath.Join(base, parts[0], parts[1])
-		boundaries := []string{prefix + "/Cellar"}
-		if kind == "git" && parts[0] == "git" && physical == keg+"/bin/git" {
-			return hostRuntimeLayout{kind: kind, alias: alias, root: keg, trees: []string{keg + "/libexec/git-core", keg + "/share/git-core/templates"}}, boundaries, nil
-		}
-		if kind == "python" && strings.HasPrefix(parts[0], "python") {
-			root, version, ok := hostPythonRoot(physical, "/Python.framework/Versions/")
-			if ok {
-				return hostRuntimeLayout{kind: kind, alias: alias, root: root, trees: []string{root + "/bin", root + "/lib/python" + version, root + "/Resources"}}, boundaries, nil
-			}
-		}
-		return hostRuntimeLayout{}, nil, errHostRuntime
+		return gitLayout(base + version), []string{prefix + "/Cellar"}, nil
 	}
 	for _, root := range []string{"/Library/Developer/CommandLineTools", "/Applications/Xcode.app/Contents/Developer"} {
-		if kind == "git" && physical == root+"/usr/bin/git" {
-			return hostRuntimeLayout{kind: kind, alias: alias, root: root + "/usr", trees: []string{root + "/usr/libexec/git-core", root + "/usr/share/git-core/templates"}}, []string{root}, nil
-		}
-		if kind == "python" && strings.HasPrefix(physical, root+"/Library/Frameworks/Python3.framework/Versions/") {
-			selected, version, ok := hostPythonRoot(physical, "/Python3.framework/Versions/")
-			if ok {
-				return hostRuntimeLayout{kind: kind, alias: alias, root: selected, trees: []string{selected + "/bin", selected + "/lib/python" + version, selected + "/Resources"}}, []string{root}, nil
-			}
+		if physical == root+"/usr/bin/git" {
+			return gitLayout(root + "/usr"), []string{root}, nil
 		}
 	}
 	return hostRuntimeLayout{}, nil, errHostRuntime
 }
-func hostPythonRoot(p, marker string) (string, string, bool) {
-	at := strings.Index(p, marker)
-	if at < 0 {
-		return "", "", false
-	}
-	suffix := p[at+len(marker):]
-	parts := strings.Split(suffix, "/")
-	if len(parts) != 3 || parts[1] != "bin" || parts[2] != "python"+parts[0] {
-		return "", "", false
-	}
-	version := parts[0]
-	numbers := strings.Split(version, ".")
-	if len(numbers) != 2 || numbers[0] != "3" || numbers[1] == "" {
-		return "", "", false
-	}
-	for _, c := range numbers[1] {
-		if c < '0' || c > '9' {
-			return "", "", false
-		}
-	}
-	return p[:at+len(marker)] + version, version, true
+
+func gitLayout(root string) hostRuntimeLayout {
+	return hostRuntimeLayout{root: root, trees: []string{root + "/libexec/git-core", root + "/share/git-core/templates"}}
 }
+
+// Only Git and its runtime closure participate in installed tool measurement.
+// Ordinary programs are selected by PATH inside the compiled sandbox.
 func discoverHostRuntime(ctx context.Context, fs hostRuntimeFilesystem) (*HostRuntimePlan, error) {
 	if ctx == nil || ctx.Err() != nil || fs == nil {
 		return nil, errHostRuntime
 	}
-	aggregate := newHostRuntimeBuilder(ctx, fs)
-	for _, kind := range []string{"git", "python"} {
-		found := false
-		skippedSharedWritable := false
-		for _, alias := range hostRuntimeCandidates(kind) {
-			physical, err := fs.resolve(ctx, alias)
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			found = true
-			if err != nil {
-				skippedSharedWritable = false
-				aggregate.snapshot.Unavailable = append(aggregate.snapshot.Unavailable, hostRuntimeUnavailable{kind, "HOST_RUNTIME_DISCOVERY_UNAVAILABLE"})
-				break
-			}
-			layout, boundaries, err := hostRuntimeLayoutFor(kind, alias, physical)
-			if err != nil {
-				skippedSharedWritable = false
-				aggregate.snapshot.Unavailable = append(aggregate.snapshot.Unavailable, hostRuntimeUnavailable{kind, "HOST_RUNTIME_LAYOUT_UNSUPPORTED"})
-				break
-			}
-			selected := newHostRuntimeBuilder(ctx, fs)
-			selected.mainExecutable = physical
-			image, err := selected.physical(alias, boundaries)
-			if err == nil {
-				imports, macho, e := fs.imports(ctx, image)
-				if e != nil || !macho || imports.fileType != 2 || selected.nodes[image].Mode.Perm()&0111 == 0 {
-					err = errHostRuntime
-				}
-			}
-			if err == nil {
-				err = selected.file(image, boundaries)
-			}
-			for _, tree := range layout.trees {
-				if err == nil {
-					err = selected.tree(tree, boundaries, 0)
-					if err == nil {
-						physicalTree, e := selected.physical(tree, boundaries)
-						if e != nil {
-							err = e
-						} else {
-							selected.snapshot.ReadTrees = append(selected.snapshot.ReadTrees, physicalTree)
-						}
-					}
-				}
-			}
-			var plan *HostRuntimePlan
-			if err == nil {
-				plan, err = selected.finish()
-			}
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
-				}
-				if errors.Is(err, errHostRuntimeSharedWritable) {
-					skippedSharedWritable = true
-					continue
-				}
-				skippedSharedWritable = false
-				aggregate.snapshot.Unavailable = append(aggregate.snapshot.Unavailable, hostRuntimeUnavailable{kind, "HOST_RUNTIME_QUALIFICATION_UNAVAILABLE"})
-				break
-			}
-			for p, n := range selected.nodes {
-				if previous, ok := aggregate.nodes[p]; ok {
-					a, _ := json.Marshal(previous)
-					c, _ := json.Marshal(n)
-					if string(a) != string(c) {
-						return nil, errHostRuntime
-					}
-				} else {
-					aggregate.nodes[p] = n
-					if n.Kind == "file" {
-						aggregate.bytes += n.Size
-					}
-				}
-			}
-			aggregate.snapshot.Installations = append(aggregate.snapshot.Installations, hostRuntimeInstallation{kind, layout.root, image})
-			aggregate.snapshot.ReadFiles = append(aggregate.snapshot.ReadFiles, plan.frozen.ReadFiles...)
-			aggregate.snapshot.ReadTrees = append(aggregate.snapshot.ReadTrees, plan.frozen.ReadTrees...)
-			aggregate.snapshot.DeniedTrees = append(aggregate.snapshot.DeniedTrees, plan.frozen.DeniedTrees...)
-			aggregate.snapshot.ExecFiles = append(aggregate.snapshot.ExecFiles, plan.frozen.ExecFiles...)
-			aggregate.snapshot.MutableParents = append(aggregate.snapshot.MutableParents, plan.frozen.MutableParents...)
-			aggregate.snapshot.Path = append(aggregate.snapshot.Path, filepath.Dir(image))
-			if kind == "git" {
-				aggregate.snapshot.GitExecPath = layout.root + "/libexec/git-core"
-				aggregate.snapshot.GitTemplateDirectory = layout.root + "/share/git-core/templates"
-			}
-			skippedSharedWritable = false
+	code := "HOST_RUNTIME_NOT_INSTALLED"
+	for _, alias := range hostRuntimeCandidates() {
+		physical, err := fs.resolve(ctx, alias)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			code = "HOST_RUNTIME_DISCOVERY_UNAVAILABLE"
 			break
 		}
-		if !found {
-			aggregate.snapshot.Unavailable = append(aggregate.snapshot.Unavailable, hostRuntimeUnavailable{kind, "HOST_RUNTIME_NOT_INSTALLED"})
-		} else if skippedSharedWritable {
-			aggregate.snapshot.Unavailable = append(aggregate.snapshot.Unavailable, hostRuntimeUnavailable{kind, "HOST_RUNTIME_QUALIFICATION_UNAVAILABLE"})
+		layout, boundaries, err := hostRuntimeLayoutFor(physical)
+		if err != nil {
+			code = "HOST_RUNTIME_LAYOUT_UNSUPPORTED"
+			break
+		}
+		selected := newHostRuntimeBuilder(ctx, fs)
+		selected.mainExecutable = physical
+		image, err := selected.physical(alias, boundaries)
+		if err == nil {
+			imports, macho, e := fs.imports(ctx, image)
+			if e != nil || !macho || imports.fileType != 2 || selected.nodes[image].Mode.Perm()&0111 == 0 {
+				err = errHostRuntime
+			}
+		}
+		if err == nil {
+			err = selected.file(image, boundaries)
+		}
+		for _, tree := range layout.trees {
+			if err == nil {
+				err = selected.tree(tree, boundaries, 0)
+				if err == nil {
+					physicalTree, e := selected.physical(tree, boundaries)
+					if e != nil {
+						err = e
+					} else {
+						selected.snapshot.ReadTrees = append(selected.snapshot.ReadTrees, physicalTree)
+					}
+				}
+			}
+		}
+
+		if err == nil {
+			selected.snapshot.Installations = []hostRuntimeInstallation{{"git", layout.root, image}}
+			var plan *HostRuntimePlan
+			plan, err = selected.finish()
+			if err == nil {
+				return plan, nil
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		code = "HOST_RUNTIME_QUALIFICATION_UNAVAILABLE"
+		if !errors.Is(err, errHostRuntimeSharedWritable) {
+			break
 		}
 	}
-	return aggregate.finish()
+	missing := newHostRuntimeBuilder(ctx, fs)
+	missing.snapshot.Unavailable = []hostRuntimeUnavailable{{"git", code}}
+	return missing.finish()
 }

@@ -815,7 +815,7 @@ func TestRootScopedSupervisedEnvironmentComesFromFrozenPolicy(t *testing.T) {
 			if explicit {
 				template.Environment = slices.Clone(expected)
 			}
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -853,7 +853,7 @@ func TestRootScopedSupervisedEnvironmentRejectsCallerOverrides(t *testing.T) {
 			case "write-mode":
 				template.Environment = seatbeltEnvironment(f.policy, !template.Write)
 			}
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock, nil)
 			if err == nil || preparer != nil {
 				t.Fatal("caller environment override accepted")
 			}
@@ -875,7 +875,7 @@ func newPlatformWatchdogFixture(t *testing.T) (*watchdogFixture, platformFixture
 	template := copyCommand(pf.original)
 	template.Binding, template.Confinement = nil, nil
 	template.Args, template.Input = nil, nil
-	preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock)
+	preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

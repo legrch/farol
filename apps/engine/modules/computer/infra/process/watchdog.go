@@ -156,14 +156,15 @@ func startWatchdogHelper(ctx context.Context, check func() error, start func() (
 }
 
 type watchdogBoundary struct {
-	policy    *Seatbelt
-	engine    ExecutablePin
-	strategy  *RootScopedPlatformStrategy
-	platform  *RootScopedPlatformSelection
-	execution context.Context
-	clock     port.Clock
-	measure   func(context.Context, Command, *confinedLaunch) (launchMeasurement, error)
-	host      watchdogHost
+	releaseCaches func([]string)
+	policy        *Seatbelt
+	engine        ExecutablePin
+	strategy      *RootScopedPlatformStrategy
+	platform      *RootScopedPlatformSelection
+	execution     context.Context
+	clock         port.Clock
+	measure       func(context.Context, Command, *confinedLaunch) (launchMeasurement, error)
+	host          watchdogHost
 }
 
 func (*watchdogBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
@@ -295,6 +296,14 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		child.fence()
 		return child, &processsvc.NativeFailure{Unknown: true}
 	}
+	// Only a known start can release scratch caches. Wait still has to
+	// establish a settled supervisor and the disappearance of its group.
+	if writer, ok := stdout.(output); ok && launch.supervised && b.releaseCaches != nil {
+		release, environment := b.releaseCaches, command.Environment
+		writer.child.mutex.Lock()
+		writer.child.releaseCaches = func() { release(environment) }
+		writer.child.mutex.Unlock()
+	}
 	return child, nil
 }
 
@@ -308,7 +317,7 @@ var _ leaseBoundary = (*watchdogBoundary)(nil)
 // existing reservation, measurement and watchdog owners. It dispatches nothing.
 // Boot must authenticate the support descriptor before constructing strategy;
 // this constructor supplies neither a release qualification nor product wiring.
-func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, execution context.Context, clock port.Clock, releaseCaches func([]string)) (*SupervisedPreparer, error) {
 	if strategy == nil || strategy.frozen == nil || selection.FilePolicy != authority.RootScopedFiles {
 		return nil, &processsvc.NativeFailure{}
 	}
@@ -333,6 +342,7 @@ func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selecti
 		return nil, err
 	}
 	preparer.boundary.strategy = strategy
+	preparer.boundary.releaseCaches = releaseCaches
 	return preparer, nil
 }
 

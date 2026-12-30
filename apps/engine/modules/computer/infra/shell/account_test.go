@@ -87,3 +87,45 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 		t.Fatal("restricted grant ran full")
 	}
 }
+
+func TestWorkspaceLoginResolvesOnlyAbsoluteToolDirectories(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", ".:"+dir+":"+dir+"/missing")
+	t.Setenv("BASH_ENV", "never-source")
+	t.Setenv("LANG", "C")
+	login := (account{"owner", "/home/owner", "/bin/zsh"}).workspaceLogin(t.TempDir(), "")
+	if login.Path != real || login.User != "owner" || login.Shell != "/bin/zsh" || login.Lang != "C" {
+		t.Fatal("wrong workspace login")
+	}
+}
+
+func TestFinderToolPath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := account{"owner", root + "/home", "/bin/bash"}
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	var want []string
+	for _, dir := range []string{"home/.local/bin", "home/go/bin", "home/.cargo/bin", "opt/homebrew/bin", "opt/homebrew/sbin", "usr/local/bin", "clt/bin", "usr/bin", "bin", "usr/sbin", "sbin", "usr/local/go/bin", "home/.volta/bin", "home/.bun/bin", "home/.nvm/versions/node/v24.10.0/bin", "home/.asdf/shims"} {
+		want = append(want, filepath.Join(root, dir))
+	}
+	for _, dir := range append(slices.Clone(want), a.home+"/.nvm/versions/node/v24.9.9/bin", a.home+"/.nvm/versions/node/v99.0.0-beta/bin") {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := filepath.SplitList(a.workspaceLogin(root, root+"/clt/bin").Path); !slices.Equal(got, want) {
+		t.Fatalf("Finder PATH %q", got)
+	}
+	t.Setenv("PATH", "/bin:"+want[3]+":"+want[3]+":/usr/bin/")
+	first := want[3]
+	want = append([]string{first}, slices.Delete(want, 3, 4)...)
+	if got := filepath.SplitList(a.workspaceLogin(root, root+"/clt/bin").Path); !slices.Equal(got, want) {
+		t.Fatalf("developer PATH %q", got)
+	}
+}

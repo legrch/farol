@@ -101,3 +101,20 @@ func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheReleaseNeedsKnownSettlement(t *testing.T) {
+	for _, mode := range []string{"settled", "unknown-control", "missing-group", "unknown-supervisor", "undrained", "unknown-wait"} {
+		t.Run(mode, func(t *testing.T) {
+			code := 1
+			root := &ownedDouble{result: make(chan waited, 1)}
+			releases := 0
+			child := &Child{process: root, supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning, done: make(chan struct{}),
+				signalUnknown: mode == "unknown-control", releaseCaches: func() { releases++ }}
+			root.result <- waited{result: exit{Code: &code, Waited: mode != "unknown-wait", Drained: mode != "undrained", supervisorExited: mode != "unknown-supervisor", groupGone: mode != "missing-group"}}
+			child.wait()
+			if (mode == "settled" && releases != 1) || (mode != "settled" && releases != 0) {
+				t.Fatalf("releases: %d", releases)
+			}
+		})
+	}
+}

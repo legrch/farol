@@ -48,14 +48,7 @@ async function fixture() {
   for (const input of SHELL_PLATFORM.compilerInputs) {
     const target = path.join(root, input.path);
     await fs.mkdir(path.dirname(target), { recursive: true });
-    // Immutable copy of the process source that the checked-in platform
-    // record pins. Its digest remains an independent pin;
-    // never learn a pin from live bytes.
-    const source =
-      input.path === "apps/engine/modules/computer/infra/process/process.go"
-        ? "tests/fixtures/shell-qualified-process.go.txt"
-        : input.path;
-    await fs.copyFile(path.join(repository, source), target);
+    await fs.copyFile(path.join(repository, input.path), target);
   }
   return { root, ...values() };
 }
@@ -67,6 +60,17 @@ describe("independent build Shell support", () => {
     );
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(
       "4ae2c2fb36460a6e40137943daa1916e51204c10864357da8b42e957182c24a1",
+    );
+  });
+
+  it("refuses the old qualified process in the current compiler", async () => {
+    const { root, core, identity } = await fixture();
+    await fs.copyFile(
+      path.join(repository, "tests/fixtures/shell-qualified-process.go.txt"),
+      path.join(root, "apps/engine/modules/computer/infra/process/process.go"),
+    );
+    await expect(declareShellSupport(root, core, identity)).rejects.toThrow(
+      "SHELL_SUPPORT_INPUT_CHANGED",
     );
   });
 
