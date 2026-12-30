@@ -23,41 +23,37 @@ func (p *publisherDouble) PublishProcessTerminal(context.Context, TerminalResult
 	return p.digest, p.err
 }
 
-func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDouble, func(context.Context) (*TerminalResult, error)) {
+func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDouble) {
 	t.Helper()
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, []byte("out"), nil, true)
 	completeOwned(t, f)
-	result, err := f.s.capture(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := Fixture{Origin: result.Scope, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+	p := Fixture{Origin: *f.s.connector, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 	h.d.Journal = publisher
 	h.c = NewConnector(h.d)
-	return h, p, publisher, func(context.Context) (*TerminalResult, error) { copy := result.Clone(); return &copy, nil }
+	return h, p, publisher
 }
 
 func TestRetainPublishesOnceOutsideTheGate(t *testing.T) {
-	h, p, publisher, capture := capturedFixture(t)
-	out, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture})
-	if err != nil || out.Digest != publisher.digest || publisher.publishes != 1 || publisher.underGate {
-		t.Fatal("publication", out, err, publisher)
+	h, p, publisher := capturedFixture(t)
+	err := p.retain(context.Background(), h.c, "operation")
+	if err != nil || publisher.publishes != 1 || publisher.underGate {
+		t.Fatal("publication", err, publisher)
 	}
 	if kept := h.inspect(p); kept.Publication != publisher.digest || kept.Result == nil || kept.Capturing {
 		t.Fatal("acknowledged publication was not retained")
 	}
-	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_RESULT_ATTEMPT_CONSUMED" || publisher.publishes != 1 {
+	if err := p.retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_RESULT_ATTEMPT_CONSUMED" || publisher.publishes != 1 {
 		t.Fatal("a second publication was attempted")
 	}
 }
 
 func TestRetainLostAcknowledgementStaysUnknown(t *testing.T) {
-	h, p, publisher, capture := capturedFixture(t)
+	h, p, publisher := capturedFixture(t)
 	publisher.err = errors.New("ack lost")
-	_, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture})
+	err := p.retain(context.Background(), h.c, "operation")
 	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown || h.l.records["operation"].failure == nil || p.publication != "" || !p.Process().Unknown {
 		t.Fatal("lost ACK was settled", err)
 	}
@@ -69,12 +65,12 @@ func TestRetainLostAcknowledgementStaysUnknown(t *testing.T) {
 }
 
 func TestRetainRefusesAReplacedOrUnreadyAttempt(t *testing.T) {
-	h, p, publisher, capture := capturedFixture(t)
-	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: Fixture{}.Attempt(), Capture: capture}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+	h, p, publisher := capturedFixture(t)
+	if err := (Fixture{}).Attempt().retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("replaced attempt")
 	}
 	h.l.state.Frozen = true
-	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || publisher.publishes != 0 {
+	if err := p.retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || publisher.publishes != 0 {
 		t.Fatal("frozen ledger")
 	}
 }

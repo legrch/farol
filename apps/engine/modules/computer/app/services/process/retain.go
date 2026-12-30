@@ -9,26 +9,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-// RetainCommand is the lifecycle owner's one publication step for the
-// original attempt. Capture retains the SAME started engine; a READ request
-// never selects it.
-type RetainCommand struct {
-	OperationID string
-	Attempt     *Attempt
-	Capture     func(context.Context) (*TerminalResult, error)
-}
-
-// RetainResult is the acknowledged publication digest.
-type RetainResult struct{ Digest string }
-
-// Retain captures and publishes the original attempt's terminal result once.
+// retain captures and publishes the original attempt's terminal result once.
 // Publication has no current-connector dependency and grants no disclosure.
 // Reconnect still needs a fresh admitted READ and physical checks.
-func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
+func (original *Attempt) retain(ctx context.Context, c *Connector, operation string) error {
 	if !c.ready() {
-		return nil, refuse("PROCESS_UNAVAILABLE")
+		return refuse("PROCESS_UNAVAILABLE")
 	}
-	operation, original := cmd.OperationID, cmd.Attempt
+	var service *Service
 	for {
 		var err error
 		var done <-chan struct{}
@@ -40,38 +28,36 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 			case original != nil && current == original && original.cancelling:
 				waiting, done = true, original.cancelDone
 			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
-				original.cancelUnknown || original.collectionErr != nil || !original.HasService() || cmd.Capture == nil:
+				original.cancelUnknown || original.collectionErr != nil || !original.HasService():
 				err = refuse("PROCESS_UNAVAILABLE")
 			case original.capturing || original.publishAttempted:
 				err = refuse("PROCESS_RESULT_ATTEMPT_CONSUMED")
 			default:
+				service = original.service
 				original.capturing = true
 			}
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !waiting {
 			break
 		}
 		if done == nil {
-			return nil, uncertain()
+			return uncertain()
 		}
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return nil, uncertain()
+			return uncertain()
 		}
 	}
-	result, err := cmd.Capture(ctx)
+	result, err := service.capture(ctx)
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		switch {
 		case err != nil:
 			original.capturing = false
-		case result == nil:
-			original.capturing = false
-			err = uncertain()
 		case held.State().Frozen || ctx.Err() != nil || current != original ||
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil ||
 			!ValidTerminalResult(*result) || result.Scope != original.origin || result.Intent.OperationID != operation:
@@ -84,7 +70,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 		}
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
@@ -106,10 +92,10 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 		held.Settle(operation, result.Observation.GroupCleanup == CleanupConfirmed)
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	go c.release(original, operation, digest, *result)
-	return &RetainResult{Digest: digest}, nil
+	return nil
 }
 
 // collect is the one waiter of the original attempt. It waits the SAME
@@ -135,11 +121,10 @@ func (c *Connector) collect(p *Attempt, service *Service, operation string) {
 	}
 	// Claiming capture waits an original in-flight cancel ACK under the same
 	// ledger transition; there is no gap in which a new cancel can slip past it.
-	_, err = c.Retain(c.d.Lifetime, RetainCommand{OperationID: operation, Attempt: p, Capture: service.capture})
+	err = p.retain(c.d.Lifetime, c, operation)
 }
 
-// capture is CaptureOwnedTerminal behind RetainCommand's Capture port. A
-// refusal returns no result.
+// capture returns the original child's complete result only on success.
 func (s *Service) capture(ctx context.Context) (*TerminalResult, error) {
 	out, err := s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{})
 	if err != nil {

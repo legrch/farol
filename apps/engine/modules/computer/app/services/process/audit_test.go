@@ -24,8 +24,8 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 		"foreign-runtime": func(_ *connectorHarness, _ *Attempt, q *AuditQuery) { q.RuntimeID = "foreign" },
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, p, _, capture := capturedFixture(t)
-			if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); err != nil {
+			h, p, _ := capturedFixture(t)
+			if err := p.retain(context.Background(), h.c, "operation"); err != nil {
 				t.Fatal(err)
 			}
 			// Not p.result, which the release of the output replaces meanwhile.

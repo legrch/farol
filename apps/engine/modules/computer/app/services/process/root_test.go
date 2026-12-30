@@ -100,8 +100,8 @@ func TestADrainReadsTheLedgerOnce(t *testing.T) {
 }
 
 func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
-	h, p, _, capture := capturedFixture(t)
-	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); err != nil {
+	h, p, _ := capturedFixture(t)
+	if err := p.retain(context.Background(), h.c, "operation"); err != nil {
 		t.Fatal(err)
 	}
 	root := rootOver(h, &rootRecords{view: h.l})

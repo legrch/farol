@@ -90,11 +90,11 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	}
 	selection.ObservationAuthority = lease
 	workspace := workspaceFixture(s, access)
-	o, err := newConnectorObserver(s, selection, workspace)
+	o, err := NewConnectorObserver(s, selection, workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := newObserver(s, lease, workspace); out != nil || err == nil {
+	if out, err := NewObserver(s, lease, workspace); out != nil || err == nil {
 		t.Fatal("Task/Chat observer accepted a rebind")
 	}
 	if out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil {
@@ -156,7 +156,7 @@ func TestConnectorObserveRejectsForeignSelectionWithoutIO(t *testing.T) {
 			case "unbounded-read":
 				read.deadline = c.now.Add(time.Hour)
 			}
-			if out, err := newConnectorObserver(s, selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
+			if out, err := NewConnectorObserver(s, selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
 				t.Fatal("foreign or retrospective selection accepted", out, err)
 			}
 		})
@@ -170,7 +170,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 			c.now = s.intent.Deadline
 			selection, read := connectorReadSelectionDouble(c, original)
 			workspace := workspaceFixture(s, read)
-			o, err := newConnectorObserver(s, selection, workspace)
+			o, err := NewConnectorObserver(s, selection, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,7 +266,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	s, builder, c, original, r, _ := connectorPreparedDouble(t)
 	c.now = s.intent.Deadline
 	selection, read := connectorReadSelectionDouble(c, original)
-	o, err := newConnectorObserver(s, selection, workspaceFixture(s, read))
+	o, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	builder.selected.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
 	// A later independently selected READ owner cannot clear shared uncertainty.
 	selection.selected.Host.ConnectorGeneration++
-	fresh, err := newConnectorObserver(s, selection, workspaceFixture(s, read))
+	fresh, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	coldRead, err := newConnectorObserver(cold, selection, workspaceFixture(s, read))
+	coldRead, err := NewConnectorObserver(cold, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,5 +342,31 @@ func TestConnectorConstructorBindsOriginalComputerBeforeEffects(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestObserverOperationsBindTheOriginalChildOnce(t *testing.T) {
+	f := newOwnedFixture(t, nil, nil, true)
+	connected, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+	out, err := NewConnectorObserver(f.s, connected, workspaceFixture(f.s, read))
+	if err != nil || out == nil {
+		t.Fatal("connector observer not bound", err)
+	}
+	ordinary := readAuthority(f.clock, f.lease.execution)
+	bound, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
+	if err != nil || bound == nil {
+		t.Fatal("observer not bound", err)
+	}
+	if out, err := NewObserver(nil, ordinary, workspaceFixture(f.s, ordinary)); out != nil || err == nil {
+		t.Fatal("observer bound without its original child")
+	}
+	if out, err := NewConnectorObserver(nil, connected, workspaceFixture(f.s, read)); out != nil || err == nil {
+		t.Fatal("connector observer bound without its original child")
+	}
+	if out, err := NewObserver(f.s, nil, nil); out != nil || err == nil {
+		t.Fatal("observer bound without a selection", err)
+	}
+	if out, err := NewConnectorObserver(f.s, nil, nil); out != nil || err == nil {
+		t.Fatal("connector observer bound without a selection", err)
 	}
 }

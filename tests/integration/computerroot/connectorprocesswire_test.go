@@ -300,7 +300,8 @@ func TestConnectorProcessWireCancellationFailurePermanentlyFencesOwner(t *testin
 	if out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s)); out.Status != "unknown" || n.reads != 0 {
 		t.Fatal("live bytes cleared control uncertainty")
 	}
-	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), "wire-process"); err == nil {
+	n.terminal = true
+	if snapshot := completeProcess(t, s, n.connectorProcessNativeDouble, "wire-process"); snapshot.CollectionErr == nil || n.reads != 0 {
 		t.Fatal("terminal retention cleared control uncertainty")
 	}
 }
@@ -444,8 +445,8 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 			s.mutations().dependencies.Repository = publisher
 			started := processWireStarted(t, s)
 			n.terminal = true
-			if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId); err != nil {
-				t.Fatal(err)
+			if snapshot := completeProcess(t, s, n.connectorProcessNativeDouble, started.OperationId); snapshot.Publication != publisher.digest {
+				t.Fatal(snapshot.CollectionErr)
 			}
 			p := s.mutations().fixture().Records()[started.OperationId].Process
 			// Once its output is released nothing else writes the attempt.
@@ -844,10 +845,10 @@ func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
-			lease := *current
-			tc.lease.Execution = current.Execution
-			lease.Execution = tc.lease
-			_, err := readStoredFixture(s, &lease, physical, request)
+			slot := *current
+			tc.lease.Execution = current.lease
+			slot.lease = tc.lease
+			_, err := readStoredFixture(s, &slot, physical, request)
 			out := processrpc.ProcessOutcome(err)
 			if got := processWireBytes(t, "", out); got != tc.want || store.loads != tc.loads || physical.reads != 0 {
 				t.Fatalf("wire bytes\n got %s\nwant %s (loads %d, reads %d)", got, tc.want, store.loads, physical.reads)

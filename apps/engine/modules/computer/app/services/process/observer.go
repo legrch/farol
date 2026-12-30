@@ -1,23 +1,24 @@
 package process
 
-import "context"
-
-// ObserverQuery selects the later READ lifetime one observer reads the
-// original operation under.
-type ObserverQuery struct {
-	Current   ObservationAuthority
-	Workspace ObservationWorkspace
+// ObserverFactory binds later reads to one original process. Only that
+// process can choose its retained child.
+type ObserverFactory interface {
+	newObserver(ObservationAuthority, ObservationWorkspace) (*Observer, error)
+	newConnectorObserver(ConnectorObservationAuthority, ObservationWorkspace) (*Observer, error)
 }
 
-// ObserverResult is the bound observer.
-type ObserverResult struct{ Observer *Observer }
-
-// Observer binds that lifetime to this service's original operation, as
-// newObserver does.
-func (s *Service) Observer(_ context.Context, q ObserverQuery) (*ObserverResult, error) {
-	observer, err := newObserver(s, q.Current, q.Workspace)
-	if err != nil {
-		return nil, err
+// NewObserver binds the original operation to a later admitted read.
+func NewObserver(factory ObserverFactory, current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+	if factory == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	return &ObserverResult{Observer: observer}, nil
+	return factory.newObserver(current, workspace)
+}
+
+// NewConnectorObserver requires provenance from the original connector launch.
+func NewConnectorObserver(factory ObserverFactory, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+	if factory == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	return factory.newConnectorObserver(current, workspace)
 }
