@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -20,8 +21,8 @@ func (c *observationClock) Now() time.Time { return c.now }
 
 type observationWorkspace struct{}
 
-func (observationWorkspace) ObserveWorkspace(context.Context) (*processsvc.ObservedWorkspace, error) {
-	return &processsvc.ObservedWorkspace{WorkspaceID: "code", Root: "/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}, nil
+func (observationWorkspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+	return &client.ObservedWorkspace{WorkspaceID: "code", Root: "/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}, nil
 }
 
 type observationLease struct {
@@ -46,7 +47,7 @@ type observationPrepared struct {
 func (*observationPrepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *observationPrepared) Seal() processsvc.Seal { return p.seal }
-func (p *observationPrepared) Spawn(ctx context.Context, r processsvc.SpawnRequest) (processsvc.Child, error) {
+func (p *observationPrepared) Spawn(ctx context.Context, r client.Spawn) (processsvc.Child, error) {
 	p.spawns++
 	if err := r.Check(ctx); err != nil {
 		return nil, err

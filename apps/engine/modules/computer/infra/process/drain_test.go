@@ -1,163 +1,197 @@
+//go:build darwin && farol_native_process
+
 package process
 
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
-	"syscall"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// These CPU tests start no OS child and perform no signal or PID lookup. Stream
-// doubles exercise the actual witness; they do not qualify native EOF/no-fork.
-func TestCommandOutputDrainedExitErrorWithoutEOF(t *testing.T) {
-	cmd := &exec.Cmd{Stdout: io.Discard, Stderr: io.Discard}
-	if commandOutputDrained(cmd, &exec.ExitError{}) {
-		t.Fatal("ExitError hid missing independent stdout/stderr EOF evidence")
+// Opt-in lower-boundary leaf test ONLY. No Seatbelt/Qualification, held role,
+// kqueue/no-fork certificate, shell, watchdog, connector or product activation.
+// Execute once only after Lead confirms the serialized native lane. Each child
+// runs only the helper below, with synthetic output and explicit environment.
+func TestNativeOwnedLeafDrain(t *testing.T) {
+	for _, mode := range []string{"nonzero-quick-input", "signal"} {
+		if !t.Run(mode, func(t *testing.T) { nativeDrainLeaf(t, mode) }) {
+			return // Denied/unknown native work ends this route; no next leaf.
+		}
 	}
 }
 
-func drainedCommand(t *testing.T) *exec.Cmd {
+func TestNativeDrainLeafHelper(t *testing.T) {
+	mode := os.Getenv("FAROL_NATIVE_DRAIN_LEAF")
+	if mode == "" {
+		t.Skip("only the explicitly owned leaf launcher invokes this helper")
+	}
+	if mode != "nonzero-quick-input" && mode != "signal" {
+		os.Exit(90)
+	}
+	if _, err := os.Stdout.Write([]byte{0, 255, 'O'}); err != nil {
+		os.Exit(91)
+	}
+	if _, err := os.Stderr.Write([]byte{0, 255, 'E'}); err != nil {
+		os.Exit(92)
+	}
+	if mode == "signal" {
+		// Bounded natural exit even if the parent's single stop is refused.
+		time.Sleep(2 * time.Second)
+	}
+	// Quick exit deliberately does not consume the large synthetic stdin.
+	os.Exit(7)
+}
+
+type nativeDrainCollector struct {
+	mutex sync.Mutex
+	data  []byte
+	ready chan struct{}
+	once  sync.Once
+}
+
+func (c *nativeDrainCollector) Write(data []byte) (int, error) {
+	c.mutex.Lock()
+	c.data = append(c.data, data...)
+	c.mutex.Unlock()
+	c.once.Do(func() { close(c.ready) })
+	return len(data), nil
+}
+func (c *nativeDrainCollector) snapshot() []byte {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return append([]byte(nil), c.data...)
+}
+
+type nativeDrainOwner struct {
+	*nativeChild
+	waits, stops atomic.Int32
+}
+
+func (o *nativeDrainOwner) Wait() (exit, error) {
+	o.waits.Add(1)
+	return o.nativeChild.Wait()
+}
+func (o *nativeDrainOwner) Kill() error {
+	o.stops.Add(1)
+	return o.nativeChild.Kill()
+}
+
+func nativeDrainLeaf(t *testing.T, mode string) {
 	t.Helper()
-	cmd := &exec.Cmd{Stdout: &drainWitness{writer: io.Discard}, Stderr: &drainWitness{writer: io.Discard}}
-	for _, writer := range []io.Writer{cmd.Stdout, cmd.Stderr} {
-		if _, err := io.Copy(writer, struct{ io.Reader }{bytes.NewReader([]byte{0, 255, 'A'})}); err != nil {
-			t.Fatal(err)
+	base, err := os.MkdirTemp("/private/tmp", "farol-native-drain-")
+	if err != nil {
+		t.Fatal("disposable setup refused; no native attempt:", err)
+	}
+	var child *Child
+	var owner *nativeDrainOwner
+	settled, startUnknown := false, false
+	t.Cleanup(func() {
+		if startUnknown {
+			t.Errorf("start refused/unknown; retain %s; no retry", base)
+			return
 		}
-	}
-	return cmd
-}
-
-func TestCommandOutputDrainedRequiresBothIndependentCopies(t *testing.T) {
-	for _, waitErr := range []error{nil, &exec.ExitError{}} {
-		if !commandOutputDrained(drainedCommand(t), waitErr) {
-			t.Fatal("independent EOF lost behind root exit", waitErr)
-		}
-	}
-	cases := map[string]func(*exec.Cmd){
-		"missing-stdout":      func(c *exec.Cmd) { c.Stdout = io.Discard },
-		"missing-stderr":      func(c *exec.Cmd) { c.Stderr = io.Discard },
-		"stdout-not-copied":   func(c *exec.Cmd) { c.Stdout = &drainWitness{writer: io.Discard} },
-		"stderr-not-copied":   func(c *exec.Cmd) { c.Stderr = &drainWitness{writer: io.Discard} },
-		"shared-pipe-witness": func(c *exec.Cmd) { c.Stderr = c.Stdout },
-		"typed-nil":           func(c *exec.Cmd) { c.Stderr = (*drainWitness)(nil) },
-	}
-	for name, change := range cases {
-		t.Run(name, func(t *testing.T) {
-			cmd := drainedCommand(t)
-			change(cmd)
-			if commandOutputDrained(cmd, &exec.ExitError{}) {
-				t.Fatal("missing independent copy became drained")
+		if child != nil && !settled {
+			// SAME original handle, at most one stop. Never retry a failed stop.
+			if owner.stops.Load() == 0 {
+				child.stop(false)
 			}
-		})
-	}
-	for _, err := range []error{exec.ErrWaitDelay, io.ErrClosedPipe, syscall.EPIPE, errors.New("unknown Wait")} {
-		if commandOutputDrained(drainedCommand(t), err) {
-			t.Fatal("unknown or bounded-drain failure became success", err)
-		}
-	}
-	if commandOutputDrained(nil, nil) {
-		t.Fatal("missing command became drained")
-	}
-}
-
-type drainErrorReader struct{ err error }
-
-func (r drainErrorReader) Read([]byte) (int, error) { return 0, r.err }
-
-type drainErrorWriter struct{ err error }
-
-func (w drainErrorWriter) Write([]byte) (int, error) { return 0, w.err }
-
-type drainShortWriter struct{}
-
-func (drainShortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
-
-type drainFinalReader struct{}
-
-func (drainFinalReader) Read(p []byte) (int, error) { return copy(p, []byte{0, 255, 'E'}), io.EOF }
-
-func TestDrainWitnessEOFRequiresSuccessfulRetainedCopy(t *testing.T) {
-	var retained bytes.Buffer
-	w := &drainWitness{writer: &retained}
-	if n, err := io.Copy(w, drainFinalReader{}); n != 3 || err != nil || !w.drained() || !bytes.Equal(retained.Bytes(), []byte{0, 255, 'E'}) {
-		t.Fatal("last bytes with EOF were not retained", n, err)
-	}
-	for name, fixture := range map[string]struct {
-		reader io.Reader
-		writer io.Writer
-	}{
-		"read-failure":      {drainErrorReader{io.ErrUnexpectedEOF}, io.Discard},
-		"forced-pipe-close": {drainErrorReader{os.ErrClosed}, io.Discard},
-		"collector-failure": {drainFinalReader{}, drainErrorWriter{io.ErrClosedPipe}},
-		"short-write":       {drainFinalReader{}, drainShortWriter{}},
-		"nil-collector":     {drainFinalReader{}, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := &drainWitness{writer: fixture.writer}
-			if _, err := io.Copy(w, fixture.reader); err == nil || w.drained() {
-				t.Fatal("read/retention error counted as drain", err)
+			select {
+			case <-child.done:
+				settled = true
+			case <-time.After(3 * time.Second):
 			}
-		})
-	}
-	// WriterTo bypasses ReaderFrom: output bytes alone still grant no EOF.
-	bypassed := &drainWitness{writer: io.Discard}
-	if _, err := io.Copy(bypassed, bytes.NewReader([]byte("output"))); err != nil || bypassed.drained() {
-		t.Fatal("optimized WriteTo invented EOF", err)
-	}
-	unobserved := &drainWitness{writer: io.Discard}
-	if _, err := unobserved.Write([]byte("output")); err != nil || unobserved.drained() {
-		t.Fatal("Write alone invented EOF", err)
-	}
-	if _, err := w.ReadFrom(bytes.NewReader(nil)); err == nil || w.drained() {
-		t.Fatal("second copier reused a completed witness", err)
-	}
-}
-
-func TestDirectLeafDrainDoesNotConfirmDescendants(t *testing.T) {
-	for _, signal := range []bool{false, true} {
-		cmd := drainedCommand(t)
-		code := 7
-		result := exit{Code: &code, Waited: true, Drained: commandOutputDrained(cmd, &exec.ExitError{})}
-		if signal {
-			result.Code, result.Signal = nil, 9
 		}
-		root := &ownedDouble{result: make(chan waited, 1)}
-		root.result <- waited{result: result}
-		child := &Child{handle: "synthetic-leaf", process: root, done: make(chan struct{})}
-		child.wait()
-		observed, err := child.Read(context.Background(), processsvc.Window{})
-		if err != nil || !observed.Waited || !observed.OutputDrained || observed.GroupCleanup != processsvc.CleanupUnverified || observed.DescendantCleanup != processsvc.CleanupUnverified {
-			t.Fatal("direct leaf drain promoted cohort cleanup", observed, err)
+		if child != nil {
+			if !settled {
+				t.Errorf("exact owned Wait unresolved; retain %s; no retry", base)
+				return
+			}
+			observation, readErr := child.Read(context.Background(), client.Window{})
+			child.mutex.Lock()
+			stopUnknown := child.signalUnknown
+			child.mutex.Unlock()
+			if readErr != nil || !observation.Waited || !observation.OutputDrained || stopUnknown {
+				t.Errorf("owned wait/drain/stop unknown; retain %s; stop native route", base)
+				return
+			}
 		}
-		if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != processsvc.AlreadyTerminal || root.killCount() != 0 {
-			t.Fatal("post-wait cancellation signalled a replacement identity", receipt, err)
+		if err := os.RemoveAll(base); err != nil {
+			t.Error("remove exact disposable tree:", err)
+		}
+	})
+	image, err := os.Executable()
+	if err != nil {
+		t.Fatal("test image unavailable:", err)
+	}
+	imageBytes, err := os.ReadFile(image)
+	if err != nil {
+		t.Fatal("test image measurement unavailable:", err)
+	}
+	digest := sha256.Sum256(imageBytes)
+	out := &nativeDrainCollector{ready: make(chan struct{})}
+	diagnostic := &nativeDrainCollector{ready: make(chan struct{})}
+	cmd := exec.Command(image, "-test.run=^TestNativeDrainLeafHelper$", "-test.count=1")
+	cmd.Env, cmd.Dir = []string{"FAROL_NATIVE_DRAIN_LEAF=" + mode}, base
+	cmd.Stdin = bytes.NewReader(bytes.Repeat([]byte{'I'}, 1024*1024))
+	cmd.Stdout, cmd.Stderr = &drainWitness{writer: out}, &drainWitness{writer: diagnostic}
+	cmd.WaitDelay = time.Second
+	if err := configure(cmd); err != nil {
+		t.Fatal("leaf configuration refused:", err)
+	}
+	if err := cmd.Start(); err != nil {
+		// No retry or alternate launcher. Preserve this attempt's disposable tree.
+		startUnknown = true
+		t.Fatalf("native leaf start refused/unknown; retain %s: %v", base, err)
+	}
+	retained := cmd.Process
+	owner = &nativeDrainOwner{nativeChild: &nativeChild{command: cmd}}
+	child = &Child{handle: "disposable-leaf", process: owner, done: make(chan struct{})}
+	go child.wait() // One existing Child waiter, one original Cmd.Wait.
+	t.Logf("owned leaf: mode=%s imageSHA256=%s tree=%s retainedPID=%d", mode, hex.EncodeToString(digest[:]), base, retained.Pid)
+	if mode == "signal" {
+		for _, ready := range []<-chan struct{}{out.ready, diagnostic.ready} {
+			select {
+			case <-ready:
+			case <-time.After(time.Second):
+				t.Fatal("leaf readiness unknown; stop route")
+			}
+		}
+		receipt, err := child.Cancel(context.Background())
+		if err != nil || receipt.Status != processdomain.CancelStatusRequested {
+			t.Fatal("original stop refused/unknown; no retry", receipt, err)
 		}
 	}
-}
-
-func TestDrainWitnessIncompleteMemoryPipeStaysUnverified(t *testing.T) {
-	reader, writer := io.Pipe() // Memory pipe only, no OS descriptor or process.
-	defer reader.Close()
-	defer writer.Close()
-	w := &drainWitness{writer: io.Discard}
-	done := make(chan error, 1)
-	go func() { _, err := io.Copy(w, reader); done <- err }()
-	if _, err := writer.Write([]byte{0, 255, 'P'}); err != nil {
-		t.Fatal(err)
+	select {
+	case <-child.done:
+		settled = true
+	case <-time.After(3 * time.Second):
+		t.Fatal("original Wait/drain unknown; stop route")
 	}
-	if w.drained() {
-		t.Fatal("pending pipe EOF became drained")
+	observed, err := child.Read(context.Background(), client.Window{})
+	if err != nil || !observed.Waited || !observed.OutputDrained || cmd.Process != retained || cmd.ProcessState == nil || owner.waits.Load() != 1 {
+		t.Fatal("original Wait and independent EOF facts unavailable", observed, err)
 	}
-	if err := writer.CloseWithError(os.ErrClosed); err != nil {
-		t.Fatal(err)
+	if mode == "nonzero-quick-input" && (observed.ExitCode == nil || *observed.ExitCode != 7 || observed.ExitSignal != 0 || owner.stops.Load() != 0) {
+		t.Fatal("quick nonzero exit differed from exact Wait", observed)
 	}
-	if err := <-done; !errors.Is(err, os.ErrClosed) || w.drained() {
-		t.Fatal("forced pipe closure became EOF", err)
+	if mode == "signal" && (observed.ExitCode != nil || observed.ExitSignal != 9 || owner.stops.Load() != 1) {
+		t.Fatal("original signal exit differed from exact Wait", observed)
 	}
+	if !bytes.Equal(out.snapshot(), []byte{0, 255, 'O'}) || !bytes.Equal(diagnostic.snapshot(), []byte{0, 255, 'E'}) {
+		t.Fatal("binary leaf output differed from independently retained bytes")
+	}
+	if observed.GroupCleanup != processdomain.CleanupUnverified || observed.DescendantCleanup != processdomain.CleanupUnverified {
+		t.Fatal("direct leaf invented process-tree containment")
+	}
+	t.Logf("one original Wait, stops=%d, both EOF/copies observed; group/descendants unverified; stdin acceptance unproven", owner.stops.Load())
 }

@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All children, completions, authorities and outputs are in-memory doubles.
@@ -80,7 +82,7 @@ func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true 
 
 func (p *ownedLaunchDouble) Seal() Seal { return p.seal }
 
-func (p *ownedLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
+func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
 	}
@@ -180,11 +182,11 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 				f.child.wait = func(context.Context) error {
 					switch fault {
 					case "unknown":
-						return &NativeFailure{Unknown: true}
+						return &processdomain.NativeFailure{Unknown: true}
 					case "raw-error":
 						return errors.New("unknown notification")
 					case "refused":
-						return &NativeFailure{}
+						return &processdomain.NativeFailure{}
 					case "cancelled":
 						cancel()
 						return ctx.Err()
@@ -223,8 +225,8 @@ func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
 		wait        func(context.CancelFunc) error
 	}{
 		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
-		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &NativeFailure{Unknown: true} }},
-		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &NativeFailure{} }},
+		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &processdomain.NativeFailure{Unknown: true} }},
+		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &processdomain.NativeFailure{} }},
 		{"late-cancel", "PROCESS_CANCELLED", func(cancel context.CancelFunc) error { cancel(); return nil }},
 	} {
 		t.Run(c.fault, func(t *testing.T) {
@@ -571,9 +573,9 @@ func TestOwnedTerminalMissingOrRefusedObservationNeverProducesResult(t *testing.
 			case "nil":
 				f.child.nilRead = true
 			case "refused":
-				f.child.readError = &NativeFailure{}
+				f.child.readError = &processdomain.NativeFailure{}
 			case "unknown":
-				f.child.readError = &NativeFailure{Unknown: true}
+				f.child.readError = &processdomain.NativeFailure{Unknown: true}
 			case "raw-error":
 				f.child.readError = errors.New("unknown read")
 			case "undrained":
@@ -646,7 +648,7 @@ func (*terminalChildDouble) Handle() string { return "owned-child" }
 
 func (c *terminalChildDouble) Cancel(context.Context) (*CancelReceipt, error) {
 	c.cancels++
-	return nil, &NativeFailure{Unknown: true}
+	return nil, &processdomain.NativeFailure{Unknown: true}
 }
 
 func (c *terminalChildDouble) Read(_ context.Context, w Window) (*Observation, error) {

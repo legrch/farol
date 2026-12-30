@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -81,7 +82,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
 	stored := &storedDouble{}
 	h.d.Journal = stored
-	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
 	c := NewConnector(h.d)
 	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "h"}})

@@ -1,6 +1,11 @@
 package process
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // WaitForCompletionCommand waits for the one started child.
 type WaitForCompletionCommand struct{}
@@ -42,7 +47,7 @@ func (s *Service) WaitForCompletion(ctx context.Context, _ WaitForCompletionComm
 		return nil, fail("PROCESS_COMPLETION_UNAVAILABLE", false)
 	}
 	s.completionAttempted, s.completionPending, s.completionOwner = true, true, selected
-	notification, ok := selected.child.(ChildCompletion)
+	notification, ok := selected.child.(client.ChildCompletion)
 	if !ok {
 		s.completionPending = false
 		s.completionFailure = fail("PROCESS_COMPLETION_UNAVAILABLE", false)
@@ -61,7 +66,7 @@ func (s *Service) WaitForCompletion(ctx context.Context, _ WaitForCompletionComm
 		s.completionFailure = fail("PROCESS_CANCELLED", false)
 	} else if err != nil {
 		s.completionFailure = boundary(err)
-		if failure := s.completionFailure.(*Failure); failure.Unknown {
+		if failure := s.completionFailure.(*processdomain.Failure); failure.Unknown {
 			s.uncertain = true
 		}
 	} else {

@@ -56,10 +56,10 @@ not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 
-The current record is `macos-26A434-arm64-engine-watchdog-v38`. Tool discovery,
-Git helper selection, offline module reads, cache cleanup and command budgets
-were qualified natively on 30 December 2026. The previous record was
-`macos-26A434-arm64-engine-watchdog-v36`.
+The current record is `macos-26A434-arm64-engine-watchdog-v39`, qualified
+natively on 30 December 2026 after the process adapter took its types from the
+ports and the domain. The previous record was
+`macos-26A434-arm64-engine-watchdog-v38`.
 The declaration tests below check source consistency only.
 
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed

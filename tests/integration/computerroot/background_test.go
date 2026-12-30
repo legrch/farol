@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -117,7 +118,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 
 func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) processsvc.Selection {
 	t.Helper()
-	return func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
 		var snapshot port.AccessSnapshot
 		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v port.AccessSnapshot) error { snapshot = v; return nil })
 		if err != nil {

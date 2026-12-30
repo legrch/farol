@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -397,11 +398,11 @@ func (p *processTestSelected) Seal() processsvc.Seal { return p.seal }
 func (p *processTestSelected) Invocation() processsvc.Invocation {
 	return processsvc.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
 }
-func (p *processTestSelected) Spawn(ctx context.Context, req processsvc.SpawnRequest) (processsvc.Child, error) {
+func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (processsvc.Child, error) {
 	p.calls++
 	p.deadline = req.Deadline
 	if err := req.Check(ctx); err != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -433,7 +434,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			r, m, s, i := processFixture()
 			e, p, clock := processServiceFixture(i, s)
 			if mode == "lost-spawn-ack" {
-				p.err = &processsvc.NativeFailure{Unknown: true}
+				p.err = &processdomain.NativeFailure{Unknown: true}
 			}
 			if mode == "lost-reserve-ack" {
 				m.createErr = errors.New("lost ack")
@@ -455,7 +456,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 					}
 				}
 			} else {
-				var f *processsvc.Failure
+				var f *processdomain.Failure
 				if out != nil || !errors.As(first, &f) || !f.Unknown {
 					t.Fatal("original uncertainty lost", first)
 				}
@@ -474,7 +475,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				t.Fatal(err)
 			}
 			out, err = restarted.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
-			var f *processsvc.Failure
+			var f *processdomain.Failure
 			if out != nil || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
 				t.Fatal("restart minted permission", out, err)
 			}

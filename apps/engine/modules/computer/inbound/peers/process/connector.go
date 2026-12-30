@@ -4,13 +4,14 @@ import (
 	"errors"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ConnectorFailure maps a connector process operation's error at the
 // contract boundary: a process Failure becomes this contract's Failure and
 // every other error passes unchanged.
 func ConnectorFailure(err error) error {
-	var local *processsvc.Failure
+	var local *processdomain.Failure
 	if errors.As(err, &local) {
 		return failure(local)
 	}
@@ -23,7 +24,7 @@ func ConnectorFailure(err error) error {
 func ServiceFailure(err error) error {
 	var contract *Failure
 	if errors.As(err, &contract) && contract != nil {
-		return &processsvc.Failure{Code: contract.Code, Unknown: contract.Outcome == "outcome_unknown", NativeRefusalReason: processsvc.NativeRefusalReason(contract.NativeRefusalReason)}
+		return &processdomain.Failure{Code: contract.Code, Unknown: contract.Outcome == "outcome_unknown", NativeRefusalReason: processdomain.NativeRefusalReason(contract.NativeRefusalReason)}
 	}
 	return err
 }

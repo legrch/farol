@@ -63,7 +63,7 @@ type Root struct {
 	Identity func() client.ConnectorIdentity
 	Claim    func(string) error
 	// Observe selects the physical workspace observer of one original seal.
-	Observe func(Seal) (ObservationWorkspace, error)
+	Observe func(Seal) (client.ObservationWorkspace, error)
 	Clock   func() port.Clock
 	Timers  client.Timers
 	Gate    func() Gate

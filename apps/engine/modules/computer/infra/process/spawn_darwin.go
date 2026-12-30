@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // livingMembers counts the processes of a group that are no zombies, whoever
@@ -57,11 +58,11 @@ type nativeChild struct{ command *exec.Cmd }
 
 func (n nativeBoundary) Start(ctx context.Context, command Command, check func(context.Context) error, stdout, stderr io.Writer) (owned, error) {
 	if ctx == nil || ctx.Err() != nil || check == nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	launch, err := selectedLaunch(n.qualification, command)
 	if err != nil {
-		return nil, refusalAt(err, processsvc.RefusalConfinementPolicy)
+		return nil, refusalAt(err, processdomain.RefusalConfinementPolicy)
 	}
 	closeMeasurements, err := measureLaunch(ctx, command, launch)
 	if err != nil {
@@ -69,10 +70,10 @@ func (n nativeBoundary) Start(ctx context.Context, command Command, check func(c
 	}
 	defer closeMeasurements()
 	if ctx.Err() != nil {
-		return nil, refusalAt(nil, processsvc.RefusalAdmissionPolicy)
+		return nil, refusalAt(nil, processdomain.RefusalAdmissionPolicy)
 	}
 	if err := launch.qualification.Qualify(ctx, copyCommand(launch.command)); err != nil {
-		return nil, refusalAt(err, processsvc.RefusalConfinementPolicy)
+		return nil, refusalAt(err, processdomain.RefusalConfinementPolicy)
 	}
 	cmd := exec.Command(launch.command.Executable, launch.command.Args...)
 	cmd.Env = append([]string{}, command.Environment...)
@@ -86,19 +87,19 @@ func (n nativeBoundary) Start(ctx context.Context, command Command, check func(c
 		return nil, err
 	}
 	if ctx.Err() != nil || check(ctx) != nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	// Exactly one native attempt. CommandContext/default cancellation is avoided
 	// because all signalling belongs to the retained owning handle below.
 	if err = cmd.Start(); err != nil {
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
 	return &nativeChild{command: cmd}, nil
 }
 func (n *nativeChild) Wait() (exit, error) {
 	err := n.command.Wait()
 	if n.command.ProcessState == nil {
-		return exit{}, &processsvc.NativeFailure{Unknown: true}
+		return exit{}, &processdomain.NativeFailure{Unknown: true}
 	}
 	result := exitDetails(n.command.ProcessState)
 	result.Drained = commandOutputDrained(n.command, err)
@@ -110,11 +111,11 @@ func (n *nativeChild) Kill() error { return n.command.Process.Kill() }
 func pinnedExecutable(pin ExecutablePin) (*os.File, error) {
 	file, err := os.OpenFile(pin.Path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalExecutableIntegrity}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalExecutableIntegrity}
 	}
 	refuse := func() (*os.File, error) {
 		file.Close()
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalExecutableIntegrity}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalExecutableIntegrity}
 	}
 	physical, err := platformDescriptorPath(file.Fd())
 	if err != nil || physical != pin.Path {

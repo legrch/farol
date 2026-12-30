@@ -6,10 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"io"
 	"net"
 	"slices"
@@ -18,6 +14,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // CPU only: injected image/physical measurement, evidence, socket and owning
@@ -445,7 +449,7 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 					settlementReceive(t, marked.waiting)
 					cancel()
 					result := settlementReceive(t, pending)
-					var failure *processsvc.NativeFailure
+					var failure *processdomain.NativeFailure
 					if !errors.As(result.err, &failure) || !failure.Unknown {
 						t.Fatal("unresolved helper fabricated a cancellation ACK", result)
 					}
@@ -524,7 +528,7 @@ func TestWatchdogRootExitSurvivesOpenPipesAndLostChannel(t *testing.T) {
 	settlementReceive(t, ctx.waiting)
 	f.settle(t) // No close observation: descendant pipes/helper are unknown.
 	result := settlementReceive(t, cancel)
-	if result.err != nil || result.receipt.Status != processsvc.AlreadyTerminal || f.host.stops.Load() != 0 {
+	if result.err != nil || result.receipt.Status != processdomain.CancelStatusAlreadyTerminal || f.host.stops.Load() != 0 {
 		t.Fatal("exited root caused a new cleanup control", result)
 	}
 	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
@@ -703,7 +707,7 @@ func TestWatchdogPrivateParserFreezesMalformedOversizeAndCrossedEvents(t *testin
 		})
 	}
 	c, _ := eventFixture()
-	c.bytes = processsvc.MaximumOutput
+	c.bytes = processdomain.MaximumOutput
 	if c.event([]byte(`{"type":"stdout","id":"`+c.id+`","data":"QQ=="}`)) == nil {
 		t.Fatal("total output overflow")
 	}
@@ -785,16 +789,16 @@ func (e *watchdogLease) change(f func(*port.AccessSnapshot)) {
 type watchdogReservation struct {
 	lease  *watchdogLease
 	calls  int
-	intent processsvc.Intent
+	intent processdomain.Intent
 }
 
-func (r *watchdogReservation) Reserve(_ context.Context, i processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (r *watchdogReservation) Reserve(_ context.Context, i processdomain.Intent) (*repo.ProcessReceipt, error) {
 	if r.lease.inspecting.Load() {
 		panic("reservation under owner gate")
 	}
 	r.calls++
 	r.intent = i
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
+	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: i}, nil
 }
 func sampleInvocation() processcontract.Invocation {
 	return processcontract.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: []string{"arg"}, Input: []byte("input")}
@@ -1010,8 +1014,8 @@ func TestRootScopedPlatformRejectsUnsupportedScopeBeforeReservation(t *testing.T
 				value.filesystem = "nfs"
 			}
 			pf.facts.directories[pf.original.Root] = value
-			_, err := f.preparer.Prepare(context.Background(), processsvc.Invocation(sampleInvocation()))
-			var native *processsvc.NativeFailure
+			_, err := f.preparer.Prepare(context.Background(), processdomain.Invocation(sampleInvocation()))
+			var native *processdomain.NativeFailure
 			if !errors.As(err, &native) || !native.FilesystemUnsupported || native.Unknown || f.reservation.calls != 0 || f.host.calls.Load() != 0 {
 				t.Fatal("unsupported filesystem reached reservation or lost its classification", err)
 			}
@@ -1261,13 +1265,13 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 			code := 7
 			result := waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true}}
 			root := &ownedDouble{result: make(chan waited, 1)}
-			c := &Child{handle: "cpu-child", process: root, supervisor: processsvc.SupervisorRunning,
-				root: processsvc.RootRunning, group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
+			c := &Child{handle: "cpu-child", process: root, supervisor: processdomain.SupervisorRunning,
+				root: processdomain.RootRunning, group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
 			switch name {
 			case "legacy":
 				c.supervisor = ""
 			case "prior-unknown":
-				c.supervisor = processsvc.SupervisorUnknown
+				c.supervisor = processdomain.SupervisorUnknown
 			case "helper-unverified":
 				result.result.supervisorExited = false
 			case "root-unwaited":
@@ -1281,9 +1285,9 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 					root.killError = errors.New("synthetic unknown stop")
 				}
 				receipt, err := c.Cancel(context.Background())
-				status := processsvc.CancelRequested
+				status := processdomain.CancelStatusRequested
 				if name == "stop-unknown" {
-					status = processsvc.CancelUnknown
+					status = processdomain.CancelStatusUnknown
 				}
 				if err != nil || receipt == nil || receipt.Status != status || root.killCount() != 1 {
 					t.Fatal(receipt, err)
@@ -1291,31 +1295,31 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 			}
 			root.result <- result
 			c.wait()
-			out, err := c.Read(context.Background(), processsvc.Window{})
-			want := processsvc.SupervisorUnknown
+			out, err := c.Read(context.Background(), client.Window{})
+			want := processdomain.SupervisorUnknown
 			if name == "known" || name == "stop-attempted" {
-				want = processsvc.SupervisorExited
+				want = processdomain.SupervisorExited
 			} else if name == "legacy" {
 				want = ""
 			}
 			if err != nil || out == nil || out.Supervisor != want ||
-				out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+				out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
 				t.Fatal("incomplete evidence upgraded or cleanup forged", out, err)
 			}
 			if name == "known" {
 				ack, err := c.Cancel(context.Background())
-				if err != nil || ack.Status != processsvc.AlreadyTerminal || root.killCount() != 0 {
+				if err != nil || ack.Status != processdomain.CancelStatusAlreadyTerminal || root.killCount() != 0 {
 					t.Fatal("reaped helper cancellation attempted a signal", ack, err)
 				}
-				after, err := c.Read(context.Background(), processsvc.Window{})
-				if err != nil || after.Supervisor != processsvc.SupervisorExited || after.GroupCleanup != processsvc.CleanupUnverified || after.DescendantCleanup != processsvc.CleanupUnverified {
+				after, err := c.Read(context.Background(), client.Window{})
+				if err != nil || after.Supervisor != processdomain.SupervisorExited || after.GroupCleanup != processdomain.CleanupUnverified || after.DescendantCleanup != processdomain.CleanupUnverified {
 					t.Fatal("no-effect cancellation lost helper Wait or invented cohort proof", after, err)
 				}
 			}
-			if result.err == nil && result.result.Waited && (out.Root != processsvc.RootExited || !out.Waited || out.ExitCode == nil || *out.ExitCode != code || out.OutputDrained != result.result.Drained) {
+			if result.err == nil && result.result.Waited && (out.Root != processdomain.RootExited || !out.Waited || out.ExitCode == nil || *out.ExitCode != code || out.OutputDrained != result.result.Drained) {
 				t.Fatal("known root evidence lost", out)
 			}
-			if (result.err != nil || !result.result.Waited) && (out.Root != processsvc.RootRunning || out.Waited || out.ExitCode != nil || out.OutputDrained) {
+			if (result.err != nil || !result.result.Waited) && (out.Root != processdomain.RootRunning || out.Waited || out.ExitCode != nil || out.OutputDrained) {
 				t.Fatal("failed root Wait invented exit facts", out)
 			}
 		})
@@ -1362,7 +1366,7 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 			case "deadline":
 				scheduled.at(0).fire()
 			case "cancel":
-				if receipt, err := child.Cancel(context.Background()); err != nil || receipt == nil || receipt.Status != processsvc.CancelRequested {
+				if receipt, err := child.Cancel(context.Background()); err != nil || receipt == nil || receipt.Status != processdomain.CancelStatusRequested {
 					t.Error("original cancellation was not acknowledged", receipt, err)
 				}
 			}
@@ -1371,7 +1375,7 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 			clock.value = originalDeadline.Add(time.Second)
 			scheduled.at(0).fire()
 			scheduled.at(1).fire()
-			if receipt, err := child.Cancel(context.Background()); err != nil || receipt == nil || receipt.Status != processsvc.CancelRequested {
+			if receipt, err := child.Cancel(context.Background()); err != nil || receipt == nil || receipt.Status != processdomain.CancelStatusRequested {
 				t.Error("joining cancellation changed the original acknowledgement", receipt, err)
 			}
 			select {
@@ -1379,18 +1383,18 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 				t.Error("stop acknowledgement supplied the original Wait")
 			default:
 			}
-			pending, pendingErr := child.Read(context.Background(), processsvc.Window{})
+			pending, pendingErr := child.Read(context.Background(), client.Window{})
 			finish(t, child, boundary, true)
-			out, err := child.Read(context.Background(), processsvc.Window{})
-			if pendingErr != nil || pending == nil || pending.Root != processsvc.RootRunning || pending.Waited || pending.OutputDrained ||
-				pending.GroupCleanup != processsvc.CleanupPending || pending.DescendantCleanup != processsvc.CleanupPending {
+			out, err := child.Read(context.Background(), client.Window{})
+			if pendingErr != nil || pending == nil || pending.Root != processdomain.RootRunning || pending.Waited || pending.OutputDrained ||
+				pending.GroupCleanup != processdomain.CleanupPending || pending.DescendantCleanup != processdomain.CleanupPending {
 				t.Fatal("stop request invented root completion or cleanup", pending, pendingErr)
 			}
 			if err != nil || out == nil || !out.CancelRequested || out.TimedOut != test.timedOut || out.AuthorityLost != test.authorityLost {
 				t.Fatal("original stop reason changed", out, err)
 			}
-			if boundary.calls != 1 || boundary.root.killCount() != 1 || out.Root != processsvc.RootExited || !out.Waited || !out.OutputDrained ||
-				out.ExitCode == nil || *out.ExitCode != 0 || out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+			if boundary.calls != 1 || boundary.root.killCount() != 1 || out.Root != processdomain.RootExited || !out.Waited || !out.OutputDrained ||
+				out.ExitCode == nil || *out.ExitCode != 0 || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
 				t.Fatal("original start/stop/Wait ownership changed or cleanup was promoted", out)
 			}
 		})

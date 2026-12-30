@@ -7,6 +7,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestConnectorFailureMapsOnlyProcessFailures(t *testing.T) {
@@ -15,12 +16,12 @@ func TestConnectorFailureMapsOnlyProcessFailures(t *testing.T) {
 	if ConnectorFailure(nil) != nil || ConnectorFailure(raw) != raw || ConnectorFailure(denied) != error(denied) {
 		t.Fatal("a non-process error was mapped")
 	}
-	got := ConnectorFailure(fmt.Errorf("wrapped: %w", &processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
+	got := ConnectorFailure(fmt.Errorf("wrapped: %w", &processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
 	var failure *Failure
 	if !errors.As(got, &failure) || *failure != (Failure{Code: "PROCESS_NATIVE_REFUSED", Outcome: "refused", Retry: "never", NativeRefusalReason: "cwd_fence"}) {
 		t.Fatal("process failure lost its meaning", got)
 	}
-	if !errors.As(ConnectorFailure(&processsvc.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}), &failure) || failure.Outcome != "outcome_unknown" {
+	if !errors.As(ConnectorFailure(&processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}), &failure) || failure.Outcome != "outcome_unknown" {
 		t.Fatal("unknown became refused")
 	}
 }
@@ -55,7 +56,7 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 		t.Fatal("read")
 	}
 	var failure *Failure
-	if out, err := ConnectorRead(nil, &processsvc.Failure{Code: "PROCESS_HANDLE_MISMATCH"}); out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" {
+	if out, err := ConnectorRead(nil, &processdomain.Failure{Code: "PROCESS_HANDLE_MISMATCH"}); out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" {
 		t.Fatal("read failure")
 	}
 }

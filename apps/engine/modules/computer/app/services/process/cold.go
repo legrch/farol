@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -45,7 +46,7 @@ func (c *Connector) cold(ctx context.Context, lease *ReadLease, query ReadQuery)
 	if !result.Scope.BelongsTo(scope.ConnectionID) {
 		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
-	var workspace ObservationWorkspace
+	var workspace client.ObservationWorkspace
 	if !result.Intent.Seal.Full {
 		workspace, err = c.d.Observe(result.Intent.Seal)
 		if err != nil || workspace == nil {

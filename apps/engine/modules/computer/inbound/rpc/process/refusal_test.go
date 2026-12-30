@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
@@ -18,7 +18,7 @@ func TestProcessOutcomeKeepsClosedCodes(t *testing.T) {
 	}{
 		"contract":      {&processct.Failure{Code: "PROCESS_HANDLE_MISMATCH", Outcome: "refused"}, "refused", "PROCESS_HANDLE_MISMATCH", ""},
 		"contract-lost": {&processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown"}, "unknown", "PROCESS_OUTCOME_UNKNOWN", ""},
-		"service":       {&service.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "bogus"}, "refused", "PROCESS_NATIVE_REFUSED", "unclassified"},
+		"service":       {&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "bogus"}, "refused", "PROCESS_NATIVE_REFUSED", "unclassified"},
 		"authority":     {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED", ""},
 		"raw":           {errors.New("raw /private"), "unknown", "PROCESS_OUTCOME_UNKNOWN", ""},
 	} {
@@ -29,7 +29,7 @@ func TestProcessOutcomeKeepsClosedCodes(t *testing.T) {
 	}
 	// The service refuses facts that contradict their state; the caller is told
 	// what this adapter's own unknown outcome says.
-	judged, own := ProcessOutcome(processct.ConnectorFailure(&service.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true})), ProcessOutcome(unknown())
+	judged, own := ProcessOutcome(processct.ConnectorFailure(&processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true})), ProcessOutcome(unknown())
 	if !reflect.DeepEqual(judged, own) || own.Status != "unknown" {
 		t.Fatal(judged, own)
 	}

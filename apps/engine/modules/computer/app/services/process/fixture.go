@@ -1,6 +1,9 @@
 package process
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
 
 // Fixture is a test seam: it builds an Attempt in a given state, and Inspect
 // and Edit read and change one, so composition tests can stage ledger
@@ -11,7 +14,7 @@ type Fixture struct {
 	Generation                                  uint64
 	Origin                                      ConnectorReservationScope
 	Service                                     *Service
-	Workspace                                   ObservationWorkspace
+	Workspace                                   client.ObservationWorkspace
 	Capturing, PublishAttempted                 bool
 	Cancelling, CancelUnknown                   bool
 	Result                                      *TerminalResult

@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func prepareFull(t *testing.T, home, cwd, script string) processsvc.Prepared {
+func prepareFull(t *testing.T, home, cwd, script string) client.Prepared {
 	t.Helper()
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
@@ -38,7 +38,7 @@ func prepareFull(t *testing.T, home, cwd, script string) processsvc.Prepared {
 func TestFullRefusesWithdrawalBeforeStart(t *testing.T) {
 	home := t.TempDir()
 	launch := prepareFull(t, home, home, "touch unexpected")
-	request := processsvc.SpawnRequest{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return errors.New("withdrawn") }}
+	request := client.Spawn{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return errors.New("withdrawn") }}
 	if _, err := launch.Spawn(t.Context(), request); err == nil {
 		t.Fatal("withdrawn launch")
 	}
@@ -51,15 +51,15 @@ func TestFullRefusesWithdrawalBeforeStart(t *testing.T) {
 	}
 }
 
-func waitFull(t *testing.T, child processsvc.Child) *processsvc.Observation {
+func waitFull(t *testing.T, child client.Child) *processdomain.Observation {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := child.(processsvc.ChildCompletion).WaitForCompletion(ctx); err != nil {
+	if err := child.(client.ChildCompletion).WaitForCompletion(ctx); err != nil {
 		t.Fatal(err)
 	}
-	observed, err := child.Read(ctx, processsvc.Window{})
-	if err != nil || !observed.Waited || observed.Supervisor != processsvc.SupervisorExited || observed.DescendantCleanup != processsvc.CleanupUnverified {
+	observed, err := child.Read(ctx, client.Window{})
+	if err != nil || !observed.Waited || observed.Supervisor != processdomain.SupervisorExited || observed.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatal("missing or overstated supervision", err)
 	}
 	return observed
@@ -73,7 +73,7 @@ func TestFullLoginOutsideFoldersAndLoopback(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); _, _ = w.Write([]byte("loopback")) }))
 	defer server.Close()
 	launch := prepareFull(t, home, cwd, `printf '%s\n%s\n' "$HOME" "$PATH"; cat '`+outside+`/sample'; /usr/bin/curl -q -fsS --noproxy '*' '`+server.URL+`'`)
-	request := processsvc.SpawnRequest{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return nil }}
+	request := client.Spawn{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return nil }}
 	child, err := launch.Spawn(t.Context(), request)
 	must(t, err)
 	if _, err = launch.Spawn(t.Context(), request); err == nil {
@@ -89,7 +89,7 @@ func TestFullRunningWithdrawal(t *testing.T) {
 	home := t.TempDir()
 	launch := prepareFull(t, home, home, "exec /bin/sleep 60")
 	var withdrawn atomic.Bool
-	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error {
+	child, err := launch.Spawn(t.Context(), client.Spawn{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error {
 		if withdrawn.Load() {
 			return errors.New("withdrawn")
 		}
@@ -129,7 +129,7 @@ func TestFullMissingDirectoryBeforeSpawn(t *testing.T) {
 	seal := launch.Seal()
 	must(t, os.Remove(cwd))
 	checks := 0
-	request := processsvc.SpawnRequest{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
+	request := client.Spawn{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
 	child, err := launch.Spawn(t.Context(), request)
 	var failure *processdomain.NativeFailure
 	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != processdomain.RefusalHelperPreflight || checks == 0 {
@@ -165,7 +165,7 @@ func TestFullInteractiveWritesAndClosesOriginalPipe(t *testing.T) {
 	in := processdomain.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}
 	launch, err := Full(t.Context(), anchorClock{}, snapshot, in, home, "/bin/bash", []string{"HOME=" + home})
 	must(t, err)
-	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(10 * time.Second), Check: func(context.Context) error { return nil }})
+	child, err := launch.Spawn(t.Context(), client.Spawn{Deadline: time.Now().Add(10 * time.Second), Check: func(context.Context) error { return nil }})
 	must(t, err)
 	input := child.(*Child)
 	must(t, input.Input(t.Context(), "one", false))
@@ -179,10 +179,10 @@ func TestFullInteractiveWritesAndClosesOriginalPipe(t *testing.T) {
 func TestFullOutputOverLimitStillExitsWithTail(t *testing.T) {
 	home := t.TempDir()
 	launch := prepareFull(t, home, home, "/bin/dd if=/dev/zero bs=65536 count=65 2>/dev/null && printf end")
-	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(20 * time.Second), Check: func(context.Context) error { return nil }})
+	child, err := launch.Spawn(t.Context(), client.Spawn{Deadline: time.Now().Add(20 * time.Second), Check: func(context.Context) error { return nil }})
 	must(t, err)
 	observation := waitFull(t, child)
-	tail, err := child.Read(t.Context(), processsvc.Window{Tail: true})
+	tail, err := child.Read(t.Context(), client.Window{Tail: true})
 	if err != nil || observation.ExitCode == nil || *observation.ExitCode != 0 || tail.StdoutDropped != 33*65536+3 || !strings.HasSuffix(string(tail.Stdout), "end") || tail.OutputLimitReached {
 		t.Fatal("missing bounded end", err)
 	}
