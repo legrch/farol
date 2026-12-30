@@ -89,6 +89,8 @@ func (s *Service[A]) close(ctx context.Context, cmd CloseCommand, acknowledge fu
 	s.closedSequence++
 	s.closed = &Closed[A]{Binding: cmd.Binding, Publication: slot.publication, OwnerID: cmd.OwnerID, ComputerID: cmd.ComputerID,
 		Ledger: ledger, Attachment: slot.attachment, sequence: s.closedSequence}
+	// The receipt of an earlier close never answers for this one.
+	s.closedParentID, s.closedOperationID, s.closedDigest = "", "", ""
 	// The original endpoint close and journal withdrawal already acknowledged.
 	// Presentation refusal can hide stopped health, never erase that Close.
 	if cmd.OwnerStop && slot.owner != nil && slot.owner.ConfirmOwnerStop(ctx) == nil {

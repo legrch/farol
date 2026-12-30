@@ -264,6 +264,11 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 // slot stays closed and its origin is kept, but no digest can verify it.
 func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
 	h := newHarness(t)
+	h.open("earlier")
+	if _, err := For(h.service, func(string) (string, error) { return "digest-earlier", nil }).Close(context.Background(), CloseCommand{OperationID: "close-earlier",
+		Binding: h.binding, OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent-earlier"}); err != nil {
+		t.Fatal(err)
+	}
 	h.open("first")
 	failed := func(string) (string, error) { return "", errors.New("encode") }
 	_, err := For(h.service, failed).Close(context.Background(), CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
@@ -274,6 +279,10 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 	q := VerifyOriginalCloseQuery{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
 	if _, err := h.service.VerifyOriginalClose(context.Background(), q); !errors.Is(err, errUnavailable) {
 		t.Fatal("verified an unacknowledged Close", err)
+	}
+	earlier := VerifyOriginalCloseQuery{ParentID: "parent-earlier", OperationID: "close-earlier", ReceiptDigest: "digest-earlier", BackendGeneration: "backend", RuntimeID: "runtime"}
+	if _, err := h.service.VerifyOriginalClose(context.Background(), earlier); !errors.Is(err, errUnavailable) {
+		t.Fatal("the receipt of an earlier Close answers for this one", err)
 	}
 }
 
