@@ -41,6 +41,44 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 	}
 }
 
+func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
+	ctx := context.Background()
+	e := start(t)
+	id := e.created("first")
+	e.codex.end("first", task.Completed, "first answer")
+	if out, err := For(e.Service, allowed).Continue(ctx, ContinueCommand(following(id, "first", "second"))); err != nil || out.Receipt.State != task.Known {
+		t.Fatal(out, err)
+	}
+	e.codex.end("second", task.Completed, "second answer")
+	second := e.status(id)
+	// The acknowledgement names the first turn and the post-launch history
+	// check fails. The new turn has no message ID to prove it on recovery.
+	e.codex.stale, e.codex.lost = "turn-first", "recorded"
+	third := ContinueCommand(following(id, "second", "third"))
+	if out, err := For(e.Service, allowed).Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
+		t.Fatal(out, err)
+	}
+	e.codex.stale, e.codex.lost = "", ""
+	pending := e.bytes()
+	e = e.restart()
+	call := For(e.Service, allowed)
+	if got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "third"}); !errors.Is(err, task.ErrUnknown) || got != nil {
+		t.Fatal("third inherited an answer", got, err)
+	}
+	if s := e.status(id); s.Row.Pending != task.Continue || s.Row.DispatchID != "second" || s.Row.Lifecycle != task.Completed || s.Reference != second.Reference {
+		t.Fatal(s)
+	}
+	if got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "second"}); err != nil || got.Text != "second answer" {
+		t.Fatal(got, err)
+	}
+	if out, err := call.Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
+		t.Fatal(out, err)
+	}
+	if _, err := call.Create(ctx, creating("other")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 3 || !bytes.Equal(pending, e.bytes()) {
+		t.Fatal("folder released, launch repeated or journal changed", err, e.codex.sent())
+	}
+}
+
 // Another task took the folder since the turn ended.
 func TestContinueDoesNotShareTheFolder(t *testing.T) {
 	e := start(t)

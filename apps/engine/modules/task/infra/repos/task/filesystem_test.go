@@ -5,8 +5,10 @@ package task
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -279,6 +281,54 @@ func TestFilesystemLogicFollowupRetainsOldResult(t *testing.T) {
 		})
 	}
 }
+func TestLaunchReferenceBelongsToOneRun(t *testing.T) {
+	j, m := filesystemFixture(t)
+	first := filesystemLaunch(t, j, task.Codex)
+	filesystemComplete(t, j)
+	for epoch, id := range []string{"second", "third"} {
+		before, err := j.Read(filesystemCtx, "task")
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, _ := filesystemCreate(task.Codex)
+		i.OperationID, i.Action, i.Expected = id, task.Continue, before.Task.Reference
+		i.Admission.TaskEpoch, i.Admission.TurnID = uint64(epoch+2), "farol-"+id
+		prepared := before.Task
+		prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		if _, err := j.Admit(filesystemCtx, i, before.Revision, prepared); err != nil {
+			t.Fatal(err)
+		}
+		next := prepared
+		next.Run = task.Run{Reference: filesystemReference(task.Codex, id), DispatchID: id, Lifecycle: task.Running}
+		if id == "third" {
+			pending := bytes.Clone(m.data)
+			next.Reference = first.Reference
+			stale := task.Receipt{State: task.Known, Reference: first.Reference, Lifecycle: task.Running}
+			if err := j.Progress(filesystemCtx, id, first.Reference); !errors.Is(err, task.ErrIdentity) {
+				t.Fatal("stale progress", err)
+			}
+			if err := j.Finish(filesystemCtx, id, stale, next); !errors.Is(err, task.ErrIdentity) {
+				t.Fatal("stale settlement", err)
+			}
+			if !bytes.Equal(pending, m.data) {
+				t.Fatal("changed the pending journal")
+			}
+			return
+		}
+		if err := j.Progress(filesystemCtx, id, next.Reference); err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Finish(filesystemCtx, id, task.Receipt{State: task.Known, Reference: next.Reference, Lifecycle: task.Running}, next); err != nil {
+			t.Fatal(err)
+		}
+		filesystemComplete(t, j)
+		// Captured before the ownership check for this ordinary two-run journal.
+		if got := fmt.Sprintf("%x", sha256.Sum256(m.data)); got != "10cc87211ab66bcd203a7444d811700d38e8c94cffad4acd86f73b546dab7eb9" {
+			t.Fatal("journal bytes changed", got)
+		}
+	}
+}
+
 func TestFilesystemLogicProgressRefusalKeepsPending(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	i, next := filesystemCreate(task.Codex)

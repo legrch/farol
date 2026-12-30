@@ -352,7 +352,7 @@ func (j *Filesystem) Progress(ctx context.Context, id string, ref task.Reference
 		if err != nil {
 			return false, err
 		}
-		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) {
+		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, ref) {
 			return false, task.ErrIdentity
 		}
 		if op.Lineage == ref {
