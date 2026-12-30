@@ -60,9 +60,9 @@ not widen supported product dependencies to make a fixture pass.
 copy of `process.go` pinned by the qualified v30 record and unchanged in
 `macos-26A434-arm64-engine-watchdog-v32`. The latter includes the
 Darwin image parent check and the shared watchdog for Full commands, and is qualified natively.
-The current `macos-26A434-arm64-engine-watchdog-v33` record
-updates the Full preparation and watchdog start hashes. Its native qualification
-is pending. The fixture SHA-256 is
+The current `macos-26A434-arm64-engine-watchdog-v34` record
+adds the open input and the rolling output of Full commands and is qualified
+natively as well. The fixture SHA-256 is
 `82c19713389ee589b1e1c77316730806daeed4c73c4e711785e225b3df0a2c58`,
 the independent platform pin. Beyond import paths, it differs from the
 natively qualified v28 source in the separate limits of the wrapped command. It changes only with a reviewed native
