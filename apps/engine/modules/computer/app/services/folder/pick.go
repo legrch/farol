@@ -64,3 +64,20 @@ func (s *Service) take(id string) *Picked {
 	}
 	return &held.picked
 }
+
+const (
+	PickChosen    PickAnswer = "chosen"
+	PickCancelled PickAnswer = "cancelled"
+	pickInvalid   PickAnswer = "invalid"
+)
+
+// refusal is why a pick names no folder, empty when it does.
+func (p *Picked) refusal() string {
+	switch {
+	case p != nil && p.Answer == PickCancelled:
+		return rules.CodeCancelled
+	case p == nil || p.Answer != PickChosen || !authority.CanonicalPath(p.Root) || !rules.Measured(p.Identity):
+		return rules.CodeSelection
+	}
+	return ""
+}
