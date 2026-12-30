@@ -27,7 +27,7 @@ func admission(t *testing.T, s *Service, fence uint64, current peer.CurrentTaskA
 
 // activate commits an admission that installs nothing.
 func activate(s *Service, fence uint64) error {
-	_, err := s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
+	_, err := (committing{root: s}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
 	return err
 }
 

@@ -439,7 +439,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.typed = typedCalls()
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root)
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *operationsvc.Service { return root.operations })
 	if err != nil {
 		panic(err)
 	}

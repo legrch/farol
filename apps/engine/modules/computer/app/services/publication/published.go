@@ -22,15 +22,15 @@ func (s *Service) Published(ctx context.Context, q PublishedQuery) (*PublishedRe
 		return nil, s.disclosed(false, s.unavailable())
 	}
 	var found wire.Publication
-	_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
+	err := Borrow(s).WithCurrent(ctx, func(held Current) error {
 		p := held.Known
-		if held.Unknown || held.Exhausted || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||
+		if held.Unknown || held.Exhausted || held.Withdrawing || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||
 			p.Approval.Generation != q.Generation {
 			return s.unavailable()
 		}
 		found = p.Publication
 		return nil
-	}})
+	})
 	if err != nil {
 		return nil, s.disclosed(false, err)
 	}

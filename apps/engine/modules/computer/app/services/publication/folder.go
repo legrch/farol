@@ -63,9 +63,9 @@ func (f Folders) Lease(ctx context.Context, publication wire.Publication) (capab
 	if f.Root == nil {
 		return nil, unpublished()
 	}
-	leased, err := f.Root.Lease(ctx, LeaseQuery{Publication: publication})
+	leased, err := f.Root.lease(ctx, publication)
 	if err != nil {
 		return nil, refused(err)
 	}
-	return leased.Lease, nil
+	return leased, nil
 }

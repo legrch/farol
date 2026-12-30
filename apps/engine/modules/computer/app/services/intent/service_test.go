@@ -307,14 +307,15 @@ func (c clockFake) Now() time.Time { return c.w.now }
 func (c clockFake) NowMillis() uint64 { return uint64(c.w.now.UnixMilli()) }
 
 func (w *world) dependencies() intentsvc.Dependencies {
+	claim := func(string) error {
+		if w.state.held {
+			return errors.New("claim under the state gate")
+		}
+		return w.at("claim")
+	}
 	return intentsvc.Dependencies{
 		Effects: &w.effects, State: &w.state, Root: w, Store: w,
-		Claim: func(operation string) error {
-			if w.state.held {
-				return errors.New("claim under the state gate")
-			}
-			return w.at("claim")
-		},
+		Claim: claim, ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
@@ -417,6 +418,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 	strip := []func(*intentsvc.Dependencies){
 		func(d *intentsvc.Dependencies) { d.Effects = nil }, func(d *intentsvc.Dependencies) { d.State = nil },
 		func(d *intentsvc.Dependencies) { d.Root = nil }, func(d *intentsvc.Dependencies) { d.Claim = nil },
+		func(d *intentsvc.Dependencies) { d.ClaimAdmission = nil },
 		func(d *intentsvc.Dependencies) { d.Store = nil }, func(d *intentsvc.Dependencies) { d.Identity = nil },
 		func(d *intentsvc.Dependencies) { d.Clock = nil }, func(d *intentsvc.Dependencies) { d.Approvals = nil },
 		func(d *intentsvc.Dependencies) { d.NewID = nil }, func(d *intentsvc.Dependencies) { d.ValidID = nil },
