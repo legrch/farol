@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // CancelCommand cancels the original attempt OperationID through its handle
@@ -111,7 +112,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	// dispatches work.
 	out, err := p.service.Stop(ctx, StopCommand{Handle: handle})
 	if err != nil {
-		if failure, ok := engine(err).(*Failure); ok && !failure.Unknown {
+		if failure, ok := engine(err).(*processdomain.Failure); ok && !failure.Unknown {
 			finish(false)
 			return nil, failure
 		}

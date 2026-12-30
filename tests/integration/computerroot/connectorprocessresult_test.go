@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
@@ -72,7 +73,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 }
 
 func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
+	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processsvc.Seal) (client.ObservationWorkspace, error) {
 		if seal.WorkspaceID != physical.seal.WorkspaceID || seal.Root != physical.seal.Root || seal.Cwd != physical.seal.Cwd {
 			return nil, errors.New("selected a replacement workspace")
 		}

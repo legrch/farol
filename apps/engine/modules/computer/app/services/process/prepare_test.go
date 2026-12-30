@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -23,7 +24,7 @@ type selectedDouble struct {
 func (p *selectedDouble) Invocation() Invocation { return p.invocation.Clone() }
 
 type preparerDouble struct {
-	scope    Scope
+	scope    client.Scope
 	selected *selectedDouble
 	calls    int
 	e        *execution
@@ -37,7 +38,7 @@ type preparerDouble struct {
 // MatchesPolicy finds the policy of a snapshot unchanged until it is changed.
 func (p *preparerDouble) MatchesPolicy(port.AccessSnapshot) bool { return !p.changed }
 
-func (p *preparerDouble) Scope() Scope { return p.scope }
+func (p *preparerDouble) Scope() client.Scope { return p.scope }
 func (p *preparerDouble) Prepare(_ context.Context, v Invocation) (Selected, error) {
 	if p.e.inCallback {
 		panic("preparation under owner gate")
@@ -56,7 +57,7 @@ func (p *preparerDouble) Prepare(_ context.Context, v Invocation) (Selected, err
 func prepareSetup(t *testing.T) (*Service, *preparerDouble, *clock, *execution, *reservation, PrepareCommand) {
 	t.Helper()
 	_, clock, e, reservation, p := setup(t)
-	scope := Scope{RuntimeID: "cli", WorkspaceID: p.seal.WorkspaceID, Root: p.seal.Root, Cwd: p.seal.Cwd, RootIdentity: p.seal.RootIdentity, Write: p.seal.Write}
+	scope := client.Scope{RuntimeID: "cli", WorkspaceID: p.seal.WorkspaceID, Root: p.seal.Root, Cwd: p.seal.Cwd, RootIdentity: p.seal.RootIdentity, Write: p.seal.Write}
 	builder := &preparerDouble{scope: scope, e: e, selected: &selectedDouble{prepared: p}}
 	s, err := NewForInvocation("operation", e, builder, reservation, &sync.Mutex{}, clock)
 	if err != nil {
@@ -67,7 +68,7 @@ func prepareSetup(t *testing.T) (*Service, *preparerDouble, *clock, *execution, 
 }
 func prepareCode(t *testing.T, err error, want string) {
 	t.Helper()
-	var local *Failure
+	var local *processdomain.Failure
 	var native *authority.Failure
 	if errors.As(err, &local) && local.Code == want || errors.As(err, &native) && native.Code == want {
 		return
@@ -174,9 +175,9 @@ func TestPrepareChangedScopeAndUnknownRefusalNeverRetry(t *testing.T) {
 			case "scope":
 				p.selected.seal.Cwd = "/workspace/code/other"
 			case "unknown":
-				p.err = &NativeFailure{Unknown: true}
+				p.err = &processdomain.NativeFailure{Unknown: true}
 			case "refused":
-				p.err = &NativeFailure{}
+				p.err = &processdomain.NativeFailure{}
 			}
 			for i := 0; i < 2; i++ {
 				out, err := s.Prepare(context.Background(), request)

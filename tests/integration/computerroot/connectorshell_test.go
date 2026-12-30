@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -129,7 +130,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 // classifies a refused preparation exactly as the process owner does.
 type shellTestFactory struct{ seam shellinfra.Fixture }
 
-func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
 	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
 	if err != nil {
 		return nil, nil, connectorPreparationFailure(err)

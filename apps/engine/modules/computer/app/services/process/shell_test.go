@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -16,7 +17,7 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"}}
-	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
+	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	})
 	confirm := func(context.Context) error { confirmed++; return nil }
@@ -39,7 +40,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
-	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
+	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}).ForShell(func(context.Context) error { return nil }, nil)
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
@@ -83,7 +84,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				f.r.before = func() { f.lease.a.Commands = authority.WorkspaceCommands }
 			}
 			selected := 0
-			on := For(NewConnector(h.d), h.slot, func(_ context.Context, l Execution, in process.ShellInput) (Prepared, ObservationWorkspace, error) {
+			on := For(NewConnector(h.d), h.slot, func(_ context.Context, l Execution, in process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
 				selected++
 				if !in.Write || l != f.lease {
 					t.Fatal("wrong write classification or lease")
@@ -154,7 +155,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var selections atomic.Int32
-	shell := For(NewConnector(h.d), h.slot, func(ctx context.Context, lease Execution, _ process.ShellInput) (Prepared, ObservationWorkspace, error) {
+	shell := For(NewConnector(h.d), h.slot, func(ctx context.Context, lease Execution, _ process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
 		if selections.Add(1) != 1 || lease != f.lease {
 			return nil, nil, errors.New("unexpected selection")
 		}

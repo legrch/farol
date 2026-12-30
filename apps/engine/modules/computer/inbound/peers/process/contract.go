@@ -36,7 +36,7 @@ type Failure struct {
 func (e *Failure) Error() string { return e.Code }
 func failure(err error) error {
 	switch v := processsvc.Boundary(err).(type) {
-	case *processsvc.Failure:
+	case *domainprocess.Failure:
 		outcome := "refused"
 		if v.Unknown {
 			outcome = "outcome_unknown"

@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -15,7 +16,7 @@ type RetainedObserver struct {
 	result    TerminalResult
 	state     State
 	current   observationGuard
-	workspace ObservationWorkspace
+	workspace client.ObservationWorkspace
 }
 
 // newRetainedObserver clones a validated result without owner or physical IO.
@@ -26,7 +27,7 @@ type RetainedObserver struct {
 // Original owner/profile/computer and workspace/root/physical identity/cwd stay
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
-func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !ValidTerminalResult(result) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -41,7 +42,7 @@ func newRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 
 // newRetained holds a result its caller has proven, with or without its output, to
 // the current READ authority.
-func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

@@ -3,10 +3,12 @@
 package process
 
 import (
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"golang.org/x/sys/unix"
 	"runtime"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // The qualified profile consumes the kernel pathname, not an alternative APFS,
@@ -29,5 +31,5 @@ func platformDescriptorPath(fd uintptr) (string, error) {
 			}
 		}
 	}
-	return "", &processsvc.NativeFailure{}
+	return "", &processdomain.NativeFailure{}
 }

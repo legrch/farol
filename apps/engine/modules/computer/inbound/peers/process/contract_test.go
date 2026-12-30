@@ -7,6 +7,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestBoundaryDTOsContainNoExecutionOrAuthoritySelector(t *testing.T) {
@@ -28,8 +29,8 @@ func TestUnknownRefusedAndNativeDetailsRemainDistinct(t *testing.T) {
 		err           error
 		code, outcome string
 	}{
-		{&processsvc.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
-		{&processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
+		{&processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
 		{authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "AUTHORITY_EXPIRED", "refused"},
 		{authority.Fail("raw /private/owned-path", "host"), "PROCESS_UNAVAILABLE", "outcome_unknown"},
 		{errors.New("raw host detail /private/owned-path"), "PROCESS_UNAVAILABLE", "outcome_unknown"},
@@ -49,7 +50,7 @@ func TestNativeRefusalDiagnosticContractMapping(t *testing.T) {
 			want = "unclassified"
 		}
 		var got *Failure
-		errors.As(failure(&processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processsvc.NativeRefusalReason(reason)}), &got)
+		errors.As(failure(&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.NativeRefusalReason(reason)}), &got)
 		if got.Code != "PROCESS_NATIVE_REFUSED" || got.Outcome != "refused" || got.Retry != "never" || got.NativeRefusalReason != want {
 			t.Fatalf("mapping lost: %#v", got)
 		}
