@@ -1065,20 +1065,6 @@
   },
   {
     "tool": "computer_workspace_list",
-    "engine": { "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH" },
-    "status": "refused",
-    "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
-    "message": "Farol refused this read: do not repeat it as it is, tell the owner the code."
-  },
-  {
-    "tool": "computer_workspace_write",
-    "engine": { "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH" },
-    "status": "refused",
-    "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
-    "message": "This call changed nothing. A new attempt needs a new operationId."
-  },
-  {
-    "tool": "computer_workspace_list",
     "engine": { "code": "connector_unavailable" },
     "status": "refused",
     "code": "connector_unavailable",

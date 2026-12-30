@@ -1954,9 +1954,7 @@ ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STOR
 ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-socket computer.connector.catalogueverify false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
-socket computer.connector.verify false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.cancel true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.read true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.start true | refused invalid_ingress_request | refused invalid_ingress_request

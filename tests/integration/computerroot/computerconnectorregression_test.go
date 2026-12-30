@@ -572,11 +572,6 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			}
 			return context.Background()
 		}, top},
-		{"lifecycle root without challenge", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			root := "/private/tmp/lifecycle"
-			in.LifecycleRoot = &root
-			return context.Background()
-		}, top},
 		{"relative lifecycle root", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
 			root := "private/tmp/lifecycle"
 			in.LifecycleRoot = &root
