@@ -34,6 +34,7 @@ func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		},
 		Execution:            connectorwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
 		AdmissionOperationID: o.AdmissionOperationId,
+		ShellRefusal:         pointer(o.ShellRefusal, same),
 		LaunchFile:           o.LaunchFile,
 		LaunchSHA256:         o.LaunchSha256,
 	}
@@ -53,7 +54,7 @@ func ExecutionToWire(e connectorwire.Execution) wire.ComputerConnectorExecution 
 // OpenedToWire is the wire's form of an opened connector.
 func OpenedToWire(o domain.Opened) wire.ComputerConnectorOpened {
 	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID,
-		CodexRead: pointer(o.CodexRead, codexReadToWire), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
+		ShellRefusal: pointer(o.ShellRefusal, same), CodexRead: pointer(o.CodexRead, codexReadToWire), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
 }
 
 // SelectedRead is what an Open reports of a slot's selected read, none without

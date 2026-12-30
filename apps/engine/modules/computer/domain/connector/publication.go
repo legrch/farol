@@ -56,6 +56,7 @@ type Opened struct {
 	Execution            wire.Execution
 	AdmissionOperationID string
 	CodexRead            *CodexRead
+	ShellRefusal         *string
 	LaunchFile           *string
 	LaunchSHA256         *string
 }

@@ -811,8 +811,19 @@ are the real ones, and the Seatbelt profile is not judged. This is a test of the
 macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
-**Qualified on macOS 27.0.1, build `26A434`, arm64.** `tooling/shell-platform.json`
-pins these files as `macos-26A434-arm64-engine-watchdog-v30`. On 25 December 2026
+**Current record.** `tooling/shell-platform.json` names
+`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v31`. On
+30 December 2026 the four commands below passed for it on the owner's Mac outside any
+sandbox. `task dev:test:tools` did not reach the Shell: its stand-in connector is refused
+before that, and so it is at the previous record. The id stays until that journey passes.
+Image parents must belong to root or the current user. None may be world-writable.
+Only `/Applications` owned by root and group admin (UID 0, GID 80) may be
+group-writable. An administrator can already replace the app there. All parents
+inside the bundle keep the stricter rule. The image digest and bundle identity
+still have to match.
+
+**Previous qualification on macOS 27.0.1, build `26A434`, arm64.** The previous
+record was `macos-26A434-arm64-engine-watchdog-v30`. On 25 December 2026
 these commands passed on the owner's Mac outside any sandbox at `64f23fb22`, and so
 did `task dev:test:tools`, which runs Shell and Git through the built engine:
 

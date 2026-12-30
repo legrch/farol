@@ -47,6 +47,7 @@ message FolderSet {
   uint32 exclusion_limit = 4;
   uint32 add_limit = 5;
   bool commands_ready = 6;
+  optional string shell_refusal = 7;
 }
 
 message SetupSteps {

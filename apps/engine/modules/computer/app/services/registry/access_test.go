@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // A request is sent once, whatever becomes of it, and only what was proven not
@@ -44,5 +45,27 @@ func TestNothingIsSentAgain(t *testing.T) {
 				t.Errorf("%s advises a repeat: %s", tool, raw)
 			}
 		}
+	}
+}
+
+func TestWithheldCommandsOnBothDiscoveryAnswers(t *testing.T) {
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
+	reason := "executable_integrity"
+	s := openWithShell(t, []string{"computer.connector.verification"}, r.exchanges, &reason)
+	if !strings.Contains(string(s.List()), "It reports when Commands are on but unavailable.") {
+		t.Fatal("missing catalogue notice")
+	}
+	for _, tool := range []string{"computer_connection_status", "computer_workspace_catalogue"} {
+		raw, err := s.Call(t.Context(), tool, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer, err := document.Decode(raw)
+		if err != nil || object(answer).Text("structuredContent.message") != "Commands are on but unavailable right now because Farol could not verify the system or the files it needs to run commands." {
+			t.Fatalf("%s: %s %v", tool, raw, err)
+		}
+	}
+	if len(s.engine.asked) != 2 {
+		t.Fatal(s.engine.asked)
 	}
 }

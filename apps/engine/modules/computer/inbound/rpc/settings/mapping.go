@@ -75,7 +75,7 @@ func state(shown service.SnapshotResult) *computerv1.SettingsState {
 	state.Document = &encoded
 	set := shown.Folders
 	state.FolderSet = &computerv1.FolderSet{Identified: set.Identified, Exclusions: set.Exclusions,
-		FolderLimit: set.FolderLimit, ExclusionLimit: set.ExclusionLimit, AddLimit: set.AddLimit, CommandsReady: set.CommandsReady}
+		FolderLimit: set.FolderLimit, ExclusionLimit: set.ExclusionLimit, AddLimit: set.AddLimit, CommandsReady: set.CommandsReady, ShellRefusal: optional(set.ShellRefusal)}
 	steps := shown.Steps
 	state.Steps = &computerv1.SetupSteps{Signin: steps.Signin, Folders: steps.Folders,
 		Connection: steps.Connection, Attachment: steps.Attachment}

@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func (stopRefusal) Error() string { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
@@ -183,4 +185,38 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	if err != nil || late.Steps != first.Steps || first.Folders.Identified != 1 || late.Folders != first.Folders || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
 		t.Fatalf("after the withdrawal and the publication: %+v %v", late, err)
 	}
+}
+
+func TestOnlyAnEnabledWithheldShellIsReportedOnce(t *testing.T) {
+	on := verified(t)
+	off := on.With("computer.commands", "none")
+	for _, first := range []*document.Object{on, off} {
+		s, _ := open(t, first)
+		var lines []string
+		BindShell(s, "executable_integrity", func(args ...any) { lines = append(lines, fmt.Sprintln(args...)) })
+		for _, doc := range []*document.Object{first, on, off, on} {
+			s.adopt(doc)
+			snapshot, err := s.Snapshot(t.Context(), SnapshotQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if doc == on {
+				want = "executable_integrity"
+			}
+			if snapshot.Folders.ShellRefusal != want || snapshot.Folders.CommandsReady != access.Describe(doc).CommandsReady {
+				t.Fatal(snapshot.Folders)
+			}
+		}
+		if len(lines) != 1 || lines[0] != "farol backend: commands unavailable executable_integrity\n" {
+			t.Fatal(lines)
+		}
+	}
+	s, _ := open(t, on)
+	BindShell(s, "", func(...any) { t.Fatal("available shell reported") })
+	BindShell(s, "/private/path", func(args ...any) {
+		if !strings.HasSuffix(fmt.Sprintln(args...), " unclassified\n") {
+			t.Fatal("unclassified native text escaped")
+		}
+	})
 }

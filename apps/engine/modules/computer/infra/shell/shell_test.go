@@ -90,8 +90,23 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
 	root := port.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
-		if Selection(context.Background(), config, fixedClock{}, root, validID) != nil {
+		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != process.RefusalConfinementPolicy {
 			t.Fatal(name, "composed a shell")
 		}
+	}
+}
+
+func TestNewKeepsTheNativeRefusal(t *testing.T) {
+	raw, launch := launchFixture(t)
+	config, err := decodeFixture(raw, launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Support.Compiler = "unsupported"
+	state := port.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
+	_, err = New(t.Context(), *config, fixedClock{}, state, validID)
+	var failure *process.NativeFailure
+	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
+		t.Fatalf("lost refusal: %v", err)
 	}
 }

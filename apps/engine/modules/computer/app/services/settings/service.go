@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -150,7 +151,9 @@ type Dependencies struct {
 
 // Service is the one writer of the settings document.
 type Service struct {
-	deps Dependencies
+	deps         Dependencies
+	shellRefusal process.NativeRefusalReason
+	logShell     func(...any)
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
 	turn gate

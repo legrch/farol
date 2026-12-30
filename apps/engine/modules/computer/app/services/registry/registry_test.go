@@ -353,8 +353,13 @@ type session struct {
 
 func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	t.Helper()
+	return openWithShell(t, capabilities, exchanges, nil)
+}
+
+func openWithShell(t testing.TB, capabilities []string, exchanges []exchange, refusal *string) session {
+	t.Helper()
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
-	launch := client.MemberLaunch{Opened: connector.Opened{
+	launch := client.MemberLaunch{Opened: connector.Opened{ShellRefusal: refusal,
 		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
 		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}

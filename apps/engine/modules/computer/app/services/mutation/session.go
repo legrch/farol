@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Records is the root's operation ledger: the connector's recovery ledger and
@@ -46,7 +47,7 @@ func WriterOf[R interface {
 type Session struct {
 	Writer   func() Writer
 	Identify func() client.ConnectorIdentity
-	Shell    func() capability.ShellSelection
+	Shell    func() (capability.ShellSelection, process.NativeRefusalReason)
 	Clock    func() port.Clock
 	// Lock gives each engine a gate of its own.
 	Lock  func() Gate
@@ -81,7 +82,11 @@ func (s Session) Ledger() repo.ConnectorLedger {
 // build. A ledger of another root refuses every Open.
 func (s Session) Composition() client.ConnectorComposition {
 	w := s.writer()
-	return client.ConnectorComposition{Write: w.Records != nil, Shell: s.Shell() != nil && w.Records != nil,
+	shell, reason := s.Shell()
+	if shell != nil {
+		reason = ""
+	}
+	return client.ConnectorComposition{Write: w.Records != nil, Shell: shell != nil && w.Records != nil, ShellRefusal: reason,
 		Foreign: w.Records != nil && !w.Joined}
 }
 

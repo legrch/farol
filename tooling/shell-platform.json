@@ -1,6 +1,6 @@
 {
   "schema": "farol-shell-platform/1",
-  "id": "macos-26A434-arm64-engine-watchdog-v30",
+  "id": "NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v31",
   "osBuild": "26A434",
   "compiler": "approved-roots-seatbelt-v1",
   "filesystemClass": "system-apfs-kernel-mount-boundaries-v1",
@@ -85,7 +85,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/platform_darwin.go",
-      "sha256": "cf0a8ea61a17ca0354ae978c20eb8eb641c60a2012a3401630063c6062163719"
+      "sha256": "a737f6624006873876d40bb8fb0b5c038d6adf370b474f74e5e9068092b902a2"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/prepare.go",

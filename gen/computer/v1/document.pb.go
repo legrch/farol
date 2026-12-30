@@ -302,6 +302,7 @@ type FolderSet struct {
 	ExclusionLimit uint32                 `protobuf:"varint,4,opt,name=exclusion_limit,json=exclusionLimit,proto3" json:"exclusion_limit,omitempty"`
 	AddLimit       uint32                 `protobuf:"varint,5,opt,name=add_limit,json=addLimit,proto3" json:"add_limit,omitempty"`
 	CommandsReady  bool                   `protobuf:"varint,6,opt,name=commands_ready,json=commandsReady,proto3" json:"commands_ready,omitempty"`
+	ShellRefusal   *string                `protobuf:"bytes,7,opt,name=shell_refusal,json=shellRefusal,proto3,oneof" json:"shell_refusal,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -376,6 +377,13 @@ func (x *FolderSet) GetCommandsReady() bool {
 		return x.CommandsReady
 	}
 	return false
+}
+
+func (x *FolderSet) GetShellRefusal() string {
+	if x != nil && x.ShellRefusal != nil {
+		return *x.ShellRefusal
+	}
+	return ""
 }
 
 type SetupSteps struct {
@@ -534,7 +542,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"\xdb\x01\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"\x97\x02\n" +
 	"\tFolderSet\x12\x1e\n" +
 	"\n" +
 	"identified\x18\x01 \x01(\rR\n" +
@@ -545,7 +553,9 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\ffolder_limit\x18\x03 \x01(\rR\vfolderLimit\x12'\n" +
 	"\x0fexclusion_limit\x18\x04 \x01(\rR\x0eexclusionLimit\x12\x1b\n" +
 	"\tadd_limit\x18\x05 \x01(\rR\baddLimit\x12%\n" +
-	"\x0ecommands_ready\x18\x06 \x01(\bR\rcommandsReady\"~\n" +
+	"\x0ecommands_ready\x18\x06 \x01(\bR\rcommandsReady\x12(\n" +
+	"\rshell_refusal\x18\a \x01(\tH\x00R\fshellRefusal\x88\x01\x01B\x10\n" +
+	"\x0e_shell_refusal\"~\n" +
 	"\n" +
 	"SetupSteps\x12\x16\n" +
 	"\x06signin\x18\x01 \x01(\bR\x06signin\x12\x18\n" +
@@ -600,6 +610,7 @@ func file_computer_v1_document_proto_init() {
 	}
 	file_computer_v1_document_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_document_proto_msgTypes[2].OneofWrappers = []any{}
+	file_computer_v1_document_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

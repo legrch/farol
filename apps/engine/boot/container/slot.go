@@ -99,13 +99,14 @@ type Connector struct {
 	status func(context.Context) (uint64, bool, error)
 	// edits and commands are the root's mutation owner as it is now, and shell
 	// the selected shell producer, nil when none was composed.
-	edits      func() mutationsvc.Writer
-	commands   func() processsvc.Writer
-	shell      func() computercapability.ShellSelection
-	codex      func() *selection.HostRead
-	handoff    func() *handoffsvc.Run
-	typed      workspacerpc.Typed
-	auditSlots chan struct{}
+	edits        func() mutationsvc.Writer
+	commands     func() processsvc.Writer
+	shell        func() computercapability.ShellSelection
+	shellRefusal processsvc.NativeRefusalReason
+	codex        func() *selection.HostRead
+	handoff      func() *handoffsvc.Run
+	typed        workspacerpc.Typed
+	auditSlots   chan struct{}
 	// home answers the ports of the slots. Composition makes it once: ports
 	// compare it.
 	home *sessionsvc.SlotHome[*ConnectorParts]
@@ -157,7 +158,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			status, err := held.Store().Status(ctx)
 			return status.Generation, status.ApprovalPresent, err
 		},
-		edits: edits, commands: commands, shell: shell, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
+		edits: edits, commands: commands, shell: shell, shellRefusal: processsvc.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: settingsAuthority(held, root),
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}},
@@ -224,7 +225,9 @@ func (c *Connector) SlotPort(slot *sessionsvc.Slot[*ConnectorParts]) sessionsvc.
 func (c *Connector) Edits() mutationsvc.Session {
 	return mutationsvc.Session{Writer: c.edits, Lock: func() mutationsvc.Gate { return &sync.Mutex{} },
 		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
-		Identify: c.identify, Shell: c.shell, Clock: func() computerport.Clock { return c.Clock }}
+		Identify: c.identify, Shell: func() (computercapability.ShellSelection, processsvc.NativeRefusalReason) {
+			return c.shell(), c.shellRefusal
+		}, Clock: func() computerport.Clock { return c.Clock }}
 }
 
 // Commands is the owner of the commands over this root. Without a writer it has

@@ -59,3 +59,32 @@ it("keeps an unknown effect for the process to report", async () => {
   );
   expect(onEffectUnknown).toHaveBeenCalledOnce();
 });
+
+it.each([
+  "computer_connection_status",
+  "computer_workspace_catalogue",
+] as const)(
+  "explains a withheld shell on %s without another operation",
+  async (kind) => {
+    const run = callGate(
+      { shellRefusal: "executable_integrity" },
+      benchCall.context,
+    );
+    const operation = vi.fn(async () => ({ status: "ok", data: {} }));
+    const answer = await run(
+      { ...metadata(), kind },
+      new AbortController().signal,
+      operation,
+    );
+    expect(operation).toHaveBeenCalledOnce();
+    expect(answer.structuredContent).toMatchObject({
+      status: "ok",
+      message:
+        "Commands are on but unavailable right now because Farol could not verify the system or the files it needs to run commands.",
+    });
+    expect(answer.content[0]).toMatchObject({
+      type: "text",
+      text: JSON.stringify(answer.structuredContent),
+    });
+  },
+);

@@ -42,6 +42,7 @@ func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		Endpoint:             EndpointFromWire(o.Endpoint),
 		Execution:            ExecutionFromWire(o.Execution),
 		AdmissionOperationID: o.AdmissionOperationId,
+		ShellRefusal:         copied(o.ShellRefusal),
 		LaunchFile:           copied(o.LaunchFile),
 		LaunchSHA256:         copied(o.LaunchSha256),
 	}

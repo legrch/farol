@@ -37,7 +37,7 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 
 func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capability.ShellSelection(nil)
-	s := Session{Writer: func() Writer { return writer }, Shell: func() capability.ShellSelection { return shell },
+	s := Session{Writer: func() Writer { return writer }, Shell: func() (capability.ShellSelection, process.NativeRefusalReason) { return shell, "" },
 		Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} }}
 	shell = func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil

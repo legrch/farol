@@ -51,7 +51,11 @@ func (a *attempt) tried(attempt capability.ToolAttempt) *attempt {
 
 // Run asks the engine and says what came of it.
 func (a *attempt) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
-	return outcome.Explain(a.tool.Name, a.tool.Kind, a.tried(attempt).ask(ctx), a.input.Flag("write"), attempt.Resent)
+	answer := outcome.Explain(a.tool.Name, a.tool.Kind, a.tried(attempt).ask(ctx), a.input.Flag("write"), attempt.Resent)
+	if reason := a.registry.offer.ShellRefusal; reason != "" && answer.Text("status") == "ok" && (a.tool.Name == "computer_connection_status" || a.tool.Name == "computer_workspace_catalogue") {
+		return answer.With("message", outcome.CommandsUnavailable(reason))
+	}
+	return answer
 }
 
 // Fail is an answer that no engine gave.

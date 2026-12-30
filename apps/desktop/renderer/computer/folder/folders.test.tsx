@@ -93,6 +93,7 @@ function setup({
   allowed = true,
   pauseReason = null as string | null,
   commands,
+  shellRefusal,
   refresh = async () => null,
 }: {
   workspaces?: ReturnType<typeof workspace>[];
@@ -101,6 +102,7 @@ function setup({
   allowed?: boolean;
   pauseReason?: string | null;
   commands?: Record<string, unknown>;
+  shellRefusal?: "executable_integrity";
   refresh?: () => Promise<null>;
 } = {}) {
   const value = settings();
@@ -116,7 +118,7 @@ function setup({
     intents: {},
     configuration: {
       ...reply,
-      folderSet: { ...reply.folderSet, identified, exclusions },
+      folderSet: { ...reply.folderSet, identified, exclusions, shellRefusal },
     },
   };
   const facade = {
@@ -250,6 +252,25 @@ describe("Folders", () => {
       HTMLButtonElement | HTMLSelectElement | HTMLInputElement
     >("button, select, input"))
       expect(control.disabled).toBe(true);
+  });
+  it("keeps Commands checked and explains a withheld shell once", () => {
+    const { host } = setup({
+      commands: { commands: "workspace", filePolicy: "approved-roots-v1" },
+      workspaces: [
+        workspace(projectId, "/approved/project", { gitHistoryApproved: true }),
+        workspace(scratchId, "/approved/scratch", { gitHistoryApproved: true }),
+      ],
+      shellRefusal: "executable_integrity",
+    });
+    expect(
+      host.querySelectorAll('input[type="checkbox"]:checked'),
+    ).toHaveLength(2);
+    expect(
+      host.textContent?.match(/Commands are on but unavailable right now/gu),
+    ).toHaveLength(1);
+    expect(host.textContent).toContain(
+      "Farol could not verify the system or the files it needs to run commands.",
+    );
   });
   it("explains the command state of the profile", () => {
     const { host } = setup({
