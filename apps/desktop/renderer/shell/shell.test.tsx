@@ -1895,7 +1895,7 @@ it("does not reopen completed Setup when the saved connection is offline", async
 });
 it("keeps the tunnel Connected while a Ping is under way", async () => {
   const data = completedBootstrap();
-  data.configuration.settings = readySettings();
+  data.configuration = published(readySettings());
   const { host, c, f } = await mount(data);
   const wait = deferred<unknown>();
   vi.mocked(f.api.configure).mockImplementation((command) =>
