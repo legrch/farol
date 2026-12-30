@@ -21,11 +21,11 @@ func (s Source) Approval(ctx context.Context, requested wire.Publication) (capab
 	if s.Native == nil {
 		return nil, s.Root.unavailable()
 	}
-	out, err := s.Root.Lease(ctx, LeaseQuery{Publication: requested})
+	out, err := s.Root.lease(ctx, requested)
 	if err != nil {
 		return nil, err
 	}
-	return out.Lease, nil
+	return out, nil
 }
 
 // CurrentAuthority asks for the native workspace at lease time, including after

@@ -37,7 +37,7 @@ type Current struct {
 
 // owner is the root's publication state.
 type owner interface {
-	WithCurrent(context.Context, app.WithCurrentQuery) (*app.WithCurrentResult, error)
+	WithCurrent(context.Context, func(app.Current) error) error
 	Identity(context.Context, app.IdentityQuery) (*app.IdentityResult, error)
 }
 
@@ -45,13 +45,7 @@ type owner interface {
 // its pointer names the root.
 type Contract struct{ owner owner }
 
-func New(service owner) *Contract {
-	// A nil owner must stay absent so that the contract refuses it.
-	if service == (*app.Service)(nil) {
-		return &Contract{}
-	}
-	return &Contract{service}
-}
+func New(service owner) *Contract { return &Contract{service} }
 
 // Identity is whom the root serves, asked of the root each time. An absent
 // owner serves nobody.
@@ -75,7 +69,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 	}
 	calls := 0
 	var inspected error
-	_, err := c.owner.WithCurrent(ctx, app.WithCurrentQuery{Inspect: func(held app.Current) error {
+	err := c.owner.WithCurrent(ctx, func(held app.Current) error {
 		if calls++; calls != 1 {
 			return ErrUnavailable
 		}
@@ -83,7 +77,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 		inspected = inspect(Current{Unknown: held.Unknown, Exhausted: held.Exhausted, Active: held.Active, Withdrawing: held.Withdrawing,
 			Published: published, Fence: fence, Revision: held.Revision, Carried: held.Known.Carried()})
 		return inspected
-	}})
+	})
 	if err == nil {
 		// Success is one completed inspection that the consumer accepted,
 		// whatever the owner made of its answer.

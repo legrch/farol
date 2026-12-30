@@ -57,6 +57,7 @@ func (s *Service) disclosed(claimed bool, err error) error {
 type renewing struct {
 	s       *Service
 	renewal *Renewal
+	slot    *Renewals // set only when attaching a started slot
 }
 
 // For binds renewal to s. A nil renewal names none.

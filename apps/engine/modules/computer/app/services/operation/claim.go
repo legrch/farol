@@ -15,10 +15,32 @@ type ClaimResult struct{}
 // one refusal and changes nothing. The context is not consulted: a claim
 // never waits and is decided by the claim set alone.
 func (s *Service) Claim(_ context.Context, cmd ClaimCommand) (*ClaimResult, error) {
-	s.gate.Lock()
-	defer s.gate.Unlock()
-	if s.revoked() || !s.valid(cmd.OperationID) || s.claimed.Claim(cmd.OperationID) != nil {
-		return nil, s.unavailable()
+	if _, err := s.claim(cmd.OperationID, nil); err != nil {
+		return nil, err
 	}
 	return &ClaimResult{}, nil
+}
+
+// AdmissionClaim binds the admission bar to the root's one claim set.
+// A barred admission is a clean refusal. Other claim errors retain their
+// original classification, since the ID may already have been used.
+func AdmissionClaim(claims func() *Service, barred func() bool) func(string) (bool, error) {
+	if claims == nil || barred == nil {
+		return nil
+	}
+	return func(id string) (bool, error) {
+		return claims().claim(id, barred)
+	}
+}
+
+func (s *Service) claim(id string, barred func() bool) (bool, error) {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	if barred != nil && barred() {
+		return false, nil
+	}
+	if s.revoked() || !s.valid(id) || s.claimed.Claim(id) != nil {
+		return false, s.unavailable()
+	}
+	return true, nil
 }

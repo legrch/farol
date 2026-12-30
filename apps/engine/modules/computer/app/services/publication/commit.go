@@ -5,14 +5,16 @@ import (
 	"errors"
 )
 
-// CommitCommand installs the result of one known publication or admission
-// at the fence revision it started from. Install runs with the fence and
-// the root state gates held and must not take either; Activate activates
-// the fence after it.
+// committing binds installation to this effect alone.
+type committing struct {
+	root    *Service
+	install func()
+}
+
+// CommitCommand names the starting fence and whether to activate it.
 type CommitCommand struct {
 	Fence    uint64
 	Activate bool
-	Install  func()
 }
 
 // CommitResult reports the commit.
@@ -20,11 +22,12 @@ type CommitResult struct{}
 
 // Commit holds the fence for the whole commit. When the fence is still the
 // withdrawn, unexhausted nonzero revision the effect started from, it runs
-// Install under the root state gate and, for an admission, activates the
+// the installation under the root state gate and, for an admission, activates the
 // fence unless a withdrawal is under way. Otherwise the known effect crossed a
 // withdrawal, or never started from one: the root becomes unknown without a
 // further fence step, nothing is installed and ErrCrossed is returned.
-func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
+func (c committing) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
+	s := c.root
 	s.fence.Lock()
 	defer s.fence.Unlock()
 	if !s.activation.Inactive(cmd.Fence) {
@@ -34,8 +37,8 @@ func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, e
 		return nil, ErrCrossed
 	}
 	s.state.Lock()
-	if cmd.Install != nil {
-		cmd.Install()
+	if c.install != nil {
+		c.install()
 	}
 	s.state.Unlock()
 	if cmd.Activate && !s.activation.Withdrawing {

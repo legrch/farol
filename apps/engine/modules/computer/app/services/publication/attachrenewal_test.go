@@ -1,53 +1,43 @@
 package publication
 
-import (
-	"context"
-	"errors"
-	"testing"
-)
+import "testing"
 
-// Attach replaces the attached renewal; Detach clears only the slot's own.
+type attachmentGate struct {
+	Gate
+	beforeUnlock func()
+}
+
+func (g attachmentGate) Unlock() {
+	g.beforeUnlock()
+	g.Gate.Unlock()
+}
+
 func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
-	older, newer := &Renewal{}, &Renewal{}
-	var olderRecord, newerRecord *Renewal
-	attach := func(r *Renewal, record **Renewal) {
-		if _, err := For(h.svc, r).AttachRenewal(context.Background(), AttachRenewalCommand{Attached: func() {
-			if !mutexHeld(&h.state) {
-				t.Fatal("attached outside R")
-			}
-			if h.svc.renewal != r {
-				t.Fatal("the slot was told before the swap")
-			}
-			*record = r
-		}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	detach := func(record *Renewal) {
-		if err := h.svc.detachRenewal(func() *Renewal { return record }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	attach(older, &olderRecord)
-	if h.svc.renewal != older || olderRecord != older {
+	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	older, newer := &Renewals{Built: &Renewal{}}, &Renewals{Built: &Renewal{}}
+	recorded := false
+	h.svc.state = attachmentGate{&h.state, func() {
+		recorded = mutexHeld(&h.state) && h.svc.renewal == older.Built && older.Renewal == older.Built
+	}}
+	session.AttachRenewal(older)
+	h.svc.state = &h.state
+	if !recorded {
 		t.Fatal("attach")
 	}
-	attach(newer, &newerRecord)
-	detach(olderRecord)
-	if h.svc.renewal != newer {
+	session.AttachRenewal(newer)
+	session.DetachRenewal(older)
+	if h.svc.renewal != newer.Built || newer.Renewal != newer.Built {
 		t.Fatal("a stale slot detached a newer renewal")
 	}
-	detach(newerRecord)
+	session.DetachRenewal(newer)
 	if h.svc.renewal != nil {
 		t.Fatal("detach")
 	}
-	attach(older, &olderRecord)
-	attach(nil, &olderRecord)
-	if h.svc.renewal != nil || olderRecord != nil {
+	session.AttachRenewal(older)
+	older.Built = nil
+	session.AttachRenewal(older)
+	if h.svc.renewal != nil || older.Renewal != nil {
 		t.Fatal("a nil renewal did not detach")
-	}
-	if err := h.svc.detachRenewal(nil); !errors.Is(err, errUnavailable) {
-		t.Fatal(err)
 	}
 }

@@ -8,12 +8,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// AmendCommand derives again what one publication carries for another owner,
-// from the approval it was published with.
-type AmendCommand struct {
-	Publication wire.Publication
-	Select      func(context.Context, authority.Approval) (any, error)
+// Amendment binds the task selection for one call.
+type Amendment struct {
+	Root   *Service
+	Select func(context.Context, authority.Approval) (any, error)
 }
+
+// AmendCommand names the publication whose selection is to change.
+type AmendCommand struct{ Publication wire.Publication }
 
 // AmendResult says whether the publication carries the new selection.
 type AmendResult struct{ Amended bool }
@@ -22,8 +24,9 @@ type AmendResult struct{ Amended bool }
 // owner. The fence, the approval and the receipt stay, so whoever is bound to the
 // publication stays bound. A publication that was withdrawn or replaced is left
 // alone. Select runs outside every gate.
-func (s *Service) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, error) {
-	if ctx == nil || ctx.Err() != nil || cmd.Select == nil {
+func (a Amendment) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, error) {
+	s := a.Root
+	if ctx == nil || ctx.Err() != nil || a.Select == nil {
 		return nil, s.unavailable()
 	}
 	s.state.Lock()
@@ -36,7 +39,7 @@ func (s *Service) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, er
 	if err != nil {
 		return nil, err
 	}
-	selected, err := cmd.Select(ctx, held.Approval)
+	selected, err := a.Select(ctx, held.Approval)
 	if err != nil {
 		return nil, err
 	}

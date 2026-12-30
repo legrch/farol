@@ -1,5 +1,5 @@
 {
-  "comment": "live-tasks.json as its readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (modules/task/infra/repos/registry): `canonical` is the exact file the registry writes back with the same revision, tasks and updatedAt, or `refused` with its error. `restore: refused` marks a record that reads but the running app cannot restore.",
+  "comment": "live-tasks.json as its readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (modules/chat/infra/repos/registry): `canonical` is the exact file the registry writes back with the same revision, tasks and updatedAt, or `refused` with its error. `restore: refused` marks a record that reads but the running app cannot restore.",
   "cases": [
     {
       "name": "golden-empty",

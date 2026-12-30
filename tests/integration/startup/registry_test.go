@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/envelope"
 )
 

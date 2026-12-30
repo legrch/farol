@@ -60,7 +60,7 @@ func (f Fixture) Withdraw() (uint64, error) { return f.s.withdraw() }
 
 // Activate activates the fence, as the commit of an admission does.
 func (f Fixture) Activate(fence uint64) error {
-	_, err := f.s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
+	_, err := (committing{root: f.s}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
 	return err
 }
 

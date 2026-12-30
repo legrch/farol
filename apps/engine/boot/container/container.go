@@ -11,10 +11,10 @@ import (
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
@@ -60,7 +60,6 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -115,13 +114,13 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	handoff                  *handoffsvc.Run
-	liveTasks                *registry.Service
+	tabs                     *registry.Service
 	operations               *chatoperation.Service
 	support                  func() *evidencerpc.Server // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	reads                    *chatread.Service
-	contexts                 *contextct.Contract
+	contexts                 *chatsession.Recovery
 	launch                   launchOwners
 	connectionOwners
 }
@@ -165,7 +164,7 @@ func (r *owners) required(launch launchcommand.Launch[*tasklaunch.Read, *shellin
 		assembly.Part{Name: "a conversation registry", Present: r.conversations != nil},
 		assembly.Part{Name: "a Computer ingress", Present: r.ingress != nil},
 		assembly.Part{Name: "a connector", Present: r.connector != nil},
-		assembly.Part{Name: "a live task registry", Present: r.liveTasks != nil},
+		assembly.Part{Name: "a ChatGPT tab registry", Present: r.tabs != nil},
 		assembly.Part{Name: "a fresh session", Present: r.fresh != nil, Optional: !launch.Fresh()},
 		assembly.Part{Name: "a settings writer", Present: r.settings != nil, Optional: stateless},
 		assembly.Part{Name: "a folder service", Present: r.folders != nil, Optional: stateless},

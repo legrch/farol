@@ -680,6 +680,85 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 	}
 }
 
+func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
+	ctx := context.Background()
+	p := newTaskPublicationFixture(t)
+	probe := probeRootClaims(t, p.ingress)
+	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}
+	entries := len(p.f.chat.journal.entries)
+	var done <-chan error
+	probe.before = func() { done = pendingWithdrawal(t, p.ingress) }
+	out, err := p.ingress.Admit(ctx, "pending", in)
+	if done == nil {
+		t.Fatal("admission did not reach the claim")
+	}
+	if withdrawal := <-done; withdrawal != nil || !operationClaimed(p.ingress, "document-change") {
+		t.Fatal("document withdrawal", withdrawal)
+	}
+	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") || p.ingress.consumed() != 0 {
+		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"), p.ingress.consumed())
+	}
+	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
+		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
+	}
+	// A fresh publication can use all three untouched IDs.
+	in.Publication = *p.publish(t, nil)
+	if out, err := p.ingress.Admit(ctx, "pending", in); err != nil || out == nil {
+		t.Fatal("fresh admission", out, err)
+	}
+}
+
+// The caller holds effects. Wait for the bar itself, not a scheduling delay.
+func pendingWithdrawal(t *testing.T, root *ComputerIngress) <-chan error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := root.root.DeactivateAfterAdmission(context.Background(), publication.DeactivateAfterAdmissionCommand{OperationID: "document-change"})
+		done <- err
+	}()
+	for deadline := time.Now().Add(time.Second); !publication.Borrow(root.root).Withdrawing(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Error("withdrawal never barred the fence")
+			break
+		}
+	}
+	return done
+}
+
+func TestWithdrawalRefusesConnectorOpenBeforeRefresh(t *testing.T) {
+	f := newTaskReadSourceFixture(t)
+	p := f.publication
+	s := readConnector(t, f, &connectorEndpointFixture{})
+	t.Cleanup(func() { _ = s.Shutdown() })
+	ctx := context.Background()
+	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}
+	// Refresh needs effects. A refused preflight must finish while we hold it.
+	p.ingress.effects.Lock()
+	done := pendingWithdrawal(t, p.ingress)
+	opened := make(chan error, 1)
+	go func() {
+		_, err := s.Open(ctx, "pending-open", in)
+		opened <- err
+	}()
+	select {
+	case err := <-opened:
+		p.ingress.effects.Unlock()
+		if err == nil || !operationClaimed(p.ingress, "pending-open") {
+			t.Error("expected refusal after the Open claim", err)
+		}
+	case <-time.After(time.Second):
+		p.ingress.effects.Unlock()
+		t.Error("Open waited for refresh during withdrawal", <-opened)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	in.Publication = *p.publish(t, nil)
+	if out, err := s.Open(ctx, "fresh-open", in); err != nil || out == nil {
+		t.Fatal("fresh Open", out, err)
+	}
+}
+
 // rootClaimSite is which root locks the caller held when a claim began.
 type rootClaimSite struct{ effects, fence, projection bool }
 
@@ -687,13 +766,18 @@ type rootClaimSite struct{ effects, fence, projection bool }
 // probe: each claim records the root locks its caller holds, then takes the
 // root state lock as the claim set's one gate.
 type rootClaimProbe struct {
-	root  *ComputerIngress
-	sites []rootClaimSite // guarded by root.mu
+	root   *ComputerIngress
+	sites  []rootClaimSite // guarded by root.mu
+	before func()
 	// claimed runs once, just after the next claim.
 	claimed func()
 }
 
 func (g *rootClaimProbe) Lock() {
+	if hook := g.before; hook != nil {
+		g.before = nil
+		hook()
+	}
 	site := rootClaimSite{effects: mutexHeld(&g.root.effects), fence: mutexHeld(&g.root.guard.mu), projection: writeHeld(&g.root.approvalProjection)}
 	g.root.mu.Lock()
 	g.sites = append(g.sites, site)

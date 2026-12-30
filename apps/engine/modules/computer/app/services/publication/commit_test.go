@@ -16,10 +16,10 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 	install := func() {
 		fenceHeld, stateHeld, activeDuring = mutexHeld(&h.fence), mutexHeld(&h.state), h.svc.activation.Active
 	}
-	if _, err := h.svc.Commit(context.Background(), CommitCommand{Fence: fence, Install: install}); err != nil || !fenceHeld || !stateHeld || activeDuring || h.svc.activation.Active {
+	if _, err := (committing{root: h.svc, install: install}).Commit(context.Background(), CommitCommand{Fence: fence}); err != nil || !fenceHeld || !stateHeld || activeDuring || h.svc.activation.Active {
 		t.Fatal("publication commit", err, fenceHeld, stateHeld)
 	}
-	if _, err := h.svc.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true, Install: install}); err != nil || activeDuring || !h.svc.activation.Active || h.svc.unknown {
+	if _, err := (committing{root: h.svc, install: install}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: true}); err != nil || activeDuring || !h.svc.activation.Active || h.svc.unknown {
 		t.Fatal("admission commit", err)
 	}
 	for name, edit := range map[string]func(*Service){
@@ -31,7 +31,7 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 		fence, _ := h.svc.withdraw()
 		edit(h.svc)
 		installed := false
-		_, err := h.svc.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true, Install: func() { installed = true }})
+		_, err := (committing{root: h.svc, install: func() { installed = true }}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
 		if !errors.Is(err, ErrCrossed) || installed || !h.svc.unknown || h.svc.activation.Revision < fence {
 			t.Fatal(name, err, installed)
 		}
@@ -41,7 +41,7 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 	}
 	h = newHarness(t)
 	fence, _ = h.svc.withdraw()
-	if _, err := h.svc.Commit(context.Background(), CommitCommand{Fence: fence}); err != nil {
+	if _, err := (committing{root: h.svc}).Commit(context.Background(), CommitCommand{Fence: fence}); err != nil {
 		t.Fatal("commit without install", err)
 	}
 }
@@ -51,7 +51,7 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 func TestCommitRefusesRevisionZeroOnAFreshService(t *testing.T) {
 	h := newHarness(t)
 	installed := false
-	_, err := h.svc.Commit(context.Background(), CommitCommand{Fence: 0, Activate: true, Install: func() { installed = true }})
+	_, err := (committing{root: h.svc, install: func() { installed = true }}).Commit(context.Background(), CommitCommand{Fence: 0, Activate: true})
 	active, _ := h.svc.Active(context.Background(), ActiveQuery{Fence: 0})
 	if !errors.Is(err, ErrCrossed) || installed || active.Active || h.svc.activation.Active || !h.svc.unknown || h.svc.activation.Revision != 0 {
 		t.Fatal("revision zero committed", err, installed, active.Active)
