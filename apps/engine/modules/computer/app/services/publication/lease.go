@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -59,6 +60,8 @@ type lease struct {
 	revision    uint64
 	observed    bool
 }
+
+var _ capability.CurrentOwnerApproval = (*lease)(nil)
 
 // WithCurrent runs inspect over an independent copy of the owner approval
 // while the publication is still the leased one, holding the approval

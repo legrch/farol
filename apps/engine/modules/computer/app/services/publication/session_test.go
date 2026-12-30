@@ -1,4 +1,4 @@
-package publication_test
+package publication
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -48,12 +47,12 @@ type renewalClock struct{}
 
 func (renewalClock) Now() time.Time { return time.Now() }
 
-func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Service, *sync.Mutex) {
+func renewalRoot(t *testing.T, store repo.PublicationStore) (*Service, *sync.Mutex) {
 	t.Helper()
 	effects := &sync.Mutex{}
-	s, err := publication.New(publication.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(publication.Gate, func() bool) (publication.Claims, error) {
-			return publication.ClaimFunc(func(string) error { return nil }), nil
+	s, err := New(Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(Gate, func() bool) (Claims, error) {
+			return ClaimFunc(func(string) error { return nil }), nil
 		},
 		Store: store, Codec: renewalCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
 		Clock: func() port.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
@@ -65,10 +64,10 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Servic
 }
 
 // slotParts is an attachment that holds the scopes of its slot.
-type slotParts struct{ publication.Renewals }
+type slotParts struct{ Renewals }
 
-func slotSession(root *publication.Service) publication.Session[*slotParts] {
-	return publication.Session[*slotParts]{Publications: root, Slot: func(p *slotParts) *publication.Renewals { return &p.Renewals },
+func slotSession(root *Service) Session[*slotParts] {
+	return Session[*slotParts]{Publications: root, Slot: func(p *slotParts) *Renewals { return &p.Renewals },
 		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("foreign publication")
 		}}
@@ -84,7 +83,7 @@ func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
 func TestGateHoldsTheEffectsGate(t *testing.T) {
 	root, effects := renewalRoot(t, &renewalStore{})
 	cause := errors.New("cause")
-	err := (publication.Session[*slotParts]{Publications: root}).HoldPublication(func() error {
+	err := (Session[*slotParts]{Publications: root}).HoldPublication(func() error {
 		if effects.TryLock() {
 			effects.Unlock()
 			t.Fatal("publication IO outside the effects gate")
@@ -103,9 +102,9 @@ func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 	root, _ := renewalRoot(t, store)
 	c := slotSession(root)
 	var seen []string
-	attached := &publication.Renewal{Owner: renewalOwner{"attached", &seen}}
-	parts := &slotParts{publication.Renewals{Renewal: &publication.Renewal{Owner: renewalOwner{"slot", &seen}}}}
-	c.AttachRenewal(&slotParts{publication.Renewals{Built: attached}})
+	attached := &Renewal{Owner: renewalOwner{"attached", &seen}}
+	parts := &slotParts{Renewals{Renewal: &Renewal{Owner: renewalOwner{"slot", &seen}}}}
+	c.AttachRenewal(&slotParts{Renewals{Built: attached}})
 	ctx := context.Background()
 	for name, call := range map[string]struct {
 		refresh func() error
@@ -150,8 +149,8 @@ func TestRenewEndingBehindAHeldGateIsNoError(t *testing.T) {
 func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	root, _ := renewalRoot(t, &renewalStore{})
 	c := slotSession(root)
-	older, newer := &slotParts{publication.Renewals{Built: &publication.Renewal{}}}, &slotParts{publication.Renewals{Built: &publication.Renewal{}}}
-	attached := func() *publication.Renewal { return publication.FixtureOf(root).Renewal() }
+	older, newer := &slotParts{Renewals{Built: &Renewal{}}}, &slotParts{Renewals{Built: &Renewal{}}}
+	attached := func() *Renewal { return FixtureOf(root).Renewal() }
 	c.AttachRenewal(older)
 	c.AttachRenewal(newer)
 	c.DetachRenewal(older)
@@ -162,5 +161,24 @@ func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	c.DetachRenewal(newer)
 	if attached() != nil {
 		t.Fatal("the current slot did not detach its scope")
+	}
+}
+
+func TestHoldPublicationRunsUnderTheEffectsGate(t *testing.T) {
+	h := newHarness(t)
+	session := Session[int]{Publications: h.svc}
+	held := false
+	if err := session.HoldPublication(func() error { held = mutexHeld(&h.effects); return nil }); err != nil || !held {
+		t.Fatal(err, held)
+	}
+	refused := errors.New("refused")
+	if err := session.HoldPublication(func() error { return refused }); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if err := session.HoldPublication(nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+	if mutexHeld(&h.effects) {
+		t.Fatal("effects left held")
 	}
 }
