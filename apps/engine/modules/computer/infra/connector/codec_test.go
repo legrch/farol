@@ -36,6 +36,7 @@ func TestTheMappingGoesBothWays(t *testing.T) {
 	next := 0
 	fill(reflect.ValueOf(&full).Elem(), &next)
 	without := full
+	without.ShellRefusal = nil
 	without.CodexRead, without.LaunchFile, without.LaunchSha256 = nil, nil, nil
 	for _, value := range []wire.ComputerConnectorOpened{full, without} {
 		if !reflect.DeepEqual(openedFromWire(value), mapping.OpenedFromWire(value)) {

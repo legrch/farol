@@ -63,3 +63,12 @@ func TestReadOnly(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestCommandsUnavailableKeepsNativeTextPrivate(t *testing.T) {
+	for _, reason := range []string{"admission_policy", "confinement_policy", "directory_policy", "filesystem_policy", "runtime_integrity", "executable_integrity", "/private/path"} {
+		said := CommandsUnavailable(reason)
+		if !strings.HasPrefix(said, "Commands are on but unavailable right now because ") || strings.Contains(said, reason) || strings.Count(said, ".") != 1 {
+			t.Error(said)
+		}
+	}
+}

@@ -123,8 +123,10 @@ func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 		return nil, err
 	}
 	s.frozen.gitRuntime = resources
-	if support.ProtectedBundle != nil && s.inspect(ctx) != nil {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+	if support.ProtectedBundle != nil {
+		if err := s.inspect(ctx); err != nil {
+			return nil, refusalAt(err, processsvc.RefusalConfinementPolicy)
+		}
 	}
 	return s, nil
 }

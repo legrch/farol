@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NativeRefusalReasonSchema } from "../operations/refusal.ts";
 import { CanonicalTimestampSchema, IdentifierSchema } from "./scalar.ts";
 import {
   ApprovedProductWorkspaceSchema,
@@ -91,6 +92,7 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
           exclusionLimit: z.uint32(),
           addLimit: z.uint32(),
           commandsReady: z.boolean(),
+          shellRefusal: NativeRefusalReasonSchema.optional(),
         })
         .optional(),
       steps: z

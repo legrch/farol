@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // OpenCommand opens the backend lifetime's connector slot. The caller has
@@ -247,7 +248,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		return nil, err
 	}
 	// Written: every failure below is unknown.
-	opened, err := s.start(ctx, cmd, origin, slot, owner, launch)
+	opened, err := s.start(ctx, cmd, origin, slot, owner, launch, composition.ShellRefusal)
 	if err != nil {
 		guard.Close()
 		return nil, connector.AfterPublication(err)
@@ -258,7 +259,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch) (connector.Opened, error) {
+func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err
@@ -286,6 +287,10 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 	slot.opened = connector.Opened{Endpoint: endpoint, AdmissionOperationID: cmd.OperationID, CodexRead: codexRead,
 		Execution: wire.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
 			TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}}
+	if launch.Approval.Commands == authority.WorkspaceCommands && launch.Admission.Policy.Commands == authority.NoCommands {
+		word := string(process.ParseNativeRefusalReason(string(reason)))
+		slot.opened.ShellRefusal = &word
+	}
 	if cmd.LifecycleRoot != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {
 			return connector.Opened{}, err

@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Explain adds the message to an answer that has none yet. write is what a
@@ -206,4 +207,23 @@ func searched(data *document.Object) string {
 		notes = append(notes, "Not searched: "+passed+".")
 	}
 	return join(append(notes, "A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths.")...)
+}
+
+// CommandsUnavailable explains a launch refusal without echoing any native text.
+func CommandsUnavailable(reason string) string {
+	const start = "Commands are on but unavailable right now because "
+	switch process.ParseNativeRefusalReason(reason) {
+	case process.RefusalExecutableIntegrity:
+		return start + "Farol could not verify the system or the files it needs to run commands."
+	case process.RefusalDirectoryPolicy, process.RefusalFilesystemPolicy:
+		return start + "Farol could not verify the folder where it is installed."
+	case process.RefusalRuntimeIntegrity:
+		return start + "Farol could not verify the tools it needs to run commands."
+	case process.RefusalAdmissionPolicy:
+		return start + "this profile does not support running commands."
+	case process.RefusalConfinementPolicy:
+		return start + "Farol could not confirm that commands would stay within the approved limits."
+	default:
+		return start + "Farol could not complete its safety checks."
+	}
 }

@@ -29,7 +29,11 @@ var (
 )
 
 // Offer is what of the tools one connection can serve.
-type Offer struct{ served map[string]bool }
+type Offer struct {
+	served map[string]bool
+	// ShellRefusal explains a withheld launch. It grants no method.
+	ShellRefusal string
+}
 
 // Judge reads what the engine says it serves on this connection. codex says
 // that the connection was opened with a selected Codex turn.

@@ -76,6 +76,11 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
         action confirmations; Farol enforces your approved access. Command
         access is shared by all workspaces.
       </p>
+      {page.commandsUnavailable && (
+        <p className="description" role="status">
+          {page.commandsUnavailable}
+        </p>
+      )}
       {commands.note === "select" && (
         <p className="description" role="status">
           Select Commands to enable Git and user settings for the approved

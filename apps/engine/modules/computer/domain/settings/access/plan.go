@@ -137,6 +137,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 type FolderSet struct {
 	Identified, Exclusions, FolderLimit, ExclusionLimit, AddLimit uint32
 	CommandsReady                                                 bool
+	ShellRefusal                                                  string
 }
 
 // Describe includes every saved folder in command consent. Only an

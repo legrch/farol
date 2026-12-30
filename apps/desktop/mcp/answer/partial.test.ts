@@ -391,3 +391,17 @@ it.each([
 ])("says nothing of a .git file where Git was not sent by one", (said) => {
   expect(read([...Buffer.from(said)]).message).toBeUndefined();
 });
+
+it("keeps launch advice out of other answers and preserves unknown outcomes", () => {
+  const ok = { status: "ok", data: {} };
+  const reason = { shellRefusal: "directory_policy" as const };
+  expect(explainAnswer("computer_workspace_catalogue", ok)).toEqual(ok);
+  expect(explainAnswer("computer_workspace_list", ok, reason)).toEqual(ok);
+  expect(explainAnswer("computer_connection_status", ok, reason)).toMatchObject(
+    { message: expect.stringContaining("folder where it is installed") },
+  );
+  const unknown = { status: "unknown", code: "timeout" };
+  expect(explainAnswer("computer_connection_status", unknown, reason)).toEqual(
+    explainAnswer("computer_connection_status", unknown),
+  );
+});

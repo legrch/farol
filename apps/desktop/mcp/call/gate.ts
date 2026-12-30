@@ -169,6 +169,7 @@ async function answerCall(
       if (answer) {
         const response = explainAnswer(metadata.kind, answer, {
           resent: sending.resent,
+          shellRefusal: options?.shellRefusal,
         });
         result = encode(response, response.status !== "ok");
       } else {

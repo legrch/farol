@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
@@ -176,7 +177,7 @@ func (r *nativeRuntime) tunnelState() tunnel.State {
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
 // own, and selects it; a launch without usable support selects no Shell.
-func (a *settingsArea) readShell() computercapability.ShellSelection {
+func (a *settingsArea) readShell() (computercapability.ShellSelection, process.NativeRefusalReason) {
 	computer := a.stores.computer
 	host := shellinfra.Host(a.launch.Shell, shellinfra.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
 	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
@@ -237,7 +238,7 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 	}
 	// connect: the connector reads both when it is called, never during start.
 	r.ingress.mutations = r.mutations
-	r.ingress.processes = settings.readShell()
+	r.ingress.processes, r.connector.shellRefusal = settings.readShell()
 	return nil
 }
 
@@ -272,6 +273,7 @@ func (c folderConnector) Running() bool {
 // takes their edit, and retirement freezes it; elsewhere an edit is refused
 // before anything is saved.
 func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
+	settingssvc.BindShell(area.writer, r.connector.shellRefusal)
 	published := publication.Folders{Root: r.ingress.root}
 	edits, err := computerdelivery.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)

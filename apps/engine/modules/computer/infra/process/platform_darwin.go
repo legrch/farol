@@ -63,7 +63,13 @@ func (nativePlatformFacts) backend(ctx context.Context) (string, error) {
 	return path, nil
 }
 
-// Image parents must be system/owner-owned without group/world write access.
+func platformParentMode(path string, uid, gid uint32, mode os.FileMode) bool {
+	// An admin can already replace the application in macOS's shared /Applications.
+	// The image still has to match its digest and the bundle its identity.
+	return mode.Perm()&0002 == 0 && (mode.Perm()&0020 == 0 || path == "/Applications" && uid == 0 && gid == 80)
+}
+
+// Image parents must belong to root or the current user.
 // Open each component without following symlinks; the release supplies canonical
 // paths. These held descriptors still do not make pathname exec atomic.
 func platformProtectedParent(path string) (*os.File, error) {
@@ -83,19 +89,20 @@ func platformProtectedParent(path string) (*os.File, error) {
 			return refuse()
 		}
 		st, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || (st.Uid != 0 && st.Uid != uint32(os.Geteuid())) || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
+		if !ok || (st.Uid != 0 && st.Uid != uint32(os.Geteuid())) || !info.IsDir() || !platformParentMode(parent.Name(), st.Uid, st.Gid, info.Mode()) {
 			parent.Close()
 			return refuse()
 		}
 		if component == "" {
 			continue
 		}
+		name := filepath.Join(parent.Name(), component)
 		fd, err := unix.Openat(int(parent.Fd()), component, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		parent.Close()
 		if err != nil {
 			return refuse()
 		}
-		parent = os.NewFile(uintptr(fd), component)
+		parent = os.NewFile(uintptr(fd), name)
 	}
 	info, err := parent.Stat()
 	if err != nil {
@@ -103,7 +110,7 @@ func platformProtectedParent(path string) (*os.File, error) {
 		return refuse()
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || (st.Uid != 0 && st.Uid != uint32(os.Geteuid())) || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
+	if !ok || (st.Uid != 0 && st.Uid != uint32(os.Geteuid())) || !info.IsDir() || !platformParentMode(parent.Name(), st.Uid, st.Gid, info.Mode()) {
 		parent.Close()
 		return refuse()
 	}

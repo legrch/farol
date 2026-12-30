@@ -3791,7 +3791,23 @@
         "folderLimit": { "type": "uint32" },
         "exclusionLimit": { "type": "uint32" },
         "addLimit": { "type": "uint32" },
-        "commandsReady": { "type": "boolean" }
+        "commandsReady": { "type": "boolean" },
+        "shellRefusal": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "admission_policy",
+            "confinement_policy",
+            "executable_integrity",
+            "workspace_root_identity",
+            "cwd_fence",
+            "directory_policy",
+            "filesystem_policy",
+            "runtime_integrity",
+            "helper_preflight",
+            "unclassified"
+          ]
+        }
       }
     },
     "SettingsDocumentState": {
@@ -4680,6 +4696,22 @@
         },
         "admissionOperationId": {
           "type": "id"
+        },
+        "shellRefusal": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "admission_policy",
+            "confinement_policy",
+            "executable_integrity",
+            "workspace_root_identity",
+            "cwd_fence",
+            "directory_policy",
+            "filesystem_policy",
+            "runtime_integrity",
+            "helper_preflight",
+            "unclassified"
+          ]
         },
         "codexRead": {
           "type": "TaskSelectedCodexReadSelection",

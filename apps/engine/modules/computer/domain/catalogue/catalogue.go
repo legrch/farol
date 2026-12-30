@@ -80,6 +80,11 @@ func withResult(tool Tool, offer Offer) Tool {
 }
 
 func withScope(tool Tool, offer Offer) Tool {
+	if offer.ShellRefusal != "" {
+		tool.Description += " It does not say which workspaces are Read only. It reports when Commands are on but unavailable."
+	} else {
+		tool.Description += " It does not say which workspaces are Read only, or whether the owner has Commands on: a call that needs more is refused and says so."
+	}
 	if offer.mutates() {
 		tool.Description += " This connector supports catalogue, bootstrap, list, read, search and bounded mutations."
 	} else {
@@ -232,7 +237,7 @@ var table = []Tool{
 	},
 	{
 		Name: "computer_workspace_catalogue", Title: "Find available workspaces",
-		Description: "Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority. It does not say which workspaces are Read only, or whether the owner has Commands on: a call that needs more is refused and says so.",
+		Description: "Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority.",
 		Method:      "computer.workspace.catalogue", Family: Workspace, Kind: Read,
 		Asks: "ComputerCatalogueRequest", Answers: "ComputerCatalogueResponse",
 		Always: true, Refusal: "ComputerCatalogueRefusal", adapt: withScope,

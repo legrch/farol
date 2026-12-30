@@ -108,9 +108,10 @@ This source capability does not establish installed activation or external
 qualification, and does not activate additional tools, filesystem roots or
 network access by itself.
 The selected Git image is the Command Line Tools binary under `/Library`.
-The system `/usr/bin/git` dispatcher is multiply linked, and Xcode's binary
-has a shared-writable `/Applications` ancestor; neither satisfies this image
-class. Selecting the Command Line Tools image does not widen its filesystem
+The system `/usr/bin/git` dispatcher is multiply linked. The Shell image
+parent check allows group write only on `/Applications` owned by root and
+group admin (UID 0, GID 80), with no world write. This change does not select
+Xcode's Git. Selecting the Command Line Tools image does not widen its filesystem
 access or establish a successful ordinary Git journey.
 
 ## Local candidate Bash and Git evidence

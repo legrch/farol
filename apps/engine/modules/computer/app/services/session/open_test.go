@@ -1059,3 +1059,28 @@ func TestOpenRenewalIsJoinedByShutdown(t *testing.T) {
 		t.Fatal("lifetime or ticker")
 	}
 }
+
+func TestOpenReportsOnlyWithheldWorkspaceCommands(t *testing.T) {
+	for _, tc := range []struct {
+		on, selected bool
+		want         string
+	}{{false, false, ""}, {true, true, ""}, {true, false, "executable_integrity"}} {
+		h := newHarness(t)
+		h.ports.composition = client.ConnectorComposition{Write: true, Shell: tc.selected, ShellRefusal: "executable_integrity"}
+		if tc.on {
+			h.ports.approval.Commands = authority.WorkspaceCommands
+			h.ports.approval.Capabilities = append(h.ports.approval.Capabilities, authority.Shell)
+		}
+		out, err := h.openWith(h.openCommand("open"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reason := out.Opened.ShellRefusal
+		if (reason == nil) != (tc.want == "") || reason != nil && *reason != tc.want {
+			t.Fatalf("on %t selected %t: %v", tc.on, tc.selected, reason)
+		}
+		if !tc.selected && (h.ports.launch.Admission.Policy.Commands != authority.NoCommands || slices.Contains(h.ports.launch.Admission.Policy.Capabilities, authority.Shell)) {
+			t.Fatal("diagnostic granted a command")
+		}
+	}
+}

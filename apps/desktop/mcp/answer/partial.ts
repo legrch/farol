@@ -2,6 +2,10 @@
 // on; answers.ts has the words for one that is not ok. Added beside what Go
 // said, never in its place, and read by the model on every call: keep it short.
 import { isUtf8 } from "node:buffer";
+import {
+  commandsUnavailable,
+  type NativeRefusalReason,
+} from "../../ipc/operations/refusal.ts";
 import { explainFailure } from "./answers.ts";
 
 type Fields = Record<string, unknown>;
@@ -238,7 +242,15 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
 export function explainAnswer<T extends Answer>(
   tool: string,
   answer: T,
-  { write = false, resent = false } = {},
+  {
+    write = false,
+    resent = false,
+    shellRefusal,
+  }: {
+    write?: boolean;
+    resent?: boolean;
+    shellRefusal?: NativeRefusalReason | undefined;
+  } = {},
 ): T | (T & { message?: string; data?: Fields }) {
   if (answer.message !== undefined) return answer;
   const data = answer.data as Fields | undefined;
@@ -258,7 +270,15 @@ export function explainAnswer<T extends Answer>(
         reason: String(answer.nativeRefusalReason),
       }),
     ];
-  else if (data) notes = limits(tool, data);
+  else if (data) {
+    notes = limits(tool, data);
+    if (
+      shellRefusal &&
+      (tool === "computer_connection_status" ||
+        tool === "computer_workspace_catalogue")
+    )
+      notes.push(commandsUnavailable(shellRefusal));
+  }
   const message = notes.filter(Boolean).join(" ");
   return {
     ...answer,

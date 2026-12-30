@@ -103,6 +103,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
         client.verifiedContext,
         {
           operations,
+          shellRefusal: launch.opened.shellRefusal,
           refreshWorkspaceLabels: () =>
             operations.loadWorkspaceLabels(100, true),
           workspaceLabel: (workspaceId) =>

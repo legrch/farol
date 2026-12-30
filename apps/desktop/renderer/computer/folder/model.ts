@@ -1,4 +1,5 @@
 // What the folders' page decides without drawing.
+import { commandsUnavailable } from "../../../ipc/operations/refusal";
 import { engineDown } from "../../../ipc/shell/runtime";
 import type {
   ApprovedProductWorkspace,
@@ -42,6 +43,7 @@ export type Commands = Readonly<{
 export type FoldersPage = Readonly<{
   folders: readonly Folder[];
   commands: Commands;
+  commandsUnavailable: string | null;
   /** What is said of a connection that a folder check left stopped. */
   leftStopped: Readonly<{ said: string; connect: Held }> | null;
   tooMany: string | null;
@@ -151,6 +153,10 @@ export function foldersPage(
     settings.connectors.secureMcp.runtime === null;
   return {
     folders: computer.workspaces.map(folder),
+    commandsUnavailable:
+      ready && !down && set?.shellRefusal
+        ? commandsUnavailable(set.shellRefusal)
+        : null,
     commands: {
       ready,
       held: ready

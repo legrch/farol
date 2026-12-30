@@ -87,7 +87,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	}
 	strategy, err := nativeprocess.NewRootScopedPlatformStrategy(ctx, config.Support, clock)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, errors.Join(ErrUnavailable, err)
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: nativeprocess.LiveRootIdentity}
 	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
@@ -103,9 +103,9 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) capability.ShellSelection {
+func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
 	if config == nil {
-		return nil
+		return nil, process.RefusalConfinementPolicy
 	}
 	create := New
 	if config.fenced {
@@ -113,9 +113,13 @@ func Selection(ctx context.Context, config *Config, clock port.Clock, state port
 	}
 	factory, err := create(ctx, *config, clock, state, valid)
 	if err != nil {
-		return nil
+		var failure *process.NativeFailure
+		if errors.As(err, &failure) {
+			return nil, process.ParseNativeRefusalReason(string(failure.Reason))
+		}
+		return nil, process.RefusalConfinementPolicy
 	}
-	return factory.Select
+	return factory.Select, ""
 }
 
 func bash(support nativeprocess.RootScopedPlatformSupport) (nativeprocess.ExecutablePin, bool) {

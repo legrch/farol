@@ -33,3 +33,11 @@ it("asks Go once under the call's identity, with a window only when asked", asyn
     }),
   ]);
 });
+
+it("describes the launch notice only for a withheld shell", () => {
+  const bench = toolBench({ shellRefusal: "executable_integrity" });
+  registerDiscoveryTools(bench.context);
+  expect(bench.described("computer_workspace_catalogue")).toContain(
+    "It reports when Commands are on but unavailable.",
+  );
+});
