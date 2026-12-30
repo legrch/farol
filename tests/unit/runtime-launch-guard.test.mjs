@@ -49,6 +49,29 @@ const issue = (result, prefix) =>
   result.issues.some((x) => x.startsWith(prefix));
 
 describe("semantic runtime launch ratchet", () => {
+  it("pins both account lookups to the shell adapter", () => {
+    const lookups = RUNTIME_LAUNCH_MANIFEST.launches.filter(
+      (row) =>
+        row.file === "apps/engine/modules/computer/infra/shell/account.go",
+    );
+    expect(
+      lookups.map(({ symbol, api, executable, classification, count }) => [
+        symbol,
+        api,
+        executable,
+        classification,
+        count,
+      ]),
+    ).toEqual(
+      ['"/usr/bin/dscacheutil"', '"/usr/bin/getent"'].map((executable) => [
+        "loginAccount",
+        "go.CommandContext",
+        executable,
+        "legacy-system-tool",
+        1,
+      ]),
+    );
+  });
   it("declares no callsite that still needs Python", () => {
     const rows = RUNTIME_LAUNCH_MANIFEST.launches.filter((row) =>
       ["legacy-python-active", "go-with-legacy-python"].includes(

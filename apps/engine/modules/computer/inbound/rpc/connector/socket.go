@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -102,9 +103,9 @@ type SocketMethods struct {
 	Log      MethodGroup
 }
 
-// GroupWhen is group where enabled, none otherwise.
-func GroupWhen(enabled bool, group MethodGroup) MethodGroup {
-	if !enabled {
+// ShellGroup exposes commands only when this slot selected a shell.
+func ShellGroup(selected computercapability.ShellSelection, group MethodGroup) MethodGroup {
+	if selected == nil {
 		return nil
 	}
 	return group

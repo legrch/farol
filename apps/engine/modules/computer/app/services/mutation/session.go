@@ -27,6 +27,13 @@ type Writer struct {
 	Digester   client.MutationDigester
 }
 
+// Editing reports that the connector has an edit ledger. A foreign ledger
+// still has to refuse edits that arrive on its route.
+func (w Writer) Editing() bool { return w.Records != nil }
+
+// Serves reports whether this root can use the ledger.
+func (w Writer) Serves() bool { return w.Editing() && w.Joined }
+
 // WriterOf is a mutation owner as the composing root reads it: its records,
 // whether it serves that root, and its write owners. The zero records stay
 // absent, so that every operation refuses them.
@@ -71,7 +78,7 @@ func (s Session) Identity() client.ConnectorIdentity { return s.Identify() }
 // Ledger is the composed mutation ledger of this root.
 func (s Session) Ledger() repo.ConnectorLedger {
 	w := s.writer()
-	if w.Records == nil || !w.Joined {
+	if !w.Serves() {
 		return nil
 	}
 	return w.Records
@@ -86,8 +93,8 @@ func (s Session) Composition() client.ConnectorComposition {
 	if shell != nil {
 		reason = ""
 	}
-	return client.ConnectorComposition{Write: w.Records != nil, Shell: shell != nil && w.Records != nil, ShellRefusal: reason,
-		Foreign: w.Records != nil && !w.Joined}
+	return client.ConnectorComposition{Write: w.Editing(), Shell: shell != nil && w.Editing(), ShellRefusal: reason,
+		Foreign: w.Editing() && !w.Joined}
 }
 
 // Connector is the connector mutation operations over the root's current state.
@@ -103,7 +110,7 @@ func (s Session) dependencies() ConnectorDependencies {
 	id := s.Identify()
 	d.OwnerID, d.ComputerID, d.ProfileID, d.Clock = id.OwnerID, id.ComputerID, id.ProfileID, s.Clock()
 	w := s.writer()
-	if w.Records == nil || !w.Joined {
+	if !w.Serves() {
 		return d
 	}
 	view, err := w.Records.Mutations()

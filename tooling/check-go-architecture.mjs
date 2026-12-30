@@ -329,21 +329,34 @@ const enforcementFile = "tooling/go-architecture-enforcement.json";
 const bootFiles = new Set(["boot"]);
 // boot/bind lists the typed calls that are opened, in one file for each module.
 const bindFiles = modules;
-// ADR-0005: the composition areas and the serve root. The boot limits apply.
-// Boot's own names below are written from the engine's root.
-const containerFiles = new Set(
-  "authority chat computer connector recovery release serve settings slot storage task".split(
-    " ",
-  ),
-);
-// ADR-0005: the wiring structs of serve keep exported names, because tests and a
-// fixture build them, and so do the connector and the parts of its slot. Each is
-// admitted as a struct in this one file; every other open type is still refused.
+// ADR-0002 names the owners, the module constructors and their subject splits.
+const containerFiles = new Set([
+  "container",
+  "newchat",
+  "newchatoperations",
+  "newcomputer",
+  "newcomputerauthority",
+  "newcomputerconnector",
+  "newcomputersettings",
+  "newcomputerworkspace",
+  "newservices",
+  "newtask",
+  "newtaskprofile",
+  "serve",
+  "shared",
+]);
+// Fixtures construct these owners. Only their concrete wiring structs are public.
 const serveOwners = new Map([
-  ["boot/container/chat.go", ["ChatIngress"]],
-  ["boot/container/computer.go", ["ComputerIngress"]],
-  ["boot/container/slot.go", ["Connector", "ConnectorParts"]],
-  ["boot/container/task.go", ["TaskProfile"]],
+  [
+    "boot/container/container.go",
+    [
+      "ChatIngress",
+      "ComputerIngress",
+      "Connector",
+      "ConnectorParts",
+      "TaskProfile",
+    ],
+  ],
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
@@ -582,7 +595,11 @@ function nameReports(file, zone, tokens, report) {
       file,
       `Catch-all production file name: ${stem}`,
     );
-  else if (!words.has(stem) && !namesOwnFunction(tokens, stem))
+  else if (
+    !words.has(stem) &&
+    !(inEngine(directory) === "boot/container" && containerFiles.has(stem)) &&
+    !namesOwnFunction(tokens, stem)
+  )
     report(
       "GO_FILE_WORD",
       file,

@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -75,3 +76,8 @@ const (
 	NotWritten         = delivery.NotWritten
 	PublicationUnknown = delivery.Unknown
 )
+
+// IdentityOf names the delivery owner before the store supplies a generation.
+func IdentityOf(root authority.PublicationIdentity) Identity {
+	return Identity{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
+}

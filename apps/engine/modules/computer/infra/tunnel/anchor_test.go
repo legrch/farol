@@ -94,3 +94,12 @@ func TestExitReportNamesTheClientsEnd(t *testing.T) {
 		t.Fatal("no state is not unknown")
 	}
 }
+
+func TestProgramRefusesAnUnresolvedExecutable(t *testing.T) {
+	if got := program(func() (string, error) { return "/partial", os.ErrNotExist }); got != "" {
+		t.Fatal(got)
+	}
+	if got := program(func() (string, error) { return "/engine", nil }); got != "/engine" {
+		t.Fatal(got)
+	}
+}

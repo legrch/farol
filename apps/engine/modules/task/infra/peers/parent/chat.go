@@ -45,18 +45,10 @@ func chatBinding(b conversationct.Binding) peerport.ProfileChatBinding {
 		TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
-// Entry is one retained Chat turn with the conversation object itself, which a
-// workflow compares by identity.
-type Entry struct {
-	ID           string
-	Binding      conversationct.Binding
-	Conversation *conversationct.Handle
-}
-
 // Entries reads the registry entry a captured workflow is held to.
-func Entries(registry func(handle string) (Entry, error)) peerport.WorkflowChats {
+func Entries(turns Registry) peerport.WorkflowChats {
 	return func(handle string) (peerport.WorkflowChat, error) {
-		entry, err := registry(handle)
+		entry, err := turns.Get(handle)
 		if err != nil {
 			return peerport.WorkflowChat{}, err
 		}
@@ -67,4 +59,21 @@ func Entries(registry func(handle string) (Entry, error)) peerport.WorkflowChats
 		}
 		return out, nil
 	}
+}
+
+// Registry is the Chat entry of the retained turns.
+type Registry interface {
+	Get(string) (conversationct.Turn, error)
+}
+
+// Retained projects a Chat lookup for profile admission. A failed lookup
+// has no conversation whose admission can be borrowed.
+func Retained(turns Registry) peerport.ProfileChats {
+	return Chats(func(handle string) (Turn, error) {
+		turn, err := turns.Get(handle)
+		if err != nil {
+			return Turn{}, err
+		}
+		return Turn{Binding: turn.Binding, Admission: turn.Conversation.Admission}, nil
+	})
 }

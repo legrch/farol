@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"testing"
@@ -68,10 +69,19 @@ func TestPipesWithoutAnOwnerAreNoLog(t *testing.T) {
 			t.Fatal(tc.name, "methods", host, socket)
 		}
 		tc.pipes.Close()
-		tc.pipes.Stopped(true)
-		tc.pipes.Stopped(false)
+		tc.pipes.Retired(nil)
+		tc.pipes.Retired(context.Canceled)
 	}
 	if owned.closed != 1 || !slices.Equal(owned.stopped, []bool{true, false}) {
 		t.Fatal("the owner was not told", owned.closed, owned.stopped)
+	}
+}
+
+func TestHostMethodsHaveIndependentRegistries(t *testing.T) {
+	var p Pipes
+	first := p.HostMethods()
+	first["own"] = envelope.Method{}
+	if len(p.HostMethods()) != 0 {
+		t.Fatal("shared host registry")
 	}
 }

@@ -23,6 +23,19 @@ type facade interface {
 // supplies, and reports the registered identity.
 type Retain func(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (string, conversation.Binding, error)
 
+// Registry is the Chat registry that keeps the exact promoted handle.
+type Registry interface {
+	Retain(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (conversation.Turn, error)
+}
+
+// Register reports the identity Chat retained, including any binding it assigned.
+func Register(turns Registry) Retain {
+	return func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+		turn, err := turns.Retain(id, binding, live, beforeSend)
+		return turn.ID, turn.Binding, err
+	}
+}
+
 // Chat admits previews in one Facade.
 type Chat struct {
 	facade facade

@@ -82,16 +82,29 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 
 ### 3. Composition root
 
-- `boot/` is pure composition: `boot.go` plus one file per module
-  (`computer.go`, `task.go`, `chat.go`, `release.go`), no subpackages, no
-  `_test.go` files and no `testdata/`. Whole-graph tests live under `tests/`.
+- `boot/boot.go` selects the engine role. `boot/bind` holds the typed calls in
+  `chat.go`, `computer.go` and `task.go`. The only subpackages are
+  `boot/bind` and `boot/container`. Tests and test data for the whole graph
+  belong under `tests/`.
+- In `boot/container`, `container.go` records what the engine holds,
+  `shared.go` wires shared values and `serve.go` orders startup and shutdown.
+  Each module starts in `newchat.go`, `newcomputer.go`, `newservices.go` or
+  `newtask.go`. A constructor over budget splits by subject after its module
+  name. The admitted splits are `newchatoperations.go`,
+  `newcomputerauthority.go`, `newcomputerconnector.go`,
+  `newcomputersettings.go`, `newcomputerworkspace.go` and
+  `newtaskprofile.go`.
+- Module constructors build and connect. Required owners are checked once
+  before serving. Modules own decisions and callbacks. The consumer's
+  `infra/peers` translates a neighbor's published contracts.
 - No logic: no `switch`, `for`, `select` or `go` statement; `if` only as
   `if err != nil` (including `if v, err := pkg.Open(a, b); err != nil`: one
   call of a plain selector chain declared with `:=` into a list ending in
   `err`, with no nested call, conversion, function literal, `&&` or `||` in
-  its arguments); at most one
-  top-level type per file (the module namespace type); at most 400 lines per
-  file.
+  its arguments). Each file has at most 400 lines. Outside the container
+  the module namespace is the only top-level type. The container admits private
+  wiring structs and keeps the five public owners in `container.go` for the
+  whole-graph fixtures.
 - Reusable mechanisms live in `pkg`; decisions live in modules.
 
 ### 4. Operations
@@ -288,7 +301,7 @@ request, each for the package or file that needs it:
 | `tree`                                       | `release/infra/native/tree`                                                                                                                                                                                                             |
 | `wait`                                       | `release/app/services/wait`                                                                                                                                                                                                             |
 | `activation`                                 | `computer/app/capabilities/activation`                                                                                                                                                                                                  |
-| `chat`, `computer`                           | `boot/chat.go`, `boot/computer.go` (decision 3)                                                                                                                                                                                         |
+| `chat`, `computer`                           | `boot/bind/chat.go`, `boot/bind/computer.go` (decision 3)                                                                                                                                                                               |
 | `delegation`                                 | `task/app/services/delegation`                                                                                                                                                                                                          |
 | `install`                                    | `release/infra/native/install`                                                                                                                                                                                                          |
 | `ledger`                                     | `computer/app/capabilities/ledger`                                                                                                                                                                                                      |

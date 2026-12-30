@@ -37,3 +37,17 @@ func TestOnlyAFailedSampleBeginsACheckOfTheSupervision(t *testing.T) {
 		}
 	}
 }
+
+func TestTunnelJudgeCarriesTheOwnersRefusal(t *testing.T) {
+	judge := TunnelJudge{Owner: serve(t, &world{document: unreadable()})}
+	ctx := context.Background()
+	if client, err := judge.Client(ctx, true); err != nil || client.Refused != codeUnavailable {
+		t.Fatal(client, err)
+	}
+	if admission, err := judge.Admit(ctx, "run"); err != nil || admission.Refused != codeUnavailable {
+		t.Fatal(admission, err)
+	}
+	if answer, err := judge.Judge(ctx, connector.HealthSample{}); err != nil || answer.Refused != string(connector.RefusedAppChanged) || answer.Evidence {
+		t.Fatal(answer, err)
+	}
+}

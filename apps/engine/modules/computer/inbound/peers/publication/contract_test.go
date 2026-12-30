@@ -237,3 +237,26 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	effects.Unlock()
 	<-done
 }
+
+func TestCarriedReadsTheHeldSelection(t *testing.T) {
+	service, _ := published(t)
+	if got := Carried(service); got != "carried" {
+		t.Fatal(got)
+	}
+	app.FixtureOf(service).SetKnown(nil)
+	if got := Carried(service); got != nil {
+		t.Fatal(got)
+	}
+}
+
+type failedRead struct{}
+
+func (failedRead) Held(context.Context, app.HeldQuery) (*app.HeldResult, error) {
+	return &app.HeldResult{Known: &app.Known{Task: "stale"}}, ErrUnavailable
+}
+
+func TestCarriedDropsTheAnswerOfAFailedRead(t *testing.T) {
+	if got := Carried(failedRead{}); got != nil {
+		t.Fatal(got)
+	}
+}

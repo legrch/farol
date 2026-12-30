@@ -198,3 +198,17 @@ func TestAnAbsentPublicationRefuses(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileCommandsNameTheRootAtSelection(t *testing.T) {
+	source, _ := selected()
+	p := New(source, admitted)
+	origin, turn := p.Published(codexclient.PublishedTurn{})
+	if origin.OwnerID != "owner" || turn.Current == nil {
+		t.Fatal(origin)
+	}
+	source.identity.OwnerID = "other"
+	claimed, read := p.Claim(codexclient.ProfileRead{})
+	if claimed.OwnerID != "other" || read.Source != source {
+		t.Fatal(claimed, read.Source)
+	}
+}

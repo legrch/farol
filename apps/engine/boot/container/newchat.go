@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -15,20 +14,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -38,19 +33,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
-	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
-	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
-	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
-	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	conversationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
-	intentct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
@@ -62,6 +52,15 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
+
+func newChat(lifetime context.Context, r *nativeRuntime, stores *storageArea) *chatArea {
+	return &chatArea{
+		lifetime: lifetime, launch: stores.launch, peer: stores.peer(),
+		scope:  journal.Scope{ProfileID: stores.launch.Profile.ProfileID, BackendGeneration: stores.generation},
+		stores: stores, owned: stores.owned,
+		drain: r.drainSession, freeze: r.freezeForRetirement, release: r.closeCodexRead,
+	}
+}
 
 // chatArea wires one backend's Chat: the close of a fresh session, the
 // retirement, the browser, the lifecycle, the live turns and history.
@@ -187,18 +186,6 @@ func (a *chatArea) openHistory() error {
 	})
 }
 
-// ChatIngress is one Chat owner's live turns as composition reaches them: the one
-// service of them, the published turns over it and the one sender of them. Peer,
-// Owner and Facade are what they were built with.
-type ChatIngress struct {
-	*conversation.Turns
-	peer    wire.Context
-	owner   string
-	Facade  *conversation.Facade
-	Service *turn.Service
-	Sender  *dispatch.Service
-}
-
 // Peer is the desktop context of these turns. Task's lifetime asks it.
 func (c *ChatIngress) Peer() wire.Context { return c.peer }
 
@@ -227,21 +214,6 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	return &ChatIngress{Turns: conversation.NewTurns(facade, turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 
-// readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
-// task, Computer's read intents and the sender of the turns they become. A
-// launch without a state directory has no prepared task, and so none.
-func readOnlyTask(state func(func(string) error) error, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
-	err = state(func(string) error {
-		owned, err = chatread.New(chatread.Dependencies{
-			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.New(intent.SHA256{}), Sender: turnSender{chat.Sender},
-			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
-			Clock:   systemclock.System{}, NewID: envelope.NewID,
-		})
-		return err
-	})
-	return owned, err
-}
-
 // IntentChat is one Chat facade as the read intents promote into it.
 func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
 	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
@@ -255,14 +227,11 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 		return err
 	}
 	host := connectorrpc.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	err := host.Serves(peerOf(held), held.Identity().OwnerID)
+	err := host.Serves(held.Peer(), held.Identity().OwnerID)
 	if err != nil {
 		return err
 	}
-	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
-		h, err := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding, err
-	}))
+	return intentsvc.Share(intents, IntentChat(chat.Facade, intentpeer.Register(chat)))
 }
 
 // Contexts is what one launch keeps of the context of task conversations. It is
@@ -307,80 +276,55 @@ func sealContexts(tasks *registry.Service) desktoplifetime.Step {
 	}
 }
 
-// taskLedger is the shared journal as the prepared task records its operation.
-type taskLedger struct{ ledger *chatoperation.Service }
-
-func (l taskLedger) Prepare(ctx context.Context, id string) error {
-	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
-	return err
+func (a *storageArea) journalRoot() chatrepo.Root {
+	return chatrepo.Root{Path: a.chat.Path, ProfileID: a.chat.ProfileID, Device: a.chat.Device, Inode: a.chat.Inode, OwnerUID: a.chat.OwnerUID}
 }
 
-func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
-	if err != nil {
-		return false, err
-	}
-	return got.Granted, nil
+func (a *storageArea) journalLimits() chatrepo.Limits {
+	return chatrepo.Limits{Bytes: 1048576, Records: 4096}
 }
 
-func (l taskLedger) Discard(ctx context.Context, id string) error {
-	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
-	return err
-}
-
-func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
-	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
-	if err != nil {
-		return operation.Record{}, err
-	}
-	return got.Record, nil
-}
-
-// savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
-// state directory and beside the ledger. It reads nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func (r *owners) savedChatOwner(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
-	err = state(func(directory string) error {
-		records, err := savedrepo.New(directory)
-		if err != nil {
+// openJournal opens this start's journal the one way Chat selects for it.
+func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
+	return chathandoff.OpenJournal(ctx, a.owned.fresh != nil, a.launch.HostLifetimeID,
+		func(ctx context.Context) (err error) {
+			a.owned.journal, err = chatrepo.New(ctx, a.journalRoot(), a.journalLimits())
 			return err
-		}
-		owned, err = chatsaved.New(chatsaved.Dependencies{
-			Gate: gate.New(), Records: records, Shared: sharedOperation{r.operations},
-			Clock: turnclock.System{}, Log: log.Default(),
-			// The read owner is wired below, before any command can run.
-			Reserve: func() (bool, func(), error) {
-				return chatread.Previews{Owner: r.reads}.Reserve()
-			},
-			Settings: conversationpeer.New(conversationct.New(settingssvc.Conversations{Settings: r.settings})),
-		})
-		return err
-	})
-	return owned, err
+		},
+		func(ctx context.Context) error { return a.openHandoff(ctx, chats) })
 }
 
-// taskSaved keeps the conversation that a finished task leaves.
-type taskSaved struct{ saved *chatsaved.Service }
-
-func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page saved.Shown) (saved.Known, error) {
-	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+// openHandoff opens this backend's handoff, wires its retirement, then opens
+// the journal through the handoff owner's rule and keeps the history origin of
+// a consumed predecessor. The repository is recorded from its construction, so
+// a later failure still closes it.
+func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
+	roots := handoffrepo.RootsOf(a.launch.Profile, a.chat)
+	var err error
+	a.owned.handoffRepo, err = handoffrepo.New(ctx, roots)
 	if err != nil {
-		return saved.Known{}, err
+		return err
 	}
-	return got.Known, nil
+	owner, err := chathandoff.New(a.owned.handoffRepo)
+	if err != nil {
+		return err
+	}
+	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: a.generation, BuildID: a.buildID, HostLifetimeID: a.launch.HostLifetimeID, ChildLaunchID: a.launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+	chats.handoffs, chats.binding = owner, binding
+	a.owned.retirement = chats.retirement()
+	journal := &chatrepo.Opening{Root: a.journalRoot(), Limits: a.journalLimits()}
+	opened, err := chathandoff.OpenWith(owner, journal, envelope.NewID).Open(ctx, chathandoff.OpenCommand{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
+	if err != nil {
+		return err
+	}
+	a.owned.historyOrigin, a.owned.journal = opened.History, journal.Journal
+	return nil
 }
 
-// preparedTask is the one owner of the prepared ChatGPT task, with its private
-// copies in the state directory. It touches nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
-	err = state(func(directory string) error {
-		copies, err := stagingrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
-		return err
-	})
-	return owned, err
+// ChatInspection wires the terminal recorder for the running build.
+func ChatInspection(buildID string) inspectioncommand.Dependencies {
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, BuildID: buildID, Now: time.Now})
+	dependencies := inspectioncommand.Dependencies{Now: time.Now}
+	dependencies.Bind(service)
+	return dependencies
 }

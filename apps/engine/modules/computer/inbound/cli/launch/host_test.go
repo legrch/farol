@@ -126,3 +126,9 @@ func TestHostReportsUnknownBeforeContention(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyNeedsAnOpenHostAndEveryLiveEntry(t *testing.T) {
+	if Ready(true, true, true) || Ready(false, false, true) || Ready(false, true, false) || !Ready(false, true, true) {
+		t.Fatal("unexpected method availability")
+	}
+}

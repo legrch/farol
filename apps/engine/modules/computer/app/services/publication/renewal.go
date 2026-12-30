@@ -67,3 +67,18 @@ func For(s *Service, renewal *Renewal) renewing { return renewing{s: s, renewal:
 func (r renewing) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
 	return r.s.refreshOnce(ctx, cmd, r.renewal)
 }
+
+// Attached renews the publication attached at call time, falling back to the
+// root's own publication when the root has no attached connector.
+func Attached(root *Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := root.Refresh(ctx, RefreshCommand{Attached: true})
+		return err
+	}
+}
+
+// BeforeAdmission refreshes the exact renewal bound to the connector slot.
+func (r renewing) BeforeAdmission(ctx context.Context) error {
+	_, err := r.Refresh(ctx, RefreshCommand{})
+	return err
+}

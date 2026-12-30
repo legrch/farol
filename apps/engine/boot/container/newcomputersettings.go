@@ -3,54 +3,78 @@ package container
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
-	"github.com/legrch/farol/apps/engine/boot/bind"
-	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	"github.com/legrch/farol/pkg/profile"
 
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
 	probepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/farol/pkg/lifetime"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
+
+func (a *storageArea) mutationRoot() mutationrepo.Root {
+	return mutationrepo.Root{Path: a.computer.Path, Device: a.computer.Device, Inode: a.computer.Inode, OwnerUID: a.computer.OwnerUID}
+}
+
+// stage is the stage owner over the qualified profile; it holds no descriptor
+// until a stage runs.
+func (a *storageArea) stage() (*stageinfra.Owner, error) {
+	return a.stageOwners.Get(func() (*stageinfra.Owner, error) { return stageinfra.New(a.owned.profile) })
+}
+
+// operationsLog is the log of this launch's state directory, with the reading
+// of process ends over it. A launch without one has a log that refuses every
+// call and runs nothing.
+func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *auditsvc.Lifetime {
+	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
+		Interrupted: func() map[string]time.Time { return a.owned.mutationStore.UnsettledWrites() }}
+	_ = a.launch.State(func(directory string) error {
+		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
+		return nil
+	})
+	return auditsvc.Open(lifetime, auditsvc.LifetimeDependencies{Log: auditsvc.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}})
+}
 
 // settingsArea wires the Settings mutation route of a profile qualified for
 // mutation storage.
@@ -120,9 +144,10 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
-		Changing: func() bool { return r.reserving.Held(context.Background()) }})
+		Changing: r.reserving.Changing})
 	// start: the reading, with what an older file needs.
-	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
+	fresh := area.launch.Fresh()
+	if err := settingssvc.Initialize(ctx, area.writer, fresh); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
@@ -132,17 +157,6 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	r.settings, r.settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
-}
-
-// measures lets what is measured of the chosen Codex travel beside the saved facts
-// where the launch may control tasks. One that may not still has it checked while
-// unfinished says that the owner may have to stop a task an earlier one made.
-func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
-	_ = lifetime.Owned(r.settings, func(s *settingssvc.Service) error {
-		_, err := s.Enable(context.Background(), settingssvc.EnableCommand{On: control})
-		settingssvc.Owe(s, unfinished)
-		return err
-	})()
 }
 
 // startCustody composes the one owner of the connector key. The key's folder is
@@ -155,7 +169,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	}
 	r.custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
-		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
+		Process: startsvc.Process{Tunnel: r.currentTunnel().TunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 	})
 	return nil
@@ -167,13 +181,6 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 func (r *nativeRuntime) Connect(tunnel *tunnelsvc.Service) {
 	r.tunnel = tunnel
 	tunnelsvc.Judge(tunnel, r.judge)
-}
-
-// tunnelState is what the tunnel's owner holds when it is asked, zero where no
-// tunnel was joined.
-func (r *nativeRuntime) tunnelState() tunnel.State {
-	held, _ := r.tunnel.State(context.Background(), tunnelsvc.StateQuery{})
-	return held.State
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
@@ -189,18 +196,11 @@ func SettingsSource(held rootinfra.Root, root *publication.Service) publication.
 	return publication.Source{Root: root, Native: held.Native()}
 }
 
-// settingsAuthority reads those parts at every call.
-func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, requested connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
-		return SettingsSource(held, root).Approval(ctx, requested)
-	}
-}
-
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
 func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Settings {
-	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: func() computerstore.Folders { return held.Native() }, Renew: renewal(root), Clock: held.Clock,
-		Lease: settingsAuthority(held, root)})
+	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: func() computerstore.Folders { return held.Native() }, Renew: publication.Attached(root), Clock: held.Clock,
+		Lease: publication.CurrentAuthority(root, held.Native)})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
@@ -234,13 +234,18 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 	// start: the custody of the self-test.
 	settings.configureSelfTest(baseline)
 	// verify: the profile roots, again.
-	if _, _, err := r.profile.Roots(); err != nil {
+	if err := r.checkRoots(); err != nil {
 		return err
 	}
 	// connect: the connector reads both when it is called, never during start.
 	r.ingress.mutations = r.mutations
 	r.ingress.processes, r.connector.shellRefusal = settings.readShell()
 	return nil
+}
+
+func (r *nativeRuntime) checkRoots() error {
+	_, _, err := r.profile.Roots()
+	return err
 }
 
 // openSettings opens the settings document when this start serves a state
@@ -257,15 +262,6 @@ func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) er
 	}
 	// wire: the folder commands, the change of the authority and the connection.
 	return area.launch.State(func(directory string) error { return r.startFolders(area, directory) })
-}
-
-// folderConnector reads the tunnel when it is asked, which is after Connect.
-type folderConnector struct{ runtime *nativeRuntime }
-
-// Running reports a tunnel client under way, false where no tunnel was joined.
-func (c folderConnector) Running() bool {
-	client, _ := c.runtime.tunnel.Running(context.Background(), tunnelsvc.RunningQuery{})
-	return client.Running
 }
 
 // startFolders composes the folder commands of a launch that serves a settings
@@ -287,7 +283,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		Browser: browsesvc.Folders{Publication: published, Native: r.ingress.native, Clock: r.ingress.publicationClock}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
-		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
+		Connector: r.currentTunnel(), BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
 	})
 	area.launch.Model(func(build, home string) {
@@ -297,52 +293,19 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 }
 
-// stopOwnWork ends what the writer does by itself, before the publication is closed:
-// a Restore that met it closed would lose the writer, and a check of the chosen
-// Codex amends it.
-func stopOwnWork(s *settingssvc.Service) error {
-	_, err := s.StopOwnWork(context.Background(), settingssvc.StopOwnWorkCommand{})
-	return err
+// SettingsDocuments serves the approval of the saved settings at a root, with
+// what one publication carries for Task over source.
+func SettingsDocuments(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) *publication.Documents {
+	return publication.NewDocuments(publication.DocumentDependencies{Root: root, Gate: new(sync.Mutex),
+		Tasks: TaskCarrier(held.Identity().ProfileID, source), NewID: envelope.NewID, Now: time.Now})
 }
 
-// retireSettings ends the writer's own work and the waiting of the desktop for the
-// next state, for a runtime that retires or closes.
-func retireSettings(s *settingssvc.Service) error {
-	if err := stopOwnWork(s); err != nil {
-		return err
+// SettingsMutations composes the Settings mutation owner of a root over a
+// qualified exclusive journal/native owner.
+func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.MutationOwners) (*writeOwner, error) {
+	if err := connectorrpc.Owned(root != nil); err != nil {
+		return nil, err
 	}
-	_, err := s.Quiesce(context.Background(), settingssvc.QuiesceCommand{})
-	return err
-}
-
-// typed are the methods of the typed contracts, as far as this launch has their
-// services.
-func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
-	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
-	return invocation.Open(
-		bind.Chat(bind.ChatServices{
-			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat,
-			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Service, Reads: r.reads, Browser: r.browser,
-		}),
-		bind.Session(r.fresh != nil, r.session),
-		bind.Route(r.codexRoute, claim),
-		bind.Model(r.modelRollback, claim),
-		bind.Registry(r.liveTasks),
-		bind.HandoffOwner(r.handoff.Owner()),
-		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),
-		bind.Host(r.desktopFacts),
-		bind.Settings(r.settings, claim),
-		// A launch without a settings document has no owner of the key either.
-		bind.Custody(r.custody, state, claim),
-		bind.Folders(r.folders, state, r.folderAdmissions, claim),
-		bind.Authority(r.reserving.Authority, state, claim),
-		bind.Connection(r.connection, state, claim),
-		bind.Connector(r.connector.Service),
-		bind.SelfTest(r.connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
-			return r.ingress.selfTest(r.connector)
-		})),
-		bind.Support(evidencerpc.Where(r.settings != nil && r.support != nil, r.support), claim),
-	)
+	return WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(root), Identity: held.Identity, Renew: publication.Attached(root),
+		Authority: publication.CurrentAuthority(root, held.Native), Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, operations)
 }

@@ -26,3 +26,17 @@ func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 		t.Fatal(lease, err)
 	}
 }
+
+func TestCurrentAuthorityFollowsLossOfTheNativeWorkspace(t *testing.T) {
+	h := newLeasing(t)
+	var native store.Files
+	approve := CurrentAuthority(h.svc, func() store.Files { return native })
+	native = struct{ store.Files }{}
+	if got, err := approve(t.Context(), leasePublication); err != nil || got == nil {
+		t.Fatal(got, err)
+	}
+	native = nil
+	if got, err := approve(t.Context(), leasePublication); err != errUnavailable || got != nil {
+		t.Fatal(got, err)
+	}
+}

@@ -8,11 +8,31 @@ import (
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+// executable resolves the engine once for both the anchor and the MCP server.
+var executable = sync.OnceValues(os.Executable)
+
+// Executable returns the cached engine path and its original lookup error.
+func Executable() (string, error) { return executable() }
+
+// Program leaves the program empty on lookup failure so the start refuses it.
+func Program() string {
+	return program(executable)
+}
+
+func program(executable func() (string, error)) string {
+	path, err := executable()
+	if err != nil {
+		return ""
+	}
+	return path
+}
 
 // AnchorCommand is the backend's mode that runs Anchor.
 const AnchorCommand = "tunnel-anchor"

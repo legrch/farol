@@ -18,3 +18,10 @@ func TestBoundaryHidesUnclassifiedDiagnostics(t *testing.T) {
 		t.Fatal("classified refusal lost", failure)
 	}
 }
+
+func TestProcessRetirementLeavesAnUnknownOutcomeWithoutRetry(t *testing.T) {
+	var failure *Failure
+	if !errors.As(ProcessRetirement(), &failure) || *failure != (Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		t.Fatal(failure)
+	}
+}

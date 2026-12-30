@@ -1,8 +1,6 @@
 package mutation
 
-import (
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-)
+import rules "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 
 type Receipt struct {
 	Operation, RelativePath string
@@ -18,3 +16,7 @@ func boundary(err error) error {
 	code, source := rules.Disclosed(err)
 	return &Failure{Code: code, Source: source, Retry: "never"}
 }
+
+// ProcessRetirement reports a failed process drain on the shared operation
+// ledger. A missing terminal record cannot authorize a second attempt.
+func ProcessRetirement() error { return boundary(nil) }

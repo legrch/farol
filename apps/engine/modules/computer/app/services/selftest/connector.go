@@ -228,6 +228,11 @@ func Selection[S any](current func(context.Context) (S, error), over func(S) Con
 func IdentityOf(identity func() authority.PublicationIdentity) func() Owner {
 	return func() Owner {
 		root := identity()
-		return Owner{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
+		return Identity(root)
 	}
+}
+
+// Identity projects the owner of the current publication into the scratch service.
+func Identity(root authority.PublicationIdentity) Owner {
+	return Owner{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
 }

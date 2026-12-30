@@ -23,3 +23,16 @@ func TestRetirementClosesTheParentAndSaysWhetherItIsIdle(t *testing.T) {
 		t.Fatal("a parent of an unknown end", got, err)
 	}
 }
+
+func TestRetirementJoinsAnIdleServiceInCloseOrder(t *testing.T) {
+	r := Retirement{newHarness(t, t.Context()).v}
+	if err := r.StopSelfTest(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.JoinSelfTest(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.JoinCollectors(); err != nil {
+		t.Fatal(err)
+	}
+}

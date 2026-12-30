@@ -70,3 +70,18 @@ func TestWriterOfKeepsEveryOwner(t *testing.T) {
 		t.Fatal("writer", got)
 	}
 }
+
+func TestEditingAndServingTheRootAreDistinct(t *testing.T) {
+	w := Writer{Joined: true}
+	if w.Editing() || w.Serves() {
+		t.Fatal("absent ledger")
+	}
+	w = Writer{Records: unreadRecords{}}
+	if !w.Editing() || w.Serves() {
+		t.Fatal("foreign ledger")
+	}
+	w.Joined = true
+	if !w.Editing() || !w.Serves() {
+		t.Fatal("joined ledger")
+	}
+}
