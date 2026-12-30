@@ -292,7 +292,7 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 	for _, efforts := range [][]selection.BrowserEffort{nil, {}} {
 		profile.Efforts = efforts
 		capture, err := appmodel.New(intent.SHA256{}).Resolve(policy, selection.ModelRequest{}, []selection.BrowserProfile{profile}, strings.Repeat("a", 64))
-		if capture != nil || err != appmodel.ProfileInvalid {
+		if capture != nil || err == nil || err.Error() != "CHAT_MODEL_PROFILE_INVALID" {
 			t.Fatalf("original Browser app manufactured an absent effort: capture=%v, error=%v", capture, err)
 		}
 	}

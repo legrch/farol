@@ -31,7 +31,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	}
 	changed = route("2")
 	changed.BackendGeneration = "other"
-	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, Mismatch) {
+	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, errMismatch) {
 		t.Fatal("wrong incarnation", err)
 	}
 	if _, err := admitOn(s, context.Background(), route("2"), "private body"); !errors.Is(err, turn.Invalid) {
@@ -53,7 +53,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
-	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, Mismatch) {
+	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, errMismatch) {
 		t.Fatal(err)
 	}
 }

@@ -19,6 +19,27 @@ type LookupResult struct {
 	Stage, Reason string
 }
 
+// Lookup asks nobody for authority once nobody waits.
+func (d diagnosticReader) Lookup(ctx context.Context, query LookupQuery) (*LookupResult, error) {
+	l := d.lifetime
+	return reading(ctx, l.calls, func(ctx context.Context) (*LookupResult, error) { return l.Log.lookup(ctx, query, d.authorize) })
+}
+
+// Reader looks up diagnostics under one caller's current path authority.
+type Reader interface {
+	Lookup(context.Context, LookupQuery) (*LookupResult, error)
+}
+
+type diagnosticReader struct {
+	lifetime  *Lifetime
+	authorize func(context.Context) string
+}
+
+// For binds the path check to one read. An empty binding grants nothing.
+func (l *Lifetime) For(authorize func(context.Context) string) Reader {
+	return diagnosticReader{lifetime: l, authorize: authorize}
+}
+
 // lookup finds one retained diagnostic under an authority that holds both before
 // and after the search. No file of a workspace is opened.
 func (s *Service) lookup(ctx context.Context, query LookupQuery, authorize func(context.Context) string) (*LookupResult, error) {

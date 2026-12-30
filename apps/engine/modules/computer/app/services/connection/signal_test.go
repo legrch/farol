@@ -12,7 +12,7 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 	ctx := context.Background()
 	w := &world{}
 	s := serve(t, w)
-	for _, event := range []Event{Sleep, Wake, Network, Sample, Sample} {
+	for _, event := range []Event{sleep, wake, network, Sample, Sample} {
 		if _, err := s.Signal(ctx, SignalCommand{Event: event}); err != nil {
 			t.Fatal(err)
 		}
@@ -36,6 +36,33 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 	}
 }
 
+// The words are the host's: each is written out here, so that a private constant
+// spelled otherwise is seen. Each has its own service, so that no later event can
+// stand in for a missing effect.
+func TestEachWordOfTheHostHasItsOwnEffect(t *testing.T) {
+	for word, want := range map[string]struct {
+		calls  []string
+		checks int
+	}{
+		"sleep":   {[]string{"suspended", "suspend"}, 0},
+		"wake":    {[]string{"resumed", "wake"}, 1},
+		"network": {nil, 1},
+	} {
+		t.Run(word, func(t *testing.T) {
+			w := &world{}
+			s := serve(t, w)
+			if _, err := s.Signal(context.Background(), SignalCommand{Event: Event(word)}); err != nil {
+				t.Fatal(err)
+			}
+			expect(t, w, want.calls...)
+			// The check is under way until Close: nothing answers it.
+			if checks := s.begunChecks(); checks != want.checks {
+				t.Fatal("checks", checks)
+			}
+		})
+	}
+}
+
 func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
 	w := &world{}
 	s := serve(t, w)
@@ -43,7 +70,7 @@ func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
 	for i := range many {
 		many[i].Code = string(rune('a' + i))
 	}
-	if _, err := s.Signal(context.Background(), SignalCommand{Event: Network}); err != nil {
+	if _, err := s.Signal(context.Background(), SignalCommand{Event: network}); err != nil {
 		t.Fatal(err)
 	}
 	w.reports <- many

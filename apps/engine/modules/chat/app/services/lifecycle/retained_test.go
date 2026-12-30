@@ -137,7 +137,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			}
 			c, err := continued(s, context.Background(), w, i, retainedGuard)
 			if change != "configured" && change != "zero" {
-				if !errors.Is(err, Mismatch) || c != nil || j.count() != 0 || len(b.prepares) != 0 || len(b.sent) != 0 {
+				if !errors.Is(err, errMismatch) || c != nil || j.count() != 0 || len(b.prepares) != 0 || len(b.sent) != 0 {
 					t.Fatal("changed historical resolution admitted work", c, err)
 				}
 				return

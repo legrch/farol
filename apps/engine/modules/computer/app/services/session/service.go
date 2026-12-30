@@ -93,7 +93,7 @@ type Service[A any] struct {
 	verifier      capability.ConnectorVerifier[A]
 
 	current           *Slot[A]
-	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
+	recentOpens       []time.Time // claimed Open attempts inside openWindow
 	closed            *Closed[A]  // exact successful Close only
 	closedParentID    string      // exact C7 original, never inferred from stopped state
 	closedOperationID string
@@ -138,28 +138,28 @@ func (s *Service[A]) enter(ctx context.Context) error {
 // one connector generation reuse one durable participant; a new generation or
 // backend lifetime admits one more, bounded by the access Store.
 const (
-	OpenBurst  = 32
-	OpenWindow = 10 * time.Minute
+	openBurst  = 32
+	openWindow = 10 * time.Minute
 )
 
 // reopens is when the oldest attempt of a spent window leaves it.
 func (s *Service[A]) reopens() time.Time {
-	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(OpenWindow)
+	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(openWindow)
 }
 
-// openAttemptAvailable forgets claimed attempts older than OpenWindow and
+// openAttemptAvailable forgets claimed attempts older than openWindow and
 // reports whether another fits. A clock that moved backwards keeps an attempt
 // (a negative age is inside the window), so it can only delay, never widen.
 func (s *Service[A]) openAttemptAvailable() bool {
 	now := s.clock.Now()
 	kept := s.recentOpens[:0]
 	for _, at := range s.recentOpens {
-		if now.Sub(at) < OpenWindow {
+		if now.Sub(at) < openWindow {
 			kept = append(kept, at)
 		}
 	}
 	s.recentOpens = kept
-	return len(kept) < OpenBurst
+	return len(kept) < openBurst
 }
 
 // retire removes the files of a slot's closed endpoint where nothing reads them

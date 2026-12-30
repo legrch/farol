@@ -1,4 +1,4 @@
-package operation_test
+package operation
 
 import (
 	"errors"
@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
@@ -20,13 +19,13 @@ import (
 func TestNothingChangesBeforeItsRecovery(t *testing.T) {
 	d := profile(t)
 	s, kept := d.process()
-	if err := prepare(s, one); !errors.Is(err, service.ErrUnavailable) {
+	if err := prepare(s, one); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	if len(kept.calls) != 0 {
 		t.Fatal(kept.calls)
 	}
-	_, err := s.Recover(background, service.RecoverCommand{})
+	_, err := s.Recover(background, RecoverCommand{})
 	must(t, err)
 	must(t, prepare(s, one))
 }
@@ -37,7 +36,7 @@ func TestTheJournalIsRecoveredOnce(t *testing.T) {
 	s, _ := d.opened()
 	must(t, prepare(s, one))
 	must(t, intent(s, one))
-	if _, err := s.Recover(background, service.RecoverCommand{}); !errors.Is(err, service.ErrUnavailable) {
+	if _, err := s.Recover(background, RecoverCommand{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
@@ -54,15 +53,15 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 	before := d.file()
 
 	s, kept := d.process()
-	result, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+	result, err := s.Recover(background, RecoverCommand{Fresh: true})
 	must(t, err)
 	if result.Outstanding || result.Record != (operation.Record{}) || !slices.Equal(kept.calls, []string{"load"}) {
 		t.Fatal(result, kept.calls)
 	}
-	if err := retain(s, one); !errors.Is(err, service.ErrUnavailable) || d.file() != before {
+	if err := retain(s, one); !errors.Is(err, ErrUnavailable) || d.file() != before {
 		t.Fatal(err)
 	}
-	read, err := s.Read(background, service.ReadQuery{})
+	read, err := s.Read(background, ReadQuery{})
 	must(t, err)
 	if !read.Found || read.Record.Phase != operation.Intended {
 		t.Fatal(read)
@@ -71,7 +70,7 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 	// A fresh start over nothing takes changes.
 	empty := profile(t)
 	s, _ = empty.process()
-	_, err = s.Recover(background, service.RecoverCommand{Fresh: true})
+	_, err = s.Recover(background, RecoverCommand{Fresh: true})
 	must(t, err)
 	must(t, prepare(s, one))
 }
@@ -79,20 +78,20 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 // A message may have left, or its result was not delivered: however often the
 // app starts over it, the shared journal takes nothing and the file stays.
 func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
-	result := func(state operation.State, before bool) func(*testing.T, *service.Service) {
-		return func(t *testing.T, s *service.Service) {
+	result := func(state operation.State, before bool) func(*testing.T, *Service) {
+		return func(t *testing.T, s *Service) {
 			t.Helper()
 			if !before {
 				must(t, intent(s, one))
 			}
-			_, err := s.Retain(background, service.RetainCommand{
+			_, err := s.Retain(background, RetainCommand{
 				ID: one, Result: operation.Result{State: state}, BeforeDispatch: before,
 			})
 			must(t, err)
 		}
 	}
-	for name, reach := range map[string]func(*testing.T, *service.Service){
-		"intended":                   func(t *testing.T, s *service.Service) { must(t, intent(s, one)) },
+	for name, reach := range map[string]func(*testing.T, *Service){
+		"intended":                   func(t *testing.T, s *Service) { must(t, intent(s, one)) },
 		"completed":                  result(operation.Completed, false),
 		"unknown":                    result(operation.OutcomeUnknown, false),
 		"failed after the intent":    result(operation.FailedBeforeSubmit, false),
@@ -107,7 +106,7 @@ func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
 		before := d.file()
 		for range 2 {
 			s, _ := d.process()
-			got, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+			got, err := s.Recover(background, RecoverCommand{Fresh: true})
 			must(t, err)
 			if got.Outstanding {
 				t.Error(name, "delivered", got.Record)
@@ -117,7 +116,7 @@ func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
 				func() error { return intent(s, one) },
 				func() error { return acknowledge(s, one) },
 			} {
-				if err := run(); !errors.Is(err, service.ErrUnavailable) {
+				if err := run(); !errors.Is(err, ErrUnavailable) {
 					t.Error(name, "open", err)
 				}
 			}
@@ -137,19 +136,19 @@ func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
 		must(t, os.MkdirAll(filepath.Dir(d.path()), 0o700))
 		must(t, os.WriteFile(d.path(), []byte(text), 0o600))
 		s, _ := d.process()
-		if _, err := s.Recover(background, service.RecoverCommand{Fresh: true}); !errors.Is(err, service.ErrCorrupt) {
+		if _, err := s.Recover(background, RecoverCommand{Fresh: true}); !errors.Is(err, errCorrupt) {
 			t.Error(name, err)
 		}
-		if err := prepare(s, other); !errors.Is(err, service.ErrUnavailable) || d.file() != text {
+		if err := prepare(s, other); !errors.Is(err, ErrUnavailable) || d.file() != text {
 			t.Error(name, "open", err)
 		}
 	}
 }
 
-func freshly(t *testing.T, d *disk) (*service.Service, *store) {
+func freshly(t *testing.T, d *disk) (*Service, *store) {
 	t.Helper()
 	s, kept := d.process()
-	got, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+	got, err := s.Recover(background, RecoverCommand{Fresh: true})
 	must(t, err)
 	if got.Outstanding || got.Record != (operation.Record{}) {
 		t.Fatal("a fresh start delivers nothing", got)
@@ -158,10 +157,10 @@ func freshly(t *testing.T, d *disk) (*service.Service, *store) {
 }
 
 // One whole operation: its preview, its one permit, its result and delivery.
-func operated(t *testing.T, s *service.Service, id string) {
+func operated(t *testing.T, s *Service, id string) {
 	t.Helper()
 	must(t, prepare(s, id))
-	got, err := s.Intent(background, service.IntentCommand{ID: id})
+	got, err := s.Intent(background, IntentCommand{ID: id})
 	must(t, err)
 	if !got.Granted {
 		t.Fatal("not granted", got)
@@ -192,7 +191,7 @@ func TestAFreshStartAfterADeliveredOperationTakesTheNextOne(t *testing.T) {
 
 // The app stops after each write of an operation, and twice starts over it.
 func TestAFreshStartAfterEachWrite(t *testing.T) {
-	steps := []func(*service.Service, string) error{prepare, intent, retain, acknowledge}
+	steps := []func(*Service, string) error{prepare, intent, retain, acknowledge}
 	for name, c := range map[string]struct {
 		written int
 		open    bool
@@ -230,7 +229,7 @@ func TestAFreshStartAfterEachWrite(t *testing.T) {
 		err := prepare(s, other)
 		if c.open {
 			must(t, err)
-		} else if !errors.Is(err, service.ErrUnavailable) || d.file() != started {
+		} else if !errors.Is(err, ErrUnavailable) || d.file() != started {
 			t.Fatal(name, "open", err)
 		}
 	}
@@ -259,7 +258,7 @@ func TestAStartNeverDiscardsAnIntentStoredMeanwhile(t *testing.T) {
 		phase string
 		next  error
 	}{
-		"fresh": {true, `"phase": "dispatch_intent"`, service.ErrUnavailable},
+		"fresh": {true, `"phase": "dispatch_intent"`, ErrUnavailable},
 		// Any other start keeps the intent it now finds as an unknown result.
 		"not fresh": {false, `"state": "outcome_unknown"`, operation.ErrActive},
 	} {
@@ -268,7 +267,7 @@ func TestAStartNeverDiscardsAnIntentStoredMeanwhile(t *testing.T) {
 		must(t, prepare(first, one))
 		second, kept := d.process()
 		kept.read = func() { must(t, intent(first, one)) }
-		_, err := second.Recover(background, service.RecoverCommand{Fresh: c.fresh})
+		_, err := second.Recover(background, RecoverCommand{Fresh: c.fresh})
 		must(t, err)
 		if !strings.Contains(d.file(), c.phase) || !strings.Contains(d.file(), one) {
 			t.Fatal(name, "the intent is gone", d.file())
@@ -294,13 +293,13 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			before := d.file()
 			records, err := operationrepo.New(d.state)
 			must(t, err)
-			s, err := service.New(service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
+			s, err := New(Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
 			must(t, err)
-			result, err := s.Recover(background, service.RecoverCommand{Fresh: fresh})
-			if result != nil || !errors.Is(err, service.ErrExcluded) || failure.Of(err) != failure.Refused {
+			result, err := s.Recover(background, RecoverCommand{Fresh: fresh})
+			if result != nil || !errors.Is(err, errExcluded) || failure.Of(err) != failure.Refused {
 				t.Error(fresh, name, result, err)
 			}
-			if err := discard(s, one); !errors.Is(err, service.ErrUnavailable) || d.file() != before {
+			if err := discard(s, one); !errors.Is(err, ErrUnavailable) || d.file() != before {
 				t.Error(fresh, name, "open", err)
 			}
 		}
@@ -318,20 +317,20 @@ func TestAPreviewThatAFreshStartCannotDiscardLeavesTheJournalClosed(t *testing.T
 		want error
 		kind failure.Kind
 	}{
-		"not saved": {func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }, service.ErrUnavailable, failure.Refused},
-		"unproven":  {landsUnknown, service.ErrUnconfirmed, failure.Unknown},
+		"not saved": {func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }, ErrUnavailable, failure.Refused},
+		"unproven":  {landsUnknown, errUnconfirmed, failure.Unknown},
 	} {
 		d := profile(t)
 		first, _ := freshly(t, d)
 		must(t, prepare(first, one))
 		s, kept := d.process()
 		kept.saved = c.save
-		result, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+		result, err := s.Recover(background, RecoverCommand{Fresh: true})
 		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}
 		kept.saved = nil
-		if err := prepare(s, other); !errors.Is(err, service.ErrUnavailable) {
+		if err := prepare(s, other); !errors.Is(err, ErrUnavailable) {
 			t.Error(name, "open", err)
 		}
 	}
@@ -344,13 +343,13 @@ func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
 		want  error
 		kind  failure.Kind
 	}{
-		"unreadable": {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnreadable } }, service.ErrUnavailable, failure.Refused},
-		"unsafe":     {true, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnsafe } }, service.ErrUnsafe, failure.Refused},
-		"corrupt":    {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationCorrupt } }, service.ErrCorrupt, failure.Refused},
+		"unreadable": {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnreadable } }, ErrUnavailable, failure.Refused},
+		"unsafe":     {true, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnsafe } }, errUnsafe, failure.Refused},
+		"corrupt":    {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationCorrupt } }, errCorrupt, failure.Refused},
 		"unsaved": {false, func(s *store) {
 			s.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
-		}, service.ErrUnavailable, failure.Refused},
-		"unproven": {false, func(s *store) { s.saved = landsUnknown }, service.ErrUnconfirmed, failure.Unknown},
+		}, ErrUnavailable, failure.Refused},
+		"unproven": {false, func(s *store) { s.saved = landsUnknown }, errUnconfirmed, failure.Unknown},
 	} {
 		d := profile(t)
 		first, _ := d.opened()
@@ -358,12 +357,12 @@ func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
 		must(t, intent(first, one))
 		s, kept := d.process()
 		c.spoil(kept)
-		result, err := s.Recover(background, service.RecoverCommand{Fresh: c.fresh})
+		result, err := s.Recover(background, RecoverCommand{Fresh: c.fresh})
 		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}
 		kept.loaded, kept.saved = nil, nil
-		if err := retain(s, one); !errors.Is(err, service.ErrUnavailable) {
+		if err := retain(s, one); !errors.Is(err, ErrUnavailable) {
 			t.Error(name, "open", err)
 		}
 	}

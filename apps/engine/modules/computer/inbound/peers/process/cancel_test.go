@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestCancelMapsTheAcknowledgementOfTheOwnedHandleOnly(t *testing.T) {
@@ -15,7 +15,7 @@ func TestCancelMapsTheAcknowledgementOfTheOwnedHandleOnly(t *testing.T) {
 		t.Fatal("foreign handle reached the child", out, err)
 	}
 	out, err := c.Cancel(context.Background(), CancelRequest{Handle: "child"})
-	if err != nil || out.Status != CancelStatus(processsvc.CancelRequested) || prepared.child.cancels != 1 {
+	if err != nil || out.Status != CancelStatus(processdomain.CancelStatusRequested) || prepared.child.cancels != 1 {
 		t.Fatal(out, err)
 	}
 	var absent *Contract

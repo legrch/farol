@@ -1,11 +1,10 @@
-package operation_test
+package operation
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
@@ -119,23 +119,23 @@ func profile(t *testing.T) *disk {
 }
 
 // process is one run of the app over the profile: its own store and service.
-func (d *disk) process() (*service.Service, *store) {
+func (d *disk) process() (*Service, *store) {
 	d.t.Helper()
 	records, err := operationrepo.New(d.state)
 	must(d.t, err)
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := service.New(service.Dependencies{SaveObservation: d.save, Gate: gate.New(), Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
+	s, err := New(Dependencies{SaveObservation: d.save, Gate: gate.New(), Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
 	must(d.t, err)
 	return s, kept
 }
 
 // opened is a process that has recovered the journal.
-func (d *disk) opened() (*service.Service, *store) {
+func (d *disk) opened() (*Service, *store) {
 	d.t.Helper()
 	s, kept := d.process()
-	_, err := s.Recover(background, service.RecoverCommand{})
+	_, err := s.Recover(background, RecoverCommand{})
 	must(d.t, err)
 	kept.calls = nil
 	return s, kept
@@ -156,28 +156,28 @@ func (d *disk) file() string {
 	return string(data)
 }
 
-func prepare(s *service.Service, id string) error {
-	_, err := s.Prepare(background, service.PrepareCommand{ID: id, Kind: operation.Readonly})
+func prepare(s *Service, id string) error {
+	_, err := s.Prepare(background, PrepareCommand{ID: id, Kind: operation.Readonly})
 	return err
 }
 
-func intent(s *service.Service, id string) error {
-	_, err := s.Intent(background, service.IntentCommand{ID: id})
+func intent(s *Service, id string) error {
+	_, err := s.Intent(background, IntentCommand{ID: id})
 	return err
 }
 
-func retain(s *service.Service, id string) error {
-	_, err := s.Retain(background, service.RetainCommand{ID: id, Result: operation.Result{State: operation.Completed}})
+func retain(s *Service, id string) error {
+	_, err := s.Retain(background, RetainCommand{ID: id, Result: operation.Result{State: operation.Completed}})
 	return err
 }
 
-func acknowledge(s *service.Service, id string) error {
-	_, err := s.Acknowledge(background, service.AcknowledgeCommand{ID: id})
+func acknowledge(s *Service, id string) error {
+	_, err := s.Acknowledge(background, AcknowledgeCommand{ID: id})
 	return err
 }
 
-func discard(s *service.Service, id string) error {
-	_, err := s.Discard(background, service.DiscardCommand{ID: id})
+func discard(s *Service, id string) error {
+	_, err := s.Discard(background, DiscardCommand{ID: id})
 	return err
 }
 
@@ -227,19 +227,19 @@ func table(t *testing.T) []sequence {
 	return read.Sequences
 }
 
-func perform(s *service.Service, c step) error {
+func perform(s *Service, c step) error {
 	var result operation.Result
 	if c.Result != nil {
 		result = c.Result.result()
 	}
 	switch c.Do {
 	case "prepare":
-		_, err := s.Prepare(background, service.PrepareCommand{ID: c.ID, Kind: operation.Kind(c.Kind)})
+		_, err := s.Prepare(background, PrepareCommand{ID: c.ID, Kind: operation.Kind(c.Kind)})
 		return err
 	case "intent":
 		return intent(s, c.ID)
 	case "retain", "refuse":
-		_, err := s.Retain(background, service.RetainCommand{ID: c.ID, Result: result, BeforeDispatch: c.Do == "refuse"})
+		_, err := s.Retain(background, RetainCommand{ID: c.ID, Result: result, BeforeDispatch: c.Do == "refuse"})
 		return err
 	case "acknowledge":
 		return acknowledge(s, c.ID)
@@ -250,9 +250,9 @@ func perform(s *service.Service, c step) error {
 }
 
 // recovered restarts and answers the phase of what waits for delivery.
-func recovered(t *testing.T, s *service.Service) string {
+func recovered(t *testing.T, s *Service) string {
 	t.Helper()
-	result, err := s.Recover(background, service.RecoverCommand{})
+	result, err := s.Recover(background, RecoverCommand{})
 	must(t, err)
 	if result.Outstanding != (result.Record.ID != "") {
 		t.Fatal("a record without its flag", result)
@@ -328,8 +328,8 @@ func TestEveryPortIsRequired(t *testing.T) {
 	d := profile(t)
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(t, err)
-	full := service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
-	for i, parts := range []service.Dependencies{full, full, full, full, full, full} {
+	full := Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
+	for i, parts := range []Dependencies{full, full, full, full, full, full} {
 		switch i {
 		case 0:
 			parts.Gate = nil
@@ -344,11 +344,11 @@ func TestEveryPortIsRequired(t *testing.T) {
 		case 5:
 			parts.SaveObservation = nil
 		}
-		if s, err := service.New(parts); s != nil || !errors.Is(err, service.ErrDependencies) {
+		if s, err := New(parts); s != nil || !errors.Is(err, errDependencies) {
 			t.Error(i, err)
 		}
 	}
-	if _, err := service.New(full); err != nil {
+	if _, err := New(full); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(d.state); !errors.Is(err, os.ErrNotExist) {
@@ -367,9 +367,9 @@ func TestACommandThatNamesNothingTouchesNothing(t *testing.T) {
 	}{
 		"no operation": {func() error { return prepare(s, "x") }, operation.ErrValue},
 		"a caller that gave up": {func() error {
-			_, err := s.Intent(gone, service.IntentCommand{ID: one})
+			_, err := s.Intent(gone, IntentCommand{ID: one})
 			return err
-		}, service.ErrUnavailable},
+		}, ErrUnavailable},
 	} {
 		if err := c.run(); !errors.Is(err, c.want) || len(kept.calls) != 0 {
 			t.Error(name, err, kept.calls)
@@ -388,20 +388,20 @@ func TestHowAFailedSaveIsAnswered(t *testing.T) {
 	}{
 		"not saved": {func(func() error, repo.OperationHold) error {
 			return errors.Join(repo.ErrOperationUnsaved, broken)
-		}, service.ErrUnavailable, failure.Refused},
+		}, ErrUnavailable, failure.Refused},
 		"the lease was lost": {func(func() error, repo.OperationHold) error {
 			return errors.Join(repo.ErrOperationUnsaved, client.ErrLeaseLost)
-		}, service.ErrExcluded, failure.Refused},
-		"may be saved": {landsUnknown, service.ErrUnconfirmed, failure.Unknown},
+		}, errExcluded, failure.Refused},
+		"may be saved": {landsUnknown, errUnconfirmed, failure.Unknown},
 		"both": {func(func() error, repo.OperationHold) error {
 			return errors.Join(repo.ErrOperationUnsaved, repo.ErrOperationUnknown)
-		}, service.ErrUnconfirmed, failure.Unknown},
-		"neither": {func(func() error, repo.OperationHold) error { return broken }, service.ErrUnconfirmed, failure.Unknown},
+		}, errUnconfirmed, failure.Unknown},
+		"neither": {func(func() error, repo.OperationHold) error { return broken }, errUnconfirmed, failure.Unknown},
 	} {
 		d := profile(t)
 		s, kept := d.opened()
 		kept.saved = c.save
-		result, err := s.Prepare(background, service.PrepareCommand{ID: one, Kind: operation.Readonly})
+		result, err := s.Prepare(background, PrepareCommand{ID: one, Kind: operation.Readonly})
 		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}
@@ -411,14 +411,14 @@ func TestHowAFailedSaveIsAnswered(t *testing.T) {
 // A done answer over a record that was only read syncs it first.
 func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 	for name, c := range map[string]struct {
-		steps []func(*service.Service, string) error
+		steps []func(*Service, string) error
 		calls []string
 	}{
-		"prepare":     {[]func(*service.Service, string) error{prepare}, []string{"load", "persist"}},
-		"intent":      {[]func(*service.Service, string) error{prepare, intent}, []string{"load", "persist"}},
-		"retain":      {[]func(*service.Service, string) error{prepare, intent, retain}, []string{"load", "persist"}},
-		"acknowledge": {[]func(*service.Service, string) error{prepare, intent, retain, acknowledge}, []string{"load", "load", "persist"}},
-		"discard":     {[]func(*service.Service, string) error{prepare, discard}, []string{"load", "persist"}},
+		"prepare":     {[]func(*Service, string) error{prepare}, []string{"load", "persist"}},
+		"intent":      {[]func(*Service, string) error{prepare, intent}, []string{"load", "persist"}},
+		"retain":      {[]func(*Service, string) error{prepare, intent, retain}, []string{"load", "persist"}},
+		"acknowledge": {[]func(*Service, string) error{prepare, intent, retain, acknowledge}, []string{"load", "load", "persist"}},
+		"discard":     {[]func(*Service, string) error{prepare, discard}, []string{"load", "persist"}},
 	} {
 		d := profile(t)
 		s, kept := d.opened()
@@ -433,7 +433,7 @@ func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 			t.Error(name, kept.calls)
 		}
 		kept.persist = func() error { return repo.ErrOperationUnknown }
-		if err := last(s, one); !errors.Is(err, service.ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if err := last(s, one); !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Error(name, err)
 		}
 		if d.file() != before {
@@ -465,7 +465,7 @@ func TestWhichStepsRequireAdmission(t *testing.T) {
 	for name, run := range map[string]func() error{
 		"intent": func() error { return intent(s, one) },
 	} {
-		if err := run(); !errors.Is(err, service.ErrExcluded) || failure.Of(err) != failure.Refused {
+		if err := run(); !errors.Is(err, errExcluded) || failure.Of(err) != failure.Refused {
 			t.Error(name, err)
 		}
 	}
@@ -473,7 +473,7 @@ func TestWhichStepsRequireAdmission(t *testing.T) {
 		t.Fatal("wrote while excluded")
 	}
 	must(t, discard(s, one))
-	if err := prepare(s, other); !errors.Is(err, service.ErrExcluded) {
+	if err := prepare(s, other); !errors.Is(err, errExcluded) {
 		t.Fatal(err)
 	}
 	must(t, hold.Release())
@@ -514,19 +514,19 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		want  error
 		saves bool
 	}{
-		"cannot be used":  {&lending{err: client.ErrLeaseUnavailable}, service.ErrExcluded, false},
-		"busy":            {&lending{busy: true}, service.ErrExcluded, false},
-		"lost on arrival": {&lending{verify: client.ErrLeaseLost}, service.ErrExcluded, false},
-		"unverifiable":    {&lending{verify: broken}, service.ErrExcluded, false},
+		"cannot be used":  {&lending{err: client.ErrLeaseUnavailable}, errExcluded, false},
+		"busy":            {&lending{busy: true}, errExcluded, false},
+		"lost on arrival": {&lending{verify: client.ErrLeaseLost}, errExcluded, false},
+		"unverifiable":    {&lending{verify: broken}, errExcluded, false},
 		"not released":    {&lending{release: broken}, nil, true},
 	} {
 		d := profile(t)
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := service.New(service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
+		s, err := New(Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
 		must(t, err)
-		_, err = s.Recover(background, service.RecoverCommand{})
+		_, err = s.Recover(background, RecoverCommand{})
 		must(t, err)
 		if err := prepare(s, one); !errors.Is(err, c.want) {
 			t.Error(name, err)
@@ -550,7 +550,7 @@ func TestTwoWriters(t *testing.T) {
 	ids := []string{one, other}
 	results := make([]error, 2)
 	var wait sync.WaitGroup
-	for i, s := range []*service.Service{first, second} {
+	for i, s := range []*Service{first, second} {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
@@ -566,7 +566,7 @@ func TestTwoWriters(t *testing.T) {
 			if !strings.Contains(d.file(), ids[i]) {
 				t.Error("the winner is not stored")
 			}
-		case !errors.Is(err, operation.ErrActive) && !errors.Is(err, service.ErrExcluded):
+		case !errors.Is(err, operation.ErrActive) && !errors.Is(err, errExcluded):
 			t.Error(err)
 		}
 	}
@@ -583,7 +583,7 @@ func TestTwoWriters(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			result, err := s.Intent(background, service.IntentCommand{ID: one})
+			result, err := s.Intent(background, IntentCommand{ID: one})
 			errs[i], granted[i] = err, err == nil && result.Granted
 		}()
 	}

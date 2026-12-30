@@ -43,12 +43,12 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	methods := served(t, owner)
 	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"saved-complete",`+shownState+`,"credentials":"not-started","connection":"connected","recoveryDisposition":"kept"}`)
 	tunnel := "tunnel"
-	owner.outcome, owner.step = made(), service.KeySaved
+	owner.outcome, owner.step = made(), "credentials"
 	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"`+marker+`"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
 			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`,"credentials":"unknown","connection":"not-started","recoveryDisposition":"held"}`)
-	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
+	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, "credential-admission"
 	owner.connect.Recovery = nil
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
 		`{"status":"refused","step":"credential-admission",`+shownState+`,"credentials":"not-started","connection":"not-started","recoveryDisposition":"kept"}`)
@@ -130,15 +130,15 @@ func TestConnectAndObserveCarryEveryPublishedStep(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
 	for _, step := range []service.Step{
-		"discovery", "stop", service.KeyAdmission, service.KeySaved, "connection-admission", "connection",
-		"saved-connection", "repair", "saved-health", "health", service.Connected,
+		"discovery", "stop", "credential-admission", "credentials", "connection-admission", "connection",
+		"saved-connection", "repair", "saved-health", "health", "complete",
 	} {
 		owner.step = step
 		owner.watched.Step = step
 		owner.watched.Sequence++
 		input := `{"tunnelId":"t","revision":"1","computerId":"desktop"}`
 		switch step {
-		case service.KeySaved, "connection-admission", "connection", "health", service.Connected:
+		case "credentials", "connection-admission", "connection", "health", "complete":
 			input = `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"` + marker + `"}`
 		}
 		made := call(t, methods, connectMethod, string(step), input)

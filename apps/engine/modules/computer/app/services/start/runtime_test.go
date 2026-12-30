@@ -50,7 +50,7 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 			if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
 				t.Fatal("the stop was not confirmed", w.calls())
 			}
-			if next := run(t, w.service(), StartCommand{}); next.Status != Done {
+			if next := run(t, w.service(), StartCommand{}); next.Status != connector.RecordDone {
 				t.Fatal(next.Status, next.Code)
 			}
 		})

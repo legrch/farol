@@ -118,10 +118,10 @@ type world struct {
 	// it, before every look under it.
 	taking func(name string)
 
-	waits []*waiting
+	waits []*timerWait
 }
 
-type waiting struct {
+type timerWait struct {
 	fire chan time.Time
 	live bool
 }
@@ -403,7 +403,7 @@ func (w *world) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	if after != connector.ReverifyDelay {
 		w.t.Errorf("a wait of %v", after)
 	}
-	next := &waiting{fire: make(chan time.Time), live: true}
+	next := &timerWait{fire: make(chan time.Time), live: true}
 	w.set(func() {
 		w.waits = append(w.waits, next)
 		w.log = append(w.log, "wait")
@@ -445,7 +445,7 @@ func (w *world) fire() {
 	w.t.Helper()
 	w.armed()
 	w.mu.Lock()
-	var armed *waiting
+	var armed *timerWait
 	for _, wait := range w.waits {
 		if wait.live {
 			armed, wait.live = wait, false

@@ -31,7 +31,7 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 		return nil, fail("PROCESS_NOT_PREPARED", false)
 	}
 	if s.preparer != nil {
-		selected, ok := s.prepared.(Selected)
+		selected, ok := s.prepared.(client.Selected)
 		if !ok || s.invocation == nil || selected.Seal() != s.intent.Seal || !scopeMatchesSeal(s.scope, selected.Seal()) || !s.invocation.Same(selected.Invocation()) {
 			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
 			err := s.refusal
@@ -68,12 +68,12 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 		return finish(err)
 	}
 	receipt, err := s.reservations.Reserve(ctx, s.intent)
-	if errors.Is(err, repo.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == Existing {
+	if errors.Is(err, repo.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == repo.Existing {
 		s.gate.Lock()
 		s.recorded = true
 		s.gate.Unlock()
 	}
-	if err != nil || receipt == nil || receipt.Status != Reserved || !receipt.Intent.Same(s.intent) {
+	if err != nil || receipt == nil || receipt.Status != repo.Reserved || !receipt.Intent.Same(s.intent) {
 		return finish(fail("PROCESS_RESERVATION_UNKNOWN", true))
 	}
 	if err = s.current(ctx); err != nil {

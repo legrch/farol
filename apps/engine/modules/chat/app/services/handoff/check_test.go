@@ -3,6 +3,8 @@ package handoff
 import (
 	"context"
 	"testing"
+
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 func TestCheckRefusesInItsOrder(t *testing.T) {
@@ -15,7 +17,7 @@ func TestCheckRefusesInItsOrder(t *testing.T) {
 	if err := s.check(nil); err != Invalid {
 		t.Fatal("missing context", err)
 	}
-	if err := s.check(cancelled); err != Cancelled {
+	if err := s.check(cancelled); err != domainhandoff.Cancelled {
 		t.Fatal("cancelled context", err)
 	}
 	s.uncertain = true

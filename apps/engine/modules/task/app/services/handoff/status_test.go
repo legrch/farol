@@ -36,7 +36,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 		}
 		return out
 	}
-	if s := asked(); s.Evidence != nil || s.EvidenceState != EvidenceTurnNotSeenEnded || len(e.codex.asked) != 0 {
+	if s := asked(); s.Evidence != nil || s.EvidenceState != evidenceTurnNotSeenEnded || len(e.codex.asked) != 0 {
 		t.Fatal("a running turn was read", s)
 	}
 	e.codex.end("op", task.Failed, "")
@@ -45,14 +45,14 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	}
 	before := len(e.clients)
 	s := asked()
-	if s.Evidence == nil || s.EvidenceState != EvidenceRead || s.Evidence.CommandCount != 2 || len(e.codex.asked) != 1 || e.codex.asked[0] != s.Reference {
+	if s.Evidence == nil || s.EvidenceState != evidenceRead || s.Evidence.CommandCount != 2 || len(e.codex.asked) != 1 || e.codex.asked[0] != s.Reference {
 		t.Fatal("not the ended turn's evidence", s, e.codex.asked)
 	}
 	if len(e.clients) != before+1 || !e.clients[before].closed.Load() {
 		t.Fatal("the read had no client of its own, or kept it", len(e.clients)-before)
 	}
 	e.codex.reported = nil
-	if s := asked(); s.Evidence != nil || s.EvidenceState != EvidenceUnreadable || s.Row.Lifecycle != task.Failed || !s.Capabilities.Continue {
+	if s := asked(); s.Evidence != nil || s.EvidenceState != evidenceUnreadable || s.Row.Lifecycle != task.Failed || !s.Capabilities.Continue {
 		t.Fatal("an unread turn", s)
 	}
 	// What was read is told only under a grant that still holds.

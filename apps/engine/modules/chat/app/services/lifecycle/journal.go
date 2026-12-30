@@ -34,7 +34,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if s.handles[h.fixed.OperationID] != h {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	// Refused ahead of any closure: an Enqueue here would reserve and Send the
 	// turn past its check, and a Cancel would settle what its consumer holds.
@@ -85,7 +85,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 		switch entry.Kind {
 		case "cancel", "finish", "accept", "delta", "await-owner", "acknowledge", "settle", "settle-prepared", "release", "resolve-computer":
 		default:
-			return nil, Frozen
+			return nil, errFrozen
 		}
 	}
 	if closing {
@@ -106,14 +106,14 @@ func (s *Service) available(ctx context.Context) error {
 		return err
 	}
 	if s.frozen {
-		return Frozen
+		return errFrozen
 	}
 	return nil
 }
 
 func (s *Service) settlementAvailable(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
 		s.unknown = true
@@ -123,7 +123,7 @@ func (s *Service) settlementAvailable(ctx context.Context) error {
 		return Busy
 	}
 	if s.retired != nil {
-		return Frozen
+		return errFrozen
 	}
 	return nil
 }
@@ -241,7 +241,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 func (s *Service) current(ctx context.Context, m *mutation) error {
 	if ctx.Err() != nil {
 		s.unknown = true
-		return Cancelled
+		return errCancelled
 	}
 	// Admission alone starts with an empty slot. Every later write must
 	// still own the original handle, even after an unlocked call.

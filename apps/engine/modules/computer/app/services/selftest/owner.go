@@ -43,8 +43,8 @@ type Steps interface {
 
 // The fixture file a plan writes and then edits.
 const (
-	FileBefore = "Farol self-test\n"
-	FileAfter  = "Farol self-test verified\n"
+	fileBefore = "Farol self-test\n"
+	fileAfter  = "Farol self-test verified\n"
 )
 
 // mismatch is the code of a check whose result is not the fixture's.
@@ -167,7 +167,7 @@ func (p *planOwner) Observe(ctx context.Context) selftest.Step {
 	if err != nil {
 		return failed(step.Name, step.Operation, err)
 	}
-	if out != nil && out.OperationID == p.ids.Edit && out.Phase == "completed" && out.Publication == "durable" && out.Receipt && out.AfterSHA256 == FileHash(FileAfter) {
+	if out != nil && out.OperationID == p.ids.Edit && out.Phase == "completed" && out.Publication == "durable" && out.Receipt && out.AfterSHA256 == fileHash(fileAfter) {
 		step.Status = "pass"
 	}
 	return step

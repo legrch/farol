@@ -35,7 +35,7 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 	if account == nil || account.Grant == nil || !id.Valid(account.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
 		return nil, errAuthorizationInvalid
 	}
-	return &Conversation{account: *account, original: original, selected: cmd.Selected, model: model}, nil
+	return &sendGuard{account: *account, original: original, selected: cmd.Selected, model: model}, nil
 }
 
 var (
@@ -45,11 +45,11 @@ var (
 	errConversationCrossed  = errors.New("chat_account_conversation_crossed")
 )
 
-// Conversation uses the existing private explicit approval and Chat Send
+// sendGuard uses the existing private explicit approval and Chat Send
 // capability. It grants no Computer access and constructs no read intent. The
 // trusted creator must capture it before authorized admission; declaring an
 // account ID or observing a session cannot create the grant.
-type Conversation struct {
+type sendGuard struct {
 	account  client.ApprovedAccount
 	original turn.TurnBinding
 	selected string
@@ -58,7 +58,7 @@ type Conversation struct {
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical
 // Send, before disclosure.
-func (c *Conversation) Authorize(ctx context.Context, current capability.SendCurrent) error {
+func (c *sendGuard) Authorize(ctx context.Context, current capability.SendCurrent) error {
 	if c == nil || ctx == nil || current == nil || c.account.Grant == nil {
 		return errAuthorizationInvalid
 	}

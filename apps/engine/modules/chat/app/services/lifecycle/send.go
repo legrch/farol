@@ -43,7 +43,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 			}
 			digest, err := s.conversationDigest(h.fixed, target, prompt, retained)
 			if err != nil || digest != intentDigest {
-				return repo.JournalEntry{}, Mismatch
+				return repo.JournalEntry{}, errMismatch
 			}
 		}
 		binding, err := q.ActiveBinding(h.fixed.Identity())

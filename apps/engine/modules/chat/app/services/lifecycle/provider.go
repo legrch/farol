@@ -14,11 +14,11 @@ import (
 func (h *Handle) acceptProvider(ctx context.Context, b turn.Binding, cid string) (*turn.Snapshot, error) {
 	s := h.owner
 	if h.target.Mode != conversation.NewSaved || !opaque.Valid(cid) {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if _, exists := s.providerOwners[cid]; exists {
-			return repo.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, errMismatch
 		}
 		after, err := q.AcceptConversation(b, cid)
 		return repo.JournalEntry{Binding: h.fixed, Kind: "accept", Before: before, After: after}, err

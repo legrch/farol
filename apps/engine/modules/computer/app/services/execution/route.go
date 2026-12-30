@@ -80,7 +80,7 @@ func (r *Route) SelectCatalogue(ctx context.Context, expected authority.Binding)
 	if r == nil || r.Issuer == nil {
 		return nil, unavailable()
 	}
-	lease, err := r.AdmitCatalogue(ctx)
+	lease, err := r.admitCatalogue(ctx)
 	return expect(lease, err, expected)
 }
 
@@ -102,9 +102,9 @@ func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*Lease, e
 	return r.Issuer.admit(ctx, kind, false)
 }
 
-// AdmitCatalogue permits discovery without List only for an explicitly empty
+// admitCatalogue permits discovery without List only for an explicitly empty
 // or shell-only approval with no folders.
-func (r *Route) AdmitCatalogue(ctx context.Context) (*Lease, error) {
+func (r *Route) admitCatalogue(ctx context.Context) (*Lease, error) {
 	if err := r.join(ctx); err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ type Session[A any] struct{ Route func(A) *Route }
 // AdmitVerification admits the catalogue lease of an observation on the slot's
 // route.
 func (s Session[A]) AdmitVerification(ctx context.Context, attachment A) (capability.VerificationLease, error) {
-	lease, err := s.Route(attachment).AdmitCatalogue(ctx)
+	lease, err := s.Route(attachment).admitCatalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

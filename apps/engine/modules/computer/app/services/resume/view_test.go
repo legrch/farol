@@ -40,7 +40,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 		w.start = func(context.Context) capability.ResumeAnswer {
 			return refused(string(connector.RefusedRunning))
 		}
-		if got := w.launch(); got != Waiting || !w.restoring() {
+		if got := w.launch(); got != waiting || !w.restoring() {
 			t.Fatal(got, w.restoring())
 		}
 		w.stopTaken()
@@ -56,7 +56,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	t.Run("while the folder of a mark is waited for", func(t *testing.T) {
 		w := compose(t, marked(ready()))
 		w.taken["slot"] = true
-		if got := w.launch(); got != Waiting || !w.restoring() {
+		if got := w.launch(); got != waiting || !w.restoring() {
 			t.Fatal(got, w.restoring())
 		}
 	})
@@ -64,7 +64,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 		w := compose(t, marked(ready()))
 		w.taken["slot"] = true
 		crashed := func(command *LaunchCommand) { command.PreviousRunClean = false }
-		if got := w.launch(crashed); got != Waiting || w.restoring() {
+		if got := w.launch(crashed); got != waiting || w.restoring() {
 			t.Fatal(got, w.restoring())
 		}
 	})

@@ -425,77 +425,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/capabilities/consent",
-      "detail": "No other production package uses Conversation"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/consent",
       "detail": "No other production package uses Model"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses Code"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ConfigInvalid"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses DigestUnavailable"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses EffortUnsupported"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses HarnessMissing"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses HarnessUnsupported"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ModeMismatch"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ModelMissing"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ProfileAmbiguous"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ProfileInvalid"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses ProfileUnsupported"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/selection",
-      "detail": "No other production package uses RequestInvalid"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Cancelled"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -510,82 +440,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses From"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Nonempty"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
       "detail": "No other production package uses Successor"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Cancelled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Frozen"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/lifecycle",
-      "detail": "No other production package uses Mismatch"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/operation",
-      "detail": "No other production package uses ErrCorrupt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/operation",
-      "detail": "No other production package uses ErrDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/operation",
-      "detail": "No other production package uses ErrExcluded"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/operation",
-      "detail": "No other production package uses ErrUnconfirmed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/operation",
-      "detail": "No other production package uses ErrUnsafe"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrDraining"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrExcluded"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrRetained"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrUnconfirmed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/registry",
-      "detail": "No other production package uses ErrUnready"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -600,72 +455,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Change"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Committed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses Durable"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses EffectReceipt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrConsumed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrEffectUnsettled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses ErrInvalid"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Failure"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
       "detail": "No other production package uses MemoryOnly"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Mutations"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses NotWritten"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses PublicationUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Snapshot"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses TextEdit"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -684,68 +479,8 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/audit",
-      "detail": "No other production package uses Kept"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/authority",
-      "detail": "No other production package uses AuthorityChange"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/authority",
       "detail": "No other production package uses Writer"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/browse",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/browse",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Connected"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses KeyAdmission"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses KeySaved"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Network"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Sleep"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/connection",
-      "detail": "No other production package uses Wake"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/execution",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/execution",
-      "detail": "No other production package uses Route.AdmitCatalogue"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -756,21 +491,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/folder",
       "detail": "No other production package uses For"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/folder",
-      "detail": "No other production package uses PickCancelled"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/folder",
-      "detail": "No other production package uses PickChosen"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses ErrDependencies"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -791,11 +511,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Policy"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -845,11 +560,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewForExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses NewForOwnerExecution"
     },
     {
@@ -874,16 +584,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses AlreadyTerminal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Attempt.CollectionDone"
     },
@@ -900,41 +600,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CancelReceipt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CancelRequested"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Child"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Cleanup"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CleanupConfirmed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CleanupPending"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CleanupUnverified"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Connector.Audit"
     },
     {
@@ -945,22 +610,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ConnectorReservationScope"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Edit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Existing"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Exited"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -975,16 +625,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Intent"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses NewConnector"
     },
     {
@@ -995,17 +635,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses OutputChunk"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Preparation"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Prepared"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1025,97 +655,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ReservationReceipt"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ReservationStatus"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Reserved"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ResultState"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses RootExited"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses RootRunning"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses RootState"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Running"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Selected"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Selection"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Service.CaptureOwnedTerminal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Slotted.ForStart"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses SupervisorExited"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses SupervisorRunning"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses SupervisorState"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses SupervisorUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Unknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ValidTerminalResult"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Window"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1215,32 +760,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses CheckFailed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Passed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses Service.Idle"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Started"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Unknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Waiting"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1291,21 +811,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses ErrUnavailable"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileAfter"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileBefore"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileHash"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1381,16 +886,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses Service.FinishParent"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses Service.JoinCustody"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses Service.StopAdmission"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1560,32 +1055,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses OpenBurst"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses OpenWindow"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Service.SelfTestSlot"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Unpublished"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses ByOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Owe"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1645,17 +1120,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/start",
-      "detail": "No other production package uses Done"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/start",
       "detail": "No other production package uses ForRecovery"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/start",
-      "detail": "No other production package uses Refused"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1676,46 +1141,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/tunnel",
       "detail": "No other production package uses EndUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/workspace",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses EvidenceRead"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses EvidenceTurnNotSeenEnded"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses EvidenceUnreadable"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses Service.Collect"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/model",
-      "detail": "No other production package uses Failed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/model",
-      "detail": "No other production package uses Unknown"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1743,26 +1168,6 @@
       "detail": "No other production package uses Start"
     },
     {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses Service.RecordExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/workflow",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/workflow",
-      "detail": "No other production package uses Service"
-    },
-    {
       "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/journal/service.go",
       "detail": "service.go declares no New that returns *Service"
@@ -1774,11 +1179,6 @@
     },
     {
       "code": "GO_SERVICE_FILE",
-      "file": "apps/engine/modules/computer/app/services/mutation/service.go",
-      "detail": "service.go declares no New that returns *Service"
-    },
-    {
-      "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/registry/service.go",
       "detail": "service.go declares no New that returns *Service"
     },
@@ -1786,96 +1186,11 @@
       "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/registry/service.go",
       "detail": "service.go declares no type Service"
-    },
-    {
-      "code": "GO_SERVICE_FILE",
-      "file": "apps/engine/modules/task/app/services/handoff/service.go",
-      "detail": "service.go declares no New that returns *Service"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/append.go",
-      "detail": "One use case for each file: Service.Append, batchWriter.Append"
     },
     {
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupQuery belongs with diagnosticReader.Lookup in lifetime.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
-      "detail": "LookupResult belongs with diagnosticReader.Lookup in lifetime.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
-      "detail": "ConnectorCommand belongs with ConnectorService.Execute in execution.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
-      "detail": "ConnectorResult belongs with ConnectorService.Execute in execution.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/catalogue.go",
-      "detail": "One use case for each file: oneCall.Catalogue, Connector.Catalogue"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/continue.go",
-      "detail": "One use case for each file: oneCall.Continue, Connector.Continue"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/create.go",
-      "detail": "One use case for each file: oneCall.Create, Connector.Create"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/list.go",
-      "detail": "One use case for each file: oneCall.List, Connector.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/message.go",
-      "detail": "One use case for each file: oneCall.Message, Connector.Message"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/operation.go",
-      "detail": "One use case for each file: oneCall.Operation, Connector.Operation"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/release.go",
-      "detail": "One use case for each file: ownerCalls.Release, Desktop.Release"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/result.go",
-      "detail": "One use case for each file: oneCall.Result, Connector.Result"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/status.go",
-      "detail": "One use case for each file: oneCall.Status, Connector.Status"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/handoff/stop.go",
-      "detail": "One use case for each file: oneCall.Stop, Connector.Stop"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/task/app/services/selection/read.go",
-      "detail": "One use case for each file: Service.Read, Slot.Read"
+      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot"
     }
   ]
 }

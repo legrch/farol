@@ -16,14 +16,14 @@ type SignalResult struct{}
 // waits for no check.
 func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalResult, error) {
 	switch command.Event {
-	case Sleep:
+	case sleep:
 		s.deps.Starts.Signal(ctx, capability.ConnectionSuspended)
 		s.deps.Resume.Suspend()
-	case Wake:
+	case wake:
 		s.deps.Starts.Signal(ctx, capability.ConnectionResumed)
 		s.deps.Resume.Wake()
 		s.check()
-	case Network, Sample:
+	case network, Sample:
 		s.check()
 	}
 	return &SignalResult{}, nil

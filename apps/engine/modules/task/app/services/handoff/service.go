@@ -32,7 +32,7 @@ type Service struct {
 	watch   func()
 }
 
-func newService(d Dependencies) (*Service, error) {
+func New(d Dependencies) (*Service, error) {
 	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}

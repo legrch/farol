@@ -125,7 +125,7 @@ func TestOpenIsRefusedWithoutAStateDirectory(t *testing.T) {
 	parts.Repository, parts.Lease = nil, nil
 	s := New(parts)
 	_, err := s.Open(background, OpenCommand{})
-	refused(t, err, ErrUnready)
+	refused(t, err, errUnready)
 	_, err = s.Read(background, ReadQuery{})
 	refused(t, err, ErrUnavailable)
 	_, err = s.Admit(background, AdmitCommand{})
@@ -142,7 +142,7 @@ func TestOpenIsRefusedWhileAnotherOwnsTheTasks(t *testing.T) {
 	} {
 		w.disk.owning = answer
 		_, err := w.s.Open(background, OpenCommand{})
-		refused(t, err, ErrUnready)
+		refused(t, err, errUnready)
 	}
 	if w.disk.loads != 0 {
 		t.Fatal("read without the ownership")
@@ -160,7 +160,7 @@ func TestOpenConfirmsWhatItReads(t *testing.T) {
 	w.disk.unsynced = true
 	w.disk.released = errors.New("disk")
 	_, err := w.s.Open(background, OpenCommand{})
-	refused(t, err, ErrUnready)
+	refused(t, err, errUnready)
 	if w.disk.confirms != 1 || w.disk.owned || w.disk.saves != 0 || !slices.Equal(w.log.all, []string{"live task ownership release failed"}) {
 		t.Fatal(w.disk.confirms, w.disk.owned, w.log.all)
 	}
@@ -174,12 +174,12 @@ func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	w := fresh(t)
 	w.disk.after = func() (conversation.Stored, bool, error) { return conversation.Stored{}, false, repo.ErrRegistryUnsafe }
 	_, err := w.s.Open(background, OpenCommand{})
-	refused(t, err, ErrUnready)
+	refused(t, err, errUnready)
 	// Two tasks of one identity: the file is readable and cannot be restored.
 	w.disk.after = nil
 	w.disk.put(stored(record("a", conversation.Idle), record("a", conversation.Idle)))
 	_, err = w.s.Open(background, OpenCommand{})
-	refused(t, err, ErrUnready)
+	refused(t, err, errUnready)
 	if w.disk.saves != 0 || w.disk.owned {
 		t.Fatal(w.disk.saves, w.disk.owned)
 	}
@@ -309,7 +309,7 @@ func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	second, _ := composed(t, directory)
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
 	_, err := second.Open(background, OpenCommand{})
-	refused(t, err, ErrUnready)
+	refused(t, err, errUnready)
 	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	_, err = second.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
@@ -341,7 +341,7 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 		t.Fatal(busy, err)
 	}
 	_, err = s.Admit(background, AdmitCommand{})
-	refused(t, err, ErrExcluded)
+	refused(t, err, errExcluded)
 	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +422,7 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 			unportable++
 		}
 		if c.Store.Refused != nil || c.Restore == "refused" || !carried {
-			refused(t, err, ErrUnready)
+			refused(t, err, errUnready)
 			if !slices.Equal(left, input) {
 				t.Fatal(c.Name, "changed a refused file")
 			}
@@ -479,7 +479,7 @@ func TestOpenRefusesIdentitiesItCannotCarry(t *testing.T) {
 		}
 		w.disk.put(stored(one, other))
 		_, err := w.s.Open(background, OpenCommand{})
-		refused(t, err, ErrUnready)
+		refused(t, err, errUnready)
 		if w.disk.saves != 0 || w.disk.owned {
 			t.Fatal(name, "wrote or kept the file")
 		}

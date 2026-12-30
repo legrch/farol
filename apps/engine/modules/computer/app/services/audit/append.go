@@ -19,22 +19,6 @@ type AppendResult struct {
 	Saved   bool
 }
 
-// Append stores a batch whose writer waits for the answer.
-func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
-	return s.writerFor(nil).Append(ctx, command)
-}
-
-// batchWriter binds the abandonment check to a single batch. A nil check
-// means the writer always waits for the answer.
-type batchWriter struct {
-	log     *Service
-	givenUp func() bool
-}
-
-func (s *Service) writerFor(givenUp func() bool) batchWriter {
-	return batchWriter{log: s, givenUp: givenUp}
-}
-
 // Append makes the row of each event and stores those that fit the schema, once.
 // A failed write leaves every one of them unknown. What a row could not be, or
 // could not be kept as, is counted here, for the writer that handed it in only
@@ -73,7 +57,7 @@ func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*Append
 		}
 		entries, admitted = append(entries, event.Row), append(admitted, n)
 	}
-	outcome := Kept
+	outcome := kept
 	if len(entries) > 0 {
 		if s.add(entries) != nil {
 			outcome = unknown
@@ -102,6 +86,22 @@ func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*Append
 	}
 	s.owe(counted)
 	return result, nil
+}
+
+// Append stores a batch whose writer waits for the answer.
+func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+	return s.writerFor(nil).Append(ctx, command)
+}
+
+// batchWriter binds the abandonment check to a single batch. A nil check
+// means the writer always waits for the answer.
+type batchWriter struct {
+	log     *Service
+	givenUp func() bool
+}
+
+func (s *Service) writerFor(givenUp func() bool) batchWriter {
+	return batchWriter{log: s, givenUp: givenUp}
 }
 
 // owe adds to the log's own counters, which the next publish stores.

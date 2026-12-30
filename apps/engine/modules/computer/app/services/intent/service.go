@@ -102,15 +102,15 @@ type seal struct {
 	approval    authority.Approval
 }
 
-// ErrDependencies reports a Service constructed without a required port.
-var ErrDependencies = errors.New("intent: missing dependency")
+// errDependencies reports a Service constructed without a required port.
+var errDependencies = errors.New("intent: missing dependency")
 
 // New returns an owner without previews and without a Chat owner: it refuses
 // every operation until Attach.
 func New(d Dependencies) (*Service, error) {
 	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.ClaimAdmission == nil || d.Store == nil || d.Identity == nil ||
 		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{deps: d, approvals: d.Approvals, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }

@@ -448,7 +448,7 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if next.Service, err = newService(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
+	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
 		e.t.Fatal(err)
 	}
 	next.project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }

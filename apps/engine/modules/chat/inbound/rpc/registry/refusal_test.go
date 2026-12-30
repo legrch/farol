@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -15,10 +16,10 @@ func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 		status, code string
 	}{
 		{owner.ErrUnavailable, "refused", "TASK_STATE_UNAVAILABLE"},
-		{owner.ErrUnready, "unavailable", "TASK_STATE_UNAVAILABLE"},
-		{owner.ErrExcluded, "refused", "TASK_ROUTE_UNAVAILABLE"},
-		{owner.ErrDraining, "refused", "TASK_OPERATION_IN_PROGRESS"},
-		{owner.ErrUnconfirmed, "unknown", "TASK_STATE_UNCONFIRMED"},
+		{failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE"), "unavailable", "TASK_STATE_UNAVAILABLE"},
+		{failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE"), "refused", "TASK_ROUTE_UNAVAILABLE"},
+		{failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS"), "refused", "TASK_OPERATION_IN_PROGRESS"},
+		{failure.New(failure.Unknown, "TASK_STATE_UNCONFIRMED"), "unknown", "TASK_STATE_UNCONFIRMED"},
 		{conversation.ErrCapacity, "refused", "TASK_CAPACITY_REACHED"},
 		{conversation.ErrDuplicate, "refused", "TASK_ROUTE_UNAVAILABLE"},
 		{conversation.ErrMissing, "refused", "TASK_NOT_FOUND"},

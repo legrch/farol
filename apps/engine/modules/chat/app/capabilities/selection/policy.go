@@ -10,22 +10,22 @@ import (
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
-type Code string
+type code string
 
-func (c Code) Error() string { return string(c) }
+func (c code) Error() string { return string(c) }
 
 const (
-	ConfigInvalid      Code = "CHAT_MODEL_CONFIG_INVALID"
-	RequestInvalid     Code = "CHAT_MODEL_REQUEST_INVALID"
-	HarnessMissing     Code = "CHAT_MODEL_HARNESS_MISSING"
-	HarnessUnsupported Code = "CHAT_MODEL_HARNESS_UNSUPPORTED"
-	ModelMissing       Code = "CHAT_MODEL_MISSING"
-	ProfileInvalid     Code = "CHAT_MODEL_PROFILE_INVALID"
-	ProfileUnsupported Code = "CHAT_MODEL_PROFILE_UNSUPPORTED"
-	ProfileAmbiguous   Code = "CHAT_MODEL_PROFILE_AMBIGUOUS"
-	EffortUnsupported  Code = "CHAT_MODEL_EFFORT_UNSUPPORTED"
-	ModeMismatch       Code = "CHAT_MODEL_MODE_MISMATCH"
-	DigestUnavailable  Code = "CHAT_MODEL_DIGEST_UNAVAILABLE"
+	configInvalid      code = "CHAT_MODEL_CONFIG_INVALID"
+	requestInvalid     code = "CHAT_MODEL_REQUEST_INVALID"
+	harnessMissing     code = "CHAT_MODEL_HARNESS_MISSING"
+	harnessUnsupported code = "CHAT_MODEL_HARNESS_UNSUPPORTED"
+	modelMissing       code = "CHAT_MODEL_MISSING"
+	profileInvalid     code = "CHAT_MODEL_PROFILE_INVALID"
+	profileUnsupported code = "CHAT_MODEL_PROFILE_UNSUPPORTED"
+	profileAmbiguous   code = "CHAT_MODEL_PROFILE_AMBIGUOUS"
+	effortUnsupported  code = "CHAT_MODEL_EFFORT_UNSUPPORTED"
+	modeMismatch       code = "CHAT_MODEL_MODE_MISMATCH"
+	digestUnavailable  code = "CHAT_MODEL_DIGEST_UNAVAILABLE"
 )
 
 // resolve performs no host IO, crypto, clock read or provider effect. The
@@ -34,15 +34,15 @@ const (
 // call. The returned value retains no input maps, slices or pointers.
 func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
 	if !validPolicy(policy) {
-		return nil, ConfigInvalid
+		return nil, configInvalid
 	}
 	if !optional(requested.Harness, taskName) || !optional(requested.Model, taskName) || !optional(requested.Effort, effortName) || !optional(requested.RequestedMode, requestedMode) || !opaque.Valid(accountID) {
-		return nil, RequestInvalid
+		return nil, requestInvalid
 	}
 	executor := fallback(requested.Harness, policy.DefaultHarness)
 	harness, exists := policy.Harnesses[executor]
 	if !exists {
-		return nil, HarnessMissing
+		return nil, harnessMissing
 	}
 	// Validate supplied compiled metadata, including unrelated rows and unique
 	// translation IDs. A malformed row must not make order influence selection.
@@ -50,38 +50,38 @@ func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, r
 	supported := false
 	for _, p := range profiles {
 		if !validProfile(p) {
-			return nil, ProfileInvalid
+			return nil, profileInvalid
 		}
 		if ids[p.ID] {
-			return nil, ProfileAmbiguous
+			return nil, profileAmbiguous
 		}
 		ids[p.ID] = true
 		supported = supported || p.Executor == executor
 	}
 	if !supported {
-		return nil, HarnessUnsupported
+		return nil, harnessUnsupported
 	}
 	alias := fallback(requested.Model, harness.DefaultModel)
 	model, exists := harness.Models[alias]
 	if !exists {
-		return nil, ModelMissing
+		return nil, modelMissing
 	}
 	var selected *domainselection.BrowserProfile
 	for n := range profiles {
 		p := &profiles[n]
 		if p.Executor == executor && p.RuntimeModel == model.Model {
 			if selected != nil {
-				return nil, ProfileAmbiguous
+				return nil, profileAmbiguous
 			}
 			selected = p
 		}
 	}
 	if selected == nil || selected.Required.Connector {
-		return nil, ProfileUnsupported
+		return nil, profileUnsupported
 	}
 	p := *selected
 	if requested.RequestedMode != nil && *requested.RequestedMode != p.Mode {
-		return nil, ModeMismatch
+		return nil, modeMismatch
 	}
 	inputEffort := requested.Effort
 	if inputEffort == nil {
@@ -98,27 +98,27 @@ func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, r
 		}
 	}
 	if effort == "" {
-		return nil, EffortUnsupported
+		return nil, effortUnsupported
 	}
 	selection := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
 	if !selection.Valid() || !p.Required.Valid(selection) {
-		return nil, ProfileInvalid
+		return nil, profileInvalid
 	}
 	if digests == nil {
-		return nil, DigestUnavailable
+		return nil, digestUnavailable
 	}
 	identity, err := domainselection.CanonicalTaskPolicy(policy)
 	if err != nil {
-		return nil, ConfigInvalid
+		return nil, configInvalid
 	}
 	resolution := domainselection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: selection, TranslationID: strings.Clone(p.ID)}
 	digest, err := digests.Digest(identity)
 	if err != nil {
-		return nil, DigestUnavailable
+		return nil, digestUnavailable
 	}
 	resolution.ConfigSHA256 = strings.Clone(digest)
 	if !resolution.Valid(selection) {
-		return nil, DigestUnavailable
+		return nil, digestUnavailable
 	}
 	return &domainselection.Capture{Selection: selection, Resolution: resolution, Required: p.Required}, nil
 }

@@ -25,7 +25,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 	if run.Operation() != p.ids.Run || run.Workspace() != p.workspace {
 		return step
 	}
-	read, binding, err := p.v.beginRead(ctx, run, FileHash(FileAfter))
+	read, binding, err := p.v.beginRead(ctx, run, fileHash(fileAfter))
 	if err != nil {
 		return step
 	}
@@ -112,7 +112,7 @@ func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	if !p.steps.Bound(selftest.Read) {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
-	read, binding, err := p.v.beginRead(ctx, run, FileHash(FileAfter))
+	read, binding, err := p.v.beginRead(ctx, run, fileHash(fileAfter))
 	if err != nil {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
@@ -125,7 +125,7 @@ func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	if err != nil {
 		return readFailed(step.Name, call, err)
 	}
-	if out != nil && out.Text == FileAfter && out.Bytes == uint64(len(FileAfter)) && out.SHA256 == FileHash(FileAfter) && !out.Paged {
+	if out != nil && out.Text == fileAfter && out.Bytes == uint64(len(fileAfter)) && out.SHA256 == fileHash(fileAfter) && !out.Paged {
 		step.Status = "pass"
 	} else {
 		step.Status, step.Code = "fail", mismatch

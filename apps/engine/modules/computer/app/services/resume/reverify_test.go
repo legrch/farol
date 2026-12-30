@@ -17,7 +17,7 @@ func denies(context.Context, capability.ResumeVerification) capability.ResumeAns
 
 func TestAMarkIsSettledAtLaunchAndTheConnectionComesBack(t *testing.T) {
 	w := compose(t, marked(ready()))
-	if got := w.launch(); got != Started {
+	if got := w.launch(); got != started {
 		t.Fatal(got)
 	}
 	// With no record of the write left, the first folder is the marked one.
@@ -29,7 +29,7 @@ func TestAMarkIsSettledAtLaunchAndTheConnectionComesBack(t *testing.T) {
 
 func TestAMarkIsSettledThoughTheLaunchMayNotResume(t *testing.T) {
 	w := compose(t, marked(ready()))
-	if got := w.launch(unsettled); got != Passed {
+	if got := w.launch(unsettled); got != passed {
 		t.Fatal(got)
 	}
 	if events := w.events(); w.document().Flag("setup.computer.outcomeUnknown") || strings.Contains(events, "start") {
@@ -52,7 +52,7 @@ func TestAMarkThatWaitedGivesNothingBackOverUnsettledFolders(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.taken["authority"] = true
-			if got := w.launch(unsettled, row.told); got != Waiting || w.restoring() {
+			if got := w.launch(unsettled, row.told); got != waiting || w.restoring() {
 				t.Fatal(got, w.restoring())
 			}
 			w.set(func() { w.taken["authority"] = false })
@@ -75,7 +75,7 @@ func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := compose(t, held)
-	if got := w.launch(func(c *LaunchCommand) { c.Successor = true }); got != Passed {
+	if got := w.launch(func(c *LaunchCommand) { c.Successor = true }); got != passed {
 		t.Fatal(got)
 	}
 	w.answered()
@@ -95,7 +95,7 @@ func TestTheStepWaitsWhileAnythingIsBusy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			row.busy(w)
-			if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
+			if got := w.launch(); got != waiting || w.view() != connector.WaitingFolder {
 				t.Fatal(got, w.view())
 			}
 			for range 3 {
@@ -116,7 +116,7 @@ func TestTheStepWaitsWhileAnythingIsBusy(t *testing.T) {
 func TestTwoFailedChecksWithdrawEveryCheckAndKeepTheDebt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.verify = denies
-	if got := w.launch(); got != CheckFailed || w.pending() != 1 {
+	if got := w.launch(); got != checkFailed || w.pending() != 1 {
 		t.Fatal(got)
 	}
 	w.events()
@@ -155,7 +155,7 @@ func TestAnotherDirectoryAtThePathIsNotChecked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			change(w)
-			if got := w.launch(); got != CheckFailed || w.view() != connector.FailedFolder {
+			if got := w.launch(); got != checkFailed || w.view() != connector.FailedFolder {
 				t.Fatal(got, w.view())
 			}
 			if events := w.events(); strings.Contains(events, "verify") {
@@ -172,7 +172,7 @@ func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
 	w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
 		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
 	}
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	for range 3 {
@@ -193,7 +193,7 @@ func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
 func TestAFolderThatIsNotMeasuredInTimeIsWaitedFor(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.unmeasured, w.state.Running = true, true
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	for range 3 {
@@ -233,7 +233,7 @@ func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {
 func TestAWithdrawalThatWasNotSavedIsOwed(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.inode, w.withdraw = "99", connector.RecordRefused
-	if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
+	if got := w.launch(); got != waiting || w.view() != connector.WaitingFolder {
 		t.Fatal(got, w.view())
 	}
 	w.set(func() { w.withdraw = connector.RecordDone })
@@ -267,7 +267,7 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
 			row.change(w)
-			if got := w.launch(); got != Unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
+			if got := w.launch(); got != unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
 				t.Fatal(got, w.view(), w.pending())
 			}
 			w.expect(row.events)
@@ -298,7 +298,7 @@ func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 		w.passes(check)
 		return unanswered(ctx, check)
 	}
-	if got := w.launch(); got != Started {
+	if got := w.launch(); got != started {
 		t.Fatal(got)
 	}
 	w.expect("measure hold:authority hold:slot record release:slot release:authority verify:other/own reread changed start")
@@ -316,7 +316,7 @@ func TestAWrittenCheckThatCannotBeReadAgainIsFoundByTheNextLook(t *testing.T) {
 		w.passes(check)
 		return unanswered(ctx, check)
 	}
-	if got := w.launch(); got != Unknown {
+	if got := w.launch(); got != unknown {
 		t.Fatal(got)
 	}
 	w.events()
@@ -329,7 +329,7 @@ func TestAWrittenCheckThatCannotBeReadAgainIsFoundByTheNextLook(t *testing.T) {
 func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running, w.verify = true, unanswered
-	if got := w.launch(); got != CheckFailed || w.pending() != 1 || w.view() != connector.CheckingFolder {
+	if got := w.launch(); got != checkFailed || w.pending() != 1 || w.view() != connector.CheckingFolder {
 		t.Fatal(got, w.pending(), w.view())
 	}
 	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread wait")
@@ -359,7 +359,7 @@ func TestTwoUnknownChecksWithdrawNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.verify = first
-			if got := w.launch(); got != CheckFailed || w.pending() != 1 {
+			if got := w.launch(); got != checkFailed || w.pending() != 1 {
 				t.Fatal(got, w.pending())
 			}
 			w.events()
@@ -382,7 +382,7 @@ func TestTwoUnknownChecksWithdrawNothing(t *testing.T) {
 func TestAFailedCheckAfterAnUnknownOneKeepsTheOrdinaryRule(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.verify = unanswered
-	if got := w.launch(); got != CheckFailed {
+	if got := w.launch(); got != checkFailed {
 		t.Fatal(got)
 	}
 	w.events()
@@ -402,7 +402,7 @@ func TestAnUnknownCheckOverAMovedDocumentIsNotSentAgain(t *testing.T) {
 		w.write(revised)
 		return unanswered(ctx, check)
 	}
-	if got := w.launch(); got != Unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
+	if got := w.launch(); got != unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
 		t.Fatal(got, w.view(), w.pending())
 	}
 	w.events()
@@ -438,7 +438,7 @@ func TestAMeasurementOfAMovedDocumentDecidesNothing(t *testing.T) {
 				w.measuring = nil
 				w.write(write)
 			}
-			if got := w.launch(); got != Waiting {
+			if got := w.launch(); got != waiting {
 				t.Fatal(got)
 			}
 			w.expect("measure wait changed")
@@ -469,7 +469,7 @@ func TestAWriteAmongTheWithdrawalsEndsThem(t *testing.T) {
 				*hook = nil
 				w.write(revised)
 			}
-			if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
+			if got := w.launch(); got != waiting || w.view() != connector.WaitingFolder {
 				t.Fatal(got, w.view())
 			}
 			w.expect("measure hold:authority hold:slot stop record release:slot release:authority " +
@@ -485,7 +485,7 @@ func TestAWriteAmongTheWithdrawalsEndsThem(t *testing.T) {
 func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {
 	w := compose(t, marked(ready()).With("connectors.secureMcp.runtime", nil))
 	w.state.Running = true
-	if got := w.launch(); got != Waiting {
+	if got := w.launch(); got != waiting {
 		t.Fatal(got)
 	}
 	if events := w.events(); strings.Contains(events, "stop") {
@@ -500,7 +500,7 @@ func TestNoConnectorIsStartedWhileTheApprovalIsOwed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, held)
 			w.unpublished = true
-			if got := w.launch(); got != Waiting {
+			if got := w.launch(); got != waiting {
 				t.Fatal(got)
 			}
 			w.fire()
@@ -522,9 +522,9 @@ func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 		written, unreadable bool
 		want                Outcome
 	}{
-		"written and unanswered": {written: true, want: Started},
-		"not written":            {want: Unknown},
-		"unreadable":             {written: true, unreadable: true, want: Unknown},
+		"written and unanswered": {written: true, want: started},
+		"not written":            {want: unknown},
+		"unreadable":             {written: true, unreadable: true, want: unknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))
@@ -537,7 +537,7 @@ func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 			}
 			got := w.launch()
 			events := w.events()
-			if got != row.want || strings.Contains(events, "start") != (row.want == Started) || !strings.Contains(events, "reread") ||
+			if got != row.want || strings.Contains(events, "start") != (row.want == started) || !strings.Contains(events, "reread") ||
 				strings.Count(events, "verify:other") > 1 || strings.Count(events, "verify:written") > 1 {
 				t.Fatal(got, events)
 			}

@@ -22,7 +22,7 @@ func TestAWithdrawnOpenOrConfigurationOfUnknownEndIsRecorded(t *testing.T) {
 			clear(w.answers)
 			clear(w.hooks)
 			next := run(t, w.service(), StartCommand{})
-			if next.Status != Refused || next.Code != string(connector.RefusedUnknown) || w.called("open") {
+			if next.Status != connector.RecordRefused || next.Code != string(connector.RefusedUnknown) || w.called("open") {
 				t.Fatal(next.Status, next.Code, w.calls())
 			}
 		})

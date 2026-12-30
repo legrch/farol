@@ -111,7 +111,7 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 		t.Fatal("opened on a sleeping host", w.calls())
 	}
 	signal(t, s, resumed)
-	if result := <-answered; result.Status != Done {
+	if result := <-answered; result.Status != connector.RecordDone {
 		t.Fatal(result.Status, result.Code, w.calls())
 	}
 }

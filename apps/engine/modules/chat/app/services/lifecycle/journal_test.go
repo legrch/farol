@@ -86,23 +86,26 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	j.hook = func(repo.JournalWrite) { cancel() }
-	if _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); !errors.Is(err, Cancelled) {
+	if _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); !errors.Is(err, errCancelled) {
 		t.Fatal(err)
 	}
 	expectUnavailable(t, h)
-	s2, j2, _, _ := owner(t)
-	h2 := admit(t, s2, "2")
-	for _, revision := range []bool{false, true} {
-		if revision {
-			s2.revision = math.MaxUint64
-			s2.fence = 0
-		} else {
-			s2.revision = 1
-			s2.fence = math.MaxUint64
-		}
-		if _, err := applyOn(s2, context.Background(), h2, change{Action: actionEnqueue}); !errors.Is(err, Unsettled) || j2.count() != 1 {
-			t.Fatal("counter wrapped", err)
-		}
+	for _, c := range []struct {
+		name            string
+		revision, fence uint64
+	}{{"fence exhausted", 1, math.MaxUint64}, {"revision exhausted", math.MaxUint64, 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			s, j, _, _ := owner(t)
+			h := admit(t, s, "1")
+			s.revision, s.fence = c.revision, c.fence
+			j.hook = func(repo.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
+			if _, err := applyOn(s, context.Background(), h, change{Action: actionEnqueue}); !errors.Is(err, Unsettled) {
+				t.Fatal("counter wrapped", err)
+			}
+			if !s.unknown || s.pending != nil {
+				t.Fatal("exhaustion not refused before staging", s.unknown, s.pending != nil)
+			}
+		})
 	}
 }
 

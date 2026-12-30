@@ -137,27 +137,6 @@ func (l *Lifetime) Snapshot(ctx context.Context, query SnapshotQuery) (*Snapshot
 	return reading(ctx, l.calls, func(ctx context.Context) (*SnapshotResult, error) { return l.Log.Snapshot(ctx, query) })
 }
 
-// Reader looks up diagnostics under one caller's current path authority.
-type Reader interface {
-	Lookup(context.Context, LookupQuery) (*LookupResult, error)
-}
-
-type diagnosticReader struct {
-	lifetime  *Lifetime
-	authorize func(context.Context) string
-}
-
-// For binds the path check to one read. An empty binding grants nothing.
-func (l *Lifetime) For(authorize func(context.Context) string) Reader {
-	return diagnosticReader{lifetime: l, authorize: authorize}
-}
-
-// Lookup asks nobody for authority once nobody waits.
-func (d diagnosticReader) Lookup(ctx context.Context, query LookupQuery) (*LookupResult, error) {
-	l := d.lifetime
-	return reading(ctx, l.calls, func(ctx context.Context) (*LookupResult, error) { return l.Log.lookup(ctx, query, d.authorize) })
-}
-
 // within is ctx that also ends once bound has passed.
 func within(ctx context.Context, timers client.Timers, bound time.Duration) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(ctx)

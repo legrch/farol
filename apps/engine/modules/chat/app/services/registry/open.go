@@ -27,11 +27,11 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 	case s.fenced, s.closed:
 		return nil, ErrUnavailable
 	case s.parts.Repository == nil:
-		return nil, ErrUnready
+		return nil, errUnready
 	}
 	held, busy, err := s.parts.Repository.Own(ctx)
 	if err != nil || busy {
-		return nil, ErrUnready
+		return nil, errUnready
 	}
 	s.held = held
 	state, err := s.load(ctx, cmd.Cancellations)
@@ -52,12 +52,12 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 	// A stored identity that could only be answered as another one is as
 	// unreadable as a broken file.
 	if err != nil || !portable(loaded) {
-		return state, ErrUnready
+		return state, errUnready
 	}
 	s.stored = nil
 	if found {
 		if state, err = state.Restore(loaded, results...); err != nil {
-			return state, ErrUnready
+			return state, errUnready
 		}
 		s.stored = &loaded
 	}
@@ -66,7 +66,7 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 	}
 	// What can be read may be what a failed directory sync left.
 	if found && s.held.Confirm(ctx, loaded, nil) != nil {
-		return state, ErrUnready
+		return state, errUnready
 	}
 	return state, nil
 }

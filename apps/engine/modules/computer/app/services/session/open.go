@@ -75,7 +75,7 @@ func (e *Unpublished) Error() string { return e.cause.Error() }
 
 func (e *Unpublished) Unwrap() error { return e.cause }
 
-// limited refuses an Open for the number made within OpenWindow: only time
+// limited refuses an Open for the number made within openWindow: only time
 // helps, and Until is when the next one is admitted.
 type limited struct {
 	Until time.Time

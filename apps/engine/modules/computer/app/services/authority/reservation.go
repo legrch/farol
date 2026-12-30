@@ -14,7 +14,7 @@ import (
 type Holder string
 
 const (
-	AuthorityChange Holder = "authority-change"
+	authorityChange Holder = "authority-change"
 	connectorStart  Holder = "connector-start"
 )
 
@@ -73,7 +73,7 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 		return nil, connector.Recorded{Status: connector.RecordRefused, Code: codeTransition}
 	}
 	ctx = context.WithoutCancel(ctx)
-	release, _ := s.try(AuthorityChange, admission.Configure)
+	release, _ := s.try(authorityChange, admission.Configure)
 	if release == nil {
 		return nil, recorded(s.refused(ctx, codeTransition))
 	}
@@ -138,7 +138,7 @@ func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
 		return nil, codeTransition
 	}
 	ctx = context.WithoutCancel(ctx)
-	release, held := s.try(AuthorityChange, "")
+	release, held := s.try(authorityChange, "")
 	// Until the reservation is granted, every way out gives it back, a panic of
 	// a port included.
 	granted := false
@@ -162,7 +162,7 @@ func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
 
 // hold also protects the end of a start after Quit. Callers admitting new work check the desktop.
 func (r Reservation) hold(holder Holder) (func(), Held) {
-	if r.Authority == nil || (holder != AuthorityChange && holder != connectorStart) {
+	if r.Authority == nil || (holder != authorityChange && holder != connectorStart) {
 		return nil, Held{}
 	}
 	return r.Authority.try(holder, "")
@@ -171,7 +171,7 @@ func (r Reservation) hold(holder Holder) (func(), Held) {
 // HoldChange takes the reservation for one change that its own owner makes and
 // stops nothing. False where another holds it.
 func (r Reservation) HoldChange(context.Context) (func(), bool) {
-	release, _ := r.hold(AuthorityChange)
+	release, _ := r.hold(authorityChange)
 	return release, release != nil
 }
 

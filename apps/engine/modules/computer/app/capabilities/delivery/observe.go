@@ -13,7 +13,7 @@ func (d *Capability) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveR
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen {
-		return nil, ErrEffectUnsettled
+		return nil, errEffectUnsettled
 	}
 	if err := d.initialize(ctx); err != nil {
 		return nil, err

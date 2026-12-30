@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -48,6 +50,14 @@ func convert(op Operation) state.Operation {
 
 func identity(r CheckQuery) state.Identity {
 	return state.Identity{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID}
+}
+
+func (s *Service) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
+	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
+	if err != nil || !state.SHA256(digest) {
+		return state.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
+	}
+	return edit.Binding(id, generation, origin, digest), nil
 }
 
 func (s *Service) matches(r CheckQuery) bool {

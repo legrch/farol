@@ -84,7 +84,7 @@ func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T
 			mutate(&r.Write.Turns[0])
 			m := &memoryStore{}
 			s, _ := New(m)
-			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, handoff.Nonempty) || m.calls != 0 {
 				t.Fatal("unsafe turn admitted or published", err)
 			}
 		})
@@ -248,7 +248,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 	r.Write.Revision = r.Write.PreviousRevision + 1
 	m := &memoryStore{}
 	s, _ := New(m)
-	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, handoff.Nonempty) || m.calls != 0 {
 		t.Fatal("impossible live registry admitted", err)
 	}
 }

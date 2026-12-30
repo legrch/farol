@@ -340,7 +340,7 @@ func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) 
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *Service, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
-	out, err := From(s, origin).Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id})
+	out, err := publisherFrom(s, origin).Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}

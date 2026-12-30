@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Results, owners, clocks and physical roots are explicit in-memory doubles.
@@ -29,8 +30,8 @@ func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDoubl
 	current, read := connectorReadSelectionDouble(c, original)
 	code := 4
 	result := TerminalResult{Scope: connectorScopeDouble(),
-		Intent: Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
-		Observation: Observation{Handle: "retained-handle", Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
+		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
+		Observation: Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 			Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
 	workspace := &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root}, e: read}
@@ -57,7 +58,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				var gotOut, gotErr []byte
 				for {
 					out, err := o.Read(context.Background(), request)
-					if err != nil || out == nil || out.State != Terminal || !validObservation(&out.Observation, request.Handle, Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !sameTerminalFacts(before.Observation, out.Observation) {
+					if err != nil || out == nil || out.State != Terminal || !validObservation(&out.Observation, request.Handle, client.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !sameTerminalFacts(before.Observation, out.Observation) {
 						t.Fatal("invalid retained window", out, err)
 					}
 					gotOut, gotErr = append(gotOut, out.Observation.Stdout...), append(gotErr, out.Observation.Stderr...)
@@ -198,7 +199,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 			case "partial":
 				result.Observation.OutputDrained = false
 			case "cleanup":
-				result.Observation.GroupCleanup = CleanupUnverified
+				result.Observation.GroupCleanup = processdomain.CleanupUnverified
 			case "missing-handle":
 				result.Observation.Handle = ""
 			case "oversized-data":
@@ -218,7 +219,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 			case "physical-identity":
 				result.Intent.Seal.RootIdentity.Inode = "unknown"
 			case "old-result":
-				result.Observation.Root = RootRunning
+				result.Observation.Root = processdomain.RootRunning
 			}
 			if out, err := newRetainedObserver(result, current, physical, timing); out != nil || err == nil || workspace.calls != 0 {
 				t.Fatal("invalid constructor observed or returned reader", out, err)
@@ -448,7 +449,7 @@ func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
 	result.Intent.Seal = Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
-	result.Observation.Supervisor = SupervisorExited
+	result.Observation.Supervisor = processdomain.SupervisorExited
 	result.Observation.StdoutDropped = MaximumOutput + 1
 	reader, err := newRetainedObserver(result, current, nil, clock)
 	if err != nil {

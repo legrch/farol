@@ -1,4 +1,4 @@
-package execution_test
+package execution
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -53,11 +52,11 @@ func (c *clock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type fixture struct {
-	service *executionsvc.Service
+	service *Service
 	access  *access.Repository
 	tasks   *taskOwner
 	clock   *clock
-	ceiling executionsvc.Ceiling
+	ceiling Ceiling
 }
 
 func newFixture(t *testing.T) fixture {
@@ -78,8 +77,8 @@ func newFixture(t *testing.T) fixture {
 	r.PutParticipant(*p)
 	r.PutApproval(a)
 	tasks := &taskOwner{binding: &authority.Binding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}
-	ceiling := executionsvc.Ceiling{Participant: *p, Approval: a}
-	s, err := executionsvc.New(r, tasks, c, ceiling)
+	ceiling := Ceiling{Participant: *p, Approval: a}
+	s, err := New(r, tasks, c, ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,16 +93,16 @@ func refused(t *testing.T, err error, code string) {
 	}
 }
 
-func lease(t *testing.T, f fixture, kind authority.Capability) *executionsvc.Lease {
+func lease(t *testing.T, f fixture, kind authority.Capability) *Lease {
 	t.Helper()
-	l, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), kind)
+	l, err := (&Route{Issuer: f.service}).Admit(context.Background(), kind)
 	if err != nil || l == nil {
 		t.Fatalf("admit: %v", err)
 	}
 	return l
 }
 
-func observe(l *executionsvc.Lease) error {
+func observe(l *Lease) error {
 	return l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil })
 }
 
@@ -113,11 +112,11 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 	deadline := first.Deadline()
 	f.clock.advance(10 * time.Second)
 	var wg sync.WaitGroup
-	leases := make(chan *executionsvc.Lease, 32)
+	leases := make(chan *Lease, 32)
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
-			l, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+			l, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 			if err != nil {
 				errs <- err
 			} else {
@@ -159,7 +158,7 @@ func TestCompositeAndMutableBudgetsRemainFixed(t *testing.T) {
 		}
 	}
 	refused(t, func() error {
-		_, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.NetworkUse)
+		_, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.NetworkUse)
 		return err
 	}(), "AUTHORITY_CAPABILITY_DENIED")
 }
@@ -180,7 +179,7 @@ func TestOwnerTimeRenewalNeverExtendsFixedDeadline(t *testing.T) {
 	refused(t, observe(l), "AUTHORITY_EXPIRED")
 	a.ExpiresAt = f.clock.Now().Add(-time.Millisecond)
 	f.access.PutApproval(a)
-	out, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+	out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("owner expiry ignored")
 	}
@@ -268,7 +267,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 
 func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 	f := newFixture(t)
-	for _, makeService := range []func() (*executionsvc.Service, error){func() (*executionsvc.Service, error) { return executionsvc.New(nil, f.tasks, f.clock, f.ceiling) }, func() (*executionsvc.Service, error) { return executionsvc.New(f.access, nil, f.clock, f.ceiling) }, func() (*executionsvc.Service, error) { return executionsvc.New(f.access, f.tasks, nil, f.ceiling) }} {
+	for _, makeService := range []func() (*Service, error){func() (*Service, error) { return New(nil, f.tasks, f.clock, f.ceiling) }, func() (*Service, error) { return New(f.access, nil, f.clock, f.ceiling) }, func() (*Service, error) { return New(f.access, f.tasks, nil, f.ceiling) }} {
 		s, err := makeService()
 		if s != nil {
 			t.Fatal("missing dependency admitted")
@@ -276,12 +275,12 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 		refused(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 	f.tasks.binding = nil
-	out, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+	out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("body-only admission")
 	}
 	refused(t, err, "AUTHORITY_TASK_MISMATCH")
-	var l *executionsvc.Lease
+	var l *Lease
 	refused(t, l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 }
 
@@ -298,7 +297,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	refused(t, err, "AUTHORITY_EXPIRED")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out2, err := (&executionsvc.Route{Issuer: f.service}).Admit(ctx, authority.Read)
+	out2, err := (&Route{Issuer: f.service}).Admit(ctx, authority.Read)
 	if out2 != nil {
 		t.Fatal("cancelled lease")
 	}
@@ -367,11 +366,11 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 			if test.repo != nil {
 				repo = test.repo(f)
 			}
-			s, err := executionsvc.New(repo, tasks, f.clock, f.ceiling)
+			s, err := New(repo, tasks, f.clock, f.ceiling)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := (&executionsvc.Route{Issuer: s}).Admit(context.Background(), authority.Read)
+			out, err := (&Route{Issuer: s}).Admit(context.Background(), authority.Read)
 			if out != nil {
 				t.Fatal("broken owner issued lease")
 			}
@@ -448,11 +447,11 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 		defer func() { taskCallback = false }()
 		return f.tasks.WithCurrent(ctx, cb)
 	})
-	s, err := executionsvc.New(repo, tasks, f.clock, f.ceiling)
+	s, err := New(repo, tasks, f.clock, f.ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := (&executionsvc.Route{Issuer: s}).Admit(context.Background(), authority.Read)
+	l, err := (&Route{Issuer: s}).Admit(context.Background(), authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,9 +477,9 @@ func emptyFixture(t *testing.T) fixture {
 	p.MutationOwnership = authority.NoOwnership
 	f.access.PutApproval(a)
 	f.access.PutParticipant(p)
-	f.ceiling = executionsvc.Ceiling{Participant: p, Approval: a}
+	f.ceiling = Ceiling{Participant: p, Approval: a}
 	var err error
-	f.service, err = executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)
+	f.service, err = New(f.access, f.tasks, f.clock, f.ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}

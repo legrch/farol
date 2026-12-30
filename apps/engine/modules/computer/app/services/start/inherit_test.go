@@ -28,16 +28,16 @@ func TestASuccessorsStartCountsWithTheRestarts(t *testing.T) {
 			t.Fatal(err)
 		}
 		if taken < connector.RestartLimit {
-			if outcome.Status != Done || state.KeepsStopping || state.Restarts[taken] == 0 {
+			if outcome.Status != connector.RecordDone || state.KeepsStopping || state.Restarts[taken] == 0 {
 				t.Fatal(taken, outcome.Status, outcome.Code, state)
 			}
 			continue
 		}
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedRecovery) || !state.KeepsStopping ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRecovery) || !state.KeepsStopping ||
 			state.Restarts != restarts || w.runtime(t) != nil || len(w.opened) != 0 {
 			t.Fatal(outcome.Status, outcome.Code, state, w.calls())
 		}
-		if again := run(t, s, StartCommand{}); again.Status != Done {
+		if again := run(t, s, StartCommand{}); again.Status != connector.RecordDone {
 			t.Fatal("the owner's start:", again.Status, again.Code)
 		}
 	}

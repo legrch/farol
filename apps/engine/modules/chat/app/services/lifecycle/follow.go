@@ -20,7 +20,7 @@ func (o Owner) Follow(ctx context.Context, previous *Conversation, input convers
 	}
 	if !previous.member() {
 		s.deps.Gate.Unlock()
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	h := previous.handle
 	view, err := s.queue.Snapshot(h.fixed.Identity())
@@ -30,7 +30,7 @@ func (o Owner) Follow(ctx context.Context, previous *Conversation, input convers
 	}
 	if !input.Follows(h.fixed, h.target) {
 		s.deps.Gate.Unlock()
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
 	s.deps.Gate.Unlock()

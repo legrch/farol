@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
@@ -26,9 +27,9 @@ type deliveryLost struct {
 	err error
 }
 
-func (s deliveryLost) Load(context.Context) (Snapshot, error) {
+func (s deliveryLost) Load(context.Context) (delivery.Snapshot, error) {
 	s.loads++
-	return Snapshot{}, s.err
+	return delivery.Snapshot{}, s.err
 }
 
 type deliveryUnderTest struct {
@@ -45,7 +46,7 @@ type deliveryUnderTest struct {
 func deliveryUnder(t *testing.T) *deliveryUnderTest {
 	t.Helper()
 	identity := Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	f := &deliveryUnderTest{store: &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, service: &heldGate{}, identity: identity}
+	f := &deliveryUnderTest{store: &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: identity, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, service: &heldGate{}, identity: identity}
 	f.mint = func() (string, error) { f.minted++; return "receipt-" + strconv.Itoa(f.minted), nil }
 	f.outcomes.executeHook = func() { f.outcomes.out = completed(*f.store.snapshot.Pending) }
 	f.dependencies = DeliveryDependencies{Identity: Identity{ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID},
@@ -110,7 +111,7 @@ func TestDeliveryRefusesIncompleteDependencies(t *testing.T) {
 	} {
 		d := complete
 		drop(&d)
-		if owner, err := New(d); owner != nil || !errors.Is(err, ErrInvalid) {
+		if owner, err := New(d); owner != nil || !errors.Is(err, errInvalid) {
 			t.Fatal(name, owner, err)
 		}
 	}
@@ -130,12 +131,12 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 		"profile":  {func(f *deliveryUnderTest) { f.store.snapshot.Current.ProfileID = fixtureID("other") }, errFenced},
 		"owner":    {func(f *deliveryUnderTest) { f.store.snapshot.Current.OwnerID = "other" }, errFenced},
 		"computer": {func(f *deliveryUnderTest) { f.store.snapshot.Current.ComputerID = fixtureID("other") }, errFenced},
-		"identity": {func(f *deliveryUnderTest) { f.store.snapshot.Current.Generation = 0 }, ErrInvalid},
+		"identity": {func(f *deliveryUnderTest) { f.store.snapshot.Current.Generation = 0 }, errInvalid},
 		"retained-pending": {func(f *deliveryUnderTest) {
 			pending := retained(f.identity)
 			pending.Backend = "legacy"
 			f.store.snapshot.Pending = &pending
-		}, ErrInvalid},
+		}, errInvalid},
 		"another pending by the second read": {func(f *deliveryUnderTest) {
 			pending := retained(f.identity)
 			f.store.snapshot.Pending = &pending
@@ -153,7 +154,7 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 			other := pending
 			other.OperationID = fixtureID("other")
 			f.outcomes.out = completed(other)
-		}, ErrInvalid},
+		}, errInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := deliveryUnder(t)
@@ -189,10 +190,10 @@ type deliveryDown struct {
 	err *error
 }
 
-func (s deliveryDown) Load(ctx context.Context) (Snapshot, error) {
+func (s deliveryDown) Load(ctx context.Context) (delivery.Snapshot, error) {
 	if *s.err != nil {
 		s.loads++
-		return Snapshot{}, *s.err
+		return delivery.Snapshot{}, *s.err
 	}
 	return s.memoryStore.Load(ctx)
 }
@@ -239,10 +240,10 @@ type deliveryCut struct {
 	cancel context.CancelFunc
 }
 
-func (s deliveryCut) Load(ctx context.Context) (Snapshot, error) {
+func (s deliveryCut) Load(ctx context.Context) (delivery.Snapshot, error) {
 	s.cancel()
 	if err := ctx.Err(); err != nil {
-		return Snapshot{}, err
+		return delivery.Snapshot{}, err
 	}
 	return s.memoryStore.Load(ctx)
 }
@@ -281,14 +282,14 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	} {
 		crossed := exact
 		change(&crossed)
-		if _, err := port.Execute(context.Background(), crossed, EditInput{}); !errors.Is(err, ErrInvalid) {
+		if _, err := port.Execute(context.Background(), crossed, EditInput{}); !errors.Is(err, errInvalid) {
 			t.Fatal("execute", name, err)
 		}
 		// Observation needs no live publication or current generation.
 		if name == "operation" || name == "generation" {
 			continue
 		}
-		if _, err := port.Observe(context.Background(), crossed, Observation{}); !errors.Is(err, ErrInvalid) {
+		if _, err := port.Observe(context.Background(), crossed, Observation{}); !errors.Is(err, errInvalid) {
 			t.Fatal("observe", name, err)
 		}
 	}
@@ -311,7 +312,7 @@ func TestDeliveryTellsAnInvalidRecordFromAFailedRead(t *testing.T) {
 		}
 	}
 	var unread *unread
-	if _, err := f.apply("one"); !errors.Is(err, ErrInvalid) || errors.As(err, &unread) || f.store.saves != 0 || f.outcomes.executes != 0 {
+	if _, err := f.apply("one"); !errors.Is(err, errInvalid) || errors.As(err, &unread) || f.store.saves != 0 || f.outcomes.executes != 0 {
 		t.Fatal(err, f.store.saves, f.outcomes.executes)
 	}
 }
@@ -323,10 +324,10 @@ type secondDown struct {
 	lost error
 }
 
-func (s secondDown) Load(ctx context.Context) (Snapshot, error) {
+func (s secondDown) Load(ctx context.Context) (delivery.Snapshot, error) {
 	if s.loads == 1 {
 		s.loads++
-		return Snapshot{}, s.lost
+		return delivery.Snapshot{}, s.lost
 	}
 	return s.memoryStore.Load(ctx)
 }
@@ -408,7 +409,7 @@ func TestDeliveryReadsAgainAfterAFailedReconciliation(t *testing.T) {
 		t.Run(name+", then retirement", func(t *testing.T) {
 			f, pending := under(t)
 			f.outcomes.out = unknownResult(pending)
-			if err := f.freeze(); !errors.Is(err, ErrEffectUnsettled) {
+			if err := f.freeze(); !errors.Is(err, errEffectUnsettled) {
 				t.Fatal(err)
 			}
 		})

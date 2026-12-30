@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type ListQuery struct{}
@@ -27,10 +28,10 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 				if !p.full || p.handle == "" || !p.execution.Origin.BelongsTo(on.slot.ConnectionID()) || p.execution.Origin.OwnerID != on.c.d.OwnerID || p.execution.Origin.ComputerID != on.c.d.ComputerID || p.execution.Origin.Host.ProfileID != on.c.d.ProfileID || held.Entry(id).Phase == ledger.Pending {
 					continue
 				}
-				state := Running
+				state := processdomain.Running
 				switch {
 				case p.collectionErr != nil || p.cancelUnknown || p.execution.Unacknowledged():
-					state = Unknown
+					state = processdomain.Unknown
 				case p.execution.Result != nil:
 					state = p.execution.Result.Observation.Completed()
 				}
@@ -43,8 +44,8 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 		return nil, err
 	}
 	slices.SortFunc(jobs, func(a, b Job) int {
-		if (a.State == Running) != (b.State == Running) {
-			if a.State == Running {
+		if (a.State == processdomain.Running) != (b.State == processdomain.Running) {
+			if a.State == processdomain.Running {
 				return -1
 			}
 			return 1

@@ -19,7 +19,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return Mismatch
+		return errMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		s.deps.Gate.Unlock()

@@ -247,7 +247,7 @@ func (w *world) order() string {
 // owned is change made by the owner.
 func owned(t *testing.T, s *Service, command Writer) Outcome {
 	t.Helper()
-	result, err := bind(s, command).Change(ByOwner(context.Background()), ChangeCommand{})
+	result, err := bind(s, command).Change(asOwner(context.Background()), ChangeCommand{})
 	if err != nil {
 		t.Fatal(err)
 	}

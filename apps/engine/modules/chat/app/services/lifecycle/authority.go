@@ -71,10 +71,10 @@ func (c *sendCurrent) check(ctx context.Context) error {
 		return err
 	}
 	if s.frozen {
-		return Frozen
+		return errFrozen
 	}
 	if s.revision != c.revision || m.entry.Kind != "dispatch" || m.entry.Effect != "send" || m.handle.closed || m.handle.verification != c.request.Verification || browserBinding(m.entry.After.Binding) != c.request.Binding || m.handle.digest != c.request.IntentDigest {
-		return Mismatch
+		return errMismatch
 	}
 	return nil
 }
@@ -107,7 +107,7 @@ func (s *Service) authorizeSend(ctx context.Context, m *mutation, request client
 	// available for the original mutation even though new effects are frozen.
 	if s.frozen {
 		s.deps.Gate.Unlock()
-		return nil, Frozen
+		return nil, errFrozen
 	}
 	authorizer := m.handle.sendAuthorization
 	if authorizer == nil {
@@ -127,7 +127,7 @@ func (s *Service) authorizeSend(ctx context.Context, m *mutation, request client
 		return nil, err
 	}
 	if s.frozen {
-		return nil, Frozen
+		return nil, errFrozen
 	}
 	if current.authorized == nil {
 		return nil, Unavailable

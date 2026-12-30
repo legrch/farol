@@ -690,7 +690,7 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); (admission.Applied(kind) || kind == routeRow) && len(d.step.E) > 0 {
-		ctx = service.ByOwner(ctx)
+		ctx = service.Changes{}.ByOwner(ctx)
 		d.keeps(ctx)
 	}
 	change := d.command()

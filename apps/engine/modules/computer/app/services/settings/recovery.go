@@ -95,9 +95,9 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 
 type ownerKey struct{}
 
-// ByOwner marks the context of a change the owner makes. What it takes away is
+// asOwner marks the context of a change the owner makes. What it takes away is
 // marked on disk until it is known as saved.
-func ByOwner(ctx context.Context) context.Context { return context.WithValue(ctx, ownerKey{}, true) }
+func asOwner(ctx context.Context) context.Context { return context.WithValue(ctx, ownerKey{}, true) }
 
 func byOwner(ctx context.Context) bool { return ctx.Value(ownerKey{}) != nil }
 

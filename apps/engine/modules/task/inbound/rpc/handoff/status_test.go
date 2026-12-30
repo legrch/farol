@@ -34,12 +34,12 @@ func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
 		t.Fatal(got)
 	}
 	tasks.looked.Evidence, tasks.looked.EvidenceState = &task.TurnEvidence{CommandCount: 2, ReportedPaths: []string{"src/\xffa.go"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 4,
-		ReportedCommands: []task.ReportedCommand{{HasExitCode: true}, {}}, Gaps: []task.EvidenceGap{task.GapHistory}}, handoffsvc.EvidenceRead
+		ReportedCommands: []task.ReportedCommand{{HasExitCode: true}, {}}, Gaps: []task.EvidenceGap{task.GapHistory}}, "read"
 	if got := ask(); got != told+`true,"evidence":{"reportedCommands":[{"reportedExitCode":0},{}],"commandCount":2,"reportedPaths":[{"path":"src/�a.go"}],"unnamedPathCount":3,"fileChangeCount":2,`+
 		`"failedFileChangeCount":1,"otherCount":4,"gaps":[{"kind":"history_completeness"}]},"evidenceState":"read"}` {
 		t.Fatal(got)
 	}
-	for _, state := range []handoffsvc.EvidenceState{handoffsvc.EvidenceUnreadable, handoffsvc.EvidenceTurnNotSeenEnded} {
+	for _, state := range []handoffsvc.EvidenceState{"unreadable", "turn_not_seen_ended"} {
 		tasks.looked.Evidence, tasks.looked.EvidenceState = nil, state
 		if got := ask(); got != told+`true,"evidenceState":"`+string(state)+`"}` {
 			t.Fatal(got)
@@ -53,7 +53,7 @@ func TestTheFullestEvidenceFits(t *testing.T) {
 	for range 64 {
 		full.ReportedCommands = append(full.ReportedCommands, task.ReportedCommand{ReportedExitCode: 255, HasExitCode: true})
 	}
-	tasks := &scripted{looked: &handoffsvc.StatusResult{Row: handoffsvc.Row{TaskID: id24, Lifecycle: task.Completed}, Evidence: full, EvidenceState: handoffsvc.EvidenceRead}}
+	tasks := &scripted{looked: &handoffsvc.StatusResult{Row: handoffsvc.Row{TaskID: id24, Lifecycle: task.Completed}, Evidence: full, EvidenceState: "read"}}
 	out := call(t, methods(tasks), "task.handoff.status", "", map[string]string{"taskId": id24}, nil)
 	if out.Status != "ok" || strings.Count(string(out.Data), `"reportedExitCode":255`) != 64 || !strings.Contains(string(out.Data), `{"path":"src/a.go"}`) {
 		t.Fatal(out.Status, out.Code, string(out.Data))

@@ -95,7 +95,7 @@ func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) fu
 		}
 	}
 }
-func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.ByOwner(ctx) }
+func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.Changes{}.ByOwner(ctx) }
 func (o *owners) Closed() bool                                { return false }
 func (o *owners) Running() bool                               { return false }
 func (o *owners) Busy() bool                                  { return false }

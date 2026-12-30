@@ -410,7 +410,7 @@ func TestARecoveryThatMetAnEarlierClientIsSettled(t *testing.T) {
 	w := held(func(w *world) { w.document, w.earlier = unknownRuntime(), false })
 	s := serve(t, w)
 	w.set(func() { w.waited = 7 })
-	if _, err := s.Signal(context.Background(), SignalCommand{Event: Network}); err != nil {
+	if _, err := s.Signal(context.Background(), SignalCommand{Event: network}); err != nil {
 		t.Fatal(err)
 	}
 	w.reports <- nil

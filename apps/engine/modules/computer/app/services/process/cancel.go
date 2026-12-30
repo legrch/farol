@@ -48,7 +48,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		// descendant cleanup.
 		case attempt.execution.Result != nil && attempt.execution.Publication != "":
 			switch {
-			case attempt.released == nil && !ValidTerminalResult(*attempt.execution.Result) || !attempt.execution.Original(operation):
+			case attempt.released == nil && !attempt.execution.Result.Valid() || !attempt.execution.Original(operation):
 				err = uncertain()
 			case attempt.execution.Result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
@@ -117,7 +117,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			return nil, failure
 		}
 	}
-	unknown := err != nil || out == nil || out.Status == cancelUnknown || ctx.Err() != nil
+	unknown := err != nil || out == nil || out.Status == processdomain.CancelStatusUnknown || ctx.Err() != nil
 	if !unknown {
 		// A late withdrawal cannot disclose an ACK as a current success. The
 		// attempted cleanup stays consumed; another current read cannot reset

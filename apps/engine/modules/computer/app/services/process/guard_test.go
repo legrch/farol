@@ -1,13 +1,17 @@
 package process
 
-import "testing"
+import (
+	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 	if _, err := observed(nil, nil); failureOf(t, err).Code != "PROCESS_OBSERVATION_UNKNOWN" {
 		t.Fatal("empty read")
 	}
-	out, err := observed(&OutputResult{State: Running, Observation: Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}}, nil)
-	if err != nil || out.Response.State != Running {
+	out, err := observed(&OutputResult{State: processdomain.Running, Observation: Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}, nil)
+	if err != nil || out.Response.State != processdomain.Running {
 		t.Fatal("read result lost")
 	}
 }

@@ -76,6 +76,22 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	return &ReadResult{Thread: *thread}, nil
 }
 
+// Read takes one lease, which narrows this one read: it creates no Task or Chat
+// parent, and cannot grow after IO.
+func (s *Slot) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+	deadline, current, err := s.d.Lease(ctx)
+	if err != nil {
+		return nil, task.ErrUnavailable
+	}
+	readCtx, cancel := s.d.WithDeadline(ctx, deadline)
+	defer cancel()
+	thread, err := s.fence.Read(readCtx, peer.SelectedLease{Deadline: deadline, Current: current}, query.IncludeResult)
+	if err != nil {
+		return nil, err
+	}
+	return &ReadResult{Thread: *thread}, nil
+}
+
 func (s *Service) initialize(ctx context.Context) {
 	var source capability.SelectedSource
 	var selected capability.SelectedSelection
@@ -104,22 +120,6 @@ func (s *Service) initialize(ctx context.Context) {
 	s.unattempted = unattempted
 	close(s.initDone)
 	s.gate.Unlock()
-}
-
-// Read takes one lease, which narrows this one read: it creates no Task or Chat
-// parent, and cannot grow after IO.
-func (s *Slot) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	deadline, current, err := s.d.Lease(ctx)
-	if err != nil {
-		return nil, task.ErrUnavailable
-	}
-	readCtx, cancel := s.d.WithDeadline(ctx, deadline)
-	defer cancel()
-	thread, err := s.fence.Read(readCtx, peer.SelectedLease{Deadline: deadline, Current: current}, query.IncludeResult)
-	if err != nil {
-		return nil, err
-	}
-	return &ReadResult{Thread: *thread}, nil
 }
 
 // current compares the whole grant and the exact pair, then the lease.

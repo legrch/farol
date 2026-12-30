@@ -23,7 +23,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conv
 		return nil, Invalid
 	}
 	if input.Binding != h.fixed {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
 	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
@@ -45,7 +45,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conv
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()

@@ -447,9 +447,9 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := resumeapp.CheckFailed
+			want := resumeapp.Outcome("check-failed")
 			if !readable {
-				want = resumeapp.Unknown
+				want = "unknown"
 			}
 			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
 				t.Fatal(launched.Outcome, check.answers, store.written)
@@ -522,7 +522,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
 			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
-			if err != nil || launched.Outcome != resumeapp.CheckFailed || !a.verified(t) {
+			if err != nil || launched.Outcome != "check-failed" || !a.verified(t) {
 				t.Fatal(launched, err)
 			}
 			select {
@@ -620,7 +620,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	defer stop()
 	launched, err := resume.Launch(within, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
-	if err != nil || launched.Outcome != resumeapp.Waiting {
+	if err != nil || launched.Outcome != "waiting" {
 		t.Fatal(launched, err)
 	}
 	<-bounds

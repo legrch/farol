@@ -1,4 +1,4 @@
-package intent_test
+package intent
 
 import (
 	"context"
@@ -6,14 +6,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var confirmation = intentsvc.Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
+var confirmation = Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
 
-func approveCommand(r intent.Receipt) intentsvc.ApproveCommand {
-	return intentsvc.ApproveCommand{OperationID: "approve", Receipt: r, Approval: confirmation}
+func approveCommand(r intent.Receipt) ApproveCommand {
+	return ApproveCommand{OperationID: "approve", Receipt: r, Approval: confirmation}
 }
 
 // approvedWorld is a committed preview with an approved account.
@@ -36,7 +35,7 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	w.order(t, "active", "account-open", "id", "claim", "approve-0", "active")
-	p, _ := intentsvc.FixtureOf(w.service).Captured(receipt)
+	p, _ := FixtureOf(w.service).Captured(receipt)
 	account := p.Account().(*accountFake)
 	if account.approved != (peer.IntentObservation{State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}) || account.id != out.Approved.ApprovalID {
 		t.Fatal(account.approved)
@@ -59,37 +58,37 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	for name, c := range map[string]struct {
-		change   func(*world, *intentsvc.ApproveCommand, *context.Context, context.CancelFunc)
+		change   func(*world, *ApproveCommand, *context.Context, context.CancelFunc)
 		want     string
 		claimed  bool
 		poisoned bool
 	}{
-		"cancelled": {func(_ *world, _ *intentsvc.ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
-		"principal": {func(_ *world, c *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"cancelled": {func(_ *world, _ *ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
+		"principal": {func(_ *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			c.Approval.ConfirmedPrincipalKey = "other"
 		}, "refused read_intent_account_invalid", false, false},
-		"authority": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"authority": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.active = false
 		}, "refused read_intent_authority_withdrawn", false, false},
-		"open": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"open": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["account-open"] = failure
 		}, "failure", false, false},
-		"id": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"id": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["id"] = failure
 		}, "failure", false, false},
-		"claim": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"claim": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["claim"] = failure
 		}, "failure", true, false},
-		"policy": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"policy": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["approve-0"] = intent.Refusal("POLICY")
 		}, "refused POLICY", true, false},
-		"late cancel": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
+		"late cancel": {func(w *world, _ *ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop
 		}, "read_intent_account_unconfirmed", true, true},
-		"cancel at the last fence": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
+		"cancel at the last fence": {func(w *world, _ *ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = func() { w.hooks["active"] = stop }
 		}, "read_intent_account_unconfirmed", true, true},
-		"late withdrawal": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"late withdrawal": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.hooks["approve-0"] = func() { w.active = false }
 		}, "read_intent_account_unconfirmed", true, true},
 	} {
@@ -102,7 +101,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		if out != nil || outcome(err) != c.want || (w.logged("claim") != 0) != c.claimed || (w.poisoned != 0) != c.poisoned {
 			t.Fatal(name, out, outcome(err), w.log)
 		}
-		if p, ok := intentsvc.FixtureOf(w.service).Lookup("admit"); !ok || p.Approved() != nil {
+		if p, ok := FixtureOf(w.service).Lookup("admit"); !ok || p.Approved() != nil {
 			t.Fatal(name, "receipt retained")
 		}
 	}

@@ -9,18 +9,19 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 var (
-	ErrInvalid         = errors.New("settings_delivery_invalid")
+	errInvalid         = errors.New("settings_delivery_invalid")
 	errConflict        = errors.New("settings_delivery_conflict")
-	ErrConsumed        = errors.New("settings_delivery_attempt_consumed")
+	errConsumed        = errors.New("settings_delivery_attempt_consumed")
 	errFenced          = errors.New("settings_delivery_publication_unknown")
 	errNotWritten      = errors.New("settings_delivery_not_written")
 	errNotReady        = errors.New("settings_delivery_result_not_ready")
 	errCapacity        = errors.New("settings_delivery_retention_full")
-	ErrEffectUnsettled = errors.New("settings_delivery_effect_unsettled")
+	errEffectUnsettled = errors.New("settings_delivery_effect_unsettled")
 )
 
 const maxAttempts = 4096
@@ -115,7 +116,7 @@ type owner struct {
 // identity.Generation is ignored; current generation comes from a typed Load.
 func newOwner(identity Identity, store Store, outcomes editor, clock port.Clock, gate Gate) (*owner, error) {
 	if !validIdentity(identity) || store == nil || outcomes == nil || clock == nil || gate == nil {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	return &owner{identity: identity, store: store, outcomes: outcomes, clock: clock, gate: gate, attempts: make(map[string]*attempt)}, nil
 }
@@ -132,22 +133,22 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 	}
 	operationID := selected.OperationID
 	if selected.ProfileID != s.identity.ProfileID || selected.OwnerID != s.identity.OwnerID || selected.ComputerID != s.identity.ComputerID || selected.ComputerGeneration == 0 || selected.ComputerGeneration > state.MaxSafeInteger {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	edit := request.Operation
 	edit.Edits = slices.Clone(edit.Edits)
 	request = EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}
 	if validateRequest(request) != nil || !uuidV4(operationID) {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	if s.attempts[operationID] != nil {
-		return nil, ErrConsumed
+		return nil, errConsumed
 	}
 	if len(s.attempts) >= maxAttempts {
 		return nil, errCapacity
 	}
 	snapshot, err := s.load(ctx)
-	if errors.Is(err, ErrInvalid) {
+	if errors.Is(err, errInvalid) {
 		return nil, err
 	}
 	if err != nil {
@@ -162,7 +163,7 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 	pending := Pending{Backend: "go-owner-v2", OperationID: operationID, ProfileID: s.identity.ProfileID, ComputerGeneration: selected.ComputerGeneration,
 		WorkspaceID: request.WorkspaceID, RelativePath: edit.RelativePath, BeforeSHA256: edit.ExpectedSHA256, SubmittedAt: s.clock.Now().UTC().Format(time.RFC3339Nano)}
 	if !validPending(pending) {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	a := &attempt{binding: pending}
 	s.attempts[operationID] = a
@@ -181,11 +182,11 @@ func (s *owner) execute(ctx context.Context, permit *permit) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if permit == nil {
-		return nil, ErrConsumed
+		return nil, errConsumed
 	}
 	a := s.attempts[permit.pending.OperationID]
 	if a == nil || a.permit != permit || permit.consumed {
-		return nil, ErrConsumed
+		return nil, errConsumed
 	}
 	permit.consumed = true
 	request := permit.request
@@ -212,7 +213,7 @@ func (s *owner) execute(ctx context.Context, permit *permit) (*Outcome, error) {
 	}
 	if !s.validResult(a.binding, out) {
 		s.retain(a, unknownResult(a.binding))
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	s.retain(a, out)
 	if ctx.Err() != nil {
@@ -274,11 +275,11 @@ func (s *owner) ack(ctx context.Context, receipt *receipt) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if receipt == nil {
-		return ErrInvalid
+		return errInvalid
 	}
 	a := s.attempts[receipt.pending.OperationID]
 	if a == nil || a.receipt != receipt {
-		return ErrInvalid
+		return errInvalid
 	}
 	if receipt.attempted {
 		return receipt.ackErr
@@ -287,7 +288,7 @@ func (s *owner) ack(ctx context.Context, receipt *receipt) error {
 		return errFenced
 	}
 	if s.retired {
-		return ErrEffectUnsettled
+		return errEffectUnsettled
 	}
 	if err := live(ctx); err != nil {
 		return err
@@ -326,7 +327,7 @@ func (s *owner) freeze(ctx context.Context) error {
 		case a.uncertain:
 			uncertain = uncertain || !a.over
 		case !a.settled:
-			return ErrEffectUnsettled
+			return errEffectUnsettled
 		}
 	}
 	if uncertain {
@@ -336,7 +337,7 @@ func (s *owner) freeze(ctx context.Context) error {
 	}
 	for _, a := range s.attempts {
 		if a.uncertain && !a.over {
-			return ErrEffectUnsettled
+			return errEffectUnsettled
 		}
 	}
 	s.reread(ctx)
@@ -359,7 +360,7 @@ func (s *owner) reread(ctx context.Context) {
 // remembered for itself: the check of one says nothing about another, and what a
 // later change makes of a check does not undo that it passed. A load that names no
 // folders at all says nothing about them.
-func (s *owner) note(snapshot Snapshot) {
+func (s *owner) note(snapshot delivery.Snapshot) {
 	if snapshot.Folders == nil {
 		return
 	}
@@ -377,13 +378,13 @@ func (s *owner) note(snapshot Snapshot) {
 // takes the recorded invalidation, only a later check can name a folder as
 // checked, and what a new edit then replaces is read anew. The check has to be
 // of the folder asked about: that of another says nothing about it.
-func (s *owner) fenced(snapshot Snapshot, folder string) error {
+func (s *owner) fenced(snapshot delivery.Snapshot, folder string) error {
 	for _, a := range s.attempts {
 		if !a.uncertain {
 			continue
 		}
 		if a.receipt == nil || !a.receipt.acknowledged || snapshot.Checked != folder {
-			return ErrEffectUnsettled
+			return errEffectUnsettled
 		}
 	}
 	return nil
@@ -394,7 +395,7 @@ func (s *owner) reconcile(ctx context.Context, pending Pending) (*attempt, error
 		return nil, err
 	}
 	if !validPending(pending) || !s.owns(pending) {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	a := s.attempts[pending.OperationID]
 	if a != nil && a.binding != pending {
@@ -427,7 +428,7 @@ func (s *owner) reconcile(ctx context.Context, pending Pending) (*attempt, error
 		}
 		if !s.validResult(pending, out) {
 			s.retain(a, unknownResult(pending))
-			return nil, ErrInvalid
+			return nil, errInvalid
 		}
 		s.retain(a, out)
 	}
@@ -448,7 +449,7 @@ func (s *owner) retain(a *attempt, out *Outcome) {
 // requested mechanical projection. A refusal produces no delivery receipt.
 func (s *owner) invalidate(ctx context.Context, pending Pending) error {
 	if s.retired {
-		return ErrEffectUnsettled
+		return errEffectUnsettled
 	}
 	if s.publicationFence {
 		return errFenced
@@ -470,7 +471,7 @@ func (s *owner) invalidate(ctx context.Context, pending Pending) error {
 }
 func live(ctx context.Context) error {
 	if ctx == nil {
-		return ErrInvalid
+		return errInvalid
 	}
 	return ctx.Err()
 }
@@ -479,7 +480,7 @@ func (s *owner) writable(ctx context.Context) error {
 		return errFenced
 	}
 	if s.retired {
-		return ErrEffectUnsettled
+		return errEffectUnsettled
 	}
 	return live(ctx)
 }
@@ -491,7 +492,7 @@ func validIdentity(i Identity) bool {
 // Validate text/path/hash policy through the existing domain. UUID validation preserves the current Settings storage contract.
 func validateRequest(r EditInput) error {
 	if !uuidV4(r.WorkspaceID) {
-		return ErrInvalid
+		return errInvalid
 	}
 	return state.ValidateInput(r.Operation)
 }
@@ -516,29 +517,29 @@ func validPending(p Pending) bool {
 	submitted, err := time.ParseInLocation(time.RFC3339Nano, p.SubmittedAt, time.UTC)
 	return p.Backend == "go-owner-v2" && uuidV4(p.OperationID) && uuidV4(p.ProfileID) && p.ComputerGeneration > 0 && p.ComputerGeneration <= state.MaxSafeInteger && uuidV4(p.WorkspaceID) && state.RelativePath(p.RelativePath) && state.SHA256(p.BeforeSHA256) && err == nil && strings.HasSuffix(p.SubmittedAt, "Z") && submitted.UnixMilli() > 0 && uint64(submitted.UnixMilli()) <= state.MaxSafeInteger
 }
-func (s *owner) load(ctx context.Context) (Snapshot, error) {
+func (s *owner) load(ctx context.Context) (delivery.Snapshot, error) {
 	snapshot, err := s.store.Load(ctx)
 	if err != nil {
-		return Snapshot{}, err
+		return delivery.Snapshot{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		return Snapshot{}, err
+		return delivery.Snapshot{}, err
 	}
 	if snapshot.Revision == 0 || snapshot.Revision >= state.MaxSafeInteger || !validIdentity(snapshot.Current) || snapshot.Current.ProfileID != s.identity.ProfileID || snapshot.Current.OwnerID != s.identity.OwnerID || snapshot.Current.ComputerID != s.identity.ComputerID || snapshot.Pending != nil && (!validPending(*snapshot.Pending) || !s.owns(*snapshot.Pending)) {
-		return Snapshot{}, ErrInvalid
+		return delivery.Snapshot{}, errInvalid
 	}
 	s.note(snapshot)
 	return cloneSnapshot(snapshot), nil
 }
-func (s *owner) save(ctx context.Context, expected Snapshot, next *Pending, invalidate bool) error {
+func (s *owner) save(ctx context.Context, expected delivery.Snapshot, next *Pending, invalidate bool) error {
 	if err := live(ctx); err != nil {
 		return err
 	}
-	out, err := s.store.CompareAndSet(ctx, Change{Expected: cloneSnapshot(expected), Next: clonePending(next), InvalidateVerification: invalidate})
-	if err == nil && out.Publication == NotWritten && out.Readback == nil {
+	out, err := s.store.CompareAndSet(ctx, delivery.Change{Expected: cloneSnapshot(expected), Next: clonePending(next), InvalidateVerification: invalidate})
+	if err == nil && out.Publication == delivery.NotWritten && out.Readback == nil {
 		return errNotWritten
 	}
-	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked}
+	wanted := delivery.Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked}
 	if invalidate {
 		wanted.Checked = ""
 	}
@@ -547,7 +548,7 @@ func (s *owner) save(ctx context.Context, expected Snapshot, next *Pending, inva
 	if invalidate && out.Readback != nil && out.Readback.Current.Generation == expected.Current.Generation+1 {
 		wanted.Current.Generation++
 	}
-	if err != nil || ctx.Err() != nil || out.Publication != Committed || out.Readback == nil || !sameSnapshot(*out.Readback, wanted) {
+	if err != nil || ctx.Err() != nil || out.Publication != delivery.Committed || out.Readback == nil || !sameSnapshot(*out.Readback, wanted) {
 		s.publicationFence = true
 		return errFenced
 	}
@@ -557,7 +558,7 @@ func (s *owner) selection(p Pending) Selection {
 	return Selection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
 }
 func unknownResult(p Pending) *Outcome {
-	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
+	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &state.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
 }
 func (s *owner) validResult(p Pending, r *Outcome) bool {
 	if r == nil || r.OperationID != p.OperationID || r.WorkspaceID != p.WorkspaceID || r.ComputerGeneration != p.ComputerGeneration || r.Publication != "durable" && r.Publication != "memory_only" {
@@ -607,8 +608,11 @@ func clonePending(p *Pending) *Pending {
 	copy := *p
 	return &copy
 }
-func cloneSnapshot(s Snapshot) Snapshot { s.Pending = clonePending(s.Pending); return s }
-func samePending(a, b *Pending) bool    { return a == nil && b == nil || a != nil && b != nil && *a == *b }
-func sameSnapshot(a, b Snapshot) bool {
+func cloneSnapshot(s delivery.Snapshot) delivery.Snapshot {
+	s.Pending = clonePending(s.Pending)
+	return s
+}
+func samePending(a, b *Pending) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+func sameSnapshot(a, b delivery.Snapshot) bool {
 	return a.VerificationInvalidated == b.VerificationInvalidated && a.Checked == b.Checked && a.Revision == b.Revision && a.Current == b.Current && samePending(a.Pending, b.Pending)
 }

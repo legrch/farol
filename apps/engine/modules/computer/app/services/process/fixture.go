@@ -3,6 +3,7 @@ package process
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Fixture is a test seam: it builds an Attempt in a given state, and Inspect
@@ -12,7 +13,7 @@ import (
 type Fixture struct {
 	Owner                                       capability.Slot
 	Generation                                  uint64
-	Origin                                      ConnectorReservationScope
+	Origin                                      processdomain.ConnectorScope
 	Service                                     *Service
 	Workspace                                   client.ObservationWorkspace
 	Capturing, PublishAttempted                 bool

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
 func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
@@ -34,10 +35,10 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 	}
 	crossed := pending
 	crossed.SubmittedAt = "2026-10-04T00:00:00Z"
-	if err := f.ack("other", pending); !errors.Is(err, ErrInvalid) {
+	if err := f.ack("other", pending); !errors.Is(err, errInvalid) {
 		t.Fatal("forged receipt", err)
 	}
-	if err := f.ack("receipt-1", crossed); !errors.Is(err, ErrInvalid) {
+	if err := f.ack("receipt-1", crossed); !errors.Is(err, errInvalid) {
 		t.Fatal("crossed pending", err)
 	}
 	for range 2 {
@@ -45,7 +46,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) {
+	if _, err := f.apply("one"); !errors.Is(err, errConsumed) {
 		t.Fatal("replayed Apply", err)
 	}
 	if f.store.saves != 2 || f.store.snapshot.Pending != nil || f.outcomes.executes != 1 || f.outcomes.observes != 0 {
@@ -63,7 +64,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("replayed-before-initialization", func(t *testing.T) {
 		f := deliveryUnder(t)
 		f.publications[fixtureID("one")] = applyCommand("one").Publication
-		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.store.loads != 0 {
+		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)
 		}
 	})
@@ -72,7 +73,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 		for i := range maxAttempts {
 			f.publications[strconv.Itoa(i)] = wire.Publication{}
 		}
-		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.store.loads != 0 {
+		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)
 		}
 	})
@@ -80,7 +81,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 		f := deliveryUnder(t)
 		cmd := applyCommand("one")
 		cmd.Publication.Generation = "x"
-		if _, err := f.Apply(context.Background(), cmd); !errors.Is(err, ErrInvalid) || len(f.publications) != 0 {
+		if _, err := f.Apply(context.Background(), cmd); !errors.Is(err, errInvalid) || len(f.publications) != 0 {
 			t.Fatal(err, len(f.publications))
 		}
 	})
@@ -91,18 +92,20 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.store.snapshot.Current.Generation = 7
-		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.store.saves != 0 || f.outcomes.executes != 0 {
+		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.store.saves != 0 || f.outcomes.executes != 0 {
 			t.Fatal("refused Apply was repaired", err)
 		}
 	})
 	t.Run("not-written-pending", func(t *testing.T) {
 		f := deliveryUnder(t)
-		f.store.saveHook = func(context.Context, Change) (SaveResult, error) { return SaveResult{Publication: NotWritten}, nil }
+		f.store.saveHook = func(context.Context, delivery.Change) (SaveResult, error) {
+			return SaveResult{Publication: delivery.NotWritten}, nil
+		}
 		if _, err := f.apply("one"); !errors.Is(err, errNotWritten) || f.outcomes.executes != 0 {
 			t.Fatal(err)
 		}
 		f.store.saveHook = nil
-		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.outcomes.executes != 0 {
+		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.outcomes.executes != 0 {
 			t.Fatal("refused Apply was repaired", err)
 		}
 		if err := f.freeze(); err != nil {
@@ -124,7 +127,7 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	if err := f.ack(out.Offer.ReceiptID, pending); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.apply("too soon"); !errors.Is(err, ErrEffectUnsettled) || f.outcomes.executes != 0 {
+	if _, err := f.apply("too soon"); !errors.Is(err, errEffectUnsettled) || f.outcomes.executes != 0 {
 		t.Fatal("an edit before the folder's check:", err)
 	}
 	f.store.check(request().WorkspaceID)
@@ -141,6 +144,20 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	}
 	if err := f.freeze(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A retained pending whose outcome nobody recorded refuses another edit from the
+// first call on: it is observed, and nothing is saved or sent.
+func TestDeliveryApplyOverARetainedPendingIsRefused(t *testing.T) {
+	f := deliveryUnder(t)
+	pending := retained(f.identity)
+	f.store.snapshot.Pending = &pending
+	if _, err := f.apply("one"); !errors.Is(err, errEffectUnsettled) {
+		t.Fatal("a second edit over an unsettled pending", err)
+	}
+	if f.outcomes.observes != 1 || f.outcomes.executes != 0 || f.store.saves != 0 {
+		t.Fatal("retained pending permitted an edit", f.outcomes.observes, f.outcomes.executes, f.store.saves)
 	}
 }
 
@@ -161,7 +178,7 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.receipts[out.Offer.ReceiptID] = &receipt{}
-		if _, err := f.observe(out.Offer.Pending); !errors.Is(err, ErrInvalid) {
+		if _, err := f.observe(out.Offer.Pending); !errors.Is(err, errInvalid) {
 			t.Fatal(err)
 		}
 	})

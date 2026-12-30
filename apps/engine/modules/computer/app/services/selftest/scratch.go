@@ -196,13 +196,13 @@ func (v *Service) keepScratchCustody(run *Run, custody store.ScratchDirectoryCus
 type scratchRead uint8
 
 const (
-	// ScratchAbsent: the operation has no record.
+	// scratchAbsent: the operation has no record.
 	scratchAbsent scratchRead = iota
-	// ScratchCrossed: the record is not this scratch creation.
+	// scratchCrossed: the record is not this scratch creation.
 	scratchCrossed
-	// ScratchPending: the original attempt has not ended.
+	// scratchPending: the original attempt has not ended.
 	scratchPending
-	// ScratchEnded: the original attempt ended; its engine and error follow.
+	// scratchEnded: the original attempt ended; its engine and error follow.
 	scratchEnded
 )
 

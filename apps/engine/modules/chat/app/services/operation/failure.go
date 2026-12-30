@@ -13,26 +13,26 @@ import (
 var (
 	// ErrUnavailable: nothing was written, and no more is known.
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
-	// ErrUnsafe and ErrCorrupt: the stored ledger is refused as it is.
-	ErrUnsafe  = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_UNSAFE")
-	ErrCorrupt = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CORRUPT")
-	// ErrExcluded reports lost or unavailable admission.
-	ErrExcluded = failure.New(failure.Refused, "CHATGPT_TASK_PROMOTION_PENDING")
-	// ErrUnconfirmed: the record may be stored, or what is stored may not
+	// errUnsafe and errCorrupt: the stored ledger is refused as it is.
+	errUnsafe  = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_UNSAFE")
+	errCorrupt = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CORRUPT")
+	// errExcluded reports lost or unavailable admission.
+	errExcluded = failure.New(failure.Refused, "CHATGPT_TASK_PROMOTION_PENDING")
+	// errUnconfirmed: the record may be stored, or what is stored may not
 	// survive a crash. It is never answered as done or as refused.
-	ErrUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
+	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
 
-	// ErrDependencies refuses a service without one of its ports.
-	ErrDependencies = errors.New("the operation service needs all its ports")
+	// errDependencies refuses a service without one of its ports.
+	errDependencies = errors.New("the operation service needs all its ports")
 )
 
 // unread is why a record was not read; nothing was written.
 func unread(err error) error {
 	switch {
 	case errors.Is(err, repo.ErrOperationUnsafe):
-		return ErrUnsafe
+		return errUnsafe
 	case errors.Is(err, repo.ErrOperationCorrupt):
-		return ErrCorrupt
+		return errCorrupt
 	}
 	return ErrUnavailable
 }
@@ -40,7 +40,7 @@ func unread(err error) error {
 // unsaved is why a record was certainly not replaced.
 func unsaved(err error) error {
 	if errors.Is(err, client.ErrLeaseLost) {
-		return ErrExcluded
+		return errExcluded
 	}
 	return ErrUnavailable
 }

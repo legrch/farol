@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
@@ -71,7 +72,7 @@ type taskClaudeNative struct {
 
 func (n *taskClaudeNative) Scope() processclient.Scope { return n.scope }
 
-func (n *taskClaudeNative) Prepare(_ context.Context, v processsvc.Invocation) (processsvc.Selected, error) {
+func (n *taskClaudeNative) Prepare(_ context.Context, v processsvc.Invocation) (processclient.Selected, error) {
 	n.prepares++
 	flag := "--session-id"
 	if n.resume {
@@ -91,7 +92,7 @@ func (n *taskClaudeNative) Seal() processsvc.Seal {
 	return processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: n.scope.WorkspaceID, Root: n.scope.Root, Cwd: n.scope.Cwd, RootIdentity: n.scope.RootIdentity}
 }
 
-func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (n *taskClaudeNative) Reserve(_ context.Context, i processdomain.Intent) (*computerrepo.ProcessReceipt, error) {
 	n.reservations++
 	if n.reservations != 1 || i.OperationID != n.operation || i.Seal != n.Seal() {
 		n.t.Fatal("foreign or duplicate reservation", i)
@@ -99,10 +100,10 @@ func (n *taskClaudeNative) Reserve(_ context.Context, i processsvc.Intent) (*pro
 	if n.unknownReservation {
 		return nil, errors.New("controlled publication unknown")
 	}
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
+	return &computerrepo.ProcessReceipt{Status: computerrepo.Reserved, Intent: i}, nil
 }
 
-func (n *taskClaudeNative) Spawn(ctx context.Context, q processclient.Spawn) (processsvc.Child, error) {
+func (n *taskClaudeNative) Spawn(ctx context.Context, q processclient.Spawn) (processclient.Child, error) {
 	n.deadline = q.Deadline
 	if n.beforeSpawn != nil {
 		n.beforeSpawn()
@@ -122,30 +123,30 @@ func (n *taskClaudeNative) Spawn(ctx context.Context, q processclient.Spawn) (pr
 
 func (n *taskClaudeNative) Handle() string { return "controlled-child-" + n.operation }
 
-func (n *taskClaudeNative) Read(_ context.Context, w processsvc.Window) (*processsvc.Observation, error) {
+func (n *taskClaudeNative) Read(_ context.Context, w processclient.Window) (*processsvc.Observation, error) {
 	if w.StdoutOffset != n.offset || w.StderrOffset != 0 || n.reads >= len(n.frames) {
 		n.t.Fatal("foreign or extra read", w, n.reads)
 	}
 	data := []byte(n.frames[n.reads])
 	n.reads++
 	n.offset += uint64(len(data))
-	o := &processsvc.Observation{Handle: n.Handle(), Root: processsvc.RootRunning, GroupCleanup: processsvc.CleanupPending, DescendantCleanup: processsvc.CleanupPending, Stdout: data, StdoutOffset: w.StdoutOffset, StdoutNext: n.offset, StdoutBytes: n.offset}
+	o := &processsvc.Observation{Handle: n.Handle(), Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending, Stdout: data, StdoutOffset: w.StdoutOffset, StdoutNext: n.offset, StdoutBytes: n.offset}
 	if n.reads == len(n.frames) {
 		zero := 0
-		o.Root = processsvc.RootExited
+		o.Root = processdomain.RootExited
 		o.Waited = true
 		o.ExitCode = &zero
 		o.OutputDrained = true
-		o.GroupCleanup = processsvc.CleanupConfirmed
-		o.DescendantCleanup = processsvc.CleanupConfirmed
+		o.GroupCleanup = processdomain.CleanupConfirmed
+		o.DescendantCleanup = processdomain.CleanupConfirmed
 		if n.unverifiedCleanup {
-			o.DescendantCleanup = processsvc.CleanupUnverified
+			o.DescendantCleanup = processdomain.CleanupUnverified
 		}
 	}
 	return o, nil
 }
 
-func (n *taskClaudeNative) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
+func (n *taskClaudeNative) Cancel(context.Context) (*processclient.CancelReceipt, error) {
 	n.t.Fatal("unqualified signal attempted")
 	return nil, errors.New("unavailable")
 }

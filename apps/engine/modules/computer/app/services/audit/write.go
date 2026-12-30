@@ -4,7 +4,7 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 
 // What became of one entry of an append.
 const (
-	Kept    = "kept"
+	kept    = "kept"
 	refused = "refused"
 	unknown = "unknown"
 )

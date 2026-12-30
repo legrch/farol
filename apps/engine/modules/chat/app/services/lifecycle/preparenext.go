@@ -47,7 +47,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	h := s.handles[reservation.Identity.OperationID]
 	if h == nil || h.closed || h.fixed.Identity() != reservation.Identity {
 		s.deps.Gate.Unlock()
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	before, err := s.queue.Snapshot(reservation.Identity)
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
 			if !exists || !conversation.SameOwner(owned, h.fixed) {
-				return repo.JournalEntry{}, Mismatch
+				return repo.JournalEntry{}, errMismatch
 			}
 		}
 		after, err := q.Bind(reservation, turn.Document{ProviderState: turn.ProviderState(binding.ProviderState), ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration, ConversationID: binding.ConversationID})

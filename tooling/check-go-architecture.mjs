@@ -1205,8 +1205,9 @@ function localImports({ dependencies }, describe) {
 const typeWords = new Set(["chan", "func", "interface", "map", "struct"]);
 
 // The types of one parameter or result list, without the names in it: a list
-// names all of its values or none, and `a, b T` spells one type for both.
-function listed(tokens, start, end) {
+// names all of its values or none, and `a, b T` spells one type for both. With
+// `each` that type is given once for every value.
+function listed(tokens, start, end, each = false) {
   const items = [];
   let depth = 0;
   let from = start;
@@ -1230,13 +1231,15 @@ function listed(tokens, start, end) {
     );
   };
   if (!items.some(names)) return items;
-  return items.filter(names).map(([at, to]) => [at + 1, to]);
+  const typed = ([at, to]) => [at + 1, to];
+  if (!each) return items.filter(names).map(typed);
+  return items.map((_, k) => typed(items.slice(k).find(names)));
 }
 
 // The types a signature answers, in parentheses or bare.
-function answered(tokens, start, end) {
+function answered(tokens, start, end, each = false) {
   if (tokens[start]?.value === "(" && closing(tokens, start) === end - 1)
-    return listed(tokens, start + 1, end - 1);
+    return listed(tokens, start + 1, end - 1, each);
   return end > start ? [[start, end]] : [];
 }
 
@@ -2576,12 +2579,7 @@ function roleReports(sources, report) {
         (fn) =>
           !fn.receiver &&
           fn.name === "New" &&
-          tokens
-            .slice(...fn.results)
-            .some(
-              ({ value }, at, results) =>
-                value === "*" && results[at + 1]?.value === role.type,
-            ),
+          returnsPointer(tokens, fn, role.type),
       );
       if (!constructs)
         refuse(name, `${role.file} declares no New that returns *${role.type}`);
@@ -2601,22 +2599,24 @@ function roleReports(sources, report) {
 // exported function or method that takes a Command or a Query.
 function operationOf(tokens, fn) {
   if (!exported(fn.name)) return null;
-  const inputs = listed(tokens, ...fn.params).flatMap(([from, to]) =>
-    tokens
-      .slice(from, to)
-      .filter(
-        ({ value }, at) =>
-          /(?:Command|Query)$/u.test(value) &&
-          tokens[from + at - 1]?.value !== ".",
-      )
-      .map(({ value }) => value),
-  );
+  // Every parameter that takes a Command or a Query, as its type is written.
+  const takes = listed(tokens, ...fn.params, true).flatMap(([from, to]) => {
+    const written = tokens.slice(from, to).map(({ value }) => value);
+    const names = written.filter(
+      (value, at) =>
+        /(?:Command|Query)$/u.test(value) &&
+        tokens[from + at - 1]?.value !== ".",
+    );
+    return names.length ? [{ shape: written.join(" "), names }] : [];
+  });
+  const inputs = takes.flatMap(({ names }) => names);
   const method = fn.receiver && receiverType(tokens, fn.receiver) === "Service";
   if (!method && !inputs.length) return null;
   const name = fn.receiver
     ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
     : fn.name;
-  return { fn, name, inputs, method };
+  const shapes = takes.map(({ shape }) => shape);
+  return { fn, name, inputs, shapes, method };
 }
 
 // The types that a signature names as the input and the result of an operation.
@@ -2650,17 +2650,36 @@ function topLevel(tokens, functions) {
   ].sort((a, b) => a.at - b.at);
 }
 
+// One operation name with one input is one use case, on whatever receivers it
+// stands: the inner call and its door.
+const oneUseCase = ([first, ...others]) =>
+  others.every(
+    ({ fn, shapes }) =>
+      fn.receiver &&
+      first.fn.receiver &&
+      fn.name === first.fn.name &&
+      shapes.length === 1 &&
+      first.shapes.length === 1 &&
+      shapes[0] === first.shapes[0],
+  );
+
 // A use case file reads: Command or Query, Result, the operation, the rest.
-function orderReports(file, tokens, declared, operation, report) {
+function orderReports(file, tokens, declared, operations, report) {
   const row = numbered("GO_USECASE_ORDER", file, report);
+  const [operation] = operations;
   const { fn, inputs } = operation;
   const commands = new Set([`${fn.name}Command`, `${fn.name}Query`, ...inputs]);
   const results = new Set([
     `${fn.name}Result`,
-    ...operationNames(tokens, operation).filter((name) =>
-      name.endsWith("Result"),
-    ),
+    ...operations
+      .filter((other) => other.fn.name === fn.name)
+      .flatMap((other) => operationNames(tokens, other))
+      .filter((name) => name.endsWith("Result")),
   ]);
+  // Of one use case on several receivers, only the operations themselves stand
+  // between the first and the last.
+  const own = new Set(operations.map((other) => other.fn.at));
+  const last = oneUseCase(operations) ? operations.at(-1).fn.at : fn.at;
   let result;
   for (const item of declared) {
     const input = item.kind === "type" && commands.has(item.name);
@@ -2668,6 +2687,8 @@ function orderReports(file, tokens, declared, operation, report) {
     const label = `${item.kind} ${item.name}`;
     if (item.at > fn.at) {
       if (input || answer) row(`${label} stands after ${operation.name}`);
+      else if (item.at < last && !own.has(item.at))
+        row(`${label} stands between the operations of ${fn.name}`);
       continue;
     }
     if (item.at === fn.at) continue;
@@ -2677,7 +2698,7 @@ function orderReports(file, tokens, declared, operation, report) {
   }
 }
 
-// A use case file holds one operation, whatever its receiver, and an operation
+// A use case file holds one use case, whatever its receiver, and an operation
 // of another receiver keeps its input and result. Two methods of Service and
 // their types are GO_ROLE_FILE, which blocks everywhere.
 function useCaseFileReports(files, report) {
@@ -2695,7 +2716,11 @@ function useCaseFileReports(files, report) {
         users.get(type).files.add(name);
       }
     }
-    if (operations.length > 1 && !operations.every(({ method }) => method))
+    if (
+      operations.length > 1 &&
+      !operations.every(({ method }) => method) &&
+      !oneUseCase(operations)
+    )
       report(
         "GO_USECASE_ORDER",
         name,
@@ -2739,7 +2764,7 @@ function serviceFileReports(directory, files, report) {
         name,
         tokens,
         topLevel(tokens, functions),
-        operations[0],
+        operations,
         report,
       );
   }
@@ -2759,12 +2784,18 @@ function serviceFileReports(directory, files, report) {
     refuse(home, "service.go declares no New that returns *Service");
 }
 
-// Whether one of the answered values is the pointer itself, not a slice, a map
-// or a function that holds it.
-const returnsPointer = (tokens, fn, type) =>
-  answered(tokens, ...fn.results).some(
-    ([from]) => tokens[from].value === "*" && tokens[from + 1]?.value === type,
+// Whether a function answers the pointer to the type itself, alone or with an
+// error: not a slice, a map or a function that holds it.
+function returnsPointer(tokens, fn, type) {
+  const [first, ...rest] = answered(tokens, ...fn.results, true);
+  return (
+    first !== undefined &&
+    tokens[first[0]].value === "*" &&
+    tokens[first[0] + 1]?.value === type &&
+    rest.length <= 1 &&
+    rest.every(([from]) => tokens[from].value === "error")
   );
+}
 
 // Methods that the standard library calls through its own interfaces.
 const standardMethods = new Set(
@@ -2837,14 +2868,29 @@ function seen(tokens, from, end) {
 // An exported name of a service or a capability has a user in another production
 // package, or a used signature, a Command, Query or Result, or an interface
 // needs it. A method is judged by its name alone, so a namesake elsewhere hides
-// an unused one and nothing used is reported.
-function exportReports(directory, files, used, report) {
+// an unused one and nothing used is reported. What the standard itself demands,
+// `home.type` and its constructor New in `home.file`, is not judged.
+function exportReports(directory, home, files, used, report) {
   if (used.whole.has(directory)) return;
   const declared = new Map();
   const types = new Set();
   const methods = [];
-  for (const { tokens } of files) {
+  const demanded = new Set();
+  for (const { name: file, tokens } of files) {
     const { functions } = declarations(tokens);
+    if (file === `${directory}/${home.file}`) {
+      if (typeSpecs(tokens).some(({ name }) => name === home.type))
+        demanded.add(home.type);
+      if (
+        functions.some(
+          (fn) =>
+            !fn.receiver &&
+            fn.name === "New" &&
+            returnsPointer(tokens, fn, home.type),
+        )
+      )
+        demanded.add("New");
+    }
     for (const { name, at } of typeSpecs(tokens)) {
       const [, end] = statements(tokens, at, tokens.length)[0];
       types.add(name);
@@ -2893,7 +2939,8 @@ function exportReports(directory, files, used, report) {
       for (let k = start; k < end; k++)
         if (tokens[k - 1]?.value !== ".") need(tokens[k].value);
   for (const name of declared.keys())
-    if (exported(name) && !needed.has(name)) unused.push(name);
+    if (exported(name) && !needed.has(name) && !demanded.has(name))
+      unused.push(name);
   for (const name of unused)
     report(
       "GO_INTERNAL_EXPORT",
@@ -2917,7 +2964,10 @@ function serviceReports(files, report, note) {
   }
   const used = usage(files);
   for (const [directory, { zone, files: own }] of packages) {
-    exportReports(directory, own, used, report);
+    const home = zone.service
+      ? { file: "service.go", type: "Service" }
+      : { file: "capability.go", type: "Capability" };
+    exportReports(directory, home, own, used, report);
     if (zone.service) {
       serviceFileReports(directory, own, report);
       if (own.length > serviceFileBudget)

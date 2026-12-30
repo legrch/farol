@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -18,7 +19,7 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, pr
 	r, m, scope, intent := processFixture()
 	v := terminalValue(out, errout)
 	v.Scope, v.Intent = scope, intent
-	processReceipt(t, processAdapter(t, r, scope), intent, processsvc.Reserved)
+	processReceipt(t, processAdapter(t, r, scope), intent, repo.Reserved)
 	id := processIdentity(scope, intent.OperationID)
 	key, err := recordKey(id)
 	if err != nil {

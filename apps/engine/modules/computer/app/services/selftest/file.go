@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// FileHash is the hex SHA-256 digest of a fixture file's content.
-func FileHash(content string) string {
+// fileHash is the hex SHA-256 digest of a fixture file's content.
+func fileHash(content string) string {
 	digest := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(digest[:])
 }

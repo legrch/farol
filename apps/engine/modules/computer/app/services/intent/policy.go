@@ -2,9 +2,9 @@ package intent
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-// Policy narrows a published approval to the read-only grant of a preview over
+// narrow reduces a published approval to the read-only grant of a preview over
 // the named workspaces. Anything else is unavailable.
-func Policy(a authority.Approval, ids []string, valid func(string) bool, unavailable func() error) (authority.Policy, error) {
+func narrow(a authority.Approval, ids []string, valid func(string) bool, unavailable func() error) (authority.Policy, error) {
 	hasList, hasRead := false, false
 	for _, capability := range a.Capabilities {
 		hasList = hasList || capability == authority.List

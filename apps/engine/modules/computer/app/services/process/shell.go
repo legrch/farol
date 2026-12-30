@@ -49,7 +49,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	if !cmd.Full {
 		audit = c.filter(ctx, in.Command)
 	}
-	choose := func(ctx context.Context, lease Execution) (Prepared, client.ObservationWorkspace, error) {
+	choose := func(ctx context.Context, lease Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := on.selected(ctx, lease, in)
 		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
 			return nil, nil, Preparation(err)

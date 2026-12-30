@@ -27,8 +27,8 @@ type connectorReadDouble struct {
 
 func (d *connectorReadDouble) ConnectorScope() ConnectorReadScope { return d.selected }
 
-func connectorScopeDouble() ConnectorReservationScope {
-	return ConnectorReservationScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+func connectorScopeDouble() processdomain.ConnectorScope {
+	return processdomain.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
@@ -75,7 +75,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 
 // newForConnectorInvocation captures provenance before Prepare, using the SAME
 // invocation engine and durable reservation as NewForInvocation.
-func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer client.InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func newForConnectorInvocation(operationID string, selected processdomain.ConnectorScope, lease Execution, preparer client.InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	bound, err := connectorLease(selected, lease)
 	if err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 		gate.Unlock()
 	}
 	out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Running || workspace.calls != 2 || builder.selected.child.reads != 1 {
+	if err != nil || out.State != processdomain.Running || workspace.calls != 2 || builder.selected.child.reads != 1 {
 		t.Fatal(out, err)
 	}
 	if !intent.Same(s.intent) || !invocation.Same(*s.invocation) || *s.connector != origin || s.child != child ||
@@ -296,14 +296,14 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	}
 	builder.selected.child.readError = nil
 	code := 0
-	builder.selected.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
+	builder.selected.child.observation = Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
 	// A later independently selected READ owner cannot clear shared uncertainty.
 	selection.selected.Host.ConnectorGeneration++
 	fresh, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := fresh.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err != nil || out.State != Unknown {
+	if out, err := fresh.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err != nil || out.State != processdomain.Unknown {
 		t.Fatal("unknown upgraded", out, err)
 	}
 	// A new service with original constructor provenance still has no retained child.

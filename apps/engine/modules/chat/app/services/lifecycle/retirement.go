@@ -164,14 +164,14 @@ func (s *Service) verifyRetirementResults(ctx context.Context, retained []retire
 	for _, item := range retained {
 		expected := item.receipt
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
-			return Mismatch
+			return errMismatch
 		}
 		read, err := s.deps.Results.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
 			return Unsettled
 		}
 		if expected.Conversation != (conversation.Retained{}) && string(read.Payload) != item.text {
-			return Mismatch
+			return errMismatch
 		}
 	}
 	return nil
@@ -237,7 +237,7 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*doma
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	if s.retired != p || s.unknown || s.retiring || s.pending != nil {
 		return Unsettled
@@ -248,7 +248,7 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*doma
 		return err
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return errCancelled
 	}
 	return nil
 }

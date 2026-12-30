@@ -24,13 +24,13 @@ import (
 
 // All storage, clocks and child producers here are private memory doubles.
 // No native filesystem, native process, provider or production constructor runs.
-func processFixture() (*Repository, *memory, processsvc.ConnectorReservationScope, processsvc.Intent) {
+func processFixture() (*Repository, *memory, processdomain.ConnectorScope, processdomain.Intent) {
 	r, m, _ := fixture()
-	s := processsvc.ConnectorReservationScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
-	i := processsvc.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
+	s := processdomain.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
+	i := processdomain.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
-func processAdapter(t *testing.T, r *Repository, s processsvc.ConnectorReservationScope) processsvc.Reservation {
+func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope) processsvc.Reservation {
 	t.Helper()
 	a, err := r.ConnectorProcessReservation(s)
 	if err != nil || a == nil {
@@ -38,7 +38,7 @@ func processAdapter(t *testing.T, r *Repository, s processsvc.ConnectorReservati
 	}
 	return a
 }
-func processReceipt(t *testing.T, a processsvc.Reservation, i processsvc.Intent, status processsvc.ReservationStatus) {
+func processReceipt(t *testing.T, a processsvc.Reservation, i processdomain.Intent, status repo.ReservationStatus) {
 	t.Helper()
 	out, err := a.Reserve(context.Background(), i)
 	if err != nil || out == nil || out.Status != status || out.Intent.OperationID != i.OperationID || out.Intent.Binding != i.Binding || out.Intent.Seal != i.Seal || !out.Intent.Deadline.Equal(i.Deadline) {
@@ -56,24 +56,24 @@ func TestConnectorProcessFreshDuplicateAndRetainedLifetime(t *testing.T) {
 	s.Host.LaunchDigest = strings.Repeat("c", 64)
 	s.CallID = "changed"
 	out, err := a.Reserve(context.Background(), i)
-	if err != nil || out.Status != processsvc.Reserved || out.Intent != i {
+	if err != nil || out.Status != repo.Reserved || out.Intent != i {
 		t.Fatal("fresh receipt did not retain exact original intent", out, err)
 	}
 	out.Intent.Seal.Root = "/changed"
-	processReceipt(t, a, i, processsvc.Existing)
-	processReceipt(t, processAdapter(t, r, original), i, processsvc.Existing)
+	processReceipt(t, a, i, repo.Existing)
+	processReceipt(t, processAdapter(t, r, original), i, repo.Existing)
 	if err = r.Close(); err != nil {
 		t.Fatal(err)
 	}
 	// Retained bytes with an independent injected lifetime: no native reopen proof.
-	processReceipt(t, processAdapter(t, newRepository(m), original), i, processsvc.Existing)
+	processReceipt(t, processAdapter(t, newRepository(m), original), i, repo.Existing)
 	if m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
 		t.Fatal("retained operation repeated")
 	}
 }
 func TestConnectorProcessConcurrentAdaptersOnePermit(t *testing.T) {
 	r, m, s, i := processFixture()
-	out := make(chan processsvc.ReservationStatus, 32)
+	out := make(chan repo.ReservationStatus, 32)
 	errs := make(chan error, 32)
 	var wg sync.WaitGroup
 	for range 32 {
@@ -96,9 +96,9 @@ func TestConnectorProcessConcurrentAdaptersOnePermit(t *testing.T) {
 	}
 	fresh, existing := 0, 0
 	for status := range out {
-		if status == processsvc.Reserved {
+		if status == repo.Reserved {
 			fresh++
-		} else if status == processsvc.Existing {
+		} else if status == repo.Existing {
 			existing++
 		}
 	}
@@ -107,36 +107,36 @@ func TestConnectorProcessConcurrentAdaptersOnePermit(t *testing.T) {
 	}
 }
 
-func processChanges() map[string]func(*processsvc.ConnectorReservationScope, *processsvc.Intent) {
-	return map[string]func(*processsvc.ConnectorReservationScope, *processsvc.Intent){
-		"backend": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.BackendGeneration += "2" },
-		"build":   func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.BuildID += "2" },
-		"runtime": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.RuntimeID += "2" },
-		"host-seal": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) {
+func processChanges() map[string]func(*processdomain.ConnectorScope, *processdomain.Intent) {
+	return map[string]func(*processdomain.ConnectorScope, *processdomain.Intent){
+		"backend": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.BackendGeneration += "2" },
+		"build":   func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.BuildID += "2" },
+		"runtime": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.RuntimeID += "2" },
+		"host-seal": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) {
 			s.Host.LaunchDigest = strings.Repeat("d", 64)
 		},
-		"connector-generation": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.ConnectorGeneration++ },
-		"computer-generation":  func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.ComputerGeneration++ },
-		"generation":           func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Generation++ },
-		"call":                 func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.CallID += "2" },
-		"session":              func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.SessionID += "2" },
-		"task":                 func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.TaskID += "2" },
-		"epoch":                func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.TaskEpoch++ },
-		"participant":          func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.ParticipantID += "2" },
-		"turn":                 func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.TurnID += "2" },
-		"seal": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"connector-generation": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.ConnectorGeneration++ },
+		"computer-generation":  func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.ComputerGeneration++ },
+		"generation":           func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Generation++ },
+		"call":                 func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.CallID += "2" },
+		"session":              func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.SessionID += "2" },
+		"task":                 func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.TaskID += "2" },
+		"epoch":                func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.TaskEpoch++ },
+		"participant":          func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.ParticipantID += "2" },
+		"turn":                 func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.TurnID += "2" },
+		"seal": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Digest = strings.Repeat("e", 64)
 		},
-		"workspace": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.WorkspaceID += "2" },
-		"root": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"workspace": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.WorkspaceID += "2" },
+		"root": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Root += "2"
 			i.Seal.Cwd = i.Seal.Root
 		},
-		"cwd":    func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd += "2" },
-		"device": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.RootIdentity.Device = "13" },
-		"inode":  func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.RootIdentity.Inode = "35" },
-		"write":  func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Write = true },
-		"deadline": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"cwd":    func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd += "2" },
+		"device": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.RootIdentity.Device = "13" },
+		"inode":  func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.RootIdentity.Inode = "35" },
+		"write":  func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Write = true },
+		"deadline": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Deadline = i.Deadline.Add(time.Nanosecond)
 		},
 	}
@@ -147,7 +147,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 			r, m, s, i := processFixture()
 			original := i
 			a := processAdapter(t, r, s)
-			processReceipt(t, a, i, processsvc.Reserved)
+			processReceipt(t, a, i, repo.Reserved)
 			key, _ := recordKey(processIdentity(s, i.OperationID))
 			before := bytes.Clone(m.files[key])
 			change(&s, &i)
@@ -156,7 +156,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 			if out != nil || !errors.Is(err, repo.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 || !bytes.Equal(before, m.files[key]) || r.fenced {
 				t.Fatal("conflict wrote or changed lifetime")
 			}
-			processReceipt(t, a, original, processsvc.Existing)
+			processReceipt(t, a, original, repo.Existing)
 		})
 	}
 }
@@ -179,7 +179,7 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 				}
 				a := processAdapter(t, r, s)
 				if processFirst {
-					processReceipt(t, a, i, processsvc.Reserved)
+					processReceipt(t, a, i, repo.Reserved)
 					out, err := r.Admit(context.Background(), state)
 					code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 					if out.Record != nil || out.Status != "" {
@@ -300,7 +300,7 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 			out, err := a.Reserve(ctx, i)
 			switch mode {
 			case "visible":
-				if err != nil || out == nil || out.Status != processsvc.Existing || r.fenced {
+				if err != nil || out == nil || out.Status != repo.Existing || r.fenced {
 					t.Fatal("race became fresh", out, err)
 				}
 			case "changed":
@@ -372,7 +372,7 @@ func TestConnectorProcessBeforeCreateAndClose(t *testing.T) {
 }
 
 type processTestLease struct {
-	intent processsvc.Intent
+	intent processdomain.Intent
 	p      authority.Participant
 	a      authority.Approval
 }
@@ -392,13 +392,13 @@ type processTestSelected struct {
 	deadline time.Time
 }
 
-var _ processsvc.Selected = (*processTestSelected)(nil)
+var _ client.Selected = (*processTestSelected)(nil)
 
 func (p *processTestSelected) Seal() processsvc.Seal { return p.seal }
 func (p *processTestSelected) Invocation() processsvc.Invocation {
 	return processsvc.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
 }
-func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (processsvc.Child, error) {
+func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (client.Child, error) {
 	p.calls++
 	p.deadline = req.Deadline
 	if err := req.Check(ctx); err != nil {
@@ -413,16 +413,16 @@ func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (proc
 type processTestChild struct{ reads int }
 
 func (c *processTestChild) Handle() string { return "selected-child" }
-func (c *processTestChild) Read(context.Context, processsvc.Window) (*processsvc.Observation, error) {
+func (c *processTestChild) Read(context.Context, client.Window) (*processsvc.Observation, error) {
 	c.reads++
 	// Root wait without cohort proof is deliberately insufficient for terminal.
 	exitCode := 0
-	return &processsvc.Observation{Handle: c.Handle(), Root: processsvc.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processsvc.CleanupUnverified, DescendantCleanup: processsvc.CleanupUnverified}, nil
+	return &processsvc.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}, nil
 }
-func (c *processTestChild) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
-	return &processsvc.CancelReceipt{Handle: c.Handle(), Status: processsvc.CancelRequested}, nil
+func (c *processTestChild) Cancel(context.Context) (*client.CancelReceipt, error) {
+	return &client.CancelReceipt{Handle: c.Handle(), Status: processdomain.CancelStatusRequested}, nil
 }
-func processServiceFixture(i processsvc.Intent, s processsvc.ConnectorReservationScope) (*processTestLease, *processTestSelected, fake.Clock) {
+func processServiceFixture(i processdomain.Intent, s processdomain.ConnectorScope) (*processTestLease, *processTestSelected, fake.Clock) {
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: i.Deadline.Add(time.Hour)}
 	e := &processTestLease{intent: i, p: authority.Participant{ParticipantID: i.Binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: i.Binding.Identity, AuthorityID: "authority", ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration, Policy: policy}},
 		a: authority.Approval{OwnerID: s.OwnerID, ComputerID: s.ComputerID, Generation: s.ComputerGeneration, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Access: authority.ReadAccess, RootIdentity: i.Seal.RootIdentity, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
@@ -451,7 +451,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				}
 				if mode == "incomplete-cohort" {
 					read, err := service.Output(context.Background(), processsvc.OutputCommand{Handle: "selected-child"})
-					if err != nil || read == nil || read.State != processsvc.Unknown {
+					if err != nil || read == nil || read.State != processdomain.Unknown {
 						t.Fatal("reservation implied terminal", read, err)
 					}
 				}
@@ -469,7 +469,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			// This does not authorize recovering a real lost-ACK repository lifetime.
 			successor := newRepository(m)
 			fresh := processAdapter(t, successor, s)
-			processReceipt(t, fresh, i, processsvc.Existing)
+			processReceipt(t, fresh, i, repo.Existing)
 			restarted, err := processsvc.New(i.OperationID, e, p, fresh, &sync.Mutex{}, clock)
 			if err != nil {
 				t.Fatal(err)
@@ -513,7 +513,7 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	errs := make(chan error, 2)
 	wg.Go(func() {
 		out, err := a.Reserve(context.Background(), i)
-		fresh <- out != nil && out.Status == processsvc.Reserved
+		fresh <- out != nil && out.Status == repo.Reserved
 		errs <- err
 	})
 	wg.Go(func() {
@@ -637,56 +637,56 @@ func TestConnectorProcessStrictCanonicalDecode(t *testing.T) {
 }
 
 func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
-	changes := map[string]func(*processsvc.ConnectorReservationScope, *processsvc.Intent){
-		"owner":    func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.OwnerID = "" },
-		"computer": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.ComputerID = "bad id" },
-		"profile":  func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.ProfileID = "\x00" },
-		"backend": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) {
+	changes := map[string]func(*processdomain.ConnectorScope, *processdomain.Intent){
+		"owner":    func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.OwnerID = "" },
+		"computer": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.ComputerID = "bad id" },
+		"profile":  func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.ProfileID = "\x00" },
+		"backend": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) {
 			s.Host.BackendGeneration = strings.Repeat("a", 121)
 		},
-		"build":   func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.BuildID = "\xff" },
-		"runtime": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.RuntimeID = "" },
-		"launch": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) {
+		"build":   func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.BuildID = "\xff" },
+		"runtime": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.RuntimeID = "" },
+		"launch": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) {
 			s.Host.LaunchDigest = strings.Repeat("A", 64)
 		},
-		"connector-generation": func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.Host.ConnectorGeneration = 0 },
-		"call":                 func(s *processsvc.ConnectorReservationScope, _ *processsvc.Intent) { s.CallID = "" },
-		"operation":            func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.OperationID = "" },
-		"binding-owner":        func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.OwnerID = "other" },
-		"session":              func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.SessionID = "" },
-		"task":                 func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.TaskID = "bad id" },
-		"participant":          func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.ParticipantID = "" },
-		"turn":                 func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Binding.TurnID = "" },
-		"seal":                 func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Digest = "bad" },
-		"workspace":            func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.WorkspaceID = "" },
-		"root-relative":        func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Root = "relative" },
-		"root-dot": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"connector-generation": func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.Host.ConnectorGeneration = 0 },
+		"call":                 func(s *processdomain.ConnectorScope, _ *processdomain.Intent) { s.CallID = "" },
+		"operation":            func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.OperationID = "" },
+		"binding-owner":        func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.OwnerID = "other" },
+		"session":              func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.SessionID = "" },
+		"task":                 func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.TaskID = "bad id" },
+		"participant":          func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.ParticipantID = "" },
+		"turn":                 func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Binding.TurnID = "" },
+		"seal":                 func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Digest = "bad" },
+		"workspace":            func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.WorkspaceID = "" },
+		"root-relative":        func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Root = "relative" },
+		"root-dot": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Root = "/workspace/../code"
 		},
-		"cwd-escape":   func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd = "/workspace/code2" },
-		"cwd-relative": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd = "relative" },
-		"cwd-slashes": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"cwd-escape":   func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd = "/workspace/code2" },
+		"cwd-relative": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd = "relative" },
+		"cwd-slashes": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Cwd = "/workspace/code//sub"
 		},
-		"cwd-trailing":  func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd += "/" },
-		"cwd-control":   func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd += "\n" },
-		"cwd-backslash": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.Cwd += "\\bad" },
-		"cwd-long-component": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"cwd-trailing":  func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd += "/" },
+		"cwd-control":   func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd += "\n" },
+		"cwd-backslash": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.Cwd += "\\bad" },
+		"cwd-long-component": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Cwd += "/" + strings.Repeat("a", 256)
 		},
-		"cwd-long-path": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"cwd-long-path": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.Cwd += strings.Repeat("/a", 2100)
 		},
-		"device": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Seal.RootIdentity.Device = "01" },
-		"inode-overflow": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"device": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Seal.RootIdentity.Device = "01" },
+		"inode-overflow": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Seal.RootIdentity.Inode = "18446744073709551616"
 		},
-		"deadline-zero":     func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Deadline = time.Time{} },
-		"deadline-negative": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Deadline = time.Unix(0, -1) },
-		"deadline-overflow": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) {
+		"deadline-zero":     func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Deadline = time.Time{} },
+		"deadline-negative": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Deadline = time.Unix(0, -1) },
+		"deadline-overflow": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) {
 			i.Deadline = time.Unix(0, 1<<63-1).Add(time.Nanosecond)
 		},
-		"deadline-overflow-positive-wrap": func(_ *processsvc.ConnectorReservationScope, i *processsvc.Intent) { i.Deadline = time.Unix(1<<36, 1) },
+		"deadline-overflow-positive-wrap": func(_ *processdomain.ConnectorScope, i *processdomain.Intent) { i.Deadline = time.Unix(1<<36, 1) },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
@@ -706,15 +706,15 @@ func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
 
 func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.T) {
 	r, disk, value, id, key := terminalFixture(t, bytes.Repeat([]byte{0, 255, 'x'}, 25000), []byte("diagnostic"))
-	value.Observation.Supervisor = processsvc.SupervisorExited
-	value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	value.Observation.Supervisor = processdomain.SupervisorExited
+	value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	publishTerminal(t, r, value)
 	got, err := r.LoadProcessTerminal(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sameTerminal(t, &value, got)
-	if processsvc.ResultState(*got) != processsvc.Exited {
+	if got.State() != processdomain.Exited {
 		t.Fatal("known supervisor exit promoted to confirmed cleanup")
 	}
 	var envelope processTerminalEnvelope
@@ -725,8 +725,8 @@ func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.
 		func(e *processTerminalEnvelope) { e.Version = 5 },
 		func(e *processTerminalEnvelope) { e.Record.Phase = "terminal" },
 		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = "" },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = processsvc.SupervisorUnknown },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = processsvc.SupervisorRunning },
+		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = processdomain.SupervisorUnknown },
+		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = processdomain.SupervisorRunning },
 	} {
 		bad := envelope
 		change(&bad)
@@ -747,7 +747,7 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 		t.Fatal("old representation changed", err)
 	}
 	got, envelope, err := decodeProcessTerminal(raw)
-	if err != nil || envelope.Version != 5 || processsvc.ResultState(*got) != processsvc.Terminal {
+	if err != nil || envelope.Version != 5 || got.State() != processsvc.Terminal {
 		t.Fatal("old complete result is not compatible", err)
 	}
 	envelope.Version = 6
@@ -766,7 +766,7 @@ func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return tru
 func TestFullReservationSurvivesRestart(t *testing.T) {
 	r, m, s, i := processFixture()
 	i.Seal = processsvc.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
-	processReceipt(t, processAdapter(t, r, s), i, processsvc.Reserved)
+	processReceipt(t, processAdapter(t, r, s), i, repo.Reserved)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -778,7 +778,7 @@ func TestFullReservationSurvivesRestart(t *testing.T) {
 	if err != nil || !unknown {
 		t.Fatal("restart lost unresolved write", err)
 	}
-	processReceipt(t, processAdapter(t, newRepository(m), s), i, processsvc.Existing)
+	processReceipt(t, processAdapter(t, newRepository(m), s), i, repo.Existing)
 	if m.creates != 1 {
 		t.Fatal("replayed running command")
 	}

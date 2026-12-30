@@ -1,4 +1,4 @@
-package consent_test
+package consent
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -36,13 +35,13 @@ func (c current) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) e
 }
 
 // bind builds a guard as the service of the live turns does.
-func bind(by *consent.Capability, account *client.ApprovedAccount, binding turn.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
+func bind(by *Capability, account *client.ApprovedAccount, binding turn.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
 	return by.Bind(capability.BindConversationCommand{Account: account, Original: binding, Selected: selected, Model: model})
 }
 
-func consented(t *testing.T, by *consent.Capability, trace *[]string, principal string, model capability.CapturedModel) capability.SendGuard {
+func consented(t *testing.T, by *Capability, trace *[]string, principal string, model capability.CapturedModel) capability.SendGuard {
 	t.Helper()
-	a := approval
+	a := approved
 	a.PrincipalKey = principal
 	c, err := bind(by, &client.ApprovedAccount{Grant: grant{trace: trace, approval: a}, ApprovalID: "approval"}, original, "principal", model)
 	if err != nil {
@@ -54,7 +53,7 @@ func consented(t *testing.T, by *consent.Capability, trace *[]string, principal 
 func TestAuthorizeReadsTheSnapshotThenNestsAccountAndChat(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
-	by := consent.New(m)
+	by := New(m)
 	c := consented(t, by, &trace, "principal", capture(t, by, &trace, &clock{now: 1}))
 	trace = trace[:0]
 	if err := c.Authorize(context.Background(), current{trace: &trace, live: original}); err != nil {
@@ -69,7 +68,7 @@ func TestAuthorizeReadsTheSnapshotThenNestsAccountAndChat(t *testing.T) {
 
 func TestAuthorizeFollowsOnlyTheSameConversation(t *testing.T) {
 	trace := []string{}
-	c := consented(t, consent.New(nil), &trace, "principal", nil)
+	c := consented(t, New(nil), &trace, "principal", nil)
 	successor := original
 	successor.TurnGeneration, successor.OperationID, successor.TurnID = 2, "next", "turn-2"
 	if err := c.Authorize(context.Background(), current{trace: &trace, live: successor}); err != nil {
@@ -99,7 +98,7 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 	account := &client.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
 	zeroEpoch, zeroGeneration := original, original
 	zeroEpoch.TaskEpoch, zeroGeneration.TurnGeneration = 0, 0
-	by := consent.New(nil)
+	by := New(nil)
 	for name, call := range map[string]func() (capability.SendGuard, error){
 		"account": func() (capability.SendGuard, error) { return bind(by, nil, original, "principal", nil) },
 		"grant": func() (capability.SendGuard, error) {
@@ -116,13 +115,13 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 			t.Fatal(name, c, err)
 		}
 	}
-	c := consented(t, consent.New(nil), &trace, "principal", nil)
+	c := consented(t, New(nil), &trace, "principal", nil)
 	live := current{trace: &trace, live: original}
 	for name, authorize := range map[string]func() error{
-		"receiver":   func() error { return (*consent.Conversation)(nil).Authorize(context.Background(), live) },
+		"receiver":   func() error { return (*sendGuard)(nil).Authorize(context.Background(), live) },
 		"context":    func() error { return c.Authorize(nil, live) },
 		"capability": func() error { return c.Authorize(context.Background(), nil) },
-		"empty":      func() error { return (&consent.Conversation{}).Authorize(context.Background(), live) },
+		"empty":      func() error { return (&sendGuard{}).Authorize(context.Background(), live) },
 	} {
 		if err := authorize(); err == nil || err.Error() != "chat_account_authorization_invalid" {
 			t.Fatal(name, err)
@@ -134,7 +133,7 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 	if err := c.Authorize(context.Background(), current{trace: &trace, snapshot: errors.New("gone")}); err == nil || err.Error() != "chat_account_unavailable" {
 		t.Fatal(err)
 	}
-	crossed := consented(t, consent.New(nil), &trace, "another-account", nil)
+	crossed := consented(t, New(nil), &trace, "another-account", nil)
 	trace = trace[:0]
 	if err := crossed.Authorize(context.Background(), live); err == nil || err.Error() != "chat_account_selection_crossed" || strings.Contains(strings.Join(trace, " "), "chat+") {
 		t.Fatal("another account entered the Chat guard", err, trace)
@@ -173,7 +172,7 @@ func TestAuthorizeSpendsFreshnessWhileWaitingForTheChatGate(t *testing.T) {
 	trace, results := []string{}, []error{}
 	now := &clock{now: 1}
 	m := &models{trace: &trace, expires: 10}
-	by := consent.New(m)
+	by := New(m)
 	c := consented(t, by, &trace, "principal", capture(t, by, &trace, now))
 	later := observation
 	later.ObservedAtMillis = 2
@@ -192,7 +191,7 @@ func TestAuthorizeJudgesEveryCallOfTheCheck(t *testing.T) {
 	trace, results := []string{}, []error{}
 	now := &clock{now: 1}
 	m := &models{trace: &trace, expires: 10}
-	by := consent.New(m)
+	by := New(m)
 	c := consented(t, by, &trace, "principal", capture(t, by, &trace, now))
 	live := current{trace: &trace, live: original}
 	// An owner that never calls the check gets no recheck, and its own answer
@@ -212,7 +211,7 @@ func TestAuthorizeJudgesEveryCallOfTheCheck(t *testing.T) {
 func TestAuthorizeRefusesACrossedModelBeforeTheChatGuard(t *testing.T) {
 	trace := []string{}
 	first := resolved(t, 1, selection.Yes)
-	replaced := approval
+	replaced := approved
 	replaced.Revision++
 	revoked := errors.New("revoked grant")
 	for name, c := range map[string]struct {
@@ -221,10 +220,10 @@ func TestAuthorizeRefusesACrossedModelBeforeTheChatGuard(t *testing.T) {
 		want  string
 	}{
 		"approval":  {next: first, grant: grant{approval: replaced}, want: "chat_model_approval_crossed"},
-		"selection": {next: resolved(t, 2, selection.Yes), grant: grant{approval: approval}, want: "chat_model_selection_crossed"},
-		"revoked":   {next: first, grant: grant{approval: approval, refuse: revoked}, want: revoked.Error()},
+		"selection": {next: resolved(t, 2, selection.Yes), grant: grant{approval: approved}, want: "chat_model_selection_crossed"},
+		"revoked":   {next: first, grant: grant{approval: approved, refuse: revoked}, want: revoked.Error()},
 	} {
-		by := consent.New(&models{trace: &trace, resolved: []selection.Resolved{first, c.next}})
+		by := New(&models{trace: &trace, resolved: []selection.Resolved{first, c.next}})
 		model := capture(t, by, &trace, &clock{now: 1})
 		c.grant.trace = &trace
 		conversation, err := bind(by, &client.ApprovedAccount{Grant: c.grant, ApprovalID: "approval"}, original, "principal", model)
@@ -241,8 +240,8 @@ func TestAuthorizeRefusesACrossedModelBeforeTheChatGuard(t *testing.T) {
 func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
-	shared := consent.New(m)
-	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
+	shared := New(m)
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approved}, ApprovalID: "approval"}
 	clocks := map[string]*clock{"first": {now: 1}, "second": {now: 2}}
 	captured := map[string]capability.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
@@ -274,21 +273,21 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 // carries a real capture inside it.
 type foreign struct{}
 
-type wrapped struct{ *consent.Model }
+type wrapped struct{ *Model }
 
 // Only no value at all means that there is no model to recheck.
 func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
-	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
-	by := consent.New(m)
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approved}, ApprovalID: "approval"}
+	by := New(m)
 	real := capture(t, by, &trace, &clock{now: 1})
 	for name, model := range map[string]capability.CapturedModel{
-		"typed nil": (*consent.Model)(nil),
+		"typed nil": (*Model)(nil),
 		"foreign":   foreign{},
 		"pointer":   &foreign{},
 		"wrapped":   wrapped{real},
-		"value":     consent.Model{},
+		"value":     Model{},
 		"text":      "model",
 	} {
 		if guard, err := bind(by, account, original, "principal", model); guard != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
@@ -305,18 +304,18 @@ func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
 // that made it binds it.
 func TestBindRefusesACaptureAnotherCapabilityMade(t *testing.T) {
 	trace := []string{}
-	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
-	mine := consent.New(&models{trace: &trace})
-	other := consent.New(&models{trace: &trace, expires: 10})
+	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approved}, ApprovalID: "approval"}
+	mine := New(&models{trace: &trace})
+	other := New(&models{trace: &trace, expires: 10})
 	taken := capture(t, mine, &trace, &clock{now: 1})
 	for name, c := range map[string]struct {
-		by    *consent.Capability
+		by    *Capability
 		model capability.CapturedModel
 	}{
 		"another instance":             {other, taken},
-		"zero capture":                 {mine, &consent.Model{}},
+		"zero capture":                 {mine, &Model{}},
 		"nil capability":               {nil, nil},
-		"nil capability, zero capture": {nil, &consent.Model{}},
+		"nil capability, zero capture": {nil, &Model{}},
 		"nil capability, capture":      {nil, taken},
 	} {
 		if guard, err := bind(c.by, account, original, "principal", c.model); guard != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {

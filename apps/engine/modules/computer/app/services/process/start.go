@@ -109,7 +109,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	selected := ConnectorReservationScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
+	selected := processdomain.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
 	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.execution.Origin = selected })
 	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)

@@ -358,7 +358,7 @@ func TestTheMarkIsRaisedBeforeTheChangeAndRemovedAfterIt(t *testing.T) {
 // then not made leaves none, and one refused before stays in it.
 func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 	s, w := open(t, verified(t))
-	mine := ByOwner(t.Context())
+	mine := asOwner(t.Context())
 	announce := func(command Writer) {
 		t.Helper()
 		answer(t)(bind(s, command).Announce(mine, AnnounceCommand{}))
@@ -401,7 +401,7 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, w := open(t, d)
-	mine := ByOwner(t.Context())
+	mine := asOwner(t.Context())
 	for _, command := range []Writer{
 		commands(authority.WorkspaceCommands),
 		filePolicy(authority.RootScopedFiles),
@@ -425,7 +425,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	for name, lost := range map[string]bool{"a writer that goes on": false, "a lost writer": true} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
-			mine := ByOwner(t.Context())
+			mine := asOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			answer(t)(bind(s, filePolicy(authority.LegacyProtectedFiles)).Announce(mine, AnnounceCommand{}))
 			if !w.served || w.mark.held.None() {
@@ -449,7 +449,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	}
 	// A change that only gives access is held by nothing.
 	s, w := open(t, verified(t))
-	mine := ByOwner(t.Context())
+	mine := asOwner(t.Context())
 	answer(t)(s.Publish(mine, PublishCommand{}))
 	answer(t)(bind(s, another(true)).Announce(mine, AnnounceCommand{}))
 	answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
@@ -475,7 +475,7 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
-			mine := ByOwner(t.Context())
+			mine := asOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			w.mark.write, w.mark.remove = errPort, errPort
 			answer(t)(bind(s, row.change).Announce(mine, AnnounceCommand{}))
@@ -491,7 +491,7 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 	}
 	// The writer was lost before the change was announced.
 	s, w := open(t, verified(t))
-	mine := ByOwner(t.Context())
+	mine := asOwner(t.Context())
 	answer(t)(s.Publish(mine, PublishCommand{}))
 	w.mark.write, w.mark.remove = errPort, errPort
 	s.lose()
@@ -511,7 +511,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 	}{"marked": {nil, ""}, "not marked": {errPort, codeUnconfirmedHeldHere}} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
-			mine := ByOwner(t.Context())
+			mine := asOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			w.mark.write = row.mark
 			answer(t)(bind(s, removal).Announce(mine, AnnounceCommand{}))
@@ -763,7 +763,7 @@ func TestFullWithdrawalBeforeSaveAndAfterUnknownStop(t *testing.T) {
 	for _, choice := range []authority.Commands{authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands} {
 		t.Run(string(choice), func(t *testing.T) {
 			s, w := open(t, verified(t).With("computer.commands", "full"))
-			mine := ByOwner(t.Context())
+			mine := asOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			change := commands(choice)
 			answer(t)(bind(s, change).Announce(mine, AnnounceCommand{}))

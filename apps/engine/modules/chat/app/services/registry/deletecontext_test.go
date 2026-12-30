@@ -9,7 +9,7 @@ import (
 func TestOnlyTheContextOfATaskThatIsGoneIsDeleted(t *testing.T) {
 	w, kept := keeping(t, 1)
 	held := w.recovered().Tasks[0].ID
-	if _, err := w.s.DeleteContext(background, DeleteContextCommand{ID: held}); !errors.Is(err, ErrRetained) || len(kept.deleted) != 0 {
+	if _, err := w.s.DeleteContext(background, DeleteContextCommand{ID: held}); !errors.Is(err, errRetained) || len(kept.deleted) != 0 {
 		t.Fatal(err, kept.deleted)
 	}
 	got := must[*DeleteContextResult](t)(w.s.DeleteContext(background, DeleteContextCommand{ID: "gone"}))

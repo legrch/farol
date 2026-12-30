@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 func TestRefusalMapsEveryFailurePath(t *testing.T) {
@@ -19,7 +20,7 @@ func TestRefusalMapsEveryFailurePath(t *testing.T) {
 		{"handoff refused", handoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
 		{"wrapped refusal", fmt.Errorf("wrapped: %w", handoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
 		{"other classified failure", handoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
-		{"wrapped other failure", fmt.Errorf("wrapped: %w", handoff.Cancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
+		{"wrapped other failure", fmt.Errorf("wrapped: %w", domainhandoff.Cancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
 		{"unclassified error", errors.New("disk on fire"), "unknown", "CHAT_HISTORY_UNAVAILABLE"},
 	} {
 		for method, body := range map[string]string{"list": `{"offset":0}`, "result": requestKey} {

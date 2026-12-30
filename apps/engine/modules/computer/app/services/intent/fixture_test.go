@@ -1,15 +1,13 @@
-package intent_test
+package intent
 
 import (
 	"context"
 	"testing"
-
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 )
 
 func TestFixtureReadsOneService(t *testing.T) {
 	w := newWorld(t)
-	fixture := intentsvc.FixtureOf(w.service)
+	fixture := FixtureOf(w.service)
 	if fixture.Chat() != (chatFake{w, "attached"}) || !fixture.Shared() {
 		t.Fatal("Chat owners")
 	}

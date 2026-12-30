@@ -30,7 +30,7 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if err != nil {
 		return nil, err
 	}
-	captured, err := From(d.Owner, origin).Capture(ctx, CaptureCommand{Binding: d.Binding, HandoffID: cmd.HandoffID})
+	captured, err := publisherFrom(d.Owner, origin).Capture(ctx, CaptureCommand{Binding: d.Binding, HandoffID: cmd.HandoffID})
 	if err != nil {
 		return nil, err
 	}

@@ -313,7 +313,7 @@ func TestContinueRetainedAuthorizedPreservesDurableResolution(t *testing.T) {
 				if h != nil {
 					t.Fatal("changed durable resolution returned handle")
 				}
-				expectRetainedFailure(t, err, "chat-conversation", string(lifecycle.Mismatch))
+				expectRetainedFailure(t, err, "chat-conversation", "CHAT_LIFECYCLE_MISMATCH")
 				if f.journal.revision != 0 || f.browser.prepares != 0 || f.browser.sends != 0 || f.results.writes != 1 {
 					t.Fatal("changed durable resolution performed work")
 				}
@@ -517,7 +517,7 @@ func TestContinueRetainedAuthorizedLifecycleScopeChecks(t *testing.T) {
 			if h != nil {
 				t.Fatal("crossed lifecycle returned handle")
 			}
-			expectRetainedFailure(t, err, "chat-conversation", string(lifecycle.Mismatch))
+			expectRetainedFailure(t, err, "chat-conversation", "CHAT_LIFECYCLE_MISMATCH")
 			if f.journal.revision != 0 || f.browser.prepares != 0 {
 				t.Fatal("crossed lifecycle admitted work")
 			}
@@ -697,7 +697,9 @@ func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, e
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *handoff.Service, ctx context.Context, binding domainhandoff.Binding, id string, origin repo.CleanRetirement) (*domainhandoff.Publication, error) {
-	out, err := handoff.From(s, origin).Capture(ctx, handoff.CaptureCommand{Binding: binding, HandoffID: id})
+	retirement := handoff.NewRetirement(handoff.RetirementDependencies{Gate: &sync.Mutex{}, Owner: s, Binding: binding,
+		Freeze: func(context.Context) (repo.CleanRetirement, error) { return origin, nil }})
+	out, err := retirement.Prepare(ctx, handoff.PrepareCommand{HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -767,7 +769,7 @@ func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
 			}
 			out, err := lifecycle.For(old).Follow(ctx, c, next)
 			gate.released = nil
-			if out == nil || err != lifecycle.Cancelled || j.revision != admitted {
+			if out == nil || err != lifecycle.Code("CHAT_LIFECYCLE_CANCELLED") || j.revision != admitted {
 				t.Fatal("the Follow was not left unqueued", out, err)
 			}
 			return out

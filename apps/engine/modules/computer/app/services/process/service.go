@@ -16,30 +16,25 @@ func fail(code string, unknown bool) error {
 
 type State = processdomain.State
 
-const (
-	Running  = processdomain.Running
-	Terminal = processdomain.Terminal
-	Exited   = processdomain.Exited
-	Unknown  = processdomain.Unknown
-)
+const Terminal = processdomain.Terminal
 
 type Service struct {
 	lease                                                  Execution
 	background                                             Execution
-	prepared                                               Prepared
+	prepared                                               client.Prepared
 	preparer                                               client.InvocationPreparer
 	scope                                                  client.Scope
-	connector                                              *ConnectorReservationScope
+	connector                                              *processdomain.ConnectorScope
 	invocation                                             *Invocation
 	reservations                                           Reservation
 	gate                                                   Gate
 	clock                                                  port.Clock
-	intent                                                 Intent
+	intent                                                 processdomain.Intent
 	pending, started, uncertain, terminal, cancelAttempted bool
 	handle                                                 string
-	child                                                  Child
+	child                                                  client.Child
 	refusal                                                error
-	cancellation                                           *CancelReceipt
+	cancellation                                           *client.CancelReceipt
 	cancelFailure                                          error
 	completionAttempted, completionPending, completed      bool
 	completionOwner                                        *ownedSelection
@@ -53,7 +48,7 @@ type Service struct {
 
 // New captures one already selected operation. Callers cannot replace its
 // lease, prepared launch, deadline, task/turn or participant on reconnect.
-func New(operationID string, lease Execution, prepared Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func New(operationID string, lease Execution, prepared client.Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	if !identifier(operationID) || lease == nil || prepared == nil || reservations == nil || gate == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -64,5 +59,5 @@ func New(operationID string, lease Execution, prepared Prepared, reservations Re
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	return &Service{lease: lease, prepared: prepared, reservations: reservations, gate: gate, clock: clock,
-		intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+		intent: processdomain.Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
 }

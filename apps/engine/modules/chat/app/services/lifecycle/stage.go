@@ -38,7 +38,7 @@ func (c *Conversation) Confirm(ctx context.Context, live func() bool) error {
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return Mismatch
+		return errMismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()

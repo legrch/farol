@@ -43,7 +43,7 @@ type Capability struct {
 // New returns a delivery that has read nothing yet.
 func New(d DeliveryDependencies) (*Capability, error) {
 	if d.Gate == nil || d.ServiceGate == nil || d.Store == nil || d.Outcomes == nil || d.Clock == nil || d.NewID == nil {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	return &Capability{dependencies: d, publications: make(map[string]wire.Publication), receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
 }
@@ -96,7 +96,7 @@ func (d *Capability) initialize(ctx context.Context) error {
 // refusedRecord is an answer about what was read, which reading it again would
 // not change.
 func refusedRecord(err error) bool {
-	return errors.Is(err, ErrInvalid) || errors.Is(err, errConflict) || errors.Is(err, errFenced)
+	return errors.Is(err, errInvalid) || errors.Is(err, errConflict) || errors.Is(err, errFenced)
 }
 
 // offer registers one receipt ID per pending before the outcome crosses the wire,
@@ -120,7 +120,7 @@ func (d *Capability) offer(ctx context.Context, pending Pending) (Offer, error) 
 		}
 		d.receipts[id], d.receiptIDs[pending.OperationID] = receipt, id
 	} else if d.receipts[id] != receipt {
-		return Offer{}, ErrInvalid
+		return Offer{}, errInvalid
 	}
 	return Offer{Pending: pending, ReceiptID: id, Outcome: receipt.Outcome(), Retention: receipt.Retention()}, nil
 }
@@ -135,7 +135,7 @@ type reservation struct{ delivery *Capability }
 func (r reservation) Execute(ctx context.Context, selected Selection, request EditInput) (*Outcome, error) {
 	publication, ok := r.delivery.publications[selected.OperationID]
 	if !ok || publication.Generation != strconv.FormatUint(selected.ComputerGeneration, 10) || !r.owns(selected) {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	request.Authority = publication
 	return r.delivery.dependencies.Outcomes.Execute(ctx, selected, request)
@@ -144,7 +144,7 @@ func (r reservation) Execute(ctx context.Context, selected Selection, request Ed
 // Observation needs no live publication or current generation.
 func (r reservation) Observe(ctx context.Context, selected Selection, request Observation) (*Outcome, error) {
 	if !r.owns(selected) {
-		return nil, ErrInvalid
+		return nil, errInvalid
 	}
 	return r.delivery.dependencies.Outcomes.Observe(ctx, selected, request)
 }

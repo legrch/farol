@@ -988,5 +988,276 @@
       }
     ],
     "blocking": []
+  },
+  {
+    "name": "one use case on several receivers: the types, the inner call, its door, the helpers",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\ntype ReadResult struct{}\nfunc (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\nfunc helper() {}\ntype Slot struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/stop.go": "package turn\nimport \"context\"\ntype StopCommand struct{}\ntype StopResult struct{}\nfunc (c oneCall) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\nfunc (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\ntype oneCall struct{}\ntype Connector struct{}\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "one name with another input on a second receiver",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Service) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Slot) Read(ctx context.Context, q SlotQuery) error { return nil }\ntype Slot struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Service.Read, Slot.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a second name beside the same input",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Peek(ctx context.Context, q ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Peek"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "the service and its constructor are what a service folder demands",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Other struct{}\nfunc New() *Service { return &Service{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Other"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "the capability and its constructor are what a capability folder demands",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Capability struct{}\ntype Other struct{}\nfunc New() *Capability { return &Capability{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Other"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a constructor or the demanded type outside its own file is judged",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/other.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Service struct{}\n",
+      "apps/engine/modules/chat/app/capabilities/budget/other.go": "package budget\ntype Capability struct{}\nfunc New() *Capability { return &Capability{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Service"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Service"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses New"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a helper and a type between the operations of one use case",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Slot) open() {}\ntype view struct{}\nfunc (s *Service) Read(ctx context.Context, q ReadQuery) error { return nil }\ntype Slot struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "func Slot.open stands between the operations of Read"
+      },
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "type view stands between the operations of Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "two matching inputs on several receivers are not one use case",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\ntype UpdateCommand struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery, c UpdateCommand) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q ReadQuery, c UpdateCommand) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "two inputs that share one spelling of their type are not one",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, a, b ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, a, b ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a slice of the input on a second receiver is another input",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q []ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a pointer to the input on a second receiver is another input",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q *ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Slot.Read, Door.Read"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a constructor that answers the pointer, alone or with an error",
+    "codes": ["GO_INTERNAL_EXPORT", "GO_ROLE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Capability struct{}\nfunc New() *Capability { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/context/capability.go": "package context\ntype Capability struct{}\nfunc New() (*Capability, error) { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/consent/capability.go": "package consent\ntype Capability struct{}\nfunc New() (c *Capability, err error) { panic(0) }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a constructor that does not answer the pointer itself is judged",
+    "codes": ["GO_INTERNAL_EXPORT", "GO_ROLE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Capability struct{}\nfunc New() *Other { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/context/capability.go": "package context\ntype Capability struct{}\nfunc New() []*Capability { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/consent/capability.go": "package consent\ntype Capability struct{}\nfunc New() func() *Capability { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/handoff/capability.go": "package handoff\ntype Capability struct{}\nfunc New() (*Capability, func()) { panic(0) }\n",
+      "apps/engine/modules/chat/app/capabilities/turn/capability.go": "package turn\ntype Capability struct{}\nfunc New() (a, b *Capability) { panic(0) }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_ROLE_FILE",
+        "file": "apps/engine/modules/chat/app/capabilities/budget/capability.go",
+        "detail": "capability.go declares no New that returns *Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/context",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_ROLE_FILE",
+        "file": "apps/engine/modules/chat/app/capabilities/context/capability.go",
+        "detail": "capability.go declares no New that returns *Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/consent",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_ROLE_FILE",
+        "file": "apps/engine/modules/chat/app/capabilities/consent/capability.go",
+        "detail": "capability.go declares no New that returns *Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/handoff",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_ROLE_FILE",
+        "file": "apps/engine/modules/chat/app/capabilities/handoff/capability.go",
+        "detail": "capability.go declares no New that returns *Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/turn",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_ROLE_FILE",
+        "file": "apps/engine/modules/chat/app/capabilities/turn/capability.go",
+        "detail": "capability.go declares no New that returns *Capability"
+      }
+    ],
+    "blocking": []
   }
 ]

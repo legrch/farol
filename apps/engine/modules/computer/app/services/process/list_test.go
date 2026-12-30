@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestListAndControlCheckConnectionAndCurrentApproval(t *testing.T) {
@@ -24,7 +25,7 @@ func TestListAndControlCheckConnectionAndCurrentApproval(t *testing.T) {
 	}
 	other.connection = h.slot.ConnectionID()
 	out, err = on.List(t.Context(), ListQuery{})
-	if err != nil || len(out.Jobs) != 1 || out.Jobs[0].Handle != p.handle || out.Jobs[0].State != Running {
+	if err != nil || len(out.Jobs) != 1 || out.Jobs[0].Handle != p.handle || out.Jobs[0].State != processdomain.Running {
 		t.Fatal(out, err)
 	}
 	if _, err := on.Cancel(t.Context(), cancel); err != nil || pipe.cancels != 1 {

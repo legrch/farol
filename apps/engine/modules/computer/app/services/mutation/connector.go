@@ -8,8 +8,39 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
+
+type ConnectorCommand struct {
+	WorkspaceID string
+	Operation   Operation
+}
+
+type ConnectorResult struct {
+	OperationID, WorkspaceID, RelativePath string
+	ComputerGeneration                     uint64
+	Origin                                 state.ConnectorOrigin
+	Phase, Publication                     string
+	Receipt                                *Receipt
+	Failure                                *Failure
+}
+
+func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*ConnectorResult, error) {
+	if s == nil || s.engine == nil {
+		return nil, invalid()
+	}
+	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
+	if err != nil {
+		return nil, err
+	}
+	return s.execute(ctx, edit)
+}
+
+// Select names the workspace and operation of this command.
+func (c *ConnectorCommand) Select(workspaceID string, operation Operation) {
+	c.WorkspaceID, c.Operation = workspaceID, operation
+}
 
 // ConnectorOwner is selected by the authenticated profile composition. Stable
 // operation identity survives a connector lifetime; it confers no authority.
@@ -21,25 +52,6 @@ type ConnectorSelection struct {
 	ConnectorOwner
 	ComputerGeneration uint64
 	Origin             state.ConnectorOrigin
-}
-
-type ConnectorCommand struct {
-	WorkspaceID string
-	Operation   Operation
-}
-
-// Select names the workspace and operation of this command.
-func (c *ConnectorCommand) Select(workspaceID string, operation Operation) {
-	c.WorkspaceID, c.Operation = workspaceID, operation
-}
-
-type ConnectorResult struct {
-	OperationID, WorkspaceID, RelativePath string
-	ComputerGeneration                     uint64
-	Origin                                 state.ConnectorOrigin
-	Phase, Publication                     string
-	Receipt                                *Receipt
-	Failure                                *Failure
 }
 
 type ConnectorService struct {
@@ -69,7 +81,7 @@ func NewForConnectorExecution(selected ConnectorSelection, lease execution, repo
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
 	bound := &connectorMutationLease{execution: lease, selected: selected}
-	engine, err := NewForExecution(selected.OperationID, bound, repository, native, digester, gate, clock)
+	engine, err := New(selected.OperationID, bound, repository, native, digester, gate, clock)
 	if err != nil {
 		return nil, err
 	}
@@ -107,4 +119,36 @@ func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant s
 		return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
 	return inspected
+}
+
+func (s *ConnectorService) execute(ctx context.Context, edit folder.Edit) (*ConnectorResult, error) {
+	if edit.Kind() != s.selected.Origin.Operation {
+		return nil, invalid()
+	}
+	binding, err := s.engine.bind(edit, s.selected.identity(), s.selected.ComputerGeneration, s.selected.Origin)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
+	if err != nil {
+		return nil, err
+	}
+	return connectorResponse(binding, out), nil
+}
+
+// refusedAsHeld reports that the engine's one attempt ran nothing because the
+// journal already held the operation under another binding.
+func (s *ConnectorService) refusedAsHeld() bool {
+	if s == nil || s.engine == nil {
+		return false
+	}
+	s.engine.gate.Lock()
+	defer s.engine.gate.Unlock()
+	return s.engine.refusedAsHeld
+}
+
+func connectorResponse(binding state.Binding, out *attemptResult) *ConnectorResult {
+	return &ConnectorResult{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID,
+		RelativePath: binding.RelativePath, ComputerGeneration: binding.ComputerGeneration, Origin: binding.Connector,
+		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
 }

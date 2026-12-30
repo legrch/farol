@@ -34,9 +34,9 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 		return refuse(rules.CodePreviewNotFound)
 	}
 	switch command.Answer {
-	case PickCancelled:
+	case rules.PickCancelled:
 		return refuse(rules.CodeFileCancelled)
-	case PickChosen:
+	case rules.PickChosen:
 	default:
 		return refuse(rules.CodeFileInvalid)
 	}

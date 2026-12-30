@@ -81,7 +81,7 @@ func TestCapturePortReturnsTheOwnedResultOrNone(t *testing.T) {
 		t.Fatal("refusal returned a result", out, err)
 	}
 	completeOwned(t, f)
-	owned, err := f.s.CaptureOwnedTerminal(context.Background(), CaptureOwnedTerminalCommand{})
+	owned, err := f.s.captureOwnedTerminal(context.Background(), captureOwnedTerminalCommand{})
 	if err != nil || owned == nil {
 		t.Fatal(err)
 	}

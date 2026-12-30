@@ -38,7 +38,7 @@ func TestACloseJoinsTheChecksAndEndsTheWaits(t *testing.T) {
 	// Nothing is checked any more, and nothing is saved and connected.
 	s.check()
 	refused, err := s.Connect(context.Background(), windowCommand())
-	if err != nil || refused.Status != Refused || refused.Step != KeyAdmission {
+	if err != nil || refused.Status != Refused || refused.Step != keyAdmission {
 		t.Fatal(refused, err)
 	}
 }

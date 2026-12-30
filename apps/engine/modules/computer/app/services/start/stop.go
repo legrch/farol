@@ -71,7 +71,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		select {
 		case <-other.done:
 			switch {
-			case other.result.Status == Done:
+			case other.result.Status == connector.RecordDone:
 				end = haltConfirmed
 			case other.result.Code == client.TunnelEarlierClient:
 				end = haltHeld
@@ -154,7 +154,7 @@ func (s *Service) stopNow(until context.Context, command StopCommand, mine *stop
 		asked := order{ordinary: mine, under: under, ended: command.ended()}
 		switch _, end := s.ordered(until, asked, new(connector.StartRevision)); end {
 		case haltConfirmed:
-			return StopResult{Outcome: s.answer(kept, Done, "")}
+			return StopResult{Outcome: s.answer(kept, connector.RecordDone, "")}
 		case haltLeft:
 			return StopResult{Outcome: s.answer(kept, Unknown, string(end.unconfirmed())), Left: true}
 		case haltHeld:

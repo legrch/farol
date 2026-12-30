@@ -1,9 +1,9 @@
 package connection
 
 const (
-	Sleep   Event = "sleep"
-	Wake    Event = "wake"
-	Network Event = "network"
+	sleep   Event = "sleep"
+	wake    Event = "wake"
+	network Event = "network"
 	// Sample asks for a check now.
 	Sample Event = "sample"
 )

@@ -118,7 +118,7 @@ func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) 
 	want := settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
 	owing := func(ask func() bool) *Service {
 		s, _ := open(t, saved)
-		Owe(s, ask)
+		owe(s, ask)
 		return s
 	}
 	if off, _ := open(t, saved); off.unproven(saved) != nil {

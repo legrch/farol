@@ -88,7 +88,7 @@ func (a *attempt) start(intent connector.StartIntent) Outcome {
 		return refusal
 	}
 	outcome := a.startClient(intent)
-	if released && outcome.Status == Done {
+	if released && outcome.Status == connector.RecordDone {
 		// A write that fails closes the store; the entry then stays.
 		_ = a.s.deps.Stops.ForgetReleasedStop(a.kept)
 	}

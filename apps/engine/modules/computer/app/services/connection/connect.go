@@ -38,7 +38,7 @@ type ConnectResult struct {
 func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
-		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
+		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: keyAdmission}, nil
 	}
 
 	defer done()
@@ -53,7 +53,7 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 	}
 	result.finish()
 	s.progress(result.Step, result.Status)
-	if result.Step == Connected && command.Key == nil {
+	if result.Step == connected && command.Key == nil {
 		result.Step = savedComplete
 	}
 	return result, nil
@@ -85,7 +85,7 @@ func (r ConnectResult) effects() (credentials, connection string) {
 		failure = "refused"
 	}
 	switch r.Step {
-	case KeySaved:
+	case keySaved:
 		return failure, idle
 	case connectAdmission:
 		return "saved", idle
@@ -93,7 +93,7 @@ func (r ConnectResult) effects() (credentials, connection string) {
 		return "saved", failure
 	case savedConnection, repair:
 		return idle, failure
-	case health, Connected:
+	case health, connected:
 		return "saved", "connected"
 	case savedHealth, savedComplete:
 		return idle, "connected"
@@ -106,7 +106,7 @@ func (r ConnectResult) effects() (credentials, connection string) {
 // write proves nothing was saved by that write. Other uncertain codes cannot
 // establish a refusal, even when start admission refused the request.
 func (r *ConnectResult) finish() {
-	if r.Status == Done && r.Step != Connected {
+	if r.Status == Done && r.Step != connected {
 		r.Outcome = Outcome{Status: Unknown, Code: codeStep}
 	}
 	if r.Status != Refused {

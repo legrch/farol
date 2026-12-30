@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -20,12 +22,12 @@ func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *t
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	connectorClose(t, s)
-	child.terminal, child.supervisor = true, processsvc.SupervisorExited
+	child.terminal, child.supervisor = true, processdomain.SupervisorExited
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 1 || publisher.result == nil || processsvc.ResultState(*publisher.result) != processsvc.Exited ||
-		publisher.result.Observation.GroupCleanup != processsvc.CleanupUnverified || publisher.result.Observation.DescendantCleanup != processsvc.CleanupUnverified ||
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.State() != processdomain.Exited ||
+		publisher.result.Observation.GroupCleanup != processdomain.CleanupUnverified || publisher.result.Observation.DescendantCleanup != processdomain.CleanupUnverified ||
 		string(publisher.result.Observation.Stdout) != "saved" || child.spawns != 1 || journal.reserves != 1 || child.probes != 0 {
 		t.Fatal("original supervised result was lost, replayed or promoted")
 	}
@@ -41,12 +43,12 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
-			child.terminal, child.supervisor = true, processsvc.SupervisorExited
+			child.terminal, child.supervisor = true, processdomain.SupervisorExited
 			switch fault {
 			case "supervisor-unknown":
-				child.supervisor = processsvc.SupervisorUnknown
+				child.supervisor = processdomain.SupervisorUnknown
 			case "supervisor-running":
-				child.supervisor = processsvc.SupervisorRunning
+				child.supervisor = processdomain.SupervisorRunning
 			case "completion":
 				child.completionErr = errors.New("unknown completion")
 			case "publication":
@@ -56,7 +58,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			published := publisher.publishes
-			child.supervisor, child.completionErr, publisher.err = processsvc.SupervisorExited, nil, nil
+			child.supervisor, child.completionErr, publisher.err = processdomain.SupervisorExited, nil, nil
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
@@ -69,8 +71,8 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 
 func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t *testing.T) {
 	s, store, physical, current, request := storedProcessFixture(t)
-	store.value.Observation.Supervisor = processsvc.SupervisorExited
-	store.value.Observation.GroupCleanup, store.value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	store.value.Observation.Supervisor = processdomain.SupervisorExited
+	store.value.Observation.GroupCleanup, store.value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	out, err := readStoredFixture(s, current, physical, request)
 	if err != nil || out == nil || out.State != processct.Exited || out.Supervisor != processct.SupervisorExited ||
 		out.GroupCleanup != processct.CleanupUnverified || out.DescendantCleanup != processct.CleanupUnverified || out.StdoutBase64 != "c2F2ZWQ=" || *out.ExitCode != 7 {
@@ -88,15 +90,15 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 // factsAllowState puts one answer to the rule that the service applies before it
 // answers. The wire adapter only translates, so it no longer judges the facts.
 func factsAllowState(r processct.ReadResponse) bool {
-	return processsvc.Observation{Supervisor: processsvc.SupervisorState(r.Supervisor), Root: processsvc.RootState(r.RootState), Waited: r.RootWaited,
+	return processsvc.Observation{Supervisor: processdomain.SupervisorState(r.Supervisor), Root: processdomain.RootState(r.RootState), Waited: r.RootWaited,
 		ExitCode: r.ExitCode, ExitSignal: r.ExitSignal, OutputDrained: r.OutputDrained,
-		GroupCleanup: processsvc.Cleanup(r.GroupCleanup), DescendantCleanup: processsvc.Cleanup(r.DescendantCleanup)}.Consistent(processsvc.State(r.State))
+		GroupCleanup: processdomain.Cleanup(r.GroupCleanup), DescendantCleanup: processdomain.Cleanup(r.DescendantCleanup)}.Consistent(processsvc.State(r.State))
 }
 
 func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	child.terminal, child.supervisor = true, processsvc.SupervisorExited
+	child.terminal, child.supervisor = true, processdomain.SupervisorExited
 	out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
 	var value wire.ComputerConnectorProcessResult
 	if out.Status != "ok" || json.Unmarshal(out.Data, &value) != nil || wire.Validate("ComputerConnectorProcessResult", out.Data) != nil ||
@@ -131,7 +133,7 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 func TestConnectorSupervisedProgressTraversesWire(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	child.terminal, child.supervisor = true, processsvc.SupervisorRunning
+	child.terminal, child.supervisor = true, processdomain.SupervisorRunning
 	response := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
 	var value wire.ComputerConnectorProcessResult
 	if response.Status != "ok" || json.Unmarshal(response.Data, &value) != nil || value.State != "running" || value.RootState != "exited" || value.SupervisorState == nil || *value.SupervisorState != "running" || value.GroupCleanup != "unverified" || value.DescendantCleanup != "unverified" {
@@ -142,7 +144,7 @@ func TestConnectorSupervisedProgressTraversesWire(t *testing.T) {
 func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	child.terminal, child.supervisor = true, processsvc.SupervisorRunning
+	child.terminal, child.supervisor = true, processdomain.SupervisorRunning
 	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processct.ReadRequest{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
@@ -188,11 +190,11 @@ func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
-	child.terminal, child.supervisor, child.groupGone = true, processsvc.SupervisorExited, true
+	child.terminal, child.supervisor, child.groupGone = true, processdomain.SupervisorExited, true
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.DescendantCleanup != processsvc.CleanupUnverified ||
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.DescendantCleanup != processdomain.CleanupUnverified ||
 		s.Commands().DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("confirmed group could not drain, or escaped descendants were promoted")
 	}
@@ -202,11 +204,11 @@ func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 var contradictoryFacts = map[string]func(*processsvc.Observation){
 	"exited root nobody waited for": func(o *processsvc.Observation) { o.Waited = false },
 	"exited supervisor, open output": func(o *processsvc.Observation) {
-		o.Supervisor, o.OutputDrained = processsvc.SupervisorExited, false
+		o.Supervisor, o.OutputDrained = processdomain.SupervisorExited, false
 	},
 	"code and signal":            func(o *processsvc.Observation) { o.ExitSignal = 1 },
-	"exited root, cleanup to do": func(o *processsvc.Observation) { o.GroupCleanup = processsvc.CleanupPending },
-	"running root with an end":   func(o *processsvc.Observation) { o.Root = processsvc.RootRunning },
+	"exited root, cleanup to do": func(o *processsvc.Observation) { o.GroupCleanup = processdomain.CleanupPending },
+	"running root with an end":   func(o *processsvc.Observation) { o.Root = processdomain.RootRunning },
 }
 
 func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
@@ -215,12 +217,12 @@ func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
 			s, _, child, _ := processWireFixture(t)
 			processWireStarted(t, s)
 			child.terminal = true
-			sound, err := child.Read(context.Background(), processsvc.Window{})
+			sound, err := child.Read(context.Background(), client.Window{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			change(sound)
-			child.paged = func(processsvc.Window) (*processsvc.Observation, error) { return sound, nil }
+			child.paged = func(client.Window) (*processsvc.Observation, error) { return sound, nil }
 			out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
 			if out.Status != "unknown" || len(out.Data) != 0 && string(out.Data) != "null" {
 				t.Fatal(out.Status, string(out.Data))

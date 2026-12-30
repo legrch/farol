@@ -72,7 +72,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	if err != nil || len(page.Rows) != 1 || page.Rows[0].TaskID != id {
 		t.Fatal(page, err)
 	}
-	if out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || out.EvidenceState != EvidenceUnreadable || out.Row.Lifecycle != task.Completed || out.Capabilities != (task.Capabilities{}) {
+	if out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || out.EvidenceState != evidenceUnreadable || out.Row.Lifecycle != task.Completed || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
 	}
 	if out, err := call.Result(ctx, q); err != nil || !out.Retained || out.Text != "retained text" {

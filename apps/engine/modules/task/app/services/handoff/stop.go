@@ -52,18 +52,18 @@ func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error
 	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
 }
 
-// OwnerStop names the turn to stop. OperationID is a new one for every press.
-type OwnerStop struct {
-	OperationID, TaskID, DispatchID string
-	// DeadlineMillis is that of StopCommand.
-	DeadlineMillis string
-}
-
 // Stop ends work, so it may still be sent while the run retires.
 func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) {
 	return changed(ctx, c, d.DeadlineMillis, task.Cancel, func(ctx context.Context, calls calls) (*StopResult, error) {
 		return calls.Stop(ctx, d)
 	})
+}
+
+// OwnerStop names the turn to stop. OperationID is a new one for every press.
+type OwnerStop struct {
+	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is that of StopCommand.
+	DeadlineMillis string
 }
 
 // Stop is always admitted: it needs no grant, lease or switch. It is Service.Stop

@@ -835,9 +835,9 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			if !slices.Contains(events, "stop") || !slices.Contains(events, "record-drained") || d.beside != nil {
 				t.Fatal(events)
 			}
-			want := service.Passed
+			want := service.Outcome("passed")
 			if row.starts {
-				want = service.Started
+				want = "started"
 			}
 			if result.Outcome != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
 				t.Fatal(result.Outcome, events)

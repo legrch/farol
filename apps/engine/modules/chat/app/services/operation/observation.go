@@ -30,7 +30,7 @@ func (s *Service) observe(ctx context.Context, record operation.Record) error {
 	}
 	if s.observing {
 		s.parts.Gate.Unlock()
-		return ErrUnconfirmed
+		return errUnconfirmed
 	}
 	s.observing = true
 	partition := s.partition

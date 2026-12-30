@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -37,8 +38,8 @@ func TestRefusalClassification(t *testing.T) {
 	}{
 		"refused":      {app.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
 		"invalid":      {app.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
-		"nonempty":     {app.Nonempty, "refused", "CHAT_HANDOFF_NONEMPTY"},
-		"cancelled":    {app.Cancelled, "refused", "CHAT_HANDOFF_CANCELLED"},
+		"nonempty":     {domainhandoff.Nonempty, "refused", "CHAT_HANDOFF_NONEMPTY"},
+		"cancelled":    {domainhandoff.Cancelled, "refused", "CHAT_HANDOFF_CANCELLED"},
 		"wrapped":      {fmt.Errorf("publish: %w", app.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
 		"unknown":      {app.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
 		"wrapped-unkn": {errors.Join(app.Unknown, errors.New("lost")), "unknown", "CHAT_HANDOFF_UNKNOWN"},

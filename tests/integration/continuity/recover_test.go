@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -642,7 +643,7 @@ func TestTheContextOfATaskThatIsGoneIsRemoved(t *testing.T) {
 		if _, err := l.tasks.Admit(ctx, app.AdmitCommand{}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := l.delete(t, openTask); err != app.ErrRetained || len(sessions(t, root)) != 1 {
+		if _, err := l.delete(t, openTask); failure.Of(err) != failure.Refused || err.Error() != "TASK_OPERATION_IN_PROGRESS" || len(sessions(t, root)) != 1 {
 			t.Fatal(recorded, err)
 		}
 		// A store that cannot be opened is no removal.

@@ -2,6 +2,8 @@ package computerroot_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -158,7 +160,10 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 	}
 }
 
-const selfTestFileBefore = selftestsvc.FileBefore
-const selfTestFileAfter = selftestsvc.FileAfter
+const selfTestFileBefore = "Farol self-test\n"
+const selfTestFileAfter = "Farol self-test verified\n"
 
-func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }
+func selfTestFileHash(value string) string {
+	digest := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(digest[:])
+}

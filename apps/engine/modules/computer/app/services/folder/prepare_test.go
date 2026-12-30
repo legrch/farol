@@ -17,9 +17,9 @@ func TestWhatCannotBePreviewed(t *testing.T) {
 	expect(t, must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA, Facts: Facts{Closed: true}})).Outcome,
 		Refused, rules.CodeAuthority)
 	// A file that was not asked for is no preview.
-	expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: PickChosen, Path: "/farol-folders/a/x"})).Outcome,
+	expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: "/farol-folders/a/x"})).Outcome,
 		Refused, rules.CodePreviewNotFound)
-	for answer, code := range map[PickAnswer]string{PickCancelled: rules.CodeFileCancelled, PickChosen: rules.CodeFileInvalid, pickInvalid: rules.CodeFileInvalid} {
+	for answer, code := range map[PickAnswer]string{rules.PickCancelled: rules.CodeFileCancelled, rules.PickChosen: rules.CodeFileInvalid, pickInvalid: rules.CodeFileInvalid} {
 		must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 		expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: answer, Path: "/farol-folders/b/x"})).Outcome, Refused, code)
 	}

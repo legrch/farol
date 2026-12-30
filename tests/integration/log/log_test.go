@@ -188,7 +188,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		must(err)
 		result, err := log.Append(ctx, app.AppendCommand{Items: []app.Item{{Event: event}}})
 		must(err)
-		if result.Entries[0] != app.Kept {
+		if result.Entries[0] != "kept" {
 			t.Fatal(result.Entries)
 		}
 	}

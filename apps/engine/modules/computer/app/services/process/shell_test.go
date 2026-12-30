@@ -17,7 +17,7 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"}}
-	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
+	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	})
 	confirm := func(context.Context) error { confirmed++; return nil }
@@ -40,7 +40,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
-	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
+	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}).ForShell(func(context.Context) error { return nil }, nil)
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
@@ -70,7 +70,9 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			h := newConnectorHarness(t)
 			f := h.owned
 			fullGrant(f.lease.execution)
-			f.child.mutate = func(_ int, o *Observation) { o.Supervisor, o.DescendantCleanup = SupervisorExited, CleanupUnverified }
+			f.child.mutate = func(_ int, o *Observation) {
+				o.Supervisor, o.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
+			}
 			h.slot.commands, h.slot.lease = authority.FullCommands, f.lease
 			publisher := &publisherDouble{journalDouble: journalDouble{reservation: f.r}, digest: strings.Repeat("c", 64), l: h.l}
 			h.d.Journal = publisher
@@ -84,7 +86,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				f.r.before = func() { f.lease.a.Commands = authority.WorkspaceCommands }
 			}
 			selected := 0
-			on := For(NewConnector(h.d), h.slot, func(_ context.Context, l Execution, in process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
+			on := For(NewConnector(h.d), h.slot, func(_ context.Context, l Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 				selected++
 				if !in.Write || l != f.lease {
 					t.Fatal("wrong write classification or lease")
@@ -125,7 +127,7 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 	result, current, e, _, clock := retainedFixture([]byte("private"), []byte("private"))
 	result.Intent.Seal = Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
-	result.Observation.Supervisor, result.Observation.DescendantCleanup = SupervisorExited, CleanupUnverified
+	result.Observation.Supervisor, result.Observation.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
 	o, err := newRetainedObserver(result, current, nil, clock)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +157,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var selections atomic.Int32
-	shell := For(NewConnector(h.d), h.slot, func(ctx context.Context, lease Execution, _ process.ShellInput) (Prepared, client.ObservationWorkspace, error) {
+	shell := For(NewConnector(h.d), h.slot, func(ctx context.Context, lease Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		if selections.Add(1) != 1 || lease != f.lease {
 			return nil, nil, errors.New("unexpected selection")
 		}

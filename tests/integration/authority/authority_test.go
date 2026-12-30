@@ -768,7 +768,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		}}).Change(ctx, service.ChangeCommand{Command: object})
 		must(t, err)
 		<-done
-		if result.Status != service.Done || stopped.Status != start.Done {
+		if result.Status != service.Done || stopped.Status != connector.RecordDone {
 			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
 		}
 	})

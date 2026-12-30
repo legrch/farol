@@ -116,18 +116,18 @@ var (
 	// ErrUnavailable: the change needs a state that is not open, can no longer be
 	// changed or was not saved. Nothing changed.
 	ErrUnavailable = failure.New(failure.Refused, "TASK_STATE_UNAVAILABLE")
-	// ErrUnready: Open has no state directory, or cannot read what it holds.
-	ErrUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
-	// ErrExcluded: another process holds the admission lease or took it over.
-	ErrExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")
+	// errUnready: Open has no state directory, or cannot read what it holds.
+	errUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
+	// errExcluded: another process holds the admission lease or took it over.
+	errExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")
 	// errIdentity: an identity the caller brought cannot be a task's, or cannot
 	// be carried back as it is.
 	errIdentity = failure.New(failure.Refused, "TASK_IDENTITY_INVALID")
-	// ErrDraining: the service was drained and takes no new work.
-	ErrDraining = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
-	// ErrUnconfirmed: the change may be stored. It is not published, and no later
+	// errDraining: the service was drained and takes no new work.
+	errDraining = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
+	// errUnconfirmed: the change may be stored. It is not published, and no later
 	// change is taken until a restart reads the file.
-	ErrUnconfirmed = failure.New(failure.Unknown, "TASK_STATE_UNCONFIRMED")
+	errUnconfirmed = failure.New(failure.Unknown, "TASK_STATE_UNCONFIRMED")
 )
 
 // The context kept of a task's conversation is not the registry's. A launch
@@ -196,7 +196,7 @@ func (s *Service) admitted(c change) error {
 	case !s.opened, s.fenced:
 		return ErrUnavailable
 	case s.draining && !c.drained:
-		return ErrDraining
+		return errDraining
 	}
 	return nil
 }
@@ -217,7 +217,7 @@ func (s *Service) apply(ctx context.Context, c change) (conversation.Registry, e
 			return none, ErrUnavailable
 		}
 		if busy {
-			return none, ErrExcluded
+			return none, errExcluded
 		}
 		defer s.release(held)
 		hold = held
@@ -252,7 +252,7 @@ func (s *Service) release(hold client.Hold) {
 }
 
 // write makes the file hold next. It returns nil only when that is proven, and
-// ErrUnconfirmed only after fencing the service. The gate is held, and hold is
+// errUnconfirmed only after fencing the service. The gate is held, and hold is
 // nil for a change that takes no lease.
 func (s *Service) write(ctx context.Context, next conversation.Stored, hold client.Hold) error {
 	err := s.held.Save(ctx, next, s.parts.Now(), hold)
@@ -260,7 +260,7 @@ func (s *Service) write(ctx context.Context, next conversation.Stored, hold clie
 	case err == nil:
 	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
 		if errors.Is(err, client.ErrLeaseLost) {
-			return ErrExcluded
+			return errExcluded
 		}
 		return ErrUnavailable
 	default:
@@ -285,7 +285,7 @@ func (s *Service) confirm(ctx context.Context, next conversation.Stored) error {
 		return ErrUnavailable
 	}
 	s.fenced = true
-	return ErrUnconfirmed
+	return errUnconfirmed
 }
 
 // portable reports that every identity of the state can be answered with.

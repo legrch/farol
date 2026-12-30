@@ -20,13 +20,13 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := j.count()
-	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, errFrozen) {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Frozen) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, errFrozen) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, Frozen) {
+	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, errFrozen) {
 		t.Fatal(err)
 	}
 	if j.count() != before {
@@ -58,7 +58,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	}
 	applyOK(t, s, h, change{Action: actionAccept, Binding: b})
 	applyOK(t, s, h, change{Action: actionDelta, Binding: b, Sequence: 1})
-	if err := historical(context.Background(), h, RequestComputer, b, "new-call"); !errors.Is(err, Frozen) {
+	if err := historical(context.Background(), h, RequestComputer, b, "new-call"); !errors.Is(err, errFrozen) {
 		t.Fatal("new Computer effect after freeze", err)
 	}
 }
@@ -90,10 +90,10 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 					called := false
 					err := current.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil })
 					if boundary == "before-final-guard" {
-						if err != Frozen || called {
+						if err != errFrozen || called {
 							t.Fatal("frozen dispatch capability admitted callback", err)
 						}
-						if _, err := current.AccountSnapshot(ctx); err != Frozen {
+						if _, err := current.AccountSnapshot(ctx); err != errFrozen {
 							t.Fatal("frozen dispatch capability exposed account snapshot", err)
 						}
 					}
@@ -122,7 +122,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if err != nil || result == nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known no-Send result lost", result, err)
 			}
-			if err := c.Send(ctx, 100); err != Frozen || len(browser.sent) != 0 {
+			if err := c.Send(ctx, 100); err != errFrozen || len(browser.sent) != 0 {
 				t.Fatal("frozen Send was retried", err)
 			}
 		})

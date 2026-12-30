@@ -67,7 +67,7 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 	saves := w.disk.saves
 	call := func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err }
 	w.lease.busy = true
-	refused(t, call(), ErrExcluded)
+	refused(t, call(), errExcluded)
 	w.lease.busy, w.lease.failure = false, errors.New("unsafe")
 	refused(t, call(), ErrUnavailable)
 	if w.disk.saves != saves || w.read().Revision != 1 {
@@ -82,7 +82,7 @@ func TestALeaseLostBeforeTheRenameRefusesAsABusyOne(t *testing.T) {
 	w := opened(t)
 	w.lease.lost = true
 	_, err := w.s.Admit(background, AdmitCommand{})
-	refused(t, err, ErrExcluded)
+	refused(t, err, errExcluded)
 	if state := w.read(); state.Revision != 0 || len(state.Tasks) != 0 || w.disk.found || w.lease.holding() {
 		t.Fatalf("%+v %v %v", state, w.disk.found, w.lease.holding())
 	}

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const day = 24 * time.Hour
@@ -454,8 +454,8 @@ func (s *retentionStore) process() {
 		value.Intent.Seal.Write = s.rng.IntN(2) == 0
 		unconfirmed := value.Intent.Seal.Write && s.rng.IntN(2) == 0
 		if unconfirmed {
-			value.Observation.Supervisor = processsvc.SupervisorExited
-			value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+			value.Observation.Supervisor = processdomain.SupervisorExited
+			value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 		}
 		raw, chunks, err := encodeProcessTerminal(value)
 		s.must(err)

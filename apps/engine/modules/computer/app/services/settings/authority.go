@@ -106,7 +106,7 @@ func (c Changes) AnnouncedRoute(route *document.Object) func(context.Context) (u
 }
 
 // ByOwner is the mark of the owner's write.
-func (Changes) ByOwner(ctx context.Context) context.Context { return ByOwner(ctx) }
+func (Changes) ByOwner(ctx context.Context) context.Context { return asOwner(ctx) }
 
 // leaves reports a change that leaves the shown document as it is. Where the file
 // may hold another one nobody can say so.
@@ -132,7 +132,7 @@ func (a Authorities) Current(ctx context.Context) *document.Object {
 // Missed counts the refused command as the owner's change it would have been.
 func (a Authorities) Missed(ctx context.Context) {
 	// Miss answers no error: it holds what it cannot compare.
-	_, _ = a.Settings.Miss(ByOwner(ctx), MissCommand{})
+	_, _ = a.Settings.Miss(asOwner(ctx), MissCommand{})
 }
 
 // Stop is the owner's stop turn under the publication of an owner's stop over

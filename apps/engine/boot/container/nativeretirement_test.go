@@ -37,6 +37,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -140,7 +141,7 @@ func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, own
 		t.Fatal(err)
 	}
 	if mutations {
-		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 	}
 	t.Cleanup(func() {
 		if err := runtime.Close(); err != nil {
@@ -672,7 +673,7 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 }
 
 func currentDeliveryStore(launch NativeLaunch) *deliveryStoreFixture {
-	return &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	return &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 }
 
 func chatJournalBytes(t *testing.T, launch NativeLaunch) []byte {

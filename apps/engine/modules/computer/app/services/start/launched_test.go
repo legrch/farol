@@ -18,7 +18,7 @@ func TestNoStartAfterTheLaunchCountsAsASuccessors(t *testing.T) {
 	}
 	outcome := run(t, s, StartCommand{Intent: connector.ResumeAtLaunch})
 	state, err := s.State(context.Background(), StateQuery{})
-	if err != nil || outcome.Status != Done || state.Restarts != (connector.Restarts{}) {
+	if err != nil || outcome.Status != connector.RecordDone || state.Restarts != (connector.Restarts{}) {
 		t.Fatal(outcome.Status, outcome.Code, state.Restarts, err)
 	}
 }

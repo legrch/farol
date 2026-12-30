@@ -1,4 +1,4 @@
-package intent_test
+package intent
 
 import (
 	"context"
@@ -6,12 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-func promoteCommand(r intent.Receipt) intentsvc.PromoteCommand {
-	return intentsvc.PromoteCommand{OperationID: "promote", Receipt: r, Promotion: intent.Promotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
+func promoteCommand(r intent.Receipt) PromoteCommand {
+	return PromoteCommand{OperationID: "promote", Receipt: r, Promotion: intent.Promotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
 }
 
 // promotedWorld is a resolved preview that was sent.
@@ -52,7 +51,7 @@ func TestPromoteRetainsOneTurnAfterChatReturned(t *testing.T) {
 	if _, err = w.service.Promote(ctx, changed); outcome(err) != "read_intent_conflict" || len(w.log) != 0 {
 		t.Fatal(err)
 	}
-	if _, err = w.service.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: receipt}); outcome(err) != "read_intent_already_promoted" {
+	if _, err = w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); outcome(err) != "read_intent_already_promoted" {
 		t.Fatal(err)
 	}
 }
@@ -70,7 +69,7 @@ func TestPromotionRequiresTheExactRegisteredTurn(t *testing.T) {
 			owner.binding.TurnGeneration++
 		}
 		out, err := w.service.Promote(context.Background(), promoteCommand(receipt))
-		p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
+		p, _ := FixtureOf(w.service).Lookup("admit")
 		if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || p.Promoted() != nil || w.logged("chat-confirm") != 0 {
 			t.Fatal(fault, out, err, w.log)
 		}
@@ -81,27 +80,27 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 	ctx := context.Background()
 	failure := errors.New("failure")
 	for name, c := range map[string]struct {
-		change   func(*world, *intentsvc.PromoteCommand, context.CancelFunc)
+		change   func(*world, *PromoteCommand, context.CancelFunc)
 		want     string
 		claimed  bool
 		poisoned bool
 	}{
-		"cancelled": {func(_ *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { stop() }, "read_intent_invalid", false, false},
-		"selection": {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) {
+		"cancelled": {func(_ *world, _ *PromoteCommand, stop context.CancelFunc) { stop() }, "read_intent_invalid", false, false},
+		"selection": {func(_ *world, c *PromoteCommand, _ context.CancelFunc) {
 			c.Promotion.Selection.Alias = "other"
 		}, "refused read_intent_selection_not_owned", false, false},
-		"resolution": {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) {
+		"resolution": {func(_ *world, c *PromoteCommand, _ context.CancelFunc) {
 			c.Promotion.Resolution.TranslationID = "other"
 		}, "refused read_intent_selection_not_owned", false, false},
-		"controls":  {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) { c.Promotion.Required.Mode = true }, "refused read_intent_selection_not_owned", false, false},
-		"claim":     {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "failure", true, false},
-		"authority": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.active = false }, "read_intent_authority_withdrawn", true, false},
-		"id":        {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
-		"chat":      {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
-		"chat busy": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) {
+		"controls":  {func(_ *world, c *PromoteCommand, _ context.CancelFunc) { c.Promotion.Required.Mode = true }, "refused read_intent_selection_not_owned", false, false},
+		"claim":     {func(w *world, _ *PromoteCommand, _ context.CancelFunc) { w.fail["claim"] = failure }, "failure", true, false},
+		"authority": {func(w *world, _ *PromoteCommand, _ context.CancelFunc) { w.active = false }, "read_intent_authority_withdrawn", true, false},
+		"id":        {func(w *world, _ *PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
+		"chat":      {func(w *world, _ *PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
+		"chat busy": {func(w *world, _ *PromoteCommand, _ context.CancelFunc) {
 			w.fail["chat-promote"] = intent.Refusal("busy")
 		}, "refused busy", true, false},
-		"chat cancelled": {func(w *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { w.hooks["chat-promote"] = stop }, "read_intent_promotion_unconfirmed", true, true},
+		"chat cancelled": {func(w *world, _ *PromoteCommand, stop context.CancelFunc) { w.hooks["chat-promote"] = stop }, "read_intent_promotion_unconfirmed", true, true},
 	} {
 		w, receipt, _ := resolvedWorld(t)
 		call, stop := context.WithCancel(ctx)
@@ -122,7 +121,7 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Withdrawal refuses ahead of the approval.
-	if _, err := w.service.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.service.Promote(ctx, promoteCommand(receipt)); outcome(err) != "refused read_intent_withdrawn" {
@@ -172,7 +171,7 @@ func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
 			}
 			out, err := w.service.Promote(ctx, promoteCommand(receipt))
 			cancel()
-			p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
+			p, _ := FixtureOf(w.service).Lookup("admit")
 			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || !w.unknown || w.logged("retain") > 1 || (p.Promoted() != nil) != want.registered {
 				t.Fatal(wait, interrupt, out, outcome(err), w.log)
 			}

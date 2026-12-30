@@ -25,7 +25,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		return nil, Invalid
 	}
 	if !binding.Named() || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
-		return nil, Mismatch
+		return nil, errMismatch
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {

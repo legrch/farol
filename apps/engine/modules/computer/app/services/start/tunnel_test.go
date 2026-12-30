@@ -13,7 +13,7 @@ func TestAStartWithoutItsResourcesSpawnsNothing(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["resources"] = "fail"
 	outcome := run(t, s, StartCommand{})
-	if outcome.Status == Done || outcome.Code != string(connector.RefusedConfigure) || w.called("configure") || w.called("start") {
+	if outcome.Status == connector.RecordDone || outcome.Code != string(connector.RefusedConfigure) || w.called("configure") || w.called("start") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -28,7 +28,7 @@ func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.hooks["preparing"] = func() { change(w) }
 		outcome := run(t, s, StartCommand{})
-		if outcome.Status == Done || outcome.Code != string(connector.RefusedUnreachable) || w.called("start") {
+		if outcome.Status == connector.RecordDone || outcome.Code != string(connector.RefusedUnreachable) || w.called("start") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}

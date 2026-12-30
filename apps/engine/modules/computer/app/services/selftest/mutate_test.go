@@ -59,9 +59,9 @@ func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request
 
 // durableFile is the confirmed durable outcome of request.
 func durableFile(request selftest.FileInput) *selftest.Outcome {
-	kind, hash := "write", FileHash(FileBefore)
+	kind, hash := "write", fileHash(fileBefore)
 	if request.Edit {
-		kind, hash = "edit", FileHash(FileAfter)
+		kind, hash = "edit", fileHash(fileAfter)
 	}
 	return &selftest.Outcome{Phase: "completed", Publication: "durable", RelativePath: request.RelativePath, Receipt: true, ReceiptKind: kind, AfterSHA256: hash}
 }
@@ -140,11 +140,11 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 		t.Fatal("write", out, err)
 	}
 	write := connector.requests[0]
-	if write.Edit || write.Content != FileBefore || write.WorkspaceID != "work" || write.RelativePath != mutation.ScratchPath(original)+"/check.txt" {
+	if write.Edit || write.Content != fileBefore || write.WorkspaceID != "work" || write.RelativePath != mutation.ScratchPath(original)+"/check.txt" {
 		t.Fatal("write request", write)
 	}
 	got := RunFixtureOf(run)
-	if got.FixtureCustody != native.holds[0] || got.FixtureOperation != "write-op" || got.FixtureFileHash != FileHash(FileBefore) || native.holds[0].closed != 0 {
+	if got.FixtureCustody != native.holds[0] || got.FixtureOperation != "write-op" || got.FixtureFileHash != fileHash(fileBefore) || native.holds[0].closed != 0 {
 		t.Fatal("written file not kept", got)
 	}
 	out, err = h.v.mutateFile(context.Background(), fileCommand(t, run, "edit-op", true, native, connector))
@@ -152,11 +152,11 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 		t.Fatal("edit", out, err)
 	}
 	edit := connector.requests[1]
-	if !edit.Edit || edit.ExpectedSHA256 != FileHash(FileBefore) || edit.OldText != FileBefore || edit.NewText != FileAfter || edit.Content != "" {
+	if !edit.Edit || edit.ExpectedSHA256 != fileHash(fileBefore) || edit.OldText != fileBefore || edit.NewText != fileAfter || edit.Content != "" {
 		t.Fatal("edit request", edit)
 	}
 	got = RunFixtureOf(run)
-	if native.holds[0].closed != 1 || got.FixtureCustody != native.holds[1] || got.FixtureOperation != "edit-op" || got.FixtureFileHash != FileHash(FileAfter) {
+	if native.holds[0].closed != 1 || got.FixtureCustody != native.holds[1] || got.FixtureOperation != "edit-op" || got.FixtureFileHash != fileHash(fileAfter) {
 		t.Fatal("edited file not kept", got)
 	}
 	for _, edit := range []bool{false, true} {
@@ -200,7 +200,7 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write := selftest.FileInput{Content: FileBefore}
+	write := selftest.FileInput{Content: fileBefore}
 	bound := func(native store.ScratchBoundMutableWorkspace, binding mutation.ScratchCleanupBinding) *workspaceHandle {
 		return &workspaceHandle{w: &boundWorkspace{native: native, binding: binding}}
 	}
@@ -216,7 +216,7 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 		"no binding":      h.v.fileRun(run, bound(&fileNative{}, mutation.ScratchCleanupBinding{}), write),
 		"other workspace": h.v.fileRun(run, bound(&fileNative{}, other), write),
 		"other scratch":   h.v.fileRun(run, bound(&fileNative{}, crossed), write),
-		"other request":   h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), selftest.FileInput{Content: FileAfter}),
+		"other request":   h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), selftest.FileInput{Content: fileAfter}),
 	} {
 		if got.Bound {
 			t.Fatal(name, "bound")
@@ -225,16 +225,16 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 }
 
 func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
-	write := selftest.FileInput{Content: FileBefore}
-	edit := selftest.FileInput{Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+	write := selftest.FileInput{Content: fileBefore}
+	edit := selftest.FileInput{Edit: true, ExpectedSHA256: fileHash(fileBefore), OldText: fileBefore, NewText: fileAfter}
 	if !fileRequestValid(write) || !fileRequestValid(edit) {
 		t.Fatal("a fixture operation refused")
 	}
 	for name, request := range map[string]selftest.FileInput{
-		"other content": {Content: FileAfter},
-		"other digest":  {Edit: true, ExpectedSHA256: FileHash(FileAfter), OldText: FileBefore, NewText: FileAfter},
-		"other old":     {Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileAfter, NewText: FileAfter},
-		"other new":     {Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileBefore},
+		"other content": {Content: fileAfter},
+		"other digest":  {Edit: true, ExpectedSHA256: fileHash(fileAfter), OldText: fileBefore, NewText: fileAfter},
+		"other old":     {Edit: true, ExpectedSHA256: fileHash(fileBefore), OldText: fileAfter, NewText: fileAfter},
+		"other new":     {Edit: true, ExpectedSHA256: fileHash(fileBefore), OldText: fileBefore, NewText: fileBefore},
 	} {
 		if fileRequestValid(request) {
 			t.Fatal(name)
@@ -252,7 +252,7 @@ func TestMutateFileClosesAnUnconfirmedFile(t *testing.T) {
 	}{
 		"another digest": {func(r selftest.FileInput) *selftest.Outcome {
 			out := durableFile(r)
-			out.AfterSHA256 = FileHash("other")
+			out.AfterSHA256 = fileHash("other")
 			return out
 		}, nil, errStore, false},
 		"another path": {func(r selftest.FileInput) *selftest.Outcome {

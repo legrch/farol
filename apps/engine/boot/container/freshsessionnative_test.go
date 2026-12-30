@@ -15,19 +15,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+
+	"golang.org/x/sys/unix"
 )
 
 // Native journal/filesystem and real Go delivery policy, with an explicit
@@ -57,14 +59,14 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal(err)
 		}
 		defer journal.Close()
-		scope := processsvc.ConnectorReservationScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+		scope := processdomain.ConnectorScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
 		reservation, err := journal.ConnectorProcessReservation(scope)
 		if err != nil {
 			t.Fatal(err)
 		}
-		intent := processsvc.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+		intent := processdomain.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
 		receipt, err := reservation.Reserve(context.Background(), intent)
-		if err != nil || receipt == nil || receipt.Status != processsvc.Reserved {
+		if err != nil || receipt == nil || receipt.Status != repo.Reserved {
 			t.Fatal("old write reservation missing", err)
 		}
 		if err := journal.Close(); err != nil {
@@ -91,7 +93,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal("fresh history observation missing or promoted to cleanup", status, err)
 		}
 		generation := n + 2
-		withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
+		withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
 		publication := nativeSettingsPublication(t, r, workspace, generation)
 		name := fmt.Sprintf("new-canary-%d.txt", n)
 		if err := os.WriteFile(filepath.Join(workspace, name), []byte("before"), 0600); err != nil {
@@ -199,7 +201,7 @@ type claimDroppingStore struct {
 	drop func()
 }
 
-func (s claimDroppingStore) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s claimDroppingStore) Load(ctx context.Context) (deliverydomain.Snapshot, error) {
 	s.drop()
 	return s.deliveryStoreFixture.Load(ctx)
 }
@@ -215,7 +217,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	}
 	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
 	dropped := false
-	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
+	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
 		if !dropped {
 			dropped = true
 			if err := os.Rename(claim, claim+".retained"); err != nil {

@@ -220,7 +220,7 @@ func TestProfileAbsentAndNoLinkFallback(t *testing.T) {
 	if err := os.Mkdir(f.path, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, f, "refused"); got.Code != app.Failed {
+	if got := run(t, f, "refused"); got.Code != "MODEL_CONFIG_ROLLBACK_FAILED" {
 		t.Fatal(got)
 	}
 	if err := os.Remove(f.path); err != nil {
@@ -230,7 +230,7 @@ func TestProfileAbsentAndNoLinkFallback(t *testing.T) {
 	if err := os.Symlink(f.path, f.path+created); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, f, "unknown"); got.Code != app.Unknown || contents(t, f.path) != provider {
+	if got := run(t, f, "unknown"); got.Code != "MODEL_CONFIG_ROLLBACK_UNKNOWN" || contents(t, f.path) != provider {
 		t.Fatal(got)
 	}
 }

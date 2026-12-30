@@ -24,7 +24,7 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 const added = "/farol-folders/new"
 
 func chosen() Picked {
-	return Picked{Answer: PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
+	return Picked{Answer: rules.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
 }
 
 func TestWhatIsNoPick(t *testing.T) {
@@ -38,7 +38,7 @@ func TestWhatIsNoPick(t *testing.T) {
 		picked Picked
 		code   string
 	}{
-		"cancelled": {Picked{Answer: PickCancelled}, rules.CodeCancelled},
+		"cancelled": {Picked{Answer: rules.PickCancelled}, rules.CodeCancelled},
 		"invalid":   {Picked{Answer: pickInvalid}, rules.CodeSelection},
 		"relative":  {relative, rules.CodeSelection},
 		"identity":  {unmeasured, rules.CodeSelection},

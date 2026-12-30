@@ -62,7 +62,7 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					}
 					started := run(t, s, StartCommand{Intent: intent})
 					outcome := <-stopped
-					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == Done) != (fails == "") {
+					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == connector.RecordDone) != (fails == "") {
 						t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
 					}
 					stopEnded := capability.ConnectorEnd{}
@@ -152,7 +152,7 @@ func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 		{StartCommand{Intent: connector.StartAfterChange}, capability.LogFarol},
 	} {
 		w, s := newWorld(t, "stopped")
-		if outcome := run(t, s, row.command); outcome.Status != Done {
+		if outcome := run(t, s, row.command); outcome.Status != connector.RecordDone {
 			t.Fatal(outcome)
 		}
 		w.wrote(t, opened(row.source, capability.LogStart), closedRow(capability.LogStart, capability.ConnectorEnd{}))

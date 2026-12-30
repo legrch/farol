@@ -46,16 +46,16 @@ type retainedObserver struct {
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
 func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
-	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !ValidTerminalResult(result) {
+	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !result.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	// Bound allocation before copying, then validate the independent value we
 	// actually retain before consulting any selected authority value methods.
 	result = result.Clone()
-	if !ValidTerminalResult(result) {
+	if !result.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	return newRetained(result, ResultState(result), current, workspace, clock)
+	return newRetained(result, result.State(), current, workspace, clock)
 }
 
 // newRetained holds a result its caller has proven, with or without its output, to

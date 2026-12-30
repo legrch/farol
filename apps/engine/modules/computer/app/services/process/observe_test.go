@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
@@ -158,7 +159,7 @@ func TestRetainedReadAfterExecutionExpiryPreservesIntentAndZeroNewEffects(t *tes
 	workspace := o.workspace.(*observedWorkspace)
 	for i := 0; i < 2; i++ {
 		out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
-		if err != nil || out.State != Running || string(out.Observation.Stdout) != "retained" {
+		if err != nil || out.State != processdomain.Running || string(out.Observation.Stdout) != "retained" {
 			t.Fatal(out, err)
 		}
 		out.Observation.Stdout[0] = 'X'
@@ -217,7 +218,7 @@ func TestRetainedReadRefusesCrossedSelectionAndHandle(t *testing.T) {
 	}
 	p.child.handle = "owned-child"
 	out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Unknown {
+	if err != nil || out.State != processdomain.Unknown {
 		t.Fatal("handle drift uncertainty cleared", out, err)
 	}
 }
@@ -283,7 +284,7 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 			read := readAuthority(c, original)
 			o := observer(t, s, read)
 			code := 0
-			terminal := Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
+			terminal := Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
 			p.child.observation = terminal
 			switch mode {
 			case "read-error":
@@ -291,7 +292,7 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 			case "malformed":
 				p.child.observation.StdoutNext = 1
 			case "cleanup":
-				p.child.observation.DescendantCleanup = CleanupUnverified
+				p.child.observation.DescendantCleanup = processdomain.CleanupUnverified
 			case "drain":
 				p.child.observation.OutputDrained = false
 			case "cancel-error":
@@ -305,7 +306,7 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 				if out != nil {
 					t.Fatal("bad observation disclosed")
 				}
-			} else if err != nil || out.State != Unknown {
+			} else if err != nil || out.State != processdomain.Unknown {
 				t.Fatal(out, err)
 			}
 			p.child.readError = nil
@@ -315,7 +316,7 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 			c.now = read.deadline
 			o = observer(t, s, readAuthority(c, original))
 			out, err = o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
-			if err != nil || out.State != Unknown || s.terminal || p.calls != 1 || r.calls != 1 {
+			if err != nil || out.State != processdomain.Unknown || s.terminal || p.calls != 1 || r.calls != 1 {
 				t.Fatal("retained unknown upgraded", out, err)
 			}
 			if mode == "cancel-error" {
@@ -429,7 +430,7 @@ func TestRetainedInvocationReadPreservesPayloadAndOriginalAdmission(t *testing.T
 			c.now = intent.Deadline
 			read := readAuthority(c, original)
 			o := observer(t, s, read)
-			if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err != nil || out.State != Running {
+			if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err != nil || out.State != processdomain.Running {
 				t.Fatal(out, err)
 			}
 			change := func() { read.p.Grant.AuthorityID = "different-admission" }
@@ -495,7 +496,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	}
 	// Positive terminal facts are supplied only by the pure child fixture.
 	code := 0
-	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
+	p.child.observation = Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
 	out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
 	if err != nil || out.State != Terminal || !s.terminal || !intent.Same(s.intent) || s.lease != initial || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
 		t.Fatal("fresh READ replaced original execution", out, err)

@@ -106,8 +106,8 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	return out, nil
 }
 
-// For binds the desktop facts for one launch. Withdrawal reads them only
-// after taking the authority, so that no start begins after the read.
+// For binds the desktop facts for one launch. The withdrawal reads them
+// only after taking the authority, so that no start begins after the read.
 func For(s *Service, facts func() Facts) withdrawal {
 	return withdrawal{folders: s, facts: facts}
 }

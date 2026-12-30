@@ -443,7 +443,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 			view, err := c.resume.View(ctx, resumesvc.ViewQuery{})
 			must(t, err)
 			saved := c.saved()
-			if launched.Outcome != resumesvc.Passed || view.Check != "" || c.file.unarmed() != 0 ||
+			if launched.Outcome != "passed" || view.Check != "" || c.file.unarmed() != 0 ||
 				saved.Flag("setup.computer.outcomeUnknown") || !strings.Contains(string(document.Compact(saved)), `"accessCheck":{"buildId":"`+composedBuild) {
 				t.Fatal(launched.Outcome, view.Check, c.file.unarmed())
 			}

@@ -69,19 +69,19 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 		code   string
 		calls  []string
 	}{
-		"closed": {func(w *world) { w.closed = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", nil},
-		"held":   {func(w *world) { w.taken = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve"}},
+		"closed": {func(w *world) { w.closed = true }, Refused, keyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", nil},
+		"held":   {func(w *world) { w.taken = true }, Refused, keyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve"}},
 		"key lost": {func(w *world) {
 			w.key = capability.KeyAnswer{Status: Unknown, Code: "K", Recovery: &connector.KeyRecovery{}}
-		}, Unknown, KeySaved, "K",
+		}, Unknown, keySaved, "K",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
-		"not shown": {func(w *world) { w.saves = saved("b").With("revision", 3.0) }, Unknown, KeySaved, codeStep,
+		"not shown": {func(w *world) { w.saves = saved("b").With("revision", 3.0) }, Unknown, keySaved, codeStep,
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
 		"another computer": {func(w *world) { w.saves = saved("tunnel").With("revision", 3.0).With("computer.generation", 9.0) }, Refused, connectAdmission,
 			changed, []string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
-		"write refused before save": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "SETTINGS_WRITE_FAILED"} }, Refused, KeySaved, "SETTINGS_NOT_SAVED",
+		"write refused before save": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "SETTINGS_WRITE_FAILED"} }, Refused, keySaved, "SETTINGS_NOT_SAVED",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
-		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, KeySaved, "K",
+		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, keySaved, "K",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "release", "answered"}},
 		"start refused": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "S"} }, Refused, connecting, "S",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "start held", "release", "answered"}},
@@ -143,8 +143,8 @@ func TestConnectEffects(t *testing.T) {
 	}{
 		{discovery, Refused, "not-started", "not-started"},
 		{stopping, Refused, "not-started", "not-started"},
-		{KeyAdmission, Refused, "not-started", "not-started"},
-		{KeySaved, Refused, "refused", "not-started"},
+		{keyAdmission, Refused, "not-started", "not-started"},
+		{keySaved, Refused, "refused", "not-started"},
 		{connectAdmission, Refused, "saved", "not-started"},
 		{connecting, Refused, "saved", "refused"},
 		{savedConnection, Refused, "not-started", "refused"},
@@ -153,15 +153,15 @@ func TestConnectEffects(t *testing.T) {
 		{health, Refused, "saved", "connected"},
 		{discovery, Unknown, "not-started", "not-started"},
 		{stopping, Unknown, "not-started", "not-started"},
-		{KeyAdmission, Unknown, "not-started", "not-started"},
-		{KeySaved, Unknown, "unknown", "not-started"},
+		{keyAdmission, Unknown, "not-started", "not-started"},
+		{keySaved, Unknown, "unknown", "not-started"},
 		{connectAdmission, Unknown, "saved", "not-started"},
 		{connecting, Unknown, "saved", "unknown"},
 		{savedConnection, Unknown, "not-started", "unknown"},
 		{repair, Unknown, "not-started", "unknown"},
 		{savedHealth, Unknown, "not-started", "connected"},
 		{health, Unknown, "saved", "connected"},
-		{Connected, Done, "saved", "connected"},
+		{connected, Done, "saved", "connected"},
 		{savedComplete, Done, "not-started", "connected"},
 	} {
 		result := ConnectResult{Step: row.step, Outcome: Outcome{Status: row.status}}
@@ -174,7 +174,7 @@ func TestConnectEffects(t *testing.T) {
 		if effects.RecoveryDisposition != want {
 			t.Errorf("%s %v recovery: want %s", row.step, row.status, want)
 		}
-		if row.step == KeySaved {
+		if row.step == keySaved {
 			result.Recovery = &connector.KeyRecovery{}
 			if result.Effects().RecoveryDisposition != "held" {
 				t.Errorf("%s %v lost key recovery", row.step, row.status)

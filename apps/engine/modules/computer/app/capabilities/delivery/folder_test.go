@@ -17,8 +17,10 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -97,7 +99,7 @@ func (clock) Now() time.Time { return time.UnixMilli(1791100800000) }
 
 // pended is the delivery owner's store and outcomes in memory.
 type pended struct {
-	snapshot delivery.Snapshot
+	snapshot deliverydomain.Snapshot
 	out      *delivery.Outcome
 	sent     []delivery.EditInput
 	// unread fails every read of the store while it is set.
@@ -112,14 +114,14 @@ func during(ctx context.Context, hook func(context.Context)) {
 	}
 }
 
-func (p *pended) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (p *pended) Load(ctx context.Context) (deliverydomain.Snapshot, error) {
 	during(ctx, p.loading)
 	if p.unread != nil {
-		return delivery.Snapshot{}, p.unread
+		return deliverydomain.Snapshot{}, p.unread
 	}
 	return p.snapshot, ctx.Err()
 }
-func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery.SaveResult, error) {
+func (p *pended) CompareAndSet(ctx context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
 	defer during(ctx, p.saving)
 	p.snapshot.Revision++
 	p.snapshot.Pending = c.Next
@@ -128,14 +130,14 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 		p.snapshot.Checked = ""
 	}
 	readback := p.snapshot
-	return delivery.SaveResult{Publication: delivery.Committed, Readback: &readback}, nil
+	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &readback}, nil
 }
 func (p *pended) Execute(ctx context.Context, s delivery.Selection, r delivery.EditInput) (*delivery.Outcome, error) {
 	p.sent = append(p.sent, r)
 	defer during(ctx, p.executing)
 	before := r.Operation.ExpectedSHA256
 	p.out = &delivery.Outcome{OperationID: s.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: s.ComputerGeneration,
-		Phase: "completed", Publication: "durable", Receipt: &delivery.EffectReceipt{Operation: "edit",
+		Phase: "completed", Publication: "durable", Receipt: &state.EffectReceipt{Operation: "edit",
 			RelativePath: r.Operation.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 	return p.out, nil
 }
@@ -159,7 +161,7 @@ func (*looks) Lease(context.Context, wire.Publication) (capability.CurrentOwnerA
 
 func edits(t *testing.T) (delivery.Folders, *pended) {
 	t.Helper()
-	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
+	port := &pended{snapshot: deliverydomain.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
 	made := 0
 	owner, err := delivery.New(delivery.DeliveryDependencies{
@@ -186,7 +188,7 @@ func TestAnEditIsSentOnceOfferedAndAcknowledged(t *testing.T) {
 		t.Fatal(err)
 	}
 	if offered.Phase != "completed" || offered.Retention != "durable" || offered.Written == nil || offered.Written.Bytes != 12 ||
-		offered.Receipt.ID == "" || len(port.sent) != 1 || port.sent[0].Operation.Edits[0] != (delivery.TextEdit{OldText: "old", NewText: "new"}) {
+		offered.Receipt.ID == "" || len(port.sent) != 1 || port.sent[0].Operation.Edits[0] != (state.TextEdit{OldText: "old", NewText: "new"}) {
 		t.Fatalf("%+v", offered)
 	}
 	observed, err := e.Observe(ctx, offered.Receipt.Pending)
@@ -257,7 +259,7 @@ func previewed(t *testing.T, owner *service.Service) string {
 	if err != nil || admitted.Status != service.Done {
 		t.Fatal(admitted, err)
 	}
-	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: service.PickChosen, Path: admitted.Root + "/a.txt"})
+	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"})
 	if err != nil || shown.Status != service.Done {
 		t.Fatal(shown, err)
 	}
@@ -397,7 +399,7 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 		RelativePath: "notes/a.txt", ComputerGeneration: port.snapshot.Current.Generation,
 		BeforeSHA256: strings.Repeat("f", 64), SubmittedAt: "2026-10-04T08:59:00.000Z"}
 	port.out = &delivery.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
-		Phase: "failed", Publication: "durable", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
+		Phase: "failed", Publication: "durable", Failure: &state.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
 	observe := func(c context.Context) service.Outcome {
 		result, err := owner.Observe(c, service.ObserveQuery{OperationID: saved})
 		if err != nil {
@@ -457,7 +459,9 @@ func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 	for name, compose := range map[string]func() (delivery.Folders, error){
 		"an absent one": func() (delivery.Folders, error) { return delivery.NewFolders(none, store, published) },
 		"none at all": func() (delivery.Folders, error) {
-			return delivery.NewFolders[delivery.Mutations](nil, store, published)
+			return delivery.NewFolders[interface {
+				Delivery(repo.DeliveryStore) (*delivery.Capability, error)
+			}](nil, store, published)
 		},
 	} {
 		if edits, err := compose(); err != nil || edits.Delivery != nil || edits.Ready(context.Background()) == nil {

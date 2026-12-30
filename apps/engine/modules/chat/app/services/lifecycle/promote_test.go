@@ -318,7 +318,7 @@ func TestReadIntentSendValidatesPromotionSnapshotInsideStage(t *testing.T) {
 		_, prepareErr = prepareOn(s, context.Background(), 100)
 	}
 	view, err := sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
-	if promotionErr != nil || prepareErr != nil || !errors.Is(err, Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
+	if promotionErr != nil || prepareErr != nil || !errors.Is(err, errMismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
 		t.Fatal("Send missed promotion before protected stage", view, err, promotionErr, prepareErr)
 	}
 	if err := h.conversation.Send(context.Background(), 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt || b.sent[0].IntentDigest != h.digest {

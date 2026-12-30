@@ -58,7 +58,7 @@ func (r *Run) signal() {
 // publication or dispatch gives unfinished work a bounded window, never a new execution.
 func (r *Run) collect(ctx context.Context, s *Service) {
 	defer r.leave(false)
-	var next CollectCommand
+	var next sweepCommand
 	for {
 		select {
 		case <-ctx.Done():
@@ -83,7 +83,7 @@ func (r *Run) collect(ctx context.Context, s *Service) {
 				continue
 			}
 			read, cancel := r.within(window, r.clock.Now().Add(collectionRead))
-			out, err := s.Collect(read, next)
+			out, err := s.sweep(read, next)
 			cancel()
 			if err != nil || !out.Unfinished {
 				break

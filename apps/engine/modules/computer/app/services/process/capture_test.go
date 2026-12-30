@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
@@ -18,12 +21,12 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 				f.s.cancelAttempted = true
 			case "cancel-unknown":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &CancelReceipt{Handle: "owned-child", Status: cancelUnknown}
+				f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: processdomain.CancelStatusUnknown}
 			case "cancel-failure":
 				f.s.cancelAttempted, f.s.cancelFailure = true, fail("PROCESS_CANCEL_UNKNOWN", true)
 			case "cancel-handle":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &CancelReceipt{Handle: "other-child", Status: CancelRequested}
+				f.s.cancellation = &client.CancelReceipt{Handle: "other-child", Status: processdomain.CancelStatusRequested}
 			case "context-before":
 				cancel()
 			case "context-last-page":
@@ -35,7 +38,7 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 			case "pending-start":
 				f.s.pending = true
 			}
-			if out, err := f.s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{}); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
+			if out, err := f.s.captureOwnedTerminal(ctx, captureOwnedTerminalCommand{}); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
 				t.Fatal("pending/uncertain cancellation or late context escaped", err)
 			}
 			wantReads := 0

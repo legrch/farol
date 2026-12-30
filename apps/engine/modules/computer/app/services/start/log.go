@@ -42,7 +42,7 @@ func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(ou
 // never told without a code: the log reads that as done.
 func startEnd(outcome Outcome) capability.ConnectorEnd {
 	end := capability.ConnectorEnd{Code: outcome.Code, Lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
-	if outcome.Status != Done && end.Code == "" {
+	if outcome.Status != connector.RecordDone && end.Code == "" {
 		end.Code = string(connector.RefusedStart)
 	}
 	return end

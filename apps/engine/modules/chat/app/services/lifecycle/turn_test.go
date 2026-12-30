@@ -18,7 +18,7 @@ func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
 		t.Fatal("irrelevant input accepted", err)
 	}
 	other := turn.Binding{Reservation: turn.Reservation{Identity: route("other").Identity()}}
-	if _, err := applyOn(s, context.Background(), h, change{Action: actionAccept, Binding: other}); !errors.Is(err, Mismatch) {
+	if _, err := applyOn(s, context.Background(), h, change{Action: actionAccept, Binding: other}); !errors.Is(err, errMismatch) {
 		t.Fatal("crossed route", err)
 	}
 	if j.count() != 1 {

@@ -408,7 +408,7 @@ func TestAnOpenThatPublishedNothingBlocksNothing(t *testing.T) {
 func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 	ctx := context.Background()
 	s, p := started(t)
-	for n := range OpenBurst {
+	for n := range openBurst {
 		if _, err := s.Open(ctx, startRequest("open-"+strconv.Itoa(n), "run-"+strconv.Itoa(n))); err != nil {
 			t.Fatal(n, err)
 		}
@@ -422,7 +422,7 @@ func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 	if _, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil {
 		t.Fatal("the owner's Stop", err)
 	}
-	p.now = p.now.Add(OpenWindow)
+	p.now = p.now.Add(openWindow)
 	if _, err := s.Open(ctx, startRequest("later", "later")); err != nil {
 		t.Fatal("the window passed and the open is refused", err)
 	}

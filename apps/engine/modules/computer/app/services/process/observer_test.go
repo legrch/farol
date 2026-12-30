@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type storedDouble struct {
@@ -51,7 +52,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			f.clock.now = f.lease.deadline.Add(time.Millisecond)
 			completeOwned(t, f)
 			out, err := f.s.capture(context.Background())
-			if err != nil || out == nil || !ValidTerminalResult(*out) || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != f.s.intent || out.Scope != *f.s.connector {
+			if err != nil || out == nil || !out.Valid() || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != f.s.intent || out.Scope != *f.s.connector {
 				t.Fatal("complete original result missing", err)
 			}
 			current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
@@ -118,7 +119,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 				}
 				page, err := o.Read(context.Background(), OutputCommand{Handle: f.child.Handle(), StdoutOffset: first.Observation.StdoutNext})
 				if fault == "unknown-final" {
-					if err != nil || page == nil || page.State != Unknown {
+					if err != nil || page == nil || page.State != processdomain.Unknown {
 						t.Fatal("uncertainty was cleared", err)
 					}
 				} else if page != nil || err == nil {

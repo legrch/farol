@@ -13,11 +13,9 @@ import (
 type Code = domainhandoff.Code
 
 const (
-	Invalid   = domainhandoff.Invalid
-	Refused   = domainhandoff.Refused
-	Nonempty  = domainhandoff.Nonempty
-	Unknown   = domainhandoff.Unknown
-	Cancelled = domainhandoff.Cancelled
+	Invalid = domainhandoff.Invalid
+	Refused = domainhandoff.Refused
+	Unknown = domainhandoff.Unknown
 )
 
 type Service struct {

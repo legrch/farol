@@ -77,14 +77,14 @@ func (w *workflow) enter(step Step) bool {
 	switch step {
 	case connecting:
 		w.result.Step = connectAdmission
-	case KeySaved:
-		w.result.Step = KeyAdmission
+	case keySaved:
+		w.result.Step = keyAdmission
 	}
 	return false
 }
 
 func (w *workflow) admit() func() {
-	admission := KeyAdmission
+	admission := keyAdmission
 	if w.command.Key == nil {
 		admission = savedConnection
 	}
@@ -193,7 +193,7 @@ func (w *workflow) saveKey() bool {
 	if w.command.Key == nil {
 		return true
 	}
-	if !w.current() || !w.enter(KeySaved) {
+	if !w.current() || !w.enter(keySaved) {
 		return false
 	}
 	change := capability.KeyChange{
@@ -213,7 +213,7 @@ func (w *workflow) saveKey() bool {
 		return false
 	}
 	if !domain.KeySaved(w.held, w.command.TunnelID) {
-		w.result.Outcome, w.result.Step = Outcome{Status: Unknown, Code: codeStep}, KeySaved
+		w.result.Outcome, w.result.Step = Outcome{Status: Unknown, Code: codeStep}, keySaved
 		return false
 	}
 	return true
@@ -273,5 +273,5 @@ func (w *workflow) checkHealth() {
 		return
 	}
 	polling.ComputerGeneration = shown.Computer.Generation
-	w.result.Step, w.result.Polling, w.result.Outcome = Connected, polling, Outcome{Status: Done}
+	w.result.Step, w.result.Polling, w.result.Outcome = connected, polling, Outcome{Status: Done}
 }

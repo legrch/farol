@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
@@ -19,7 +19,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	intent, scope := journal.intent, journal.scope
-	child.terminal, child.supervisor = true, processsvc.SupervisorExited
+	child.terminal, child.supervisor = true, processdomain.SupervisorExited
 	// Replace the admitted connector after the original bytes were captured,
 	// while publication still has no ACK. Completion remains backend-owned.
 	publisher.after = func() {
@@ -81,7 +81,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			intent, scope := journal.intent, journal.scope
-			child.terminal, child.supervisor = true, processsvc.SupervisorExited
+			child.terminal, child.supervisor = true, processdomain.SupervisorExited
 			guard := connectorSlotHandle(t, s).Attachment().Guard
 			publisher.after = func() {
 				switch change {

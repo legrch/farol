@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -18,7 +19,7 @@ import (
 )
 
 func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) {
-	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: true}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
+	terminal := &processsvc.TerminalResult{Intent: processdomain.Intent{Seal: processsvc.Seal{Write: true}}, Observation: processsvc.Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
 	prior := &settingsMutationOperation{Settled: true, Process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("group-only settlement authorized scratch staging")
@@ -31,7 +32,7 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 	if lease, err := ledger.beginSelfTestStage(context.Background(), id); err == nil || lease != nil || ledger.staging().StagePending() {
 		t.Fatal("group-only prior process crossed the staging gate")
 	}
-	terminal.Observation.DescendantCleanup = processsvc.CleanupConfirmed
+	terminal.Observation.DescendantCleanup = processdomain.CleanupConfirmed
 	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("fully confirmed process was refused")
 	}
@@ -40,7 +41,7 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 		t.Fatal("unconfirmed terminal publication authorized staging")
 	}
 	processsvc.Edit(prior.Process, func(f *processsvc.Fixture) { f.Publication = "durable" })
-	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
+	terminal.Observation.DescendantCleanup = processdomain.CleanupUnverified
 	terminal.Intent.Seal.Write = false
 	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("settled read-only process was treated as writable")
@@ -60,16 +61,16 @@ func TestStagingRefusesPriorUnsettledFileMutation(t *testing.T) {
 
 func TestCleanupRequiresConfirmedTestOwnedDescendants(t *testing.T) {
 	run := &selfTestRunLease{}
-	terminal := &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}
+	terminal := &processsvc.TerminalResult{Intent: processdomain.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
 	prior := &settingsMutationOperation{Settled: true, Run: run.Owner(), Process: processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()}
 	if !ledgerdomain.StagingEligible(prior.Entry()) || ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("group-only settlement allowed removal after test-owned shell")
 	}
-	terminal.Observation.DescendantCleanup = processsvc.CleanupConfirmed
+	terminal.Observation.DescendantCleanup = processdomain.CleanupConfirmed
 	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("confirmed test-owned process refused")
 	}
-	terminal.Observation.DescendantCleanup = processsvc.CleanupUnverified
+	terminal.Observation.DescendantCleanup = processdomain.CleanupUnverified
 	prior.Run = nil
 	if !ledgerdomain.CleanupEligible(prior.Entry(), prior.Run == run.Owner()) {
 		t.Fatal("unrelated read-only process changed staging policy")

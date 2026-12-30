@@ -89,17 +89,17 @@ func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
 		t.Fatal("a free reservation was refused")
 	}
 	// Nothing waits: this returns while the first still holds.
-	if release, second := hold(AuthorityChange); release != nil || second.HeldBy != connectorStart {
+	if release, second := hold(authorityChange); release != nil || second.HeldBy != connectorStart {
 		t.Fatal("two holders", second.HeldBy)
 	}
 	start()
-	change, _ := hold(AuthorityChange)
+	change, _ := hold(authorityChange)
 	if change == nil {
 		t.Fatal("a released reservation was refused")
 	}
 	// A release of the earlier hold releases nothing of the later one.
 	start()
-	if release, third := hold(connectorStart); release != nil || third.HeldBy != AuthorityChange {
+	if release, third := hold(connectorStart); release != nil || third.HeldBy != authorityChange {
 		t.Fatal("a stale release freed the reservation", third.HeldBy)
 	}
 }
@@ -113,7 +113,7 @@ func TestAHoldNeedsAKnownHolder(t *testing.T) {
 			t.Fatal("held for", holder)
 		}
 	}
-	for _, holder := range []Holder{AuthorityChange, connectorStart} {
+	for _, holder := range []Holder{authorityChange, connectorStart} {
 		got, _ := hold(holder)
 		if got == nil {
 			t.Fatal("refused for", holder)
@@ -133,7 +133,7 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
 		t.Fatal("a start did not take a free reservation")
 	}
-	free, other := reservation.hold(AuthorityChange)
+	free, other := reservation.hold(authorityChange)
 	if free != nil || other.HeldBy != connectorStart {
 		t.Fatal(other)
 	}
@@ -145,7 +145,7 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 		t.Fatal("the released reservation is still held")
 	}
 	// Held by another, a start is refused, and its old release frees nothing.
-	change, _ := reservation.hold(AuthorityChange)
+	change, _ := reservation.hold(authorityChange)
 	if change == nil {
 		t.Fatal("change refused")
 	}
@@ -165,7 +165,7 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	if reserved.Status != Done || release == nil || !w.claimed {
 		t.Fatal(reserved)
 	}
-	if other := change(t, s, w, rename); other.Status != Refused || other.Code != codeTransition || other.HeldBy != AuthorityChange {
+	if other := change(t, s, w, rename); other.Status != Refused || other.Code != codeTransition || other.HeldBy != authorityChange {
 		t.Fatal("a change beside the key change", other.Status, other.Code)
 	}
 	if release, again := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || again.Code != codeTransition {
@@ -247,7 +247,7 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 		}, "CONNECTOR_STOP_REQUIRED"},
 		"a key change": {func(_ *world, s *Service) { _, _ = (Reservation{Authority: s}).ReserveKeyChange(ctx) }, codeTransition},
 		"another change": {func(_ *world, s *Service) {
-			_, _ = (Reservation{Authority: s}).hold(AuthorityChange)
+			_, _ = (Reservation{Authority: s}).hold(authorityChange)
 		}, codeTransition},
 	} {
 		s, w := open(t)

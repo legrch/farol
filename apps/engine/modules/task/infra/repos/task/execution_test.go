@@ -74,7 +74,22 @@ func (s *blockingEventStore) RecordEvent(ctx context.Context, e task.ExecutionEv
 	<-s.release
 	return s.Filesystem.RecordEvent(ctx, e)
 }
-func executionOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, *tasksvc.Service) {
+
+// executionSink is the sink of observed events that the service hands to its
+// provider, kept for a test to report through after the dispatch.
+type executionSink func(context.Context, task.ExecutionEvent) error
+
+type sinkProvider struct {
+	filesystemProvider
+	sink *executionSink
+}
+
+func (p sinkProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	*p.sink = event
+	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
+}
+
+func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Owner, *Route, *tasksvc.Service) {
 	t.Helper()
 	o, err := New(store, "task")
 	if err != nil {
@@ -84,7 +99,7 @@ func executionOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: sinkProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, sink}}, nil, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,13 +114,13 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 		t.Run(map[bool]string{false: "current", true: "fenced"}[fence], func(t *testing.T) {
 			j, _ := filesystemFixture(t)
 			store := &blockingEventStore{Filesystem: j, entered: make(chan struct{}), release: make(chan struct{})}
-			_, route, s := executionOwner(t, store)
+			var record executionSink
+			_, route, _ := executionOwner(t, store, &record)
 			before, _ := j.Read(filesystemCtx, "task")
 			event := retainedEvent(before.Task, 1)
 			done := make(chan error, 1)
 			go func() {
-				_, err := s.RecordExecution(filesystemCtx, tasksvc.RecordExecutionCommand{Event: event})
-				done <- err
+				done <- record(filesystemCtx, event)
 			}()
 			<-store.entered
 			if fence {
@@ -135,7 +150,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 }
 func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	j, _ := filesystemFixture(t)
-	o, old, s := executionOwner(t, j)
+	o, old, s := executionOwner(t, j, new(executionSink))
 	_, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
 	if err != nil {
 		t.Fatal(err)

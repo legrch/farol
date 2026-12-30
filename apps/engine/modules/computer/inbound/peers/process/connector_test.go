@@ -49,10 +49,10 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 	if out, err := ConnectorShell(&processsvc.ShellResult{Response: &processsvc.DispatchResult{OperationID: "op", Handle: "h"}}, nil); err != nil || out.Handle != "h" {
 		t.Fatal("shell")
 	}
-	if out, err := ConnectorCancel(&processsvc.CancelResult{Response: &processsvc.StopResult{Status: processsvc.CancelRequested}}, nil); err != nil || out.Status != CancelStatus(processsvc.CancelRequested) {
+	if out, err := ConnectorCancel(&processsvc.CancelResult{Response: &processsvc.StopResult{Status: processdomain.CancelStatusRequested}}, nil); err != nil || out.Status != CancelStatus(processdomain.CancelStatusRequested) {
 		t.Fatal("cancel")
 	}
-	if out, err := ConnectorRead(&processsvc.ReadResult{Response: &processsvc.OutputResult{State: processsvc.Running}}, nil); err != nil || out.State != State(processsvc.Running) {
+	if out, err := ConnectorRead(&processsvc.ReadResult{Response: &processsvc.OutputResult{State: processdomain.Running}}, nil); err != nil || out.State != State(processdomain.Running) {
 		t.Fatal("read")
 	}
 	var failure *Failure
@@ -95,11 +95,11 @@ func TestConnectorResultsCarryTheOperationsAnswer(t *testing.T) {
 	if out, err := ConnectorShell(&processsvc.ShellResult{Response: start}, nil); err != nil || out == nil || *out != want {
 		t.Fatal("shell", out, err)
 	}
-	read := &processsvc.ReadResult{Response: &processsvc.OutputResult{State: processsvc.Running, Observation: processsvc.Observation{Handle: "child", StdoutNext: 5}}}
+	read := &processsvc.ReadResult{Response: &processsvc.OutputResult{State: processdomain.Running, Observation: processsvc.Observation{Handle: "child", StdoutNext: 5}}}
 	if out, err := ConnectorRead(read, nil); err != nil || out == nil || out.Handle != "child" || out.State != Running || out.StdoutNext != 5 {
 		t.Fatal("read", out, err)
 	}
-	cancel := &processsvc.CancelResult{Response: &processsvc.StopResult{Status: processsvc.CancelRequested}}
+	cancel := &processsvc.CancelResult{Response: &processsvc.StopResult{Status: processdomain.CancelStatusRequested}}
 	if out, err := ConnectorCancel(cancel, nil); err != nil || out == nil || out.Status != CancelRequested {
 		t.Fatal("cancel", out, err)
 	}

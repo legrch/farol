@@ -42,7 +42,7 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 	current, found, err := s.parts.Records.Load(ctx)
 	if err != nil {
 		s.shared.writable = false
-		return nil, ErrUnconfirmed
+		return nil, errUnconfirmed
 	}
 	if !found || durable(current) != durable(result.Record) {
 		result.Outstanding = false

@@ -20,7 +20,7 @@ func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
 			`{"status":"done","stopped":false,"recorded":false,` + shownState + `,"workspaceId":"folder","revision":"7"}`},
 		"plain": {service.ApplyResult{Status: service.Done}, `{"status":"done","stopped":false,"recorded":false,` + shownState + `}`},
 		"whole": {service.ApplyResult{Status: service.Unknown, Code: "LOST", ConnectorStopped: true, SettingsStopped: true,
-			Verified: &connector.AuthorityVerified{Drift: "same"}, Held: service.Held{HeldBy: service.AuthorityChange, Running: "computer.rename"}},
+			Verified: &connector.AuthorityVerified{Drift: "same"}, Held: service.Held{HeldBy: "authority-change", Running: "computer.rename"}},
 			`{"status":"unknown","code":"LOST","stopped":true,"recorded":true,` + shownState +
 				`,"heldBy":"authority-change","running":"computer.rename","writableByOthers":false,"drift":"same"}`},
 		"stopped": {service.ApplyResult{Status: service.Refused, Code: "SETTINGS_INPUT_INVALID", ConnectorStopped: true,

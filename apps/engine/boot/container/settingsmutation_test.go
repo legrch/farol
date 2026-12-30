@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -54,9 +55,9 @@ func (s *SettingsMutationIngress) owned() *writeOwner {
 
 // edit makes one edit through the owner itself, in the values of a delivery.
 func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
-	edits := make([]delivery.TextEdit, len(in.Edits))
+	edits := make([]state.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
-		edits[i] = delivery.TextEdit{OldText: v.OldText, NewText: v.NewText}
+		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
 	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
 		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})

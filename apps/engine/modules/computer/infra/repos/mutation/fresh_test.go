@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestFreshCancelledEmptyHistoryRefuses(t *testing.T) {
@@ -143,12 +143,12 @@ func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
 				raw, err = encodeProcess(value.Scope, value.Intent)
 			} else {
 				if kind == "group-only-terminal" {
-					value.Observation.Supervisor = processsvc.SupervisorExited
-					value.Observation.DescendantCleanup = processsvc.CleanupUnverified
+					value.Observation.Supervisor = processdomain.SupervisorExited
+					value.Observation.DescendantCleanup = processdomain.CleanupUnverified
 				}
 				if kind == "unconfirmed-terminal" || kind == "read-unconfirmed-terminal" {
-					value.Observation.Supervisor = processsvc.SupervisorExited
-					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+					value.Observation.Supervisor = processdomain.SupervisorExited
+					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 				}
 				raw, chunks, err = encodeProcessTerminal(value)
 			}

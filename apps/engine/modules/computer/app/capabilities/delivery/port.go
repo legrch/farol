@@ -36,11 +36,8 @@ type EditInput struct {
 type Observation struct{ WorkspaceID, RelativePath string }
 
 type (
-	Edit          = state.Edit
-	TextEdit      = state.TextEdit
-	Outcome       = state.Outcome
-	EffectReceipt = state.EffectReceipt
-	Failure       = state.OutcomeFailure
+	Edit    = state.Edit
+	Outcome = state.Outcome
 )
 
 // editor makes the one edit of a saved pending publication and reads its
@@ -64,17 +61,9 @@ type Gate interface {
 type (
 	Identity    = delivery.Identity
 	Pending     = delivery.Pending
-	Snapshot    = delivery.Snapshot
-	Change      = delivery.Change
 	Publication = delivery.Publication
 	SaveResult  = delivery.Saved
 	Store       = repo.DeliveryStore
-)
-
-const (
-	Committed          = delivery.Committed
-	NotWritten         = delivery.NotWritten
-	PublicationUnknown = delivery.Unknown
 )
 
 // IdentityOf names the delivery owner before the store supplies a generation.

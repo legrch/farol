@@ -9,7 +9,7 @@ import (
 func TestAnEventReachesItsOwner(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	for i, event := range []service.Event{service.Sleep, service.Wake, service.Network, service.Sample} {
+	for i, event := range []service.Event{"sleep", "wake", "network", service.Sample} {
 		answers(t, call(t, methods, "computer.connector.signal", string(event), `{"kind":"`+string(event)+`"}`), `{"status":"done"}`)
 		if owner.calls[i] != (service.SignalCommand{Event: event}) {
 			t.Fatal(owner.calls)

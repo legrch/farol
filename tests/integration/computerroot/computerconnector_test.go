@@ -209,8 +209,8 @@ func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Cont
 
 // Open attempts are bounded per recent window; the session service owns it.
 const (
-	connectorOpenBurst  = session.OpenBurst
-	connectorOpenWindow = session.OpenWindow
+	connectorOpenBurst  = 32
+	connectorOpenWindow = 10 * time.Minute
 )
 
 type connectorEndpointFixture struct {
@@ -1155,7 +1155,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
@@ -1498,7 +1498,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
@@ -1932,7 +1932,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	got := routeRefusals("host", s.Methods())
@@ -1994,7 +1994,7 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, computerclient.ObservationWorkspace, error) {
+				s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
 				}

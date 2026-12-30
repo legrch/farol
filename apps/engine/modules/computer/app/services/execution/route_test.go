@@ -53,7 +53,7 @@ func TestRouteAdmissionJoinsFirstAndOverCopies(t *testing.T) {
 	if lease, err := route.Admit(context.Background(), authority.List); lease != nil || err != cause {
 		t.Fatal(err)
 	}
-	if lease, err := route.AdmitCatalogue(context.Background()); lease != nil || err != cause {
+	if lease, err := route.admitCatalogue(context.Background()); lease != nil || err != cause {
 		t.Fatal(err)
 	}
 	native := routeWorkspace{}

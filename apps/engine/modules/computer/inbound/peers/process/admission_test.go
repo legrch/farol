@@ -9,9 +9,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
@@ -38,11 +39,11 @@ type admissionClock struct{ now time.Time }
 
 func (c *admissionClock) Now() time.Time { return c.now }
 
-type admissionReservation struct{ intents []processsvc.Intent }
+type admissionReservation struct{ intents []processdomain.Intent }
 
-func (r *admissionReservation) Reserve(_ context.Context, in processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (r *admissionReservation) Reserve(_ context.Context, in processdomain.Intent) (*repo.ProcessReceipt, error) {
 	r.intents = append(r.intents, in)
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: in}, nil
+	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: in}, nil
 }
 
 type admissionFixture struct {
