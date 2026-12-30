@@ -371,11 +371,10 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
-	if _, err := root.Publish(ctx, publicationapp.PublishCommand{OperationID: "publish",
-		Prepare: func(context.Context) (*publicationapp.Prepared, error) {
-			return &publicationapp.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
-				ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
-		}}); err != nil {
+	if _, err := (publicationapp.Publisher{Root: root, Prepare: func(context.Context) (*publicationapp.Prepared, error) {
+		return &publicationapp.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
+	}}).Publish(ctx, publicationapp.PublishCommand{OperationID: "publish"}); err != nil {
 		t.Fatal(err)
 	}
 	return browseapp.Folders{Publication: publicationapp.Folders{Root: root}, Native: filesystem.New(a.root),

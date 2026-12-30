@@ -30,7 +30,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 		code string
 	}{
 		"start": {func() error {
-			_, err := For(c, h.slot, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Select: selected})
+			_, err := For(c, h.slot, nil).ForStart(selected, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call"})
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"read": {func() error {

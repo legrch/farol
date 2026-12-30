@@ -62,9 +62,11 @@ type run func(context.Context, *service.Service) (service.Outcome, error)
 
 func command(in asked) (run, error) {
 	if in.Kind != routeKind {
-		command, err := service.ParseChange(service.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}, "")
+		writer, command, err := service.ParseChange(service.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}, "")
 		return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
-			result, err := owner.Change(ctx, command)
+			bound := writer
+			bound.Settings = owner
+			result, err := bound.Change(ctx, command)
 			if err != nil {
 				return service.Outcome{}, err
 			}

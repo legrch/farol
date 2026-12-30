@@ -25,19 +25,19 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 		`","binding":{"documentGeneration":1,"sequence":1}}}`
 	for _, row := range []struct {
 		kind, input string
-		asked       func(*ChangeCommand) bool
+		asked       func(*Writer) bool
 	}{
-		{"rename", `{"name":" Mac "}`, func(c *ChangeCommand) bool { return c.Rule != nil && c.Edit == nil && !c.SkipUnchanged }},
-		{"access", `{"workspaceId":"w","access":"read"}`, func(c *ChangeCommand) bool { return c.SkipUnchanged }},
-		{"beginCredential", `{}`, func(c *ChangeCommand) bool { return c.Holds != nil }},
-		{"releaseCredential", `{"generation":1,"revision":2}`, func(c *ChangeCommand) bool { return c.Settle }},
+		{"rename", `{"name":" Mac "}`, func(c *Writer) bool { return c.Rule != nil && c.Edit == nil && !c.SkipUnchanged }},
+		{"access", `{"workspaceId":"w","access":"read"}`, func(c *Writer) bool { return c.SkipUnchanged }},
+		{"beginCredential", `{}`, func(c *Writer) bool { return c.Holds != nil }},
+		{"releaseCredential", `{"generation":1,"revision":2}`, func(c *Writer) bool { return c.Settle }},
 		// A signed-in page alone proves nothing over a document with nothing set up.
 		{"journey", `{"currentStep":"verify","dismissed":true,"signIn":` + signedIn + `}`,
-			func(c *ChangeCommand) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},
+			func(c *Writer) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},
 		{"journey", `{"currentStep":"verify","dismissed":false,"signIn":null}`,
-			func(c *ChangeCommand) bool { return !c.Finishing && !c.Proof(document.New()) }},
-		{"clearCodexRoute", `{}`, func(c *ChangeCommand) bool { return c.Edit != nil && c.Supersedes }},
-		{"keep", `{}`, func(c *ChangeCommand) bool {
+			func(c *Writer) bool { return !c.Finishing && !c.Proof(document.New()) }},
+		{"clearCodexRoute", `{}`, func(c *Writer) bool { return c.Edit != nil && c.Supersedes }},
+		{"keep", `{}`, func(c *Writer) bool {
 			held, err := document.Default("00000000-0000-4000-8000-000000000001")
 			if err != nil {
 				return false
@@ -45,13 +45,13 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			next, err := c.Rule(held)
 			return c.SkipUnchanged && next == held && err == nil
 		}},
-		{"clearCodexHost", `{}`, func(c *ChangeCommand) bool { return c.Host }},
+		{"clearCodexHost", `{}`, func(c *Writer) bool { return c.Host }},
 	} {
-		command, err := ParseChange(Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}, "")
+		writer, command, err := ParseChange(Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}, "")
 		if err != nil {
 			t.Fatalf("%s: %v", row.kind, err)
 		}
-		if command.Revision == nil || *command.Revision != revision || !row.asked(&command) {
+		if command.Revision == nil || *command.Revision != revision || !row.asked(&writer) {
 			t.Errorf("%s asked %+v", row.kind, command)
 		}
 	}
@@ -67,7 +67,7 @@ func signedInFinish(state, build string) string {
 
 func TestInvalidChangeHasNoCommand(t *testing.T) {
 	asked := Asked{Kind: "rename", Input: []byte("{}")}
-	if command, err := ParseChange(asked, ""); err != request.ErrInput || command.change() != nil {
+	if command, _, err := ParseChange(asked, ""); err != request.ErrInput || command.change() != nil {
 		t.Fatal(command, err)
 	}
 	if change, err := asked.Decided(); err != request.ErrInput || change != nil {

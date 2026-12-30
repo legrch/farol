@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // The fixture is every command of the desktop's schema with what its admission
@@ -104,6 +106,30 @@ func TestCommandWithdrawalUsesCurrentChoice(t *testing.T) {
 	} {
 		if WithdrawsCommands(tc.after, tc.before) != tc.want {
 			t.Fatal(tc)
+		}
+	}
+}
+
+func TestReductionRouteRequiresAnExplicitWithdrawal(t *testing.T) {
+	for _, row := range []struct {
+		kind          Command
+		key           string
+		value         any
+		ceiling, want bool
+	}{
+		{"computer.update-access", "access", "read", false, true},
+		{"computer.update-access", "access", "write", false, false},
+		{"computer.update-commands", "commands", "none", false, true},
+		{"computer.update-commands", "commands", "workspace", true, true},
+		{"computer.update-commands", "commands", "workspace", false, false},
+		{"computer.update-git-history", "approved", false, false, true},
+		{"computer.update-git-history", "approved", true, false, false},
+		{"computer.update-git-history", "approved", nil, false, false},
+		{"host.remove-codex", "kind", "host.remove-codex", false, true},
+	} {
+		command := document.New(document.Pair{Key: row.key, Value: row.value})
+		if Reduces(row.kind, command, row.ceiling) != row.want {
+			t.Fatal(row)
 		}
 	}
 }

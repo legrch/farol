@@ -32,7 +32,7 @@ func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult
 // successful reading of the file publishes it (Restore), unless that would give
 // back a right that a refused write was to take away. Then it is held back: no
 // publication gives that right again until the owner's change is saved or he
-// keeps what is saved (ChangeCommand.Keep). See held.go.
+// keeps what is saved (Writer.Keep). See held.go.
 
 // owe records that a write withdrew the approval and published none, whatever
 // ended it, and keeps what it asked for where that takes something away from the

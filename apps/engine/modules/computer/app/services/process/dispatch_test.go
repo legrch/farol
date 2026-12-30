@@ -158,3 +158,17 @@ func TestRestartObservesExistingReservationOnly(t *testing.T) {
 		t.Fatal("restart redispatched")
 	}
 }
+
+func TestCancellationOvertakesLaunchDuringReservation(t *testing.T) {
+	s, _, _, journal, launch := setup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	journal.before = cancel
+	out, err := s.Dispatch(ctx, DispatchCommand{"operation"})
+	if out != nil || failureOf(t, err).Code != "PROCESS_CANCELLED" || journal.calls != 1 || launch.calls != 0 {
+		t.Fatal("cancelled reservation reached launch", err)
+	}
+	if out, again := s.Dispatch(t.Context(), DispatchCommand{"operation"}); out != nil || again != err || journal.calls != 1 || launch.calls != 0 {
+		t.Fatal("a fresh context repeated the reserved operation")
+	}
+}

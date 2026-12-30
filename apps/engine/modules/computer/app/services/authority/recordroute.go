@@ -37,5 +37,6 @@ func (s *Service) RecordRoute(ctx context.Context, command RecordRouteCommand) (
 // route changes the saved Task route. The Task brackets its own command, so it is
 // not told as one of the owner's here; what it announces and saves is his.
 func (s *Service) route(ctx context.Context, asked, route *document.Object, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
-	return s.Change(ctx, s.byOwner(ChangeCommand{Command: asked, Apply: apply, Announce: s.deps.Changes.AnnouncedRoute(route)}))
+	writer := Writer{Authority: s, Apply: apply, Announce: s.deps.Changes.AnnouncedRoute(route)}
+	return writer.byOwner().Change(ctx, ChangeCommand{Command: asked})
 }

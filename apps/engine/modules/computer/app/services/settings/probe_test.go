@@ -152,7 +152,7 @@ func TestALookThatFindsNothingLeavesTheCheckToTheNextPublication(t *testing.T) {
 		w.on = nil
 		// This fixture has no Git metadata for route admission. Install the
 		// already approved route before asking for the next publication.
-		outcome(t, change(t, s, ChangeCommand{Edit: Routed(route(t, "1"))}), Done, "")
+		outcome(t, change(t, s, Writer{Edit: Routed(route(t, "1"))}), Done, "")
 		s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 		if got := publishes(t, s); got.Status != Refused {
 			t.Fatal(got.Status)
@@ -186,7 +186,7 @@ func TestAPublicationWaitsForNoLookAtTheJournal(t *testing.T) {
 // launch probe is pending. A successful owner check would also install controls.
 func replaceDigest(t *testing.T, s *Service) {
 	t.Helper()
-	outcome(t, change(t, s, ChangeCommand{Host: true, Edit: func(d *document.Object) (*document.Object, error) {
+	outcome(t, change(t, s, Writer{Host: true, Edit: func(d *document.Object) (*document.Object, error) {
 		return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
 	}}), Done, "")
 }

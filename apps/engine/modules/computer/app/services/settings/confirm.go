@@ -30,11 +30,11 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 	if r.Settings == nil {
 		return nil
 	}
-	writer := r.Settings()
-	if writer == nil {
+	owner := r.Settings()
+	if owner == nil {
 		return nil
 	}
-	current := presented(ctx, writer)
+	current := presented(ctx, owner)
 	if current == nil {
 		return nil
 	}
@@ -52,7 +52,7 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 		}
 		defer release()
 		at := stamp(r.Now())
-		command := rule(func(s connector.Settings) (connector.Delta, error) {
+		writer := rule(func(s connector.Settings) (connector.Delta, error) {
 			current := s.Connector
 			app, selected := current.SelectedApp()
 			if current.TunnelID == nil || *current.TunnelID != tunnel || current.Generation != generation || selected != chosen || app != name {
@@ -60,7 +60,8 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 			}
 			return connector.Confirm(s, at)
 		})
-		command.SkipUnchanged = true
-		made(ctx, writer, command, sourced)
+		writer.SkipUnchanged = true
+		writer.Settings = owner
+		writer.made(ctx, ChangeCommand{}, sourced)
 	}
 }

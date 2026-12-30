@@ -333,17 +333,16 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(lead)
-			change, _ = changes.Change(ctx, service.ChangeCommand{Command: command,
-				Apply: func(ctx context.Context) (connector.Recorded, error) {
-					world.set(func() {
-						world.changing = true
-						if world.serving || world.running {
-							world.crossed = append(world.crossed, "a change beside a served connector")
-						}
-					})
-					defer world.set(func() { world.changing = false })
-					return rename(ctx)
-				}})
+			change, _ = (service.Writer{Authority: changes, Apply: func(ctx context.Context) (connector.Recorded, error) {
+				world.set(func() {
+					world.changing = true
+					if world.serving || world.running {
+						world.crossed = append(world.crossed, "a change beside a served connector")
+					}
+				})
+				defer world.set(func() { world.changing = false })
+				return rename(ctx)
+			}}).Change(ctx, service.ChangeCommand{Command: command})
 		})
 		both.Go(func() {
 			<-gun

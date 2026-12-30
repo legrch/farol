@@ -29,7 +29,7 @@ func (r Starts) Withheld(ctx context.Context) bool {
 }
 
 func (r Starts) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
-	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(rule)}, said)
+	return Writer{Settings: r.Settings, Rule: settings.Recorded(rule)}.made(ctx, ChangeCommand{}, said)
 }
 
 // Stopped withdraws the live records of a stopped connector.
@@ -72,9 +72,10 @@ func (r Starts) App(ctx context.Context, selection connector.AppSelection) conne
 
 // SaveClient admits discovery only over the revision the probe began on.
 func (r Starts) SaveClient(ctx context.Context, selection connector.ClientSelection, revision uint64) connector.Recorded {
-	return made(ctx, r.Settings, ChangeCommand{Revision: &revision, Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
+	writer := Writer{Settings: r.Settings, Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
 		return connector.SelectClient(s, selection, stamp(r.Settings.deps.Now()))
-	})}, said)
+	})}
+	return writer.made(ctx, ChangeCommand{Revision: &revision}, said)
 }
 
 // Client saves the chosen tunnel client.

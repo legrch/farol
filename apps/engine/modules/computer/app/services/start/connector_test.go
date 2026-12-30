@@ -167,11 +167,11 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 		o := &owners{idle: StopIdleResult{Asked: true, Confirmed: true}, idling: func() { check("stop") }}
 		changes := service.New(service.Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
 			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o, Ended: func(bool) {}}})
-		result, err := changes.Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind}),
+		result, err := (service.Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {
 				check("change")
 				return connector.Recorded{Status: connector.RecordDone}, nil
-			}})
+			}}).Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind})})
 		if err != nil || result.Status != service.Done || slot.Busy() ||
 			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
 			t.Fatal(kind, result, err, seen, slot.Busy())

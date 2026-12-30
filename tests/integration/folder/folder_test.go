@@ -285,7 +285,7 @@ func (d *desktop) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(object)})
+	result, err := (owner.Writer{Settings: d.owner, Edit: settings.General(object)}).Change(context.Background(), owner.ChangeCommand{})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)

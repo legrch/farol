@@ -13,7 +13,7 @@ func TestFixtureRoundTripsAttemptState(t *testing.T) {
 		t.Fatal("fixture state lost", got)
 	}
 	Edit(p, func(f *Fixture) { f.Cancelling, f.Publication = false, "" })
-	if p.cancelling || p.publication != "" || p.collectionDone != done || p.Generation() != 4 {
+	if p.cancelling || p.execution.Publication != "" || p.collectionDone != done || p.Generation() != 4 {
 		t.Fatal("edit changed more than its fields")
 	}
 	if p.auditOnce == nil || p.auditLock == nil || (Fixture{}).Attempt().collectionDone != nil {

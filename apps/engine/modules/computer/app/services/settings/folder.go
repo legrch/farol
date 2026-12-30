@@ -25,12 +25,13 @@ func (r Folders) Current(ctx context.Context) *document.Object {
 	return presented(ctx, r.Settings)
 }
 
-func (r Folders) change(ctx context.Context, command ChangeCommand) connector.Recorded {
-	return made(ctx, r.Settings, command, sourced)
+func (r Folders) change(ctx context.Context, writer Writer) connector.Recorded {
+	writer.Settings = r.Settings
+	return writer.made(ctx, ChangeCommand{}, sourced)
 }
 
-func stateChange(rule func(settings.State) (settings.Delta, error)) ChangeCommand {
-	return ChangeCommand{Rule: settings.Ruled(rule)}
+func stateChange(rule func(settings.State) (settings.Delta, error)) Writer {
+	return Writer{Rule: settings.Ruled(rule)}
 }
 
 // Add approves a folder.
@@ -50,15 +51,15 @@ func (r Folders) Bind(ctx context.Context, command settings.BindCommand) connect
 
 // Verify records a verification, over the asked revision where one is asked.
 func (r Folders) Verify(ctx context.Context, verification capability.FolderVerification) connector.Recorded {
-	command := stateChange(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, verification.Command) })
-	command.Revision = verification.Revision
-	return r.change(ctx, command)
+	writer := stateChange(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, verification.Command) })
+	writer.Settings = r.Settings
+	return writer.made(ctx, ChangeCommand{Revision: verification.Revision}, sourced)
 }
 
 // Withdraw writes nothing where the observed evidence is already gone or the
 // desktop's admission is closed.
 func (r Folders) Withdraw(ctx context.Context, observations []settings.Observation, closed bool) connector.Recorded {
-	return r.change(ctx, ChangeCommand{Rule: settings.Withdrawal(observations), SkipUnchanged: true,
+	return r.change(ctx, Writer{Rule: settings.Withdrawal(observations), SkipUnchanged: true,
 		Admit: func() bool { return !closed }})
 }
 

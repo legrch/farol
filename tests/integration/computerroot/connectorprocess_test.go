@@ -74,7 +74,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
 	}
-	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Select: selected, Audit: command}))
+	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).ForStart(selected, nil).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Audit: command}))
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
