@@ -413,7 +413,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
-	_, _ = s.Withdraw(present, WithdrawCommand{Facts: func() Facts { return Facts{} }})
+	_, _ = For(s, func() Facts { return Facts{} }).Withdraw(present, WithdrawCommand{})
 	w, s = over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})

@@ -212,16 +212,20 @@ func (s *Service) doubt(ctx context.Context) {
 	}, s.deps.Now())
 }
 
-// HaltCommand stops the running connector for a change of the authority. With
-// Parent and Admit it is an original stop: Admit records it. It is asked with
-// the turn of the halt taken, so that no other halt runs between the record and
-// the close; false asks nothing more. With neither it is the ordinary halt,
-// which an original stop restricts. The caller holds the reservation and the
-// slot.
-type HaltCommand struct {
-	Parent string
-	Admit  func(context.Context) bool
+// forHalt binds the journal admission to one halt. The caller holds the
+// reservation and the slot. An ordinary halt has no admission.
+func (s *Service) forHalt(admit func(context.Context) bool) halter {
+	return authorityHalt{s: s, admit: admit}
 }
+
+type authorityHalt struct {
+	s     *Service
+	admit func(context.Context) bool
+}
+
+// HaltCommand stops the running connector for a change of authority. Parent
+// identifies the original stop whose admission must run under the halt lock.
+type HaltCommand struct{ Parent string }
 
 // HaltResult is its answer. Revision is that of the Stop this halt began, which
 // the confirmation it asks for must carry.
@@ -232,47 +236,17 @@ type HaltResult struct {
 }
 
 // Halt runs that halt. Once begun it runs to its end.
-func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
+func (h authorityHalt) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
+	s := h.s
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if (command.Parent == "") != (command.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
+	if (command.Parent == "") != (h.admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
 		return result, nil
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
-	closure, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: command.Parent, admit: command.Admit}, &result.Revision)
+	closure, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: command.Parent, admit: h.admit}, &result.Revision)
 	result.Closure, result.Confirmed = closure, end == haltConfirmed
-	return result, nil
-}
-
-// StopIdleCommand raises and confirms the lifecycle's Stop for a change of the
-// authority which finds no tunnel running. The caller holds the reservation.
-type StopIdleCommand struct{}
-
-// StopIdleResult is its answer. Asked is false where nothing was asked: without
-// the reservation, over an original stop or beside a tunnel that runs.
-type StopIdleResult struct{ Asked, Confirmed bool }
-
-// StopIdle takes the turn of a halt, so that no other stop begins between its
-// Stop and the confirmation. Once begun it runs to its end.
-func (s *Service) StopIdle(ctx context.Context, _ StopIdleCommand) (*StopIdleResult, error) {
-	kept := context.WithoutCancel(ctx)
-	result := &StopIdleResult{}
-	if !s.deps.Reservation.Stands(kept) {
-		return result, nil
-	}
-	s.turn.lock()
-	defer s.turn.unlock()
-	if !s.stopClear(kept) || s.deps.Tunnel.State().Running {
-		return result, nil
-	}
-	result.Asked = true
-	revision, err := s.deps.Lifecycle.BeginStop(kept)
-	result.Confirmed = err == nil && s.deps.Lifecycle.ConfirmStop(kept, revision) == nil
-	// It ends no session and no tunnel, so it never clears what a halt left.
-	if !result.Confirmed {
-		s.prove(false)
-	}
 	return result, nil
 }
 

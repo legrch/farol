@@ -685,24 +685,23 @@ func createOn(s *lifecycle.Service, ctx context.Context, input domainconversatio
 	return r.Conversation, err
 }
 
-// retired keeps the operation's value shape for the cases and holds its
-// contract: a refusal has no result, anything else has a retirement.
+// retired returns the original proof only on success.
 func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	out, err := lifecycle.Retire(ctx, s)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Retirement, nil
+	return out, nil
 }
 
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *handoff.Service, ctx context.Context, binding domainhandoff.Binding, id string, origin repo.CleanRetirement) (*domainhandoff.Publication, error) {
-	out, err := s.Capture(ctx, handoff.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	out, err := handoff.From(s, origin).Capture(ctx, handoff.CaptureCommand{Binding: binding, HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -734,8 +733,8 @@ func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Te
 	return out, nil
 }
 
-func consumeOnce(s *handoff.Service, ctx context.Context, publication domainhandoff.Publication, consumption domainhandoff.Consumption) (*handoff.ConsumeResult, error) {
-	out, err := s.Consume(ctx, handoff.ConsumeCommand{Publication: publication, Consumption: consumption})
+func consumeOnce(s *handoff.Service, ctx context.Context, publication domainhandoff.Publication, consumption domainhandoff.Consumption) (*handoff.Successor, error) {
+	out, err := handoff.Consume(ctx, s, publication, consumption)
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
 	}

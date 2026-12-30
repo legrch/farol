@@ -546,17 +546,17 @@ func (d *desktop) run(op string) (outcome service.Outcome) {
 		must(d.t, err)
 		held, err := settings.Held(snapshot.Document)
 		must(d.t, err)
-		result, err := d.service.Recover(ctx, service.RecoverCommand{
-			Original: service.Transport{Binding: *d.binding, Revision: held.Revision,
-				ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
-				RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration},
-			Observed: func() bool { return d.observing },
-			Resumed: func(context.Context) func() bool {
+		attempt := service.ForRecovery(d.service, func() bool { return d.observing },
+			func(context.Context) func() bool {
 				if !d.resumable {
 					return nil
 				}
 				return func() bool { return true }
-			},
+			})
+		result, err := attempt.Recover(ctx, service.RecoverCommand{
+			Original: service.Transport{Binding: *d.binding, Revision: held.Revision,
+				ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
+				RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration},
 		})
 		must(d.t, err)
 		return result.Outcome

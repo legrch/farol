@@ -12,7 +12,7 @@ import (
 func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	h := newConnectorHarness(t)
 	ctx := context.Background()
-	leased, err := For(h.c, h.slot, nil).Lease(ctx, LeaseQuery{})
+	lease, err := For(h.c, h.slot, nil).lease(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 			return err
 		}, "PROCESS_UNAVAILABLE"},
 		"cold": {func() error {
-			_, err := c.Cold(ctx, ColdQuery{Lease: leased.Lease, OperationID: "op", Request: request})
+			_, err := c.cold(ctx, lease, ReadQuery{OperationID: "op", Request: request})
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"cancel": {func() error {
@@ -46,8 +46,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"retain": {func() error {
-			_, err := c.Retain(ctx, RetainCommand{OperationID: "op", Attempt: p})
-			return err
+			return p.retain(ctx, c, "op")
 		}, "PROCESS_UNAVAILABLE"},
 	} {
 		if f := failureOf(t, tc.call()); f.Code != tc.code || f.Unknown {

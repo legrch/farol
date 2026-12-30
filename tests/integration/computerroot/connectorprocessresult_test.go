@@ -49,19 +49,15 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.I
 
 func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDouble, *connectorProcessNativeDouble, *connectorProcessObservation, processct.ReadRequest) {
 	t.Helper()
-	original, _, _, child, _ := connectorProcessFixture(t)
+	original, _, source, child, _ := connectorProcessFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: source, s: original, digest: strings.Repeat("a", 64)}
+	original.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, original, child)
 	child.terminal = true
-	current, err := original.processObservation(context.Background(), connectorSlotHandle(t, original))
-	if err != nil {
-		t.Fatal(err)
+	if snapshot := completeProcess(t, original, child, start.OperationID); snapshot.Publication != publisher.digest || publisher.result == nil {
+		t.Fatal("original collection failed", snapshot.CollectionErr)
 	}
-	_, snapshot := processSnapshot(original, start.OperationID)
-	captured, err := snapshot.Service.CaptureTerminal(context.Background(), processsvc.CaptureTerminalCommand{Current: current, Workspace: child})
-	if err != nil {
-		t.Fatal(err)
-	}
-	value := &captured.Terminal
+	value := publisher.result
 	s, access, journal, physical, input := connectorProcessFixture(t)
 	access.clock.now = access.clock.now.Add(16 * time.Second)
 	input.RuntimeId, input.ConnectorGeneration = "successor-runtime", "9007199254740994"
@@ -159,7 +155,7 @@ func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); err == nil {
+	if snapshot := completeProcess(t, s, child, start.OperationID); snapshot.CollectionErr == nil {
 		t.Fatal("lost publication accepted")
 	}
 	reads := child.reads
@@ -180,10 +176,9 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
-			slot := connectorSlotHandle(t, s)
 			publish := func() {
 				child.afterRead, child.afterProbe = nil, nil
-				_, err := s.retainProcess(context.Background(), slot, start.OperationID)
+				err := completeProcess(t, s, child, start.OperationID).CollectionErr
 				if (when == "known-during-child") != (err == nil) {
 					t.Fatal("publication fixture did not reach intended outcome", err)
 				}
@@ -245,14 +240,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				t.Fatal(err)
 			}
 			if fault == "lease-deadline" {
-				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
-			}
-			record, snapshot := processSnapshot(s, start.OperationID)
-			guard := processsvc.Guard(s.Commands().Connector(), selected, start.OperationID, record.Process)
-			contract, _ := processct.New(snapshot.Service)
-			observer, err := contract.ConnectorObserver(guard, child)
-			if err != nil {
-				t.Fatal(err)
+				access.clock.now = selected.lease.Deadline().Add(-20 * time.Millisecond)
 			}
 			type result struct {
 				out *processct.ReadResponse
@@ -260,7 +248,10 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			}
 			read := make(chan result, 1)
 			go func() {
-				out, err := observer.Read(waiting, processct.ReadRequest{Handle: start.Handle})
+				on := processsvc.For(s.Commands().Connector(), selected, nil)
+				out, err := processct.ConnectorRead(on.Read(waiting, processsvc.ReadQuery{
+					OperationID: start.OperationID, Request: processsvc.OutputCommand{Handle: start.Handle},
+				}))
 				read <- result{out, err}
 			}()
 			select {

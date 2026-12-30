@@ -35,10 +35,10 @@ func change(t *testing.T, s *Service, w *world, text string) *ChangeResult {
 func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	s, w := open(t)
 	var second *ChangeResult
-	var start *HoldResult
+	var start func()
 	w.on["apply"] = func() {
 		second = change(t, s, w, rename)
-		start, _ = s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart})
+		start, _ = (Reservation{Authority: s}).hold(ConnectorStart)
 	}
 	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
 		t.Fatal(first.Status, first.Code)
@@ -47,7 +47,7 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 		second.HeldBy != AuthorityChange || second.Running != "computer.rename" {
 		t.Fatal("a second change", second.Status, second.Code, second.Held)
 	}
-	if start.Release != nil {
+	if start != nil {
 		t.Fatal("a start beside a change")
 	}
 	if !slices.Equal(w.asked, []string{"status", "begin", "confirm", "apply"}) {
@@ -74,9 +74,9 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 		for _, text := range []string{rename, folder} {
 			s, w := open(t)
 			w.on["looked"] = func() {
-				held, _ := s.Hold(context.Background(), HoldCommand{Holder: row.holder})
+				held, _ := (Reservation{Authority: s}).hold(row.holder)
 				row.activate(w)
-				held.Release()
+				held()
 			}
 			got := change(t, s, w, text)
 			if got.Status != Refused || got.Code != row.code || got.Applied || w.asked != nil {
@@ -174,15 +174,15 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("a refused revocation ended a check", got.Code)
 	}
 	w.checking = false
-	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || s.taken() {
+	if release, refused := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || s.taken() {
 		t.Fatal("a key change", refused.Code)
 	}
 	w.closed = false
-	reserved, _ := s.Reserve(ctx, ReserveCommand{})
-	if reserved.Release == nil {
+	release, reserved := (Reservation{Authority: s}).ReserveKeyChange(ctx)
+	if release == nil {
 		t.Fatal("an open desktop still refuses", reserved.Code)
 	}
-	reserved.Release()
+	release()
 	got, err := s.Change(ctx, ChangeCommand{Command: command(t, rename), Apply: func(context.Context) (connector.Recorded, error) {
 		w.closed = true
 		return connector.Recorded{Status: Done}, nil
@@ -244,7 +244,7 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a holder": {remove, func(_ *world, s *Service) {
-			_, _ = s.Hold(context.Background(), HoldCommand{Holder: AuthorityChange})
+			_, _ = (Reservation{Authority: s}).hold(AuthorityChange)
 		}, codeTransition},
 	} {
 		s, w := open(t)

@@ -61,7 +61,6 @@ func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 		"no stop restriction":  func(h *harness, _ *CloseCommand) { h.service.restriction = nil },
 		"stop pending":         func(h *harness, _ *CloseCommand) { h.stop.restricted = true },
 		"crossed binding":      func(_ *harness, c *CloseCommand) { c.Binding.RuntimeID = "other" },
-		"no acknowledgement":   func(_ *harness, c *CloseCommand) { c.Acknowledge = nil },
 		"claimed operation ID": func(h *harness, _ *CloseCommand) { h.root.claimErr = errors.New("claimed") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -88,6 +87,19 @@ func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 				t.Fatal("refused close changed the slot")
 			}
 		})
+	}
+}
+
+func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
+	h := newHarness(t)
+	slot := h.open("first")
+	h.calls.take()
+	_, err := For(h.service, nil).Close(context.Background(), CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true})
+	if !errors.Is(err, errUnavailable) || h.service.current != slot || slot.Closing() {
+		t.Fatal("close without acknowledgement", err)
+	}
+	if calls := h.calls.take(); len(calls) != 0 {
+		t.Fatal("unexpected close effects", calls)
 	}
 }
 
@@ -252,17 +264,25 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 // slot stays closed and its origin is kept, but no digest can verify it.
 func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
 	h := newHarness(t)
+	h.open("earlier")
+	if _, err := For(h.service, func(string) (string, error) { return "digest-earlier", nil }).Close(context.Background(), CloseCommand{OperationID: "close-earlier",
+		Binding: h.binding, OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent-earlier"}); err != nil {
+		t.Fatal(err)
+	}
 	h.open("first")
-	_, err := h.close("close", func(c *CloseCommand) {
-		c.OriginalStopParent = "parent"
-		c.Acknowledge = func(string) (string, error) { return "", errors.New("encode") }
-	})
+	failed := func(string) (string, error) { return "", errors.New("encode") }
+	_, err := For(h.service, failed).Close(context.Background(), CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
+		OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent"})
 	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
 	q := VerifyOriginalCloseQuery{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
 	if _, err := h.service.VerifyOriginalClose(context.Background(), q); !errors.Is(err, errUnavailable) {
 		t.Fatal("verified an unacknowledged Close", err)
+	}
+	earlier := VerifyOriginalCloseQuery{ParentID: "parent-earlier", OperationID: "close-earlier", ReceiptDigest: "digest-earlier", BackendGeneration: "backend", RuntimeID: "runtime"}
+	if _, err := h.service.VerifyOriginalClose(context.Background(), earlier); !errors.Is(err, errUnavailable) {
+		t.Fatal("the receipt of an earlier Close answers for this one", err)
 	}
 }
 
@@ -278,8 +298,7 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	h.calls.take()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, err := h.service.Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
-		Acknowledge: func(string) (string, error) { return "", nil }})
+	_, err := For(h.service, func(string) (string, error) { return "", nil }).Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}

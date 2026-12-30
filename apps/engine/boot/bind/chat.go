@@ -59,7 +59,7 @@ func Chat(services ChatServices) invocation.Group {
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
 			turnrpc.New(services.Turns, services.Sender).Register(server)
-			readrpc.New(services.Reads, reads).Register(server)
+			readrpc.New(readapp.Submissions{Service: services.Reads}, reads).Register(server)
 			browserrpc.New(services.Browser).Register(server)
 		},
 		Procedures: []string{

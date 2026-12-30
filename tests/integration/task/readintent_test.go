@@ -1178,25 +1178,25 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 		return nil, err
 	}
 	requested := in.Requested
-	out, err := s.intents.Resolve(ctx, intentsvc.ResolveCommand{OperationID: operation, Receipt: in.Admission, Digest: sha256.Sum256(raw),
-		Request: intentdomain.Request{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, Mode: requested.Mode},
-		Catalogue: func() (computerpeer.IntentCatalogue, error) {
-			asked := &chatv1.ReadSubmit{}
-			shown, err := json.Marshal(map[string]any{"policy": in.Policy, "profiles": in.Profiles})
-			if err != nil {
-				return nil, err
-			}
-			if err := protojson.Unmarshal(shown, asked); err != nil {
-				return nil, err
-			}
-			var cmd readsvc.SubmitCommand
-			err = turnrpc.ConfigureRead(asked, &cmd)
-			if err != nil {
-				return nil, err
-			}
-			return readCatalogue{cmd.Policy, cmd.Profiles}, nil
-		},
-		Valid: func(intentdomain.Capture) bool { return true }})
+	resolver := intentsvc.Previews{Service: s.intents}.For(func() (computerpeer.IntentCatalogue, error) {
+		asked := &chatv1.ReadSubmit{}
+		shown, err := json.Marshal(map[string]any{"policy": in.Policy, "profiles": in.Profiles})
+		if err != nil {
+			return nil, err
+		}
+		if err := protojson.Unmarshal(shown, asked); err != nil {
+			return nil, err
+		}
+		var cmd readsvc.SubmitCommand
+		err = turnrpc.ConfigureRead(asked, &cmd)
+		if err != nil {
+			return nil, err
+		}
+		return readCatalogue{cmd.Policy, cmd.Profiles}, nil
+	},
+		func(intentdomain.Capture) bool { return true })
+	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{OperationID: operation, Receipt: in.Admission, Digest: sha256.Sum256(raw),
+		Request: intentdomain.Request{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, Mode: requested.Mode}})
 	if err != nil {
 		return nil, err
 	}

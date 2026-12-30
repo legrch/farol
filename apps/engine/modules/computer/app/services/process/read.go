@@ -23,7 +23,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	if !c.valid(query.OperationID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	leased, err := on.Lease(ctx, LeaseQuery{})
+	lease, err := on.lease(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,18 +51,18 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		}
 	})
 	if stored {
-		return c.Cold(ctx, ColdQuery{Lease: leased.Lease, OperationID: operation, Request: query.Request})
+		return c.cold(ctx, lease, query)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if kept != nil {
-		return c.stored(ctx, leased.Lease, operation, retained, *kept, facts, workspace, query.Request)
+		return c.stored(ctx, lease, operation, retained, *kept, facts, workspace, query.Request)
 	}
 	if service == nil || workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	observer, err := newConnectorObserver(service, &guard{ReadLease: leased.Lease, c: c, operation: operation, original: retained}, workspace)
+	observer, err := NewConnectorObserver(service, c.guard(lease, operation, retained), workspace)
 	if err != nil {
 		return nil, engine(err)
 	}

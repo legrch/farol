@@ -391,12 +391,14 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				t.Fatal("served before the file was read back")
 			}
 			// Another holder of the authority: nothing is published beside it.
-			held, err := c.authority.Hold(ctx, authoritysvc.HoldCommand{Holder: authoritysvc.ConnectorStart})
-			must(t, err)
+			held, ok := (authoritysvc.Reservation{Authority: c.authority}).HoldStart(ctx)
+			if !ok {
+				t.Fatal("start refused")
+			}
 			if !c.stays() {
 				t.Fatal("published beside a holder of the authority")
 			}
-			held.Release()
+			held()
 			// The file still cannot be read: nothing is served.
 			c.file.set(func() { c.file.failing = 1 << 20 })
 			if !c.stays() {

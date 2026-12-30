@@ -64,18 +64,58 @@ var (
 	_ capability.ChangeReservation = Reservation{}
 )
 
-// ReserveKeyChange takes the reservation and the connector's slot.
+// ReserveKeyChange takes the reservation and the connector's slot for a change of the
+// connector key. An unfinished original stop refuses it, and so does a desktop
+// that quits.
 func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Recorded) {
-	refused := connector.Recorded{Status: connector.RecordRefused, Code: codeTransition}
-	if r.Authority == nil {
-		return nil, refused
+	s := r.Authority
+	if s == nil {
+		return nil, connector.Recorded{Status: connector.RecordRefused, Code: codeTransition}
 	}
-	result, err := r.Authority.Reserve(ctx, ReserveCommand{})
-	if err != nil {
-		// Nothing was asked of the key or the settings.
-		return nil, refused
+	ctx = context.WithoutCancel(ctx)
+	release, _ := s.try(AuthorityChange, admission.Configure)
+	if release == nil {
+		return nil, recorded(s.refused(ctx, codeTransition))
 	}
-	return result.Release, connector.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
+	// Until the reservation is granted, every way out gives it back, a panic of
+	// a port included.
+	granted := false
+	defer func() {
+		if !granted {
+			release()
+		}
+	}()
+	if s.deps.Desktop.Closed() {
+		return nil, recorded(s.refused(ctx, codeTransition))
+	}
+	free, claimed := s.deps.Connector.Claim()
+	if !claimed {
+		return nil, recorded(s.refused(ctx, codeRunning))
+	}
+	defer func() {
+		if !granted {
+			free()
+		}
+	}()
+	switch ledger, err := s.deps.Stops.Status(ctx); {
+	case ledger.Pending():
+		// The reservation is held here, so no change is under way that would
+		// finish it. Also where the journal cannot be read, by what it last knew.
+		return nil, recorded(s.refused(ctx, codeStopUnfinished))
+	case err != nil:
+		return nil, recorded(s.refused(ctx, codeTransition))
+	}
+	both := func() {
+		defer release()
+		free()
+	}
+	reserved := recorded(s.answer(ctx, Done, ""))
+	granted = true
+	return both, reserved
+}
+
+func recorded(result Outcome) connector.Recorded {
+	return connector.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
 }
 
 // HoldSettled takes the reservation and the connector's slot, as a change of
@@ -86,42 +126,59 @@ func (r Reservation) HoldSettled(ctx context.Context) (func(), bool) {
 	return release, release != nil
 }
 
-// HoldPublication takes the reservation for a publication the desktop asked for,
-// or answers the code of what refuses it.
+// HoldPublication takes the reservation for the current approval.
+// A connector's core serves only
+// the publication it began with, so while one starts or runs the publication is
+// refused, before anything is withdrawn. Neither a closed desktop nor an
+// unfinished original stop is asked about: a new host publishes before the
+// desktop said what it knows, and the settings owner answers for the stop.
 func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
-	if r.Authority == nil {
+	s := r.Authority
+	if s == nil {
 		return nil, codeTransition
 	}
-	result, err := r.Authority.ReservePublication(ctx, ReservePublicationCommand{})
-	if err != nil {
-		return nil, codeTransition
+	ctx = context.WithoutCancel(ctx)
+	release, held := s.try(AuthorityChange, "")
+	// Until the reservation is granted, every way out gives it back, a panic of
+	// a port included.
+	granted := false
+	defer func() {
+		if release != nil && !granted {
+			release()
+		}
+	}()
+	switch {
+	// Asked under the reservation, where no start can begin any more. A start that
+	// saves a key first runs under the reservation of that change.
+	case held.HeldBy == ConnectorStart || s.deps.Connector.Starting() || s.deps.Connector.Running():
+		return nil, s.refused(ctx, admission.ConnectorStop).Code
+	case release == nil:
+		return nil, s.refused(ctx, codeTransition).Code
 	}
-	return result.Release, result.Code
+	answer := s.answer(ctx, Done, "")
+	granted = true
+	return release, answer.Code
+}
+
+// hold also protects the end of a start after Quit. Callers admitting new work check the desktop.
+func (r Reservation) hold(holder Holder) (func(), Held) {
+	if r.Authority == nil || (holder != AuthorityChange && holder != ConnectorStart) {
+		return nil, Held{}
+	}
+	return r.Authority.try(holder, "")
 }
 
 // HoldChange takes the reservation for one change that its own owner makes and
 // stops nothing. False where another holds it.
-func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {
-	if r.Authority == nil {
-		return nil, false
-	}
-	held, err := r.Authority.Hold(ctx, HoldCommand{Holder: AuthorityChange})
-	if err != nil || held.Release == nil {
-		return nil, false
-	}
-	return held.Release, true
+func (r Reservation) HoldChange(context.Context) (func(), bool) {
+	release, _ := r.hold(AuthorityChange)
+	return release, release != nil
 }
 
 // HoldStart takes the reservation for a connector start.
-func (r Reservation) HoldStart(ctx context.Context) (func(), bool) {
-	if r.Authority == nil {
-		return nil, false
-	}
-	result, err := r.Authority.Hold(ctx, HoldCommand{Holder: ConnectorStart})
-	if err != nil || result.Release == nil {
-		return nil, false
-	}
-	return result.Release, true
+func (r Reservation) HoldStart(context.Context) (func(), bool) {
+	release, _ := r.hold(ConnectorStart)
+	return release, release != nil
 }
 
 // Held reports that somebody holds it now; an owner that cannot say is held.

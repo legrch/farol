@@ -20,6 +20,10 @@ type guard struct {
 	original  *Attempt
 }
 
+func (c *Connector) guard(lease *ReadLease, operation string, original *Attempt) *guard {
+	return &guard{ReadLease: lease, c: c, operation: operation, original: original}
+}
+
 // current runs with the ledger Gate held. Only the original, still-running
 // publication has a wait witness. A finished attempt without its ACK stays
 // unknown.

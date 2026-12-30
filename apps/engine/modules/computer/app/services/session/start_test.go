@@ -260,7 +260,7 @@ type startSessions struct {
 	got  []any
 	open *OpenResult
 	// onClose runs inside Close, before it answers.
-	onClose func(CloseCommand) error
+	onClose func(func(string) (string, error)) error
 	// limit answers OpenLimit where a test has something to say of it.
 	limit func(context.Context) (*OpenLimitResult, error)
 }
@@ -288,10 +288,10 @@ func (s *startSessions) Settle(_ context.Context, cmd SettleCommand) (*SettleRes
 	return &SettleResult{}, nil
 }
 
-func (s *startSessions) Close(_ context.Context, cmd CloseCommand) (*CloseResult, error) {
+func (s *startSessions) close(_ context.Context, cmd CloseCommand, acknowledge func(string) (string, error)) (*CloseResult, error) {
 	s.got = append(s.got, cmd)
 	if s.onClose != nil {
-		if err := s.onClose(cmd); err != nil {
+		if err := s.onClose(acknowledge); err != nil {
 			return nil, err
 		}
 	}
@@ -445,9 +445,9 @@ type closes struct {
 	commands []CloseCommand
 }
 
-func (c *closes) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) {
+func (c *closes) close(ctx context.Context, command CloseCommand, acknowledge func(string) (string, error)) (*CloseResult, error) {
 	c.commands = append(c.commands, command)
-	return c.StartSessions.Close(ctx, command)
+	return c.StartSessions.close(ctx, command, acknowledge)
 }
 
 // timed records what was left of each close's own bound.
@@ -456,13 +456,13 @@ type timed struct {
 	left []time.Duration
 }
 
-func (s *timed) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) {
+func (s *timed) close(ctx context.Context, command CloseCommand, acknowledge func(string) (string, error)) (*CloseResult, error) {
 	deadline, bounded := ctx.Deadline()
 	if !bounded || ctx.Err() != nil {
 		return nil, errors.New("closed under no bound of its own")
 	}
 	s.left = append(s.left, time.Until(deadline))
-	return s.StartSessions.Close(ctx, command)
+	return s.StartSessions.close(ctx, command, acknowledge)
 }
 
 // unending waits for its context to end, as a chat or a publication which does
@@ -517,13 +517,13 @@ func (h *heldSessions) Open(_ context.Context, command OpenCommand) (*OpenResult
 			ConnectorGeneration: command.ConnectorGeneration}}}}, nil
 }
 
-func (h *heldSessions) Close(_ context.Context, command CloseCommand) (*CloseResult, error) {
+func (h *heldSessions) close(_ context.Context, command CloseCommand, acknowledge func(string) (string, error)) (*CloseResult, error) {
 	h.closes.Add(1)
 	h.asked <- "close"
 	if err := <-h.answer; err != nil {
 		return nil, err
 	}
-	_, err := command.Acknowledge("settled")
+	_, err := acknowledge("settled")
 	return &CloseResult{Recovery: "settled"}, err
 }
 
@@ -618,8 +618,8 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	ctx := context.Background()
 	s, _ := started(t)
 	from := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
-	sessions := &startSessions{open: openedAs(from), onClose: func(cmd CloseCommand) error {
-		_, err := cmd.Acknowledge("settled")
+	sessions := &startSessions{open: openedAs(from), onClose: func(acknowledge func(string) (string, error)) error {
+		_, err := acknowledge("settled")
 		return err
 	}}
 	s.Sessions = sessions

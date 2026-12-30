@@ -9,24 +9,25 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// ConsumeCommand consumes the recorded terminated publication for one successor.
-type ConsumeCommand struct {
-	Publication domainhandoff.Publication
-	Consumption domainhandoff.Consumption
-}
-
-// ConsumeResult pairs proof with the ONLY next scope consumed in durable storage.
-// Existing CleanRetirement cannot inspect NewAfterRetirement's next argument:
-// trusted boot MUST pass this exact Scope to that constructor. Never expose proof
-// through wire DTOs. Lost launch/open/handshake cannot replay Consume.
-type ConsumeResult struct {
-	Scope   journal.Scope
-	Proof   repo.CleanRetirement
+// Successor holds one shared, single-use proof for the exact consumed scope.
+// Copies must share the same spent flag, even when the journal constructor fails.
+type Successor struct {
+	*retainedOrigin
+	scope   journal.Scope
 	History *HistoryOrigin
 }
 
-func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResult, error) {
-	p, c := cmd.Publication, cmd.Consumption
+// Succeed hands the journal the original proof and its paired scope.
+// The journal consumes the proof under the handoff guard after publication.
+func (s *Successor) Succeed(ctx context.Context, opening repo.JournalOpening) error {
+	return opening.Succeed(ctx, s.scope, s.retainedOrigin)
+}
+
+// Scope identifies the only generation admitted by this consumption.
+func (s *Successor) Scope() journal.Scope { return s.scope }
+
+// Consume durably claims the terminated publication for one successor.
+func Consume(ctx context.Context, s *Service, p domainhandoff.Publication, c domainhandoff.Consumption) (*Successor, error) {
 	if s == nil || s.guard == nil {
 		return nil, Invalid
 	}
@@ -47,7 +48,11 @@ func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResu
 	if err != nil {
 		return nil, err
 	}
-	return &ConsumeResult{Scope: c.Next, Proof: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard}, History: &HistoryOrigin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}}}, nil
+	return &Successor{
+		retainedOrigin: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard},
+		scope:          c.Next,
+		History:        &HistoryOrigin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}},
+	}, nil
 }
 
 type retainedOrigin struct {

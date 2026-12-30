@@ -308,8 +308,7 @@ func (r *nativeRuntime) begin(ctx context.Context, earlier lifecyclesvc.BeginCom
 	if err != nil {
 		return descriptor.HeldBy(err, another)
 	}
-	earlier.Start = start
-	_, err = r.launch.lifetime.Begin(ctx, earlier)
+	_, err = lifecyclesvc.Starting(r.launch.lifetime, start, r.settleStop).Begin(ctx, earlier)
 	return descriptor.HeldBy(err, another)
 }
 

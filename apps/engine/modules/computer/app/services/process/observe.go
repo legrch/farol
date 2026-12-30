@@ -51,7 +51,7 @@ type Observer struct {
 // connector lifetime does not inherit this process. No body IDs map authority.
 // The original operation, seal, handle, invocation and execution deadline remain
 // unchanged. Construction performs no admission, owner IO or process effects.
-func newObserver(s *Service, current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func (s *Service) newObserver(current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
 	if s == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

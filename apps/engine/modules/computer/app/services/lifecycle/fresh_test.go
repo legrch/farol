@@ -23,7 +23,7 @@ func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
 	admit := func(context.Context) error {
 		return errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600))
 	}
-	_, err := s.Fresh(ctx, FreshCommand{Admit: admit})
+	_, err := Starting(s, admit, nil).Fresh(ctx, FreshCommand{})
 	if !errors.Is(err, fences.ErrShell) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
@@ -33,21 +33,21 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	s, repo, root := fixture(t)
 	stop(t, s)
 	other, _, _ := at(t, root)
-	admit := func(inner error) FreshCommand {
-		return FreshCommand{Admit: func(ctx2 context.Context) error {
+	admit := func(inner error) Startup {
+		return Starting(other, func(ctx2 context.Context) error {
 			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, domain.ErrMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
-		}}
+		}, nil)
 	}
-	if _, err := other.Fresh(ctx, admit(errDisk)); !errors.Is(err, errDisk) {
+	if _, err := admit(errDisk).Fresh(ctx, FreshCommand{}); !errors.Is(err, errDisk) {
 		t.Fatal(err)
 	}
 	if got := observe(t, other); !got.Unconfirmed {
 		t.Fatal("a failed start passed the stop", got)
 	}
-	result, err := other.Fresh(ctx, admit(nil))
+	result, err := admit(nil).Fresh(ctx, FreshCommand{})
 	if err != nil || result.Interrupted {
 		t.Fatal(result, err)
 	}
@@ -73,13 +73,10 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	start := func(t *testing.T) *FreshResult {
 		t.Helper()
 		s, _, _ := at(t, root)
-		result, err := s.Fresh(ctx, FreshCommand{
-			Admit: func(context.Context) error { return nil },
-			Inherited: func(_ context.Context, proven bool) (bool, error) {
-				asked = append(asked, proven)
-				return pending && !proven, nil
-			},
-		})
+		result, err := Starting(s, func(context.Context) error { return nil }, func(_ context.Context, proven bool) (bool, error) {
+			asked = append(asked, proven)
+			return pending && !proven, nil
+		}).Fresh(ctx, FreshCommand{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,10 +112,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 // has started by then.
 func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
 	s, _, _ := fixture(t)
-	_, err := s.Fresh(ctx, FreshCommand{
-		Admit:     func(context.Context) error { return nil },
-		Inherited: func(context.Context, bool) (bool, error) { return false, errDisk },
-	})
+	_, err := Starting(s, func(context.Context) error { return nil }, func(context.Context, bool) (bool, error) { return false, errDisk }).Fresh(ctx, FreshCommand{})
 	if !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}

@@ -14,8 +14,7 @@ import (
 // SubmitCommand asks for the one Send of the held preview under the facts of
 // now. Saved: the saved conversation is still the one the preview was made
 // beside. Confirmed: the owner was shown that the account is approved. Policy,
-// Profiles and Request select the model, Digest is that of the three, and Valid
-// judges whether the selection can be answered.
+// Profiles and Request select the model. Digest covers all three.
 type SubmitCommand struct {
 	OperationID, ID string
 	Facts           task.Facts
@@ -25,7 +24,6 @@ type SubmitCommand struct {
 	Profiles        []domainselection.BrowserProfile
 	Request         domainselection.ModelRequest
 	Digest          [32]byte
-	Valid           func(domainselection.Capture) bool
 }
 
 // SubmitResult has the queued turn where Started: it was sent, found no free page
@@ -43,11 +41,29 @@ type Started struct {
 	Capture domainselection.Capture
 }
 
+// Submitter sends one preview with the caller's wire check.
+type Submitter interface {
+	Submit(context.Context, SubmitCommand) (*SubmitResult, error)
+}
+
+type submission struct {
+	*Service
+	valid func(domainselection.Capture) bool
+}
+
+// Submissions exposes the preview operations with a separate check for each send.
+type Submissions struct{ *Service }
+
+// For binds the answer check to one submission.
+func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
+	return submission{p.Service, valid}
+}
+
 // Submit judges the preview, takes the model, turns the intent into a turn and
 // sends it. Up to the turn a refusal leaves nothing queued and the preview as it
 // is. From there on the preview is given to its Send: a failure is unknown and
 // nothing is asked again.
-func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
+func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
 	held, err := s.take()
 	if err != nil {
 		return nil, err
@@ -124,7 +140,7 @@ func (s *Service) judge(ctx context.Context, cmd SubmitCommand) (over *failure.E
 }
 
 // start captures the model and turns the intent into its queued turn.
-func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (*Started, error) {
+func (s submission) start(ctx context.Context, cmd SubmitCommand, held *preview) (*Started, error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
 		return nil, rules.ErrRefused
@@ -155,13 +171,13 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	return &Started{Turn: turn, Capture: capture}, nil
 }
 
-func (s *Service) choose(cmd SubmitCommand, account string) (domainselection.Capture, error) {
+func (s submission) choose(cmd SubmitCommand, account string) (domainselection.Capture, error) {
 	chosen, err := s.parts.Models.Resolve(cmd.Policy, cmd.Request, cmd.Profiles, account)
 	if err != nil {
 		return domainselection.Capture{}, err
 	}
 	capture := *chosen
-	if !cmd.Valid(capture) {
+	if !s.valid(capture) {
 		return domainselection.Capture{}, rules.ErrRefused
 	}
 	return capture, nil

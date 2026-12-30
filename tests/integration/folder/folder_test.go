@@ -624,7 +624,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":
-		result, err := s.Withdraw(ctx, service.WithdrawCommand{Facts: func() service.Facts { return d.facts }})
+		result, err := service.For(s, func() service.Facts { return d.facts }).Withdraw(ctx, service.WithdrawCommand{})
 		must(d.t, err)
 		drifts := []string{}
 		for _, drift := range result.Drifts {

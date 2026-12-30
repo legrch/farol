@@ -46,7 +46,7 @@ var errStopAbsent = errors.New("connector_original_stop_absent")
 // StartSessions is the Service's side of a start's session.
 type StartSessions interface {
 	Open(context.Context, OpenCommand) (*OpenResult, error)
-	Close(context.Context, CloseCommand) (*CloseResult, error)
+	close(context.Context, CloseCommand, func(string) (string, error)) (*CloseResult, error)
 	Settle(context.Context, SettleCommand) (*SettleResult, error)
 	OpenLimit(context.Context, OpenLimitQuery) (*OpenLimitResult, error)
 }

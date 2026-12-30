@@ -249,8 +249,8 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 		code  string
 	}{
 		"reserved": {func(_ *around, admit *authorityapp.Service) {
-			if _, err := admit.Hold(context.Background(), authorityapp.HoldCommand{Holder: authorityapp.ConnectorStart}); err != nil {
-				panic(err)
+			if _, ok := (authorityapp.Reservation{Authority: admit}).HoldStart(context.Background()); !ok {
+				panic("start refused")
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},

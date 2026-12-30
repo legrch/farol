@@ -357,7 +357,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
 				workspace := workspaceFixture(f.s, read)
-				observer, err := newConnectorObserver(f.s, current, workspace)
+				observer, err := NewConnectorObserver(f.s, current, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -365,12 +365,9 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if out, err := observer.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
 				}
-				if out, err := captureTerminal(context.Background(), f.s, current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
-					t.Fatal("public terminal capture bypassed the READ guard", err)
-				}
 				ordinary := readAuthority(f.clock, f.lease.execution)
 				ordinary.revoked = true
-				originalObserver, err := newObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
+				originalObserver, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -632,5 +629,90 @@ func TestOwnedTerminalMaximumSingleStreamAndImmutableExitCode(t *testing.T) {
 				t.Fatal("exit code remained aliased to child memory")
 			}
 		})
+	}
+}
+
+// Paged output, clocks, authority and physical roots are explicit doubles.
+// No process, native filesystem, persistence or provider qualification here.
+type terminalChildDouble struct {
+	stdout, stderr []byte
+	reads, cancels int
+	pageBytes      int
+	running        bool
+	mutate         func(int, *Observation)
+}
+
+func (*terminalChildDouble) Handle() string { return "owned-child" }
+
+func (c *terminalChildDouble) Cancel(context.Context) (*CancelReceipt, error) {
+	c.cancels++
+	return nil, &NativeFailure{Unknown: true}
+}
+
+func (c *terminalChildDouble) Read(_ context.Context, w Window) (*Observation, error) {
+	c.reads++
+	limit := c.pageBytes
+	if limit == 0 {
+		limit = WindowBytes
+	}
+	window := func(data []byte, offset uint64) []byte {
+		if offset > uint64(len(data)) {
+			return nil
+		}
+		end := min(offset+uint64(limit), uint64(len(data)))
+		return data[offset:end]
+	}
+	code := 4
+	out := &Observation{Handle: c.Handle(), Root: RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
+		Stdout: window(c.stdout, w.StdoutOffset), Stderr: window(c.stderr, w.StderrOffset),
+		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr))}
+	out.StdoutNext, out.StderrNext = w.StdoutOffset+uint64(len(out.Stdout)), w.StderrOffset+uint64(len(out.Stderr))
+	if c.running {
+		out.Root, out.Waited, out.ExitCode = RootRunning, false, nil
+		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = CleanupPending, CleanupPending, false
+	}
+	if c.mutate != nil {
+		c.mutate(c.reads, out)
+	}
+	return out, nil
+}
+
+func TestRootWaitIsNotCohortTerminal(t *testing.T) {
+	s, _, _, _, p := setup(t)
+	start(t, s)
+	code := 0
+	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified, OutputDrained: true}
+	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
+	if err != nil || out.State != Unknown || !out.Observation.Waited {
+		t.Fatalf("false terminal: %v %v", out, err)
+	}
+	p.child.observation.DescendantCleanup = CleanupConfirmed
+	out, err = s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
+	if err != nil || out.State != Unknown {
+		t.Fatal("cleared unknown using later positive")
+	}
+}
+
+func TestQualifiedBoundaryDoubleCanSupplyTerminalFacts(t *testing.T) {
+	s, _, _, _, p := setup(t)
+	start(t, s)
+	code := 0
+	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
+	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
+	if err != nil || out.State != Terminal {
+		t.Fatal(out, err)
+	}
+	// A parser positive only. The real direct producer never supplies cohort proof.
+}
+
+func TestRootExitWithIncompleteOutputCannotBeTerminal(t *testing.T) {
+	s, _, _, _, p := setup(t)
+	start(t, s)
+	code := 0
+	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}
+	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
+	if err != nil || out.State != Unknown {
+		t.Fatal("unqualified output drain became terminal")
 	}
 }

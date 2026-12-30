@@ -180,12 +180,12 @@ func (a *storageArea) journalLimits() chatrepo.Limits {
 
 // openJournal opens this start's journal the one way Chat selects for it.
 func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
-	return chathandoff.OpenJournal(ctx, chathandoff.JournalCommand{Fresh: a.owned.fresh != nil, HostLifetimeID: a.launch.HostLifetimeID,
-		Strict: func(ctx context.Context) (err error) {
+	return chathandoff.OpenJournal(ctx, a.owned.fresh != nil, a.launch.HostLifetimeID,
+		func(ctx context.Context) (err error) {
 			a.owned.journal, err = chatrepo.New(ctx, a.journalRoot(), a.journalLimits())
 			return err
 		},
-		Handoff: func(ctx context.Context) error { return a.openHandoff(ctx, chats) }})
+		func(ctx context.Context) error { return a.openHandoff(ctx, chats) })
 }
 
 // openHandoff opens this backend's handoff, wires its retirement, then opens
@@ -207,7 +207,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	chats.handoffs, chats.binding = owner, binding
 	a.owned.retirement = chats.retirement()
 	journal := &chatrepo.Opening{Root: a.journalRoot(), Limits: a.journalLimits()}
-	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed, NewAttempt: envelope.NewID, Journal: journal})
+	opened, err := chathandoff.OpenWith(owner, journal, envelope.NewID).Open(ctx, chathandoff.OpenCommand{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
 	if err != nil {
 		return err
 	}

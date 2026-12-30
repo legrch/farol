@@ -11,18 +11,16 @@ import (
 
 // engine is what this contract asks of one operation's process service.
 type engine interface {
+	processsvc.ObserverFactory
 	Prepare(context.Context, processsvc.PrepareCommand) (*processsvc.PrepareResult, error)
 	Dispatch(context.Context, processsvc.DispatchCommand) (*processsvc.DispatchResult, error)
 	Output(context.Context, processsvc.OutputCommand) (*processsvc.OutputResult, error)
 	Stop(context.Context, processsvc.StopCommand) (*processsvc.StopResult, error)
-	Observer(context.Context, processsvc.ObserverQuery) (*processsvc.ObserverResult, error)
-	ConnectorObserver(context.Context, processsvc.ConnectorObserverQuery) (*processsvc.ConnectorObserverResult, error)
 }
 
 type Contract struct{ service engine }
 
 func New(service engine) (*Contract, error) {
-	// A nil service must stay absent so that the constructor refuses it.
 	if service == nil || service == (*processsvc.Service)(nil) {
 		return nil, &Failure{Code: "PROCESS_UNAVAILABLE", Outcome: "refused", Retry: "never"}
 	}

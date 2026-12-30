@@ -78,9 +78,3 @@ func (f Fixture) write(p *Attempt) {
 		p.auditDone = f.AuditDone
 	}
 }
-
-// Guard is a test seam: the ledger-reconciling READ authority a live read
-// of original uses, so a test can drive the engine's observer under it.
-func Guard(c *Connector, lease *ReadLease, operation string, original *Attempt) ConnectorObservationAuthority {
-	return &guard{ReadLease: lease, c: c, operation: operation, original: original}
-}

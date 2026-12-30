@@ -499,9 +499,11 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	before := d.digest()
 	ctx := context.Background()
 	if c.Plan.Held {
-		held, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.ConnectorStart})
-		must(t, err)
-		defer held.Release()
+		held, ok := (service.Reservation{Authority: d.service}).HoldStart(ctx)
+		if !ok {
+			t.Fatal("start refused")
+		}
+		defer held()
 	}
 	value, err := document.Decode(c.Command)
 	must(t, err)
@@ -578,10 +580,9 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if d.claimed {
 		t.Error("the connector's slot is kept")
 	}
-	again, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.AuthorityChange})
-	must(t, err)
-	if (again.Release == nil) != c.Plan.Held {
-		t.Error("the reservation is kept", again.HeldBy)
+	_, acquired := (service.Reservation{Authority: d.service}).HoldChange(ctx)
+	if acquired == c.Plan.Held {
+		t.Error("unexpected reservation state", acquired)
 	}
 }
 

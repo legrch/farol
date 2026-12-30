@@ -159,7 +159,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 						}
 					}()
 				}
-				_, err := member.Serve(call, lifecycle.ServeCommand{Class: lifecycle.Searching, Run: run})
+				err := member.Serve(call, lifecycle.Searching, false, run)
 				if path == "release-error" && !errors.Is(err, domain.ErrRelease) {
 					t.Fatal("release failure lost", err)
 				}

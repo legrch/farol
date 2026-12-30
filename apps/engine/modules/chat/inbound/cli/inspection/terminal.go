@@ -93,9 +93,8 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser
 		Observation: recovery.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
 			BackendGeneration: observation.BackendGeneration, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId,
 			ExitCode: observation.ExitCode, Signal: observation.Signal, Forced: observation.Forced},
-		Acknowledge: func(a recovery.Acknowledgement) error {
-			return confirmed(ctx, out, confirmation, wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
-		},
+	}, func(a recovery.Acknowledgement) error {
+		return confirmed(ctx, out, confirmation, wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 	}); err != nil {
 		fmt.Fprintln(diagnostics, "farol terminal record: refused or unknown")
 		return 1

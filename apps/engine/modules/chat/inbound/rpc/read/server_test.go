@@ -23,6 +23,7 @@ const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 
 // owned records the command it was given and answers with err or its result.
 type owned struct {
+	valid    func(domainselection.Capture) bool
 	said     any
 	err      error
 	prepared service.PrepareResult
@@ -41,6 +42,11 @@ func (o *owned) Discard(_ context.Context, cmd service.DiscardCommand) (*service
 	o.said = cmd
 	return &service.DiscardResult{}, o.err
 }
+func (o *owned) For(valid func(domainselection.Capture) bool) service.Submitter {
+	o.valid = valid
+	return o
+}
+
 func (o *owned) Submit(_ context.Context, cmd service.SubmitCommand) (*service.SubmitResult, error) {
 	o.said = cmd
 	return &o.sent, o.err

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
@@ -35,7 +36,18 @@ import (
 // so these tests keep driving them by their old names.
 type connectorProcessSelection = processsvc.Selection
 
-type connectorProcessObservation = processsvc.ReadLease
+// Keep the admitted execution fixed while the fixture changes its witnesses.
+type connectorProcessObservation struct {
+	capability.Slot
+	lease processsvc.Execution
+}
+
+func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
+	if kind != authority.Read || ctx.Err() != nil {
+		return nil, errors.New("expected a live read")
+	}
+	return o.lease, nil
+}
 
 // connectorProcessRefusal is a settled process refusal of code.
 func connectorProcessRefusal(code string) error {
@@ -81,30 +93,20 @@ func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, ope
 }
 
 func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
-	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Lease(ctx, processsvc.LeaseQuery{})
+	route := s.SlotPort(slot)
+	out, err := route.Admit(ctx, authority.Read)
 	if err != nil {
 		return nil, processct.ConnectorFailure(err)
 	}
-	return out.Lease, nil
+	return &connectorProcessObservation{Slot: route, lease: out}, nil
 }
 
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
 	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
-	return processct.ConnectorRead(observing.Commands().Connector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.OutputCommand(request)}))
-}
-
-func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
-	var attempt *processsvc.Attempt
-	if original != nil {
-		attempt = original.Process
-	}
-	out, err := s.Commands().Connector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
-	if err != nil {
-		return "", processct.ConnectorFailure(err)
-	}
-	return out.Digest, nil
+	on := processsvc.For(observing.Commands().Connector(), selected, nil)
+	return processct.ConnectorRead(on.Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {

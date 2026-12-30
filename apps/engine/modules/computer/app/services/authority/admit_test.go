@@ -98,7 +98,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
-		if free, _ := s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart}); free.Release == nil || w.claimed {
+		if free, _ := (Reservation{Authority: s}).hold(ConnectorStart); free == nil || w.claimed {
 			t.Error(name, "keeps the authority")
 		}
 	}

@@ -523,13 +523,13 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	}
 	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
 	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
-	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	acknowledge := func(recovery string) (string, error) {
+		receipt.Recovery, closed.Recovery = recovery, &recovery
+		return connectorinfra.Digest{}.CloseDigest(receipt)
+	}
+	_, err := session.For(s.Service, acknowledge).Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID,
-		Acknowledge: func(recovery string) (string, error) {
-			receipt.Recovery, closed.Recovery = recovery, &recovery
-			return connectorinfra.Digest{}.CloseDigest(receipt)
-		}})
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID})
 	if err != nil {
 		return nil, err
 	}

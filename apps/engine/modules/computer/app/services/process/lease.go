@@ -7,14 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// LeaseQuery admits one READ lease on the slot.
-type LeaseQuery struct{}
-
-// LeaseResult is the admitted READ lease.
-type LeaseResult struct{ Lease *ReadLease }
-
-// Lease admits one READ lease on the slot's route.
-func (on Slotted) Lease(ctx context.Context, _ LeaseQuery) (*LeaseResult, error) {
+// lease admits one READ lease on the slot's route.
+func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
 	c := on.c
 	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -27,8 +21,8 @@ func (on Slotted) Lease(ctx context.Context, _ LeaseQuery) (*LeaseResult, error)
 	if err != nil {
 		return nil, err
 	}
-	return &LeaseResult{Lease: &ReadLease{Execution: lease, scope: ConnectorReadScope{
-		Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}}, nil
+	return &ReadLease{Execution: lease, scope: ConnectorReadScope{
+		Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
 }
 
 // ReadLease is one admitted READ lease on a live slot with its immutable

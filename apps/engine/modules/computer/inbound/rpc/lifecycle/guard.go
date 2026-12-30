@@ -55,7 +55,7 @@ type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error
 // membership refused.
 func guarded(member *app.Connection, class app.Class, next handler) handler {
 	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
-		_, err := member.Serve(ctx, app.ServeCommand{Class: class, Says: r.OperationID != "", Run: func(ctx context.Context, under app.Under) {
+		err := member.Serve(ctx, class, r.OperationID != "", func(ctx context.Context, under app.Under) {
 			if under.Stands != nil {
 				ctx = envelope.WithStop(ctx, under.Stands)
 			}
@@ -63,7 +63,7 @@ func guarded(member *app.Connection, class app.Class, next handler) handler {
 				r.Ending = under.Ending
 			}
 			out, failed = next(ctx, r)
-		}})
+		})
 		if err != nil {
 			return refusal(err)
 		}

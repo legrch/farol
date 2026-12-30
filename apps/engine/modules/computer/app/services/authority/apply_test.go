@@ -55,11 +55,11 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatalf("%+v", drained)
 	}
 	w.running = false
-	held, err := s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart})
-	if err != nil {
-		t.Fatal(err)
+	held, ok := (Reservation{Authority: s}).HoldStart(context.Background())
+	if !ok {
+		t.Fatal("start refused")
 	}
-	defer held.Release()
+	defer held()
 	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != ConnectorStart {
 		t.Fatalf("%+v", refused)
 	}

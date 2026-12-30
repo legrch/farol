@@ -139,7 +139,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed, Stop: r.settleStop}, func(ctx context.Context) error {
+	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
@@ -338,7 +338,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		return nil, err
 	}
-	retired, err := r.chat.Retire(ctx, chatlifecycle.RetireCommand{})
+	retired, err := chatlifecycle.Retire(ctx, r.chat)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +349,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
-	return retired.Retirement, nil
+	return retired, nil
 }
 
 // Methods is the runtime's whole method set, offered only while it is open and

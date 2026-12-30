@@ -18,11 +18,11 @@ func TestTheReservationIsAskedWithoutBeingTaken(t *testing.T) {
 	if taken() {
 		t.Fatal("a fresh owner holds nothing")
 	}
-	held, err := s.Hold(ctx, HoldCommand{Holder: ConnectorStart})
-	if err != nil || held.Release == nil || !taken() || !taken() {
-		t.Fatal("a hold is not seen, or asking freed it", err)
+	held, ok := (Reservation{Authority: s}).HoldStart(ctx)
+	if !ok || held == nil || !taken() || !taken() {
+		t.Fatal("a hold is not seen, or asking freed it")
 	}
-	held.Release()
+	held()
 	if taken() {
 		t.Fatal("the released reservation is still seen held")
 	}

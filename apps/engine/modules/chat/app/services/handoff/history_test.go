@@ -170,7 +170,7 @@ func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*store
 	v.Payload = append([]byte(nil), v.Payload...)
 	return &v, nil
 }
-func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *ConsumeResult) {
+func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *Successor) {
 	t.Helper()
 	ctx := context.Background()
 	b := binding()
@@ -215,7 +215,7 @@ func historyKey() repo.HistoryKey {
 func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *testing.T) {
 	r, store, _, results, next := historyFixture(t)
 	ctx := context.Background()
-	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	page, err := r.List(ctx, 0)
@@ -232,7 +232,7 @@ func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *t
 	if store.calls != 4 || results.reads != 2 {
 		t.Fatal("read/list published new work")
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err == nil {
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err == nil {
 		t.Fatal("history reset execution proof")
 	}
 	page, err = r.List(ctx, 1)
@@ -466,7 +466,7 @@ func TestHistoryLatestReturnsOnlyOriginalSummary(t *testing.T) {
 	if store.calls != 4 || store.pages != 0 || store.finds != 0 || store.tails != 2 || results.reads != 0 {
 		t.Fatal("tail query accessed payload or published work")
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("history query consumed execution proof", err)
 	}
 	if got, err := r.Latest(ctx, "missing"); got != nil || err != nil {

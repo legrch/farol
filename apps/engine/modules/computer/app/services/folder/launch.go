@@ -21,7 +21,7 @@ var _ capability.LaunchFolders = Launches{}
 // Withdraw makes it once. A failure says nothing about the settings, and nothing
 // starts over it.
 func (l Launches) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
-	result, err := l.Folders.Withdraw(ctx, WithdrawCommand{Facts: l.Facts})
+	result, err := For(l.Folders, l.Facts).Withdraw(ctx, WithdrawCommand{})
 	if err != nil {
 		return connector.LaunchWithdrawal{Status: Unknown, Code: rules.CodeWriteFailed}
 	}

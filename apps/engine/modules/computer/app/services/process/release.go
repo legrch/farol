@@ -107,7 +107,7 @@ func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation stri
 	if workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	current := &guard{ReadLease: lease, c: c, operation: operation, original: p}
+	current := c.guard(lease, operation, p)
 	if err := current.check(ctx); err != nil {
 		return nil, err
 	}

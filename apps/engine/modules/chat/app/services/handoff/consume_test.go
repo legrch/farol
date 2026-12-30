@@ -17,11 +17,12 @@ func TestProofFailureCannotReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	copyOfNext := *next
 	sentinel := errors.New("constructor failed")
-	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
+	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
 		t.Fatal(err)
 	}
-	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != Refused {
+	if err = copyOfNext.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != Refused {
 		t.Fatal("failed launch replay", err)
 	}
 }
@@ -106,13 +107,13 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		c.NextBinding.ChildLaunchID = fmt.Sprintf("child-%d", cycle+1)
 		c.Next.BackendGeneration, c.AttemptID = c.NextBinding.BackendGeneration, fmt.Sprintf("attempt-%d", cycle+1)
 		successor, err := consumeOnce(s, ctx, p, c)
-		if err != nil || successor == nil || successor.Scope != c.Next {
+		if err != nil || successor == nil || successor.Scope() != c.Next {
 			t.Fatal("empty cross-build successor refused", err)
 		}
 		if !m.head.EmptyRetirementChain || m.head.Record.Publication != p || m.head.Record.Consumption.NextBinding != c.NextBinding || m.head.Record.Version != 1 {
 			t.Fatal("cross-build consumption changed provenance or format")
 		}
-		if err := successor.Proof.WithRetirement(ctx, func(got *journal.RetirementReceipt) error {
+		if err := successor.WithRetirement(ctx, func(got *journal.RetirementReceipt) error {
 			if !journal.SameRetirement(got.Write, original.Write) || got.PublicationDigest != original.PublicationDigest {
 				t.Fatal("successor rewrote original receipt")
 			}
@@ -120,7 +121,7 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := successor.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
+		if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
 			t.Fatal("cross-build proof replay", err)
 		}
 		calls := m.calls

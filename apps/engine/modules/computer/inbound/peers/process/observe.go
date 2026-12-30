@@ -43,14 +43,17 @@ func (c *Contract) Observer(current reading, workspace physical) (*Observer, err
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Observer(context.Background(), processsvc.ObserverQuery{Current: current, Workspace: workspace})
+	return boundObserver(processsvc.NewObserver(c.service, current, workspace))
+}
+
+func boundObserver(out processReader, err error) (*Observer, error) {
 	if err != nil {
 		return nil, failure(err)
 	}
-	if out == nil || out.Observer == nil {
+	if out == nil || out == (*processsvc.Observer)(nil) {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	return &Observer{observer: out.Observer}, nil
+	return &Observer{observer: out}, nil
 }
 
 // ConnectorObserver is a trusted constructor selection on the SAME retained
@@ -60,14 +63,7 @@ func (c *Contract) ConnectorObserver(current connected, workspace physical) (*Ob
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.ConnectorObserver(context.Background(), processsvc.ConnectorObserverQuery{Current: current, Workspace: workspace})
-	if err != nil {
-		return nil, failure(err)
-	}
-	if out == nil || out.Observer == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
-	}
-	return &Observer{observer: out.Observer}, nil
+	return boundObserver(processsvc.NewConnectorObserver(c.service, current, workspace))
 }
 
 func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {

@@ -14,6 +14,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -24,9 +25,10 @@ var errAbsent = failure.New(failure.Refused, "COMPUTER_ADMISSION_REFUSED")
 
 // owner is what this contract asks of the read intent service.
 type owner interface {
+	Available() bool
 	Admit(context.Context, app.AdmitCommand) (*app.AdmitResult, error)
 	Approve(context.Context, app.ApproveCommand) (*app.ApproveResult, error)
-	Resolve(context.Context, app.ResolveCommand) (*app.ResolveResult, error)
+	For(func() (peer.IntentCatalogue, error), func(domain.Capture) bool) app.Resolver
 	Promote(context.Context, app.PromoteCommand) (*app.PromoteResult, error)
 	Withdraw(context.Context, app.WithdrawCommand) (*app.WithdrawResult, error)
 }
@@ -36,8 +38,7 @@ type Contract struct{ owner owner }
 
 // New publishes the service that also admits every other preview of the root.
 func New(service owner) *Contract {
-	// A nil service must stay absent so that every operation refuses it.
-	if service == (*app.Service)(nil) {
+	if service == nil || !service.Available() {
 		return &Contract{}
 	}
 	return &Contract{owner: service}

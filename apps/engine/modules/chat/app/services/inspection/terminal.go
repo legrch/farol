@@ -10,18 +10,26 @@ import (
 )
 
 // RecordCommand records the trusted host's terminal facts of one original
-// child after it ended. Acknowledge delivers the one reply and returns nil
-// only once the host has confirmed exactly that reply; the store stays open,
-// and the record incomplete, until it returns.
+// child after it ended. The host confirms the one reply
+// while the store is open and the record is still incomplete.
 type RecordCommand struct {
 	Profile     recovery.RecoveryProfile
 	Observation recovery.TerminalObservation
-	Acknowledge func(recovery.Acknowledgement) error
 }
 
 // RecordResult reports a durable terminal record whose reply the host
 // confirmed.
 type RecordResult struct{}
+
+// Recorder binds the reply to one terminal observation.
+type Recorder struct {
+	service     *Service
+	acknowledge func(recovery.Acknowledgement) error
+}
+
+func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder {
+	return Recorder{s, acknowledge}
+}
 
 // Record never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
@@ -32,19 +40,19 @@ type RecordResult struct{}
 // when the context's own timer has not fired yet, leaves it incomplete: it is
 // abandoned, which fences the store as unknown before it closes. A refused
 // record is not fenced; a service without a clock refuses before any effect.
-func (s *Service) Record(ctx context.Context, cmd RecordCommand) (*RecordResult, error) {
+func (s Recorder) Record(ctx context.Context, cmd RecordCommand) (*RecordResult, error) {
 	if err := s.record(ctx, cmd); err != nil {
 		return nil, err
 	}
 	return &RecordResult{}, nil
 }
 
-func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) {
-	if s.deps.Now == nil {
+func (s Recorder) record(ctx context.Context, cmd RecordCommand) (result error) {
+	if s.service.deps.Now == nil {
 		return handoff.Invalid
 	}
 	in := cmd.Observation
-	qualified, err := s.deps.Profiles.Qualify(cmd.Profile)
+	qualified, err := s.service.deps.Profiles.Qualify(cmd.Profile)
 	if err != nil {
 		return err
 	}
@@ -53,11 +61,11 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if err != nil {
 		return err
 	}
-	store, err := s.deps.Stores.Handoffs(ctx, cmd.Profile, chat)
+	store, err := s.service.deps.Stores.Handoffs(ctx, cmd.Profile, chat)
 	if err != nil {
 		return err
 	}
-	recorder, err := s.deps.Recorders.Open(store)
+	recorder, err := s.service.deps.Recorders.Open(store)
 	if err != nil {
 		return errors.Join(err, store.Close())
 	}
@@ -78,7 +86,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if in.Forced {
 		mode = handoff.ForcedStop
 	}
-	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
+	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.service.deps.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
 		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
 	return recorder.ObserveTerminal(ctx, handoff.Terminal{
 		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
@@ -86,12 +94,12 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 		ExitCode: code, Signal: in.Signal,
 	}, func(ctx context.Context) error {
 		var err error
-		if cmd.Acknowledge == nil {
+		if s.acknowledge == nil {
 			err = handoff.Invalid
 		} else {
-			err = cmd.Acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+			err = s.acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
 		}
-		if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
+		if deadline, ok := ctx.Deadline(); ok && !s.service.deps.Now().Before(deadline) {
 			err = errors.Join(err, context.DeadlineExceeded)
 		}
 		return err

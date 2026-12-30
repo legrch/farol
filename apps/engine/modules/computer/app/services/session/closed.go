@@ -88,18 +88,18 @@ func (s *Starts) acknowledged(ctx context.Context, operation string, current wir
 	byOwner := order.Ended == connector.EndedByOwner
 	command := CloseCommand{OperationID: operation, Binding: current, OriginalStopParent: order.OriginalStopParent,
 		Ordinary: !byOwner, OwnerStop: byOwner, ClientGone: order.ClientGone,
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID,
-		Acknowledge: func(recovery string) (_ string, err error) {
-			receipt.Recovery = recovery
-			digest, err = s.Digests.CloseDigest(receipt)
-			return digest, err
-		}}
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID}
+	acknowledge := func(recovery string) (_ string, err error) {
+		receipt.Recovery = recovery
+		digest, err = s.Digests.CloseDigest(receipt)
+		return digest, err
+	}
 	if !command.shaped() {
 		return connector.CloseReceipt{}, "", s.Unavailable()
 	}
 	bounded, cancel := s.WithTimeout(ctx, closeBound)
 	defer cancel()
-	if _, err := s.Sessions.Close(bounded, command); err != nil {
+	if _, err := For(s.Sessions, acknowledge).Close(bounded, command); err != nil {
 		return connector.CloseReceipt{}, "", err
 	}
 	return receipt, digest, nil

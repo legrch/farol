@@ -23,16 +23,22 @@ func (t Transport) key() string {
 	return t.Binding.ProfileID + "/" + t.Binding.BackendGeneration + "/" + t.Binding.RuntimeID + "/" + t.RuntimeGeneration
 }
 
-// RecoverCommand recovers the lost transport that was captured. Observed says
-// that the observation which found it lost still stands; nil stands always.
-// Resumed is asked where sleep ended it between the recorded stop and the new
-// open: it waits for the host and answers the next observation, or nil where the
-// recovery may not go on; nil never resumes.
-type RecoverCommand struct {
-	Original Transport
-	Observed func() bool
-	Resumed  func(context.Context) func() bool
+// ForRecovery binds one observation and its possible successor to a recovery.
+// A nil observation always stands. A nil resume function never resumes.
+func ForRecovery(s *Service, observed func() bool, resumed func(context.Context) func() bool) recovering {
+	return recovering{s: s, observed: observed, resumed: resumed}
 }
+
+type recovering struct {
+	s        *Service
+	observed func() bool
+	// Only sleep between the recorded stop and the next open asks for a
+	// fresh observation. A nil answer ends the attempt.
+	resumed func(context.Context) func() bool
+}
+
+// RecoverCommand recovers the lost transport that was captured.
+type RecoverCommand struct{ Original Transport }
 
 // RecoverResult is its answer. Disposition is the closure's own word, empty
 // where the session was not closed.
@@ -43,8 +49,8 @@ type RecoverResult struct {
 
 // Recover proves the old connector closed, records it stopped at the expected
 // revision and starts it from the old binding.
-func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
-	original, observed := command.Original, command.Observed
+func (r recovering) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
+	s, original, observed := r.s, command.Original, r.observed
 	if observed == nil {
 		observed = func() bool { return true }
 	}
@@ -74,7 +80,7 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 	defer release()
 	s.recovery()
 	result := &RecoverResult{}
-	result.Outcome = run.recover(original, observed, command.Resumed, &result.Disposition)
+	result.Outcome = run.recover(original, observed, r.resumed, &result.Disposition)
 	s.waits(run.nth, result.Code)
 	return result, nil
 }

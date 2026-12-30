@@ -20,11 +20,3 @@ func TestFixtureRoundTripsAttemptState(t *testing.T) {
 		t.Fatal("fixture attempt locks or channels differ from the fixture")
 	}
 }
-
-func TestGuardIsTheLiveReadAuthority(t *testing.T) {
-	h := newConnectorHarness(t)
-	g, ok := Guard(h.c, &ReadLease{}, "operation", nil).(*guard)
-	if !ok || g.c != h.c || g.operation != "operation" || g.original != nil {
-		t.Fatal("guard seam differs from the read path")
-	}
-}

@@ -115,3 +115,23 @@ func (s *Service) ownedCaptureCurrentLocked(ctx context.Context, selected *owned
 	}
 	return nil
 }
+
+// Bound both retained bytes and calls. Normal retained children return full
+// windows; smaller valid windows remain readable, but cannot force an unbounded
+// terminal capture loop under a clock-controlled authority implementation.
+const maximumTerminalPages = 2*(MaximumOutput/WindowBytes) + 2
+
+func (s *Service) terminalCaptureUnknown() error {
+	s.gate.Lock()
+	s.uncertain = true
+	s.gate.Unlock()
+	return fail("PROCESS_OBSERVATION_UNKNOWN", true)
+}
+
+func sameTerminalFacts(a, b Observation) bool {
+	sameCode := a.ExitCode == nil && b.ExitCode == nil || a.ExitCode != nil && b.ExitCode != nil && *a.ExitCode == *b.ExitCode
+	return a.Supervisor == b.Supervisor && a.Handle == b.Handle && a.Root == b.Root && a.Waited == b.Waited && sameCode && a.ExitSignal == b.ExitSignal &&
+		a.GroupCleanup == b.GroupCleanup && a.DescendantCleanup == b.DescendantCleanup && a.OutputDrained == b.OutputDrained &&
+		a.StdoutBytes == b.StdoutBytes && a.StderrBytes == b.StderrBytes && a.OutputLimitReached == b.OutputLimitReached &&
+		a.CancelRequested == b.CancelRequested && a.TimedOut == b.TimedOut && a.AuthorityLost == b.AuthorityLost && a.EndedLeftRunning == b.EndedLeftRunning
+}

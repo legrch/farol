@@ -39,17 +39,12 @@ func (s *Service) FreezeAdmissions(ctx context.Context, _ FreezeAdmissionsComman
 	return &FreezeAdmissionsResult{}, nil
 }
 
-// RetireCommand takes nothing: the retirement covers the whole owner.
-type RetireCommand struct{}
-
-type RetireResult struct{ Retirement repo.CleanRetirement }
-
 // Retire freezes admission, records the turns that were never started, then
 // checks the actual live registry. Busy or incomplete cleanup performs no
 // retirement IO; the frozen owner can finish only its existing settlement. Once
 // publication starts, every failed/late reply is sticky uncertainty and cannot
 // be retried or replaced by a new incarnation.
-func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, error) {
+func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -123,7 +118,7 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	known.Write = domainjournal.CopyRetirement(write)
 	s.revision, s.retiring = write.Revision, false
 	s.retired = &retirementProof{owner: s, receipt: known}
-	return &RetireResult{Retirement: s.retired}, nil
+	return s.retired, nil
 }
 
 // settleNeverStarted freezes the owner and records as cancelled and acknowledged

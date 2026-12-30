@@ -235,14 +235,14 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.Scope != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
+	if next.Scope() != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
 		t.Fatal("missing durable consumption")
 	}
 	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, Refused) {
 		t.Fatal("consumption replay", err)
 	}
 	calls := 0
-	if err = next.Proof.WithRetirement(context.Background(), func(r *journal.RetirementReceipt) error {
+	if err = next.WithRetirement(context.Background(), func(r *journal.RetirementReceipt) error {
 		calls++
 		if !journal.SameRetirement(r.Write, receipt(binding()).Write) || r.PublicationDigest != p.ReceiptDigest {
 			t.Fatal("origin changed")
@@ -252,7 +252,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = next.Proof.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, Refused) || calls != 1 {
+	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, Refused) || calls != 1 {
 		t.Fatal("proof replay", err)
 	}
 }
@@ -321,7 +321,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				case "terminal":
 					err = observe(ctx, s, terminal(p, d))
 				case "consume":
-					var proof *ConsumeResult
+					var proof *Successor
 					proof, err = consumeOnce(s, ctx, p, consumption())
 					if proof != nil {
 						t.Fatal("unknown consumption minted proof")
@@ -460,7 +460,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := next.Proof.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+			if err := next.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 				if !journal.SameRetirement(r.Write, w) {
 					t.Fatal("consumed proof lost original receipt")
 				}
@@ -468,7 +468,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
+			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
 				t.Fatal("proof replay", err)
 			}
 			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, Refused) {
@@ -697,7 +697,7 @@ func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) 
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *Service, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
-	out, err := s.Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	out, err := From(s, origin).Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -729,19 +729,19 @@ func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (*Obse
 	return out, nil
 }
 
-func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*ConsumeResult, error) {
-	out, err := s.Consume(ctx, ConsumeCommand{Publication: publication, Consumption: consumption})
+func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*Successor, error) {
+	out, err := Consume(ctx, s, publication, consumption)
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
 	}
 	return out, err
 }
 
-// retired keeps the retirement operation's value shape for the cases.
+// retired returns the original proof only on success.
 func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	out, err := lifecycle.Retire(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	return out.Retirement, nil
+	return out, nil
 }
