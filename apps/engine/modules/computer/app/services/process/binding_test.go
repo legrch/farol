@@ -251,9 +251,9 @@ func (h *connectorHarness) inspect(p *Attempt) Fixture {
 	return out
 }
 
-func failureOf(t *testing.T, err error) *Failure {
+func failureOf(t *testing.T, err error) *process.Failure {
 	t.Helper()
-	var failure *Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) {
 		t.Fatalf("not a process failure: %v", err)
 	}
@@ -262,7 +262,7 @@ func failureOf(t *testing.T, err error) *Failure {
 
 func TestBoundaryKeepsOnlyClosedFailures(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	local := &Failure{Code: "PROCESS_HANDLE_MISMATCH"}
+	local := &process.Failure{Code: "PROCESS_HANDLE_MISMATCH"}
 	if Boundary(local) != error(local) || Boundary(denied) != error(denied) {
 		t.Fatal("closed failure was replaced")
 	}
@@ -349,7 +349,7 @@ func TestSelectShellAnswersInProcessTerms(t *testing.T) {
 		if err != foreign {
 			t.Fatal("refusal", err)
 		}
-		return &Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
+		return &process.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
 	}
 	if SelectShell(nil, terms) != nil {
 		t.Fatal("no producer selected a shell")
@@ -358,7 +358,7 @@ func TestSelectShellAnswersInProcessTerms(t *testing.T) {
 		return nil, nil, foreign
 	}, terms)
 	_, _, err := selected(context.Background(), nil, process.ShellInput{})
-	var failure *Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
 		t.Fatal("producer refusal", err)
 	}

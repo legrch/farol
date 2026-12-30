@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"io"
 	"net"
 	"strings"
 	"testing"
 	"time"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // In-memory IPC only: command output fragmentation must not change its result.
@@ -38,7 +39,7 @@ func TestWatchdogReceiveFragmentationStillBoundsOutput(t *testing.T) {
 		initial     int
 		limited     bool
 	}{
-		{"overflow", `{"type":"stdout","id":"` + id + `","data":"AP8="}`, processsvc.MaximumOutput - 1, true},
+		{"overflow", `{"type":"stdout","id":"` + id + `","data":"AP8="}`, processdomain.MaximumOutput - 1, true},
 		{"empty", `{"type":"stdout","id":"` + id + `","data":""}`, 0, false},
 		{"duplicate-ready", `{"type":"ready","id":"` + id + `"}`, 0, false},
 	} {
@@ -86,7 +87,7 @@ func TestWatchdogReceivePaddedWireBudget(t *testing.T) {
 func TestWatchdogReceiveExactOutputLimit(t *testing.T) {
 	id := strings.Repeat("a", 64)
 	var stream strings.Builder
-	remaining := processsvc.MaximumOutput
+	remaining := processdomain.MaximumOutput
 	for remaining > 0 {
 		n := min(remaining, watchdogChunkLimit)
 		stream.WriteString(`{"type":"stdout","id":"` + id + `","data":"` + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, n)) + `"}` + "\n")
@@ -97,7 +98,7 @@ func TestWatchdogReceiveExactOutputLimit(t *testing.T) {
 	child := newWatchdogChild(nil, channel, time.Unix(123, 0), nil, io.Discard, io.Discard)
 	child.id, child.preparedSeen, child.readySeen, child.startSent = id, true, true, true
 	child.receive()
-	if child.uncertain || child.outputLimit || !child.rootClosed || !child.root.Drained || child.bytes != processsvc.MaximumOutput {
+	if child.uncertain || child.outputLimit || !child.rootClosed || !child.root.Drained || child.bytes != processdomain.MaximumOutput {
 		t.Fatal("exact output limit lost terminal observation")
 	}
 }

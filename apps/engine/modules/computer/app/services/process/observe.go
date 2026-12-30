@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ObservationAuthority is an ordinary READ lifetime selected by trusted
@@ -27,19 +28,13 @@ type ObservationAuthority interface {
 	Deadline() time.Time
 }
 
-// ObservedWorkspace and ObservationWorkspace live in the process launch port.
-type (
-	ObservedWorkspace    = client.ObservedWorkspace
-	ObservationWorkspace = client.ObservationWorkspace
-)
-
 // Observer retains one admitted service and its owning child. It exposes only
 // Read, shares irreversible unknown/cancel/cleanup fences, and cannot select a
 // replacement process, cold restore an operation, or start another attempt.
 type Observer struct {
 	service   *Service
 	current   ObservationAuthority
-	workspace ObservationWorkspace
+	workspace client.ObservationWorkspace
 	binding   authority.Binding
 	deadline  time.Time
 	connector *ConnectorReadScope
@@ -51,7 +46,7 @@ type Observer struct {
 // connector lifetime does not inherit this process. No body IDs map authority.
 // The original operation, seal, handle, invocation and execution deadline remain
 // unchanged. Construction performs no admission, owner IO or process effects.
-func (s *Service) newObserver(current ObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func (s *Service) newObserver(current ObservationAuthority, workspace client.ObservationWorkspace) (*Observer, error) {
 	if s == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -94,7 +89,7 @@ func (o *Observer) withCurrent(ctx context.Context, disclose func() error) error
 	return withObservedWorkspace(ctx, o.workspace, seal, o.withAuthority, disclose)
 }
 
-func withObservedWorkspace(ctx context.Context, workspace ObservationWorkspace, seal Seal, current func(context.Context, func() error) error, disclose func() error) error {
+func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal Seal, current func(context.Context, func() error) error, disclose func() error) error {
 	if seal.Full {
 		return current(ctx, disclose)
 	}
@@ -212,7 +207,7 @@ func (g observationGuard) withAuthority(ctx context.Context, seal Seal, original
 	})
 	if err != nil {
 		var known *authority.Failure
-		var local *Failure
+		var local *processdomain.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err
 		}

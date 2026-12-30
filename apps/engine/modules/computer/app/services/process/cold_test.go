@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -18,7 +19,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if _, err := h.c.cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
-	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("replaced") }
+	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
 	stored := &storedDouble{}
 	h.d.Journal = stored
 	if _, err := NewConnector(h.d).cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
@@ -42,7 +43,10 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 	h := newConnectorHarness(t)
 	result, _, _, _, _ := retainedFixture(nil, nil)
 	h.d.Journal = &storedDouble{result: &result}
-	h.d.Observe = func(Seal) (ObservationWorkspace, error) { t.Fatal("opened a foreign workspace"); return nil, nil }
+	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) {
+		t.Fatal("opened a foreign workspace")
+		return nil, nil
+	}
 	h.slot.connection = "other"
 	_, err := For(NewConnector(h.d), h.slot, nil).Read(t.Context(), ReadQuery{OperationID: result.Intent.OperationID, Request: OutputCommand{Handle: result.Observation.Handle}})
 	if failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {

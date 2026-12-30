@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -32,7 +33,7 @@ func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDoubl
 		Observation: Observation{Handle: "retained-handle", Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
 			Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
-	workspace := &observedWorkspace{value: &ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root}, e: read}
+	workspace := &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root}, e: read}
 	return result, current, read, workspace, c
 }
 
@@ -115,10 +116,10 @@ func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id strin
 	return a.ConnectorObservationAuthority.WithSnapshot(ctx, id, inspect)
 }
 
-type retainedPhysicalValue ObservedWorkspace
+type retainedPhysicalValue client.ObservedWorkspace
 
-func (w retainedPhysicalValue) ObserveWorkspace(context.Context) (*ObservedWorkspace, error) {
-	copy := ObservedWorkspace(w)
+func (w retainedPhysicalValue) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+	copy := client.ObservedWorkspace(w)
 	return &copy, nil
 }
 
@@ -163,7 +164,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 		t.Run(fault, func(t *testing.T) {
 			result, selected, read, workspace, c := retainedFixture([]byte("out"), []byte("err"))
 			var current ConnectorObservationAuthority = selected
-			var physical ObservationWorkspace = workspace
+			var physical client.ObservationWorkspace = workspace
 			var timing port.Clock = c
 			switch fault {
 			case "owner":

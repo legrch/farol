@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -115,7 +115,7 @@ func (l *connectorExecution) WithSnapshot(ctx context.Context, participant strin
 // connector child. It accepts no original identity; services built by the ordinary
 // constructors lack provenance and cannot acquire it here. Task/Chat Observer
 // continues to require the complete original binding and invocation admission.
-func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, workspace client.ObservationWorkspace) (*Observer, error) {
 	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil && !s.intent.Seal.Full {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -147,8 +147,8 @@ func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, wo
 
 // ObserveOver observes the physical workspace of one original seal through the
 // native observer open builds over that workspace's identity.
-func ObserveOver[W ObservationWorkspace](open func(ObservedWorkspace) (W, error)) func(Seal) (ObservationWorkspace, error) {
-	return func(seal Seal) (ObservationWorkspace, error) {
-		return open(ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(Seal) (client.ObservationWorkspace, error) {
+	return func(seal Seal) (client.ObservationWorkspace, error) {
+		return open(client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
 	}
 }

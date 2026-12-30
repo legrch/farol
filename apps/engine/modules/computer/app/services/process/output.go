@@ -75,7 +75,7 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 	observed, err := child.Read(ctx, window)
 	if err != nil {
 		classified := boundary(err)
-		if failure, ok := classified.(*Failure); ok && failure.Unknown {
+		if failure, ok := classified.(*process.Failure); ok && failure.Unknown {
 			s.gate.Lock()
 			s.uncertain = true
 			s.gate.Unlock()

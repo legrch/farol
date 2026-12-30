@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Without its journal a connector refuses as one without a ledger does, and a
@@ -16,14 +18,14 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.d.Journal = nil
 	c := NewConnector(h.d)
 	if c.ready() {
 		t.Fatal("ready without a journal")
 	}
 	request := OutputCommand{Handle: "h"}
-	selected := func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }
+	selected := func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) { return nil, nil, nil }
 	p := Fixture{CollectionDone: make(chan struct{})}.Attempt()
 	for name, tc := range map[string]struct {
 		call func() error

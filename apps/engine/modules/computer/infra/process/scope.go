@@ -1,9 +1,10 @@
 package process
 
 import (
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Value-only physical approval and effective scope, copied into the plan/seal.
@@ -19,7 +20,7 @@ type rootScopeBinding struct {
 // cannot manufacture a grant here. No filesystem IO or approval occurs here.
 func rootScopedScopes(s SeatbeltSelection, command Command) ([]rootScopeBinding, error) {
 	refuse := func() ([]rootScopeBinding, error) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
+		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
 	}
 	p, a := s.Snapshot.Participant, s.Snapshot.Approval
 	if p == nil || a == nil || len(p.Grant.Workspaces) == 0 || len(p.Grant.Workspaces) > 64 {
@@ -48,7 +49,7 @@ func rootScopedScopes(s SeatbeltSelection, command Command) ([]rootScopeBinding,
 			return refuse()
 		}
 		if !approved.ShellVerified {
-			return nil, &processsvc.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}
+			return nil, &processdomain.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}
 		}
 		// An invocation's read-only selection narrows EVERY root, not only cwd.
 		if !command.Write || scope.Access != authority.WriteAccess || approved.Access != authority.WriteAccess {

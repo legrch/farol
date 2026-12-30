@@ -1,5 +1,9 @@
 package process
 
+import (
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
 var _ ConnectorObservationAuthority = (*ReadLease)(nil)
 
 // observed maps one engine read as the process contract does. Facts that do not
@@ -9,7 +13,7 @@ func observed(out *OutputResult, err error) (*ReadResult, error) {
 		return nil, engine(err)
 	}
 	if out == nil {
-		return nil, &Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
+		return nil, &processdomain.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
 	}
 	if !out.Observation.Consistent(out.State) {
 		return nil, uncertain()

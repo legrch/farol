@@ -9,11 +9,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -36,7 +38,7 @@ type processWireNative struct {
 	selection    computercapability.ShellSelection
 }
 
-func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
 	n.requests = append(n.requests, request)
 	if n.selection != nil {
 		return n.selection(ctx, lease, request)
@@ -45,7 +47,7 @@ func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Ex
 	return n, n, err
 }
 
-func (n *processWireNative) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
+func (n *processWireNative) Spawn(ctx context.Context, request client.Spawn) (processsvc.Child, error) {
 	if _, err := n.connectorProcessNativeDouble.Spawn(ctx, request); err != nil {
 		return nil, err
 	}
@@ -518,7 +520,7 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 		}
 		for _, err := range []error{
 			&processct.Failure{Code: "PROCESS_NATIVE_REFUSED", Outcome: "refused", Retry: "never", NativeRefusalReason: reason},
-			&processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processsvc.NativeRefusalReason(reason)},
+			&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.NativeRefusalReason(reason)},
 		} {
 			out := processrpc.ProcessOutcome(err)
 			if out.Status != "refused" || out.Code != "PROCESS_NATIVE_REFUSED" || out.NativeRefusalReason != want {

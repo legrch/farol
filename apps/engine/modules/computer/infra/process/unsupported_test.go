@@ -5,16 +5,17 @@ package process
 import (
 	"context"
 	"errors"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"io"
 	"os"
 	"os/exec"
 	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func refusedNatively(t *testing.T, name string, err error) {
 	t.Helper()
-	var failure *processsvc.NativeFailure
+	var failure *processdomain.NativeFailure
 	if !errors.As(err, &failure) {
 		t.Error(name, "was not refused as a native failure", err)
 	}

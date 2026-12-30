@@ -3,7 +3,9 @@ package process
 import (
 	"context"
 	"encoding/base64"
+
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type ReadRequest struct {
@@ -29,7 +31,7 @@ type ReadResponse struct {
 
 func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
 	if c == nil || c.service == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	out, err := c.service.Output(ctx, processsvc.OutputCommand{Tail: request.Tail, Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
@@ -40,7 +42,7 @@ func readResponse(out *processsvc.OutputResult, err error) (*ReadResponse, error
 		return nil, failure(err)
 	}
 	if out == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true})
 	}
 	return observed(out), nil
 }
