@@ -9,9 +9,9 @@ import (
 // of Codex and of its check of a native Agent. Nothing makes them any more, so the
 // product has no such kinds; what they wrote is still read. They are made here as
 // they were, for the rows between and after them.
-var retired = map[string]func(*document.Object, string) service.ChangeCommand{
-	"codexLive": func(check *document.Object, now string) service.ChangeCommand {
-		return service.ChangeCommand{
+var retired = map[string]func(*document.Object, string) service.Writer{
+	"codexLive": func(check *document.Object, now string) service.Writer {
+		return service.Writer{
 			Edit: func(held *document.Object) (*document.Object, error) { return liveChecked(held, check, now), nil },
 			Require: func(held *document.Object) bool {
 				host := held.At("nativeHosts.codex")
@@ -20,22 +20,22 @@ var retired = map[string]func(*document.Object, string) service.ChangeCommand{
 			},
 		}
 	},
-	"codexLiveFailure": func(input *document.Object, _ string) service.ChangeCommand {
-		return service.ChangeCommand{
+	"codexLiveFailure": func(input *document.Object, _ string) service.Writer {
+		return service.Writer{
 			Edit: func(held *document.Object) (*document.Object, error) {
 				return liveFailed(held, input.Text("failure")), nil
 			},
 			Require: hasHost,
 		}
 	},
-	"codexAgent": func(check *document.Object, now string) service.ChangeCommand {
-		return service.ChangeCommand{
+	"codexAgent": func(check *document.Object, now string) service.Writer {
+		return service.Writer{
 			Edit:    func(held *document.Object) (*document.Object, error) { return agentChecked(held, check, now), nil },
 			Require: func(held *document.Object) bool { return agentAgrees(held, check) },
 		}
 	},
-	"codexAgentFailure": func(input *document.Object, _ string) service.ChangeCommand {
-		return service.ChangeCommand{
+	"codexAgentFailure": func(input *document.Object, _ string) service.Writer {
+		return service.Writer{
 			Edit: func(held *document.Object) (*document.Object, error) {
 				return agentFailed(held, input.Text("failure")), nil
 			},
@@ -57,7 +57,7 @@ func (d *desktop) retiredRun(kind string, input []byte, now string) (run, bool) 
 	if err != nil || read == nil {
 		d.t.Fatalf("%s: %v", kind, err)
 	}
-	return makes(change(read, now)), true
+	return d.makes(change(read, now), service.ChangeCommand{}), true
 }
 
 // agentAgrees reports a check that agrees with the selected host, its live

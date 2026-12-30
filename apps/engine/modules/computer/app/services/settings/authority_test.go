@@ -140,7 +140,7 @@ func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 		}
 		want, level := connector.RecordDone, authority.FullCommands
 		if moved {
-			outcome(t, owned(t, s, ChangeCommand{Edit: settings.Visit("verify")}), Done, "")
+			outcome(t, owned(t, s, Writer{Edit: settings.Visit("verify")}), Done, "")
 			want, level = connector.RecordRefused, authority.NoCommands
 		}
 		got, err := apply(ByOwner(t.Context()))

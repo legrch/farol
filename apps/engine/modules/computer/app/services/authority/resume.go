@@ -38,8 +38,7 @@ func (r Resumes) Verify(ctx context.Context, verification capability.ResumeVerif
 	}
 	// The kind alone says what the command is to the authority.
 	unread := false
-	result, err := r.Authority.Change(ctx, ChangeCommand{
-		Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"}),
+	writer := Writer{Authority: r.Authority,
 		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			facts, runtime := deps.Desktop.Facts(), ""
 			if r.Runtime != nil {
@@ -56,7 +55,8 @@ func (r Resumes) Verify(ctx context.Context, verification capability.ResumeVerif
 			unread = checked.Unread
 			return connector.Recorded{Status: checked.Status, Code: checked.Code}, nil
 		},
-	})
+	}
+	result, err := writer.Change(ctx, ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"})})
 	if err != nil {
 		// Both owners answer every outcome as a result: no answer says nothing
 		// about the check.

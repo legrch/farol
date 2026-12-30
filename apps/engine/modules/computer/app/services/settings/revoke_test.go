@@ -20,7 +20,7 @@ func TestASentSaveThatLeftTheOldFileKeepsTheHold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
 			w.withdraw, w.submit, w.stays = row.withdraw, errPort, true
-			got, err := s.Change(ByOwner(row.asked), removal)
+			got, err := bind(s, removal).Change(ByOwner(row.asked), ChangeCommand{})
 			if err != nil {
 				t.Fatal(err)
 			}

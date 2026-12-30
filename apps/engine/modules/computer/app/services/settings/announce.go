@@ -8,7 +8,6 @@ import (
 
 // AnnounceCommand is a change of the owner that is about to be made.
 type AnnounceCommand struct {
-	Change     settings.Change
 	Generation *uint64
 }
 
@@ -18,21 +17,22 @@ type AnnounceResult struct{}
 // Announce raises the mark for a change that takes something away, before
 // anything is stopped for it: whatever ends Farol from there on leaves the mark
 // or the saved change. The change itself, or Retract, follows it.
-func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*AnnounceResult, error) {
+func (writer Writer) Announce(ctx context.Context, command AnnounceCommand) (*AnnounceResult, error) {
+	s, change := writer.Settings, writer.change()
 	s.turn.lock()
 	defer s.turn.unlock()
 	switch {
-	case !byOwner(ctx) || command.Change == nil:
+	case !byOwner(ctx) || change == nil:
 	case command.Generation != nil && (!s.readable() || !matchesGeneration(s.current(), command.Generation)):
 		// A stale guide step has no reduction to mark.
 	case s.lost():
-		s.miss(ctx, command.Change)
+		s.miss(ctx, change)
 		s.record()
 		s.judge()
 	default:
 		// Over a file that cannot be read, the last document known is compared.
 		s.readable()
-		if s.announced = s.lowers(command.Change); s.announced != nil {
+		if s.announced = s.lowers(change); s.announced != nil {
 			s.record()
 		}
 	}

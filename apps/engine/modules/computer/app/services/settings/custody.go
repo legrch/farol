@@ -20,46 +20,49 @@ func (r Credentials) Current(ctx context.Context) *document.Object {
 	return presented(ctx, r.Settings)
 }
 
-func (r Credentials) change(ctx context.Context, command ChangeCommand) connector.Recorded {
-	return made(ctx, r.Settings, command, sourced)
+func (r Credentials) change(ctx context.Context, writer Writer) connector.Recorded {
+	writer.Settings = r.Settings
+	return writer.made(ctx, ChangeCommand{}, sourced)
 }
 
-func rule(change func(connector.Settings) (connector.Delta, error)) ChangeCommand {
-	return ChangeCommand{Rule: settings.Recorded(change)}
+func rule(change func(connector.Settings) (connector.Delta, error)) Writer {
+	return Writer{Rule: settings.Recorded(change)}
 }
 
 // BeginCredential raises the fence, and is done only where the answer did.
 func (r Credentials) BeginCredential(ctx context.Context, binding *connector.KeyBinding) connector.Recorded {
-	command := rule(connector.BeginCredential)
+	writer := rule(connector.BeginCredential)
+	writer.Settings = r.Settings
+	command := ChangeCommand{}
 	if binding != nil {
 		command.Revision = &binding.Revision
-		command.Require = func(current *document.Object) bool {
+		writer.Require = func(current *document.Object) bool {
 			return current.Text("computer.computerId") == binding.ComputerID
 		}
 	}
-	command.Holds = func(next, before *document.Object) bool {
+	writer.Holds = func(next, before *document.Object) bool {
 		return next.Flag("setup.connect.outcomeUnknown") &&
 			next.Count("connectors.secureMcp.generation") == before.Count("connectors.secureMcp.generation")+1
 	}
-	return r.change(ctx, command)
+	return writer.made(ctx, command, sourced)
 }
 
 // CompleteCredential settles the fence over the key that was stored.
 func (r Credentials) CompleteCredential(ctx context.Context, tunnelID string, generation, revision uint64) connector.Recorded {
-	command := rule(func(s connector.Settings) (connector.Delta, error) {
+	writer := rule(func(s connector.Settings) (connector.Delta, error) {
 		return connector.CompleteCredential(s, tunnelID, generation, &revision)
 	})
-	command.Settle = true
-	return r.change(ctx, command)
+	writer.Settle = true
+	return r.change(ctx, writer)
 }
 
 // ReleaseCredential takes the fence back over a key that was never replaced.
 func (r Credentials) ReleaseCredential(ctx context.Context, generation, revision uint64) connector.Recorded {
-	command := rule(func(s connector.Settings) (connector.Delta, error) {
+	writer := rule(func(s connector.Settings) (connector.Delta, error) {
 		return connector.ReleaseCredential(s, generation, revision)
 	})
-	command.Settle = true
-	return r.change(ctx, command)
+	writer.Settle = true
+	return r.change(ctx, writer)
 }
 
 // SaveCredential notes what the key file holds.

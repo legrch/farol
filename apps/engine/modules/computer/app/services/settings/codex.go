@@ -78,7 +78,8 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 			rule = settings.WhileOf(saved, rule)
 		}
 		out.Unchanged = func(ctx context.Context) bool { return s.leaves(ctx, rule) }
-		out.Apply, out.Announce = s.applying(ChangeCommand{Rule: rule, SkipUnchanged: true, Host: true}), s.announcing(AnnounceCommand{Change: rule})
+		writer := Writer{Settings: s, Rule: rule, SkipUnchanged: true, Host: true}
+		out.Apply, out.Announce = writer.applying(ChangeCommand{}), writer.announcing(AnnounceCommand{})
 		return out, ctx.Err()
 	}
 	out.Found = &found
@@ -89,8 +90,8 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 		host.MissingPath = s.missing(ctx)
 	}
 	rule := settings.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
-	out.Apply = s.applying(ChangeCommand{Rule: rule, Saved: host.Replaces, Host: true, Beside: s.beside(&found.Controls)})
-	out.Announce = s.announcing(AnnounceCommand{Change: rule})
+	writer := Writer{Settings: s, Rule: rule, Saved: host.Replaces, Host: true, Beside: s.beside(&found.Controls)}
+	out.Apply, out.Announce = writer.applying(ChangeCommand{}), writer.announcing(AnnounceCommand{})
 	return out, ctx.Err()
 }
 

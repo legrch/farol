@@ -8,15 +8,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// ChangeCommand is one change of the document. Exactly one of Rule and Edit is
-// set, or it is refused. Every value was measured and every time read by the
-// caller. The checks it asks for are all kept: the durable source of a
-// settlement, then the proof of a finish, then the admission.
+// ChangeCommand binds a write to the document and approval it was decided over.
 type ChangeCommand struct {
-	// Revision, when set, is the revision the change was decided over.
-	Revision *uint64
-	// Generation binds a guide step to the computer approval it was decided over.
-	Generation *uint64
+	Revision, Generation *uint64
+}
+
+// Writer binds one rule or edit and its checks to the settings turn.
+// The order is durable source, finish proof, then admission.
+type Writer struct {
+	Settings *Service
 	// Rule is a change a domain rule decides over the current document. Its
 	// refusal is answered as its own code.
 	Rule settings.Change
@@ -64,23 +64,24 @@ type ChangeCommand struct {
 type ChangeResult struct{ Outcome }
 
 // Change admits one change and writes it.
-func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+func (writer Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+	s := writer.Settings
 	s.turn.lock()
 	defer s.turn.unlock()
 	lost := s.lost()
 	var undo func()
-	if command.Beside != nil {
-		undo = command.Beside()
+	if writer.Beside != nil {
+		undo = writer.Beside()
 	}
-	outcome := s.change(ctx, command, undo != nil)
+	outcome := writer.write(ctx, command, undo != nil)
 	if outcome.Status == Done || undo == nil {
-		return &ChangeResult{s.ended(ctx, lost, command.change(), outcome)}, nil
+		return &ChangeResult{s.ended(ctx, lost, writer.change(), outcome)}, nil
 	}
 	undo()
 	s.mu.lock()
 	undone := s.sequence
 	s.mu.unlock()
-	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, command.change(), outcome))}, nil
+	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, writer.change(), outcome))}, nil
 }
 
 // takenBack shows the state without what a change stated beside the document: a
@@ -96,28 +97,29 @@ func (s *Service) takenBack(undone uint64, outcome Outcome) Outcome {
 	return outcome
 }
 
-// change is what the command makes of a document.
-func (c ChangeCommand) change() settings.Change {
-	if c.Rule != nil {
-		return c.Rule
+// change is the rule used both for announcement and for the write.
+func (writer Writer) change() settings.Change {
+	if writer.Rule != nil {
+		return writer.Rule
 	}
-	return c.Edit
+	return writer.Edit
 }
 
 func matchesGeneration(current *document.Object, expected *uint64) bool {
 	return expected == nil || current != nil && current.Count("computer.generation") == *expected
 }
 
-// measured is a command that stated what was measured beside the document.
-func (s *Service) change(ctx context.Context, command ChangeCommand, measured bool) Outcome {
-	if (command.Rule == nil) == (command.Edit == nil) {
+// write runs under the turn. Measured controls are already in place.
+func (writer Writer) write(ctx context.Context, command ChangeCommand, measured bool) Outcome {
+	s := writer.Settings
+	if (writer.Rule == nil) == (writer.Edit == nil) {
 		return s.refused(codeInvalid)
 	}
 	if !s.readable() {
-		return s.unheard(ctx, command.change())
+		return s.unheard(ctx, writer.change())
 	}
 	current := s.current()
-	if command.Settle && current == nil {
+	if writer.Settle && current == nil {
 		return s.refused(codeUncertain)
 	}
 	if command.Revision != nil && (current == nil || current.Count("revision") != *command.Revision) {
@@ -126,30 +128,30 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 	if !matchesGeneration(current, command.Generation) {
 		return s.refused(codeAuthority)
 	}
-	if command.Require != nil && (current == nil || !command.Require(current)) {
+	if writer.Require != nil && (current == nil || !writer.Require(current)) {
 		return s.refused(codeInvalid)
 	}
-	if command.Saved != nil {
+	if writer.Saved != nil {
 		saved := s.inFile()
 		if saved == nil {
 			return s.refused(codeReadFailed)
 		}
-		if err := command.Saved(saved); err != nil {
+		if err := writer.Saved(saved); err != nil {
 			return s.refused(code(err))
 		}
 	}
-	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle,
-		keep: command.Keep && byOwner(ctx), measured: measured}
+	w := writing{change: writer.Edit, proven: writer.Proven, fresh: writer.Host, adopt: writer.Settle,
+		keep: writer.Keep && byOwner(ctx), measured: measured}
 	changed := false
 	var written, replaced checks
-	if command.Settle {
+	if writer.Settle {
 		w.proven = true
 		written = append(written, s.durable(current, &changed))
 	}
-	if command.Finishing && (current == nil || settings.Completing(current, true)) {
+	if writer.Finishing && (current == nil || settings.Completing(current, true)) {
 		complete := func() bool {
 			held := s.current()
-			return held != nil && command.Proof != nil && command.Proof(held)
+			return held != nil && writer.Proof != nil && writer.Proof(held)
 		}
 		if !complete() {
 			return s.refused(codeIncomplete)
@@ -161,9 +163,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 			return nil
 		})
 	}
-	if command.Admit != nil {
+	if writer.Admit != nil {
 		open := func() error {
-			if !command.Admit() {
+			if !writer.Admit() {
 				return errQuit
 			}
 			return nil
@@ -171,30 +173,30 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 		written, replaced = append(written, open), append(replaced, open)
 	}
 	w.fence = repo.DocumentFence{BeforeWrite: written.all, BeforePublication: replaced.all}
-	if command.Rule != nil {
+	if writer.Rule != nil {
 		if current == nil {
 			return s.refused(codeUnavailable)
 		}
 		before := s.floored(current)
-		next, err := command.Rule(before)
+		next, err := writer.Rule(before)
 		if err != nil {
 			return s.refused(code(err))
 		}
-		if command.Holds != nil && !command.Holds(next, before) {
+		if writer.Holds != nil && !writer.Holds(next, before) {
 			return s.refused(codeUnavailable)
 		}
-		if command.Admit != nil && !command.Admit() {
+		if writer.Admit != nil && !writer.Admit() {
 			return s.refused(codeAuthority)
 		}
-		if command.SkipUnchanged && !command.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
+		if writer.SkipUnchanged && !writer.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }
 	}
-	if command.Supersedes {
+	if writer.Supersedes {
 		w.change = superseding(w.change)
 	}
-	if !command.Host {
+	if !writer.Host {
 		outcome := s.commit(ctx, w)
 		outcome.SourceChanged = changed
 		return outcome

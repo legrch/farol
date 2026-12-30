@@ -22,10 +22,9 @@ const (
 
 func change(t *testing.T, s *Service, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, text),
-		Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-		}})
+	result, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+		return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+	}}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +104,7 @@ func TestAPendingContinuityDoesNotHoldAStoppedConnectorsFolders(t *testing.T) {
 func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 	s, w := open(t)
 	for _, given := range []ChangeCommand{{}, {Command: command(t, rename)}} {
-		result, err := s.Change(context.Background(), given)
+		result, err := (Writer{Authority: s}).Change(context.Background(), given)
 		if err != nil || result.Status != Refused || result.Code != codeInput || w.asked != nil {
 			t.Fatal(result, err, w.asked)
 		}
@@ -114,8 +113,7 @@ func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 
 func TestAChangeThatAnswersNoStatusIsUnknown(t *testing.T) {
 	s, _ := open(t)
-	got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, rename),
-		Apply: func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil }})
+	got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil }}).Change(context.Background(), ChangeCommand{Command: command(t, rename)})
 	if err != nil || got.Status != Unknown || got.Code != codeWrite || !got.Applied {
 		t.Fatal(got, err)
 	}
@@ -125,13 +123,12 @@ func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	s, w := open(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	result, err := s.Change(ctx, ChangeCommand{Command: command(t, rename),
-		Apply: func(ctx context.Context) (connector.Recorded, error) {
-			if ctx.Err() != nil {
-				t.Error("the change was abandoned")
-			}
-			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-		}})
+	result, err := (Writer{Authority: s, Apply: func(ctx context.Context) (connector.Recorded, error) {
+		if ctx.Err() != nil {
+			t.Error("the change was abandoned")
+		}
+		return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+	}}).Change(ctx, ChangeCommand{Command: command(t, rename)})
 	if err != nil || result.Status != Done {
 		t.Fatal(result, err)
 	}
@@ -183,10 +180,10 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("an open desktop still refuses", reserved.Code)
 	}
 	release()
-	got, err := s.Change(ctx, ChangeCommand{Command: command(t, rename), Apply: func(context.Context) (connector.Recorded, error) {
+	got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
 		w.closed = true
 		return connector.Recorded{Status: Done}, nil
-	}})
+	}}).Change(ctx, ChangeCommand{Command: command(t, rename)})
 	if err != nil || got.Status != Done {
 		t.Fatal("a change under way did not finish", got.Status, got.Code, err)
 	}
@@ -301,7 +298,7 @@ func granted(w *world) {
 
 func apply(t *testing.T, s *Service, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, text), Apply: published(w, text)})
+	result, err := (Writer{Authority: s, Apply: published(w, text)}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,10 +355,9 @@ func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, removal),
-			Apply: func(context.Context) (connector.Recorded, error) {
-				return connector.Recorded{Status: connector.RecordDone, Code: held}, nil
-			}})
+		result, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone, Code: held}, nil
+		}}).Change(context.Background(), ChangeCommand{Command: command(t, removal)})
 		if err != nil || result.Status != Done || result.Code != row.code {
 			t.Error(name, result, err)
 		}
@@ -388,17 +384,16 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		if _, err := s.Change(context.Background(), ChangeCommand{Command: command(t, row.text),
-			Apply: func(context.Context) (connector.Recorded, error) {
-				return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-			},
+		if _, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+		},
 			Announce: func(context.Context) func(bool) string {
 				_ = w.reached("announce")
 				return func(refused bool) string {
 					_ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused])
 					return ""
 				}
-			}}); err != nil {
+			}}).Change(context.Background(), ChangeCommand{Command: command(t, row.text)}); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(w.asked, row.order) {
@@ -426,11 +421,10 @@ func TestAnUnmadeChangeSaysWhatARestartMayGiveBack(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
-			Apply: func(context.Context) (connector.Recorded, error) {
-				return connector.Recorded{Status: connector.RecordDone}, nil
-			},
-			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } }})
+		got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone}, nil
+		},
+			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } }}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 		if err != nil || got.Status != row.status || got.Code != row.code {
 			t.Error(name, got.Status, got.Code, err)
 		}
@@ -451,11 +445,10 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 				s, w := open(t)
 				given(w)
 				began := time.Now()
-				got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
-					Apply: func(context.Context) (connector.Recorded, error) {
-						t.Error("the change was made")
-						return connector.Recorded{Status: connector.RecordDone}, nil
-					},
+				got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+					t.Error("the change was made")
+					return connector.Recorded{Status: connector.RecordDone}, nil
+				},
 					Announce: func(context.Context) func(bool) string {
 						time.Sleep(limit)
 						return func(refused bool) string {
@@ -464,7 +457,7 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 							}
 							return here
 						}
-					}})
+					}}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 				if err != nil || got.Status != Unknown || got.Code != here || got.Applied {
 					t.Fatal(got.Status, got.Code, got.Applied, err)
 				}

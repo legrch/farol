@@ -12,7 +12,7 @@ import (
 )
 
 // excluding is a change to exactly these exclusions of the one folder.
-func excluding(paths ...string) ChangeCommand {
+func excluding(paths ...string) Writer {
 	if paths == nil {
 		paths = []string{}
 	}
@@ -32,7 +32,7 @@ func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
 	swap := excluding("/a/secrets")
 	for name, row := range map[string]struct {
 		before func(*testing.T, *Service, *world)
-		change ChangeCommand
+		change Writer
 		want   Status
 	}{
 		"a mixed change whose withdrawal failed": {func(_ *testing.T, _ *Service, w *world) { w.withdraw = errPort }, swap, Unknown},

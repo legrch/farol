@@ -15,7 +15,7 @@ import (
 // withdrawn or is another one is left alone.
 func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 	h, prepare := publishable(t)
-	out, err := h.svc.Publish(context.Background(), PublishCommand{OperationID: "op", Prepare: prepare})
+	out, err := (Publisher{Root: h.svc, Prepare: prepare}).Publish(context.Background(), PublishCommand{OperationID: "op"})
 	if err != nil {
 		t.Fatal(err)
 	}
