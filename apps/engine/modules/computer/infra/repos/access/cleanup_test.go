@@ -325,69 +325,6 @@ func TestPublicationFileCloseFailuresKeepOriginalBytesAndUnknownFence(t *testing
 	}
 }
 
-func TestClosedInspectionRetainsCancellationCallbackAndLateCleanup(t *testing.T) {
-	for _, kind := range []string{"late-close", "callback", "cancelled", "callback-and-cancelled", "first-read-close", "last-read-close"} {
-		t.Run(kind, func(t *testing.T) {
-			f := fixtureState(t)
-			if err := f.store.Close(); err != nil {
-				t.Fatal("control close failed")
-			}
-			raw, err := os.ReadFile(filepath.Join(f.root, stateName))
-			if err != nil {
-				t.Fatal("control read failed")
-			}
-			p := newCloseProbe(t)
-			lockCause, dirCause := &lostCloseReceipt{"lock"}, &lostCloseReceipt{"directory"}
-			p.fdCauses = []error{lockCause, dirCause}
-			fileCause := &lostCloseReceipt{"inspection read"}
-			if kind == "first-read-close" {
-				p.fileFaultAt, p.fileCause = 1, fileCause
-			}
-			if kind == "last-read-close" {
-				p.fileFaultAt, p.fileCause = 3, fileCause
-			}
-			callback := &os.PathError{Op: "visit", Path: "private symbolic native diagnostic", Err: unix.EIO}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			visits := 0
-			err = withClosedInspection(ctx, f.root, testBinding, digest(raw), func(ClosedInspection) error {
-				visits++
-				if strings.Contains(kind, "cancelled") {
-					cancel()
-				}
-				if strings.Contains(kind, "callback") {
-					return callback
-				}
-				return nil
-			}, p.hooks())
-			if !CleanupUnknown(err) || OutcomeUnknown(err) || ConstructorCleanup(err) != ConstructorCleanupUnreported || len(p.fds) != 2 || !errors.Is(err, lockCause) || !errors.Is(err, dirCause) {
-				t.Fatal("inspection cleanup hid or fabricated a scoped constructor receipt")
-			}
-			safeStoreError(t, err)
-			if strings.Contains(kind, "callback") && !errors.Is(err, callback) {
-				t.Fatal("cleanup erased callback refusal")
-			}
-			if strings.Contains(kind, "cancelled") && !errors.Is(err, context.Canceled) {
-				t.Fatal("cleanup erased cancellation")
-			}
-			if p.fileFaultAt > 0 && !errors.Is(err, fileCause) {
-				t.Fatal("inspection file close cause lost")
-			}
-			wantVisits := 1
-			if kind == "first-read-close" {
-				wantVisits = 0
-			}
-			if visits != wantVisits {
-				t.Fatal("inspection visited after failed read or skipped the valid control")
-			}
-			after, readErr := os.ReadFile(filepath.Join(f.root, stateName))
-			if readErr != nil || !bytes.Equal(raw, after) {
-				t.Fatal("failed inspection changed retained bytes")
-			}
-		})
-	}
-}
-
 func TestLateTemporaryCleanupFailureCannotMasqueradeAsKnownRefusal(t *testing.T) {
 	f := fixtureState(t)
 	next := f.store.current

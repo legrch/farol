@@ -419,3 +419,8 @@ func (q *historyQualifier) finish() (bool, error) {
 	}
 	return len(q.unsettledWrites) != 0, nil
 }
+
+// maxPreservedRecords bounds the inventory of the staging baseline; a fresh start streams past it.
+const maxPreservedRecords = 128
+
+func preservedRefusal() error { return failure("COMPUTER_MUTATION_STORE_NOT_PRESERVED") }

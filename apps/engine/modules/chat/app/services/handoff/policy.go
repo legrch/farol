@@ -6,7 +6,6 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -123,17 +122,3 @@ func (s *Service) markUnknown(ctx context.Context) {
 		_ = s.store.Fence(context.WithoutCancel(ctx))
 	}
 }
-
-// Opener opens the handoff owner over a recovery's fresh store.
-type Opener struct{}
-
-// Open returns New's owner or its error, never a nil owner with nil error.
-func (Opener) Open(store repo.HandoffStore) (capability.RecoveryHandoff, error) {
-	service, err := New(store)
-	if err != nil {
-		return nil, err
-	}
-	return owner{service}, nil
-}
-
-var _ capability.RecoveryHandoffs = Opener{}

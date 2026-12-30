@@ -21,23 +21,13 @@ import (
 func TestStoresReturnNoOwnerOnFailure(t *testing.T) {
 	absent := recovery.RecoveryRoot{Path: filepath.Join(t.TempDir(), "absent"), ProfileID: "p1", Device: 1, Inode: 2, OwnerUID: 501, Mode: 0700}
 	ctx := context.Background()
-	if j, err := (Stores{}).Journal(ctx, absent); j != nil || err == nil {
-		t.Fatalf("Journal = %v, %v", j, err)
-	}
-	if r, err := (Stores{}).Results(ctx, absent, journal.Scope{ProfileID: "p1", BackendGeneration: "g"}); r != nil || err == nil {
-		t.Fatalf("Results = %v, %v", r, err)
-	}
 	if h, err := (Stores{}).Handoffs(ctx, recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Dir(absent.Path), Device: 1, Inode: 1}, absent); h != nil || err == nil {
 		t.Fatalf("Handoffs = %v, %v", h, err)
-	}
-	if a, b := (Stores{}).Gate(), (Stores{}).Gate(); a == nil || a == b {
-		t.Fatal("each owner needs its own gate")
 	}
 }
 
 // The adapters hand the store the roots they were given: it opens over the real
-// ones and refuses a crossed one. What the other journals ask of a chain is
-// covered by tests/integration/recovery.
+// ones and refuses a crossed one.
 func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
@@ -64,25 +54,26 @@ func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	crossed := c
 	crossed.Inode++
 
-	// The store comes first: it makes the claim that the inspection reads.
-	for _, open := range []func(recovery.RecoveryRoot) (interface{ Close() error }, error){
-		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
-			return (Stores{}).Handoffs(ctx, p, c)
-		},
-		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
-			return (PreservedJournals{}).Handoff(ctx, p, c, journal.Scope{ProfileID: "p1", BackendGeneration: "g"})
-		},
-	} {
-		owner, err := open(c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := owner.Close(); err != nil {
-			t.Fatal(err)
-		}
-		var refused *handoffrepo.Failure
-		if _, err := open(crossed); !errors.As(err, &refused) || refused.Code != handoffrepo.Refused {
-			t.Fatalf("a crossed root = %v", err)
-		}
+	open := func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
+		return (Stores{}).Handoffs(ctx, p, c)
+	}
+	owner, err := open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var refused *handoffrepo.Failure
+	if _, err := open(crossed); !errors.As(err, &refused) || refused.Code != handoffrepo.Refused {
+		t.Fatalf("a crossed root = %v", err)
+	}
+}
+
+func TestHandoffRootsBindTheSelectedParentAndChat(t *testing.T) {
+	roots := handoffRoots(recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, recovery.RecoveryRoot{Path: "/p/chat", Device: 1, Inode: 4, OwnerUID: 501})
+	want := handoffrepo.Roots{ProfileID: "p1", Parent: handoffrepo.Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}, Chat: handoffrepo.Root{Path: "/p/chat", Identity: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}}
+	if roots != want {
+		t.Fatalf("roots = %+v", roots)
 	}
 }

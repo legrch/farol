@@ -1,9 +1,6 @@
 package recovery
 
-// RecoveryProfile is the selected native profile of a closed-profile recovery
-// command. Its fields and their JSON spellings are those of the profile
-// binding the command parses, so a selection and its pending intent keep their
-// exact bytes.
+// RecoveryProfile identifies the profile selected for terminal recording.
 type RecoveryProfile struct {
 	ProfileID string
 	Root      string

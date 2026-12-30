@@ -24,10 +24,6 @@ func acquireClosedInspection(context.Context, Root, journal.Scope) (*ClosedLease
 	return nil, Unavailable
 }
 
-func acquirePreservationInspection(context.Context, Root, journal.Scope, Limits) (*PreservationLease, error) {
-	return nil, Unavailable
-}
-
 func (*RetiredArchive) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	return nil, Unavailable
 }

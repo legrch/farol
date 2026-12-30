@@ -127,133 +127,17 @@ the command stays unknown, a write keeps the earlier-write warning, and no read
 returns the chunk as a result. A chunk with no parent, or below a terminal that
 does not name it, still refuses. The fresh start, the staging baseline and the
 self-test inventory read through this one qualifier, so none of them refuses
-that store later; the preserved inspections and the retention planner (which
-nothing calls yet) are unchanged and refuse an unnamed chunk.
+that store later. The retention planner, currently unused, still refuses an unnamed chunk.
 
 Builds that no release carried kept these files in `mutations-leftovers/` inside
-the Computer root, where the recovery inspections refuse them. Only a Dev profile
-can hold that directory. The fresh start moves its files to `computer-leftovers/`
+the Computer root. Only a Dev profile can hold that directory. The fresh start moves its files to `computer-leftovers/`
 and removes it, when it is a private directory that holds only private stage
 files of one name each. Otherwise it stays as it is.
 
-No other reader moves anything. The staging baseline, the closed-store and
-preserved inspections and the self-test inventory still refuse over a stage file.
-The folder journal reads only `mutations/` and refuses while the stage file of
-the record it wants is there. What Chat's closed-host recovery admits in the
-Computer root is in
-[access](../../access.md#closed-profile-recovery).
-
-## Preselected owner Completed observation
-
-Known limitation: the separately selected preserved-record inspection and its
-IPC contract remain limited to 128 records. Fresh-start history inspection does
-not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection streams the namespace and reads each record once, and once
-more only one that had changed just before (below). Three limits are separate:
-
-- **Aggregate.** There is no limit on the number of retained files or on their
-  total size. What stays in memory is, per record, its key and the stamp of its
-  file; a decoded record stays only while a later check asks for it (an
-  unfinished process, a scratch folder and its cleanups, a self-test, an output
-  chunk that has not met its terminal). An ordinary settled write leaves nothing
-  else. A store of 24 MiB of output records keeps under 1/32 of that live after a
-  full collection.
-- **Per record.** Each record is still capped at 64 KiB (`maxRecordBytes`),
-  must be a private (mode 0600, owner, one link) regular file of at least one
-  byte, and is read under a stable stat. A larger or malformed record refuses.
-- **Readers.** At most a batch of 256 records is in memory, read and decoded by
-  no more than eight readers, so no more than eight record descriptors are open
-  at once and the inspection runs within a descriptor limit of 128.
-
-It lists the directory in batches. The names are checked first, so a name that is
-not a record key (a leftover stage file, for example) refuses before any record
-is opened; the listing that looks for stage files does that under the same hold
-of the writer lock. A second listing reads each record, decodes it once, keeps no
-record bytes and closes it. A record says its schema version and kind at the
-start of its canonical line, which chooses its decoder; every decoder requires
-the whole canonical line. Records are counted one at a time in the order of the
-listing, and every group check (a cleanup child with its scratch parent, an
-output chunk with the terminal that names it) holds in any order. A record that
-cannot be observed outranks one that fails qualification. The write that the
-cleanup of a scratch file undoes is the one record read a second time.
-
-A last listing requires the same names, each still the same unchanged file:
-device, inode, size, modification and change times. A file system stamps those by
-its clock tick, so a record that had changed within 100 ms before it was read, or
-is stamped ahead, is read once more and compared by its digest; for every other a
-writer that ignores the lock is seen by what it does to the file's stat.
-The state root and the journal directory must be unchanged, which is checked
-before and after each listing of the names and at the end. Every refusal other than the two former
-aggregate limits is unchanged: a malformed record, a record that is not private
-or not a regular file, a foreign identity, an orphan or incomplete output
-publication and cancellation. Native qualification covers a store past 4,096
-files and 64 MiB at a descriptor limit of 128, agreement with the earlier
-hold-everything inspection, one read per record, and the refusal order under
-several faults.
-
-A start grows linearly with the store. `TestFreshStartAtScale` in
-`inventory_test.go` times it over synthetic records when `-fresh-scale` names the
-counts. The size of the store does not bound a start: the inspection counts what
-it has listed and read, and the desktop waits for as long as the count grows (see
-[a start that still reads](../../../../../startup-recovery.md#a-start-that-still-reads)).
-The separate staging baseline still inspects at most 128 records; beyond that,
-the optional Deep test is unavailable. Historical writable processes without
-confirmed descendant cleanup can independently withhold that test. Supporting
-such profiles remains future work and must not infer settlement or replay.
-
-`InspectOwnerCompleted(ctx, root, OwnerSelection, []ExpectedOwnerRecord, visit)`
-is a separately selected read-only observation of an existing private store.
-`OwnerSelection` binds owner, profile and computer. Composition independently
-selects exactly 1..128 canonical keys, complete stored-byte SHA256 digests and
-full immutable owner-settings bindings before IO. Selection is copied and
-validated with the original key and domain Prepared validator; directory contents
-never discover or expand it.
-
-Only canonical schemaVersion 2 `workspace_owner_mutation` owner-settings
-Completed records qualify, using the existing codec and record qualifier plus
-valid Write/Edit receipt shapes. Other schemas/scopes, process records,
-Prepared/Failed/OutcomeUnknown, mixed sets, crossed identities, altered bindings
-or bytes, missing/duplicate/extra records and staging refuse. The existing
-exact-empty, exact-two v3 settled, exact-five interrupted and preserved policies
-remain independent and unchanged.
-
-The caller's original absolute deadline is required and captured once before
-native observation. A fixed context checks that deadline directly as well as
-cancellation, including when the original context's timer lags. The native path
-reuses `inspectBoundedNative` and `observeSettledRecords`, opening only existing
-state under the original exclusive mutation lock with retained pins. It never
-opens a mutable repository, creates a lock, writes, repairs, syncs, deletes or
-poisons a store. Darwin is the product platform and Linux a
-[test target](../../mutation.md#native-publication-and-ownership-limits); other
-platforms return unavailable.
-
-The trusted visitor is synchronous, read-only and non-reentrant; it must honor
-the original context/deadline, return normally and launch/defer no work. The lock
-and pins remain held through the full final namespace, bytes and metadata
-recheck even after visitor error or cancellation. Expiry/cancellation or a
-recheck/close failure takes precedence; otherwise the original visitor error is
-preserved. All failure paths return no partial result. Visitor and result slices
-are independent of each other and the copied input. A stuck callback cannot be
-forcibly interrupted; cooperating locks and repeated observations do not provide
-atomic isolation from same-user writers ignoring the lock.
-
-`OwnerInspection` reports root, mutation-directory/lock device and inode, and
-sorted retained key/digest/identity values. These are recorded historical
-observations only: no mutable State or receipt body, ACK, current authority,
-original process closure or successor proof. Root composition still owns
-maintenance/process exclusion and every other profile journal. This supplies no
-recovery, admission, retirement, replay, relocation, cold-boot, cleanup or
-promotion authority and selects no normal/installed route.
-
-Pure tests cover canonical selection, bounds, identity/digest/binding/scope/phase
-refusal, slice ownership and visitor/cancellation/absolute-expiry precedence.
-The owner-inspection tests use disposable
-actual filesystem fixtures for 1..128 bounds, lock retention through final checks,
-record replacement, extra inventory, relocation, metadata and cancellation
-refusal, and preservation without writes/fences/repair. Every owner-inspection
-fixture lives in the test's temporary directory and is removed with it, also
-after a failure. These synthetic records are neither successful app
-publications nor process, ACK, recovery or installed-route evidence.
+No other reader moves anything. The staging baseline and the self-test inventory
+still refuse over a stage file. The folder journal reads only `mutations/` and
+refuses while the stage file of the record it wants is there. Fresh and staging
+admission still evaluate retained process evidence and refuse uncertain writes.
 
 ## Retention planner (pure)
 

@@ -1,45 +1,27 @@
 //go:build darwin || linux
 
-package recovery_test
+package chat_test
 
 import (
-	"context"
 	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/boot"
-	"github.com/legrch/farol/apps/engine/boot/container"
-	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
-	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
-// The core checks a folder for an edit only under a build named by a digest, as
-// every packaged build is.
-func init() { boot.BuildID = strings.Repeat("e0", 32) }
-
-// mutableProfile is the first launch over a new profile with mutation storage
-// and identities of its own. A desktop's name puts the profile where that
-// desktop keeps it, which the recovery commands require.
+// mutableProfile is the first launch over a new profile with mutation storage.
 func mutableProfile(t *testing.T, owner, desktop string) role.Launch {
 	t.Helper()
 	role.Native(t)
-	return profileBelow(t, role.Directory(t), owner, desktop)
-}
-
-func profileBelow(t *testing.T, base, owner, desktop string) role.Launch {
-	t.Helper()
-	root := filepath.Join(base, "profile")
-	if desktop != "" {
-		root = filepath.Join(base, desktop, "farol-state", "go-core")
-	}
+	root := filepath.Join(role.Directory(t), desktop, "farol-state", "go-core")
 	for _, name := range []string{"computer/mutations", "chat", "task"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)
@@ -63,19 +45,6 @@ func freshID(t *testing.T) string {
 	value[6] = value[6]&0x0f | 0x40
 	value[8] = value[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", value[:4], value[4:6], value[6:8], value[8:10], value[10:])
-}
-
-func handoffRoots(launch role.Launch, chat profile.Root) handoffrepo.Roots {
-	return handoffrepo.RootsOf(launch.Profile, chat)
-}
-
-// chatInspection is the inspection role as boot registers it.
-func chatInspection() inspectioncommand.Dependencies { return container.ChatInspection(boot.BuildID) }
-
-// inspectTerminatedProfile runs the composed terminated-profile inspection.
-func inspectTerminatedProfile(ctx context.Context, in terminatedProfileInspectionInput, visit func(terminatedProfileInspection) error) error {
-	_, err := chatInspection().Terminated(ctx, chatinspection.TerminatedQuery{Input: in, Visit: visit})
-	return err
 }
 
 // recoverySnapshot is the bytes and the identity of every file of the stores of
@@ -125,4 +94,28 @@ func recoverySnapshot(t *testing.T, root string) map[string]string {
 		}
 	}
 	return out
+}
+
+// workspaceBelow is a folder with one file, outside the profile.
+func workspaceBelow(t *testing.T, base, content string) (folder, file string) {
+	t.Helper()
+	folder = filepath.Join(base, "workspace")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(folder, "note.md")
+	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return folder, file
+}
+
+func seamMutationRoot(t *testing.T, computer string) mutationrepo.Root {
+	t.Helper()
+	q, err := os.Lstat(computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := q.Sys().(*syscall.Stat_t)
+	return mutationrepo.Root{Path: computer, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
 }

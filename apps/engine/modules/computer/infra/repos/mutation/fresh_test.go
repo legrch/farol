@@ -3,8 +3,6 @@ package mutation
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -22,7 +20,7 @@ func TestFreshCancelledEmptyHistoryRefuses(t *testing.T) {
 	if unknown || err == nil || err.Error() != "COMPUTER_MUTATION_STORE_UNAVAILABLE" {
 		t.Fatalf("cancelled history accepted: %v %v", unknown, err)
 	}
-	err = qualifyRetainedProcessOutputsContext(ctx, nil, nil, true)
+	err = legacyQualifyOutputs(ctx, nil, nil)
 	if err == nil || err.Error() != "COMPUTER_MUTATION_STORE_UNAVAILABLE" {
 		t.Fatalf("cancelled output validation accepted: %v", err)
 	}
@@ -253,7 +251,7 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 	selfTestParents := map[string]*domain.SelfTestState{}
 	selfTestMarkers := map[string]*domain.SelfTestMarker{}
 	seen := map[string]bool{}
-	expected := make([]ExpectedPreservedRecord, len(entries))
+	expected := make([]legacyExpectedRecord, len(entries))
 	for n, entry := range entries {
 		if ctx.Err() != nil {
 			return false, unavailable()
@@ -270,8 +268,7 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 		if decodeStrict(entry.raw, &header) != nil {
 			return false, preservedRefusal()
 		}
-		digest := sha256.Sum256(entry.raw)
-		expected[n] = ExpectedPreservedRecord{Key: entry.key, SHA256: hex.EncodeToString(digest[:])}
+		expected[n] = legacyExpectedRecord{Key: entry.key}
 		var identity domain.Identity
 		var cleanupKey string
 		switch {
@@ -432,7 +429,7 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 		}
 		expected[n].Identity, expected[n].OutputParent = identity, envelope.Record.Parent
 	}
-	if err := qualifyRetainedProcessOutputsContext(ctx, entries, expected, true); err != nil {
+	if err := legacyQualifyOutputs(ctx, entries, expected); err != nil {
 		if ctx.Err() != nil {
 			return false, unavailable()
 		}
@@ -460,4 +457,84 @@ func TestFreshHistoryInspectsOnlyForAFreshStart(t *testing.T) {
 	if unknown || !errors.As(err, &failure) || !strings.HasPrefix(err.Error(), "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\n") {
 		t.Fatal("unreadable history did not refuse the fresh start", unknown, err)
 	}
+}
+
+// legacyExpectedRecord is the input of the independent startup oracle.
+type legacyExpectedRecord struct {
+	Key string
+	// OutputParent binds a chunk to an independently selected process result.
+	OutputParent string `json:",omitempty"`
+	Identity     domain.Identity
+}
+
+func legacyQualifyOutputs(ctx context.Context, entries []settledBytes, expected []legacyExpectedRecord) error {
+	if ctx == nil || ctx.Err() != nil {
+		return unavailable()
+	}
+	named := make(map[string]string)
+	selected := make(map[string]legacyExpectedRecord, len(expected))
+	byKey := make(map[string][]byte, len(entries))
+	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return unavailable()
+		}
+		if _, exists := byKey[entry.key]; exists {
+			return preservedRefusal()
+		}
+		byKey[entry.key] = entry.raw
+	}
+	for _, e := range expected {
+		if ctx.Err() != nil {
+			return unavailable()
+		}
+		selected[e.Key] = e
+	}
+	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return unavailable()
+		}
+		var header struct {
+			Version uint8           `json:"schemaVersion"`
+			Kind    string          `json:"kind"`
+			Record  json.RawMessage `json:"record"`
+		}
+		if decodeStrict(entry.raw, &header) != nil {
+			return preservedRefusal()
+		}
+		if (header.Version != 6 && header.Version != 5) || header.Kind != "workspace_connector_process_terminal" {
+			continue
+		}
+		_, terminal, err := decodeProcessTerminal(entry.raw)
+		if err != nil {
+			return preservedRefusal()
+		}
+		for _, stream := range []struct {
+			name   string
+			chunks []processOutputDigest
+		}{{"stdout", terminal.Record.Stdout}, {"stderr", terminal.Record.Stderr}} {
+			for _, chunk := range stream.chunks {
+				if ctx.Err() != nil {
+					return unavailable()
+				}
+				key := processOutputKey(entry.key, stream.name, chunk)
+				e, ok := selected[key]
+				if !ok || e.OutputParent != entry.key || e.Identity != selected[entry.key].Identity || named[key] != "" {
+					return preservedRefusal()
+				}
+				named[key] = entry.key
+				if _, err := decodeProcessOutput(byKey[key], entry.key, stream.name, chunk); err != nil {
+					return preservedRefusal()
+				}
+			}
+		}
+	}
+	for _, e := range expected {
+		if ctx.Err() != nil {
+			return unavailable()
+		}
+		if e.OutputParent != "" && named[e.Key] != e.OutputParent {
+			return preservedRefusal()
+		}
+	}
+	return nil
 }

@@ -42,7 +42,7 @@ func TestAcknowledgedInspectionPureExactPrefixAndCopy(t *testing.T) {
 	}
 	for i, raw := range d.records {
 		r, err := decode(raw)
-		if err != nil || chain.stages[i] != (ClosedInspectionStage{Index: i + 1, Stage: r.Stage, Digest: sha256.Sum256(raw)}) {
+		if err != nil || chain.stages[i] != (closedInspectionStage{Index: i + 1, Stage: r.Stage, Digest: sha256.Sum256(raw)}) {
 			t.Fatal("canonical prefix digest differs", err)
 		}
 	}

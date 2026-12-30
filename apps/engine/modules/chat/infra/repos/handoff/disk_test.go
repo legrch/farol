@@ -426,14 +426,9 @@ func requireInspectionRefusal(t *testing.T, roots Roots, want Code) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	b := nativeBinding(roots)
-	scope := domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	type closer interface{ Close() error }
 	for name, acquire := range map[string]func() (closer, error){
-		"terminated":   func() (closer, error) { return AcquireTerminatedRetirementInspection(ctx, roots, scope) },
-		"interrupted":  func() (closer, error) { return AcquireInterruptedRetirementInspection(ctx, roots, scope) },
-		"closed":       func() (closer, error) { return AcquireClosedInspection(ctx, roots, scope) },
 		"acknowledged": func() (closer, error) { return AcquireAcknowledgedInspection(ctx, roots, b, "handoff-1") },
-		"preservation": func() (closer, error) { return AcquirePreservationInspection(ctx, roots, scope) },
 	} {
 		lease, err := acquire()
 		if err == nil {
@@ -545,12 +540,6 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 	if err := recorder.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b := nativeBinding(roots)
-	lease, err := AcquireTerminatedRetirementInspection(ctx, roots, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
-	if err != nil {
-		t.Fatal("finalized terminal not inspectable", err)
-	}
-	lease.Close()
 	next := openRepo(t, roots)
 	loaded, err := next.Load(ctx)
 	if err != nil || loaded.Digest != head.Digest {
@@ -751,14 +740,6 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := recorder.Close(); err != nil {
-				t.Fatal(err)
-			}
-			b := nativeBinding(roots)
-			lease, err := AcquireTerminatedRetirementInspection(ctx, roots, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration})
-			if err != nil {
-				t.Fatal("finalized terminal not inspectable", err)
-			}
-			if err := errors.Join(lease.Verify(), lease.Close()); err != nil {
 				t.Fatal(err)
 			}
 			loaded, err := openRepo(t, roots).Load(ctx)

@@ -105,9 +105,6 @@ func TestPlanLedgerInspectionAndRetirementCannotPruneConsumedOperations(t *testi
 	if err != nil || view.PlanCount != 1 || view.EmptyFirstIncarnation {
 		t.Fatal(view, err)
 	}
-	if _, err := closedInspectionMetadata(view, scope); !errors.Is(err, Refused) {
-		t.Fatal("plan-only snapshot minted closed-empty proof", err)
-	}
 	retirement := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan metadata discarded by browser retirement", receipt, err)

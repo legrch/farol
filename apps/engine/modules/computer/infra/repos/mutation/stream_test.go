@@ -24,7 +24,7 @@ func openDescriptors(t *testing.T) int {
 func streamFixture(t *testing.T, records int, prepare ...func(mutations string)) (*nativeSettledObservation, Root, []settledBytes, SettledSelection) {
 	t.Helper()
 	selection, entries := settledHistoryFixture(t, records)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	for _, f := range prepare {
 		f(filepath.Join(root.Path, "mutations"))
 	}
@@ -172,7 +172,7 @@ func TestFreshStreamKeepsTheWriterLock(t *testing.T) {
 // on when the collector happens to run.
 func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 	selection, entries, total := largeOutputTerminals(t, 24<<20)
-	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
+	root := settledNativeFixtureForRecords(t, entries)
 	files := len(entries)
 	entries = nil
 	d, err := openNativeMode(context.Background(), root, false)

@@ -15,7 +15,8 @@
 >
 > Since 2026-12-23 the one-off recovery hosts and their operator commands in
 > `tooling/` are removed too (closed-Computer, empty, installed and preserved
-> Chat). The Go recovery commands remain, with no TypeScript caller. A retained
+> Chat). The remaining diagnostic commands have also been removed.
+> A retained
 > `farol-state/go-core.empty-recovery.pending` still stops startup with
 > `DESKTOP_EMPTY_RECOVERY_PENDING`, and no shipped command completes it: keep the
 > profile bytes.

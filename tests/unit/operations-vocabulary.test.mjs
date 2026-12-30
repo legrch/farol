@@ -13,3 +13,15 @@ it("keeps the Go log's closed vocabulary equal to the observers' lists", () => {
     render(operationKinds, operationCodesByOutcome, historical),
   );
 });
+
+it("keeps an unconfirmed recovery publication unknown in retained logs", () => {
+  for (const code of [
+    "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
+    "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
+    "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
+    "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
+  ]) {
+    expect(historical.historicalCodesByOutcome.unknown).toContain(code);
+    expect(historical.historicalCodesByOutcome.refused).not.toContain(code);
+  }
+});
