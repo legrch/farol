@@ -182,9 +182,9 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
       ) : (
         <p className="description">
           Workspace only lets ChatGPT run any installed program without network
-          access, including Git with your configuration and hooks. Programs can
-          write only in approved writable workspaces and private temporary
-          storage.
+          access, including Git history, hooks and your Git configuration.
+          Programs can write only in approved writable workspaces and private
+          temporary storage.
         </p>
       )}
       {page.commandsUnavailable && (
