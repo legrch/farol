@@ -156,3 +156,26 @@ func TestComposingTheServiceReadsAndWritesNothing(t *testing.T) {
 		t.Fatal(out, err, f.calls)
 	}
 }
+
+func configure(t *testing.T, s *Service, key string, setup *Setup) *ConfigureResult {
+	t.Helper()
+	command := ConfigureCommand{TunnelID: tunnel, Setup: setup}
+	if key != "" {
+		secret := connector.NewSecret(key)
+		command.Key = &secret
+	}
+	out, err := s.Configure(context.Background(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func want(t *testing.T, out Outcome, status Status, code string) {
+	t.Helper()
+	if out.Status != status || out.Code != code {
+		t.Fatalf("answered %d %q, want %d %q", out.Status, out.Code, status, code)
+	}
+}
+
+func fenced(f *fake) bool { return f.document.Flag("setup.connect.outcomeUnknown") }

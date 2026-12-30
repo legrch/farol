@@ -10,12 +10,6 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-func beginOf(s *Service, ctx context.Context, cmd BeginCommand, start func(context.Context) error) error {
-	cmd.Start = start
-	_, err := s.Begin(ctx, cmd)
-	return err
-}
-
 // A fresh start of the core is past the Stop an earlier owner left; any other
 // start leaves it standing.
 func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
@@ -50,36 +44,6 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 	if err := beginOf(nil, ctx, BeginCommand{}, func(context.Context) error { return errDisk }); !errors.Is(err, errDisk) {
 		t.Fatal(err)
 	}
-}
-
-// The successor of a run whose drain its start has proven is past that run's
-// Stop. One that failed to start, or that finds a member alive, is not.
-func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
-	earlier, _, root := fixture(t)
-	if err := prepare(earlier, a); err != nil {
-		t.Fatal(err)
-	}
-	member := join(t, earlier, a)
-	stop(t, earlier)
-	lifetime, _, _ := at(t, root)
-	expected := func(name string, started error, unconfirmed bool) {
-		t.Helper()
-		if err := beginOf(lifetime, ctx, BeginCommand{Drained: true}, func(context.Context) error { return started }); !errors.Is(err, started) {
-			t.Fatal(name, err)
-		}
-		if now := observe(t, lifetime); now.Unconfirmed != unconfirmed {
-			t.Fatal(name, now)
-		}
-	}
-	expected("a member lives", nil, true)
-	if _, err := earlier.Leave(ctx, LeaveCommand{Member: member}); err != nil {
-		t.Fatal(err)
-	}
-	expected("the drain was not proven", errDisk, true)
-	expected("the drain was proven", nil, false)
-	// What is stopped from here on is this run's to confirm.
-	stop(t, lifetime)
-	expected("a Stop of this run", nil, true)
 }
 
 // A closed-lifetime claim excludes a fresh core before its admission callback.

@@ -13,10 +13,13 @@
 package custody
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Status is what became of one command.
@@ -78,4 +81,81 @@ type Service struct {
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
+}
+
+func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
+	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
+}
+
+func (s *Service) done(ctx context.Context) Outcome { return s.answer(ctx, Done, "") }
+
+func (s *Service) refused(ctx context.Context, code string) Outcome {
+	return s.answer(ctx, Refused, code)
+}
+
+// passed is the record's own answer as this command's.
+func (s *Service) passed(ctx context.Context, recorded connector.Recorded) Outcome {
+	return s.answer(ctx, recorded.Status, recorded.Code)
+}
+
+// runtimeUnknown is a connector process of unknown outcome.
+func runtimeUnknown(record connector.Settings) bool {
+	runtime := record.Connector.Runtime
+	return runtime != nil && runtime.State == connector.RuntimeUnknown
+}
+
+// The owner settles the fence it set whenever it KNOWS the outcome. A
+// settlement that itself failed is kept here, in this process only, and retried
+// by the next key change; a restart forgets it. It is bound to the exact fenced
+// document (generation and the revision the begin step published): any other
+// write moves the revision, after which the owner can no longer prove it owns
+// the fence. A key file outcome that reading the file back did not settle
+// retains nothing and stays fenced. A new key that names the
+// fence takes it over, whether anybody retains it or not: see adopt.
+type retained struct {
+	generation, revision uint64
+	// complete settles a stored key; otherwise the fence is only released.
+	complete         bool
+	digest, tunnelID string
+}
+
+func (r *retained) recovery() *Recovery {
+	if r == nil {
+		return nil
+	}
+	out := &Recovery{Generation: r.generation, Revision: r.revision}
+	if r.complete {
+		tunnel := r.tunnelID
+		out.TunnelID = &tunnel
+	}
+	return out
+}
+
+// owned is the retained settlement while the document still is the one it was
+// made over; one that is not is dropped here. A completion also needs a known
+// runtime.
+func (s *Service) owned(ctx context.Context) *retained {
+	s.mu.lock()
+	defer s.mu.unlock()
+	held := s.retained
+	if held == nil {
+		return nil
+	}
+	if current := s.deps.Records.Current(ctx); current != nil {
+		record, err := settings.Held(current)
+		if err == nil && record.Connect.OutcomeUnknown && record.Connector.Generation == held.generation &&
+			record.Revision == held.revision && (!held.complete || !runtimeUnknown(record)) {
+			return held
+		}
+	}
+	s.retained = nil
+	return nil
+}
+
+// Recovery names the fenced document this owner can still settle. TunnelID is
+// the tunnel the stored key was written for, which a retry must repeat; it is
+// nil where the recovery only releases the fence.
+type Recovery struct {
+	Generation, Revision uint64
+	TunnelID             *string
 }

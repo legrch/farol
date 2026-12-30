@@ -28,10 +28,3 @@ func (c *Connection) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult,
 	c.member = joined.Member
 	return &AdmitResult{}, nil
 }
-
-// joined reports a member that has not left.
-func (c *Connection) joined() bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
-	return c.member != nil && !c.left
-}

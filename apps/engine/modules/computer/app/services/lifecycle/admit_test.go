@@ -3,28 +3,12 @@
 package lifecycle
 
 import (
-	"context"
 	"errors"
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
-
-func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, error) {
-	if o.admitting != nil {
-		o.admitting()
-	}
-	if o.refusal != nil {
-		return nil, o.refusal
-	}
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.admitted++
-	o.giveWay = giveWay
-	return &admitted{open: o}, nil
-}
 
 func TestAConnectionIsAMemberOnce(t *testing.T) {
 	m := connected(t)

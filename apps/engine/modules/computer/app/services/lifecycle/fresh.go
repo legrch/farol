@@ -73,3 +73,17 @@ func (s *Service) fresh(
 	interrupted, err := s.history.Preserve(ctx)
 	return interrupted, domain.Doubtful(err)
 }
+
+// release lets go of the original Stop of an earlier run. The lifetime is held
+// alone, so no member is left; what remains to prove is its shell commands,
+// which is asked before their markers become history.
+func (s *Service) release(ctx context.Context, inherited func(context.Context, bool) (bool, error)) (bool, error) {
+	if inherited == nil {
+		return false, nil
+	}
+	fenced, err := s.files.Fenced()
+	if err != nil {
+		return false, err
+	}
+	return inherited(ctx, domain.Proven(fenced))
+}

@@ -12,38 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
-// unread is a lifetime whose markers cannot be read.
-type unread struct{ *Service }
-
-func (unread) Observe(context.Context, ObserveQuery) (*ObserveResult, error) { return nil, errDisk }
-
-// looks tells of every finished look at the lifetime.
-type looks struct {
-	*Service
-	done chan struct{}
-}
-
-func (l looks) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
-	defer func() { l.done <- struct{}{} }()
-	return l.Service.Observe(ctx, q)
-}
-
-// looking tells the test of the looks of this connection from here on.
-func (m membership) looking() chan struct{} {
-	done := make(chan struct{}, 64)
-	m.lifetime = looks{m.owner, done}
-	return done
-}
-
-func (m membership) looked(t *testing.T, done <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("nobody looked for a Stop")
-	}
-}
-
 type watched struct {
 	*WatchResult
 	err error
@@ -56,16 +24,6 @@ func (m membership) watching(within context.Context) <-chan watched {
 		answered <- watched{result, err}
 	}()
 	return answered
-}
-
-// fire delivers the i-th timer once it was asked for.
-func (m membership) fire(t *testing.T, i int) {
-	t.Helper()
-	for until := time.Now().Add(5 * time.Second); !m.timers.Fire(i, time.Time{}); time.Sleep(time.Millisecond) {
-		if time.Now().After(until) {
-			t.Fatal("the timer was not asked for", i)
-		}
-	}
 }
 
 func TestAWaitingReadIsBounded(t *testing.T) {

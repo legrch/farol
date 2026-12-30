@@ -163,29 +163,3 @@ func (c Client) Sample(ctx context.Context, runtimeGeneration string) (connector
 	}
 	return sample.Verdict, sample.Taken
 }
-
-// Judge names who judges what the desktop asks, nil for nobody. Until then,
-// and where there is none, a choice of a client and a health check are refused.
-func Judge(s *Service, by capability.TunnelJudge) {
-	s.mutex.lock()
-	defer s.mutex.unlock()
-	s.judge = by
-}
-
-func (s *Service) judged() capability.TunnelJudge {
-	s.mutex.lock()
-	defer s.mutex.unlock()
-	return s.judge
-}
-
-// held is the owner, nil before one is built and where there is no service.
-func (s *Service) held() client.Tunnel {
-	if s == nil {
-		return nil
-	}
-	s.mutex.lock()
-	defer s.mutex.unlock()
-	return s.owner
-}
-
-func (s *Service) reported(report tunnel.Report) { s.queue.push(item{report: &report}) }

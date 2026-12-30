@@ -134,3 +134,17 @@ func ended(err error) Done {
 	}
 	return done
 }
+
+// fits is the code that refuses host, empty for the host of the owner there is and
+// for any host before there is one. It builds nothing.
+func (s *Service) fits(host Host) string {
+	s.mutex.lock()
+	defer s.mutex.unlock()
+	switch {
+	case s.shut:
+		return withdrawn
+	case s.owner != nil && s.host != host:
+		return unusable
+	}
+	return ""
+}

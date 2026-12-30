@@ -3,11 +3,13 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	fence "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -40,16 +42,6 @@ func (a *admitted) Release() error {
 		a.given++
 	})
 	return a.release
-}
-
-// balanced requires n admissions, each given up.
-func (o *open) balanced(t *testing.T, n int) {
-	t.Helper()
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.admitted != n || o.given != n {
-		t.Fatal("admitted and given up", o.admitted, o.given, "want", n)
-	}
 }
 
 // membership is one connection to a prepared launch root, with its fence and
@@ -126,4 +118,60 @@ func (m membership) other(t *testing.T) *Service {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// unread is a lifetime whose markers cannot be read.
+type unread struct{ *Service }
+
+func (unread) Observe(context.Context, ObserveQuery) (*ObserveResult, error) { return nil, errDisk }
+
+// looks tells of every finished look at the lifetime.
+type looks struct {
+	*Service
+	done chan struct{}
+}
+
+func (l looks) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+	defer func() { l.done <- struct{}{} }()
+	return l.Service.Observe(ctx, q)
+}
+
+// looking tells the test of the looks of this connection from here on.
+func (m membership) looking() chan struct{} {
+	done := make(chan struct{}, 64)
+	m.lifetime = looks{m.owner, done}
+	return done
+}
+
+func (m membership) looked(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody looked for a Stop")
+	}
+}
+
+// fire delivers the i-th timer once it was asked for.
+func (m membership) fire(t *testing.T, i int) {
+	t.Helper()
+	for until := time.Now().Add(5 * time.Second); !m.timers.Fire(i, time.Time{}); time.Sleep(time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the timer was not asked for", i)
+		}
+	}
+}
+
+func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, error) {
+	if o.admitting != nil {
+		o.admitting()
+	}
+	if o.refusal != nil {
+		return nil, o.refusal
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.admitted++
+	o.giveWay = giveWay
+	return &admitted{open: o}, nil
 }
