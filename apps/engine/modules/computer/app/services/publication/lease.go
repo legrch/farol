@@ -12,13 +12,19 @@ import (
 // LeaseQuery names the receipt one Settings call reads under.
 type LeaseQuery struct{ Publication wire.Publication }
 
-// LeaseResult pins the original approval for the requested receipt.
-type LeaseResult struct{ Approval authority.Approval }
+// LeaseResult acknowledges a matching receipt. It grants no authority.
+type LeaseResult struct{}
 
-// Lease takes the lease of the record whose receipt is exactly the queried
-// one. An unknown root, no record and any other receipt refuse. Taking a lease
-// claims and writes nothing, so its refusals of a known root are Refusals.
+// Lease checks whether the receipt can be pinned, even after withdrawal.
+// Only the lease adapter retains the approval and checks it at every use.
 func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error) {
+	if _, err := s.lease(ctx, q.Publication); err != nil {
+		return nil, err
+	}
+	return &LeaseResult{}, nil
+}
+
+func (s *Service) lease(ctx context.Context, publication wire.Publication) (*Lease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
@@ -27,18 +33,18 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 		return nil, err
 	}
 	p := snapshot.Known
-	if snapshot.Unknown || p == nil || p.Publication != q.Publication {
+	if snapshot.Unknown || p == nil || p.Publication != publication {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &LeaseResult{Approval: p.Approval}, nil
+	return &Lease{root: s, publication: publication, approval: p.Approval}, nil
 }
 
-func (s *Service) lease(ctx context.Context, publication wire.Publication) (*Lease, error) {
-	out, err := s.Lease(ctx, LeaseQuery{Publication: publication})
-	if err != nil {
-		return nil, err
-	}
-	return &Lease{root: s, publication: publication, approval: out.Approval}, nil
+// matches checks the receipt under the borrowed fence and state gates.
+// Settings needs no active Chat admission.
+func (held Current) matches(publication wire.Publication) bool {
+	return !held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision != 0 &&
+		publication.Fence == strconv.FormatUint(held.Revision, 10) &&
+		held.Known != nil && held.Known.Publication == publication
 }
 
 // Lease is the fixed Settings lease over one current publication. One Settings
@@ -78,8 +84,7 @@ func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 		// Access owner -> activation -> root state, matching the existing join.
 		return Borrow(s).WithCurrent(ctx, func(held Current) error {
 			identity := s.identity()
-			if held.Unknown || held.Exhausted || held.Withdrawing || held.Revision != fence ||
-				held.Known == nil || held.Known.Publication != l.publication ||
+			if !held.matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
 				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
 				status.Generation != l.approval.Generation ||

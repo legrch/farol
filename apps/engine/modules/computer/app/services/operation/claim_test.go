@@ -61,3 +61,23 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 		t.Fatal("claim crossed a revocation held under the root gate", err)
 	}
 }
+
+func TestAdmissionBarIsReadInsideTheClaimGate(t *testing.T) {
+	h := newHarness(t)
+	claims := func() *Service { return h.claims }
+	barred := func() bool {
+		if !h.root.held.Load() {
+			t.Fatal("bar read outside the claim gate")
+		}
+		return true
+	}
+	if AdmissionClaim(nil, barred) != nil || AdmissionClaim(claims, nil) != nil {
+		t.Fatal("incomplete admission claim")
+	}
+	if ok, err := AdmissionClaim(claims, barred)("op"); ok || err != nil || FixtureOf(h.claims).Len() != 0 {
+		t.Fatal("barred claim", ok, err)
+	}
+	if _, err := h.claims.Claim(t.Context(), ClaimCommand{OperationID: "op"}); err != nil {
+		t.Fatal("ordinary claim", err)
+	}
+}

@@ -163,7 +163,7 @@ func (s *ComputerIngress) compose() (err error) {
 		return err
 	}
 	s.published = publicationct.New(publication.Borrow(s.root))
-	s.intents, s.route, err = ComputerIntents(s.held, s.root)
+	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *operationsvc.Service { return s.operations })
 	return err
 }
 
@@ -226,10 +226,11 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication service, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *execution.Holder, error) {
+func ComputerIntents(held rootinfra.Root, root *publication.Service, claims func() *operationsvc.Service) (*intentsvc.Service, *execution.Holder, error) {
 	holder := execution.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
-		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
+		ClaimAdmission: operationsvc.AdmissionClaim(claims, publication.Borrow(root).AdmissionBarred),
+		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
 		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})
 	return intents, holder, err

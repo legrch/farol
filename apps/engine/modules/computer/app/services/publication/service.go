@@ -167,10 +167,12 @@ type Service struct {
 	publicationUnknown func() error
 
 	activation publication.Fence // guarded by fence
-	// Guarded by state.
-	unknown bool
-	known   *Known
-	renewal *Renewal
+	// Guarded by state. The admission bar mirrors Withdrawing for claims,
+	// which must never take the fence gate.
+	admissionBarred bool
+	unknown         bool
+	known           *Known
+	renewal         *Renewal
 	// Guarded by effects.
 	retiring bool
 }

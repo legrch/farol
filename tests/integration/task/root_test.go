@@ -71,7 +71,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root)
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *operationsvc.Service { return root.operations })
 	if err != nil {
 		panic(err)
 	}

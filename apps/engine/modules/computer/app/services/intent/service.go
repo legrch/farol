@@ -43,6 +43,7 @@ type Dependencies struct {
 	Effects, State gate
 	Root           capability.IntentRoot
 	Claim          func(string) error
+	ClaimAdmission func(string) (bool, error)
 	Store          repo.IntentStore
 	Identity       func() authority.PublicationIdentity
 	Clock          port.Clock
@@ -107,7 +108,7 @@ var ErrDependencies = errors.New("intent: missing dependency")
 // New returns an owner without previews and without a Chat owner: it refuses
 // every operation until Attach.
 func New(d Dependencies) (*Service, error) {
-	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.Store == nil || d.Identity == nil ||
+	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.ClaimAdmission == nil || d.Store == nil || d.Identity == nil ||
 		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
 		return nil, ErrDependencies
 	}

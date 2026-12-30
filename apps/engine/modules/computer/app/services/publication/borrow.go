@@ -79,6 +79,9 @@ func (b borrowed) Withdrawing() bool {
 	return err != nil || out.Withdrawing
 }
 
+// AdmissionBarred is read by the claim set under the root state gate.
+func (b borrowed) AdmissionBarred() bool { return b.s.admissionBarred }
+
 // Admission is Service.admission.
 func (b borrowed) Admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
 	return b.s.admission(fence, current)

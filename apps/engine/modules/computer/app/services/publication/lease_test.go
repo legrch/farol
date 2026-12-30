@@ -189,3 +189,18 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 		t.Fatal("ended context inspected", err)
 	}
 }
+
+func TestWithdrawnReceiptCanBePinnedButCannotAuthorizeRefresh(t *testing.T) {
+	h := newLeasing(t)
+	ctx := t.Context()
+	if _, err := h.svc.withdraw(); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := h.svc.Lease(ctx, LeaseQuery{Publication: leasePublication}); err != nil || out == nil {
+		t.Fatal("historical receipt", out, err)
+	}
+	s := Session[string]{Publications: h.svc, Authority: Folders{Root: h.svc}.Lease}
+	if err := s.SettingsCurrent(ctx, leasePublication); err == nil || h.ownerReads != 0 {
+		t.Fatal("withdrawn receipt reached refresh", err, h.ownerReads)
+	}
+}

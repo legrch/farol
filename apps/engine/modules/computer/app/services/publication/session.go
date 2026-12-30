@@ -26,8 +26,16 @@ type Session[A comparable] struct {
 
 // SettingsCurrent refuses a publication without current Settings authority.
 func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Publication) error {
-	_, err := s.Authority(ctx, publication)
-	return err
+	if _, err := s.Authority(ctx, publication); err != nil {
+		return err
+	}
+	// A historical lease alone cannot authorize a refresh.
+	return Borrow(s.Publications).WithCurrent(ctx, func(held Current) error {
+		if !held.matches(publication) || ctx.Err() != nil {
+			return s.Publications.unavailable()
+		}
+		return nil
+	})
 }
 
 // WithApproval inspects the approval behind the current Settings publication
