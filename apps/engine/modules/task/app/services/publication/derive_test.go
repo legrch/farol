@@ -11,7 +11,7 @@ import (
 )
 
 // formed is the query whose every value has the form Task publishes.
-func formed() JoinQuery {
+func formed() saved {
 	q := query()
 	q.Source.ConfigDigest, q.Source.ExecutableSHA256 = strings.Repeat("c", 64), strings.Repeat("a", 64)
 	q.Source.BaseSchemaSHA256, q.Source.HandoffSchemaSHA256 = strings.Repeat("e", 64), strings.Repeat("b", 64)

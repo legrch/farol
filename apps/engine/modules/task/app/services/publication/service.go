@@ -1,21 +1,13 @@
 // Package publication derives the Task source of one Computer publication from
-// its saved facts and joins it with the approval published with them. It is
-// pure: no IO, ambient clock, host qualification or Task admission.
+// its saved facts and hands it to the join with the approval published with
+// them. It does no IO, host qualification or Task admission.
 package publication
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-)
-
-const (
-	maxGeneration   uint64 = 9007199254740991
-	maxGrant               = 12 * time.Hour
-	writeAccess            = "write"
-	writableSandbox        = "workspace-write"
 )
 
 // Service joins over the owner of the saved source.

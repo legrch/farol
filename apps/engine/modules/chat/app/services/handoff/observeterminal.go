@@ -8,6 +8,12 @@ import (
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
+// ObserveTerminalCommand is the trusted host's observation of its exact child.
+type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
+
+// ObserveTerminalResult carries the verified head after confirmation.
+type ObserveTerminalResult struct{ Head domainhandoff.Head }
+
 // For binds the host's confirmation to one terminal observation.
 func For(s *Service, confirm func(context.Context) error) Observer {
 	return Observer{service: s, confirm: confirm}
@@ -117,9 +123,3 @@ func (p *preparation) abandon(ctx context.Context) error {
 	p.service.uncertain = true
 	return p.step.Abandon(ctx)
 }
-
-// ObserveTerminalCommand is the trusted host's observation of its exact child.
-type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
-
-// ObserveTerminalResult carries the verified head after confirmation.
-type ObserveTerminalResult struct{ Head domainhandoff.Head }

@@ -21,6 +21,7 @@ type Report = {
   productionFiles: number;
   testFiles: number;
   violations: Finding[];
+  notes: Scoped[];
   report: {
     mode: "report";
     source: string | null;
@@ -1676,6 +1677,9 @@ const reportFixtures = JSON.parse(
   files: Record<string, string>;
   reports: Finding[];
   blocking: string[];
+  // The rules a fixture pins, when they are not those of ADR-0001.
+  codes?: string[];
+  notes?: Finding[];
 }[];
 const adr0001Codes = new Set([
   "GO_PACKAGE_NAME",
@@ -1688,16 +1692,22 @@ const plain = (findings: Scoped[]) =>
   findings.map(({ scope: _scope, ...finding }) => finding);
 
 describe("ADR-0001 report-mode architecture guards", () => {
-  it.each(reportFixtures)("reports $name", ({ files, reports, blocking }) => {
+  it.each(reportFixtures)("reports $name", (fixture) => {
+    const { files, reports, blocking, codes, notes = [] } = fixture;
+    const pinned = codes ? new Set(codes) : adr0001Codes;
     const result = check(files);
     expect(result.status, JSON.stringify(result.report)).toBe(
       blocking.length ? 1 : 0,
     );
     expect(result.report.report.mode).toBe("report");
-    // ADR-0002 rules also report on these snippets; this suite pins ADR-0001.
+    // Other rules also report on these snippets; a fixture pins its own.
     const findings = plain(result.report.report.findings).filter(({ code }) =>
-      adr0001Codes.has(code),
+      pinned.has(code),
     );
+    const noted = plain(result.report.notes).filter(({ code }) =>
+      pinned.has(code),
+    );
+    expect(noted).toEqual(notes);
     expect(findings).toEqual(expect.arrayContaining(reports));
     expect(findings).toHaveLength(reports.length);
     expect(result.report.violations.map(({ code }) => code).sort()).toEqual(
@@ -1734,6 +1744,10 @@ const migrationCodes = [
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
   "GO_KERNEL_COPY",
+  "GO_SERVICE_FILE",
+  "GO_USECASE_ORDER",
+  "GO_SERVICE_EXTRA",
+  "GO_INTERNAL_EXPORT",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
@@ -2275,9 +2289,12 @@ describe("ADR-0002 enforcement switch", () => {
       }),
     });
     expect(result.report.report.counts.GO_INFRA_SERVICE).toEqual({ chat: 1 });
+    // The bare service files also break other rules; this one pins the edges.
     expect(
-      result.report.violations.filter(({ code }) =>
-        ["GO_REPORT_NEW", "GO_BASELINE_STALE"].includes(code),
+      result.report.violations.filter(
+        ({ code, detail }) =>
+          ["GO_REPORT_NEW", "GO_BASELINE_STALE"].includes(code) &&
+          detail.startsWith("GO_INFRA_SERVICE "),
       ),
     ).toEqual([
       {

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
@@ -240,8 +241,8 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 // Contexts is what one launch keeps of the context of task conversations. It is
 // the only one that opens the context store. A launch without a state directory
 // has no store: nothing is recovered and nothing is concluded of the fence.
-func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*chatsession.Recovery, error) {
-	var recovery *chatsession.Recovery
+func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*continuity.Service, error) {
+	var recovery *continuity.Service
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
 		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
@@ -252,17 +253,17 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		fenced := chatsession.HoldFences(root)
-		turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{Traces: store, Fence: fenced})
-		contexts, err := chatsession.NewContinuity(chatsession.ContinuityDependencies{
-			Owner: chatsession.StoredOwner, Profile: chatsession.StoredProfile,
+		fenced := continuity.HoldFences(root)
+		turns := continuity.NewSummaryTurns(continuity.SummaryDependencies{Traces: store, Fence: fenced})
+		contexts, err := continuity.NewContinuity(continuity.ContinuityDependencies{
+			Owner: continuity.StoredOwner, Profile: continuity.StoredProfile,
 			Store: store, Tasks: store, Fences: fenced, Engine: turns,
 			Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(),
 			Records: contextrepo.NewRecovery(directory)})
 		if err != nil {
 			return err
 		}
-		recovery = chatsession.NewRecovery(fenced, contexts)
+		recovery = continuity.New(fenced, contexts)
 		return nil
 	})
 	return recovery, err
@@ -335,8 +336,8 @@ func ChatInspection(buildID string) inspectioncommand.Dependencies {
 // tabs is the one owner of the ChatGPT tabs of this run. It opens nothing
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
-func tabs(state func(func(string) error) error, buildID string, contexts *chatsession.Recovery) (*registry.Service, error) {
-	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
+func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Service) (*registry.Service, error) {
+	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: continuity.Registry{Service: contexts}}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
 		if err != nil {

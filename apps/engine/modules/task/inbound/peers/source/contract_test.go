@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"reflect"
 	"strings"
 	"testing"
@@ -78,17 +79,17 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 
 func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 	effort := "high"
-	in := &app.CodexSource{
-		ProjectID: "project", WorkspaceID: "workspace", Project: app.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"}, Writer: app.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/git-writer"},
+	in := &source.CodexSource{
+		ProjectID: "project", WorkspaceID: "workspace", Project: source.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"}, Writer: source.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/git-writer"},
 		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config", ExecutablePath: "/exe", ExecutableSHA256: "exe-sha", Protocol: "protocol", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-		Followup:   &app.Followup{Kind: "kind", Protocol: "follow-protocol", BaseSchemaSHA256: "follow-base", SchemaSHA256: "follow-sha"},
+		Followup:   &source.Followup{Kind: "kind", Protocol: "follow-protocol", BaseSchemaSHA256: "follow-base", SchemaSHA256: "follow-sha"},
 		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "approval", GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "1", ComputerGeneration: "2", GrantHostGeneration: "3", GrantComputerGeneration: "4", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "5", Access: "access", ProjectBoundCreateStatus: true,
 	}
 	out := mapSource(in)
 	want, _ := json.Marshal(out)
 	// The published names match the source fields but for letter case, which
 	// decoding ignores, so every field has to arrive in its own place.
-	var arrived app.CodexSource
+	var arrived source.CodexSource
 	if err := json.Unmarshal(want, &arrived); err != nil || !reflect.DeepEqual(&arrived, in) {
 		t.Fatalf("mapper omitted/changed fields\n%+v\n%s", in, want)
 	}
@@ -133,8 +134,8 @@ func answered(t *testing.T, value app.ResolveResult) *Response {
 // follow-up, and the omitted source and read of an absent answer.
 func TestResponseGoldenBytes(t *testing.T) {
 	effort := "high"
-	root := app.Root{Path: "/fixture/a<b>&c\u2028ж", Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"}
-	full := app.CodexSource{ProjectID: "project", WorkspaceID: "writer", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config", ExecutablePath: "/fixture/bin", ExecutableSHA256: "executable", Protocol: "protocol", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff", Followup: &app.Followup{Kind: "kind", Protocol: "follow", BaseSchemaSHA256: "follow-base", SchemaSHA256: "schema"}, SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-05T09:50:00.000Z", HostGeneration: "9007199254740993", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: "writer", VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}
+	root := source.Root{Path: "/fixture/a<b>&c\u2028ж", Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"}
+	full := source.CodexSource{ProjectID: "project", WorkspaceID: "writer", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config", ExecutablePath: "/fixture/bin", ExecutableSHA256: "executable", Protocol: "protocol", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff", Followup: &source.Followup{Kind: "kind", Protocol: "follow", BaseSchemaSHA256: "follow-base", SchemaSHA256: "schema"}, SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-05T09:50:00.000Z", HostGeneration: "9007199254740993", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: "writer", VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}
 	short := full
 	short.Effort, short.Followup, short.ProjectBoundCreateStatus = nil, nil, false
 	for _, tc := range []struct {
@@ -142,7 +143,7 @@ func TestResponseGoldenBytes(t *testing.T) {
 		value app.ResolveResult
 		want  string
 	}{
-		{"SourceFull", app.ResolveResult{Status: app.Available, Source: &full, Read: &app.ReadReference{ThreadID: "thread", TurnID: "turn"}}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true},"read":{"threadId":"thread","turnId":"turn"}}`},
+		{"SourceFull", app.ResolveResult{Status: app.Available, Source: &full, Read: &source.ReadReference{ThreadID: "thread", TurnID: "turn"}}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true},"read":{"threadId":"thread","turnId":"turn"}}`},
 		{"SourceShort", app.ResolveResult{Status: app.Available, Source: &short}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
 		{"SourceAbsent", app.ResolveResult{Status: app.Absent}, `{"status":"absent"}`},
 	} {

@@ -4,17 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
-
-// TaskSourceModelSelection is the complete saved model binding, never authority.
-type TaskSourceModelSelection struct {
-	Harness, ModelAlias, Model, ConfigSHA256 string
-	Effort                                   *string
-}
 
 type TaskSourceModelResolution struct {
 	Status    string
-	Selection *TaskSourceModelSelection
+	Selection *source.Selection
 }
 
 // TaskSourceModelResolver explicitly selects Codex using the existing policy
