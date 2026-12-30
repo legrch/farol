@@ -72,7 +72,8 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
       )}
       {commands.note === "full" ? (
         <p className="description">
-          Full command access is saved, but this version cannot run commands.{" "}
+          Full command access is on: ChatGPT can run any command on this Mac,
+          with network access.{" "}
           <button
             type="button"
             className="text-button"

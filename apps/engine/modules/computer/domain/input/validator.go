@@ -35,6 +35,7 @@ type Schema struct {
 	// the items of a list.
 	Least, Most *int64
 	Pattern     string
+	Literal     string
 	Format      string
 	Nullable    bool
 	// Rule is what the published schema cannot say, and Words what a caller who
@@ -111,6 +112,9 @@ func (s Schema) check(value any, present bool, path string, out *report) {
 		}
 	default:
 		s.length(value, path, out)
+	}
+	if s.Literal != "" && !out.closed(mark) && value != s.Literal {
+		out.add(path, "Invalid input: expected "+strconv.Quote(s.Literal), false)
 	}
 	if s.Pattern != "" && !out.closed(mark) {
 		s.shape(value, path, out)

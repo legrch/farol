@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -92,7 +93,7 @@ func (s *Service) withCurrent(ctx context.Context, expected *authority.Binding, 
 	return snapshotResult
 }
 
-// A full approval produces an empty participant when no shell is composed.
+// A full approval produces an empty participant when no writer is composed.
 func folderless(a authority.Approval, p authority.Participant) bool {
 	if p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership {
 		return a.NoAccess() || a.WithoutFolders()
@@ -105,7 +106,14 @@ func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogu
 	err := s.withCurrent(ctx, nil, func(binding authority.Binding, snapshot port.AccessSnapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && folderless(a, p)
-		if !emptyCatalogue && (!slices.Contains(p.Grant.Capabilities, kind) || kind == authority.NetworkUse) {
+		required := kind
+		if kind == capability.FullObservation {
+			if p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands {
+				return authority.Fail("AUTHORITY_COMMAND_DENIED", "task-grant")
+			}
+			required = authority.Shell
+		}
+		if !emptyCatalogue && (!slices.Contains(p.Grant.Capabilities, required) || kind == authority.NetworkUse) {
 			return authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")
 		}
 		now := s.clock.Now()
@@ -121,6 +129,8 @@ func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogu
 		lifetime := authority.OrdinaryExecutionLifetime
 		if kind == authority.Verify {
 			lifetime = authority.VerificationExecutionLifetime
+		} else if kind == authority.Shell && g.Commands == authority.FullCommands {
+			lifetime = authority.FullExecutionLifetime
 		} else if kind == authority.Shell && a.FilePolicy == authority.RootScopedFiles {
 			lifetime = authority.ProcessExecutionLifetime
 		}

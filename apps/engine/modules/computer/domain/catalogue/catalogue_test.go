@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -82,6 +83,14 @@ func TestEveryRowIsWhole(t *testing.T) {
 	for kind, effect := range map[Kind]bool{Read: false, Change: true, Start: true, Cancel: true, Task: true} {
 		if kind.Effect() != effect {
 			t.Error(kind)
+		}
+	}
+}
+
+func TestOnlyAFullStartReachesTheOpenWorld(t *testing.T) {
+	for level, open := range map[authority.Commands]bool{authority.WorkspaceCommands: false, authority.FullCommands: true} {
+		if got := withCommands(Tool{}, Offer{Commands: level}).OpenWorld; got != open {
+			t.Errorf("%s: %v", level, got)
 		}
 	}
 }

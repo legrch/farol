@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // What an engine that offers an unusable set of methods is refused with. None
@@ -30,7 +31,8 @@ var (
 
 // Offer is what of the tools one connection can serve.
 type Offer struct {
-	served map[string]bool
+	served   map[string]bool
+	Commands authority.Commands
 	// ShellRefusal explains a withheld launch. It grants no method.
 	ShellRefusal string
 }

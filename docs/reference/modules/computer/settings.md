@@ -37,9 +37,9 @@ The saved choices in increasing order are `none`, `verification`, `workspace`
 and `full`. A missing choice defaults to `none`. Only explicit consent to
 `full` grants a shell with network access independent of folder selection
 and verification. Folder tools still require their own approved paths and
-access. A child grant can only keep or reduce the command level. The current
-desktop offers no full selector and the engine refuses full starts before
-reserving an operation.
+access. A child grant can only keep or reduce the command level. The
+desktop offers no full selector yet. Full commands run in the owner's login
+shell under the engine's watchdog and need no qualified restricted shell.
 
 A reduction blocks new starts before saving. When a save is uncertain, the
 lower choice continues to limit the saved grant until the decision is resolved.

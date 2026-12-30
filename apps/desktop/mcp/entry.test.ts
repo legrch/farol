@@ -55,6 +55,7 @@ vi.mock("./engine/launch", () => ({
       lifecycleRoot: "/private/tmp/farol-runtime-fixture",
       opened: {
         admissionOperationId: "original",
+        commands: "workspace" as const,
         execution: {
           ownerId: "owner",
           sessionId: "session",

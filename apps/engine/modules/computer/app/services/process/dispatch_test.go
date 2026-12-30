@@ -111,7 +111,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			case "spawn-unknown":
 				p.err = &NativeFailure{Unknown: true}
 			case "spawn-refused":
-				p.err = &NativeFailure{}
+				p.err = &NativeFailure{Reason: refusalHelperPreflight}
 			case "filesystem-refused":
 				p.err = &NativeFailure{FilesystemUnsupported: true}
 			case "filesystem-unknown":
@@ -123,6 +123,12 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			}
 			if mode != "spawn-refused" && mode != "filesystem-refused" {
 				unknown(t, first)
+			}
+			if mode == "spawn-refused" {
+				failure := failureOf(t, first)
+				if failure.Unknown || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != refusalHelperPreflight || s.child != nil || p.calls != 1 {
+					t.Fatal("known helper failure lost its classification or retained a child")
+				}
 			}
 			if mode == "filesystem-refused" && first.Error() != "PROCESS_FILESYSTEM_UNSUPPORTED" {
 				t.Fatal("filesystem refusal lost", first)

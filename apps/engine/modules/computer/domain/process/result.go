@@ -51,6 +51,48 @@ func (v Completion) Valid() bool {
 	s, i, o := v.Scope, v.Intent, v.Observation
 	h, b, seal := s.Host, i.Binding, i.Seal
 	boundedID := func(v string, max int) bool { return len(v) <= max && Identifier(v) }
+	nanos := i.Deadline.UnixNano()
+	if !Identifier(s.OwnerID) || !Identifier(s.ComputerID) || !boundedID(s.CallID, 120) ||
+		!Identifier(h.ProfileID) || !boundedID(h.BackendGeneration, 120) || !boundedID(h.BuildID, 120) ||
+		!boundedID(h.RuntimeID, 120) || !digest.Valid(h.LaunchDigest) || h.ConnectorGeneration == 0 ||
+		!Identifier(i.OperationID) || b.OwnerID != s.OwnerID || !Identifier(b.OwnerID) ||
+		!boundedID(b.SessionID, 120) || !boundedID(b.TaskID, 120) || !boundedID(b.ParticipantID, 120) || !boundedID(b.TurnID, 120) ||
+		!seal.Recordable() || nanos <= 0 || !time.Unix(0, nanos).Equal(i.Deadline) {
+		return false
+	}
+	// Full has always used the engine watchdog. A legacy unsupervised
+	// terminal cannot settle a Full reservation.
+	if seal.Full && o.Supervisor != SupervisorExited {
+		return false
+	}
+	if !Identifier(o.Handle) || o.Root != RootExited || !o.Waited ||
+		o.Completed() == Unknown ||
+		(o.Supervisor != "" && o.Supervisor != SupervisorExited) ||
+		o.StdoutOffset != 0 || o.StderrOffset != 0 || len(o.Stdout) > MaximumOutput || len(o.Stderr) > MaximumOutput ||
+		len(o.Stdout)+len(o.Stderr) > MaximumOutput || o.StdoutNext != uint64(len(o.Stdout)) || o.StderrNext != uint64(len(o.Stderr)) ||
+		o.StdoutBytes != o.StdoutNext || o.StderrBytes != o.StderrNext {
+		return false
+	}
+	return o.ExitCode != nil && *o.ExitCode >= 0 && *o.ExitCode <= 255 && o.ExitSignal == 0 ||
+		o.ExitCode == nil && o.ExitSignal > 0 && o.ExitSignal <= 128
+}
+
+// State classifies a validated retained value without native IO/authority.
+func (v Completion) State() State {
+	if !v.Valid() {
+		return Unknown
+	}
+	return v.Observation.Completed()
+}
+
+// Recordable validates the seal shared by a reservation and its terminal result.
+func (s Seal) Recordable() bool {
+	if !s.Valid() || len(s.WorkspaceID) > 120 {
+		return false
+	}
+	if s.Full {
+		return true
+	}
 	counter := func(v string) bool {
 		n, err := strconv.ParseUint(v, 10, 64)
 		return err == nil && strconv.FormatUint(n, 10) == v
@@ -75,32 +117,5 @@ func (v Completion) Valid() bool {
 		}
 		return true
 	}
-	nanos := i.Deadline.UnixNano()
-	if !Identifier(s.OwnerID) || !Identifier(s.ComputerID) || !boundedID(s.CallID, 120) ||
-		!Identifier(h.ProfileID) || !boundedID(h.BackendGeneration, 120) || !boundedID(h.BuildID, 120) ||
-		!boundedID(h.RuntimeID, 120) || !digest.Valid(h.LaunchDigest) || h.ConnectorGeneration == 0 ||
-		!Identifier(i.OperationID) || b.OwnerID != s.OwnerID || !Identifier(b.OwnerID) ||
-		!boundedID(b.SessionID, 120) || !boundedID(b.TaskID, 120) || !boundedID(b.ParticipantID, 120) || !boundedID(b.TurnID, 120) ||
-		!digest.Valid(seal.Digest) || !boundedID(seal.WorkspaceID, 120) || !path(seal.Root) || !path(seal.Cwd) || !authority.Within(seal.Root, seal.Cwd) ||
-		!counter(seal.RootIdentity.Device) || !counter(seal.RootIdentity.Inode) || nanos <= 0 || !time.Unix(0, nanos).Equal(i.Deadline) {
-		return false
-	}
-	if !Identifier(o.Handle) || o.Root != RootExited || !o.Waited ||
-		o.Completed() == Unknown ||
-		(o.Supervisor != "" && o.Supervisor != SupervisorExited) ||
-		o.StdoutOffset != 0 || o.StderrOffset != 0 || len(o.Stdout) > MaximumOutput || len(o.Stderr) > MaximumOutput ||
-		len(o.Stdout)+len(o.Stderr) > MaximumOutput || o.StdoutNext != uint64(len(o.Stdout)) || o.StderrNext != uint64(len(o.Stderr)) ||
-		o.StdoutBytes != o.StdoutNext || o.StderrBytes != o.StderrNext {
-		return false
-	}
-	return o.ExitCode != nil && *o.ExitCode >= 0 && *o.ExitCode <= 255 && o.ExitSignal == 0 ||
-		o.ExitCode == nil && o.ExitSignal > 0 && o.ExitSignal <= 128
-}
-
-// State classifies a validated retained value without native IO/authority.
-func (v Completion) State() State {
-	if !v.Valid() {
-		return Unknown
-	}
-	return v.Observation.Completed()
+	return path(s.Root) && path(s.Cwd) && authority.Within(s.Root, s.Cwd) && counter(s.RootIdentity.Device) && counter(s.RootIdentity.Inode)
 }

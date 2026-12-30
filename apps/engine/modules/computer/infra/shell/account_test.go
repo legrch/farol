@@ -1,0 +1,89 @@
+package shell
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
+func TestAccountRecordAndTransport(t *testing.T) {
+	for system, raw := range map[string]string{"darwin": "name: owner\nuid: 42\ndir: /home/owner\nshell: /bin/zsh\n\n", "linux": "owner:x:42:42::/home/owner:/bin/zsh\n"} {
+		a, err := parseAccount(system, "42", raw)
+		if err != nil || a != (account{"owner", "/home/owner", "/bin/zsh"}) {
+			t.Fatal(system)
+		}
+		if _, err = parseAccount(system, "43", raw); err == nil {
+			t.Fatal("wrong account")
+		}
+		env := a.environment([]string{"HOME=/other", "PATH=/my/bin", "SHELL=/other", "FAROL_TRANSPORT=private", "ELECTRON_RUN_AS_NODE=1", "NODE_CHANNEL_FD=4"})
+		if !slices.Equal(env, []string{"HOME=/home/owner", "SHELL=/bin/zsh", "USER=owner", "LOGNAME=owner", "PATH=/my/bin"}) {
+			t.Fatal("login environment mismatch")
+		}
+	}
+}
+
+func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
+	now := time.Now()
+	home, work, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	owner := account{"owner", home, "/bin/bash"}
+	full := fullSelection(t.Context(), fixedClock{now}, func(context.Context) (account, error) { return owner, nil })
+	if ForGrant(authority.FullCommands, nil, t.Context(), fixedClock{now}) == nil || ForGrant(authority.WorkspaceCommands, func() capability.ShellSelection { return nil }, t.Context(), fixedClock{now}) != nil {
+		t.Fatal("mode fallback")
+	}
+	p := authority.Participant{ParticipantID: "main", MutationOwnership: authority.TaskOwnership}
+	p.Grant.Commands, p.Grant.Network, p.Grant.Capabilities, p.Grant.ExpiresAt = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}, now.Add(time.Hour)
+	a := authority.Approval{Commands: p.Grant.Commands, Network: p.Grant.Network, Capabilities: p.Grant.Capabilities, ExpiresAt: p.Grant.ExpiresAt}
+	l := admitted{snapshot: port.AccessSnapshot{Approval: &a, Participant: &p}, deadline: a.ExpiresAt}
+	input := process.ShellInput{Command: "true", RelativeCwd: "."}
+	check := func(want string) {
+		t.Helper()
+		want, err := filepath.EvalSymlinks(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, workspace, err := full(t.Context(), l, input)
+		if err != nil || got == nil || workspace != nil || got.Seal().Cwd != want || !got.Seal().Write || !got.Seal().Full {
+			t.Fatal("wrong preparation", err)
+		}
+	}
+	check(home)
+	a.Workspaces = []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: work, Access: authority.ReadAccess}}
+	input.WorkspaceID = "work"
+	check(work)
+	input.RelativeCwd = outside
+	check(outside)
+	for _, path := range []string{outside + "/nested", outside + "/dest", work + "/dest"} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside+"/nested", work+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(work+"/regular", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"link/../dest", work + "/link/../dest"} {
+		input.RelativeCwd = path
+		check(outside + "/dest")
+	}
+	for _, path := range []string{outside + "/missing", "missing/..", "regular/.."} {
+		input.RelativeCwd = path
+		if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
+			t.Fatal("invalid directory", path)
+		}
+	}
+	p.Grant.Commands = authority.WorkspaceCommands
+	input.RelativeCwd = "."
+	if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
+		t.Fatal("restricted grant ran full")
+	}
+}

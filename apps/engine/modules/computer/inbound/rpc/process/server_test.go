@@ -27,7 +27,7 @@ import (
 // An invented text in the place of a command and its input.
 const private = "fixture-private-command"
 
-type slotStub struct{}
+type slotStub struct{ commands authority.Commands }
 
 func (slotStub) Host() domain.Host                      { return domain.Host{} }
 func (slotStub) Publication() connectorwire.Publication { return connectorwire.Publication{} }
@@ -35,7 +35,8 @@ func (slotStub) Execution() connectorwire.Execution {
 	return connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
 func (slotStub) Binding() connectorwire.Binding                  { return connectorwire.Binding{} }
-func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
+func (s slotStub) Commands() authority.Commands                  { return s.commands }
+func (s slotStub) Sealed() authority.Approval                    { return authority.Approval{Commands: s.commands} }
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
@@ -53,14 +54,16 @@ type routed struct {
 
 // route are the methods over a root without a command ledger, opened as boot
 // does.
-func route(t *testing.T) *routed {
+func route(t *testing.T) *routed { return routeWith(t, slotStub{}) }
+
+func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
 	New(func() *service.Connector {
 		r.built++
 		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID})
-	}, slotStub{}, func(context.Context, connectorwire.Execution) error {
+	}, slot, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails
 	}, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
@@ -82,7 +85,7 @@ var current = wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "sess
 
 func startBody() wire.ComputerConnectorProcessStart {
 	input := private
-	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: "work", RelativeCwd: ".", Command: private, Stdin: &input}
+	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: private, Stdin: &input, Write: new(false)}
 }
 
 func readBody() wire.ComputerConnectorProcessRead {

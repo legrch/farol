@@ -195,6 +195,7 @@ function observation(
 // Pure one-shot codec. No engine, store, process, discovery, replay or fallback.
 // A terminal observation makes no claim about durable result retention.
 export class ConnectorProcessBridge {
+  private readonly full: boolean;
   private readonly execution: ComputerConnectorExecution;
   private readonly context: Context;
   constructor(
@@ -212,6 +213,7 @@ export class ConnectorProcessBridge {
         BigInt(selected.endpoint.binding.connectorGeneration) === 0n
       )
         throw Error();
+      this.full = selected.commands === "full";
       this.execution = selected.execution;
       this.context = backend;
     } catch {
@@ -306,7 +308,14 @@ export class ConnectorProcessBridge {
         const start = body as ComputerConnectorProcessStart;
         if (
           !validate("ComputerConnectorProcessStart", start) ||
-          !cwd(start.relativeCwd) ||
+          (this.full
+            ? start.access !== "full" ||
+              start.write !== undefined ||
+              start.relativeCwd.includes("\0")
+            : start.access !== undefined ||
+              start.write === undefined ||
+              start.workspaceId === undefined ||
+              !cwd(start.relativeCwd)) ||
           start.command.includes("\0")
         )
           throw Error();

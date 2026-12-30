@@ -281,9 +281,11 @@ describe("Folders", () => {
         shellRefusal: "executable_integrity",
       });
       expect(host.textContent).toContain(
-        "Full command access is saved, but this version cannot run commands.",
+        "Full command access is on: ChatGPT can run any command on this Mac, with network access.",
       );
-      expect(host.textContent).toContain("Farol could not verify the system");
+      expect(host.textContent).not.toContain(
+        "Farol could not verify the system",
+      );
       expect(
         host.querySelector('input[type="checkbox"], option[value="full"]'),
       ).toBeNull();
@@ -299,7 +301,7 @@ describe("Folders", () => {
   it("shows saved full consent while withdrawal is disabled", () => {
     const { host } = setup({ commands: { commands: "full" }, allowed: false });
     expect(button(host, "Withdraw command access").disabled).toBe(true);
-    expect(host.textContent).toContain("Full command access is saved");
+    expect(host.textContent).toContain("Full command access is on");
   });
 
   it("explains the command state of the profile", () => {

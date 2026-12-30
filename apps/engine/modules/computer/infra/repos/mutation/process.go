@@ -151,6 +151,7 @@ type processSeal struct {
 	Device      string `json:"device"`
 	Inode       string `json:"inode"`
 	Write       bool   `json:"write"`
+	Full        bool   `json:"full,omitempty"`
 }
 type processIntent struct {
 	OperationID string         `json:"operationId"`
@@ -186,39 +187,12 @@ func validProcessScope(s processdomain.ConnectorScope) bool {
 		processIdentifier(h.ProfileID, 160) && processIdentifier(h.BackendGeneration, 120) && processIdentifier(h.BuildID, 120) &&
 		processIdentifier(h.RuntimeID, 120) && domain.SHA256(h.LaunchDigest) && h.ConnectorGeneration > 0
 }
-func processPath(v string) bool {
-	if len(v) > 4096 || !authority.CanonicalPath(v) || v == "/" || strings.Contains(v, "\\") {
-		return false
-	}
-	parts := strings.Split(v[1:], "/")
-	if len(parts) > 256 {
-		return false
-	}
-	for _, part := range parts {
-		if len(part) > 255 {
-			return false
-		}
-		for _, c := range part {
-			if c < 32 || c == 127 {
-				return false
-			}
-		}
-	}
-	return true
-}
-func processCounter(v string) bool {
-	n, err := strconv.ParseUint(v, 10, 64)
-	return err == nil && strconv.FormatUint(n, 10) == v
-}
 func validProcessIntent(s processdomain.ConnectorScope, i processdomain.Intent) bool {
 	b, seal := i.Binding, i.Seal
 	n := i.Deadline.UnixNano()
-	return validProcessScope(s) && processIdentifier(i.OperationID, 160) && b.OwnerID == s.OwnerID &&
+	return seal.Recordable() && validProcessScope(s) && processIdentifier(i.OperationID, 160) && b.OwnerID == s.OwnerID &&
 		processIdentifier(b.OwnerID, 160) && processIdentifier(b.SessionID, 120) && processIdentifier(b.TaskID, 120) &&
 		processIdentifier(b.ParticipantID, 120) && processIdentifier(b.TurnID, 120) &&
-		domain.SHA256(seal.Digest) && processIdentifier(seal.WorkspaceID, 120) &&
-		processPath(seal.Root) && processPath(seal.Cwd) && authority.Within(seal.Root, seal.Cwd) &&
-		processCounter(seal.RootIdentity.Device) && processCounter(seal.RootIdentity.Inode) &&
 		n > 0 && time.Unix(0, n).Equal(i.Deadline)
 }
 
@@ -231,7 +205,7 @@ func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]by
 		Scope: processScope{Host: processHost{h.ProfileID, h.BackendGeneration, h.BuildID, h.RuntimeID, h.LaunchDigest, strconv.FormatUint(h.ConnectorGeneration, 10)},
 			OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: strconv.FormatUint(s.ComputerGeneration, 10), Generation: strconv.FormatUint(s.Generation, 10)},
 		Intent: processIntent{OperationID: i.OperationID, Binding: processBinding{b.OwnerID, b.SessionID, b.TaskID, strconv.FormatUint(b.TaskEpoch, 10), b.ParticipantID, b.TurnID},
-			Seal: processSeal{seal.Digest, seal.WorkspaceID, seal.Root, seal.Cwd, seal.RootIdentity.Device, seal.RootIdentity.Inode, seal.Write}, Deadline: strconv.FormatInt(i.Deadline.UnixNano(), 10)},
+			Seal: processSeal{seal.Digest, seal.WorkspaceID, seal.Root, seal.Cwd, seal.RootIdentity.Device, seal.RootIdentity.Inode, seal.Write, seal.Full}, Deadline: strconv.FormatInt(i.Deadline.UnixNano(), 10)},
 		Phase: "reserved",
 	}}
 	raw, err := spell(e)
@@ -283,7 +257,7 @@ func decodeProcess(raw []byte) (processdomain.ConnectorScope, processdomain.Inte
 	intent := processdomain.Intent{OperationID: i.OperationID,
 		Binding: authority.Binding{Identity: authority.Identity{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: taskEpoch}, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID},
 		Seal: processdomain.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,
-			RootIdentity: authority.RootIdentity{Device: i.Seal.Device, Inode: i.Seal.Inode}, Write: i.Seal.Write}, Deadline: time.Unix(0, nanos)}
+			RootIdentity: authority.RootIdentity{Device: i.Seal.Device, Inode: i.Seal.Inode}, Write: i.Seal.Write, Full: i.Seal.Full}, Deadline: time.Unix(0, nanos)}
 	canonical, err := encodeProcess(scope, intent)
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return corrupt()

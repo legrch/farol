@@ -56,6 +56,7 @@ func (p SlotPort[A]) Host() connector.Host          { return p.slot.Host() }
 func (p SlotPort[A]) Publication() wire.Publication { return p.slot.Publication() }
 func (p SlotPort[A]) Execution() wire.Execution     { return p.slot.Execution() }
 func (p SlotPort[A]) Binding() wire.Binding         { return p.slot.Binding() }
+func (p SlotPort[A]) Commands() authority.Commands  { return p.slot.opened.Commands }
 func (p SlotPort[A]) Sealed() authority.Approval    { return p.home.Sealed(p.slot.Attachment()) }
 
 // Routed reports a slot of a root whose route can admit.

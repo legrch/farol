@@ -101,11 +101,12 @@ func (s *mutationSlot) Host() connector.Host {
 func (s *mutationSlot) Publication() wire.Publication {
 	return wire.Publication{Generation: "7"}
 }
-func (s *mutationSlot) Execution() wire.Execution  { return wire.Execution{Generation: "90"} }
-func (s *mutationSlot) Binding() wire.Binding      { return wire.Binding{} }
-func (s *mutationSlot) Sealed() authority.Approval { return authority.Approval{} }
-func (s *mutationSlot) Routed() bool               { return s.ready }
-func (s *mutationSlot) Ready() bool                { return s.ready }
+func (s *mutationSlot) Execution() wire.Execution    { return wire.Execution{Generation: "90"} }
+func (s *mutationSlot) Binding() wire.Binding        { return wire.Binding{} }
+func (s *mutationSlot) Commands() authority.Commands { return authority.NoCommands }
+func (s *mutationSlot) Sealed() authority.Approval   { return authority.Approval{} }
+func (s *mutationSlot) Routed() bool                 { return s.ready }
+func (s *mutationSlot) Ready() bool                  { return s.ready }
 func (s *mutationSlot) Current(_ context.Context, inspect func(bool) error) error {
 	return inspect(true)
 }

@@ -2,6 +2,54 @@
 
 ## Current product composition
 
+The effective connector grant selects one producer. Both modes use the same
+operation ID admission, reservation, child owner, 4 MiB output limit and terminal
+journal. A failed preparation never changes mode. A missing start answer or
+unknown settlement never authorizes replay. A restart can read a published
+result under fresh authority. It cannot restore control from a PID.
+
+The connector-open answer carries the participant's sealed `commands` level.
+Both MCP registries use that level for `tools/list` and `tools/call`. A Full
+start takes `access: "full"` and forbids `write`. A Workspace start requires
+an explicit boolean `write`, a workspace and a workspace-relative directory.
+The start wire preserves which fields were present. The engine compares them
+with the slot before admission. A stale form returns `PROCESS_ACCESS_MISMATCH`
+and asks the caller to refresh the tools. It consumes no operation ID.
+
+### Full commands
+
+Full requires the shared writer and explicit Full authority on both the
+participant and the current approval. It works without a verified workspace
+or a restricted shell selection. The window does not yet offer this choice.
+
+The engine looks up the account by UID with `dscacheutil` on macOS and
+`getent passwd` on Linux. It runs the recorded shell with `-l -c`, using
+account identity and home, the inherited environment without private transport
+variables, and normal login startup files. An omitted `workspaceId` selects
+home as the base for `relativeCwd`. A named folder selects its approved path.
+Full accepts an absolute directory or a relative path outside that base.
+The input takes 1 to 4096 UTF-8 bytes without NUL. The filesystem traverses
+the original components, including links before `..`. The engine checks that
+the resolved path names the same directory and seals that path. OS
+permissions apply to files and network. Full uses neither tool pins nor the
+restricted filesystem and network policies.
+
+The Full seal always records a write and carries no physical workspace witness.
+The reservation and the watchdog order derive their digest from the same
+frozen command, including when standard input is empty. A watchdog start
+that establishes no process returns a classified failure and keeps the
+reservation consumed. Only a real process handle gets a waiter. An ambiguous
+start remains unknown.
+
+The engine sends one `prepare-full` order to its own watchdog. Its deadline is
+at most 12 hours from admission, capped by approval expiry. A fresh observation
+lease checks current Full authority before releasing output. The original
+child watcher requests a stop on withdrawal. The watchdog ends the group it
+owns. Detached descendants remain unverified. Terminal activity records the
+mode and omits Full command and stream excerpts.
+
+### Restricted commands
+
 The packaged desktop host conditionally registers the root-scoped Shell producer
 through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
@@ -125,7 +173,7 @@ and the separate native, source and installed evidence.
 
 ## Linux: the fence
 
-On Linux the engine runs the same connector Shell behind `apps/engine/modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
+On Linux the engine runs restricted connector commands behind `apps/engine/modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
 
 `infra/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
 
@@ -762,7 +810,8 @@ Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources
 
 ### The watchdog as a mode of the engine's executable
 
-The engine starts the shell watchdog from its own image: `spawn.go` runs the
+The restricted macOS producer starts its watchdog from the engine image.
+`spawn.go` runs the
 measured `Backend` pin as `farol shell-watchdog` (`anchor.go`, its messages in
 `message.go`), with an empty environment, the measured `cwd`, a group of its own
 and one end of a socket pair as descriptor 3. The pair is made under
@@ -770,7 +819,7 @@ and one end of a socket pair as descriptor 3. The pair is made under
 engine's end and keep the watchdog from seeing the engine's death.
 
 The watchdog is an ordinary POSIX program: one goroutine that leads the group,
-takes one `prepare` and one `start`, and writes the messages that `ipc.go` reads.
+takes one `prepare` or `prepare-full` and one `start`, and writes the messages that `ipc.go` reads.
 It refuses to run outside a group of its own or without that socket, opens no file
 of Farol and reads no environment. The launch metadata carries no program text and
 no separate helper image any more (`farol-shell-launch/2`,
@@ -812,7 +861,10 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v31`. On
+`macos-26A434-arm64-engine-watchdog-v33`. The updated Full
+preparation and watchdog start await native qualification.
+
+**Last qualified record.** `macos-26A434-arm64-engine-watchdog-v32`. On
 30 December 2026 the four commands below and `task dev:test:tools` passed for it on the
 owner's Mac outside any sandbox.
 Image parents must belong to root or the current user. None may be world-writable.

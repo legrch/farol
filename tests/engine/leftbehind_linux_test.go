@@ -52,7 +52,7 @@ func TestWhatACommandLeavesRunningEndsWithItAndItsAnswerSaysSo(t *testing.T) {
 
 	const line = "sleep 300 & echo $!; sleep 300"
 	start := c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: c.folder, RelativeCwd: ".", Command: line}, "stopped")
+		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(false)}, "stopped")
 	command := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", start)
 	until(t, "the command names its child", func() bool {
 		read := data[wire.ComputerConnectorProcessResult](t, "ComputerConnectorProcessResult", c.ok("computer.process.read",
@@ -74,7 +74,7 @@ func TestACommandIsRefusedWhereItsFolderIsNone(t *testing.T) {
 	fx.write(t, "workspace/status.txt", before)
 	for i, cwd := range []string{"nowhere", "status.txt", "status.txt/under"} {
 		outcome := c.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-			WorkspaceId: c.folder, RelativeCwd: cwd, Command: "true"}, "cwd-"+strconv.Itoa(i))
+			WorkspaceId: new(c.folder), RelativeCwd: cwd, Command: "true", Write: new(false)}, "cwd-"+strconv.Itoa(i))
 		if outcome.Status != "refused" || value(outcome.Code) != "PROCESS_NATIVE_REFUSED" || value(outcome.NativeRefusalReason) != "cwd_fence" {
 			t.Errorf("%s: %s %s %s", cwd, outcome.Status, value(outcome.Code), value(outcome.NativeRefusalReason))
 		}
@@ -133,7 +133,7 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 		} {
 			operation := "git-" + strconv.Itoa(i)
 			result, _, stderr := followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution,
-				CallId: c.callID(), WorkspaceId: c.folder, RelativeCwd: ".", Command: line, Write: i == 1}, operation))
+				CallId: c.callID(), WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(i == 1)}, operation))
 			done := result.ExitCode != nil && *result.ExitCode == 0
 			if want := []bool{row.reads, row.commits, false}[i]; done != want || unopened.MatchString(stderr) != (i < 2 && !row.reads) {
 				t.Errorf("repository %q, %q: done %v, want %v: %s", row.access, line, done, want, stderr)

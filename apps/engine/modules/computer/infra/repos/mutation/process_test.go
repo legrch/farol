@@ -761,3 +761,32 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return true }
+
+func TestFullReservationSurvivesRestart(t *testing.T) {
+	r, m, s, i := processFixture()
+	i.Seal = processsvc.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
+	processReceipt(t, processAdapter(t, r, s), i, processsvc.Reserved)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	key, err := recordKey(processIdentity(s, i.OperationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := qualifyFreshProcessHistory([]settledBytes{{key, m.files[key]}}, SettledSelection{OwnerID: s.OwnerID, ProfileID: s.Host.ProfileID, ComputerID: s.ComputerID})
+	if err != nil || !unknown {
+		t.Fatal("restart lost unresolved write", err)
+	}
+	processReceipt(t, processAdapter(t, newRepository(m), s), i, processsvc.Existing)
+	if m.creates != 1 {
+		t.Fatal("replayed running command")
+	}
+	i.Seal.Write = false
+	if validProcessIntent(s, i) {
+		t.Fatal("read-only full reservation")
+	}
+	i.Seal.Write, i.Seal.Full = true, false
+	if validProcessIntent(s, i) {
+		t.Fatal("unbound restricted reservation")
+	}
+}

@@ -77,6 +77,15 @@ it("shows local filtered details and explains withheld output", async () => {
             activity: [
               {
                 ...entries[0]!,
+                executionFacts: {
+                  mode: "workspace",
+                  rootWaited: true,
+                  outputDrained: true,
+                  groupCleanup: "confirmed",
+                  descendantCleanup: "unverified",
+                  timedOut: false,
+                  authorityLost: false,
+                },
                 auditDetails: {
                   command: { state: "filtered", text: "git status" },
                   stdout: { state: "filtered-truncated", text: "short output" },
@@ -89,6 +98,7 @@ it("shows local filtered details and explains withheld output", async () => {
         />,
       ),
     );
+    expect(host.textContent).toContain("Command accessworkspace");
     expect(host.textContent).toContain("git status");
     expect(host.textContent).toContain("short output");
     expect(host.textContent).toContain("Excerpt truncated");

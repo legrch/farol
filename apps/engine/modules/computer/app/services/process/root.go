@@ -146,7 +146,7 @@ func (r Root) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.
 // damaged, which refuses the whole fact.
 func factOf(end processdomain.TerminalAudit, found DetailsResult) audit.Fact {
 	fact := audit.Fact{OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
-		Facts: audit.Facts{RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
+		Facts: audit.Facts{Mode: end.Mode, RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
 			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}
 	if end.ExitCode != nil {
 		code := uint32(*end.ExitCode)

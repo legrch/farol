@@ -3,6 +3,7 @@ package process
 // TerminalAudit is a bounded, output-free observation of the original process.
 // It carries no admission, replay, or current-owner authority.
 type TerminalAudit struct {
+	Mode                            string
 	OperationID, BuildID, RuntimeID string
 	ExitCode                        *int
 	ExitSignal                      int
@@ -24,7 +25,12 @@ func ProjectTerminalAudit(result Completion) (TerminalAudit, bool) {
 		value := *o.ExitCode
 		code = &value
 	}
+	mode := "workspace"
+	if result.Intent.Seal.Full {
+		mode = "full"
+	}
 	return TerminalAudit{
+		Mode:              mode,
 		OperationID:       result.Intent.OperationID,
 		BuildID:           result.Scope.Host.BuildID,
 		RuntimeID:         result.Scope.Host.RuntimeID,

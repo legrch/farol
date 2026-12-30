@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -213,5 +214,32 @@ func TestProcessBudgetCurrentRevocationAndGenerationRefuseShell(t *testing.T) {
 			}
 			refused(t, err, test.code)
 		})
+	}
+}
+
+func TestFullShellBudget(t *testing.T) {
+	for _, remaining := range []time.Duration{time.Hour, 24 * time.Hour} {
+		f := newFixture(t)
+		a, p := &f.ceiling.Approval, &f.ceiling.Participant
+		a.Commands, a.Network, a.ExpiresAt = authority.FullCommands, authority.ApprovedNetwork, f.clock.Now().Add(remaining)
+		p.Grant.Commands, p.Grant.Network = a.Commands, a.Network
+		a.Capabilities, p.Grant.Capabilities = []authority.Capability{authority.Shell}, []authority.Capability{authority.Shell}
+		a.Workspaces, p.Grant.Workspaces = nil, nil
+		f.access.PutApproval(*a)
+		f.access.PutParticipant(*p)
+		var err error
+		f.service, err = executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)
+		if err != nil {
+			t.Fatal(err)
+		}
+		original := lease(t, f, authority.Shell)
+		deadline := f.clock.Now().Add(min(remaining, 12*time.Hour))
+		f.clock.advance(time.Minute)
+		if _, err := (&executionsvc.Route{Issuer: f.service}).Admit(t.Context(), authority.Read); err == nil {
+			t.Fatal("shell-only grant admitted file read")
+		}
+		if lease(t, f, capability.FullObservation).Deadline().Sub(f.clock.Now()) != 15*time.Second || !original.Deadline().Equal(deadline) {
+			t.Fatal("wrong full or observation budget")
+		}
 	}
 }

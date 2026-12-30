@@ -156,7 +156,7 @@ export function foldersPage(
   return {
     folders: computer.workspaces.map(folder),
     commandsUnavailable:
-      (ready || full) && !down && set?.shellRefusal
+      ready && !down && set?.shellRefusal
         ? commandsUnavailable(set.shellRefusal)
         : null,
     commands: {

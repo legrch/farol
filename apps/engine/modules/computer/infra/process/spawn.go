@@ -63,6 +63,9 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 	// No CommandContext, parent signal, inherited environment or second attempt.
 	process, channel, startErr := startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
 		err := command.Start()
+		if err != nil && command.Process == nil {
+			return refuse()
+		}
 		return &nativeWatchdogProcess{command, syscall.Kill}, connection, err
 	})
 	if process == nil {
@@ -75,6 +78,9 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 // group behind, whether or not its own report of that arrived. What it told of
 // the command before stays known.
 func (p *nativeWatchdogProcess) Wait() error {
+	if p == nil || p.command == nil || p.command.Process == nil {
+		return &processdomain.NativeFailure{Unknown: true}
+	}
 	if p.killed() {
 		p.endGroup()
 	}
@@ -101,6 +107,9 @@ func (p *nativeWatchdogProcess) Wait() error {
 // KILL: its own one to its group or, not to be told apart, one from outside. A
 // watchdog that a signal was refused to exits instead.
 func (p *nativeWatchdogProcess) killed() bool {
+	if p == nil || p.command == nil || p.command.Process == nil {
+		return false
+	}
 	const byProcess, exited, killed, dumped = 1, 1, 2, 3 // P_PID and CLD_*, alike on Linux and macOS.
 	for {
 		var info [32]int32 // A siginfo_t: signal, errno and code come first.

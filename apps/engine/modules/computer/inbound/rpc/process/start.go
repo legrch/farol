@@ -21,13 +21,17 @@ var starting = invocation.Call[wire.ComputerConnectorProcessStart, *computerv1.C
 // Start starts one command. The owner asks the check of the slot itself, before
 // the dispatch.
 func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart) (*computerv1.ConnectorProcessStarted, error) {
-	if !authority.RelativeCwd(in.GetRelativeCwd()) || strings.ContainsRune(in.GetCommand(), 0) {
+	full := s.slot != nil && s.slot.Commands() == authority.FullCommands
+	if full && (in.GetAccess() != "full" || in.Write != nil) || !full && (in.Access != nil || in.Write == nil) {
+		return nil, authority.Fail("PROCESS_ACCESS_MISMATCH", "computer-policy")
+	}
+	if !authority.CommandCwd(in.GetRelativeCwd(), full) || !full && in.GetWorkspaceId() == "" || strings.ContainsRune(in.GetCommand(), 0) {
 		return nil, errRequest
 	}
 	request := process.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
-	out, err := processct.ConnectorShell(s.commands().Shell(ctx, service.ShellCommand{OperationID: operation, CallID: in.GetCallId(), Input: request,
+	out, err := processct.ConnectorShell(s.commands().Shell(ctx, service.ShellCommand{OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
 		Confirm: func(ctx context.Context) error { return s.check(ctx, current) }}))
 	if err != nil {
 		return nil, err

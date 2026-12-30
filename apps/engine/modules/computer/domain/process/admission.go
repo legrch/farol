@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func plainPath(v string) bool {
@@ -13,6 +14,10 @@ func plainPath(v string) bool {
 }
 
 func (s Seal) Valid() bool {
+	if s.Full {
+		return digest.Valid(s.Digest) && s.Write && plainPath(s.Cwd) && (s.WorkspaceID == "" || Identifier(s.WorkspaceID)) &&
+			s.Root == "" && s.RootIdentity == (authority.RootIdentity{})
+	}
 	return digest.Valid(s.Digest) && Identifier(s.WorkspaceID) && plainPath(s.Root) && plainPath(s.Cwd) &&
 		(s.Cwd == s.Root || strings.HasPrefix(s.Cwd, strings.TrimSuffix(s.Root, "/")+"/")) && s.RootIdentity.Device != "" && s.RootIdentity.Inode != ""
 }

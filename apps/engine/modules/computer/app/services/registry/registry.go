@@ -13,8 +13,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
@@ -90,6 +92,7 @@ func judged(session capability.ToolSession) (catalogue.Offer, error) {
 	if (offer.Serves("computer.workspace.write") || offer.Serves("computer.process.start")) && (err != nil || generation == 0) {
 		return catalogue.Offer{}, catalogue.ErrGeneration
 	}
+	offer.Commands = opened.Commands
 	if opened.ShellRefusal != nil {
 		offer.ShellRefusal = *opened.ShellRefusal
 	}
@@ -138,6 +141,14 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 	}
 	// The protocol's own reader leaves this one name out.
 	input = input.Without("__proto__")
+	if tool.Kind == catalogue.Start {
+		_, write := input.Member("write")
+		_, access := input.Member("access")
+		full := r.offer.Commands == authority.FullCommands
+		if full && (input.Text("access") != "full" || write) || !full && access {
+			return encoded(document.New(pair("status", "refused"), pair("code", "PROCESS_ACCESS_MISMATCH"), pair("retry", "never"), pair("message", outcome.AccessMismatch))), nil
+		}
+	}
 	if wrong := tool.Input.Check(input); wrong != "" {
 		text := codec.QuoteUTF16(nil, "Input validation error: Invalid arguments for tool "+name+": "+wrong)
 		return []byte(`{"content":[{"type":"text","text":` + string(text) + `}],"isError":true}`), nil

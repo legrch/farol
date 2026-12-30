@@ -222,7 +222,7 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 		t.Fatalf("delivery edit %+v", changed)
 	}
 	start := m.chat.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: ex, CallId: m.next("command"),
-		WorkspaceId: m.folder, RelativeCwd: ".", Command: "grep -q 'if price is not None:' delivery.py"}, "check-delivery")
+		WorkspaceId: &m.folder, RelativeCwd: ".", Command: "grep -q 'if price is not None:' delivery.py", Write: new(false)}, "check-delivery")
 	if runtime.GOOS == "darwin" {
 		if start.Status != "unavailable" || text(start.Code) != "capability_unavailable" {
 			t.Fatalf("unexpected command outcome %s %s", start.Status, text(start.Code))

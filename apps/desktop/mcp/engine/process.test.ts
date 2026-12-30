@@ -43,6 +43,7 @@ const opened: ComputerConnectorOpened = {
     generation: "9007199254740993",
   },
   admissionOperationId: "admission",
+  commands: "workspace" as const,
 };
 const call = { requestId: "current-call", context };
 const startInput: ConnectorProcessStartInput = {
@@ -1256,3 +1257,40 @@ it.each([
     expect(request).toHaveBeenCalledOnce();
   },
 );
+
+it("dispatches only the acknowledged command level and keeps the optional folder absent", async () => {
+  const { request, bridge } = setup("start");
+  const full = new ConnectorProcessBridge(
+    { request },
+    { ...opened, commands: "full" },
+    context,
+  );
+  const input = {
+    access: "full" as const,
+    command: "true",
+    relativeCwd: "../outside",
+  };
+  for (const bad of [
+    startInput,
+    { ...input, write: false },
+    { ...input, relativeCwd: "bad\0path" },
+    { ...input, relativeCwd: "é".repeat(2049) },
+  ]) {
+    await expect(full.start(bad, "original", call)).rejects.toMatchObject({
+      state: "refused",
+    });
+  }
+  await expect(bridge.start(input, "original", call)).rejects.toMatchObject({
+    state: "refused",
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(await full.start(input, "original", call)).toMatchObject({
+    status: "ok",
+  });
+  expect(request.mock.calls[0]?.[1]).not.toHaveProperty("workspaceId");
+  expect(request.mock.calls[0]?.[1]).toEqual({
+    ...input,
+    execution: opened.execution,
+    callId: call.requestId,
+  });
+});

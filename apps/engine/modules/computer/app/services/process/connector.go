@@ -115,7 +115,7 @@ func (l *connectorExecution) WithSnapshot(ctx context.Context, participant strin
 // constructors lack provenance and cannot acquire it here. Task/Chat Observer
 // continues to require the complete original binding and invocation admission.
 func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
-	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil {
+	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil && !s.intent.Seal.Full {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()

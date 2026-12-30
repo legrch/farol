@@ -42,9 +42,8 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	// Full commands have no native execution route yet. Refuse before the
-	// ledger consumes the operation ID.
-	if on.slot.Sealed().Commands == authority.FullCommands {
+	// Self-test scratch runs always require the restricted path.
+	if cmd.Run != nil && on.slot.Commands() == authority.FullCommands {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	operation := cmd.OperationID
@@ -97,7 +96,7 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, err
 	}
 	prepared, workspace, err := cmd.Select(ctx, lease)
-	if err != nil || prepared == nil || workspace == nil {
+	if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
 		err = Preparation(err)
 		finish(err, true)
 		return nil, err

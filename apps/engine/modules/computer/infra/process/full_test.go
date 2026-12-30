@@ -1,0 +1,158 @@
+package process
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
+func prepareFull(t *testing.T, home, cwd, script string) processsvc.Prepared {
+	t.Helper()
+	p := &authority.Participant{}
+	p.Grant.Commands = authority.FullCommands
+	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	prepared, err := Full(t.Context(), anchorClock{}, snapshot, processdomain.ShellInput{Command: script}, cwd, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
+	if err != nil || !prepared.Seal().Full || !prepared.Seal().Write || !prepared.MatchesPolicy(snapshot) {
+		t.Fatal("full preparation", err)
+	}
+	p.Grant.Commands = authority.WorkspaceCommands
+	if prepared.MatchesPolicy(snapshot) {
+		t.Fatal("downgrade still matches")
+	}
+	return prepared
+}
+
+func TestFullRefusesWithdrawalBeforeStart(t *testing.T) {
+	home := t.TempDir()
+	launch := prepareFull(t, home, home, "touch unexpected")
+	request := processsvc.SpawnRequest{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return errors.New("withdrawn") }}
+	if _, err := launch.Spawn(t.Context(), request); err == nil {
+		t.Fatal("withdrawn launch")
+	}
+	request.Check = func(context.Context) error { return nil }
+	if _, err := launch.Spawn(t.Context(), request); err == nil {
+		t.Fatal("second attempt")
+	}
+	if _, err := os.Stat(filepath.Join(home, "unexpected")); !os.IsNotExist(err) {
+		t.Fatal("command ran")
+	}
+}
+
+func waitFull(t *testing.T, child processsvc.Child) *processsvc.Observation {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := child.(processsvc.ChildCompletion).WaitForCompletion(ctx); err != nil {
+		t.Fatal(err)
+	}
+	observed, err := child.Read(ctx, processsvc.Window{})
+	if err != nil || !observed.Waited || observed.Supervisor != processsvc.SupervisorExited || observed.DescendantCleanup != processsvc.CleanupUnverified {
+		t.Fatal("missing or overstated supervision", err)
+	}
+	return observed
+}
+
+func TestFullLoginOutsideFoldersAndLoopback(t *testing.T) {
+	home, cwd, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	must(t, os.WriteFile(filepath.Join(home, ".bash_profile"), []byte("export PATH=\"$HOME/bin:/usr/bin:/bin\"\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(outside, "sample"), []byte("outside"), 0600))
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); _, _ = w.Write([]byte("loopback")) }))
+	defer server.Close()
+	launch := prepareFull(t, home, cwd, `printf '%s\n%s\n' "$HOME" "$PATH"; cat '`+outside+`/sample'; /usr/bin/curl -q -fsS --noproxy '*' '`+server.URL+`'`)
+	request := processsvc.SpawnRequest{Deadline: time.Now().Add(12 * time.Hour), Check: func(context.Context) error { return nil }}
+	child, err := launch.Spawn(t.Context(), request)
+	must(t, err)
+	if _, err = launch.Spawn(t.Context(), request); err == nil {
+		t.Fatal("duplicate start")
+	}
+	observed := waitFull(t, child)
+	if observed.ExitCode == nil || *observed.ExitCode != 0 || hits.Load() != 1 || string(observed.Stdout) != home+"\n"+home+"/bin:/usr/bin:/bin\noutsideloopback" {
+		t.Fatal("login environment, file or loopback mismatch")
+	}
+}
+
+func TestFullRunningWithdrawal(t *testing.T) {
+	home := t.TempDir()
+	launch := prepareFull(t, home, home, "exec /bin/sleep 60")
+	var withdrawn atomic.Bool
+	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error {
+		if withdrawn.Load() {
+			return errors.New("withdrawn")
+		}
+		return nil
+	}})
+	must(t, err)
+	withdrawn.Store(true)
+	if !waitFull(t, child).AuthorityLost {
+		t.Fatal("withdrawal missed")
+	}
+}
+
+func TestFullDeadlineIsBoundToLoginOrder(t *testing.T) {
+	now := time.Now()
+	order := watchdogPrepare{Type: fullPrepare, ID: strings.Repeat("a", 64), Executable: "/bin/bash", Args: []string{"-l", "-c", "true"}, Cwd: "/", Environment: map[string]string{}, Deadline: now.Add(12 * time.Hour).UnixMilli()}
+	check := func(want bool) {
+		raw, err := json.Marshal(order)
+		must(t, err)
+		if _, ok := parseWatchdogPrepare(raw, now); ok != want {
+			t.Fatal("wrong deadline or mode")
+		}
+	}
+	check(true)
+	order.Deadline++
+	check(false)
+	order.Deadline--
+	order.Type = "prepare"
+	check(false)
+	order.Type = fullPrepare
+	order.Args = order.Args[1:]
+	check(false)
+}
+
+func TestFullMissingDirectoryBeforeSpawn(t *testing.T) {
+	cwd := t.TempDir()
+	launch := prepareFull(t, cwd, cwd, "true")
+	seal := launch.Seal()
+	must(t, os.Remove(cwd))
+	checks := 0
+	request := processsvc.SpawnRequest{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
+	child, err := launch.Spawn(t.Context(), request)
+	var failure *processdomain.NativeFailure
+	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != processdomain.RefusalHelperPreflight || checks == 0 {
+		t.Fatal("missing directory did not fail before start", err)
+	}
+	first := checks
+	if child, err = launch.Spawn(t.Context(), request); child != nil || err == nil || checks != first || launch.Seal() != seal || launch.(*fullLaunch).retained != nil {
+		t.Fatal("failed start lost its seal, retained a child or tried again")
+	}
+}
+
+func TestFullWatchdogDigestMatchesReservation(t *testing.T) {
+	home := t.TempDir()
+	p := &authority.Participant{}
+	p.Grant.Commands = authority.FullCommands
+	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	for _, input := range []processdomain.ShellInput{{Command: "true"}, {Command: "true", Stdin: ""}, {Command: "true", Stdin: "hello"}} {
+		prepared, err := Full(t.Context(), anchorClock{}, snapshot, input, home, "/bin/bash", []string{"HOME=" + home})
+		must(t, err)
+		id, err := fullDigest(copyCommand(prepared.(*fullLaunch).command))
+		must(t, err)
+		if id != prepared.Seal().Digest {
+			t.Fatal("watchdog and reservation disagree")
+		}
+	}
+}

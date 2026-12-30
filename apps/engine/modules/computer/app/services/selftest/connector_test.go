@@ -28,6 +28,7 @@ func (s *slotFake) Publication() wire.Publication { return s.publication }
 func (s *slotFake) Execution() wire.Execution     { return s.execution }
 func (s *slotFake) Binding() wire.Binding         { return wire.Binding{} }
 func (s *slotFake) Host() connector.Host          { return connector.Host{} }
+func (s *slotFake) Commands() authority.Commands  { return authority.NoCommands }
 func (s *slotFake) Sealed() authority.Approval    { return authority.Approval{} }
 func (s *slotFake) Routed() bool                  { return s.attached }
 func (s *slotFake) Ready() bool                   { return s.present }

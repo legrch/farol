@@ -92,9 +92,9 @@ func publish(t *testing.T) (net.Listener, string) {
 	data := encode(t, map[string]any{
 		"schema": "farol-go-connector/1", "lifecycleRoot": root,
 		"opened": wire.ComputerConnectorOpened{
-			AdmissionOperationId: "admission",
-			Endpoint:             wire.ComputerConnectorEndpoint{Binding: peerBinding, SocketPath: socket, Token: peerToken},
-			Execution:            wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"},
+			AdmissionOperationId: "admission", Commands: "workspace",
+			Endpoint:  wire.ComputerConnectorEndpoint{Binding: peerBinding, SocketPath: socket, Token: peerToken},
+			Execution: wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"},
 		},
 	})
 	if err := os.WriteFile(file, data, 0o600); err != nil {

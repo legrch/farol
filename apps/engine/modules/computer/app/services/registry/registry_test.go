@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -358,8 +359,13 @@ func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 
 func openWithShell(t testing.TB, capabilities []string, exchanges []exchange, refusal *string) session {
 	t.Helper()
+	return openCommands(t, capabilities, exchanges, refusal, authority.WorkspaceCommands)
+}
+
+func openCommands(t testing.TB, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {
+	t.Helper()
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
-	launch := client.MemberLaunch{Opened: connector.Opened{ShellRefusal: refusal,
+	launch := client.MemberLaunch{Opened: connector.Opened{Commands: commands, ShellRefusal: refusal,
 		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
 		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}

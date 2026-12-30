@@ -42,9 +42,12 @@ func (c *Connector) cold(ctx context.Context, lease *ReadLease, query ReadQuery)
 		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
 		return nil, uncertain()
 	}
-	workspace, err := c.d.Observe(result.Intent.Seal)
-	if err != nil || workspace == nil {
-		return nil, refuse("PROCESS_UNAVAILABLE")
+	var workspace ObservationWorkspace
+	if !result.Intent.Seal.Full {
+		workspace, err = c.d.Observe(result.Intent.Seal)
+		if err != nil || workspace == nil {
+			return nil, refuse("PROCESS_UNAVAILABLE")
+		}
 	}
 	reader, err := newRetainedObserver(*result, current, workspace, c.d.Clock)
 	if err != nil {

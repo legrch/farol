@@ -72,6 +72,7 @@ function opened(witness = true): Mutable<ComputerConnectorOpened> {
       generation: "1",
     },
     admissionOperationId: "open",
+    commands: "workspace" as const,
     ...(witness ? { codexRead: structuredClone(selection) } : {}),
   };
 }

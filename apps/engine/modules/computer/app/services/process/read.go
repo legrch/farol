@@ -59,7 +59,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	if kept != nil {
 		return c.stored(ctx, lease, operation, retained, *kept, facts, workspace, query.Request)
 	}
-	if service == nil || workspace == nil {
+	if service == nil || workspace == nil && !service.intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	observer, err := NewConnectorObserver(service, c.guard(lease, operation, retained), workspace)
