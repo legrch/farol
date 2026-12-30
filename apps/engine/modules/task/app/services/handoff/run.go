@@ -112,11 +112,11 @@ func NewRun(d RunDependencies) *Run {
 		if err != nil {
 			return nil, err
 		}
-		// newService refuses a lifetime that is not there, which patient would hide.
+		// New refuses a lifetime that is not there, which patient would hide.
 		if parts.Lifetime != nil {
 			parts.Lifetime = patient{parts.Lifetime, d.Budget}
 		}
-		s, err := newService(parts)
+		s, err := New(parts)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +138,7 @@ func NewRun(d RunDependencies) *Run {
 			if err != nil {
 				return nil, err
 			}
-			if s, err := newService(parts); err == nil {
+			if s, err := New(parts); err == nil {
 				r.watch(s)
 			}
 			return o, nil

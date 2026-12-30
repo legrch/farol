@@ -19,7 +19,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	} {
 		d := whole
 		missing(&d)
-		if s, err := newService(d); s != nil || err != task.ErrUnavailable {
+		if s, err := New(d); s != nil || err != task.ErrUnavailable {
 			t.Fatal(name, s, err)
 		}
 	}
