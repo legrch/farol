@@ -83,16 +83,16 @@ The other choices are **Always ask**, **Allow read-only tools** (read without as
 
 ## 7. Test the connection
 
-1. Return to Farol and choose **Test in ChatGPT** once. It uses a separate ordinary chat with Instant and the exact app name saved for this tunnel.
-2. Wait for the original test. **Back to setup** returns without sending again.
-3. Choose **Start using Farol** after **✓ Everything works** and current workspace checks. A model reply or plugin chip alone does not establish this result. The check does not read file contents.
+1. Return to Farol and choose **Test in ChatGPT** once. It opens a new ordinary chat with the app saved for this tunnel and sends one short message.
+2. **Back to setup** returns without sending again. The step completes when ChatGPT calls Farol.
+3. Choose **Start using Farol** after **✓ Everything works** and current workspace checks. A model reply or plugin chip alone does not establish this result.
 
-If a check is already current, continue without repeating it. The successful state in the animation is simulated; it is not proof that your own setup passed.
+If the app is already confirmed, continue without sending again. The successful state in the animation is simulated; it is not proof that your own setup passed.
 
-![Run one ChatGPT test, wait for the matching receipt, and return to Setup; illustrated with synthetic data](../media/guide/output/Farol-07-test-connection-dark.gif)
+![Run one ChatGPT test and return to Setup; illustrated with synthetic data](../media/guide/output/Farol-07-test-connection-dark.gif)
 
 ## If a step is interrupted
 
-Observe the original result before another connection attempt, key change or verification message. **Previous step** reviews an earlier step without replaying an action. Follow [Recovery](../guides/recovery.md) for pending or unknown effects; do not widen access, delete state or choose another tunnel to clear uncertainty.
+Observe the original result before another connection attempt or key change. **Previous step** reviews an earlier step without replaying an action. Follow [Recovery](../guides/recovery.md) for pending or unknown effects; do not widen access, delete state or choose another tunnel to clear uncertainty.
 
 [Text connection guide](first-connection.md) · [Best practices](../guides/best-practices.md) · [Start](README.md) · [Next: your first workspace →](first-workspace.md)

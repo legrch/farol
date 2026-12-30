@@ -69,7 +69,7 @@ Developers have a separate controlled [source-build](../development/setup.md) pa
 
 ## 6. Connect ChatGPT and try a file
 
-Once an accepted installation is running, follow **[Connect Farol to ChatGPT →](setup.md)**. The guide walks through sign-in, folder access, the tunnel, the ChatGPT plugin and the connection check, with written instructions, static images and eight optional animations.
+Once an accepted installation is running, follow **[Connect Farol to ChatGPT →](setup.md)**. The guide walks through sign-in, folder access, the tunnel, the ChatGPT plugin and the connection test, with written instructions, static images and eight optional animations.
 
 Then try **[your first workspace →](first-workspace.md)**: read a sample file before granting more access. Review [best practices](../guides/best-practices.md) when you are ready for edits or commands.
 

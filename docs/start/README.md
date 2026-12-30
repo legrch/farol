@@ -15,6 +15,6 @@ Farol connects folders you choose on your Mac to ChatGPT. For the complete illus
 
 A **Farol workspace** is a local folder you approve. A **ChatGPT workspace** is your account/team context in ChatGPT. The tunnel connects the intended ChatGPT workspace; Farol's local folder grants determine file access.
 
-At the end of setup, every listed folder must show a current access check and Farol must confirm the matching ChatGPT attachment check. A connection alone does not grant file access. If setup is interrupted or a result is unknown, follow [Recovery](../guides/recovery.md) before another attempt.
+At the end of setup, every listed folder must show a current access check and ChatGPT must have called Farol over this tunnel. A connection alone does not grant file access. If setup is interrupted or a result is unknown, follow [Recovery](../guides/recovery.md) before another attempt.
 
 [Best practices](../guides/best-practices.md) · [Privacy and security](../guides/privacy.md) · [All documentation](../README.md) · [Farol home](../../README.md)

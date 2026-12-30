@@ -33,10 +33,10 @@ The key clears from the entry field on submission and is not read back into it. 
 
 In **Add to ChatGPT**, follow [ChatGPT app connection](../guides/chatgpt-connection.md) to attach the same tunnel in your intended ChatGPT workspace. Reuse the app already attached to that tunnel. Its display name does not select an environment; the tunnel and running Farol instance must match.
 
-Choose **Test in ChatGPT** once. Farol sends one short verification request in a separate ordinary chat using Instant and checks the matching receipt from this Mac. **Back to setup** returns from the embedded check without resending.
+Choose **Test in ChatGPT** once. Farol sends one short message in a new ordinary chat to the chosen app. **Back to setup** returns without resending.
 
-**✓ Everything works** requires the matching attachment receipt and current workspace access checks. A visible app chip or a model reply alone is insufficient. The check does not read file contents. Choose **Start using Farol** when all four steps have current checks.
+The step completes when ChatGPT calls Farol; **✓ Everything works** says it did. A visible app chip or a model reply alone is insufficient. Choose **Start using Farol** when all four steps pass.
 
-For an existing current check, continue without resending. If the result is pending, unconfirmed or unknown, use [Recovery](../guides/recovery.md). Reopening Setup never requires a reset.
+For an app already confirmed, continue without sending. If the result is pending, unconfirmed or unknown, use [Recovery](../guides/recovery.md). Reopening Setup never requires a reset.
 
 [Start](README.md) · [Detailed setup semantics](../setup-connection.md)

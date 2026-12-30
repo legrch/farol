@@ -36,9 +36,8 @@ Current schema IDs use the `farol.` namespace; environment variables and
 classified codes use `FAROL_`. Both ends of renderer IPC use `farol:` and
 `window.farol`; browser storage keys use `farol.`.
 
-The connector profile is `farol`, the MCP server is `farol-computer`, and the
-verification tools are `farol_connector_verify` and
-`farol_connector_verify_catalogue`. The host tools bridge is `farol_host_tools`;
+The connector profile is `farol` and the MCP server is `farol-computer`. The host
+tools bridge is `farol_host_tools`;
 it deliberately avoids the retired caller-tools name. Native host smoke uses
 `farol_ping`; correlated caller IDs start with `farol_call_`.
 

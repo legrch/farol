@@ -17,7 +17,7 @@ A pending or unknown change is not a confirmed permission change. Use [Recovery]
 
 ## Ask ChatGPT to read it
 
-Complete **Connect this Mac** and the current [attachment check](../guides/chatgpt-connection.md#verify-the-attachment) in **Add to ChatGPT** if needed. In a conversation with the matching Farol app selected, send a request such as:
+Complete **Connect this Mac** and the [ChatGPT test](../guides/chatgpt-connection.md#test-the-connection) in **Add to ChatGPT** if needed. In a conversation with the matching Farol app selected, send a request such as:
 
 > Use Farol to list my approved workspaces and read hello.txt in the Farol sample workspace. Do not change files or run commands.
 

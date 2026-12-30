@@ -80,10 +80,10 @@ in a disposable profile. Its local fixtures provide no live account evidence.
   the tunnel, create a Restricted runtime key scoped to Tunnels Read and Use, and
   attach the connector inside ChatGPT. Farol ships the written steps for each and
   automates none of them; the tunnel ID goes in this step's Tunnel ID field, the key
-  in its Runtime key field, and `Check attachment` then confirms ChatGPT can reach the
+  in its Runtime key field, and `Test in ChatGPT` then lets ChatGPT call the
   connector. There is no video and no executable-search step: finding a supported
   executable on this Mac is the product's own job, not an instruction to the owner.
-- Ordinary launch has no synthetic task tabs. Real read-only or attachment tasks are
+- Ordinary launch has no synthetic task tabs. Real read-only tasks are
   created only after context preview and an explicit submit; provider, delivery, and
   outcome-unknown states remain distinct.
 - With the explicit `--demo` flag, both task tabs are fixed synthetic fixtures. They
