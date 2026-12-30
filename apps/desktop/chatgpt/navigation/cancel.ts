@@ -294,7 +294,7 @@ export function createTaskCanceller<
             await pageCall(clickScript),
           );
           // An unreadable or unanswered click may have happened.
-          if (!activated.success || !alive()) return "outcome_unknown";
+          if (!activated.success) return "outcome_unknown";
           // A readable answer that says nothing was clicked (no Stop found, a
           // refusal by the page, an expired script) proves it: the script
           // answers from the bound document and epoch, and `stop.click()` ran

@@ -1838,6 +1838,36 @@ describe("every await between a cancel's admission and its click re-verifies the
     expect(harness.state.clicks).toBe(1);
   });
 
+  it.each([
+    ["no Stop", { activated: false }, "page_changed"],
+    ["a refusal by the page", { navigated: true }, "page_changed"],
+    ["an expired script", { expired: true }, "page_changed"],
+    ["a click", { activated: true }, "outcome_unknown"],
+  ])(
+    "settles %s by its answer when the window goes as it returns",
+    async (_name, reply, outcome) => {
+      for (const lose of [
+        (state: CancelState) => state.surface?.destroy(),
+        (state: CancelState) => {
+          state.surface = surface(contents(`${ORIGIN}${A}`));
+        },
+      ]) {
+        const run = cancelHarness({
+          doc: newDoc(A, { stop: true }),
+          observedRunning: true,
+          answer: (script) => {
+            if (kindOf(script) !== "click") return undefined;
+            lose(run.state);
+            return reply;
+          },
+        });
+        expect(await run.cancel()).toBe(outcome);
+        expect(run.state.generation).toBe(0);
+        expect(run.state.stopped).toBe(0);
+      }
+    },
+  );
+
   it("refuses a Cancel that starts on a page that was navigated away from before the request was handled", async () => {
     // The identity is captured in the tick of admission: a request that is
     // refused or deferred never sees a later page as its own.
