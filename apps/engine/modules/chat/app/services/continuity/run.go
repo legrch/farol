@@ -6,9 +6,6 @@ package continuity
 
 import "context"
 
-// fenceUntouched: no fence record stood, and the store was not read.
-const fenceUntouched FenceStatus = "untouched"
-
 // RunCommand is what the caller knows of the tasks: their ids, and whether the
 // registry was really read.
 type RunCommand struct {
@@ -67,6 +64,6 @@ func (r *Service) conclude(fence RecoverResult) {
 	// A start that kept the fence as it was may not have raised every missing
 	// record. Without the sentinel, those that stand are then all that sends the
 	// next launch into the store.
-	r.fences.follow = fence.Status != FenceKept || fence.Held
+	r.fences.follow = fence.Status != fenceKept || fence.Held
 	close(r.concluded)
 }

@@ -6,6 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
+// DeleteCommand names a closed task.
+type DeleteCommand struct{ TaskID, ModelID string }
+
+// DeleteResult is empty.
+type DeleteResult struct{}
+
 // Delete removes the context of a closed task and then releases its fences: a
 // task that is gone has no owner left to observe its summaries.
 func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResult, error) {
@@ -29,12 +35,6 @@ func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResu
 	_ = c.deps.Fences.Release(context.WithoutCancel(ctx), cmd.TaskID)
 	return &DeleteResult{}, nil
 }
-
-// DeleteCommand names a closed task.
-type DeleteCommand struct{ TaskID, ModelID string }
-
-// DeleteResult is empty.
-type DeleteResult struct{}
 
 // closed ends what the compaction of a closed task left, before its context is
 // deleted. No host is left to confirm or to be offered anything, and nothing is

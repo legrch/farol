@@ -7,14 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
-const (
-	MaxSnapshotBytes = 1 << 20
-	Invalid          = "TASK_CURRENT_SOURCE_INVALID"
-	Unavailable      = "TASK_CURRENT_SOURCE_UNAVAILABLE"
-	Available        = "available"
-	Absent           = "absent"
-)
-
 // ResolveQuery is one immutable saved snapshot and the caller's sampled clock.
 type ResolveQuery struct {
 	Settings    []byte

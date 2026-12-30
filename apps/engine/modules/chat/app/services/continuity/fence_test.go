@@ -17,11 +17,11 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 	}{
 		"not run":                     {},
 		"nothing stood":               {run: true, none: true, follow: true},
-		"reconciled":                  {run: true, fence: RecoverResult{Status: FenceReconciled}, follow: true},
-		"the store was not read":      {run: true, fence: RecoverResult{Status: FenceKept, Code: storeUnreadable}},
-		"a task was not read":         {run: true, fence: RecoverResult{Status: FenceKept, Code: taskUnreadable}},
-		"held by the sentinel":        {run: true, fence: RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}, follow: true},
-		"not even the sentinel holds": {run: true, fence: RecoverResult{Status: FenceKept, Code: fenceUnreconciled}},
+		"reconciled":                  {run: true, fence: RecoverResult{Status: fenceReconciled}, follow: true},
+		"the store was not read":      {run: true, fence: RecoverResult{Status: fenceKept, Code: storeUnreadable}},
+		"a task was not read":         {run: true, fence: RecoverResult{Status: fenceKept, Code: taskUnreadable}},
+		"held by the sentinel":        {run: true, fence: RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}, follow: true},
+		"not even the sentinel holds": {run: true, fence: RecoverResult{Status: fenceKept, Code: fenceUnreconciled}},
 		"failed":                      {run: true, err: failed},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -9,6 +9,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
+// RestoreCommand is what a start knows of the tasks: their ids, whether the
+// registry was really read, and the model their contexts are bound to.
+type RestoreCommand struct {
+	Tasks   []string
+	Loaded  bool
+	ModelID string
+}
+
+// RestoreResult is what a start made of the context store. Views names every
+// task with something to show; a task without one shows none.
+type RestoreResult struct {
+	Views []TaskView
+	Swept []string
+	Fence RecoverResult
+}
+
 // Restore runs before any work is admitted: it reads what each task shows,
 // removes what closed tasks left, only when the registry was read, and then
 // reconciles the fence with what is left, which takes down theirs. The caller's
@@ -66,28 +82,6 @@ func (c *Continuity) settleAll(ctx context.Context, live session.Inventory, bind
 	}
 }
 
-// RestoreCommand is what a start knows of the tasks: their ids, whether the
-// registry was really read, and the model their contexts are bound to.
-type RestoreCommand struct {
-	Tasks   []string
-	Loaded  bool
-	ModelID string
-}
-
-// TaskView is what one restored task shows.
-type TaskView struct {
-	TaskID string
-	View   View
-}
-
-// RestoreResult is what a start made of the context store. Views names every
-// task with something to show; a task without one shows none.
-type RestoreResult struct {
-	Views []TaskView
-	Swept []string
-	Fence RecoverResult
-}
-
 // recorded keeps what a start concluded, after the fence follows it. A record
 // that cannot be written decides nothing.
 func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
@@ -96,7 +90,7 @@ func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
 	}
 	recovery := repo.Recovery{At: c.deps.Clock.Now(), Status: string(fence.Status), Code: fence.Code}
 	switch {
-	case fence.Status == FenceReconciled:
+	case fence.Status == fenceReconciled:
 		recovery.Unresolved = &fence.Unresolved
 	case fence.Code == fenceUnreconciled:
 		recovery.Held = &fence.Held
@@ -105,6 +99,12 @@ func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
 }
 
 const stateUnreadable = "CONTEXT_STATE_UNREADABLE"
+
+// TaskView is what one restored task shows.
+type TaskView struct {
+	TaskID string
+	View   View
+}
 
 // View is what a task shows of its context. An empty Source is none.
 type View struct {

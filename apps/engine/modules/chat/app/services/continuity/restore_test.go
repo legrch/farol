@@ -33,7 +33,7 @@ func TestRestoreAndDelete(t *testing.T) {
 	}
 	got := restore(false)
 	if len(got.Views) != 1 || got.Views[0].View.Phase != session.Active || len(got.Swept) != 0 || len(f.released) != 0 ||
-		got.Fence.Status != FenceReconciled {
+		got.Fence.Status != fenceReconciled {
 		t.Fatal(got, f.released)
 	}
 	// The reconciliation takes the fences of what was swept, after it raised.
@@ -201,8 +201,8 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 		store *memory
 	}
 	concluded := "CHECKPOINT_CONTENT_INVALID"
-	unreadable := RecoverResult{Status: FenceKept, Code: storeUnreadable}
-	done := RecoverResult{Status: FenceReconciled, Unresolved: 1}
+	unreadable := RecoverResult{Status: fenceKept, Code: storeUnreadable}
+	done := RecoverResult{Status: fenceReconciled, Unresolved: 1}
 	cases := map[string]struct {
 		cut   func(*world)
 		first RecoverResult
@@ -211,11 +211,11 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 		"the tasks fail":     {func(w *world) { w.disk.tasksErr = failed }, unreadable},
 		"the attempts fail":  {func(w *world) { w.disk.attemptsErr = failed }, unreadable},
 		"the session fails":  {func(w *world) { w.store.fail = "load" }, unreadable},
-		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, RecoverResult{Status: FenceReconciled, Unresolved: 2}},
+		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, RecoverResult{Status: fenceReconciled, Unresolved: 2}},
 		"the fence fails": {func(w *world) { w.disk.unfenced = true },
-			RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}},
+			RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}},
 		"no fence at all": {func(w *world) { w.disk.unfenced, w.disk.unheld = true, true },
-			RecoverResult{Status: FenceKept, Code: fenceUnreconciled}},
+			RecoverResult{Status: fenceKept, Code: fenceUnreconciled}},
 		"the record fails": {func(w *world) { w.disk.unrecorded = true }, done},
 	}
 	// The durable steps of a start, after each of which the process ends.

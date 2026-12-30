@@ -13,7 +13,7 @@ import (
 // only where the caller's end cut it off.
 func reconcile(ctx context.Context, deps recoverDependencies) (*RecoverResult, error) {
 	kept := func(code string) (*RecoverResult, error) {
-		return &RecoverResult{Status: FenceKept, Code: code}, nil
+		return &RecoverResult{Status: fenceKept, Code: code}, nil
 	}
 	tasks, err := deps.Tasks.Tasks(ctx)
 	if err != nil {
@@ -64,17 +64,19 @@ func reconcile(ctx context.Context, deps recoverDependencies) (*RecoverResult, e
 			return nil, cut
 		}
 		held := deps.Fence.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
-		return &RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: held}, nil
+		return &RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: held}, nil
 	}
-	return &RecoverResult{Status: FenceReconciled, Unresolved: len(open)}, nil
+	return &RecoverResult{Status: fenceReconciled, Unresolved: len(open)}, nil
 }
 
 // FenceStatus says whether the fence now follows the store.
 type FenceStatus string
 
 const (
-	FenceReconciled FenceStatus = "reconciled"
-	FenceKept       FenceStatus = "kept"
+	fenceReconciled FenceStatus = "reconciled"
+	fenceKept       FenceStatus = "kept"
+	// No fence record stood, and the store was not read.
+	fenceUntouched FenceStatus = "untouched"
 
 	taskUnreadable    = "CONTEXT_TASK_UNREADABLE"
 	storeUnreadable   = "CONTEXT_STORE_UNREADABLE"
