@@ -124,7 +124,7 @@ func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bo
 		return false
 	}
 	if current.Phase == session.Blocked && current.BlockedCode != nil && turnOver(*current.BlockedCode) {
-		ask, ok := summaryAsk(*current)
+		ask, ok := current.SummaryAsk()
 		return ok && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
 	}
 	return current.Operation.SummaryDispatch == session.ResultReceived

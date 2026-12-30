@@ -86,6 +86,7 @@ type Exit struct {
 
 // Facts is what was observed of a process when it settled.
 type Facts struct {
+	Mode              string `json:"mode,omitempty"`
 	RootWaited        bool   `json:"rootWaited"`
 	OutputDrained     bool   `json:"outputDrained"`
 	GroupCleanup      string `json:"groupCleanup"`

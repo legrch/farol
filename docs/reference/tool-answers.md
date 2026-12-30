@@ -84,6 +84,14 @@ any of them, and the operations log still records the whole answer.
 when the command ends, when a 64 KiB page is waiting, or when output that is
 waiting has been quiet for a second.
 
+A stale `computer_shell_start` form returns `PROCESS_ACCESS_MISMATCH` before
+admission. Refresh the tools to see the connection's current contract.
+Workspace requires `write`, `workspaceId` and a relative directory. Full
+requires `access: "full"` and rejects `write`, including `false`. Its login
+shell can write anywhere the owner can, use the network and read the login
+environment for up to 12 hours. The directory can be absolute or relative
+to the selected workspace or, without a workspace, the owner's home.
+
 A `computer_shell_start` sent again on the same connection, with the same
 operation ID and the same request, still answers `unknown`, and gives back the
 handle of the command it started.

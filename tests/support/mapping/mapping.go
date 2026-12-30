@@ -5,6 +5,7 @@
 package mapping
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -42,6 +43,7 @@ func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		Endpoint:             EndpointFromWire(o.Endpoint),
 		Execution:            ExecutionFromWire(o.Execution),
 		AdmissionOperationID: o.AdmissionOperationId,
+		Commands:             authority.Commands(o.Commands),
 		ShellRefusal:         copied(o.ShellRefusal),
 		LaunchFile:           copied(o.LaunchFile),
 		LaunchSHA256:         copied(o.LaunchSha256),

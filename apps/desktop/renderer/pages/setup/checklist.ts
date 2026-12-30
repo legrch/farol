@@ -1,6 +1,9 @@
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { computerSetup } from "../../computer/connection/ready";
-import { setupCompletionChecks } from "../../checkpoint/completion";
+import {
+  completionContext,
+  setupCompletionChecks,
+} from "../../checkpoint/completion";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 import { signInPresentation } from "../../chat/session/presentation";
 import { setupSections } from "../../checkpoint/sections";
@@ -16,25 +19,18 @@ export function setupChecklist(
 ) {
   const ready =
     snapshot.configuration?.status === "ready" ? snapshot.configuration : null;
-  const confirmed = setupCompletionChecks(ready?.steps, {
-    connectionRuntime: snapshot.connectionRuntime,
-    buildId: snapshot.buildId ?? "",
-    current: snapshot.status === "current" && snapshot.runtime === "ready",
-    signInObservation: snapshot.signInObservation ?? null,
-    signInCheck: snapshot.setupSignInCheck ?? null,
-  });
+  const confirmed = setupCompletionChecks(
+    ready?.steps,
+    completionContext(snapshot),
+  );
   const completed = ready?.settings.setup.journey.dismissed === true;
   let allGatesAllowed = true;
   const entries: readonly SetupChecklistEntry[] = setupSections
     .filter(([step]) => step !== "overview")
     .map(([key, label]) => {
       const step = key as SetupCheckpoint;
-      const check = setupStepCheck(
-        snapshot,
-        step,
-        stepInputsChanged(step, inputsChanged),
-        local,
-      );
+      const changed = stepInputsChanged(step, inputsChanged);
+      const check = setupStepCheck(snapshot, step, changed, local);
       // A page signed out after setup is said in its step, with Sign in; it
       // does not undo the setup.
       const allowed = check.allowed || (completed && step === "signin");
@@ -48,10 +44,7 @@ export function setupChecklist(
         snapshot.connectionRuntime !== "running";
       const verified =
         !idle &&
-        (allowed ||
-          (check.state === "pending" &&
-            confirmed[step] &&
-            !stepInputsChanged(step, inputsChanged)));
+        (allowed || (check.state === "pending" && confirmed[step] && !changed));
       const liveState = verified
         ? "verified"
         : check.state === "pending"

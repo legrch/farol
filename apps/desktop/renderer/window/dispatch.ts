@@ -27,7 +27,7 @@ import {
   staleAdmissionRefusal,
 } from "./latch";
 
-export type DispatchPorts = Readonly<{
+type DispatchPorts = Readonly<{
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;
   disposed: () => boolean;
@@ -35,7 +35,7 @@ export type DispatchPorts = Readonly<{
   settled: (key: string, result: Intent) => void;
 }>;
 
-export type Manner = Readonly<{
+type Manner = Readonly<{
   /** The second key of a setup operation. */
   operationId?: string | undefined;
   /**

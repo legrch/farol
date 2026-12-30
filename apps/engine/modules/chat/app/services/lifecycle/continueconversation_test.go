@@ -562,7 +562,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 // continued keeps the operation's value shape for the cases: a refused queueing
 // still owns its conversation.
 func continued(s *Service, ctx context.Context, witness capability.HistoryPredecessor, input domainconversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
-	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Witness: witness, Input: input, Authorization: authorization})
+	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Previous: NewContinuation(witness, authorization), Input: input})
 	if out == nil {
 		if err == nil {
 			panic("no conversation without a refusal")
@@ -582,7 +582,7 @@ func TestContinuationDigestInputBytes(t *testing.T) {
 	d := &capturedIntent{}
 	binding, target := goldenIntent()
 	s := &Service{deps: Dependencies{IntentDigests: d, Codec: codec.Lifecycle{}}}
-	got, err := s.conversationDigest(binding, target, "<&>", &retainedContinuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
+	got, err := s.conversationDigest(binding, target, "<&>", &Continuation{view: capability.HistoryPredecessorView{Binding: binding, ResultID: "result", ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: target.Selection}})
 	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
 		t.Fatalf("changed bytes: Continuation %s %v", d.input, err)
 	}

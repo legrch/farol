@@ -38,6 +38,7 @@ func (slotStub) Execution() connectorwire.Execution {
 func (slotStub) Binding() connectorwire.Binding {
 	return connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "4"}
 }
+func (slotStub) Commands() authority.Commands                    { return authority.NoCommands }
 func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }

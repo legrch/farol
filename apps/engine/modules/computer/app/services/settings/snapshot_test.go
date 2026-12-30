@@ -200,7 +200,7 @@ func TestOnlyAnEnabledWithheldShellIsExplained(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := ""
-			if doc != off {
+			if doc == on {
 				want = "executable_integrity"
 			}
 			if snapshot.Folders.ShellRefusal != want || snapshot.Folders.CommandsReady != access.Describe(doc).CommandsReady {

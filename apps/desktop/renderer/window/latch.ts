@@ -72,7 +72,7 @@ export function ordersSetupCheck(key: string): boolean {
 }
 
 /** The code of a task Cancel whose click may have run, unconfirmed. */
-export const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
+const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
 
 /**
  * The result to record for a key once a command settles. A refused Stop or

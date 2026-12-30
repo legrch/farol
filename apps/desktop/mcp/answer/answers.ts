@@ -120,7 +120,10 @@ const link = table([
   ],
 ]);
 
+export const accessMismatch =
+  "Command access has changed. Refresh the tools before starting a command.";
 const causes = table([
+  ["PROCESS_ACCESS_MISMATCH", accessMismatch],
   [
     stopping,
     "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac.",

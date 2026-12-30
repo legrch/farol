@@ -3,7 +3,7 @@
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 
-export type Listed = Readonly<
+type Listed = Readonly<
   Pick<
     WindowSnapshot["tasks"]["tasks"][number],
     "taskId" | "sessionId" | "turnId"

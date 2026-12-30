@@ -1,4 +1,4 @@
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
@@ -9,8 +9,7 @@ import {
   readySettings,
   workspaceId,
 } from "../../../../../tests/renderer/setup-fixture";
-import type { Actions } from "../dispatch/actions";
-import { UnresolvedActionsContent, UnresolvedSheet } from "./sheet";
+import { UnresolvedSheet } from "./sheet";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -21,66 +20,6 @@ afterEach(() => {
     m.host.remove();
   }
 });
-function render(intents: Record<string, Intent> = {}) {
-  const snapshot = {
-    status: "current",
-    runtime: "ready",
-    environment: "stable",
-    intents,
-    activity: [],
-
-    configuration: null,
-    evidence: null,
-  } as unknown as WindowSnapshot;
-  const facade = {
-    getSnapshot: () => snapshot,
-    overlay: vi.fn(),
-    navigate: vi.fn(),
-  } as unknown as RendererFacade;
-  const actions = {
-    allowed: () => true,
-    run: vi.fn(),
-    refresh: vi.fn(async () => null),
-  } as unknown as Actions;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  hosts.push({ unmount: () => root.unmount(), host });
-  act(() =>
-    root.render(
-      createElement(UnresolvedActionsContent, { snapshot, facade, actions }),
-    ),
-  );
-  return { host, actions };
-}
-
-describe("UnresolvedActionsContent", () => {
-  it("reports an empty list and refreshes status", () => {
-    const r = render();
-    expect(r.host.querySelector("[role=status]")?.textContent).toBe(
-      "No unresolved actions.",
-    );
-    act(() =>
-      [...r.host.querySelectorAll("button")]
-        .find((b) => b.textContent === "Refresh status")!
-        .click(),
-    );
-    expect(r.actions.refresh).toHaveBeenCalledOnce();
-  });
-  it("lists an unknown row with its id and code", () => {
-    const id = "settings:chatgpt.open-browser:";
-    const r = render({
-      [id]: { id, state: "unknown", code: "OUTCOME_UNKNOWN" } as Intent,
-    });
-    const list = r.host.querySelector(
-      "ul[aria-label='Unresolved operations']",
-    )!;
-    expect(list.querySelector("h3")?.textContent).toBe("chatgpt open browser");
-    expect(list.textContent).toContain("Outcome unknown.");
-    expect(list.textContent).toContain("OUTCOME_UNKNOWN");
-  });
-});
-
 // Pins the Unresolved actions content and the Workspace edit result groups
 // (UnresolvedActionsContent, WorkspaceEditResults) through the real sheet
 // with a hand-built snapshot and a recording facade. No native filesystem,

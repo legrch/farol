@@ -264,7 +264,7 @@ export function connectionPresentation(snapshot: WindowSnapshot) {
       runtime:
         (windowCurrent ? snapshot.connectionRuntime : undefined) ?? "stopped",
       saved: windowCurrent ? connector?.runtime?.state : undefined,
-      current: windowCurrent && computer.facts.runtimeCurrent,
+      current: windowCurrent && computer.runtimeCurrent,
       limited: snapshot.independentSession === true,
       checking:
         snapshot.status !== "unavailable" &&

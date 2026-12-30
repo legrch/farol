@@ -27,7 +27,7 @@ type RetainedObserver struct {
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
 func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
-	if current == nil || workspace == nil || clock == nil || !ValidTerminalResult(result) {
+	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !ValidTerminalResult(result) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	// Bound allocation before copying, then validate the independent value we
@@ -42,7 +42,7 @@ func newRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 // newRetained holds a result its caller has proven, with or without its output, to
 // the current READ authority.
 func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
-	if current == nil || workspace == nil || clock == nil {
+	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()
@@ -74,7 +74,7 @@ func newRetained(result TerminalResult, state State, current ConnectorObservatio
 // current READ preflight, fresh physical observation outside owner gates, and
 // current-authority recheck before disclosure. It never consults native state.
 func (o *RetainedObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if o == nil || o.current.current == nil || o.workspace == nil || ctx == nil {
+	if o == nil || o.current.current == nil || o.workspace == nil && !o.result.Intent.Seal.Full || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	if err := o.selects(request); err != nil {

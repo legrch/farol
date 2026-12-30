@@ -27,6 +27,7 @@ function fixture() {
         generation: "1",
       },
       admissionOperationId: "original",
+      commands: "workspace" as const,
     },
   };
 }

@@ -51,6 +51,9 @@ func (s Schema) describe(head ...document.Pair) *document.Object {
 	default:
 		add("type", string(s.Kind))
 		bound("minLength", "maxLength")
+		if s.Literal != "" {
+			add("const", s.Literal)
+		}
 		if s.Format != "" {
 			add("format", s.Format)
 		}

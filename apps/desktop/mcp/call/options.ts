@@ -1,5 +1,6 @@
 // What the connector's server is given: the engine ports whose tools it offers,
 // and what the process around it lends each call.
+import type { ComputerConnectorOpened } from "../../bridge/wire.ts";
 import type { NativeRefusalReason } from "../../ipc/operations/refusal.ts";
 import type { z } from "zod";
 import type { OperationsRecorder } from "../../operations/recorder";
@@ -22,6 +23,7 @@ export type GoComputerMcpOptions = Readonly<{
     backendGeneration?: string;
   }>;
   lifecycle?: GoComputerMcpLifecycle;
+  commands?: ComputerConnectorOpened["commands"];
   shellRefusal?: NativeRefusalReason | undefined;
   connectionStatus?: Pick<ConnectorVerificationBridge, "observe">;
   mutations?: Pick<ConnectorMutationBridge, "write" | "edit" | "read">;

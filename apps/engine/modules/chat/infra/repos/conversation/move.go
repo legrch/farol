@@ -93,8 +93,10 @@ func (r *Repository) Told(ctx context.Context) repo.SavedConversationWrite {
 		return repo.SavedConversationRefused
 	}
 	for index, number := range numbers {
-		if err := r.system.moveAside(records.descriptor(), untoldName(number), asideName(number)); err != nil {
-			if index == 0 {
+		from := untoldName(number)
+		if err := r.system.moveAside(records.descriptor(), from, asideName(number)); err != nil {
+			var entry unix.Stat_t
+			if index == 0 && unix.Fstatat(records.descriptor(), from, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil {
 				return repo.SavedConversationRefused
 			}
 			return repo.SavedConversationUnproven

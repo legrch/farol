@@ -1,6 +1,7 @@
 import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../command/admission/allowed";
+import { signInPresentation } from "../../chat/session/presentation";
 import { computerSetup } from "./ready";
 import { WindowController } from "../../window/controller";
 import { ProductSettingsSchema } from "../../../ipc/configuration/contract";
@@ -71,17 +72,11 @@ function configured() {
   };
   return ProductSettingsSchema.parse(value);
 }
-async function snapshot(
-  value = configured(),
-  folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed",
-) {
+async function snapshot(value = configured()) {
   const f = fixture();
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
-    configuration: {
-      ...published(value),
-      ...(folderCheck ? { folderCheck } : {}),
-    },
+    configuration: published(value),
   });
   const c = new WindowController(f.api);
   try {
@@ -92,6 +87,37 @@ async function snapshot(
   }
 }
 describe("current Computer setup projection", () => {
+  it.each(["folders", "connection"] as const)(
+    "uses the engine's %s answer even with saved evidence",
+    async (step) => {
+      const current = await snapshot();
+      const configuration = current.configuration;
+      if (configuration?.status !== "ready" || !configuration.steps)
+        throw new Error("Missing published steps");
+      const setup = computerSetup({
+        ...current,
+        configuration: {
+          ...configuration,
+          steps: { ...configuration.steps, [step]: false },
+        },
+      });
+      expect(setup.ready).toBe(false);
+      expect(setup.localConnectionCurrent).toBe(step !== "connection");
+      expect(setup.externalAccessVerified).toBe(true);
+    },
+  );
+  it("does not infer missing setup evidence from saved settings", async () => {
+    const current = await snapshot();
+    if (current.configuration?.status !== "ready")
+      throw new Error("Missing configuration");
+    const setup = computerSetup({
+      ...current,
+      configuration: { ...current.configuration, steps: undefined },
+    });
+    expect(setup.localConnectionCurrent).toBe(false);
+    expect(setup.ready).toBe(false);
+    expect(setup.externalAccessVerified).toBe(true);
+  });
   it("verifies an empty catalogue without marking workspace access verified", async () => {
     const value = configured();
     const workspace = value.computer.workspaces[0]!;
@@ -101,14 +127,10 @@ describe("current Computer setup projection", () => {
     expect(setup.ready).toBe(true);
     expect(setup.localConnectionCurrent).toBe(true);
     expect(setup.externalAccessVerified).toBe(true);
-    expect(setup.workspacesVerified).toBe(false);
-    expect(setup.next).toBe(
-      "Connection verified. No workspace access is enabled.",
-    );
     value.computer.workspaces = [workspace];
     expect(computerSetup(await snapshot(value)).ready).toBe(false);
   });
-  it("offers Start for a configured empty workspace selection", async () => {
+  it("keeps an unconfirmed connection unverified with an empty workspace selection", async () => {
     const value = configured();
     value.computer.workspaces = [];
     value.setup.computer.verified = null;
@@ -118,23 +140,21 @@ describe("current Computer setup projection", () => {
     expect(running.externalAccessVerified).toBe(false);
     value.connectors.secureMcp.runtime = null;
     const stopped = computerSetup(await snapshot(value));
-    expect(stopped.canStart).toBe(true);
-    expect(stopped.workspacesVerified).toBe(false);
+    expect(stopped.localConnectionCurrent).toBe(false);
   });
   it("external Computer readiness needs no embedded login", async () => {
-    const setup = computerSetup(await snapshot());
+    const current = await snapshot();
+    const setup = computerSetup(current);
     expect(setup.ready).toBe(true);
-    expect(setup.label).toBe("Computer ready");
-    expect(setup.embeddedChatGPT).toBe("Sign-in not checked");
-    expect(setup.canStart).toBe(false);
-    expect(setup.canReconnect).toBe(true);
+    expect(signInPresentation(current).label).toBe("Sign-in not checked");
   });
   it("login alone never means Computer ready", async () => {
     const value = settings();
     value.setup.chatgpt.verified = configured().setup.computer.verified;
-    const setup = computerSetup(await snapshot(value));
+    const current = await snapshot(value);
+    const setup = computerSetup(current);
     expect(setup.ready).toBe(false);
-    expect(setup.embeddedChatGPT).toBe("Sign-in not checked");
+    expect(signInPresentation(current).label).toBe("Sign-in not checked");
   });
   it.each([
     "folder-build",
@@ -172,23 +192,21 @@ describe("current Computer setup projection", () => {
     expect(setup.externalAccessVerified).toBe(true);
   });
   it.each(["ready", "unreachable", "outcome_unknown"] as const)(
-    "Start always requires a null runtime, including %s",
+    "observes the published connection step for %s",
     async (state) => {
       const value = configured();
       value.connectors.secureMcp.runtime!.state = state;
       const setup = computerSetup(await snapshot(value));
-      expect(setup.canStart).toBe(false);
-      expect(setup.canReconnect).toBe(state !== "outcome_unknown");
+      expect(setup.localConnectionCurrent).toBe(state === "ready");
     },
   );
-  it("allows explicit Start only after host state records a stopped runtime", async () => {
+  it("shows no local connection after the host records a stopped runtime", async () => {
     const value = configured();
     value.connectors.secureMcp.runtime = null;
     value.connectors.secureMcp.confirmed = null;
     const setup = computerSetup(await snapshot(value));
     expect(setup.ready).toBe(false);
-    expect(setup.canStart).toBe(true);
-    expect(setup.canReconnect).toBe(false);
+    expect(setup.localConnectionCurrent).toBe(false);
   });
   it.each(["pending", "refused", "unknown"] as const)(
     "keeps independent optional Model/Chat browser %s separate from Computer",
@@ -205,7 +223,6 @@ describe("current Computer setup projection", () => {
           intents: { [id]: { id, state, code: null } },
         };
         expect(computerSetup(next).ready).toBe(true);
-        expect(computerSetup(next).canReconnect).toBe(true);
         expect(commandAllowed(next, "connector.repair")).toBe(true);
       }
     },
@@ -215,7 +232,7 @@ describe("current Computer setup projection", () => {
     value.setup.chatgpt.outcomeUnknown = true;
     const current = await snapshot(value);
     expect(computerSetup(current).ready).toBe(true);
-    expect(computerSetup(current).embeddedChatGPT).toBe("Outcome unknown");
+    expect(signInPresentation(current).label).toBe("Outcome unknown");
     expect(commandAllowed(current, "connector.repair")).toBe(true);
     expect(commandAllowed(current, "chatgpt.verify")).toBe(false);
     expect(current.configuration).toEqual(published(value));
@@ -255,20 +272,6 @@ describe("current Computer setup projection", () => {
     expect(
       commandAllowed(uncertain, "computer.guide-folder", workspaceId),
     ).toBe(false);
-  });
-
-  it("names Farol's own check, not an unknown outcome, for a saved file mark", async () => {
-    const value = configured();
-    value.setup.computer.outcomeUnknown = true;
-    const label = async (check?: Parameters<typeof snapshot>[1]) =>
-      computerSetup(await snapshot(value, check)).label;
-    expect(await label("checking")).toBe("Connection check pending");
-    expect(await label("waiting")).toBe("Connection check pending");
-    expect(await label("stop-unconfirmed")).toBe("Outcome unknown");
-    expect(await label("failed")).toBe("Setup needed");
-    expect(await label()).toBe("Setup needed");
-    value.setup.connect.outcomeUnknown = true;
-    expect(computerSetup(await snapshot(value)).label).toBe("Outcome unknown");
   });
 
   it.each(["computer", "connect", "hosts", "verify"] as const)(
@@ -351,7 +354,7 @@ describe("current Computer setup projection", () => {
             };
       const setup = computerSetup(next);
       expect(setup.ready).toBe(false);
-      expect(setup.canReconnect).toBe(false);
+      expect(setup.localConnectionCurrent).toBe(false);
     },
   );
 });
@@ -383,7 +386,7 @@ describe("embedded sign-in and external Computer are independent", () => {
         c.navigate({ area: "setup", setupStep: "signin" });
         await Promise.resolve();
         const after = computerSetup(c.getSnapshot());
-        expect(after.embeddedChatGPT).toBe(
+        expect(signInPresentation(c.getSnapshot()).label).toBe(
           state === "authenticated"
             ? "Signed in"
             : state === "signed_out"

@@ -62,7 +62,7 @@ export function configurationIntent(
   };
 }
 
-export type ConfigurePorts = Readonly<{
+type ConfigurePorts = Readonly<{
   api: Pick<PreloadApi, "configure">;
   snapshot: () => WindowSnapshot;
   patch: (change: Change) => void;

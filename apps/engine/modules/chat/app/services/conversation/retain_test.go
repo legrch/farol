@@ -116,6 +116,8 @@ func TestRetainRefusesAnAddressTheNextStartWouldNotOpen(t *testing.T) {
 		"https://chatgpt.com/",
 		"https://chatgpt.com/c/short",
 		second + "?model=other",
+		second + " ",
+		second + "\n",
 		"https://chatgpt.com.example.org/c/87654321-dcba",
 		"http://127.0.0.1:4100/chatgpt/c/87654321-dcba",
 	} {

@@ -101,7 +101,7 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	refused := errors.New("refused")
 	host := hostOf("runtime")
 	slot := &Slot[parts]{host: host, publication: wire.Publication{Fence: "1"}, attachment: parts{"first"},
-		opened: connector.Opened{Execution: wire.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: wire.Binding{RuntimeID: "runtime"}}}}
+		opened: connector.Opened{Commands: authority.WorkspaceCommands, Execution: wire.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: wire.Binding{RuntimeID: "runtime"}}}}
 	var kind authority.Capability = "read"
 	home := &SlotHome[parts]{
 		Sealed: func(p parts) authority.Approval { return authority.Approval{OwnerID: p.name} },
@@ -120,7 +120,7 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	}
 	port := PortOf(slot, home)
 	if port.Host() != host || port.Publication() != slot.publication || port.Execution() != slot.opened.Execution ||
-		port.Binding() != slot.opened.Endpoint.Binding || port.Sealed().OwnerID != "first" {
+		port.Binding() != slot.opened.Endpoint.Binding || port.Sealed().OwnerID != "first" || port.Commands() != authority.WorkspaceCommands {
 		t.Fatal("another slot's facts")
 	}
 	if lease, err := port.Admit(t.Context(), kind); lease != nil || err != refused {

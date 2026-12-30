@@ -238,10 +238,16 @@ func cleanup(raw json.RawMessage) (string, bool) {
 
 func parseFacts(raw json.RawMessage) (Facts, bool) {
 	in, ok := members(raw)
-	if !ok || !in.closed([]string{"rootWaited", "outputDrained", "groupCleanup", "descendantCleanup", "timedOut", "authorityLost"}) {
+	if !ok || !in.closed([]string{"rootWaited", "outputDrained", "groupCleanup", "descendantCleanup", "timedOut", "authorityLost"}, "mode") {
 		return Facts{}, false
 	}
 	var out Facts
+	if raw, exists := in["mode"]; exists {
+		out.Mode, ok = one(raw, "workspace", "full")
+		if !ok {
+			return Facts{}, false
+		}
+	}
 	var waited, drained, group, descendant, timed, lost bool
 	out.RootWaited, waited = boolean(in["rootWaited"])
 	out.OutputDrained, drained = boolean(in["outputDrained"])

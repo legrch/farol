@@ -78,7 +78,10 @@ func TestStartAdmissionOrder(t *testing.T) {
 		code    string
 		claimed bool
 	}{
-		"full":            {func(h *connectorHarness, _ *StartCommand) { h.slot.commands = authority.FullCommands }, "PROCESS_UNAVAILABLE", false},
+		"full-scratch": {func(h *connectorHarness, cmd *StartCommand) {
+			h.slot.commands = authority.FullCommands
+			cmd.Run = &Run{}
+		}, "PROCESS_UNAVAILABLE", false},
 		"staging-scratch": {func(h *connectorHarness, _ *StartCommand) { h.l.scratch = true }, "PROCESS_UNAVAILABLE", false},
 		"foreign-run": {func(_ *connectorHarness, c *StartCommand) {
 			c.Run = &Run{Owns: func() bool { return false }}

@@ -4697,6 +4697,10 @@
         "admissionOperationId": {
           "type": "id"
         },
+        "commands": {
+          "type": "text",
+          "values": ["none", "verification", "workspace", "full"]
+        },
         "shellRefusal": {
           "type": "text",
           "optional": true,
@@ -5101,7 +5105,8 @@
           "type": "id"
         },
         "workspaceId": {
-          "type": "id"
+          "type": "id",
+          "optional": true
         },
         "relativeCwd": {
           "type": "string",
@@ -5120,7 +5125,13 @@
           "optional": true
         },
         "write": {
-          "type": "boolean"
+          "type": "boolean",
+          "optional": true
+        },
+        "access": {
+          "type": "text",
+          "values": ["full"],
+          "optional": true
         }
       }
     },

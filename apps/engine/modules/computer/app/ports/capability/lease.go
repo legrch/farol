@@ -8,6 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
+// FullObservation selects an ordinary observation lease under Shell authority.
+// It is never a capability stored in a grant or accepted for a file operation.
+const FullObservation authority.Capability = "process.full.observe"
+
 // Execution is the SAME immutable lease selected before this operation. Neither
 // construction nor Binding grants admission. There is no renewal method here.
 type Execution interface {

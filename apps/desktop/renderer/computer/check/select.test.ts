@@ -69,6 +69,16 @@ describe("keeping the shown name before a test", () => {
     expect(p.run).not.toHaveBeenCalled();
   });
 
+  it("does not reuse a matching label from a different key", async () => {
+    const p = window_("refused");
+    const configuration = p.snapshot().configuration;
+    if (configuration?.status !== "ready")
+      throw new Error("Missing configuration");
+    configuration.settings.connectors.secureMcp.generation++;
+    expect(await keepChoice(p, chosen)).toBe(false);
+    expect(p.run).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["saved", "applied", false, true],
     ["refused", "refused", false, false],

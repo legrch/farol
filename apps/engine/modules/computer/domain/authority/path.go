@@ -194,6 +194,15 @@ func DenialSource(source Source) string {
 	}
 }
 
+// CommandCwd keeps restricted paths relative. Full accepts any existing start
+// directory, with relative names resolved from the chosen folder or home.
+func CommandCwd(value string, full bool) bool {
+	if !full {
+		return RelativeCwd(value)
+	}
+	return value != "" && len(value) <= 4096 && utf8.ValidString(value) && !strings.ContainsRune(value, 0)
+}
+
 // RelativeCwd reports a shell working directory relative to its workspace
 // root: "." or slash-separated names, none empty, "." or "..", with no
 // backslash, NUL, tab, line break or other control character.

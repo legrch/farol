@@ -1,6 +1,10 @@
 {
   "computer-journal": [
     {
+      "why": "Full is the in-memory seal flag. Only a Full operation writes full in its reservation and terminal intent. The previous release rejects an unknown seal member, so it cannot resume or replay that operation. Restricted records keep their exact encoding.",
+      "added": ["Full", "full"]
+    },
+    {
       "why": "The retired diagnostic used these in-memory record fields, lock label and refusal codes. The journal codec never stored them.",
       "gone": [
         "COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED",
@@ -215,6 +219,10 @@
     }
   ],
   "operations-log": [
+    {
+      "why": "Terminal execution facts name the command mode. The previous release skips and counts a row with an unknown facts member. This log cannot start or replay a command.",
+      "added": ["full"]
+    },
     {
       "why": "An earlier release skips and counts the row with an unconfirmed rollback. It cannot infer a failure or repeat the operation.",
       "added": ["MODEL_CONFIG_ROLLBACK_UNKNOWN"]
@@ -444,6 +452,7 @@
         "PREPARED_EMPTY_INSPECTION_REFUSED",
         "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED",
         "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN",
+        "PROCESS_ACCESS_MISMATCH",
         "PROCESS_PUBLICATION_PENDING",
         "PROCESS_RESULT_ATTEMPT_CONSUMED",
         "PROCESS_RESULT_UNAVAILABLE",
@@ -790,6 +799,10 @@
         "xn--",
         "yes"
       ]
+    },
+    {
+      "why": "Never saved: the domain now also checks an address against the loopback origin of the test page before it is kept.",
+      "added": ["http://127.0.0.1", "http://127.0.0.1:"]
     }
   ],
   "chat-task-journal": [
@@ -1134,6 +1147,10 @@
         "unresolvedQuestions",
         "validation"
       ]
+    },
+    {
+      "why": "Not new: the mode of a thread without a named one was already saved as this word; the rule moved from the service to the domain.",
+      "added": ["default"]
     }
   ],
   "task-journal": [

@@ -63,7 +63,12 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
   const add = (value: string, file: string) => {
     // Names of the system's own things, not codes a producer can return.
     const named = ["ACCESS_TOKEN", "O_NOFOLLOW", "O_CLOEXEC", "ABORT_ERR"];
-    if (!value || [...named, "SSL_CERT_FILE", "SSL_CERT_DIR"].includes(value))
+    if (
+      !value ||
+      [...named, "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_UNIQUE_ID"].includes(
+        value,
+      )
+    )
       return;
     const sources = inventory.get(value) ?? new Set<string>();
     sources.add(file);

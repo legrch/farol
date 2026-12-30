@@ -202,6 +202,7 @@ const OperationEntryV2Schema = OperationEntryV1Schema.extend({
     .nullable(),
   executionFacts: z
     .strictObject({
+      mode: z.enum(["workspace", "full"]).optional(),
       rootWaited: z.boolean(),
       outputDrained: z.boolean(),
       groupCleanup: CleanupSchema,

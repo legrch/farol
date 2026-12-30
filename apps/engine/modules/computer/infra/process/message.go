@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // The limits of one prepare. They hold here whatever the engine checked before.
@@ -15,7 +17,8 @@ const (
 	watchdogVariables      = 64
 	watchdogVariableBytes  = 64 * 1024
 	watchdogStdinBytes     = 1024 * 1024
-	watchdogLifetimeMillis = 600_000
+	watchdogLifetimeMillis = int64(authority.ProcessExecutionLifetime / time.Millisecond)
+	fullPrepare            = "prepare-full"
 )
 
 var (
@@ -55,7 +58,7 @@ func watchdogExact(fields map[string]json.RawMessage, names ...string) bool {
 }
 
 func isWatchdogPrepare(fields map[string]json.RawMessage) bool {
-	return string(fields["type"]) == `"prepare"`
+	return string(fields["type"]) == `"prepare"` || string(fields["type"]) == `"prepare-full"`
 }
 
 // parseWatchdogControl accepts exactly {type, id}; the caller compares both.
@@ -80,13 +83,18 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 		Deadline    int64              `json:"deadlineAt"`
 	}
 	fields := watchdogFields(raw)
+	full := string(fields["type"]) == `"prepare-full"`
+	budget, variables, limit := watchdogLifetimeMillis, watchdogVariables, watchdogVariableBytes
+	if full {
+		budget, variables, limit = authority.FullExecutionLifetime.Milliseconds(), fullVariables, fullVariableBytes
+	}
 	if !isWatchdogPrepare(fields) ||
 		!watchdogExact(fields, "type", "id", "executable", "args", "cwd", "environment", "stdinBase64", "deadlineAt") ||
 		json.Unmarshal(raw, &message) != nil || !watchdogID.MatchString(message.ID) ||
 		!watchdogPath(message.Executable) || !watchdogPath(message.Cwd) ||
-		len(message.Args) > watchdogArguments || len(message.Environment) > watchdogVariables ||
+		len(message.Args) > watchdogArguments || len(message.Environment) > variables ||
 		len(message.Stdin) > base64.StdEncoding.EncodedLen(watchdogStdinBytes) ||
-		message.Deadline <= now.UnixMilli() || message.Deadline > now.UnixMilli()+watchdogLifetimeMillis {
+		message.Deadline <= now.UnixMilli() || message.Deadline > now.UnixMilli()+budget {
 		return watchdogOrder{}, false
 	}
 	order := watchdogOrder{id: message.ID, executable: message.Executable, cwd: message.Cwd,
@@ -99,7 +107,7 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 		size += len(*argument)
 		order.arguments = append(order.arguments, *argument)
 	}
-	if size > watchdogArgumentBytes {
+	if size > watchdogArgumentBytes || full && (len(order.arguments) != 3 || order.arguments[0] != "-l" || order.arguments[1] != "-c") {
 		return watchdogOrder{}, false
 	}
 	size = 0
@@ -110,7 +118,7 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 		size += len(name) + len(*value) + 1
 		order.variables[name] = *value
 	}
-	if size > watchdogVariableBytes {
+	if size > limit {
 		return watchdogOrder{}, false
 	}
 	stdin, err := base64.StdEncoding.Strict().DecodeString(message.Stdin)

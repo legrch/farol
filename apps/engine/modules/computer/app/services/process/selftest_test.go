@@ -19,7 +19,8 @@ type selfTestSlot struct {
 	execution wire.Execution
 }
 
-func (s *selfTestSlot) Execution() wire.Execution { return s.execution }
+func (s *selfTestSlot) Commands() authority.Commands { return authority.WorkspaceCommands }
+func (s *selfTestSlot) Execution() wire.Execution    { return s.execution }
 
 func shellCode(t *testing.T, err error) mutation.SelfTestShellFailure {
 	t.Helper()

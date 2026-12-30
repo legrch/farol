@@ -57,8 +57,8 @@ func (s *Service) shown() *SnapshotResult {
 	}
 	doc := settings.Floored(s.held, s.floor)
 	folders := access.Describe(doc)
-	switch authority.Commands(doc.Text("computer.commands")) {
-	case authority.WorkspaceCommands, authority.FullCommands:
+	// Full commands do not run in the shell that was refused.
+	if authority.Commands(doc.Text("computer.commands")) == authority.WorkspaceCommands {
 		folders.ShellRefusal = string(s.shellRefusal)
 	}
 	return &SnapshotResult{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}

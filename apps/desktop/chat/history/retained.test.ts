@@ -108,16 +108,27 @@ describe("a record that Go set aside", () => {
     expect(h.go.recover).toHaveBeenCalledTimes(2);
   });
 
-  it("is asked again after an answer that was not done", async () => {
+  it("is asked again after a refusal", async () => {
     const h = setAside();
     await h.owner.recover(null);
-    h.answers(Promise.resolve(unknown));
+    h.answers(Promise.resolve(refused));
     await h.owner.told();
     h.answers(Promise.resolve(done("new", { setAside: true })));
     await h.owner.told();
     await h.owner.told();
     expect(h.go.recover).toHaveBeenCalledTimes(3);
     // The telling shows nothing and leaves nothing unconfirmed.
+    expect(shown(h.owner)).toEqual(["new", "not_observed", null]);
+    expect(await h.owner.saved()).toBe(true);
+  });
+
+  it("is never asked again after an unknown acknowledgement", async () => {
+    const h = setAside();
+    await h.owner.recover(null);
+    h.answers(Promise.resolve(unknown));
+    await h.owner.told();
+    await h.owner.told();
+    expect(h.go.recover).toHaveBeenCalledTimes(2);
     expect(shown(h.owner)).toEqual(["new", "not_observed", null]);
     expect(await h.owner.saved()).toBe(true);
   });

@@ -41,10 +41,7 @@ type Compaction struct{ deps CompactionDependencies }
 func NewCompaction(deps CompactionDependencies) *Compaction { return &Compaction{deps: deps} }
 
 // CompactCommand names a context and the compaction of it.
-type CompactCommand struct {
-	Binding session.Binding
-	Request session.Request
-}
+type CompactCommand session.SummaryAsk
 
 // Settle brings a compaction to where the next event can meet it: one of which
 // nothing was asked is taken back, and one whose summary is complete is stored
@@ -66,11 +63,10 @@ func (c *Compaction) Settle(ctx context.Context, cmd CompactCommand) {
 			}
 			return save(requested.RestoreActiveBeforeSummaryDispatch())
 		}
-		ask, ok := summaryAsk(current)
-		if !ok || current.Phase != session.CheckpointRequested {
+		if current.Phase != session.CheckpointRequested {
 			return nil
 		}
-		receipt, known, err := c.deps.Summarizer.Known(ctx, ask)
+		receipt, known, err := c.deps.Summarizer.Known(ctx, session.SummaryAsk(cmd))
 		switch {
 		case err != nil || !known:
 			return err
@@ -94,15 +90,11 @@ func (c *Compaction) Retired(ctx context.Context, cmd CompactCommand) error {
 				return err
 			}
 		}
-		if current.Phase != session.HostContextConfirmed && current.Phase != session.OldEpochRetired {
+		if !current.ConfirmedByHost() {
 			return nil
 		}
 		// Before the session lets the operation go, as in GiveUp.
-		ask, ok := summaryAsk(current)
-		if !ok {
-			return TransitionFailed
-		}
-		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), ask) != nil {
+		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return RepositoryFailed
 		}
 		if current.Phase == session.HostContextConfirmed {
@@ -135,7 +127,7 @@ func (c *Compaction) locked(ctx context.Context, cmd CompactCommand, step func(s
 	if current, err = c.load(ctx, cmd.Binding); err != nil {
 		return err
 	}
-	if current.Binding != cmd.Binding || current.Operation == nil || current.Operation.Request != cmd.Request {
+	if ask, ok := current.SummaryAsk(); !ok || CompactCommand(ask) != cmd {
 		return TransitionFailed
 	}
 	return step(current, grant)
@@ -143,7 +135,7 @@ func (c *Compaction) locked(ctx context.Context, cmd CompactCommand, step func(s
 
 // admit takes the lease of the session for one compaction.
 func (c *Compaction) admit(ctx context.Context, cmd CompactCommand, current session.Session) (session.Admitted, error) {
-	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, sourceEpoch(current), cmd.Request)
+	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, current.SourceEpoch(), cmd.Request)
 	switch {
 	case err != nil:
 		return admitted, RepositoryFailed
@@ -162,11 +154,10 @@ func (c *Compaction) admit(ctx context.Context, cmd CompactCommand, current sess
 // gives it up again.
 func (c *Compaction) GiveUp(ctx context.Context, cmd CompactCommand) error {
 	return c.locked(ctx, cmd, func(current session.Session, grant session.Grant) error {
-		ask, ok := summaryAsk(current)
-		if !ok || !current.Unconfirmed() {
+		if !current.Unconfirmed() {
 			return TransitionFailed
 		}
-		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), ask) != nil {
+		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return RepositoryFailed
 		}
 		if id := current.Operation.CheckpointID; id != nil &&
@@ -188,13 +179,6 @@ func (c *Compaction) load(ctx context.Context, binding session.Binding) (session
 	return current, nil
 }
 
-func sourceEpoch(s session.Session) int64 {
-	if s.Operation != nil {
-		return s.Operation.SourceEpoch
-	}
-	return s.Epoch
-}
-
 // persist records a step of the session, which a transition of it gave.
 func (c *Compaction) persist(ctx context.Context, current *session.Session, grant session.Grant) func(session.Session, error) error {
 	return func(next session.Session, refusal error) error {
@@ -210,13 +194,6 @@ func (c *Compaction) persist(ctx context.Context, current *session.Session, gran
 		}
 		return nil
 	}
-}
-
-func summaryAsk(s session.Session) (session.SummaryAsk, bool) {
-	if s.Operation == nil {
-		return session.SummaryAsk{}, false
-	}
-	return session.SummaryAsk{Binding: s.Binding, Request: s.Operation.Request}, true
 }
 
 // summarized stores the result of a complete summary as its checkpoint.

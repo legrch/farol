@@ -42,6 +42,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -322,7 +323,7 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
 		Selected: func() connectorrpc.MethodGroup {
-			selected := c.shell()
+			selected := shellinfra.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Lifetime, c.Clock)
 			return connectorrpc.GroupWhen(selected != nil, func() (map[string]envelope.Method, error) {
 				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), processsvc.SelectShell(selected, processct.ServiceFailure))
 			})

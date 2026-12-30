@@ -185,3 +185,27 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 		t.Error("cancelled", got)
 	}
 }
+
+func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	if _, err := r.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(records(r), untoldName(1)), []byte("{cut"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.system.moveAside = func(int, string, string) error { return unix.EIO }
+	if got := r.Told(ctx); got != repo.SavedConversationRefused {
+		t.Fatal("nothing moved", got)
+	}
+	r.system.moveAside = func(directory int, from, to string) error {
+		if err := descriptor.RenameNew(directory, from, to); err != nil {
+			t.Fatal(err)
+		}
+		return unix.EIO
+	}
+	if got := r.Told(ctx); got != repo.SavedConversationUnproven {
+		t.Fatal("moved", got)
+	}
+}

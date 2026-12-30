@@ -32,6 +32,7 @@ vi.mock("../../apps/desktop/mcp/engine/launch", () => ({
       challengeSha256: "c".repeat(64),
       opened: {
         admissionOperationId: "original",
+        commands: "workspace" as const,
         execution: {
           ownerId: "owner",
           sessionId: "session",

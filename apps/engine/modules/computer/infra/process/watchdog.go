@@ -195,15 +195,6 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 		}
 		launch.qualification = qualification
 	}
-	check := func() error {
-		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) || request.Check(bounded) != nil {
-			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
-		}
-		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) {
-			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
-		}
-		return nil
-	}
 	measurement, err := b.measure(bounded, copyCommand(command), launch)
 	if measurement != nil {
 		defer measurement.Close()
@@ -215,6 +206,33 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 	if err := launch.qualification.Qualify(bounded, copyCommand(launch.command)); err != nil {
 		cancel()
 		return nil, refusalAt(err, processsvc.RefusalConfinementPolicy)
+	}
+	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{
+		kind: "prepare", id: id, executable: launch.command.Executable, args: launch.command.Args, supervised: b.policy.selection.FilePolicy == authority.RootScopedFiles,
+		recheck: func() bool {
+			return measurement.Recheck(bounded) == nil && launch.qualification.Qualify(bounded, copyCommand(launch.command)) == nil
+		},
+	})
+}
+
+type watchdogLaunch struct {
+	kind, id, executable string
+	args                 []string
+	supervised           bool
+	recheck              func() bool
+}
+
+// supervise owns the one helper and the final authority checks in both modes.
+func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel context.CancelFunc, command Command, request processsvc.SpawnRequest, stdout, stderr io.Writer, launch watchdogLaunch) (owned, error) {
+	id := launch.id
+	check := func() error {
+		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) || request.Check(bounded) != nil {
+			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		}
+		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) {
+			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		}
+		return nil
 	}
 	if err := check(); err != nil {
 		cancel()
@@ -233,7 +251,7 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 		return nil, &processsvc.NativeFailure{Unknown: true}
 	}
 	child := newWatchdogChild(process, channel, request.Deadline, b.clock, stdout, stderr)
-	if writer, ok := stdout.(output); ok && b.policy.selection.FilePolicy == authority.RootScopedFiles {
+	if writer, ok := stdout.(output); ok && launch.supervised {
 		writer.child.mutex.Lock()
 		writer.child.supervisor = processsvc.SupervisorRunning
 		writer.child.mutex.Unlock()
@@ -260,15 +278,14 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 		case <-child.done:
 		}
 	}()
-	prepare := watchdogPrepare{Type: "prepare", ID: id, Executable: launch.command.Executable, Args: launch.command.Args, Cwd: command.Cwd,
+	prepare := watchdogPrepare{Type: launch.kind, ID: id, Executable: launch.executable, Args: launch.args, Cwd: command.Cwd,
 		Environment: map[string]string{}, Stdin: base64.StdEncoding.EncodeToString(command.Input), Deadline: request.Deadline.UnixMilli()}
 	for _, entry := range command.Environment {
 		name, value, _ := strings.Cut(entry, "=")
 		prepare.Environment[name] = value
 	}
 	if child.send(bounded, prepare) != nil || child.await(bounded, child.prepared) != nil ||
-		measurement.Recheck(bounded) != nil ||
-		launch.qualification.Qualify(bounded, copyCommand(launch.command)) != nil || check() != nil ||
+		launch.recheck != nil && !launch.recheck() || check() != nil ||
 		child.send(bounded, watchdogControl{Type: "start", ID: id}) != nil || child.await(bounded, child.ready) != nil {
 		child.fence()
 		return child, &processsvc.NativeFailure{Unknown: true}

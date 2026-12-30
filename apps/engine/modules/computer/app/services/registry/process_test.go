@@ -2,8 +2,14 @@ package registry
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // How a look at a running command waits, by the test's own clock.
@@ -48,5 +54,87 @@ func TestALookEndsWithItsConnection(t *testing.T) {
 	}
 	if tried == 0 {
 		t.Error("no recorded look lasts")
+	}
+}
+
+func TestShellAccessThroughListAndCall(t *testing.T) {
+	const name = "computer_shell_start"
+	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	for _, level := range []authority.Commands{authority.FullCommands, authority.WorkspaceCommands} {
+		full := level == authority.FullCommands
+		for _, path := range []string{".", "/tmp", "../outside", "link/../dest"} {
+			fields := `"workspaceId":"work","relativeCwd":"` + path + `","command":"true","write":false`
+			if full {
+				fields = `"relativeCwd":"` + path + `","command":"true","access":"full"`
+			}
+			const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"1"},"callId":"<UUID_1>"`
+			reply, err := document.Decode([]byte(`{"status":"ok","data":{` + execution + `,"operationId":"op","handle":"handle"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := openCommands(t, methods, []exchange{{method: methods[0], operationID: "op", body: "{" + fields + "," + execution + "}", reply: object(reply)}}, nil, level)
+			var list struct {
+				Tools []struct {
+					Name, Description string
+					InputSchema       struct {
+						Required   []string
+						Properties map[string]struct{ Const string }
+					}
+				}
+			}
+			if err := json.Unmarshal(s.List(), &list); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, tool := range list.Tools {
+				if tool.Name != name {
+					continue
+				}
+				found = true
+				schema := tool.InputSchema
+				_, write := schema.Properties["write"]
+				if write == full || slices.Contains(schema.Required, "workspaceId") == full || slices.Contains(schema.Required, "write") == full || slices.Contains(schema.Required, "access") != full || (schema.Properties["access"].Const == "full") != full || strings.Contains(tool.Description, "write=false") == full {
+					t.Fatal("wrong contract", level)
+				}
+				if full {
+					for _, word := range []string{"login shell", "login environment", "network", "writes anywhere", "12 hours"} {
+						if !strings.Contains(tool.Description, word) {
+							t.Fatal("missing", word)
+						}
+					}
+				}
+			}
+			if !found {
+				t.Fatal("missing command tool")
+			}
+			stale := []string{`"access":"full"`}
+			if full {
+				stale = []string{`"write":false`, `"write":true`, `"access":"full","write":false`, `"stdin":""`}
+			}
+			for _, different := range stale {
+				raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op","workspaceId":"work","relativeCwd":".","command":"true",`+different+`}`))
+				if err != nil || !strings.Contains(string(raw), "PROCESS_ACCESS_MISMATCH") || !strings.Contains(string(raw), "Refresh the tools") || len(s.engine.asked) != 0 || s.gate.last.Effect {
+					t.Fatal("stale request reached admission", err, string(raw))
+				}
+			}
+			invalid := []string{`{"operationId":"op","command":"true","relativeCwd":".","write":false}`}
+			if full {
+				invalid = nil
+				for _, bad := range []string{"", `a\u0000`, `\ud800`, strings.Repeat("é", 2049)} {
+					invalid = append(invalid, `{"operationId":"op","command":"true","relativeCwd":"`+bad+`","access":"full"}`)
+				}
+			}
+			for _, request := range invalid {
+				raw, err := s.Call(t.Context(), name, []byte(request))
+				if err != nil || !strings.Contains(string(raw), `"isError":true`) || len(s.engine.asked) != 0 {
+					t.Fatal("invalid cwd reached engine", err)
+				}
+			}
+			raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+			allowed := full || path == "."
+			if err != nil || strings.Contains(string(raw), `"status":"ok"`) != allowed || (len(s.engine.asked) == 1) != allowed {
+				t.Fatal(level, path, err, string(raw))
+			}
+		}
 	}
 }

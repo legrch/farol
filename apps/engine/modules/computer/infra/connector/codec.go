@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -34,6 +35,7 @@ func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		},
 		Execution:            connectorwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
 		AdmissionOperationID: o.AdmissionOperationId,
+		Commands:             authority.Commands(o.Commands),
 		ShellRefusal:         pointer(o.ShellRefusal, same),
 		LaunchFile:           o.LaunchFile,
 		LaunchSHA256:         o.LaunchSha256,
@@ -53,7 +55,7 @@ func ExecutionToWire(e connectorwire.Execution) wire.ComputerConnectorExecution 
 
 // OpenedToWire is the wire's form of an opened connector.
 func OpenedToWire(o domain.Opened) wire.ComputerConnectorOpened {
-	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID,
+	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID, Commands: string(o.Commands),
 		ShellRefusal: pointer(o.ShellRefusal, same), CodexRead: pointer(o.CodexRead, codexReadToWire), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
 }
 

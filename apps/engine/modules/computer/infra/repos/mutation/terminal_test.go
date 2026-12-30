@@ -269,3 +269,20 @@ func TestProcessTerminalStoredBytes(t *testing.T) {
 		t.Fatalf("v6 manifest drift: %s %v", raw, err)
 	}
 }
+
+func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
+	v := terminalValue(nil, nil)
+	v.Intent.Seal = processsvc.Seal{Full: true, Write: true, Cwd: "/", Digest: v.Intent.Seal.Digest}
+	if v.Valid() {
+		t.Fatal("legacy result settled a Full operation")
+	}
+	v.Observation.Supervisor, v.Observation.DescendantCleanup = processsvc.SupervisorExited, processsvc.CleanupUnverified
+	raw, _, err := encodeProcessTerminal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := decodeProcessTerminal(raw)
+	if err != nil || !got.Intent.Same(v.Intent) {
+		t.Fatal("lost full intent", err)
+	}
+}
