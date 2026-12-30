@@ -170,10 +170,9 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 // that stopped the connector says so also where the change was then refused.
 func TestARefusedChangeAfterADrainSaysWhatWasStopped(t *testing.T) {
 	s, w := drainable(t)
-	got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
-		Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, w.reached("apply")
-		}})
+	got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+		return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, w.reached("apply")
+	}}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 	if err != nil || got.Status != Refused || got.Code != "WORKSPACE_NOT_FOUND" || !got.Applied ||
 		!got.ConnectorStopped || !got.SettingsStopped {
 		t.Fatal(got, err)

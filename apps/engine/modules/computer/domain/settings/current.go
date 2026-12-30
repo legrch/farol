@@ -59,7 +59,7 @@ func marks(before, after *document.Object) bool {
 }
 
 // narrows reports a write that only takes access away: a folder, the right to
-// write in one, or the commands, with what each of them took with it.
+// write in one, its Git history, or the commands, with what each took with it.
 func narrows(before, after *document.Object) bool {
 	commands := after.Text("computer.commands")
 	if commands != before.Text("computer.commands") && !fewerCommands(before, after) ||
@@ -75,6 +75,9 @@ func narrows(before, after *document.Object) bool {
 			workspace.Flag("gitHistoryApproved") && !held.Flag("gitHistoryApproved") ||
 			!document.Same(workspace.Get("excludedPaths"), held.Get("excludedPaths")) {
 			return false
+		}
+		if held.Flag("gitHistoryApproved") && !workspace.Flag("gitHistoryApproved") {
+			taken = true
 		}
 		if access := workspace.Text("access"); access != held.Text("access") {
 			if access != "read" {

@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -18,13 +19,13 @@ import (
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
@@ -32,10 +33,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -44,12 +47,12 @@ import (
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/id"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
 
@@ -237,7 +240,7 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 // Contexts is what one launch keeps of the context of task conversations. It is
 // the only one that opens the context store. A launch without a state directory
 // has no store: nothing is recovered and nothing is concluded of the fence.
-func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*contextct.Contract, error) {
+func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*chatsession.Recovery, error) {
 	var recovery *chatsession.Recovery
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
@@ -262,16 +265,16 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		recovery = chatsession.NewRecovery(fenced, contexts)
 		return nil
 	})
-	return contextct.New(recovery), err
+	return recovery, err
 }
 
 // sealContexts is the close step of their recovery and removal: none begins
 // after it, and no write follows it.
-func sealContexts(tasks *registry.Service) desktoplifetime.Step {
+func sealContexts(tabs *registry.Service) desktoplifetime.Step {
 	return func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, err := tasks.SealContexts(ctx, registry.SealContextsCommand{})
+		_, err := tabs.SealContexts(ctx, registry.SealContextsCommand{})
 		return err
 	}
 }
@@ -327,4 +330,23 @@ func ChatInspection(buildID string) inspectioncommand.Dependencies {
 	dependencies := inspectioncommand.Dependencies{Now: time.Now}
 	dependencies.Bind(service)
 	return dependencies
+}
+
+// tabs is the one owner of the ChatGPT tabs of this run. It opens nothing
+// until the host calls task.registry.open; a launch without a state directory
+// gives it no repository, and that call is refused.
+func tabs(state func(func(string) error) error, buildID string, contexts *chatsession.Recovery) (*registry.Service, error) {
+	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
+	err := state(func(directory string) (err error) {
+		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
+		if err != nil {
+			return err
+		}
+		parts.Lease, err = lease.NewAdmission(directory, buildID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return registry.New(parts), nil
 }

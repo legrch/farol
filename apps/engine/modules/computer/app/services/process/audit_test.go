@@ -28,8 +28,8 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 			if err := p.retain(context.Background(), h.c, "operation"); err != nil {
 				t.Fatal(err)
 			}
-			// Not p.result, which the release of the output replaces meanwhile.
-			scope := p.origin
+			// Not p.execution.Result, which the release of the output replaces meanwhile.
+			scope := p.execution.Origin
 			query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
 			if out, err := h.c.Audit(query); err != nil || !out.Observed || out.Audit.OperationID != "operation" {
 				t.Fatal("acknowledged original was not audited", out, err)

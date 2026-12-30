@@ -31,7 +31,7 @@ import {
 
 // A fake of the Go task registry for tests of the desktop side: the same
 // answers, refusals, revision steps and commit-after-save as
-// `apps/engine/modules/task/{domain,app,desktop}/registry`. `tests/contract/task-registry`
+// `apps/engine/modules/chat/{app/services,inbound/rpc}/registry`. `tests/contract/task-registry`
 // runs one script over it and over the built Go service and compares them.
 
 type Held = Readonly<{

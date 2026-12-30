@@ -129,9 +129,9 @@ func answer(t *testing.T) func(any, error) {
 	}
 }
 
-func change(t *testing.T, s *Service, command ChangeCommand) Outcome {
+func change(t *testing.T, s *Service, command Writer) Outcome {
 	t.Helper()
-	result, err := s.Change(context.Background(), command)
+	result, err := bind(s, command).Change(context.Background(), ChangeCommand{})
 	if err != nil {
 		t.Fatal(err)
 	}

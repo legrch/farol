@@ -22,8 +22,8 @@ func NewSelector(surface *Surface[capability.ProfileTurn], profile Profile[capab
 }
 
 // Handle returns the address published by the selected turn's surface.
-func (s *Selector) Handle(ctx context.Context, turn capability.ProfileTurn) (string, error) {
-	handle, err := s.surface.SelectCodex(ctx, turn)
+func (s *Selector) Handle(ctx context.Context, turn capability.ProfileTurn, confirm func() error) (string, error) {
+	handle, err := s.surface.selectTurn(ctx, turn, confirm)
 	if err != nil {
 		return "", err
 	}

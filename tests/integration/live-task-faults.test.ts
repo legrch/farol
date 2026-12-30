@@ -23,7 +23,7 @@ import {
 // Each row states what is shown, what the file holds and whether the save is confirmed.
 // The owner, surface, commands and close lifecycle are the production ones. the registry is
 // the tests' fake of the Go one, and only the window and the route are scripted.
-// How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
+// How Go classifies a failing filesystem call is `apps/engine/modules/chat/infra/repos/registry`'s tests'.
 
 const points = ["not saved", "not confirmed"] as const;
 type Point = (typeof points)[number];

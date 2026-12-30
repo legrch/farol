@@ -40,7 +40,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	if command.Codex != nil {
 		return result, s.choose(ctx, command, result)
 	}
-	change, read := s.read(ctx, command, result)
+	writer, change, read := s.read(ctx, command, result)
 	if !read {
 		result.Status, result.Code = Refused, codeInput
 		return result, nil
@@ -55,16 +55,16 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	// of a folder also writes when it fails and before it has succeeded, so it is no
 	// such write.
 	if command.Verify == nil {
-		change = s.byOwner(change)
+		writer = writer.byOwner()
 	}
-	return result, s.admitted(ctx, change, result)
+	return result, writer.admitted(ctx, change, result)
 }
 
 // admitted makes the change of one command and answers it.
-func (s *Service) admitted(ctx context.Context, change ChangeCommand, result *ApplyResult) error {
-	s.deps.Commanded(ctx, false)
-	defer s.deps.Commanded(ctx, true)
-	changed, err := s.Change(ctx, change)
+func (w Writer) admitted(ctx context.Context, change ChangeCommand, result *ApplyResult) error {
+	w.Authority.deps.Commanded(ctx, false)
+	defer w.Authority.deps.Commanded(ctx, true)
+	changed, err := w.Change(ctx, change)
 	if err != nil {
 		return err
 	}
@@ -76,17 +76,18 @@ func (s *Service) admitted(ctx context.Context, change ChangeCommand, result *Ap
 // read reads one command; false where it is none. A command names what is admitted
 // and recorded in the stop's journal, and the change beside it what is then
 // written, so both have to say the same. The owner of the folders fills result.
-func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (ChangeCommand, bool) {
+func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
 	command, ok := request.Effect(asked).Validate()
 	if !ok {
-		return ChangeCommand{}, false
+		return Writer{}, ChangeCommand{}, false
 	}
+	writer := Writer{Authority: s}
 	out := ChangeCommand{Command: command}
 	switch {
 	case asked.Add != nil:
-		out.Apply = s.add(*asked.Add, result)
+		writer.Apply = s.add(*asked.Add, result)
 	case asked.Verify != nil:
-		out.Apply = s.verify(*asked.Verify, result)
+		writer.Apply = s.verify(*asked.Verify, result)
 	default:
 		change := *asked.Change
 		// The guide already classified its steps. For a direct command the
@@ -98,12 +99,12 @@ func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyRes
 		out.reduceCommands = change.ReduceOnly
 		apply, err := s.deps.Changes.Applied(change)
 		if err != nil {
-			return ChangeCommand{}, false
+			return Writer{}, ChangeCommand{}, false
 		}
-		out.Apply = apply
-		out.Announce = s.deps.Changes.Announced(change)
+		writer.Apply = apply
+		writer.Announce = s.deps.Changes.Announced(change)
 	}
-	return out, true
+	return writer, out, true
 }
 
 func (s *Service) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
@@ -137,11 +138,11 @@ func (s *Service) folderFacts(connecting bool) capability.AuthorityFacts {
 }
 
 // byOwner has the change announced and made as the owner's write.
-func (s *Service) byOwner(change ChangeCommand) ChangeCommand {
-	apply, announce, mark := change.Apply, change.Announce, s.deps.Changes.ByOwner
-	change.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
+func (w Writer) byOwner() Writer {
+	apply, announce, mark := w.Apply, w.Announce, w.Authority.deps.Changes.ByOwner
+	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
 	if announce != nil {
-		change.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
+		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
 	}
-	return change
+	return w
 }

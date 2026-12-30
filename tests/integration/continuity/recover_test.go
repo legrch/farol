@@ -21,16 +21,16 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
-	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/continuity"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 )
 
 // The names an earlier version stored a task's context under, written out: a
@@ -60,7 +60,7 @@ func (wallClock) Now() time.Time { return time.Now() }
 
 type launched struct {
 	root     string
-	contexts *contextct.Contract
+	contexts *chatsession.Recovery
 	tasks    *app.Service
 }
 
@@ -80,8 +80,8 @@ func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences
 		t.Fatal(err)
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
-	tasks := app.New(app.Dependencies{Repository: repository, Lease: admission, Clock: wallClock{}, IDs: ids,
-		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)})
+	tasks := app.New(app.Dependencies{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
+		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contexts})
 	l := launched{root, contexts, tasks}
 	t.Cleanup(func() { l.end(t) })
 	return l
@@ -130,7 +130,7 @@ func (l launched) recover(t *testing.T) app.State {
 // gate is what the recovery concluded, and what a connector start answers over
 // it.
 func (l launched) gate() (connector.FenceRecovery, error) {
-	fence := recoverypeer.New(l.contexts).Fence()
+	fence := recoverypeer.New(contextct.New(l.contexts)).Fence()
 	refused := connector.AdmitStart(connector.Settings{}, connector.StartGate{OriginalStopClear: true, Fence: fence})
 	if fence == nil {
 		return connector.FenceRecovery{}, refused
@@ -250,10 +250,10 @@ func records(t *testing.T, root string) []string {
 var (
 	untouched = connector.FenceRecovery{Status: "untouched"}
 	follows   = connector.FenceRecovery{Status: "reconciled"}
-	active    = registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
+	active    = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
 )
 
-func shows(t *testing.T, got app.State, task string, want registry.ContextSummary) {
+func shows(t *testing.T, got app.State, task string, want conversation.ContextSummary) {
 	t.Helper()
 	for _, held := range got.Tasks {
 		if held.ID == task {
@@ -279,7 +279,7 @@ func TestWithoutAFenceRecordTheStoreIsLeftAndTheConnectorMayStart(t *testing.T) 
 		if _, refused := l.gate(); refused != connector.RefusedFence {
 			t.Fatal("admitted before the recovery", refused)
 		}
-		shows(t, l.recover(t), openTask, registry.ContextSummary{})
+		shows(t, l.recover(t), openTask, conversation.ContextSummary{})
 		l.concluded(t, untouched, true)
 		if after := tree(t, root); !maps.Equal(before, after) || !laid && len(after) != 0 {
 			t.Fatal("the store changed", after)

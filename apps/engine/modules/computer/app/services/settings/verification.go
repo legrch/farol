@@ -54,7 +54,7 @@ func (s *Service) wanted() bool {
 }
 
 // beside states what a check proved of the further controls, for
-// ChangeCommand.Beside: it is held from the turn of that change, so that its
+// Writer.Beside: it is held from the turn of that change, so that its
 // publication carries it.
 func (s *Service) beside(controls *settings.Controls) func() (undo func()) {
 	return func() func() { return s.remember(controls) }

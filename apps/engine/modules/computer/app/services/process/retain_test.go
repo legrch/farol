@@ -19,7 +19,7 @@ type publisherDouble struct {
 
 func (p *publisherDouble) PublishProcessTerminal(context.Context, TerminalResult) (string, error) {
 	p.publishes++
-	p.underGate = p.underGate || p.l.held
+	p.underGate = p.underGate || p.l.held.Load()
 	return p.digest, p.err
 }
 
@@ -54,7 +54,7 @@ func TestRetainLostAcknowledgementStaysUnknown(t *testing.T) {
 	h, p, publisher := capturedFixture(t)
 	publisher.err = errors.New("ack lost")
 	err := p.retain(context.Background(), h.c, "operation")
-	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown || h.l.records["operation"].failure == nil || p.publication != "" || !p.Process().Unknown {
+	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown || h.l.records["operation"].failure == nil || p.execution.Publication != "" || !p.Process().Unknown {
 		t.Fatal("lost ACK was settled", err)
 	}
 	select {
@@ -88,5 +88,18 @@ func TestCapturePortReturnsTheOwnedResultOrNone(t *testing.T) {
 	out, err := f.s.capture(context.Background())
 	if err != nil || out == nil || string(out.Observation.Stdout) != "port bytes" || !reflect.DeepEqual(*out, owned.Terminal) {
 		t.Fatal("port lost the owned result", out, err)
+	}
+}
+
+func TestMalformedPublicationKeepsOutputWithoutRepublishing(t *testing.T) {
+	h, p, publisher := capturedFixture(t)
+	publisher.digest = strings.Repeat("A", 64)
+	unknown(t, p.retain(t.Context(), h.c, "operation"))
+	kept := h.inspect(p)
+	if kept.Result == nil || string(kept.Result.Observation.Stdout) != "out" || kept.Publication != "" || !p.Process().Unknown {
+		t.Fatal("unacknowledged capture was lost or settled")
+	}
+	if err := p.retain(t.Context(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_RESULT_ATTEMPT_CONSUMED" || publisher.publishes != 1 {
+		t.Fatal("unacknowledged output was published again")
 	}
 }

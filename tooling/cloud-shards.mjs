@@ -99,11 +99,13 @@ export const defaultFileSeconds = 0.5;
 // `node tooling/cloud-verdict.mjs join` prints Linux figures to replace them.
 export const goSeconds = Object.freeze({
   "apps/engine/boot/container": 30,
+  "apps/engine/modules/chat/domain/conversation": 5,
   "apps/engine/modules/chat/inbound/peers/conversation": 6,
   "apps/engine/modules/chat/infra/exchange": 6,
   "apps/engine/modules/chat/infra/native/fresh": 3,
   "apps/engine/modules/chat/infra/repos/handoff": 71,
   "apps/engine/modules/chat/infra/repos/lifecycle": 3,
+  "apps/engine/modules/chat/infra/repos/registry": 7,
   "apps/engine/modules/chat/infra/result": 58,
   "apps/engine/modules/computer/infra/lease": 4,
   "apps/engine/modules/computer/infra/peers/intent": 3,
@@ -113,9 +115,7 @@ export const goSeconds = Object.freeze({
   "apps/engine/modules/release/infra/native/desktop": 12,
   "apps/engine/modules/task/app/services/selection": 5,
   "apps/engine/modules/task/app/services/workflow": 24,
-  "apps/engine/modules/task/domain/registry": 5,
   "apps/engine/modules/task/infra/clients/codex": 5,
-  "apps/engine/modules/task/infra/repos/registry": 7,
   "apps/engine/modules/task/infra/workflow": 4,
   "apps/engine/kernel/domain/fence": 3,
   // As measured on a hosted Linux machine.

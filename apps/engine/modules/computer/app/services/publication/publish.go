@@ -10,13 +10,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// PublishCommand publishes one approval under one operation ID. Prepare
-// validates and parses the request; it runs under the effects gate, after
-// the retirement and context checks and before the fence is read, and its
-// error is returned unchanged.
+// Publisher binds the preparation of one approval to its root. Prepare
+// runs under the effects gate, after retirement and context checks and
+// before reading the fence. Its error is returned unchanged.
+type Publisher struct {
+	Root    *Service
+	Prepare func(context.Context) (*Prepared, error)
+}
+
+// PublishCommand names the operation that may claim this publication once.
 type PublishCommand struct {
 	OperationID string
-	Prepare     func(context.Context) (*Prepared, error)
 }
 
 // PublishResult is the acknowledged receipt identity.
@@ -33,13 +37,14 @@ type PublishResult struct {
 // only when its outcome is unknown; an unconfirmed Store state or a receipt
 // digest failure poisons it. A known effect that crossed a withdrawal leaves
 // the root unknown and installs nothing.
-func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
+func (p Publisher) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
+	s := p.Root
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if s.retiring || ctx == nil || ctx.Err() != nil || cmd.Prepare == nil {
+	if s.retiring || ctx == nil || ctx.Err() != nil || p.Prepare == nil {
 		return nil, s.unavailable()
 	}
-	in, err := cmd.Prepare(ctx)
+	in, err := p.Prepare(ctx)
 	if err != nil {
 		return nil, err
 	}

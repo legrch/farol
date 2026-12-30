@@ -61,7 +61,7 @@ func TestRetainedCopiesOnlyWhatTheQueryNames(t *testing.T) {
 			t.Fatal(name, "copied other turns", got.Selected["task"], err)
 		}
 		for _, scope := range c.turns {
-			if got.Selected["task"].Turns[scope].Route == nil {
+			if got.Selected["task"].Turns[scope] != "chat" {
 				t.Fatal(name, "lost a named turn", scope)
 			}
 		}
@@ -69,7 +69,7 @@ func TestRetainedCopiesOnlyWhatTheQueryNames(t *testing.T) {
 			t.Fatal(name, "copied clients nobody asked for")
 		}
 	}
-	if got, err := f.service.Retained(ctx, RetainedQuery{Clients: true}); err != nil || len(got.Clients) != 1 || got.Clients[f.opened[0]] != "task" || len(got.Selected) != 0 {
+	if got, err := f.service.Retained(ctx, RetainedQuery{Clients: true}); err != nil || len(got.Clients) != 1 || got.Clients[0] != "task" || len(got.Selected) != 0 {
 		t.Fatal("asked clients not copied", got, err)
 	}
 	other := first.Scope

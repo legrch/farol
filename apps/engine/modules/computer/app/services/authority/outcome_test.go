@@ -14,7 +14,7 @@ func TestEveryAnswerShowsTheSettings(t *testing.T) {
 		}
 	}
 	s.deps.Records = nil
-	result, err := s.Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
+	result, err := (Writer{Authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
 	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
 		t.Fatal(result, err)
 	}

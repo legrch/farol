@@ -217,16 +217,16 @@ func (d *desktop) Absent(context.Context) bool {
 // write makes the other writer's changes of the row, past the recorded ports.
 func (d *desktop) write() {
 	for _, w := range d.step.W {
-		command := owner.ChangeCommand{}
+		writer := owner.Writer{Settings: d.owner}
 		if w.General != nil {
 			value, err := document.Decode(w.General)
 			must(d.t, err)
 			general, _ := value.(*document.Object)
-			command.Edit = settings.General(general)
+			writer.Edit = settings.General(general)
 		} else {
-			command.Rule, command.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
+			writer.Rule, writer.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
 		}
-		result, err := d.owner.Change(context.Background(), command)
+		result, err := writer.Change(context.Background(), owner.ChangeCommand{})
 		must(d.t, err)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)

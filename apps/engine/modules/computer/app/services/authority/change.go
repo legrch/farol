@@ -15,8 +15,13 @@ type ChangeCommand struct {
 	// Command is the command as the desktop parsed it, its members in the order
 	// it holds them: the digests of a stop are taken over its text.
 	Command *document.Object
-	// Both callbacks enforce the command ceiling against the writer's document.
+	// The writer enforces the command ceiling against its current document.
 	reduceCommands bool
+}
+
+// Writer binds one admitted change and its announcement to the same authority.
+type Writer struct {
+	Authority *Service
 	// Apply makes the change once it is admitted and answers what became of it.
 	// It runs under the reservation of a command that holds it.
 	Apply func(context.Context) (connector.Recorded, error)
@@ -44,17 +49,18 @@ type ChangeResult struct {
 
 // Change admits one command and makes its change. Once admitted it runs to its
 // end whatever becomes of the caller. A desktop that quits admits none.
-func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+func (w Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
-	result.Outcome = s.change(context.WithoutCancel(ctx), command, result)
+	result.Outcome = w.change(context.WithoutCancel(ctx), command, result)
 	return result, nil
 }
 
-func (s *Service) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {
+func (w Writer) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {
+	s := w.Authority
 	if s.deps.Records == nil {
 		return s.refused(ctx, codeUnavailable)
 	}
-	if command.Command == nil || command.Apply == nil {
+	if command.Command == nil || w.Apply == nil {
 		return s.refused(ctx, codeInput)
 	}
 	kind := admission.Command(command.Command.Text("kind"))
@@ -83,7 +89,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		if unstopped {
 			asked = context.WithValue(ctx, capability.NothingStopped{}, true)
 		}
-		recorded, err := command.Apply(asked)
+		recorded, err := w.Apply(asked)
 		if err != nil {
 			return s.unknown(ctx, codeWrite)
 		}
@@ -95,10 +101,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.unknown(ctx, codeWrite)
 	}
 	announce := func() func() {
-		if command.Announce == nil {
+		if w.Announce == nil {
 			return func() {}
 		}
-		unmade := command.Announce(ctx)
+		unmade := w.Announce(ctx)
 		return func() {
 			if result.Applied {
 				return
@@ -130,10 +136,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// Taking access away waits for no stop that cannot be had, and for nothing
 	// that cannot be read: the settings owner withdraws the approval before it
 	// writes, so what may still run gets nothing it had.
-	reduces := command.reduceCommands || admission.Revokes(kind, command.Command.Text("access")) ||
-		kind == "computer.update-commands" && command.Command.Text("commands") == "none" ||
-		kind == "computer.update-git-history" && command.Command.Get("approved") == false ||
-		kind == "host.remove-codex"
+	reduces := admission.Reduces(kind, command.Command, command.reduceCommands)
 	var unconfirmed bool
 	var failed error
 	if rule.Drained {

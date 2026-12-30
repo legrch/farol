@@ -56,13 +56,14 @@ func TestClaimRetainsOneReadOnlyClientAndSharesItsReader(t *testing.T) {
 	f, source := claimFixture(t)
 	ctx := context.Background()
 	for range 2 {
-		out, err := f.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: source})
-		if err != nil || out == nil || out.Reader != any("reader") {
+		read := Read{Lifetime: f.service, Origin: ownOrigin, Source: source}
+		out, err := read.Claim(ctx, ClaimCommand{})
+		if err != nil || out == nil || read.Reader != any("reader") {
 			t.Fatal(out, err)
 		}
 	}
 	got := f.retained(t)
-	if len(f.opened) != 1 || source.calls != 1 || got.Clients[f.opened[0]] != "selected-read" || got.Read == nil || got.Read.Selected != any("selected") || got.Read.Reader != any("reader") || got.Tasks != 0 {
+	if len(f.opened) != 1 || source.calls != 1 || got.Clients[0] != "selected-read" || got.Read == nil || !got.Read.Ready || f.service.read.selected != "selected" || f.service.read.reader != "reader" || got.Tasks != 0 {
 		t.Fatal("read selection replaced or adopted ownership", got)
 	}
 	if err := f.dispatch(ctx, task.Intent{}); err != task.ErrUnsupported {
@@ -79,7 +80,7 @@ func TestClaimRetainsOneReadOnlyClientAndSharesItsReader(t *testing.T) {
 	if source.fence(ctx) != task.ErrUnavailable || source.grant(ctx, fixtureBinding()) != task.ErrUnavailable {
 		t.Fatal("closed lifetime still granted")
 	}
-	if out, err := f.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: source}); out != nil || err != task.ErrUnavailable {
+	if out, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: source}).Claim(ctx, ClaimCommand{}); out != nil || err != task.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }
@@ -89,22 +90,22 @@ func TestClaimRefusesInOrderWithoutConsumingTheSlot(t *testing.T) {
 	cases := []struct {
 		name, calls string
 		want        error
-		change      func(*fixtureSource, *ClaimCommand)
+		change      func(*fixtureSource, *Read)
 	}{
-		{"unpublished", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin = codex.ProfileOrigin{} }},
-		{"another profile", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.ProfileID = "other" }},
-		{"another backend", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.BackendGeneration = "restarted" }},
-		{"another owner", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.OwnerID = "other" }},
-		{"seal", "seal", broken, func(s *fixtureSource, _ *ClaimCommand) { s.sealErr = broken }},
-		{"profile", "seal", task.ErrIdentity, func(s *fixtureSource, _ *ClaimCommand) { s.selection.binding.ProfileID = "other" }},
-		{"authority", "seal authority", broken, func(s *fixtureSource, _ *ClaimCommand) { s.authorityErr = broken }},
+		{"unpublished", "", task.ErrIdentity, func(_ *fixtureSource, c *Read) { c.Origin = codex.ProfileOrigin{} }},
+		{"another profile", "", task.ErrIdentity, func(_ *fixtureSource, c *Read) { c.Origin.ProfileID = "other" }},
+		{"another backend", "", task.ErrIdentity, func(_ *fixtureSource, c *Read) { c.Origin.BackendGeneration = "restarted" }},
+		{"another owner", "", task.ErrIdentity, func(_ *fixtureSource, c *Read) { c.Origin.OwnerID = "other" }},
+		{"seal", "seal", broken, func(s *fixtureSource, _ *Read) { s.sealErr = broken }},
+		{"profile", "seal", task.ErrIdentity, func(s *fixtureSource, _ *Read) { s.selection.binding.ProfileID = "other" }},
+		{"authority", "seal authority", broken, func(s *fixtureSource, _ *Read) { s.authorityErr = broken }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f, source := claimFixture(t)
-			command := ClaimCommand{Origin: ownOrigin, Source: source}
+			command := Read{Lifetime: f.service, Origin: ownOrigin, Source: source}
 			c.change(source, &command)
-			if out, err := f.service.Claim(context.Background(), command); out != nil || err != c.want {
+			if out, err := command.Claim(context.Background(), ClaimCommand{}); out != nil || err != c.want {
 				t.Fatal(out, err)
 			}
 			got := ""
@@ -121,12 +122,12 @@ func TestClaimRefusesInOrderWithoutConsumingTheSlot(t *testing.T) {
 	}
 }
 
-func TestClaimFailureStaysAndOwnsItsClient(t *testing.T) {
+func TestClaimFailureStaysAndClosesOnlyItsUnregisteredClient(t *testing.T) {
 	broken := errors.New("broken")
 	for name, c := range map[string]struct {
-		change  func(*fixture, *fixtureSource)
-		want    error
-		clients int
+		change func(*fixture, *fixtureSource)
+		want   error
+		closes int
 	}{
 		"unknown-factory": {func(f *fixture, _ *fixtureSource) {
 			f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) {
@@ -143,18 +144,18 @@ func TestClaimFailureStaysAndOwnsItsClient(t *testing.T) {
 		"crossed": {func(f *fixture, _ *fixtureSource) {
 			f.selected(f.t, f.turn())
 			f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
-		}, task.ErrUnavailable, 1},
+		}, task.ErrUnavailable, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, source := claimFixture(t)
 			c.change(f, source)
 			before := len(f.opened)
 			for range 2 {
-				if out, err := f.service.Claim(context.Background(), ClaimCommand{Origin: ownOrigin, Source: source}); out != nil || err != c.want {
+				if out, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: source}).Claim(context.Background(), ClaimCommand{}); out != nil || err != c.want {
 					t.Fatal(out, err)
 				}
 			}
-			if len(f.opened) != before+1 || len(f.retained(t).Clients) != c.clients {
+			if len(f.opened) != before+1 || len(f.retained(t).Clients) != before || f.opened[before].closes != c.closes || f.opened[0].closes != c.closes {
 				t.Fatal("failed claim replaced or lost its client", len(f.opened), f.retained(t).Clients)
 			}
 		})
@@ -164,11 +165,11 @@ func TestClaimFailureStaysAndOwnsItsClient(t *testing.T) {
 func TestClaimSealsSourceSnapshotAndReference(t *testing.T) {
 	f, source := claimFixture(t)
 	ctx := context.Background()
-	if _, err := f.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: source}); err != nil {
+	if _, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: source}).Claim(ctx, ClaimCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	source.snapshot = "other"
-	if out, err := f.service.Claim(ctx, ClaimCommand{Origin: ownOrigin, Source: source}); out != nil || err != task.ErrIdentity {
+	if out, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: source}).Claim(ctx, ClaimCommand{}); out != nil || err != task.ErrIdentity {
 		t.Fatal("changed publication shared the reader", out, err)
 	}
 }

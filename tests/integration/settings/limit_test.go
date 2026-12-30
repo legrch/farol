@@ -91,7 +91,7 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 	c, base := full(t)
 	root, identity := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
-	longer := answered(c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+	longer := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
 		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read",` +
 			`"excludedPaths":[],"rootIdentity":{"device":"` + identity.Device + `","inode":"` + identity.Inode + `"}}`))
 		if err != nil {
@@ -100,7 +100,7 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", append(d.List("computer.workspaces"), folder)), nil
-	}}))
+	}}).Change(ctx, service.ChangeCommand{}))
 	if longer.Status != service.Done || c.folderCount() != 33 {
 		t.Fatal(longer.Status, longer.Code, c.folderCount())
 	}
@@ -110,9 +110,9 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done {
 		t.Fatal(opened.Status, opened.Code)
 	}
-	removed := answered(c.owner.Change(ctx, service.ChangeCommand{Rule: settings.Ruled(func(s settings.State) (settings.Delta, error) {
+	removed := answered((service.Writer{Settings: c.owner, Rule: settings.Ruled(func(s settings.State) (settings.Delta, error) {
 		return settings.Remove(s, extra)
-	})}))
+	})}).Change(ctx, service.ChangeCommand{}))
 	if removed.Status != service.Done {
 		t.Fatal(removed.Status, removed.Code)
 	}
@@ -188,7 +188,7 @@ func TestAnExcludedPathPastThePublicationsIsRefusedAndNothingIsLost(t *testing.T
 func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 	ctx := context.Background()
 	c, roots := two(t)
-	longer := answered(c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+	longer := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
 		folders := []any{}
 		for _, member := range d.List("computer.workspaces") {
 			folder := member.(*document.Object)
@@ -201,7 +201,7 @@ func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", folders), nil
-	}}))
+	}}).Change(ctx, service.ChangeCommand{}))
 	if longer.Status != service.Done {
 		t.Fatal(longer.Status, longer.Code)
 	}
@@ -240,7 +240,7 @@ func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
 	c, base := full(t)
 	root, _ := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
-	older := answered(c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+	older := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
 		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read","excludedPaths":[]}`))
 		if err != nil {
 			return nil, err
@@ -248,7 +248,7 @@ func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", append(append([]any{}, d.List("computer.workspaces")...), folder)), nil
-	}}))
+	}}).Change(ctx, service.ChangeCommand{}))
 	if older.Status != service.Done {
 		t.Fatal(older.Status, older.Code)
 	}

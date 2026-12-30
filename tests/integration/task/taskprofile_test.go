@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
@@ -110,27 +109,22 @@ func (p *TaskProfile) retained(taskIDs ...string) *profile.RetainedResult {
 	return out
 }
 
-// ownedClients is the lifetime's copy of the original clients it owns.
-func (p *TaskProfile) ownedClients() map[clientport.ProfileClient]string {
+// ownedClients lists the purposes of the registered clients.
+func (p *TaskProfile) ownedClients() []string {
 	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
 	return out.Clients
 }
 
-// route is the original Task route the lifetime retained for one turn.
 func (f *taskProfileTestFixture) route(t *testing.T, scope task.CurrentBinding) *taskrepo.Route {
 	t.Helper()
-	record := f.profile.retained(scope.TaskID).Selected[scope.TaskID]
-	if record == nil || record.Turns[scope].Route == nil {
-		t.Fatal("turn not retained", scope)
-	}
-	return taskrepo.ProfileRoute(record.Turns[scope].Route)
+	return f.profile.routes[scope]
 }
 
 func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
 	first := f.selectTurn(t, 1)
-	owner := f.profile.retained("task").Selected["task"].Owner
+	owner := f.profile.owners["task"]
 	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
 		t.Fatal("selection created provider/admission")
 	}
@@ -143,7 +137,7 @@ func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := f.selectTurn(t, 2)
-	if f.profile.retained("task").Selected["task"].Owner != owner || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
+	if f.profile.owners["task"] != owner || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("new owner/client selected")
 	}
 	follow, err := second.Continue(ctx, "follow-2", TaskIngressContinueRequest{DispatchID: "create-1", Message: "same exact thread"})

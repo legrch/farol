@@ -34,8 +34,10 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	request := process.ShellInput{KeepStdinOpen: in.GetKeepStdinOpen(), WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
-	out, err := processct.ConnectorShell(s.commands().Shell(ctx, service.ShellCommand{OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
-		Confirm: func(ctx context.Context) error { return s.check(ctx, current) }}))
+	shell := s.commands().ForShell(func(ctx context.Context) error { return s.check(ctx, current) }, nil)
+	out, err := processct.ConnectorShell(shell.Shell(ctx, service.ShellCommand{
+		OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
+	}))
 	if err != nil {
 		return nil, err
 	}

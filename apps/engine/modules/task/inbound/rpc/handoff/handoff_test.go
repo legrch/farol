@@ -26,11 +26,11 @@ import (
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
 )
 
@@ -223,7 +223,8 @@ func running(t *testing.T) *engine {
 		e.opens++
 		kept = journal(t)
 		return &owned{profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
-			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Missing: func(v any) bool { return v == nil }})}, nil
+			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
+			NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})}, nil
 	}, context.WithTimeout)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {

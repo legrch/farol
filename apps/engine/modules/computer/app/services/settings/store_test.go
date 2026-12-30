@@ -22,11 +22,11 @@ func TestASettlementAcceptsItsOwnSecondReading(t *testing.T) {
 		if settle {
 			skip = 1
 		}
-		got := change(t, s, ChangeCommand{Edit: bump, Settle: settle})
+		got := change(t, s, Writer{Edit: bump, Settle: settle})
 		outcome(t, got, Done, "")
 		w.order()
 		s.deps.Documents = &late{world: w, after: skip}
-		got = change(t, s, ChangeCommand{Edit: bump, Settle: settle})
+		got = change(t, s, Writer{Edit: bump, Settle: settle})
 		if settle && got.Status != Done || !settle && got.Status != Unknown || calls != 2 || w.order() != "save" {
 			t.Error(name, got.Status, got.Code, calls)
 		}

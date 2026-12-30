@@ -4,6 +4,7 @@ package bind
 
 import (
 	"connectrpc.com/connect/v2"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
@@ -11,6 +12,7 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	registryapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -20,6 +22,7 @@ import (
 	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	readrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/read"
+	registryrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/registry"
 	retirementrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/retirement"
 	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/task"
@@ -123,6 +126,25 @@ func Session(fresh bool, session *sessionapp.Service) invocation.Group {
 			return []map[string]envelope.Method{
 				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, session) }),
 			}
+		},
+	}
+}
+
+// Registry serves the live ChatGPT tabs and what is kept of their conversations, which
+// every launch has.
+func Registry(tabs *registryapp.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { registryrpc.New(tabs).Register(server) },
+		Procedures: []string{
+			chatv1connect.RegistryServiceOpenProcedure, chatv1connect.RegistryServiceReadProcedure,
+			chatv1connect.RegistryServiceAdmitProcedure, chatv1connect.RegistryServiceCancelProcedure,
+			chatv1connect.RegistryServiceCancelledProcedure, chatv1connect.RegistryServiceObserveProcedure,
+			chatv1connect.RegistryServiceEditProcedure, chatv1connect.RegistryServiceCloseProcedure,
+			chatv1connect.RegistryServiceDrainProcedure, chatv1connect.RegistryServiceStepsProcedure,
+			chatv1connect.RegistryServiceRecoverContextsProcedure, chatv1connect.RegistryServiceDeleteContextProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{registryrpc.Methods(opened)}
 		},
 	}
 }

@@ -21,9 +21,10 @@ func (s *Service) SaveObservation(ctx context.Context, cmd SaveObservationComman
 	if s == nil {
 		return nil, failure.New(failure.Refused, codeUnavailable)
 	}
-	answer, err := s.Change(ctx, ChangeCommand{
+	writer := Writer{Settings: s,
 		Rule: settings.RecoverObservation(cmd.State, cmd.Code, cmd.Partition, s.deps.BuildID, stamp(cmd.Updated)), SkipUnchanged: true,
-	})
+	}
+	answer, err := writer.Change(ctx, ChangeCommand{})
 	if err != nil {
 		return nil, err
 	}

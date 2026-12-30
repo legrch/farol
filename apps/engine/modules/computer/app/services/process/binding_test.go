@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // gate, a record per operation and the ledger state.
 type ledgerDouble struct {
 	gate    sync.Mutex
-	held    bool
+	held    atomic.Bool
 	state   ledger.State
 	scratch bool
 	records map[string]*recordDouble
@@ -56,8 +57,8 @@ func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]
 
 func (l *ledgerDouble) With(fn func(repo.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
-	l.held = true
-	defer func() { l.held = false; l.gate.Unlock() }()
+	l.held.Store(true)
+	defer func() { l.held.Store(false); l.gate.Unlock() }()
 	fn(ledgerHeld{l})
 }
 
@@ -314,7 +315,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	c := NewConnector(ConnectorDependencies{Valid: identifier})
 	ctx := context.Background()
 	slot := &slotDouble{ready: true, host: connectorScopeDouble().Host}
-	if _, err := For(c, slot, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Select: func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(c, slot, nil).ForStart(selection(nil, nil, nil), nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("start without ports")
 	}
 	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {

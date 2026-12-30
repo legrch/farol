@@ -67,7 +67,7 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 			f := newFixture(t)
 			in := f.turn()
 			c.change(f, &in)
-			out, err := f.service.Select(context.Background(), f.command(in))
+			out, err := f.selection(in).Select(context.Background(), SelectCommand{})
 			if out != nil {
 				t.Fatal("refused selection returned a result")
 			}
@@ -78,7 +78,7 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 		})
 	}
 	var absent *Service
-	if out, err := absent.Select(context.Background(), SelectCommand{}); out != nil || err != task.ErrUnavailable {
+	if out, err := (Selection{Lifetime: absent}).Select(context.Background(), SelectCommand{}); out != nil || err != task.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }
@@ -86,7 +86,7 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 func TestSelectRegistersOnlyAfterTheRuntimeWasBuilt(t *testing.T) {
 	f := newFixture(t)
 	refused := errors.New("composition refused")
-	command := f.command(f.turn())
+	command := f.selection(f.turn())
 	command.Build = func(route repo.SelectedJournal, client clientport.ProfileClient, delegated peer.Authority) (any, error) {
 		f.held()
 		if route == nil || client != clientport.ProfileClient(f.opened[0]) || delegated == nil {
@@ -94,7 +94,7 @@ func TestSelectRegistersOnlyAfterTheRuntimeWasBuilt(t *testing.T) {
 		}
 		return nil, refused
 	}
-	if out, err := f.service.Select(context.Background(), command); out != nil || err != refused {
+	if out, err := command.Select(context.Background(), SelectCommand{}); out != nil || err != refused {
 		t.Fatal("composition refusal replaced", out, err)
 	}
 	if got := f.retained(t, "task"); got.Tasks != 0 || got.Routes != 0 || len(got.Clients) != 0 || got.Selected["task"] != nil {
@@ -106,7 +106,7 @@ func TestSelectOverAnUnreadableJournalOpensAndReleasesNothing(t *testing.T) {
 	f := newFixture(t)
 	f.unreadable = true
 	in := f.turn()
-	out, err := f.service.Select(context.Background(), f.command(in))
+	out, err := f.selection(in).Select(context.Background(), SelectCommand{})
 	if out != nil {
 		t.Fatal("handle that can never work")
 	}
@@ -119,7 +119,7 @@ func TestSelectOverAnUnreadableJournalOpensAndReleasesNothing(t *testing.T) {
 	f.unreadable = true
 	next := in
 	next.Scope.TaskEpoch, next.Scope.TurnID = 2, "follow"
-	_, err = f.service.Select(context.Background(), f.command(next))
+	_, err = f.selection(next).Select(context.Background(), SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_UNAVAILABLE")
 	if got := f.retained(t); got.Routes != 1 || got.Tasks != 1 || len(got.Clients) != 1 || route.fenced.Load() != 0 || len(f.events) != 0 {
 		t.Fatal("refusal changed what may be in use", got, f.events)
@@ -139,10 +139,10 @@ func TestSelectKeepsOneOwnerAndOriginalClientForExactSelection(t *testing.T) {
 		t.Fatal("follow-up replaced the original owner or client", got)
 	}
 	client := clientport.ProfileClient(f.opened[0])
-	if record.Client != client || got.Clients[client] != "task" || record.Binding != fixtureBinding() || record.Parent != first.Parent {
+	if f.service.tasks["task"].client != client || f.service.clients[client].purpose != "task" || record.Binding != fixtureBinding() || record.Parent != first.Parent {
 		t.Fatal("original identity lost", record)
 	}
-	if turn := record.Turns[first.Scope]; turn.Route != repo.SelectedJournal(route) || turn.Control != any(route) || turn.ChatHandle != "chat" || turn.Parent == nil {
+	if turn := f.service.tasks["task"].turns[first.Scope]; turn.route != repo.SelectedJournal(route) || turn.control != any(route) || record.Turns[first.Scope] != "chat" || turn.authority.parent == nil {
 		t.Fatal("turn association lost", turn)
 	}
 	// The client is identified by the original object: an equal selection for
@@ -158,7 +158,7 @@ func TestSelectKeepsOneOwnerAndOriginalClientForExactSelection(t *testing.T) {
 		in := first
 		in.Scope.TaskEpoch, in.Scope.TurnID = 3, "third"
 		change(&in)
-		_, err := f.service.Select(context.Background(), f.command(in))
+		_, err := f.selection(in).Select(context.Background(), SelectCommand{})
 		wantCode(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
 		if f.retained(t).Routes != 2 {
 			t.Fatal(name, "substitution retained")
@@ -174,7 +174,7 @@ func TestSelectKeepsOneOwnerAndOriginalClientForExactSelection(t *testing.T) {
 	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
 	third := first
 	third.Scope.TaskID = "third"
-	_, err := f.service.Select(context.Background(), f.command(third))
+	_, err := f.selection(third).Select(context.Background(), SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 }
 
@@ -200,7 +200,7 @@ func TestSelectHoldsRouteAndTaskBounds(t *testing.T) {
 	}
 	beyond := f.turn()
 	beyond.Scope.TaskID = "beyond"
-	_, err := f.service.Select(ctx, f.command(beyond))
+	_, err := f.selection(beyond).Select(ctx, SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	for n := maxTasks; n < maxRoutes; n++ {
 		in := f.turn()
@@ -209,7 +209,7 @@ func TestSelectHoldsRouteAndTaskBounds(t *testing.T) {
 	}
 	overflow := f.turn()
 	overflow.Scope.TaskID, overflow.Scope.TurnID = "task-0", "overflow"
-	_, err = f.service.Select(ctx, f.command(overflow))
+	_, err = f.selection(overflow).Select(ctx, SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_UNAVAILABLE")
 	got := f.retained(t)
 	if got.Tasks != 1024 || got.Routes != 4096 || len(f.opened) != 1024 {
@@ -220,7 +220,7 @@ func TestSelectHoldsRouteAndTaskBounds(t *testing.T) {
 func TestSelectRefusesAClosedLifetimeAfterTheParentRead(t *testing.T) {
 	f := newFixture(t)
 	f.onParent = func() { f.closed.Store(true) }
-	_, err := f.service.Select(context.Background(), f.command(f.turn()))
+	_, err := f.selection(f.turn()).Select(context.Background(), SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_UNAVAILABLE")
 	if len(f.opened) != 0 {
 		t.Fatal("client built for a closed lifetime")
@@ -231,12 +231,12 @@ func TestSelectRefusesAClosedLifetimeAfterTheParentRead(t *testing.T) {
 // every way out, and only there.
 func TestSelectClosesTheClientOfATurnItDoesNotRegister(t *testing.T) {
 	refused := errors.New("composition refused")
-	for _, fault := range []string{"route", "build", "build-cancelled", "build-panic"} {
+	for _, fault := range []string{"open", "route", "build", "build-cancelled", "build-panic"} {
 		t.Run(fault, func(t *testing.T) {
 			f := newFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			command := f.command(f.turn())
+			command := f.selection(f.turn())
 			command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
 				if fault == "build-panic" {
 					panic(refused)
@@ -246,6 +246,9 @@ func TestSelectClosesTheClientOfATurnItDoesNotRegister(t *testing.T) {
 				}
 				return nil, refused
 			}
+			if fault == "open" {
+				f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, refused }
+			}
 			if fault == "route" {
 				f.routeErr = refused
 			}
@@ -253,14 +256,14 @@ func TestSelectClosesTheClientOfATurnItDoesNotRegister(t *testing.T) {
 			var err error
 			func() {
 				defer func() { panicked = recover() }()
-				_, err = f.service.Select(ctx, command)
+				_, err = command.Select(ctx, SelectCommand{})
 			}()
 			switch fault {
 			case "build-panic":
 				if panicked != refused {
 					t.Fatal("panic of Build changed", panicked)
 				}
-			case "route":
+			case "open", "route":
 				wantCode(t, err, "classified")
 			default:
 				if err != refused || panicked != nil {
@@ -283,15 +286,15 @@ func TestSelectNeverClosesARegisteredClient(t *testing.T) {
 	f.selected(t, f.turn())
 	followUp := f.turn()
 	followUp.Scope.TaskEpoch, followUp.Scope.TurnID = 2, "follow"
-	command := f.command(followUp)
+	command := f.selection(followUp)
 	command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
 		return nil, refused
 	}
-	if _, err := f.service.Select(context.Background(), command); err != refused {
+	if _, err := command.Select(context.Background(), SelectCommand{}); err != refused {
 		t.Fatal(err)
 	}
 	f.routeErr = refused
-	_, err := f.service.Select(context.Background(), f.command(followUp))
+	_, err := f.selection(followUp).Select(context.Background(), SelectCommand{})
 	wantCode(t, err, "classified")
 	f.routeErr = nil
 	// A factory that hands back the first task's client is refused, and the
@@ -299,7 +302,7 @@ func TestSelectNeverClosesARegisteredClient(t *testing.T) {
 	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
 	other := f.turn()
 	other.Scope.TaskID = "other"
-	_, err = f.service.Select(context.Background(), f.command(other))
+	_, err = f.selection(other).Select(context.Background(), SelectCommand{})
 	wantCode(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	if f.opened[0].closes != 0 {
 		t.Fatal("a registered client was closed")
@@ -315,11 +318,11 @@ func TestSelectKeepsTheFailedCloseForClose(t *testing.T) {
 		c.(*fixtureClient).err = stuck
 		return c, nil
 	}
-	command := f.command(f.turn())
+	command := f.selection(f.turn())
 	command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
 		return nil, refused
 	}
-	if _, err := f.service.Select(context.Background(), command); err != refused {
+	if _, err := command.Select(context.Background(), SelectCommand{}); err != refused {
 		t.Fatal("the close failure replaced the refusal", err)
 	}
 	for range 2 {

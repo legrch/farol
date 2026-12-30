@@ -26,9 +26,11 @@ import (
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -139,14 +141,15 @@ type publishing struct {
 // Publish publishes an approval at this root, with what Task derives from its
 // facts, and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
-	out, err := s.root.Publish(ctx, publication.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+	publisher := publication.Publisher{Root: s.root, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
 		carried, err := container.TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, in.Facts, in.Approval)
 		if err != nil {
 			return nil, err
 		}
 		return &publication.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
-	}})
+	}}
+	out, err := publisher.Publish(ctx, publication.PublishCommand{OperationID: operation})
 	if err != nil {
 		return nil, err
 	}
@@ -179,11 +182,52 @@ type TaskProfile struct {
 	chat     *container.ChatIngress
 	journal  *taskrepo.Profile
 	clients  *codexclient.ProfileClients
+	owners   map[string]repo.ProfileOwner
+	routes   map[task.CurrentBinding]*taskrepo.Route
+	original clientport.ProfileClient
+}
+
+// Observe the fixture's own factories without exposing handles through inspection.
+type observedJournal struct {
+	repo.ProfileJournal
+	profile *TaskProfile
+}
+
+func (j observedJournal) Owner(id string) (repo.ProfileOwner, error) {
+	owner, err := j.ProfileJournal.Owner(id)
+	if err != nil {
+		return nil, err
+	}
+	j.profile.owners[id] = owner
+	return observedOwner{owner, j.profile}, nil
+}
+
+type observedOwner struct {
+	repo.ProfileOwner
+	profile *TaskProfile
+}
+
+func (o observedOwner) Select(scope task.CurrentBinding) (repo.SelectedJournal, error) {
+	route, err := o.ProfileOwner.Select(scope)
+	if err == nil {
+		o.profile.routes[scope] = taskrepo.ProfileRoute(route)
+	}
+	return route, err
+}
+
+type observedClients struct{ profile *TaskProfile }
+
+func (o observedClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+	client, err := o.profile.clients.Open(selection, grant, dispatch)
+	o.profile.original = client
+	return client, err
 }
 
 func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
-	p.serve(container.TaskLifetime(peer, owner, chat, p.journal, clients, &p.gate, &p.closed))
+	p.owners = make(map[string]repo.ProfileOwner)
+	p.routes = make(map[task.CurrentBinding]*taskrepo.Route)
+	p.serve(container.TaskLifetime(peer, owner, chat, observedJournal{p.journal, p}, observedClients{p}, &p.gate, &p.closed))
 	return p
 }
 

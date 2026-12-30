@@ -25,13 +25,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	registry "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
-	registry "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
-	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/continuity"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -140,9 +139,9 @@ func (silent) Println(...any) {}
 
 // live is the owner of the live tasks under a state directory, without one a
 // registry that is never open.
-func live(directory string, contexts *contextct.Contract) (*registry.Service, error) {
-	parts := registry.Dependencies{Clock: clock.System{}, IDs: &made{LeftTask, "session-left", "turn-left"}, Log: silent{},
-		Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
+func live(directory string, contexts *chatsession.Recovery) (*registry.Service, error) {
+	parts := registry.Dependencies{Now: clock.System{}.Now, NewID: (&made{LeftTask, "session-left", "turn-left"}).New, Log: silent{},
+		Gate: &sync.Mutex{}, Contexts: contexts}
 	if directory == "" {
 		return registry.New(parts), nil
 	}

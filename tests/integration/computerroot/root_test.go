@@ -199,14 +199,15 @@ type publishing struct {
 // Publish publishes an approval at this root that carries nothing for Task,
 // and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
-	out, err := s.root.Publish(ctx, publication.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+	publisher := publication.Publisher{Root: s.root, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
 		carried, err := container.TaskCarrier(s.peer.ProfileId, nil).Carry(ctx, nil, in.Approval)
 		if err != nil {
 			return nil, err
 		}
 		return &publication.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
-	}})
+	}}
+	out, err := publisher.Publish(ctx, publication.PublishCommand{OperationID: operation})
 	if err != nil {
 		return nil, err
 	}

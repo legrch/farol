@@ -35,21 +35,21 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Only Full supports a later slot of the same trusted client.
-		case !attempt.origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.origin.Host != slot.Host()):
+		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != slot.Host()):
 			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
 		case attempt.cancelling || attempt.capturing:
 			err = refuse("PROCESS_UNAVAILABLE")
-		case attempt.cancelUnknown || attempt.publishAttempted && attempt.publication == "":
+		case attempt.cancelUnknown || attempt.execution.Unacknowledged():
 			err = uncertain()
 		// Acknowledged publication retains the original supervisor and root
 		// exit. A later Cancel cannot control that exited supervisor. Refuse
 		// before any claim or signal; do not promote its unverified
 		// descendant cleanup.
-		case attempt.result != nil && attempt.publication != "":
+		case attempt.execution.Result != nil && attempt.execution.Publication != "":
 			switch {
-			case attempt.released == nil && !ValidTerminalResult(*attempt.result) || attempt.result.Scope != attempt.origin || attempt.result.Intent.OperationID != operation:
+			case attempt.released == nil && !ValidTerminalResult(*attempt.execution.Result) || !attempt.execution.Original(operation):
 				err = uncertain()
-			case attempt.result.Observation.Handle != handle:
+			case attempt.execution.Result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
 			default:
 				p, exited = attempt, true

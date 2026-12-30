@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // Command is the kind of an owner command, as the desktop names it.
@@ -174,6 +175,15 @@ func WithdrawsCommands(commands, previous string) bool {
 // lock the owner out of it.
 func Revokes(command Command, access string) bool {
 	return command == "computer.remove-workspace" || command == "computer.update-access" && access == "read"
+}
+
+// Reduces selects the changes allowed to proceed without a confirmed stop.
+// A command ceiling classified earlier is enforced again at the write.
+func Reduces(kind Command, command *document.Object, reduceCommands bool) bool {
+	return reduceCommands || Revokes(kind, command.Text("access")) ||
+		kind == "computer.update-commands" && command.Text("commands") == "none" ||
+		kind == "computer.update-git-history" && command.Get("approved") == false ||
+		kind == "host.remove-codex"
 }
 
 // Changes reports a command that changes what the Computer authorizes: it holds

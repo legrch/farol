@@ -2,8 +2,6 @@ package process
 
 import (
 	"context"
-	"encoding/hex"
-	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -32,7 +30,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
 				original.cancelUnknown || original.collectionErr != nil || !original.HasService():
 				err = refuse("PROCESS_UNAVAILABLE")
-			case original.capturing || original.publishAttempted:
+			case original.capturing || original.execution.Attempted:
 				err = refuse("PROCESS_RESULT_ATTEMPT_CONSUMED")
 			default:
 				service = original.service
@@ -62,12 +60,10 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			original.capturing = false
 		case held.State().Frozen || ctx.Err() != nil || current != original ||
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil ||
-			!ValidTerminalResult(*result) || result.Scope != original.origin || result.Intent.OperationID != operation:
+			!original.execution.Capture(operation, *result):
 			original.capturing = false
 			err = uncertain()
 		default:
-			copy := result.Clone()
-			original.result, original.publishAttempted = &copy, true
 			original.publicationDone = make(chan struct{})
 		}
 	})
@@ -77,20 +73,18 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
 	digest, err := c.d.Journal.PublishProcessTerminal(ctx, result.Clone())
-	decoded, decodeErr := hex.DecodeString(digest)
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
 		original.capturing = false
 		current, _ := held.Attempt(operation)
-		if err != nil || ctx.Err() != nil || decodeErr != nil || len(decoded) != 32 || strings.ToLower(digest) != digest ||
-			held.State().Frozen || current != original || original.cancelling || original.cancelUnknown || original.collectionErr != nil {
+		if err != nil || ctx.Err() != nil || held.State().Frozen || current != original ||
+			original.cancelling || original.cancelUnknown || original.collectionErr != nil || !original.execution.Acknowledge(digest) {
 			err = uncertain()
 			if current == original {
 				held.Fail(operation, err)
 			}
 			return
 		}
-		original.publication = digest
 		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == CleanupConfirmed)
 	})
 	if err != nil {

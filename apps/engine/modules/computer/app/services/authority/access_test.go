@@ -27,7 +27,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		if !ok || asked.Change == nil || asked.Change.Generation != &generation || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
 			t.Fatal(row.step, asked)
 		}
-		if _, ok := s.read(t.Context(), asked, &ApplyResult{}); !ok {
+		if _, _, ok := s.read(t.Context(), asked, &ApplyResult{}); !ok {
 			t.Fatal(asked)
 		}
 	}

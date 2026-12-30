@@ -23,7 +23,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
@@ -458,11 +457,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	if control, err := (workflowProfileRoutes{w}).Selected(ctx, "task"); err != nil || control != ingress.Control() {
 		t.Fatal("reopen retained a different facade", err)
 	}
-	var route repo.SelectedJournal
-	for _, turn := range p.retained("task").Selected["task"].Turns {
-		route = turn.Route
-	}
-	if err = taskrepo.ProfileRoute(route).WithCurrent(ctx, func(current *task.CurrentBinding) error {
+	if err = p.routes[f.input.Scope].WithCurrent(ctx, func(current *task.CurrentBinding) error {
 		if current != nil {
 			t.Fatal("storage read restored admission")
 		}

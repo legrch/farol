@@ -93,8 +93,12 @@ export const stores = {
       "src/modules/chat/contract/product-task.ts",
     ],
     current: [
-      `${now.task}/infra/repos/registry/codec.go`,
-      `${now.task}/domain/registry/task.go`,
+      `${now.chat}/infra/repos/registry/codec.go`,
+      `${now.chat}/domain/conversation/lifecycle.go`,
+      // The surviving page reports a cancellation to Restore. Read its
+      // complete declaration here. Its Result field is distinct from the
+      // separate model reply type turn.Result.
+      `${now.chat}/domain/turn/cancel.go`,
     ],
   },
   "chat-lifecycle": {

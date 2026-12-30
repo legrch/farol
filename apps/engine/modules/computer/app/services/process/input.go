@@ -32,11 +32,11 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		p, _ := original(held, cmd.OperationID)
 		switch {
-		case ledger.StartBlocked(*held.State()) || p == nil || !p.full || p.handle != cmd.Handle || !p.origin.BelongsTo(on.slot.ConnectionID()) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
+		case ledger.StartBlocked(*held.State()) || p == nil || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(on.slot.ConnectionID()) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
 			err = refuse("PROCESS_UNAVAILABLE")
 		case p.inputDone != nil || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
 			err = uncertain()
-		case !p.inputOpen || p.sequence != cmd.Sequence || p.cancelling || p.capturing || p.publishAttempted:
+		case !p.inputOpen || p.sequence != cmd.Sequence || p.cancelling || p.capturing || p.execution.Attempted:
 			err = refuse("PROCESS_UNAVAILABLE")
 		default:
 			attempt, service = p, p.service

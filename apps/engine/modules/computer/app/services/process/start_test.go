@@ -52,9 +52,9 @@ func selection(prepared Prepared, workspace ObservationWorkspace, err error) Sel
 func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	ctx := context.Background()
 	h := newConnectorHarness(t)
-	cmd := StartCommand{OperationID: "operation", CallID: "call", Select: selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})}
+	cmd := StartCommand{OperationID: "operation", CallID: "call"}
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	c := For(NewConnector(h.d), h.slot, nil)
+	c := For(NewConnector(h.d), h.slot, nil).ForStart(selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}), nil)
 	if _, err := c.Start(ctx, cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}
@@ -75,31 +75,29 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 func TestStartAdmissionOrder(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
-		edit    func(*connectorHarness, *StartCommand)
+		edit    func(*connectorHarness)
+		run     *Run
 		code    string
 		claimed bool
 	}{
-		"full-scratch": {func(h *connectorHarness, cmd *StartCommand) {
-			h.slot.commands = authority.FullCommands
-			cmd.Run = &Run{}
-		}, "PROCESS_UNAVAILABLE", false},
-		"staging-scratch": {func(h *connectorHarness, _ *StartCommand) { h.l.scratch = true }, "PROCESS_UNAVAILABLE", false},
-		"foreign-run": {func(_ *connectorHarness, c *StartCommand) {
-			c.Run = &Run{Owns: func() bool { return false }}
-		}, "PROCESS_UNAVAILABLE", false},
-		"frozen":         {func(h *connectorHarness, _ *StartCommand) { h.l.state.Frozen = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"draining":       {func(h *connectorHarness, _ *StartCommand) { h.l.state.Draining = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"claim":          {func(h *connectorHarness, _ *StartCommand) { h.l.claim = errors.New("claimed") }, "", true},
-		"no-reservation": {func(h *connectorHarness, _ *StartCommand) { h.d.Journal = &journalDouble{} }, "PROCESS_UNAVAILABLE", true},
-		"crossed": {func(h *connectorHarness, _ *StartCommand) {
+		"full-scratch":    {func(h *connectorHarness) { h.slot.commands = authority.FullCommands }, &Run{}, "PROCESS_UNAVAILABLE", false},
+		"staging-scratch": {func(h *connectorHarness) { h.l.scratch = true }, nil, "PROCESS_UNAVAILABLE", false},
+		"foreign-run":     {nil, &Run{Owns: func() bool { return false }}, "PROCESS_UNAVAILABLE", false},
+		"frozen":          {func(h *connectorHarness) { h.l.state.Frozen = true }, nil, "PROCESS_OUTCOME_UNKNOWN", false},
+		"draining":        {func(h *connectorHarness) { h.l.state.Draining = true }, nil, "PROCESS_OUTCOME_UNKNOWN", false},
+		"claim":           {func(h *connectorHarness) { h.l.claim = errors.New("claimed") }, nil, "", true},
+		"no-reservation":  {func(h *connectorHarness) { h.d.Journal = &journalDouble{} }, nil, "PROCESS_UNAVAILABLE", true},
+		"crossed": {func(h *connectorHarness) {
 			h.slot.admitFn = func() error { return authority.Fail("AUTHORITY_EXPIRED", "task-grant") }
-		}, "", true},
+		}, nil, "", true},
 	} {
 		h := newConnectorHarness(t)
 		h.d.Journal = &journalDouble{reservation: h.owned.r}
-		cmd := StartCommand{OperationID: "operation", CallID: "call", Select: selection(nil, nil, nil)}
-		tc.edit(h, &cmd)
-		_, err := For(NewConnector(h.d), h.slot, nil).Start(ctx, cmd)
+		cmd := StartCommand{OperationID: "operation", CallID: "call"}
+		if tc.edit != nil {
+			tc.edit(h)
+		}
+		_, err := For(NewConnector(h.d), h.slot, nil).ForStart(selection(nil, nil, nil), tc.run).Start(ctx, cmd)
 		if tc.code != "" && failureOf(t, err).Code != tc.code || err == nil || (len(h.l.claims) == 1) != tc.claimed {
 			t.Fatal(name, err, h.l.claims)
 		}
@@ -113,7 +111,7 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
-	_, err := For(NewConnector(h.d), h.slot, nil).Start(context.Background(), StartCommand{OperationID: "operation", CallID: "call", Select: frozen})
+	_, err := For(NewConnector(h.d), h.slot, nil).ForStart(frozen, nil).Start(context.Background(), StartCommand{OperationID: "operation", CallID: "call"})
 	if failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.l.records["operation"].attempt.service == nil || !h.l.records["operation"].settled {
 		t.Fatal("start entered after a visible freeze", err)
 	}
@@ -128,8 +126,8 @@ func TestFullStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
 	for i := range ledger.MaximumCommandsPerParticipant {
 		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant", full: true}}
 	}
-	on := For(h.c, h.slot, nil)
-	cmd := StartCommand{OperationID: "next", CallID: "call", Select: selection(nil, nil, nil)}
+	on := For(h.c, h.slot, nil).ForStart(selection(nil, nil, nil), nil)
+	cmd := StartCommand{OperationID: "next", CallID: "call"}
 	if _, err := on.Start(t.Context(), cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.claims) != 0 {
 		t.Fatal("over capacity start claimed", err)
 	}
@@ -161,7 +159,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	}
 	for i := range ledger.MaximumCommandsPerParticipant {
 		go func() {
-			_, err := on.Start(ctx, StartCommand{OperationID: fmt.Sprint(i), CallID: "call", Select: prepare})
+			_, err := on.ForStart(prepare, nil).Start(ctx, StartCommand{OperationID: fmt.Sprint(i), CallID: "call"})
 			done <- err
 		}()
 		select {
@@ -170,7 +168,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 			t.Fatal("preparation never began")
 		}
 	}
-	if _, err := on.Start(ctx, StartCommand{OperationID: "extra", CallID: "call", Select: selection(nil, nil, nil)}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.claims) != ledger.MaximumCommandsPerParticipant {
+	if _, err := on.ForStart(selection(nil, nil, nil), nil).Start(ctx, StartCommand{OperationID: "extra", CallID: "call"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.claims) != ledger.MaximumCommandsPerParticipant {
 		t.Fatal("extra start admitted", err)
 	}
 	if _, err := c.Drain(ctx, DrainCommand{}); err != nil || ctx.Err() != nil {
@@ -192,7 +190,7 @@ func TestWorkspaceStartIgnoresParticipantFullLimit(t *testing.T) {
 	for i := range ledger.MaximumCommandsPerParticipant {
 		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant"}}
 	}
-	_, err := For(h.c, h.slot, nil).Start(t.Context(), StartCommand{OperationID: "next", CallID: "call", Select: selection(nil, nil, nil)})
+	_, err := For(h.c, h.slot, nil).ForStart(selection(nil, nil, nil), nil).Start(t.Context(), StartCommand{OperationID: "next", CallID: "call"})
 	if len(h.l.claims) != 1 {
 		t.Fatal("workspace start blocked before claim", err)
 	}

@@ -32,7 +32,7 @@ func recordHost(t *testing.T, s *Service, controls *settings.Controls) Outcome {
 	t.Helper()
 	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: controls.ExecutableSHA256, Version: "1.2.3", Protocol: "codex-app-server/v2",
 		SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64)}
-	return change(t, s, ChangeCommand{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Saved: host.Replaces, Host: true, Beside: s.beside(controls)})
+	return change(t, s, Writer{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Saved: host.Replaces, Host: true, Beside: s.beside(controls)})
 }
 
 func provenOf(t *testing.T, s *Service) *settings.Controls {

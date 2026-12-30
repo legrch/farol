@@ -27,6 +27,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -1271,9 +1272,9 @@ type PublishedCodexTaskSource struct {
 }
 
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	c := s.surface.profile.PublishedCodexTurn(input.Current.contract(), codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
-	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
-	return taskSelectorHandle(s.selector.Published(ctx, c))
+	origin, source := publicationpeer.New(input.Current.contract(), envelope.ValidID).Published(codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
+	start := profile.Start{Selector: s.selector, Origin: origin, Source: source, Delivery: input.Delivery}
+	return taskSelectorHandle(start.Begin(ctx, profile.BeginCommand{ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
 }
 
 // The grant a source is joined with keeps the approval's order and duplicates,
