@@ -271,29 +271,7 @@
       "transport"
     ]
   },
-  "exceptions": [
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/computer/app/services/connector/service.go",
-      "detail": "One file for each method: Publish, Resume, Reconnect, ExecutionCeiling, WithdrawOriginalStop, Release, Withdraw",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when connector/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/computer/app/services/start/observe.go",
-      "detail": "One file for each method: Observe, Inherit, Launched, Signal",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when start/observe.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/computer/app/services/start/start.go",
-      "detail": "One file for each method: Start, Waited",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when start/start.go has one operation per file with its own input and result."
-    }
-  ],
+  "exceptions": [],
   "baseline": [
     {
       "code": "GO_BOOT_TEST",
@@ -624,86 +602,6 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "apps/engine/modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/authority/change.go",
-      "detail": "ChangeCommand publishes func at Announce: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/authority/change.go",
-      "detail": "ChangeCommand publishes func at Apply: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/shell.go",
-      "detail": "ShellCommand publishes func at Confirm: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/shell.go",
-      "detail": "ShellCommand publishes func at Run.Owns: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "StartCommand publishes capability.Execution: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "StartCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "StartCommand publishes client.Prepared: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "StartCommand publishes func at Run.Owns: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "StartCommand publishes func at Select: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/publication/publish.go",
-      "detail": "PublishCommand publishes func at Prepare: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Admit: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Beside: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Holds: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Proof: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Require: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "ChangeCommand publishes func at Saved: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_TEST_ORPHAN",

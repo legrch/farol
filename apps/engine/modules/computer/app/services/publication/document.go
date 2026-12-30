@@ -124,9 +124,10 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 		return false, err
 	}
 	facts := documentFacts(saved, now, measured)
-	out, err := d.Root.Publish(ctx, PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*Prepared, error) {
+	publisher := Publisher{Root: d.Root, Prepare: func(ctx context.Context) (*Prepared, error) {
 		return d.prepare(ctx, w, derived.Approval, facts, strconv.FormatUint(saved.Count("revision"), 10))
-	}})
+	}}
+	out, err := publisher.Publish(ctx, PublishCommand{OperationID: operation})
 	if err != nil {
 		return false, err
 	}

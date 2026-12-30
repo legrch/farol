@@ -93,7 +93,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 	facts.Observation.Stdout, facts.Observation.Stderr = nil, nil
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		if current, _ := held.Attempt(operation); current == p {
-			p.result, p.service, p.released = &facts, nil, kept
+			p.execution.Result, p.service, p.released = &facts, nil, kept
 		}
 	})
 }

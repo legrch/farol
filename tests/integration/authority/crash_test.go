@@ -230,11 +230,10 @@ func run(t *testing.T, s *service.Service, f *fuse, text string) (result *servic
 			died = true
 		}
 	}()
-	result, err = s.Change(context.Background(), service.ChangeCommand{Command: command,
-		Apply: func(context.Context) (connector.Recorded, error) {
-			f.after("apply")
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		}})
+	result, err = (service.Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+		f.after("apply")
+		return connector.Recorded{Status: connector.RecordDone}, nil
+	}}).Change(context.Background(), service.ChangeCommand{Command: command})
 	must(t, err)
 	return result, false
 }

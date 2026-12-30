@@ -50,12 +50,12 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 		result.Status = Done
 		return nil
 	}
-	change := ChangeCommand{Command: parsed, Apply: checked.Apply, Announce: checked.Announce}
+	writer := Writer{Authority: s, Apply: checked.Apply, Announce: checked.Announce}
 	// The record of a failure is not the owner's write; see Apply.
 	if checked.Found != nil {
-		change = s.byOwner(change)
+		writer = writer.byOwner()
 	}
-	if err := s.admitted(ctx, change, result); err != nil {
+	if err := writer.admitted(ctx, ChangeCommand{Command: parsed}, result); err != nil {
 		return err
 	}
 	if result.Status == Done {

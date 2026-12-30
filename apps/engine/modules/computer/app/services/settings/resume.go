@@ -49,8 +49,9 @@ func (r Resumes) Owed(ctx context.Context) bool {
 // ready runtime stays saved, unreachable and owed back.
 func (r Resumes) RecordDrained(ctx context.Context) connector.Recorded {
 	now := stamp(r.Now())
-	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(
+	writer := Writer{Settings: r.Settings, Rule: settings.Recorded(
 		func(s connector.Settings) (connector.Delta, error) {
 			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, now)
-		})}, said)
+		})}
+	return writer.made(ctx, ChangeCommand{}, said)
 }

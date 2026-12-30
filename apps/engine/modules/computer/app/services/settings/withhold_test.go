@@ -42,7 +42,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		}
 	}
 	// The change made again ends it, and so does the owner's word for the file.
-	for name, command := range map[string]ChangeCommand{
+	for name, command := range map[string]Writer{
 		"again": removal,
 		"kept":  keep,
 	} {

@@ -9,6 +9,11 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+func bind(s *Service, writer Writer) Writer {
+	writer.Settings = s
+	return writer
+}
+
 func TestWhatAChangeIsRefusedFor(t *testing.T) {
 	s, w := open(t, verified(t))
 	stale := uint64(9)
@@ -16,19 +21,22 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		return func(*document.Object) (*document.Object, error) { return nil, err }
 	}
 	same := keep.Rule
+	moved, err := (Writer{Settings: s, Edit: same}).Change(t.Context(), ChangeCommand{Revision: &stale})
+	if err != nil || moved.Status != Refused || moved.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || w.order() != "" {
+		t.Fatal("revision moved", moved, err)
+	}
 	for name, row := range map[string]struct {
-		command ChangeCommand
+		command Writer
 		status  Status
 		code    string
 	}{
-		"revision moved":  {ChangeCommand{Revision: &stale, Edit: same}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"not held":        {ChangeCommand{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
-		"the rule":        {ChangeCommand{Rule: ruling(rules.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
-		"no rule ruled":   {ChangeCommand{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
-		"quit":            {ChangeCommand{Rule: same, Admit: func() bool { return false }}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"not the answer":  {ChangeCommand{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
-		"no proof":        {ChangeCommand{Edit: same, Finishing: true}, Refused, "SETUP_INCOMPLETE"},
-		"nothing to save": {ChangeCommand{Rule: same, SkipUnchanged: true}, Done, ""},
+		"not held":        {Writer{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
+		"the rule":        {Writer{Rule: ruling(rules.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"no rule ruled":   {Writer{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
+		"quit":            {Writer{Rule: same, Admit: func() bool { return false }}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not the answer":  {Writer{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
+		"no proof":        {Writer{Edit: same, Finishing: true}, Refused, "SETUP_INCOMPLETE"},
+		"nothing to save": {Writer{Rule: same, SkipUnchanged: true}, Done, ""},
 	} {
 		got := change(t, s, row.command)
 		if got.Status != row.status || got.Code != row.code || w.order() != "" {
@@ -36,7 +44,7 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		}
 	}
 	// A rule that changes nothing still writes, so that the invalidations run.
-	outcome(t, change(t, s, ChangeCommand{Rule: same}), Done, "")
+	outcome(t, change(t, s, Writer{Rule: same}), Done, "")
 	if w.order() != "save" {
 		t.Fatal("not written")
 	}
@@ -66,18 +74,18 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
 	gone := other
 	gone.MissingPath = "/x/codex"
-	failed := ChangeCommand{Rule: rules.OfSavedHost("/y/codex", "/y/codex", rules.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
+	failed := Writer{Rule: rules.OfSavedHost("/y/codex", "/y/codex", rules.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
 	for name, row := range map[string]struct {
-		by      func(*testing.T, *Service, ChangeCommand) Outcome
-		command ChangeCommand
+		by      func(*testing.T, *Service, Writer) Outcome
+		command Writer
 		status  Status
 		code    string
 		written bool
 	}{
-		"it proves less":            {owned, ChangeCommand{Rule: rules.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
-		"the saved file is gone":    {owned, ChangeCommand{Rule: rules.RecordHost(gone, now), Host: true}, Done, "", true},
+		"it proves less":            {owned, Writer{Rule: rules.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
+		"the saved file is gone":    {owned, Writer{Rule: rules.RecordHost(gone, now), Host: true}, Done, "", true},
 		"its check failed":          {change, failed, Done, "", false},
-		"the saved one's check did": {change, ChangeCommand{Rule: rules.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
+		"the saved one's check did": {change, Writer{Rule: rules.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
 	} {
 		s, w := open(t, saved)
 		w.served = true
@@ -127,11 +135,11 @@ func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 	s, w := open(t, verified(t))
 	same := keep.Rule
 	for name, row := range map[string]struct {
-		command ChangeCommand
+		command Writer
 		kept    bool
 	}{
-		"done":    {ChangeCommand{Edit: same}, true},
-		"refused": {ChangeCommand{Edit: same, Require: func(*document.Object) bool { return false }}, false},
+		"done":    {Writer{Edit: same}, true},
+		"refused": {Writer{Edit: same, Require: func(*document.Object) bool { return false }}, false},
 	} {
 		order := []string{}
 		row.command.Beside = func() func() {
@@ -156,7 +164,7 @@ func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 // It is taken back under the same turn also where nobody knows what became of the
 // change, and by a writer that was lost before it, for the owner and for Farol.
 func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
-	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+	for name, ask := range map[string]func(*testing.T, *Service, Writer) Outcome{"farol": change, "owner": owned} {
 		s, w := open(t, verified(t))
 		w.publish = errPort
 		order := []string{}
@@ -192,7 +200,7 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 	refuse := func(*document.Object) bool { return false }
 	same := keep.Rule
-	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+	for name, ask := range map[string]func(*testing.T, *Service, Writer) Outcome{"farol": change, "owner": owned} {
 		s, w := open(t, verified(t))
 		state := func() *SnapshotResult {
 			shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
@@ -211,7 +219,7 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 		s.mu.lock()
 		woken := s.changed
 		s.mu.unlock()
-		got := ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: beside})
+		got := ask(t, s, Writer{Edit: same, Require: refuse, Beside: beside})
 		if got.Status != Refused || stated || over != before || got.Sequence != before+1 || state().Sequence != got.Sequence {
 			t.Fatal(name, "refused", got.Status, before, over, got.Sequence, state().Sequence)
 		}
@@ -220,7 +228,7 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 		default:
 			t.Fatal(name, "a waiting reader was not woken")
 		}
-		if got = ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
+		if got = ask(t, s, Writer{Edit: same, Require: refuse, Beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
 			t.Fatal(name, "nothing was stated", got.Status, got.Sequence)
 		}
 		// The change marks states itself before it is known to be lost.
@@ -238,7 +246,7 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.file = w.file.With("revision", uint64(7))
-	got := change(t, s, ChangeCommand{Edit: keep.Rule,
+	got := change(t, s, Writer{Edit: keep.Rule,
 		Settle: true, Admit: func() bool { return true }})
 	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
 	if !got.SourceChanged || w.order() != "" || w.file.Count("revision") != 7 {
@@ -249,7 +257,7 @@ func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 	s, w := open(t, verified(t))
 	asked := 0
-	got := change(t, s, ChangeCommand{
+	got := change(t, s, Writer{
 		Edit:      rules.Journey("verify", true),
 		Finishing: true, Proof: func(*document.Object) bool { return true },
 		// Admitted when the write began, revoked before the replacement.
@@ -264,10 +272,32 @@ func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 func TestAChangeIsOneRuleOrOneEdit(t *testing.T) {
 	s, w := open(t, verified(t))
 	same := keep.Rule
-	for name, command := range map[string]ChangeCommand{"both": {Rule: same, Edit: same}, "neither": {}} {
+	for name, command := range map[string]Writer{"both": {Rule: same, Edit: same}, "neither": {}} {
 		got := change(t, s, command)
 		if got.Status != Refused || got.Code != "SETTINGS_INPUT_INVALID" || w.order() != "" {
 			t.Error(name, got.Status, got.Code)
 		}
+	}
+}
+
+func TestFinishProofExpiresBeforeReplacement(t *testing.T) {
+	s, w := open(t, verified(t))
+	before := w.file
+	var checks []string
+	writer := Writer{
+		Settings: s, Edit: rules.Journey("verify", true), Finishing: true,
+		Proof: func(*document.Object) bool {
+			checks = append(checks, "proof")
+			return len(checks) == 1
+		},
+		Admit: func() bool {
+			checks = append(checks, "admit")
+			return true
+		},
+	}
+	got, err := writer.Change(t.Context(), ChangeCommand{})
+	if err != nil || got.Status != Refused || got.Code != "SETUP_INCOMPLETE" ||
+		!slices.Equal(checks, []string{"proof", "admit", "proof"}) || w.file != before || w.order() != "" {
+		t.Fatal(got, err, checks, w.asked)
 	}
 }

@@ -41,11 +41,11 @@ func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt, *rel
 	var kept *released
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(query.OperationID)
-		if attempt == nil || attempt.publication == "" || attempt.result == nil {
+		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(query.OperationID) {
 			return
 		}
-		r := attempt.result
-		if r.Scope != attempt.origin || r.Intent.OperationID != query.OperationID || r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
+		r := attempt.execution.Result
+		if r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
 			return
 		}
 		result, p, kept = r, attempt, attempt.released

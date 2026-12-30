@@ -48,7 +48,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 			// Start stops any child returned after the pending call ends.
 			if p.endStart != nil {
 				preparing = append(preparing, p.endStart)
-			} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.result == nil {
+			} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.execution.Result == nil {
 				live = append(live, p)
 			}
 			if p.inputDone != nil {
@@ -122,7 +122,7 @@ func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
 			switch {
 			case p.cancelling:
 				wait = p.cancelDone
-			case p.service != nil && !p.cancelUnknown && !p.capturing && !p.publishAttempted:
+			case p.service != nil && !p.cancelUnknown && !p.capturing && !p.execution.Attempted:
 				service = p.service
 				p.cancelling = true
 				p.cancelDone = make(chan struct{})

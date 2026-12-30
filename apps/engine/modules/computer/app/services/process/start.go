@@ -10,15 +10,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
+// Starter binds one trusted selection to the live slot that admits it.
+type Starter struct {
+	on     Slotted
+	choose Selection
+	run    *Run
+}
+
+func (on Slotted) ForStart(choose Selection, run *Run) Starter {
+	return Starter{on: on, choose: choose, run: run}
+}
+
 // StartCommand starts one selected process. Requests cannot inject a slot,
 // lease, scope, journal or replacement producer.
 type StartCommand struct {
 	KeepStdinOpen       bool
 	OperationID, CallID string
-	Select              Selection
 	// Audit is the already filtered command the ledger may keep.
 	Audit AuditCommand
-	Run   *Run
 }
 
 // StartResult is the started original child.
@@ -30,9 +39,10 @@ type StartResult struct{ Response *DispatchResult }
 // later error keeps that attempt consumed, and an error after Dispatch was
 // entered is never settled here: only the original child's collection and
 // publication can settle it.
-func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+func (s Starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+	on := s.on
 	c := on.c
-	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || cmd.Select == nil {
+	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || s.choose == nil {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
@@ -49,7 +59,7 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	}
 	// Self-test scratch runs always require the restricted path.
 	full := on.slot.Commands() == authority.FullCommands
-	if cmd.Run != nil && full {
+	if s.run != nil && full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	operation := cmd.OperationID
@@ -61,16 +71,16 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	attempt.full = full
 	attempt.endStart = endStart
 	var owner *ledger.RunToken
-	if cmd.Run != nil {
-		owner = cmd.Run.Owner
+	if s.run != nil {
+		owner = s.run.Owner
 	}
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			owns := cmd.Run != nil && cmd.Run.Owns()
+			owns := s.run != nil && s.run.Owns()
 			// Scratch reserves its admission before its durable prepare. Do not
 			// let a Shell start enter between that reservation and the native
 			// staging lease.
-			staging := cmd.Run != nil && !owns || held.ScratchPending() && !owns
+			staging := s.run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
 			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
 		}})
@@ -111,14 +121,14 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	// Copy original provenance once and pass the identical value to both owners.
 	selected := ConnectorReservationScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
-	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
+	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.execution.Origin = selected })
 	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = refuse("PROCESS_UNAVAILABLE")
 		finish(err, true)
 		return nil, err
 	}
-	prepared, workspace, err := cmd.Select(ctx, lease)
+	prepared, workspace, err := s.choose(ctx, lease)
 	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
 		err = Preparation(err)
 		finish(err, true)

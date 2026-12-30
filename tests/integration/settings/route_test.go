@@ -21,20 +21,11 @@ func (d *desktop) routed(input []byte, revision *uint64, now string) run {
 	if err != nil {
 		return nil
 	}
-	return func(ctx context.Context, _ writes) (service.Outcome, error) {
+	return func(ctx context.Context) (service.Outcome, error) {
 		result, err := d.service.Route(ctx, service.RouteCommand{Route: route, Revision: revision, Now: now})
 		if err != nil {
 			return service.Outcome{}, err
 		}
 		return result.Outcome, nil
 	}
-}
-
-// unsuperseding clears as the recorded desktop did: without a route it saves the
-// same revision.
-type unsuperseding struct{ d *desktop }
-
-func (u unsuperseding) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
-	command.Supersedes = false
-	return u.d.service.Change(ctx, command)
 }

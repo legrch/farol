@@ -162,7 +162,7 @@ func (d *bench) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(object)})
+	result, err := (owner.Writer{Settings: d.owner, Edit: settings.General(object)}).Change(context.Background(), owner.ChangeCommand{})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)
@@ -509,25 +509,24 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	must(t, err)
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
-	result, err := d.service.Change(ctx, service.ChangeCommand{Command: command,
-		Apply: func(ctx context.Context) (connector.Recorded, error) {
-			// The key change's owner asks for the authority itself.
-			if keyed {
-				release, refused := service.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
-				if release == nil {
-					return refused, nil
-				}
-				defer release()
+	result, err := (service.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
+		// The key change's owner asks for the authority itself.
+		if keyed {
+			release, refused := service.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
+			if release == nil {
+				return refused, nil
 			}
-			must(t, d.note("apply"))
-			switch d.plan.Apply {
-			case "throws":
-				return connector.Recorded{}, errSynthetic
-			case "refused":
-				return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
-			}
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		}})
+			defer release()
+		}
+		must(t, d.note("apply"))
+		switch d.plan.Apply {
+		case "throws":
+			return connector.Recorded{}, errSynthetic
+		case "refused":
+			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
+		}
+		return connector.Recorded{Status: connector.RecordDone}, nil
+	}}).Change(ctx, service.ChangeCommand{Command: command})
 	must(t, err)
 	answer, wanted := result.Code, c.R
 	if result.Status == service.Done {
@@ -764,10 +763,9 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
 		must(t, err)
 		object, _ := command.(*document.Object)
-		result, err := changes.Change(ctx, service.ChangeCommand{Command: object,
-			Apply: func(context.Context) (connector.Recorded, error) {
-				return connector.Recorded{Status: connector.RecordDone}, nil
-			}})
+		result, err := (service.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone}, nil
+		}}).Change(ctx, service.ChangeCommand{Command: object})
 		must(t, err)
 		<-done
 		if result.Status != service.Done || stopped.Status != start.Done {

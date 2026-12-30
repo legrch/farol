@@ -50,8 +50,8 @@ func sourced(outcome Outcome) connector.Recorded {
 }
 
 // made has the owner make one change and answers it as answer reads it.
-func made(ctx context.Context, s *Service, command ChangeCommand, answer func(Outcome) connector.Recorded) connector.Recorded {
-	result, err := s.Change(ctx, command)
+func (writer Writer) made(ctx context.Context, command ChangeCommand, answer func(Outcome) connector.Recorded) connector.Recorded {
+	result, err := writer.Change(ctx, command)
 	if err != nil {
 		return unanswered
 	}

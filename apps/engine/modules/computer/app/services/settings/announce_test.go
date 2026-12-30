@@ -16,8 +16,8 @@ const otherID = "00000000-0000-4000-8000-000000000003"
 
 // requested uses the same validated input as the desktop. Tests of the
 // writer need its full outcome, including the publication and the hold.
-func requested(kind, input string) ChangeCommand {
-	command, err := ParseChange(Asked{Kind: kind, Input: []byte(input)}, "")
+func requested(kind, input string) Writer {
+	command, _, err := ParseChange(Asked{Kind: kind, Input: []byte(input)}, "")
 	if err != nil {
 		panic(kind + ": " + err.Error())
 	}
@@ -30,12 +30,12 @@ var (
 	keep    = requested("keep", `{}`)
 )
 
-func commands(choice authority.Commands) ChangeCommand {
+func commands(choice authority.Commands) Writer {
 	return requested("commands", fmt.Sprintf(`{"commands":%q}`, choice))
 }
 
 // another adds a second folder, or removes it again.
-func another(there bool) ChangeCommand {
+func another(there bool) Writer {
 	if !there {
 		return requested("remove", `{"workspaceId":"`+otherID+`"}`)
 	}
@@ -43,7 +43,7 @@ func another(there bool) ChangeCommand {
 }
 
 // afterChange builds a saved file by asking a separate settings owner.
-func afterChange(t *testing.T, before *document.Object, command ChangeCommand) *document.Object {
+func afterChange(t *testing.T, before *document.Object, command Writer) *document.Object {
 	t.Helper()
 	s, _ := open(t, before)
 	got := owned(t, s, command)
@@ -85,19 +85,19 @@ func routed(t *testing.T) *document.Object {
 // A host check that is not saved withdraws the Task route in memory alone. The
 // file still has it, so what the owner took away with it stays held.
 func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
-	elsewhere := ChangeCommand{Edit: codexAt("/y/codex"), Host: true}
+	elsewhere := Writer{Edit: codexAt("/y/codex"), Host: true}
 	for name, row := range map[string]struct {
 		fail   func(*Service, *world)
-		take   ChangeCommand
-		record *ChangeCommand
+		take   Writer
+		record *Writer
 	}{
 		"another Codex file":             {func(_ *Service, w *world) { w.save = errPort }, elsewhere, nil},
 		"a writer lost during the write": {func(s *Service, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
 		"the route off and a failed check": {func(_ *Service, w *world) { w.save = errPort }, requested("clearCodexRoute", "{}"),
-			&ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}},
+			&Writer{Edit: rules.HostFailed("unreachable", ""), Host: true}},
 		"the route off over a writer lost after a failed check": {func(s *Service, w *world) {
 			w.save = errPort
-			if change(t, s, ChangeCommand{Edit: rules.HostFailed("unreachable", ""), Host: true}).Status == Done {
+			if change(t, s, Writer{Edit: rules.HostFailed("unreachable", ""), Host: true}).Status == Done {
 				t.Fatal("the check is saved")
 			}
 			s.lose()
@@ -151,7 +151,7 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 	updated := supported
 	updated.ExecutableSHA256, updated.TaskSource = hex("d"), nil
 	for name, row := range map[string]struct {
-		take  ChangeCommand
+		take  Writer
 		found rules.Host
 		moved string
 	}{
@@ -166,7 +166,7 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 				t.Fatal(got.Status, got.Code, got.Withheld)
 			}
 			w.save = nil
-			got := change(t, s, ChangeCommand{Edit: rules.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
+			got := change(t, s, Writer{Edit: rules.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
 			outcome(t, got, Done, "")
 			if before, now := saved.Get(row.moved), w.file.Get(row.moved); now == nil || before == now || !got.Withheld {
 				t.Fatal(before, now, got.Withheld)
@@ -228,7 +228,7 @@ func TestWhatEndsAHold(t *testing.T) {
 func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
 	w := &world{t: t, file: verified(t), mark: mark{held: rules.HeldAccess{Unknown: true}}}
 	s := relaunch(t, w)
-	for _, command := range []ChangeCommand{removal, another(true), rename} {
+	for _, command := range []Writer{removal, another(true), rename} {
 		outcome(t, owned(t, s, command), Done, "")
 		withheld(t, s, w, true)
 	}
@@ -359,12 +359,12 @@ func TestTheMarkIsRaisedBeforeTheChangeAndRemovedAfterIt(t *testing.T) {
 func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 	s, w := open(t, verified(t))
 	mine := ByOwner(t.Context())
-	announce := func(command ChangeCommand) {
+	announce := func(command Writer) {
 		t.Helper()
-		answer(t)(s.Announce(mine, AnnounceCommand{Change: command.Rule}))
+		answer(t)(bind(s, command).Announce(mine, AnnounceCommand{}))
 	}
 	announce(rename)
-	answer(t)(s.Announce(t.Context(), AnnounceCommand{Change: removal.Rule}))
+	answer(t)(bind(s, removal).Announce(t.Context(), AnnounceCommand{}))
 	if len(w.mark.asked) != 0 {
 		t.Fatal("marked", w.mark.asked)
 	}
@@ -402,11 +402,11 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 	}
 	s, w := open(t, d)
 	mine := ByOwner(t.Context())
-	for _, command := range []ChangeCommand{
+	for _, command := range []Writer{
 		commands(authority.WorkspaceCommands),
 		filePolicy(authority.RootScopedFiles),
 	} {
-		answer(t)(s.Announce(mine, AnnounceCommand{Change: command.Rule}))
+		answer(t)(bind(s, command).Announce(mine, AnnounceCommand{}))
 		outcome(t, owned(t, s, command), Done, "")
 	}
 	if len(w.mark.asked) != 0 || w.file.Text("computer.filePolicy") != "approved-roots-v1" {
@@ -415,7 +415,7 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 }
 
 // filePolicy chooses the owner's file policy.
-func filePolicy(policy authority.FilePolicy) ChangeCommand {
+func filePolicy(policy authority.FilePolicy) Writer {
 	return requested("policy", fmt.Sprintf(`{"filePolicy":%q}`, policy))
 }
 
@@ -427,7 +427,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 			s, w := open(t, verified(t))
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: filePolicy(authority.LegacyProtectedFiles).Rule}))
+			answer(t)(bind(s, filePolicy(authority.LegacyProtectedFiles)).Announce(mine, AnnounceCommand{}))
 			if !w.served || w.mark.held.None() {
 				t.Fatal(w.served, w.mark.held)
 			}
@@ -451,7 +451,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	s, w := open(t, verified(t))
 	mine := ByOwner(t.Context())
 	answer(t)(s.Publish(mine, PublishCommand{}))
-	answer(t)(s.Announce(mine, AnnounceCommand{Change: another(true).Rule}))
+	answer(t)(bind(s, another(true)).Announce(mine, AnnounceCommand{}))
 	answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
 	withheld(t, s, w, false)
 }
@@ -461,7 +461,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 // still be served, a refusal and a change that takes nothing away say nothing.
 func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 	for name, row := range map[string]struct {
-		change  ChangeCommand
+		change  Writer
 		later   func(*Service, *world)
 		unknown bool
 		code    string
@@ -478,7 +478,7 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			w.mark.write, w.mark.remove = errPort, errPort
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: row.change.Rule}))
+			answer(t)(bind(s, row.change).Announce(mine, AnnounceCommand{}))
 			row.later(s, w)
 			got, err := s.Retract(mine, RetractCommand{Unknown: row.unknown})
 			if err != nil || got.Code != row.code {
@@ -495,7 +495,7 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 	answer(t)(s.Publish(mine, PublishCommand{}))
 	w.mark.write, w.mark.remove = errPort, errPort
 	s.lose()
-	answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+	answer(t)(bind(s, removal).Announce(mine, AnnounceCommand{}))
 	if got, err := s.Retract(mine, RetractCommand{Unknown: true}); err != nil || got.Code != codeUnconfirmedHeldHere || w.served {
 		t.Fatal(got, w.served, err)
 	}
@@ -514,7 +514,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			w.mark.write = row.mark
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+			answer(t)(bind(s, removal).Announce(mine, AnnounceCommand{}))
 			w.withdraw, w.restricted, w.asked = errStop, true, nil
 			got, err := s.Retract(mine, RetractCommand{Unknown: true})
 			if err != nil || got.Code != row.code {
@@ -549,7 +549,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 // that only gives access holds nothing.
 func TestAReductionOverAFileThatCannotBeReadIsHeld(t *testing.T) {
 	for name, row := range map[string]struct {
-		change ChangeCommand
+		change Writer
 		mark   error
 		code   string
 		held   bool
@@ -766,7 +766,7 @@ func TestFullWithdrawalBeforeSaveAndAfterUnknownStop(t *testing.T) {
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
 			change := commands(choice)
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: change.Rule}))
+			answer(t)(bind(s, change).Announce(mine, AnnounceCommand{}))
 			if w.mark.held.None() || w.file.Text("computer.commands") != "full" {
 				t.Fatal("withdrawal missing before save")
 			}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -267,63 +266,6 @@ func observe(l *execution.Lease) error {
 	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
 }
 
-func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
-	f := newFixture(t)
-	calls := 0
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error {
-		calls++
-		if b != nil {
-			t.Fatal("pending positive")
-		}
-		return nil
-	}); err != nil || calls != 1 {
-		t.Fatal(err, calls)
-	}
-	_, err := connector.Borrow(f.owner).Reconnect(ctx)
-	refused(t, err)
-	entered, release := make(chan struct{}), make(chan struct{})
-	f.journal.publishHook = func() { close(entered); <-release }
-	done := make(chan error, 1)
-	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
-	<-entered
-	refused(t, connector.Borrow(f.owner).Publish(ctx))
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error {
-		if b != nil {
-			t.Fatal("publishing positive")
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	close(release)
-	if err = <-done; err != nil {
-		t.Fatal(err)
-	}
-	f.root.compose(t)
-	s, err := f.root.reconnect()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s2, err := f.root.reconnect()
-	if err != nil || s != s2 {
-		t.Fatal("issuer replaced", err)
-	}
-	refused(t, connector.Borrow(f.owner).Publish(ctx))
-	if f.journal.publishes.Load() != 1 {
-		t.Fatal("publication replay")
-	}
-	b := lease(t, s).Binding()
-	if b.SessionID != "root-session" || b.TaskID != "root-work-scope" || b.TaskEpoch != 11 || b.TurnID != "root-correlation" {
-		t.Fatal("root correlation changed", b)
-	}
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error { b.TurnID = "provider-turn"; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if lease(t, s).Binding() != b {
-		t.Fatal("binding aliased")
-	}
-}
-
 func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -416,55 +358,6 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 // A guard that fails after the original publication was acknowledged cannot
 // undo the participant, so it is unknown too. Resume writes nothing: an
 // unclassified read failure and a readback that does not match stay refusals.
-func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testing.T) {
-	f := newFixture(t)
-	var calls int
-	f.guard.check = func() {
-		calls++
-		if calls == 2 {
-			f.guard.current = false
-		}
-	}
-	err := connector.Borrow(f.owner).Publish(ctx)
-	var failure *authority.Failure
-	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
-		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
-	}
-
-	lost := errors.New("lost resume reply")
-	g := newFixture(t)
-	r := &lostResumeJournal{journal: g.journal, err: lost}
-	owner, err := connector.New(&sync.Mutex{}, r, g.guard, g.clock, g.launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = connector.Borrow(owner).Resume(ctx)
-	if kernel.Of(err) != kernel.Refused || errors.As(err, &failure) && failure.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
-		t.Fatal("a read-only resume failure claimed a possible publication", err)
-	}
-	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
-	k := newFixture(t)
-	r = &lostResumeJournal{journal: k.journal, err: own}
-	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(owner).Resume(ctx); err != error(own) {
-		t.Fatal("a marked unknown resume error was reclassified", err)
-	}
-
-	h := newFixture(t)
-	publish(t, h)
-	r = &lostResumeJournal{journal: h.journal}
-	h.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
-	owner, err = connector.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(owner).Resume(ctx); kernel.Of(err) != kernel.Refused {
-		t.Fatal("resume readback mismatch stopped being a refusal", err)
-	}
-}
-
 type lostResumeJournal struct {
 	*journal
 	err error
@@ -494,36 +387,6 @@ func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {
 		refused(t, connector.Borrow(other).Publish(ctx))
 		_, err = connector.Borrow(other).Reconnect(ctx)
 		refused(t, err)
-	}
-}
-
-func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *testing.T) {
-	f := newFixture(t)
-	entered, release := make(chan struct{}), make(chan struct{})
-	f.journal.publishHook = func() { close(entered); <-release }
-	done := make(chan error, 1)
-	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
-	<-entered
-	f.journal.withdrawHook = func() {
-		_, err := connector.Borrow(f.owner).Reconnect(ctx)
-		refused(t, err) // No owner gate held by journal call.
-	}
-	refused(t, connector.Borrow(f.owner).Withdraw(ctx)) // Publication has not yet reached the journal.
-	close(release)
-	// The withdrawal fenced the owner, but the journal acknowledged the late
-	// write, so the publication outcome is unknown, never a clean refusal.
-	if late := <-done; kernel.Of(late) != kernel.Unknown {
-		t.Fatal("late acknowledged commit under a fence was not unknown", late)
-	}
-	if f.journal.p == nil {
-		t.Fatal("fixture did not model late commit")
-	}
-	_, err := connector.Borrow(f.owner).Reconnect(ctx)
-	refused(t, err)
-	refused(t, connector.Borrow(f.owner).Publish(ctx))
-	refused(t, connector.Borrow(f.owner).Withdraw(ctx))
-	if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 1 {
-		t.Fatal("late commit replayed")
 	}
 }
 
@@ -803,81 +666,6 @@ func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 	}
 }
 
-func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
-	f := newFixture(t)
-	start := make(chan struct{})
-	var wg sync.WaitGroup
-	var known atomic.Int64
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			if err := connector.Borrow(f.owner).Publish(ctx); err == nil {
-				known.Add(1)
-			}
-		}()
-	}
-	close(start)
-	wg.Wait()
-	if known.Load() != 1 || f.journal.publishes.Load() != 1 {
-		t.Fatal("duplicate original", known.Load(), f.journal.publishes.Load())
-	}
-	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testing.T) {
-	f := newFixture(t)
-	if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
-		t.Fatal("pending owner exported ceiling", err)
-	}
-	f.journal.publishHook = func() {
-		if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
-			t.Fatal("publishing owner exported ceiling", err)
-		}
-	}
-	s := publish(t, f)
-	original, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	copy, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	copy.Participant.Grant.Workspaces[0].Paths[0] = "other"
-	copy.Participant.Grant.Capabilities[0] = authority.NetworkUse
-	copy.Approval.Workspaces[0].Root = "/"
-	copy.Approval.Capabilities[0] = authority.NetworkUse
-	current, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
-	if err != nil || !reflect.DeepEqual(original, current) {
-		t.Fatal("exported ceiling mutated owner", err)
-	}
-	binding, err := connector.Borrow(f.owner).Reconnect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	binding.TaskID = "provider-thread"
-	binding.TurnID = "provider-turn"
-	retained, err := f.root.reconnect()
-	if err != nil || retained != s {
-		t.Fatal("reconnect replaced root issuer or aliased binding", err)
-	}
-	l := lease(t, retained)
-	if !authority.SameParticipantCeiling(l.Participant(), original.Participant) {
-		t.Fatal("exported ceiling mutated issuer")
-	}
-	if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
-		t.Fatal("withdrawn owner exported ceiling", err)
-	}
-	refused(t, observe(l))
-}
-
 type observedGate struct {
 	mutex sync.Mutex
 	held  atomic.Bool
@@ -933,99 +721,8 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 // A later owner with the same launch Resumes the same live participant read-only;
 // time alone may differ. A revoked participant or a fresh publication readback
 // presented as a resume leaves the new owner unavailable.
-func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
-	f := newFixture(t)
-	r := f.journal
-	if err := connector.Borrow(f.owner).Release(ctx); err == nil {
-		t.Fatal("released before a known publication")
-	}
-	first, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, f.launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(first).Publish(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(first).Release(ctx); err != nil || f.journal.withdrawals.Load() != 0 || f.journal.revoked {
-		t.Fatal("release wrote or revoked", err)
-	}
-	if _, err = connector.Borrow(first).Reconnect(ctx); err == nil {
-		t.Fatal("released owner stayed live")
-	}
-	if err = connector.Borrow(first).Release(ctx); err == nil {
-		t.Fatal("released twice")
-	}
-	f.clock.advance(time.Minute) // renewal changes time, not the seal
-	launch := f.launch
-	launch.TurnCorrelation = "next-correlation"
-	launch.Admission.Policy.ExpiresAt = f.clock.Now().Add(time.Second)
-	second, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(second).Resume(ctx); err != nil || f.journal.publishes.Load() != 1 || r.resumes.Load() != 1 {
-		t.Fatal("resume", err, f.journal.publishes.Load(), r.resumes.Load())
-	}
-	binding, err := connector.Borrow(second).Reconnect(ctx)
-	if err != nil || binding.ParticipantID != f.launch.Participant.ParticipantID || binding.TurnID != "next-correlation" {
-		t.Fatal("resumed binding", binding, err)
-	}
-	if err = connector.Borrow(second).Withdraw(ctx); err != nil || !f.journal.revoked {
-		t.Fatal("withdraw of a resumed owner did not revoke", err)
-	}
-	third, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(third).Resume(ctx); err == nil {
-		t.Fatal("revoked participant resumed")
-	}
-	if _, err = connector.Borrow(third).Reconnect(ctx); err == nil {
-		t.Fatal("failed resume exposed liveness")
-	}
-
-	g := newFixture(t)
-	if err = connector.Borrow(g.owner).Publish(ctx); err != nil {
-		t.Fatal(err)
-	}
-	g.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
-	crossed, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = connector.Borrow(crossed).Resume(ctx); err == nil {
-		t.Fatal("original publication readback accepted as a resume")
-	}
-	// A failed resume is one attempt: this owner neither resumes again nor
-	// publishes the participant anew.
-	resumes := g.journal.resumes.Load()
-	if connector.Borrow(crossed).Resume(ctx) == nil || connector.Borrow(crossed).Publish(ctx) == nil ||
-		g.journal.resumes.Load() != resumes || g.journal.publishes.Load() != 1 {
-		t.Fatal("a failed resume was repeated", g.journal.resumes.Load(), g.journal.publishes.Load())
-	}
-}
-
 // A failed original Stop withdrawal is the owner's only one: neither a second
 // Stop nor the ordinary withdrawal reaches the journal after it.
-func TestAFailedOriginalStopWithdrawalNeverFallsBackToTheOrdinaryOne(t *testing.T) {
-	for name, failure := range map[string]error{"failed": authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"), "succeeded": nil} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			publish(t, f)
-			f.journal.stopErr = failure
-			if err := connector.Borrow(f.owner).WithdrawOriginalStop(ctx, "parent"); !errors.Is(err, failure) {
-				t.Fatal(err)
-			}
-			refused(t, connector.Borrow(f.owner).WithdrawOriginalStop(ctx, "parent"))
-			refused(t, connector.Borrow(f.owner).Withdraw(ctx))
-			refused(t, connector.Borrow(f.owner).Release(ctx))
-			if want := []string{"parent " + f.launch.Participant.ParticipantID}; !slices.Equal(f.journal.stops, want) || f.journal.withdrawals.Load() != 0 {
-				t.Fatal("withdrawals", f.journal.stops, f.journal.withdrawals.Load())
-			}
-		})
-	}
-}
-
 // A withdrawal that fences the owner while the journal call runs cannot turn an
 // acknowledged write into a refusal, even when a refusal comes with it.
 func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testing.T) {

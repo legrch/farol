@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -77,7 +78,7 @@ func For(c *Connector, slot capability.Slot, selected capability.ShellSelection)
 	return Slotted{c: c, slot: slot, selected: selected}
 }
 
-// Run is the self-test run an operation belongs to; temporary until P10.
+// Run is the self-test run an operation belongs to.
 // It never weakens ordinary connector admission or grants process authority.
 type Run struct {
 	// Workspace is the run's one workspace.
@@ -104,13 +105,10 @@ type Attempt struct {
 	participant             string
 	endStart                context.CancelFunc
 	generation              uint64
-	origin                  ConnectorReservationScope
+	execution               command.Execution
 	service                 *Service
 	workspace               ObservationWorkspace
 	capturing               bool
-	publishAttempted        bool
-	result                  *TerminalResult
-	publication             string
 	publicationDone         chan struct{}
 	cancelling              bool
 	cancelUnknown           bool
@@ -118,7 +116,7 @@ type Attempt struct {
 	collectionDone          chan struct{}
 	collectionErr           error
 	auditCommand            AuditCommand
-	// released: the output is in the store only. result then holds the facts
+	// released: the output is in the store only. The result then holds the facts
 	// without it, and service is gone.
 	released *released
 	// earlier: the operation was recorded before this attempt, which therefore
@@ -167,10 +165,10 @@ func (p *Attempt) CollectionErr() error { return p.collectionErr }
 func (p *Attempt) CancelUnknown() bool { return p.cancelUnknown }
 
 // Publication is the acknowledged digest of the published result.
-func (p *Attempt) Publication() string { return p.publication }
+func (p *Attempt) Publication() string { return p.execution.Publication }
 
 // Result is the retained original terminal result, if captured.
-func (p *Attempt) Result() *TerminalResult { return p.result }
+func (p *Attempt) Result() *TerminalResult { return p.execution.Result }
 
 // HasService reports that the attempt's engine was constructed.
 func (p *Attempt) HasService() bool { return p.service != nil || p.released != nil }
@@ -178,17 +176,17 @@ func (p *Attempt) HasService() bool { return p.service != nil || p.released != n
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
+	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.execution.Result != nil, Service: p.HasService(), Published: p.execution.Publication != "",
 		InputUnknown: p.inputUnknown, CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone
 	}
-	if r := p.result; r != nil {
+	if r := p.execution.Result; r != nil {
 		facts.GroupConfirmed = r.Observation.GroupCleanup == CleanupConfirmed
 		facts.DescendantConfirmed = r.Observation.DescendantCleanup == CleanupConfirmed
 		facts.Write = r.Intent.Seal.Write
 	}
-	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil {
+	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.execution.Unacknowledged() || p.collectionDone == nil {
 		facts.Unknown = true
 		return facts
 	}

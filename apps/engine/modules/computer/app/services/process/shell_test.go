@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -13,20 +15,22 @@ import (
 func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
-	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"},
-		Confirm: func(context.Context) error { confirmed++; return nil }}
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"}}
 	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
 		return nil, nil, nil
 	})
-	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
+	confirm := func(context.Context) error { confirmed++; return nil }
+	shell := on.ForShell(confirm, nil)
+	if _, err := shell.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("escaping cwd")
 	}
-	cmd.Input.RelativeCwd, cmd.Run = ".", &Run{Workspace: "other"}
-	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
+	cmd.Input.RelativeCwd = "."
+	shell = on.ForShell(confirm, &Run{Workspace: "other"})
+	if _, err := shell.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("run outside its workspace")
 	}
-	cmd.Run, cmd.Confirm = nil, func(context.Context) error { return errors.New("crossed") }
-	if _, err := on.Shell(context.Background(), cmd); err == nil || err.Error() != "crossed" {
+	shell = on.ForShell(func(context.Context) error { return errors.New("crossed") }, nil)
+	if _, err := shell.Shell(context.Background(), cmd); err == nil || err.Error() != "crossed" {
 		t.Fatal("slot confirmation error was not kept", err)
 	}
 }
@@ -34,11 +38,10 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
-		Confirm: func(context.Context) error { return nil }}
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
 	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
-	})
+	}).ForShell(func(context.Context) error { return nil }, nil)
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
 	}
@@ -46,9 +49,8 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 
 func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 	h := newConnectorHarness(t)
-	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."},
-		Confirm: func(context.Context) error { t.Fatal("the slot was asked"); return nil }}
-	if _, err := For(h.c, h.slot, nil).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
+	if _, err := For(h.c, h.slot, nil).ForShell(func(context.Context) error { t.Fatal("the slot was asked"); return nil }, nil).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
 		t.Fatal("a shell ran without a selection", err)
 	}
 }
@@ -87,8 +89,8 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 					t.Fatal("wrong write classification or lease")
 				}
 				return f.launch, nil, nil
-			})
-			cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{Command: "private", RelativeCwd: "/outside"}, Confirm: func(context.Context) error { return nil }}
+			}).ForShell(func(context.Context) error { return nil }, nil)
+			cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{Command: "private", RelativeCwd: "/outside"}}
 			if _, err := on.Shell(t.Context(), cmd); failureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.claims) != 0 {
 				t.Fatal("stale request reached admission")
 			}
@@ -139,5 +141,60 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 	details, found := projectTerminalDetails(result, AuditCommand{}, func(string) (string, error) { t.Fatal("full output reached filter"); return "", nil }, measured{})
 	if !ok || !found || audit.Mode != "full" || details.Stdout.Text != "" || details.Stderr.Text != "" {
 		t.Fatal("unsafe audit")
+	}
+}
+
+func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
+	h := newConnectorHarness(t)
+	f := h.owned
+	h.slot.lease = f.lease
+	publisher := &publisherDouble{journalDouble: journalDouble{reservation: f.r}, digest: strings.Repeat("c", 64), l: h.l}
+	h.d.Journal = publisher
+	entered, resume := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var selections atomic.Int32
+	shell := For(NewConnector(h.d), h.slot, func(ctx context.Context, lease Execution, _ process.ShellInput) (Prepared, ObservationWorkspace, error) {
+		if selections.Add(1) != 1 || lease != f.lease {
+			return nil, nil, errors.New("unexpected selection")
+		}
+		close(entered)
+		select {
+		case <-resume:
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+		return f.launch, workspaceFixture(f.s, f.lease.execution), nil
+	}).ForShell(func(context.Context) error { return nil }, nil)
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
+	done := make(chan error, 1)
+	go func() {
+		_, err := shell.Shell(ctx, cmd)
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-done:
+		t.Fatal("start ended before selection", err)
+	case <-ctx.Done():
+		t.Fatal("selection did not begin")
+	}
+	out, err := shell.Shell(ctx, cmd)
+	close(resume)
+	unknown(t, err)
+	if err := <-done; err != nil || out != nil {
+		t.Fatal("only the original start should succeed", err)
+	}
+	p := h.l.records["operation"].attempt
+	select {
+	case <-p.collectionDone:
+	case <-ctx.Done():
+		t.Fatal("collection did not finish")
+	}
+	kept := h.inspect(p)
+	if selections.Load() != 1 || len(h.l.claims) != 1 || f.r.calls != 1 || f.launch.calls != 1 ||
+		f.child.waits.Load() != 1 || publisher.publishes != 1 || kept.Publication != publisher.digest ||
+		kept.Result == nil || kept.Result.Observation.Handle != f.child.Handle() {
+		t.Fatal("concurrent start lost or duplicated the original child", kept.CollectionErr)
 	}
 }
