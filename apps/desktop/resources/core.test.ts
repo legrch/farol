@@ -3,14 +3,18 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
+// @ts-expect-error The package producer is plain JavaScript without declarations.
+import { createBuildIdentity } from "../../../tooling/build-identity-contract.mjs";
 import {
   CORE_RESOURCE_ENTRIES,
   declareCoreResources,
-} from "../../tooling/core-resources.mjs";
-import { verifyCoreResources } from "../../apps/desktop/resources/core.ts";
+  // @ts-expect-error The package producer is plain JavaScript without declarations.
+} from "../../../tooling/core-resources.mjs";
+import { verifyCoreResources } from "./core.ts";
+import type { QualificationObservation } from "./metrics";
 
-const roots = [];
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   for (const root of roots.splice(0)) await fs.rm(root, { recursive: true });
@@ -52,10 +56,14 @@ async function fixture() {
       name === "farol-backend" ? binary : `synthetic resource ${name}`,
       { mode: 0o600 },
     );
-  const declared = await declareCoreResources(root, core, identity);
+  const declared: {
+    core: typeof core;
+    files: { path: string; size: number; sha256: string }[];
+    extra?: boolean;
+  } = await declareCoreResources(root, core, identity);
   return { root, identity, core, declared };
 }
-const verify = (f, declared = f.declared) =>
+const verify = (f: Fixture, declared: unknown = f.declared) =>
   verifyCoreResources(f.root, declared, f.core, performance.now() + 2000);
 const refused = { state: "refused", code: "core_resources_unqualified" };
 const expired = { state: "refused", code: "core_resources_deadline_expired" };
@@ -63,13 +71,13 @@ const expired = { state: "refused", code: "core_resources_deadline_expired" };
 describe("compiled core resource closure", () => {
   it("reports only content-free work counters without changing the original budget", async () => {
     const f = await fixture();
-    const observations = [];
+    const observations: QualificationObservation[] = [];
     const deadline = performance.now() + 2000;
     await verifyCoreResources(f.root, f.declared, f.core, deadline, (value) =>
       observations.push(value),
     );
     expect(observations.map((v) => v.event)).toEqual(["begin", "end"]);
-    const final = observations.at(-1);
+    const final = observations.at(-1)!;
     expect(final).toMatchObject({
       stage: "core-resources",
       result: "passed",
@@ -90,7 +98,7 @@ describe("compiled core resource closure", () => {
     async (corrupt) => {
       const f = await fixture();
       if (corrupt) {
-        const first = f.declared.files[0];
+        const first = f.declared.files[0]!;
         await fs.writeFile(
           path.join(f.root, first.path),
           Buffer.alloc(first.size, 9),
@@ -101,8 +109,8 @@ describe("compiled core resource closure", () => {
         maximum = 0,
         opened = 0,
         closed = 0;
-      let release;
-      const firstBatch = new Promise((resolve) => {
+      let release!: () => void;
+      const firstBatch = new Promise<void>((resolve) => {
         release = resolve;
       });
       vi.spyOn(fs, "open").mockImplementation(async (...args) => {
@@ -123,7 +131,7 @@ describe("compiled core resource closure", () => {
             active--;
             closed++;
           },
-        };
+        } as fs.FileHandle;
       });
       const result = verify(f);
       if (corrupt) await expect(result).rejects.toMatchObject(refused);
@@ -137,7 +145,7 @@ describe("compiled core resource closure", () => {
   it("does not let a failing metrics sink hide an integrity refusal", async () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, "preload.cjs"), "changed");
-    const sink = vi.fn(() => {
+    const sink = vi.fn((_value: QualificationObservation) => {
       throw Error("private diagnostic sink failure");
     });
     await expect(
@@ -150,7 +158,7 @@ describe("compiled core resource closure", () => {
       ),
     ).rejects.toMatchObject(refused);
     expect(sink).toHaveBeenCalledTimes(2);
-    expect(sink.mock.calls.at(-1)[0].result).toBe("refused");
+    expect(sink.mock.calls.at(-1)![0].result).toBe("refused");
   });
   it("verifies the producer's complete dependency set without a self-hash cycle", async () => {
     const f = await fixture();
@@ -203,28 +211,28 @@ describe("compiled core resource closure", () => {
     const f = await fixture();
     const read = vi.spyOn(fs, "open");
     for (const change of [
-      (v) => {
+      (v: Fixture["declared"]) => {
         v.core.build.buildId = "other";
       },
-      (v) => {
+      (v: Fixture["declared"]) => {
         v.files.reverse();
       },
-      (v) => {
-        v.files[0].path = "../outside";
+      (v: Fixture["declared"]) => {
+        v.files[0]!.path = "../outside";
       },
-      (v) => {
-        v.files[0].path = "main.cjs";
+      (v: Fixture["declared"]) => {
+        v.files[0]!.path = "main.cjs";
       },
-      (v) => {
-        v.files[0].size = Infinity;
+      (v: Fixture["declared"]) => {
+        v.files[0]!.size = Infinity;
       },
-      (v) => {
-        v.files[0].sha256 = "unknown";
+      (v: Fixture["declared"]) => {
+        v.files[0]!.sha256 = "unknown";
       },
-      (v) => {
-        v.files.push(v.files[0]);
+      (v: Fixture["declared"]) => {
+        v.files.push(v.files[0]!);
       },
-      (v) => {
+      (v: Fixture["declared"]) => {
         v.extra = true;
       },
     ]) {
@@ -269,8 +277,8 @@ describe("compiled core resource closure", () => {
   it("detects replacement of an earlier dependency before final publication", async () => {
     const f = await fixture();
     const original = fs.open.bind(fs);
-    const first = path.join(f.root, f.declared.files[0].path);
-    const last = path.join(f.root, f.declared.files.at(-1).path);
+    const first = path.join(f.root, f.declared.files[0]!.path);
+    const last = path.join(f.root, f.declared.files.at(-1)!.path);
     let changed = false;
     vi.spyOn(fs, "open").mockImplementation(async (file, flags, mode) => {
       if (file === last && !changed) {
