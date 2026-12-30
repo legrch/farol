@@ -110,7 +110,7 @@ func TestAWithdrawalUnderWayActivatesNothing(t *testing.T) {
 	if !withdrawing() {
 		t.Fatal("no withdrawal stands during the wait")
 	}
-	if _, err := h.svc.Commit(ctx, CommitCommand{Fence: 3, Activate: true}); err != nil || h.svc.activation.Active || h.svc.unknown {
+	if _, err := (committing{root: h.svc}).Commit(ctx, CommitCommand{Fence: 3, Activate: true}); err != nil || h.svc.activation.Active || h.svc.unknown {
 		t.Fatal("the settling admission", err, h.svc.activation.Active)
 	}
 	// Even an active bit serves no reader.

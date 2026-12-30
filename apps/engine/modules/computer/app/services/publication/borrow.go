@@ -27,6 +27,14 @@ func (b borrowed) held(q HeldQuery) HeldResult {
 	return *out
 }
 
+// Identity reads the identity for the same root as WithCurrent.
+func (b borrowed) Identity(ctx context.Context, q IdentityQuery) (*IdentityResult, error) {
+	if b.s == nil {
+		return nil, errDependencies
+	}
+	return b.s.Identity(ctx, q)
+}
+
 // Known copies the record's identity and published approval; the caller holds
 // the root state gate.
 func (b borrowed) Known() (wire.Publication, authority.Approval, bool) {
@@ -76,9 +84,9 @@ func (b borrowed) Admission(fence uint64, current peer.CurrentTaskAdmission) pee
 	return b.s.admission(fence, current)
 }
 
-// Commit is Service.Commit.
+// Commit binds the admission installation to the same fence as publication.
 func (b borrowed) Commit(fence uint64, activate bool, install func()) error {
-	_, err := b.s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: activate, Install: install})
+	_, err := (committing{root: b.s, install: install}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: activate})
 	return err
 }
 

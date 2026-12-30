@@ -16,10 +16,10 @@ func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h.svc.known = &Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
 	var seen Current
 	var fence, state bool
-	if _, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(c Current) error {
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(c Current) error {
 		seen, fence, state = c, mutexHeld(&h.fence), mutexHeld(&h.state)
 		return nil
-	}}); err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if !fence || !state || seen.Revision != 3 || !seen.Active || !seen.Exhausted || !seen.Unknown || seen.Known == h.svc.known ||
@@ -27,11 +27,11 @@ func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 		t.Fatal(seen, fence, state)
 	}
 	refused := errors.New("refused")
-	if out, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(Current) error { return refused }}); out != nil || !errors.Is(err, refused) {
-		t.Fatal(out, err)
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(Current) error { return refused }); !errors.Is(err, refused) {
+		t.Fatal(err)
 	}
-	if out, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{}); out != nil || !errors.Is(err, errUnavailable) {
-		t.Fatal(out, err)
+	if err := Borrow(h.svc).WithCurrent(context.Background(), nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
 	}
 	if mutexHeld(&h.fence) || mutexHeld(&h.state) {
 		t.Fatal("gate left held")

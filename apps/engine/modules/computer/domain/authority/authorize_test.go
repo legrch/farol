@@ -169,3 +169,32 @@ func TestAgentWorkWithoutCommandsOnlyReadsTheApprovedFolder(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFullGrantCannotStartOrRenewAfterCommandsNarrow(t *testing.T) {
+	a, admission, _ := fixtures(t)
+	a.Commands, a.Network = FullCommands, ApprovedNetwork
+	admission.Commands, admission.Network = a.Commands, a.Network
+	a.Workspaces[0].GitHistoryApproved = true
+	a.Workspaces[0].GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+	grant, err := Derive(a, admission, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Create(*grant, ParticipantAdmission{ParticipantID: "main", Role: Main, MutationOwnership: TaskOwnership})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, network := action(*p, Shell, "/work/a"), action(*p, NetworkUse, "")
+	if AuthorizeComputer(*p, a, shell, now) != nil || AuthorizeComputer(*p, a, network, now) != nil || !AgentWork(*p, a, "work", "/work", now).Allowed() {
+		t.Fatal("full grant was never live")
+	}
+	a.Commands, a.Network = WorkspaceCommands, NoNetwork
+	failure(t, AuthorizeComputer(*p, a, shell, now), "AUTHORITY_COMMAND_DENIED", "computer-policy")
+	failure(t, AuthorizeComputer(*p, a, network, now), "AUTHORITY_NETWORK_DENIED", "computer-policy")
+	if AgentWork(*p, a, "work", "/work", now).Allowed() {
+		t.Fatal("agent retained full shell")
+	}
+	if renewed, err := Reissue(a, admission, now, TaskGrantLifetime); renewed != nil || err == nil {
+		t.Fatal("full grant was renewed", renewed, err)
+	}
+}

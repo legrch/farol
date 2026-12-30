@@ -12,8 +12,8 @@ import (
 // LeaseQuery names the receipt one Settings call reads under.
 type LeaseQuery struct{ Publication wire.Publication }
 
-// LeaseResult is the lease of the current publication.
-type LeaseResult struct{ Lease *Lease }
+// LeaseResult pins the original approval for the requested receipt.
+type LeaseResult struct{ Approval authority.Approval }
 
 // Lease takes the lease of the record whose receipt is exactly the queried
 // one. An unknown root, no record and any other receipt refuse. Taking a lease
@@ -30,7 +30,15 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 	if snapshot.Unknown || p == nil || p.Publication != q.Publication {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &LeaseResult{Lease: &Lease{root: s, known: Known{Publication: p.Publication, Approval: p.Approval}}}, nil
+	return &LeaseResult{Approval: p.Approval}, nil
+}
+
+func (s *Service) lease(ctx context.Context, publication wire.Publication) (*Lease, error) {
+	out, err := s.Lease(ctx, LeaseQuery{Publication: publication})
+	if err != nil {
+		return nil, err
+	}
+	return &Lease{root: s, publication: publication, approval: out.Approval}, nil
 }
 
 // Lease is the fixed Settings lease over one current publication. One Settings
@@ -39,10 +47,11 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 // that revision while the native result is being prepared. No Task or Turn is
 // created for a Settings action, and no request path becomes an approval.
 type Lease struct {
-	root     *Service
-	known    Known
-	revision uint64
-	observed bool
+	root        *Service
+	publication wire.Publication
+	approval    authority.Approval
+	revision    uint64
+	observed    bool
 }
 
 // WithCurrent runs inspect over an independent copy of the owner approval
@@ -57,24 +66,24 @@ func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	// projection under this barrier. Never expose an unacknowledged new expiry.
 	s.projection.RLock()
 	defer s.projection.RUnlock()
-	fence, err := strconv.ParseUint(l.known.Publication.Fence, 10, 64)
+	fence, err := strconv.ParseUint(l.publication.Fence, 10, 64)
 	if err != nil || fence == 0 {
 		return s.unavailable()
 	}
-	published, err := strconv.ParseUint(l.known.Publication.StoreRevision, 10, 64)
+	published, err := strconv.ParseUint(l.publication.StoreRevision, 10, 64)
 	if err != nil || published == 0 {
 		return s.unavailable()
 	}
 	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
-		_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
+		return Borrow(s).WithCurrent(ctx, func(held Current) error {
 			identity := s.identity()
 			if held.Unknown || held.Exhausted || held.Withdrawing || held.Revision != fence ||
-				held.Known == nil || held.Known.Publication != l.known.Publication ||
+				held.Known == nil || held.Known.Publication != l.publication ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
 				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
-				status.Generation != l.known.Approval.Generation ||
-				!authority.SameApprovalPolicy(*current, l.known.Approval) ||
+				status.Generation != l.approval.Generation ||
+				!authority.SameApprovalPolicy(*current, l.approval) ||
 				!current.ExpiresAt.Equal(held.Known.CurrentApproval().ExpiresAt) || ctx.Err() != nil {
 				return s.unavailable()
 			}
@@ -90,7 +99,6 @@ func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 			l.revision, l.observed = revision, true
 			copy := current.Clone()
 			return inspect(&copy)
-		}})
-		return err
+		})
 	})
 }

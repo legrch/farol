@@ -162,7 +162,7 @@ func (s *ComputerIngress) compose() (err error) {
 	if err != nil {
 		return err
 	}
-	s.published = publicationct.New(s.root)
+	s.published = publicationct.New(publication.Borrow(s.root))
 	s.intents, s.route, err = ComputerIntents(s.held, s.root)
 	return err
 }

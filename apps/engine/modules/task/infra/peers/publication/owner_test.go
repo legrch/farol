@@ -37,6 +37,20 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	if got, err := (Owners{Grants: late}).Owner(ctx, binding); got != nil || err != task.ErrUnavailable {
 		t.Fatal("an expired route is a way", got)
 	}
+	live := source.current
+	for name, change := range map[string]func(*publicationct.Current){
+		"withdrawing": func(c *publicationct.Current) { c.Withdrawing = true },
+		"withdrawn":   func(c *publicationct.Current) { c.Revision++ },
+		"unknown":     func(c *publicationct.Current) { c.Unknown = true },
+		"exhausted":   func(c *publicationct.Current) { c.Exhausted = true },
+	} {
+		source.current = live
+		change(&source.current)
+		scratch.opens = 0
+		if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+			t.Error(name, got, err, scratch.opens)
+		}
+	}
 	source.current = publicationct.Current{Revision: 4}
 	scratch.opens = 0
 	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {

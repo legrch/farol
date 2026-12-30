@@ -88,7 +88,7 @@ func (s *ComputerIngress) shared() rootinfra.Root {
 // publishOver gives the root its publication service over held.
 func (s *ComputerIngress) publishOver(held rootinfra.Root) (err error) {
 	s.root, s.operations, err = container.ComputerPublication(held)
-	s.published = publicationct.New(s.root)
+	s.published = publicationct.New(publication.Borrow(s.root))
 	return err
 }
 

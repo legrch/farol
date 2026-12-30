@@ -36,11 +36,11 @@ func newLeasing(t *testing.T) *leasing {
 
 func (h *leasing) lease(t *testing.T) *Lease {
 	t.Helper()
-	out, err := h.svc.Lease(context.Background(), LeaseQuery{Publication: leasePublication})
+	out, err := h.svc.lease(context.Background(), leasePublication)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Lease
+	return out
 }
 
 func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
@@ -131,6 +131,7 @@ func TestLeaseAcceptsOnlyAcknowledgedRenewals(t *testing.T) {
 func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 	for name, change := range map[string]func(*leasing){
 		"unknown":        func(h *leasing) { h.svc.unknown = true },
+		"withdrawing":    func(h *leasing) { h.svc.bar() },
 		"exhausted":      func(h *leasing) { h.svc.activation.Exhausted = true },
 		"fence":          func(h *leasing) { h.svc.activation.Revision = 2 },
 		"no record":      func(h *leasing) { h.svc.known = nil },
@@ -170,8 +171,8 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 	} {
 		h := newLeasing(t)
 		h.svc.known.Publication = publication
-		out, err := h.svc.Lease(context.Background(), LeaseQuery{Publication: publication})
-		if err != nil || out.Lease.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
+		out, err := h.svc.lease(context.Background(), publication)
+		if err != nil || out.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
 			t.Fatal(name, "read", err, h.ownerReads)
 		}
 	}

@@ -62,10 +62,10 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 		},
 		"current": func(t *testing.T, h *harness) *Known {
 			var known *Known
-			if _, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(c Current) error {
+			if err := Borrow(h.svc).WithCurrent(context.Background(), func(c Current) error {
 				known = c.Known
 				return nil
-			}}); err != nil {
+			}); err != nil {
 				t.Fatal(err)
 			}
 			return known
