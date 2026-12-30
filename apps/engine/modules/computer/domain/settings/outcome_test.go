@@ -125,7 +125,7 @@ var ends = map[string]func(State) (Delta, error){
 
 var keeps = map[string]func(State) (Delta, error){
 	"check the other folder": func(s State) (Delta, error) {
-		return Check(s, CheckCommand{WorkspaceID: "b", ExpectedGeneration: s.Computer.Generation, Success: true, RootIdentity: pair, At: "later"})
+		return Check(s, CheckCommand{WorkspaceID: "b", Expected: s.Evidence(s.Folder("b")), ExpectedGeneration: s.Computer.Generation, Success: true, RootIdentity: pair, At: "later"})
 	},
 	"another unknown write": func(s State) (Delta, error) { return MarkUnknown(s, "b") },
 	"drift": func(s State) (Delta, error) {

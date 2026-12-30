@@ -76,7 +76,7 @@ func TestAFolderThatCannotBeMeasuredKeepsItsEvidence(t *testing.T) {
 			t.Fatalf("%s: %+v %v", name, result, w.calls)
 		}
 		state, _ := s.state(context.Background())
-		if find(state, folderA).AccessCheck == nil || find(state, folderC).AccessCheck != nil {
+		if state.Folder(folderA).AccessCheck == nil || state.Folder(folderC).AccessCheck != nil {
 			t.Fatal(name, "the wrong evidence was withdrawn")
 		}
 	}
@@ -115,7 +115,7 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 		}
 	}
 	state, _ := s.state(context.Background())
-	if find(state, folderA).AccessCheck == nil || find(state, folderC).AccessCheck != nil {
+	if state.Folder(folderA).AccessCheck == nil || state.Folder(folderC).AccessCheck != nil {
 		t.Fatal("the wrong evidence was withdrawn")
 	}
 	if w.looked.Load() != 1 || !slices.Contains(bounds, 20*time.Second) {

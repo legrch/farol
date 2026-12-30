@@ -29,10 +29,11 @@ func (g Guide) ApplyGuide(ctx context.Context, step access.Step) capability.Guid
 	if err != nil || result == nil {
 		return capability.GuideOutcome{Status: "unknown"}
 	}
+	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
 	if result.Verified != nil {
 		g.report(result.Verified.Drift)
+		answer.Binding = result.Verified.Binding
 	}
-	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
 	switch result.Status {
 	case Done:
 		answer.Status = "done"

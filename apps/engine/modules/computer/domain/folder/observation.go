@@ -1,6 +1,19 @@
 package folder
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+import (
+	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
+)
+
+// Binding identifies the first binding acknowledged during one verification.
+// The verification itself can advance the generation again.
+type Binding struct {
+	WorkspaceID, CheckID           string
+	RootIdentity                   authority.RootIdentity
+	Generation, VerifiedGeneration uint64
+}
 
 // Drift is how a saved folder compares with the directory now at its path. It
 // is an observation: folders are bound by path, so it never rebinds, refuses or
@@ -26,6 +39,41 @@ func Classify(bound, measured *authority.RootIdentity) Drift {
 		return Renumbered
 	}
 	return Same
+}
+
+// ValidCheck accepts the optional correlation ID of a folder check.
+func ValidCheck(id, build string, root authority.RootIdentity) bool {
+	return (id == "" || Identifier(id)) && Digest(build) && Measured(root)
+}
+
+// WithCheck binds an unbound folder on its first verification. Later checks
+// retain that binding even when the device has been renumbered.
+func WithCheck(w snapshot.Workspace, check snapshot.AccessCheck) snapshot.Workspace {
+	if w.RootIdentity == nil {
+		w.RootIdentity = new(check.RootIdentity)
+	} else {
+		check.RootIdentity = *w.RootIdentity
+	}
+	w.AccessCheck = &check
+	return w
+}
+
+// Checked requires an explicit check for this build, generation and binding.
+func Checked(w snapshot.Workspace, generation uint64, build string) bool {
+	c := w.AccessCheck
+	return c != nil && c.ComputerGeneration == generation && c.BuildID == build &&
+		w.RootIdentity != nil && c.RootIdentity == *w.RootIdentity
+}
+
+// SameLayout is the exact Git layout an unattended check may confirm.
+func SameLayout(a, b *authority.GitMetadata) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// Primary reports a checkout whose Git history stays inside its root.
+func Primary(root string, git *authority.GitMetadata) bool {
+	inside := strings.TrimSuffix(root, "/") + "/.git"
+	return git != nil && git.GitDirectory == inside && git.CommonDirectory == inside
 }
 
 // Match is one matching line.

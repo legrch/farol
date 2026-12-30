@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func measured(d *document.Object, s Step) *document.Object {
@@ -141,8 +142,19 @@ func TestMutation(t *testing.T) {
 func TestLegacyCheck(t *testing.T) {
 	d, _ := fixture(t, "a", "b")
 	d = measured(d, Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "receipt"})
-	w := folder(d, "a").Without("accessCheck")
-	if !checked(d, w, "build") || checked(d, w.With("accessCheck", nil), "build") || checked(d, folder(d, "b"), "build") {
-		t.Fatal("only a missing member on the verified folder inherits its check")
+	for _, cleared := range []bool{false, true} {
+		saved := editFolder(d, "a", func(w *document.Object) *document.Object {
+			if cleared {
+				return w.With("accessCheck", nil)
+			}
+			return w.Without("accessCheck")
+		})
+		state, err := settings.Read(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if checked(saved, state, *state.Folder("a"), "build") == cleared || checked(saved, state, *state.Folder("b"), "build") {
+			t.Fatal("only a missing member on the verified folder inherits its check")
+		}
 	}
 }
