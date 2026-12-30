@@ -169,6 +169,11 @@ export function createIpc(ports: IpcPorts) {
         ? readRetiredRepliesView(() => desktopGoCore(), value)
         : { error: "IPC_SENDER_DENIED" },
     );
+    ipcMain.handle(channels.agents, (event, value: unknown) =>
+      isTrustedIpcSender(event, window()) && !desktopAdmission.closed()
+        ? (desktopGoCore()?.agents.ask(value) ?? null)
+        : null,
+    );
     ipcMain.handle(channels.task, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? runProductTaskCommand(value)

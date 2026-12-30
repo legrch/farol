@@ -77,7 +77,7 @@ func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 	}
 	stored = slices.DeleteFunc(slices.Clone(stored), func(found repo.ProfileTask) bool { return !o.owns(found.Snapshot.Task) })
 	idle := func(found repo.ProfileTask) int {
-		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding.Writer, found.Snapshot.Pending) {
+		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding.Writer, found.Snapshot.Pending, found.ReleasedAt != 0) {
 			return 0
 		}
 		return 1
@@ -89,7 +89,10 @@ func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
 	rows := []OwnedRow{}
 	for _, found := range stored[:min(len(stored), maxRows)] {
 		t := found.Snapshot.Task
-		out := OwnedRow{Row: row(found), Folder: t.Binding.Writer.Path, StartedAt: found.Started, SeenAt: found.Seen}
+		out := OwnedRow{Row: row(found), Folder: t.Binding.Writer.Path, StartedAt: found.Started, SeenAt: found.Seen, ReleasedAt: found.ReleasedAt}
+		if id := found.Release.OperationID; id != "" && !o.d.Lifetime.Claimed(id) {
+			out.Release = found.Release
+		}
 		if over(found) {
 			out.Reported = found.Reported
 		}
@@ -122,6 +125,8 @@ type OwnedRow struct {
 	StartedAt, SeenAt uint64
 	Reported          task.Lifecycle
 	CanStop           bool
+	Release           task.Release
+	ReleasedAt        uint64
 }
 
 // over says that the report of Codex ends what the task still reads as running.

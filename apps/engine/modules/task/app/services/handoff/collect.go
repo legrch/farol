@@ -61,6 +61,7 @@ func (r *Run) signal() {
 // publication or dispatch gives unfinished work a bounded window, never a new execution.
 func (r *Run) collect(ctx context.Context, s *Service) {
 	defer r.leave(false)
+	var next CollectCommand
 	for {
 		select {
 		case <-ctx.Done():
@@ -85,30 +86,33 @@ func (r *Run) collect(ctx context.Context, s *Service) {
 				continue
 			}
 			read, cancel := r.within(window, r.clock.Now().Add(collectionRead))
-			out, err := s.Collect(read, CollectCommand{})
+			out, err := s.Collect(read, next)
 			cancel()
 			if err != nil || !out.Unfinished {
 				break
 			}
+			next.After = out.Last
 		}
 		end()
 	}
 }
 
-type CollectCommand struct{}
+type CollectCommand struct{ After string }
 
 type CollectResult struct {
 	// Unfinished also covers a busy turnstile. Only a later look can tell.
 	Unfinished bool
+	Last       string
 }
 
-// Collect only observes the current publication's unfinished work. The journal
-// admits at most one such task in a folder. A terminal event alone cannot
+// Collect only observes the current publication's unfinished work. A released
+// start can coexist with a new one. Rotate in task ID order so a missing
+// turn cannot starve the next task. A terminal event alone cannot
 // establish the final text, and a missing turn is never an invitation to send.
-func (s *Service) Collect(ctx context.Context, _ CollectCommand) (*CollectResult, error) {
+func (s *Service) Collect(ctx context.Context, c CollectCommand) (*CollectResult, error) {
 	release := s.d.Lifetime.TryHold(ctx)
 	if release == nil {
-		return &CollectResult{Unfinished: true}, nil
+		return &CollectResult{Unfinished: true, Last: c.After}, nil
 	}
 	defer release()
 	rows, err := s.d.Journal.List(ctx)
@@ -116,7 +120,8 @@ func (s *Service) Collect(ctx context.Context, _ CollectCommand) (*CollectResult
 		return nil, task.ErrUnknown
 	}
 	var grant *capability.HandoffGrant
-	for _, row := range rows {
+	first, chosen, count := -1, -1, 0
+	for index, row := range rows {
 		before := row.Snapshot
 		t := before.Task
 		if t.Parent != (task.Parent{}) || t.Admission.Binding.OwnerID != s.d.Origin.OwnerID ||
@@ -132,11 +137,24 @@ func (s *Service) Collect(ctx context.Context, _ CollectCommand) (*CollectResult
 		if !s.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
 			continue
 		}
-		now, _, err := s.refresh(ctx, grant, &before)
-		if err != nil {
-			return nil, err
+		count++
+		if first < 0 {
+			first = index
 		}
-		return &CollectResult{Unfinished: now.Pending != "" || now.Task.Lifecycle == task.Running}, nil
+		if chosen < 0 && t.ID > c.After {
+			chosen = index
+		}
 	}
-	return &CollectResult{}, nil
+	if chosen < 0 {
+		chosen = first
+	}
+	if chosen < 0 {
+		return &CollectResult{}, nil
+	}
+	before := rows[chosen].Snapshot
+	now, _, err := s.refresh(ctx, grant, &before)
+	if err != nil {
+		return nil, err
+	}
+	return &CollectResult{Unfinished: now.Pending != "" || now.Task.Lifecycle == task.Running || count > 1, Last: before.Task.ID}, nil
 }

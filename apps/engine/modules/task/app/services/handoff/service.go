@@ -670,6 +670,7 @@ type calls interface {
 // ownedTasks are the operations of one lifetime for its owner.
 type ownedTasks interface {
 	List(context.Context) ([]OwnedRow, error)
+	Release(context.Context, ReleaseCommand) (*ReleaseResult, error)
 	Stop(context.Context, OwnerStop) (*StopResult, error)
 }
 
@@ -986,14 +987,14 @@ func (s *Service) idle(ctx context.Context, grant *capability.HandoffGrant) erro
 	folder := grant.Selection.Binding().Writer
 	for _, found := range stored {
 		t := found.Snapshot.Task
-		if !t.Occupies(folder, found.Snapshot.Pending) {
+		if !t.Occupies(folder, found.Snapshot.Pending, found.ReleasedAt != 0) {
 			continue
 		}
 		if !s.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
 			return task.ErrBusy
 		}
 		// It may have ended since anybody looked.
-		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending) {
+		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
 			return task.ErrBusy
 		}
 	}

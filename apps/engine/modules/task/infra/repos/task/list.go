@@ -35,7 +35,12 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	rows := make([]repo.ProfileTask, 0, len(image.Tasks))
 	for _, id := range slices.Sorted(maps.Keys(image.Tasks)) {
 		snapshot := image.Tasks[id]
-		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: image.Operations[snapshot.Pending].Intent.Action, Started: started[id], Seen: seen[id],
+		op := image.Operations[snapshot.Pending]
+		var target task.Release
+		if op.Released.At == 0 && snapshot.Task.Releasable(op.Intent.Action, op.Lineage) {
+			target = op.target(image.Revision)
+		}
+		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: op.Intent.Action, Release: target, ReleasedAt: op.Released.At, Started: started[id], Seen: seen[id],
 			Reported: image.Operations[snapshot.Task.DispatchID].Events.Reported()})
 	}
 	return rows, nil

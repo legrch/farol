@@ -6,16 +6,17 @@ the Task journal. An authorized participant can find them across chats.
 
 ## Where it is composed
 
-The ordinary native desktop launch selects `see` and `JournalOnly`. It offers
-saved work through the connector. It enables neither starts nor background
-collection and omits the separate `codex_selected_thread_read` history tool.
-Before ordinary starts can be enabled, the owner must be able to release a
-folder held by an unresolved operation. That recovery action is still pending.
-The explicit compositions below have source and fixture coverage. Packaged,
-installed and live provider qualification belong to the host.
-Without `see` the connector offers no handoff methods. The host pipe alone
-serves `task.owner.list` and `task.owner.stop` for [the owner](#the-owner)
-independently of connector rights.
+The ordinary native desktop launch selects `see`, `create` and `JournalOnly`.
+It offers saved work and qualified starts through the connector. It collects
+unfinished work in the background. `JournalOnly` leaves out the separate
+`codex_selected_thread_read` history tool. Message, continue and stop are
+available to a connector only under explicit `control`. Without `see` the
+connector offers no handoff methods. Packaged, installed and live provider
+qualification belong to the host.
+
+Only the host pipe serves `task.owner.list`, `task.owner.stop` and
+`task.owner.release` for [the owner](#the-owner), independently of connector
+rights.
 
 The methods are the typed contract `api/proto/task/v1/handoff.proto`, served by
 `task/inbound/rpc/handoff`, which only decodes, asks once and encodes. What is checked
@@ -108,7 +109,8 @@ and last before the write to Codex. What the started turn reports later is store
 under the grant alone.
 
 One thing is told across grants. A create is refused with `TASK_PROJECT_BUSY`
-while a task writes to the same folder, or may, whoever started it. A folder
+while a task writes to the same folder, or may, whoever started it. The
+owner can release the folder of an unresolved start as described below. A folder
 inside that one or around it counts as the same: `/a/b` and `/a/b/c` exclude each
 other, `/a/b` and `/a/bc` do not. A worktree below its project is such a folder.
 Paths that differ in letter case only are different, as for a grant. The journal
@@ -124,7 +126,7 @@ share a folder.
 A list always comes from the journal. When the journal cannot tell whether
 its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`. Journal-only status
 and result return saved progress. A running or pending row has `Observed` false.
-An explicit `create` composition with the message proof can refresh a running
+A `create` composition with the message proof can refresh a running
 turn or settle pending work, as can an authorized `control` composition. If
 Codex cannot be verified or another call holds the turn, the response gives
 saved progress with `Observed` false and no unverified evidence.
@@ -210,12 +212,14 @@ pending operation. Lists and operation reads consult only the journal.
 A foreground read ends with its call. A lost reused connection can be replaced
 once for a read. No observer resends an effect.
 
-In an explicit `see` plus `create` or `control` composition, the first handoff
+In a `see` plus `create` or `control` composition, the first handoff
 opening by the owner or connector starts one background reader. Opening,
 dispatch (including a lost reply), successful publication, amendment and
 restoration wake it. Wakes coalesce. Each wake grants a window of up to 12
 hours with a 10-second pause before each look and at most 8 seconds per read.
-Every attempt obtains a fresh grant for unfinished work. A missing proof in
+Every attempt obtains a fresh grant for unfinished work. When several
+tasks qualify, the reader takes one per look in rotating task ID order.
+A released start still gets a look alongside the next agent. A missing proof in
 the create-only composition or a mismatched selection sends nothing. The
 reader sleeps when no eligible work remains or it cannot establish authority
 or read the journal. Retirement cancels the reader. It never dispatches work.
@@ -256,8 +260,8 @@ schema. A Codex whose schema was read and gives no ID back shows nothing, and it
 lost message is never known once the turn has ended.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
-took. Such a create or continue stays pending, is never sent again and keeps its
-folder. Status says so with three fields: `Pending` names it, the task is not
+took. Such a create or continue stays pending and is never sent again. It holds its folder until the owner
+releases it or the turn is seen to end. Status says so with three fields: `Pending` names it, the task is not
 `Observed`, and no action is offered. A controller can settle it by finding
 the turn. If the request was lost on its way to Codex, the operation stays
 pending. The journal stores no intent timestamp, so restarting the machine
@@ -303,9 +307,9 @@ whether its last write arrived takes no stop until the engine is started again.
 
 ## The owner
 
-The owner of the tasks has two methods on the host pipe, `task.owner.list` and
-`task.owner.stop`. They ask no right, lease or publication of a slot, and the
-connector cannot be configured with either.
+Home shows the owner's coding agents. List, Stop and Release folder use the
+host pipe. None needs a slot right, lease or publication. No connector can
+offer them.
 
 - **List** reads the journal and asks no provider. It has every task of the owner
   that has no Chat parent, whatever folder or model is granted now, at most 50:
@@ -314,6 +318,25 @@ connector cannot be configured with either.
   is the end Codex reported of the current turn while nobody looked. It stands
   only beside a `lifecycle` of `running` with no create, continue or resume
   pending, and `canStop` is then false.
+- **Release folder** is offered for a pending create with a recorded thread
+  or a pending continue, without a known new turn. The owner confirms that
+  the agent may still be changing files. The window sends the exact
+  `release` selection from that row to `task.owner.release`. It names the
+  task and original operation, a fingerprint of the exact task and admission
+  bindings, and the revision of the whole journal. The original dispatch
+  cannot be in progress. The journal compares the selection and writes the
+  release time and selected revision on that operation in one update. A
+  stale selection changes nothing. Repeating the same selection answers
+  the recorded time, even after a restart.
+
+  The task stays pending and its outcome unknown. The row shows
+  `releasedAt` instead of another release. No provider is contacted and
+  nothing is stopped. A different operation can start in the folder under
+  the usual checks. The old ID never dispatches again. Observation still
+  records a late proof on the original operation. A proven running turn
+  occupies the folder again and can be stopped as usual, even if a newer
+  agent also runs there. The optional record is absent in old journals.
+
 - **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
   new operation ID for every press. It is the stop described above, with the same
   proofs of the task and the same rules for a lost answer. Over any way Codex is
@@ -329,8 +352,8 @@ connector cannot be configured with either.
   `TASK_OUTCOME_UNKNOWN`.
 
 `startedAt` and `seenAt` are the first and last reports of Codex that the journal
-retains. It stores no other time, so either may be missing, and rows without one
-come last in the order of their IDs.
+retains. Either may be missing. The owner release time is separate and does not
+change the order of provider reports.
 
 A stop needs a way to Codex, which `HandoffOwners` gives. It is no permission.
 While a current route names the folder, model and policy of the task and carries
@@ -373,8 +396,8 @@ there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 ## Restarts
 
 A restart preserves recorded work and unresolved claims. It never repeats a
-start. The ordinary launch reads the saved journal on demand. In an explicit
-start-capable launch the first handoff opening resumes collection, even if
+start. The ordinary launch reads the saved journal on demand. The first
+handoff opening resumes collection in a start-capable launch, even if
 the previous caller disconnected. A later proof or restored publication
 wakes that reader without another handoff call. Quit ends observation without
 waiting for the provider turn to finish.
@@ -385,7 +408,7 @@ Create and continue need the message proof of the published Codex, stop needs it
 interrupt proof; a Codex without one has that action refused by name, and keeps
 the rest. Both are read from the schema the Codex generates when the host is
 checked. They are saved nowhere: the engine holds the last ones measured,
-also for the owner's stop. Only an explicit start-capable launch adds them
+also for the owner's stop. A start-capable launch adds them
 to publications of the same executable. After a restart each action waits for
 its required proof. Saved answers remain readable throughout. A create-only
 grant needs the message proof before it can observe. A full controller can
@@ -430,15 +453,8 @@ nothing. A check of the owner's recorded meanwhile stands. The first schema proo
 - A way to Codex for the owner's stop after a restart of the engine with the
   route gone: nothing saved names the socket of the task.
 - A stored time of a task, so that the list is in the order of creation.
-- An end for a create or a continue that was lost on its way to Codex, as told
-  under Lost answers. An engine that ends between storing one and sending it leaves
-  the same: the outcome is rightly unknown, and the task keeps its folder for good.
-  **Ordinary starts stay disabled** until an owner-only action can explicitly
-  release occupancy for the exact unresolved operation. Release must preserve
-  the unknown outcome and original lineage. Neither expiry nor a restart can
-  release the folder or permit a second dispatch.
 - A proof on a real Codex that `turn/interrupt` honours its `turnId`, so that a stop
   that comes just after its turn ended never ends the next turn of the thread. It
   matters most over a way that cannot tell a newer turn from an older one. The
   schema says that the field is there, not what Codex does with it. **This is a
-  condition for switching the feature on.**
+  condition for enabling connector stop in the ordinary launch.**

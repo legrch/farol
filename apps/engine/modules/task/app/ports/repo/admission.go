@@ -44,6 +44,8 @@ type AdmissionJournal interface {
 	Unreadable() bool
 	// List names every retained task and changes nothing.
 	List(context.Context) ([]ProfileTask, error)
+	// Release compares the owner's exact selection and records only its time.
+	Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error)
 }
 
 // SelectedJournal is one immutable trusted route on the task's owning journal.

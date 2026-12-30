@@ -17,19 +17,20 @@
 
 The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
 `--codex-read-host` and `--codex-read-temp`. Go validates the pair together.
-The ordinary native launch enables [handoff](handoff.md) journal reads for
-authorized connector participants. It leaves starts, background collection
-and separate provider history off. Saved work remains readable after command
-withdrawal while the folder and binding still qualify. Owner list and stop
-use the host pipe independently.
+The ordinary native launch enables [handoff](handoff.md) reads and starts
+for authorized connector participants. Starts require Full command access,
+no exclusions, a qualified live project and the message proof. Separate
+provider history and connector controls remain off. Saved work remains
+readable after command withdrawal while the folder and binding still qualify.
 
-Explicit Create or Control composition supports starts with Full command
-access, no exclusions and the required proofs. Its reader wakes on opening,
-dispatch, publication, amendment and restoration. It checks a fresh grant
-after each 10-second pause, with 8 seconds per read and up to 12 hours per
-window. Ordinary starts require an owner action to release a folder held by
-an unresolved operation. That action is still pending. Source tests leave
-packaged, installed and live qualification to the host.
+Home lists agents and offers Stop and Release folder over the owner pipe.
+Release frees the folder of an exact unresolved start without settling it,
+sending a stop or allowing a second dispatch. A late observation of a
+running turn restores occupancy. The reader rotates across unfinished
+tasks, including released starts. It wakes on opening, dispatch,
+publication, amendment and restoration. It checks a fresh grant after each
+10-second pause, with 8 seconds per read and up to 12 hours per window.
+Source tests leave packaged, installed and live qualification to the host.
 
 The pure configured-model decision is selected through Go on the desktop's
 Task setup path; see the model-policy contract above. It opens no Task or

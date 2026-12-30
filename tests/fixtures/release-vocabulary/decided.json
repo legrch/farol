@@ -1179,6 +1179,14 @@
   ],
   "task-journal": [
     {
+      "why": "The optional Released record stores the time and journal revision of an explicit owner release. Old journals retain their canonical bytes. The owner accepts that an earlier reader can refuse a journal after release.",
+      "added": ["At", "Released"]
+    },
+    {
+      "why": "Release and ReleasedAt are computed list fields for the owner window. The journal stores neither projection.",
+      "added": ["Release", "ReleasedAt"]
+    },
+    {
       "why": "Fields of what the retained events of a task tell, which is computed on a read and not stored.",
       "added": ["Reported", "Seen", "Started"]
     },

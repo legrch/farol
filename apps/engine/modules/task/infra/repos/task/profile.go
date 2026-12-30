@@ -28,6 +28,10 @@ func (p *Profile) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	return p.Journal.List(ctx)
 }
 
+func (p *Profile) Release(ctx context.Context, owner string, target taskdomain.Release, at uint64) (uint64, error) {
+	return p.Journal.Release(ctx, owner, target, at)
+}
+
 func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
 	return p.Journal.Lookup(ctx, operationID)
 }

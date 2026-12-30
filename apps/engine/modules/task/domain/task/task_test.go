@@ -59,11 +59,11 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 		}
 	}
 	for lifecycle, pending := range map[Lifecycle]string{Running: "", Unknown: "", Completed: "operation"} {
-		if !(Task{Binding: b, Run: Run{Lifecycle: lifecycle}}).Occupies(renumbered.Writer, pending) {
+		if !(Task{Binding: b, Run: Run{Lifecycle: lifecycle}}).Occupies(renumbered.Writer, pending, false) {
 			t.Fatal("the folder is free beside", lifecycle, pending)
 		}
 	}
-	if (Task{Binding: b, Run: Run{Lifecycle: Completed}}).Occupies(root, "") || (Task{Binding: b, Run: Run{Lifecycle: Running}}).Occupies(Root{Path: "/other"}, "") {
+	if (Task{Binding: b, Run: Run{Lifecycle: Completed}}).Occupies(root, "", false) || (Task{Binding: b, Run: Run{Lifecycle: Running}}).Occupies(Root{Path: "/other"}, "", false) {
 		t.Fatal("the folder is taken by nobody")
 	}
 }
@@ -82,11 +82,11 @@ func TestATaskOccupiesTheFoldersInsideAndAroundItsOwn(t *testing.T) {
 	} {
 		for _, pair := range [][2]string{{c.one, c.other}, {c.other, c.one}} {
 			running := Task{Binding: Binding{Writer: Root{Path: pair[0]}}, Run: Run{Lifecycle: Running}}
-			if running.Occupies(Root{Path: pair[1]}, "") != c.want {
+			if running.Occupies(Root{Path: pair[1]}, "", false) != c.want {
 				t.Fatal(pair, "want", c.want)
 			}
 			running.Lifecycle = Completed
-			if running.Occupies(Root{Path: pair[1]}, "") {
+			if running.Occupies(Root{Path: pair[1]}, "", false) {
 				t.Fatal(pair, "an ended task keeps a folder")
 			}
 		}

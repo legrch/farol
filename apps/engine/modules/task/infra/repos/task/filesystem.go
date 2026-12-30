@@ -243,7 +243,7 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 		if chat && other.Task.Parent != (task.Parent{}) {
 			continue
 		}
-		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending) {
+		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending, image.Operations[other.Pending].Released.At != 0) {
 			return true
 		}
 	}

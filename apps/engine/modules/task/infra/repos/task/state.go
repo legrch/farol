@@ -52,6 +52,7 @@ type filesystemOperation struct {
 	Lineage     task.Reference
 	Receipt     task.Receipt
 	Settled     bool
+	Released    task.Released `json:",omitzero"`
 }
 
 func filesystemStored(op repo.Operation) filesystemOperation {
@@ -201,6 +202,11 @@ func filesystemImageValid(image *filesystemImage) bool {
 			if i.Admission.OwnerID != a.OwnerID || i.Admission.SessionID != a.SessionID || i.Admission.ParticipantID != a.ParticipantID || i.Admission.TaskEpoch > a.TaskEpoch {
 				return false
 			}
+		}
+		if r := op.Released; r != (task.Released{}) && (r.At == 0 || r.At > 253402300799999 || r.Revision == 0 || r.Revision >= image.Revision ||
+			i.Parent != (task.Parent{}) || i.Binding.Provider != task.Codex || !i.Admission.Valid() || (i.Action != task.Create && i.Action != task.Continue) ||
+			!op.Settled && !snapshot.Task.Releasable(i.Action, op.Lineage)) {
+			return false
 		}
 		if op.Reservation != (task.NativeReservation{}) && !op.Reservation.Matches(i) {
 			return false

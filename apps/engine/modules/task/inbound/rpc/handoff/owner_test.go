@@ -8,6 +8,7 @@ import (
 	"time"
 
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -15,6 +16,7 @@ import (
 
 // ownerScript answers the owner's operations with what the test put there.
 type ownerScript struct {
+	release task.Release
 	rows    []handoffsvc.OwnedRow
 	stopped handoffsvc.StopResult
 	err     error
@@ -38,7 +40,7 @@ func (o *ownerScript) Stop(_ context.Context, c handoffsvc.OwnerStop) (*handoffs
 
 // ownerMethods opens the owner's server as boot does.
 func ownerMethods(owned Owned) map[string]envelope.Method {
-	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceStopProcedure)
+	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure)
 }
 
 func owner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
@@ -61,7 +63,7 @@ func millis(at string) uint64 {
 // The connector gets nothing of the owner's.
 func TestOwnerMethodsAreOfTheHostPipeAlone(t *testing.T) {
 	owned := ownerMethods(&ownerScript{})
-	if names := slices.Sorted(maps.Keys(owned)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
+	if names := slices.Sorted(maps.Keys(owned)); !slices.Equal(names, []string{"task.owner.list", "task.owner.release", "task.owner.stop"}) {
 		t.Fatal(names)
 	}
 	for method := range methods(&scripted{}) {
