@@ -26,6 +26,7 @@ func TestProofFailureCannotReplay(t *testing.T) {
 		t.Fatal("failed launch replay", err)
 	}
 }
+
 func TestInvalidSuccessorAndReplay(t *testing.T) {
 	for _, name := range []string{"old-generation", "missing-generation", "cross-profile", "missing-attempt"} {
 		t.Run(name, func(t *testing.T) {
@@ -47,6 +48,7 @@ func TestInvalidSuccessorAndReplay(t *testing.T) {
 		})
 	}
 }
+
 func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 	for _, name := range []string{"missing-binding", "old-host", "old-child", "cross-parent", "cross-chat", "cross-generation"} {
 		t.Run(name, func(t *testing.T) {
@@ -189,6 +191,80 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 			c.NextBinding.BuildID = "another-build"
 			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != Unknown || m.calls != calls || !m.fenced {
 				t.Fatal("new build erased uncertainty", err)
+			}
+		})
+	}
+}
+
+func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
+	for _, name := range []string{"before-ACK", "crossed-ACK", "unknown-terminal", "forced-stop", "cross-build", "missing-drain", "old-host", "old-child", "cross-root", "receipt-change"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			b := binding()
+			origin := &fixtureOrigin{receipt: cancelledReceipt(b)}
+			m := &memoryStore{}
+			s, _ := New(m)
+			p, err := captured(s, ctx, b, "handoff", origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "before-ACK" {
+				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, Refused) || m.calls != 1 {
+					t.Fatal("missing host ACK accepted", err)
+				}
+				return
+			}
+			d, err := acked(s, ctx, handoff.ACK{Publication: *p})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "receipt-change" {
+				bad := handoff.CopyRecord(*m.head.Record)
+				bad.Stage = handoff.Terminated
+				event := terminal(*p, d)
+				bad.Terminal = &event
+				bad.Receipt.Write.Turns[0].Binding.TaskEpoch++
+				if err := bad.Validate(); err != nil {
+					t.Fatal("fixture must otherwise be admissible", err)
+				}
+				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, Refused) {
+					t.Fatal("original receipt replaced", err)
+				}
+				return
+			}
+			event := terminal(*p, d)
+			switch name {
+			case "crossed-ACK":
+				event.KnownACKDigest[0]++
+			case "unknown-terminal":
+				event.Kind = "EOF"
+			case "forced-stop":
+				event.StopMode = handoff.ForcedStop
+			}
+			if name == "crossed-ACK" || name == "unknown-terminal" || name == "forced-stop" {
+				if err := observe(ctx, s, event); err == nil || m.calls != 2 {
+					t.Fatal("unclean terminal accepted", err)
+				}
+				return
+			}
+			if err := observe(ctx, s, event); err != nil {
+				t.Fatal(err)
+			}
+			c := consumption()
+			switch name {
+			case "cross-build":
+				c.NextBinding.BuildID = "other"
+			case "missing-drain":
+				c.PreviousHostDrainConfirmed = false
+			case "old-host":
+				c.NextBinding.HostLifetimeID = b.HostLifetimeID
+			case "old-child":
+				c.NextBinding.ChildLaunchID = b.ChildLaunchID
+			case "cross-root":
+				c.NextBinding.ChatRoot.Inode++
+			}
+			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, Refused) || m.calls != 3 {
+				t.Fatal("unsafe successor accepted", err)
 			}
 		})
 	}
