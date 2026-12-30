@@ -302,13 +302,6 @@
     },
     {
       "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/retirement.go",
-      "detail": "One file for each method: FreezeAdmissions, Retire",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/retirement.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
       "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
       "detail": "AdmitCommand belongs with Service.Admit in admit.go",
       "reason": "This file predates the service operation placement check.",
@@ -383,13 +376,6 @@
       "detail": "One file for each method: Start, Waited",
       "reason": "This file predates the service operation placement check.",
       "removal": "Remove when start/start.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/computer/app/services/start/stop.go",
-      "detail": "One file for each method: Stop, Halt, StopIdle",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when start/stop.go has one operation per file with its own input and result."
     }
   ],
   "baseline": [
