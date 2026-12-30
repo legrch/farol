@@ -46,15 +46,15 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	err := on.fullAccess(ctx, func() error {
 		on.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			for id, p := range held.Attempts() {
-				if !p.full || p.handle == "" || !p.origin.BelongsTo(on.slot.ConnectionID()) || p.origin.OwnerID != on.c.d.OwnerID || p.origin.ComputerID != on.c.d.ComputerID || p.origin.Host.ProfileID != on.c.d.ProfileID || held.Entry(id).Phase == ledger.Pending {
+				if !p.full || p.handle == "" || !p.execution.Origin.BelongsTo(on.slot.ConnectionID()) || p.execution.Origin.OwnerID != on.c.d.OwnerID || p.execution.Origin.ComputerID != on.c.d.ComputerID || p.execution.Origin.Host.ProfileID != on.c.d.ProfileID || held.Entry(id).Phase == ledger.Pending {
 					continue
 				}
 				state := Running
 				switch {
-				case p.collectionErr != nil || p.cancelUnknown || p.publishAttempted && p.publication == "":
+				case p.collectionErr != nil || p.cancelUnknown || p.execution.Unacknowledged():
 					state = Unknown
-				case p.result != nil:
-					state = p.result.Observation.Completed()
+				case p.execution.Result != nil:
+					state = p.execution.Result.Observation.Completed()
 				}
 				jobs = append(jobs, Job{OperationID: id, Handle: p.handle, State: state, StartedAt: p.startedAt})
 			}

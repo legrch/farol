@@ -35,7 +35,7 @@ func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error)
 	if p == nil && exists || p != nil && !entry.Rested && (attempt != p || entry.Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
 		return nil, uncertain()
 	}
-	if p != nil && p.publishAttempted && p.publication == "" {
+	if p != nil && p.execution.Unacknowledged() {
 		if p.capturing && p.publicationDone != nil {
 			return p.publicationDone, nil
 		}

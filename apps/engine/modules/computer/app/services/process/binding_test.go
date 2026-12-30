@@ -314,7 +314,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	c := NewConnector(ConnectorDependencies{Valid: identifier})
 	ctx := context.Background()
 	slot := &slotDouble{ready: true, host: connectorScopeDouble().Host}
-	if _, err := For(c, slot, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Select: func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(c, slot, nil).ForStart(selection(nil, nil, nil), nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("start without ports")
 	}
 	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {

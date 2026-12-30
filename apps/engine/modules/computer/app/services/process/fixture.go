@@ -32,9 +32,9 @@ func (f Fixture) Attempt() *Attempt {
 // Inspect is a test seam: the attempt's state. The caller holds the ledger
 // Gate.
 func Inspect(p *Attempt) Fixture {
-	return Fixture{Owner: p.owner, Generation: p.generation, Origin: p.origin, Service: p.service, Workspace: p.workspace,
-		Capturing: p.capturing, PublishAttempted: p.publishAttempted, Cancelling: p.cancelling, CancelUnknown: p.cancelUnknown,
-		Result: p.result, Publication: p.publication, PublicationDone: p.publicationDone, CancelDone: p.cancelDone,
+	return Fixture{Owner: p.owner, Generation: p.generation, Origin: p.execution.Origin, Service: p.service, Workspace: p.workspace,
+		Capturing: p.capturing, PublishAttempted: p.execution.Attempted, Cancelling: p.cancelling, CancelUnknown: p.cancelUnknown,
+		Result: p.execution.Result, Publication: p.execution.Publication, PublicationDone: p.publicationDone, CancelDone: p.cancelDone,
 		CollectionDone: p.collectionDone, CollectionErr: p.collectionErr, AuditCommand: p.auditCommand, AuditDone: p.auditDone}
 }
 
@@ -46,15 +46,15 @@ func Edit(p *Attempt, change func(*Fixture)) {
 	change(&after)
 	set(&p.owner, before.Owner, after.Owner)
 	set(&p.generation, before.Generation, after.Generation)
-	set(&p.origin, before.Origin, after.Origin)
+	set(&p.execution.Origin, before.Origin, after.Origin)
 	set(&p.service, before.Service, after.Service)
 	set(&p.workspace, before.Workspace, after.Workspace)
 	set(&p.capturing, before.Capturing, after.Capturing)
-	set(&p.publishAttempted, before.PublishAttempted, after.PublishAttempted)
+	set(&p.execution.Attempted, before.PublishAttempted, after.PublishAttempted)
 	set(&p.cancelling, before.Cancelling, after.Cancelling)
 	set(&p.cancelUnknown, before.CancelUnknown, after.CancelUnknown)
-	set(&p.result, before.Result, after.Result)
-	set(&p.publication, before.Publication, after.Publication)
+	set(&p.execution.Result, before.Result, after.Result)
+	set(&p.execution.Publication, before.Publication, after.Publication)
 	set(&p.publicationDone, before.PublicationDone, after.PublicationDone)
 	set(&p.cancelDone, before.CancelDone, after.CancelDone)
 	set(&p.collectionDone, before.CollectionDone, after.CollectionDone)
@@ -70,9 +70,9 @@ func set[T comparable](field *T, before, after T) {
 }
 
 func (f Fixture) write(p *Attempt) {
-	p.owner, p.generation, p.origin, p.service, p.workspace = f.Owner, f.Generation, f.Origin, f.Service, f.Workspace
-	p.capturing, p.publishAttempted, p.cancelling, p.cancelUnknown = f.Capturing, f.PublishAttempted, f.Cancelling, f.CancelUnknown
-	p.result, p.publication, p.publicationDone, p.cancelDone = f.Result, f.Publication, f.PublicationDone, f.CancelDone
+	p.owner, p.generation, p.execution.Origin, p.service, p.workspace = f.Owner, f.Generation, f.Origin, f.Service, f.Workspace
+	p.capturing, p.execution.Attempted, p.cancelling, p.cancelUnknown = f.Capturing, f.PublishAttempted, f.Cancelling, f.CancelUnknown
+	p.execution.Result, p.execution.Publication, p.publicationDone, p.cancelDone = f.Result, f.Publication, f.PublicationDone, f.CancelDone
 	p.collectionDone, p.collectionErr, p.auditCommand = f.CollectionDone, f.CollectionErr, f.AuditCommand
 	if f.AuditDone != nil {
 		p.auditDone = f.AuditDone

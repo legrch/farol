@@ -2,12 +2,23 @@ package process
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
+
+// ShellRunner binds the confirmation of one execution and its optional scratch run.
+type ShellRunner struct {
+	on      Slotted
+	confirm func(context.Context) error
+	run     *Run
+}
+
+func (on Slotted) ForShell(confirm func(context.Context) error, run *Run) ShellRunner {
+	return ShellRunner{on: on, confirm: confirm, run: run}
+}
 
 // ShellCommand starts one connector shell command. It is the owner-bound path
 // for connector commands; a foreground self-test check reuses it without
@@ -16,9 +27,6 @@ type ShellCommand struct {
 	OperationID, CallID string
 	Input               process.ShellInput
 	Full                bool
-	// Confirm confirms the request's execution still names this live slot.
-	Confirm func(context.Context) error
-	Run     *Run
 }
 
 // ShellResult is the started original shell command.
@@ -26,51 +34,44 @@ type ShellResult struct{ Response *DispatchResult }
 
 // Shell checks the shell input, confirms the slot, projects the audit
 // command and starts the selected launch whose seal matches the input.
-func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
-	c, in := on.c, cmd.Input
+func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
+	on := r.on
+	c := on.c
 	if on.slot != nil && cmd.Full != (on.slot.Commands() == authority.FullCommands) {
 		return nil, refuse("PROCESS_ACCESS_MISMATCH")
 	}
-	if ctx == nil || on.slot == nil || on.selected == nil || strings.ContainsRune(in.Command, 0) ||
-		!authority.CommandCwd(in.RelativeCwd, cmd.Full) {
+	if ctx == nil || on.slot == nil || on.selected == nil {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	if in.KeepStdinOpen && (!cmd.Full || in.Stdin != "") {
+	request, ok := command.New(cmd.Input, cmd.Full)
+	if !ok || r.run != nil && !request.Scratch(r.run.Workspace) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	if cmd.Run != nil && (in.WorkspaceID != cmd.Run.Workspace || in.RelativeCwd != "." || in.Write) {
-		return nil, refuse("PROCESS_INPUT_INVALID")
-	}
-	if cmd.Confirm == nil {
+	if r.confirm == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	if err := cmd.Confirm(ctx); err != nil {
+	if err := r.confirm(ctx); err != nil {
 		return nil, err
 	}
-	full := cmd.Full
+	in := request.Input()
 	// Full commands can print the entire login environment. Keep only the mode.
-	var command AuditCommand
-	if full {
-		in.Write = true
-	} else {
-		command = c.filter(ctx, in.Command)
+	var audit AuditCommand
+	if !cmd.Full {
+		audit = c.filter(ctx, in.Command)
 	}
-	out, err := on.Start(ctx, StartCommand{KeepStdinOpen: in.KeepStdinOpen, OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
-		Select: func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
-			prepared, workspace, err := on.selected(ctx, lease, in)
-			if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
-				return nil, nil, Preparation(err)
-			}
-			seal := prepared.Seal()
-			cwd := seal.Root
-			if in.RelativeCwd != "." {
-				cwd += "/" + in.RelativeCwd
-			}
-			if seal.Full != full || seal.WorkspaceID != in.WorkspaceID || seal.Write != in.Write || !full && seal.Cwd != cwd {
-				return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
-			}
-			return prepared, workspace, nil
-		}})
+	choose := func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
+		prepared, workspace, err := on.selected(ctx, lease, in)
+		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
+			return nil, nil, Preparation(err)
+		}
+		if !request.Matches(prepared.Seal()) {
+			return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
+		}
+		return prepared, workspace, nil
+	}
+	out, err := on.ForStart(choose, r.run).Start(ctx, StartCommand{
+		KeepStdinOpen: in.KeepStdinOpen, OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: audit,
+	})
 	if err != nil {
 		return nil, err
 	}
