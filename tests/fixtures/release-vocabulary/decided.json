@@ -172,7 +172,7 @@
       "added": ["0123456789abcdef", "Key", "Value"]
     },
     {
-      "why": "When ChatGPT last reached Farol over the saved tunnel and key. It replaces the one-time check. A release before this one does not read such a file; there is no update that could go back to one.",
+      "why": "When ChatGPT first called over the saved tunnel and key. It replaces the one-time check. A release before this one does not read such a file; there is no update that could go back to one.",
       "added": ["confirmed", "confirmedAt"]
     }
   ],

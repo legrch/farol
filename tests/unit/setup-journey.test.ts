@@ -22,8 +22,8 @@ describe("persisted startup entry", () => {
     [true, false, "activity"],
     [null, false, "computer"],
   ] as const)(
-    "main: dismissed=%s, attachment=%s opens %s",
-    (dismissed, attachment, section) => {
+    "main: dismissed=%s, confirmed=%s opens %s",
+    (dismissed, confirmed, section) => {
       const initialSettings =
         dismissed === null
           ? null
@@ -32,9 +32,7 @@ describe("persisted startup entry", () => {
               general: { openAtLaunch: "activity", sidebarDefault: "full" },
               connectors: {
                 secureMcp: {
-                  lastVerifiedAttachment: attachment
-                    ? { verified: true }
-                    : null,
+                  confirmed: confirmed ? { tunnelId: "tunnel" } : null,
                 },
               },
             };
