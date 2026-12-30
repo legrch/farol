@@ -10,33 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// Transport is one admitted tunnel runtime as it was captured.
-type Transport struct {
-	Binding                                 wire.Binding
-	Revision                                uint64
-	ComputerGeneration, ConnectorGeneration uint64
-	RuntimeGeneration                       string
-}
-
-// key correlates the one action a supervision takes on a runtime.
-func (t Transport) key() string {
-	return t.Binding.ProfileID + "/" + t.Binding.BackendGeneration + "/" + t.Binding.RuntimeID + "/" + t.RuntimeGeneration
-}
-
-// ForRecovery binds one observation and its possible successor to a recovery.
-// A nil observation always stands. A nil resume function never resumes.
-func ForRecovery(s *Service, observed func() bool, resumed func(context.Context) func() bool) recovering {
-	return recovering{s: s, observed: observed, resumed: resumed}
-}
-
-type recovering struct {
-	s        *Service
-	observed func() bool
-	// Only sleep between the recorded stop and the next open asks for a
-	// fresh observation. A nil answer ends the attempt.
-	resumed func(context.Context) func() bool
-}
-
 // RecoverCommand recovers the lost transport that was captured.
 type RecoverCommand struct{ Original Transport }
 
@@ -83,6 +56,33 @@ func (r recovering) Recover(ctx context.Context, command RecoverCommand) (*Recov
 	result.Outcome = run.recover(original, observed, r.resumed, &result.Disposition)
 	s.waits(run.nth, result.Code)
 	return result, nil
+}
+
+// Transport is one admitted tunnel runtime as it was captured.
+type Transport struct {
+	Binding                                 wire.Binding
+	Revision                                uint64
+	ComputerGeneration, ConnectorGeneration uint64
+	RuntimeGeneration                       string
+}
+
+// key correlates the one action a supervision takes on a runtime.
+func (t Transport) key() string {
+	return t.Binding.ProfileID + "/" + t.Binding.BackendGeneration + "/" + t.Binding.RuntimeID + "/" + t.RuntimeGeneration
+}
+
+// ForRecovery binds one observation and its possible successor to a recovery.
+// A nil observation always stands. A nil resume function never resumes.
+func ForRecovery(s *Service, observed func() bool, resumed func(context.Context) func() bool) recovering {
+	return recovering{s: s, observed: observed, resumed: resumed}
+}
+
+type recovering struct {
+	s        *Service
+	observed func() bool
+	// Only sleep between the recorded stop and the next open asks for a
+	// fresh observation. A nil answer ends the attempt.
+	resumed func(context.Context) func() bool
 }
 
 func (a *attempt) recover(original Transport, observed func() bool, resumed func(context.Context) func() bool, disposition *string) Outcome {

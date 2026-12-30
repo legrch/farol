@@ -12,6 +12,18 @@ type OutputCommand struct {
 	StdoutOffset, StderrOffset uint64
 }
 
+type OutputResult struct {
+	State       State
+	Observation Observation
+}
+
+func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+	if s == nil || ctx == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	return s.read(ctx, request, s.withCurrent)
+}
+
 func (r OutputCommand) valid(full bool) bool {
 	if r.Tail {
 		return r.StdoutOffset == 0 && r.StderrOffset == 0
@@ -24,18 +36,6 @@ func (r OutputCommand) valid(full bool) bool {
 
 func (r OutputCommand) relative(o Observation) OutputCommand {
 	return OutputCommand{Handle: r.Handle, StdoutOffset: process.Position(r.StdoutOffset, o.StdoutDropped, o.StdoutBytes, r.Tail), StderrOffset: process.Position(r.StderrOffset, o.StderrDropped, o.StderrBytes, r.Tail)}
-}
-
-type OutputResult struct {
-	State       State
-	Observation Observation
-}
-
-func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if s == nil || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	return s.read(ctx, request, s.withCurrent)
 }
 
 func validObservation(o *Observation, handle string, w Window) bool {

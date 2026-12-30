@@ -14,9 +14,6 @@ type RollbackResult struct {
 	Block, Selection bool
 }
 
-const Failed = "MODEL_CONFIG_ROLLBACK_FAILED"
-const Unknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
-
 func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackResult, error) {
 	select {
 	case s.busy <- struct{}{}:
@@ -61,6 +58,9 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	}
 	return &RollbackResult{Status: "done", Block: edit.Block, Selection: edit.Selection}, nil
 }
+
+const Failed = "MODEL_CONFIG_ROLLBACK_FAILED"
+const Unknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
 func refusal(code string) *RollbackResult { return &RollbackResult{Status: "refused", Code: code} }
 func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: Unknown} }

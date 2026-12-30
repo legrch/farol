@@ -6,17 +6,6 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// forHalt binds the journal admission to one halt. The caller holds the
-// reservation and the slot. An ordinary halt has no admission.
-func (s *Service) forHalt(admit func(context.Context) bool) halter {
-	return authorityHalt{s: s, admit: admit}
-}
-
-type authorityHalt struct {
-	s     *Service
-	admit func(context.Context) bool
-}
-
 // HaltCommand stops the running connector for a change of authority. Parent
 // identifies the original stop whose admission must run under the halt lock.
 type HaltCommand struct{ Parent string }
@@ -42,4 +31,15 @@ func (h authorityHalt) Halt(ctx context.Context, command HaltCommand) (*HaltResu
 	closure, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: command.Parent, admit: h.admit}, &result.Revision)
 	result.Closure, result.Confirmed = closure, end == haltConfirmed
 	return result, nil
+}
+
+// forHalt binds the journal admission to one halt. The caller holds the
+// reservation and the slot. An ordinary halt has no admission.
+func (s *Service) forHalt(admit func(context.Context) bool) halter {
+	return authorityHalt{s: s, admit: admit}
+}
+
+type authorityHalt struct {
+	s     *Service
+	admit func(context.Context) bool
 }

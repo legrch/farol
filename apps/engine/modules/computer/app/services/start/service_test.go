@@ -586,19 +586,6 @@ func (w *world) runtime(t *testing.T) *connector.Runtime {
 	return held.Connector.Runtime
 }
 
-func TestWithdrawWithNothingUnderWayIsSettled(t *testing.T) {
-	_, s := newWorld(t, "stopped")
-	result, err := s.Withdraw(context.Background(), WithdrawCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-result.Settled:
-	default:
-		t.Fatal("nothing is under way")
-	}
-}
-
 // A Stop may come before the reservation or the slot is taken. The attempt it
 // finds there is cancelled, and Settled closes only after it ended.
 func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {

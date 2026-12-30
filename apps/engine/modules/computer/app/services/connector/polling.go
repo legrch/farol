@@ -22,14 +22,6 @@ type ObservePollingResult struct {
 	Cycles, Errors, AgeSeconds *uint64
 }
 
-func pollingCopy(value *uint64) *uint64 {
-	if value == nil {
-		return nil
-	}
-	v := *value
-	return &v
-}
-
 func (s *Service) ObservePolling(ctx context.Context, query ObservePollingQuery) (*ObservePollingResult, error) {
 	if ctx == nil {
 		return nil, failure()
@@ -57,4 +49,12 @@ func (s *Service) ObservePolling(ctx context.Context, query ObservePollingQuery)
 		return nil, err
 	}
 	return result, nil
+}
+
+func pollingCopy(value *uint64) *uint64 {
+	if value == nil {
+		return nil
+	}
+	v := *value
+	return &v
 }

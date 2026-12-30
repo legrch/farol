@@ -94,12 +94,12 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 	s.mu.lock()
 	epoch := s.supervision.Epoch()
 	s.mu.unlock()
-	w.hooks["close-session"] = func() { signal(t, s, Suspended) }
+	w.hooks["close-session"] = func() { signal(t, s, suspended) }
 	waiting, answered := make(chan struct{}), make(chan *RecoverResult)
-	resumed := s.resumed(epoch)
+	sleeper := s.resumed(epoch)
 	go func() {
 		answered <- recoverOnce(t, ForRecovery(s, func() bool { return s.standing(epoch) }, func(ctx context.Context) func() bool {
-			return resumed(waited{ctx, &sync.Once{}, waiting})
+			return sleeper(waited{ctx, &sync.Once{}, waiting})
 		}), RecoverCommand{Original: original})
 	}()
 	select {
@@ -110,7 +110,7 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 	if w.called("open") {
 		t.Fatal("opened on a sleeping host", w.calls())
 	}
-	signal(t, s, Resumed)
+	signal(t, s, resumed)
 	if result := <-answered; result.Status != Done {
 		t.Fatal(result.Status, result.Code, w.calls())
 	}
@@ -121,10 +121,10 @@ func TestAnObservationHandsItsRecoveryTheWayThroughASleep(t *testing.T) {
 	w.verdicts = repeated(connector.TransportExited, 1)
 	woken := make(chan struct{})
 	w.hooks["close-session"] = func() {
-		signal(t, s, Suspended)
+		signal(t, s, suspended)
 		go func() {
 			defer close(woken)
-			signal(t, s, Resumed)
+			signal(t, s, resumed)
 		}()
 	}
 	result := observe(t, s)
@@ -153,7 +153,7 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 	}()
 	<-sampling
 	// The invalidated check owes one fresh look.
-	signal(t, s, Invalidated)
+	signal(t, s, invalidated)
 	joined := make(chan struct{})
 	go func() {
 		defer close(joined)
@@ -179,18 +179,18 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 // while it takes the reservation or the slot ends it, and spends nothing.
 func TestAnObservationThatExpiresBeforeItsRecordWritesNothing(t *testing.T) {
 	for _, hook := range []string{"hold", "claim"} {
-		for _, event := range []Signal{Suspended, Invalidated, Suppressed, Closed} {
+		for _, event := range []Signal{suspended, invalidated, suppressed, closed} {
 			w, s, _ := lost(t)
 			w.verdicts = repeated(connector.TransportUnknown, 2)
 			w.hooks[hook] = func() { signal(t, s, event) }
 			if result := observe(t, s); result.Recorded || w.called("runtime:outcome_unknown") {
 				t.Fatal(hook, event, w.calls())
 			}
-			if event == Closed {
+			if event == closed {
 				continue
 			}
 			delete(w.hooks, hook)
-			signal(t, s, Resumed)
+			signal(t, s, resumed)
 			if result := observe(t, s); !result.Recorded {
 				t.Fatal(hook, event, "spent without a record", w.calls())
 			}
@@ -235,7 +235,7 @@ func TestASuppressedRuntimeIsNotActedOnByALaterObservation(t *testing.T) {
 	}
 	go func() {
 		defer close(done)
-		signal(t, s, Suppressed)
+		signal(t, s, suppressed)
 	}()
 	<-reached
 	w.hooks["sample"] = func() {
@@ -263,7 +263,7 @@ func TestAnObservationDuringASleepReturnsAtOnce(t *testing.T) {
 		observe(t, s)
 	}()
 	<-sampling
-	signal(t, s, Suspended)
+	signal(t, s, suspended)
 	go func() {
 		defer close(asleep)
 		observe(t, s)
@@ -299,7 +299,7 @@ func TestEachSampleOfHealthIsTold(t *testing.T) {
 
 	w, s, _ = lost(t)
 	w.verdicts = repeated(connector.TransportExited, 1)
-	w.hooks["sample"] = func() { signal(t, s, Invalidated) }
+	w.hooks["sample"] = func() { signal(t, s, invalidated) }
 	observe(t, s)
 	w.wrote(t)
 }
