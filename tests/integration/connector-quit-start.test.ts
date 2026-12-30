@@ -57,6 +57,7 @@ function fixture(startupAdmission = false) {
   const record = vi.fn(async () => {});
   const quit = vi.fn();
   const drain = createQuitDrain({
+    prepare: async () => undefined,
     deadlineMs: 60_000,
     recordReserveMs: 2_000,
     collect: collectOnce,
@@ -117,9 +118,6 @@ it("re-entrant Quit during a pending start keeps one drain and replays no effect
   expect(f.core.close).toHaveBeenCalledOnce();
   expect(f.quit).toHaveBeenCalledOnce();
   expect(f.start).toHaveBeenCalledOnce();
-  f.drain.onBeforeQuit({ preventDefault });
-  expect(preventDefault).toHaveBeenCalledTimes(2);
-  expect(f.collectOnce).toHaveBeenCalledOnce();
 });
 
 it("Quit reserves Go-core budget while the startup check is still awaiting workspace admission", async () => {

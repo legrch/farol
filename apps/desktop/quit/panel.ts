@@ -90,7 +90,7 @@ export function createQuitProgressWindow(
   // Monotonic: a wall-clock change cannot make the Force Quit grace early or late.
   const now = options.now ?? (() => performance.now());
   let state: QuitProgressState = createQuitProgress();
-  let startedAt: number | null = null;
+  let startedAt: number;
   let lastDocument = "";
   let forced = false;
   let disposed = false;
@@ -119,7 +119,7 @@ export function createQuitProgressWindow(
     };
   };
   const render = () => {
-    if (disposed || !panel || panel.isDestroyed() || startedAt === null) return;
+    if (disposed || !panel || panel.isDestroyed()) return;
     const view = presentQuitProgress(state, now() - startedAt);
     const document = quitProgressDocument(view);
     // An unchanged document is not reloaded: a reload could swallow a click.
@@ -174,7 +174,6 @@ export function createQuitProgressWindow(
     }
   };
   const show = () => {
-    if (disposed || panel || state.step === "exiting") return;
     try {
       if (options.visible && !options.visible()) return;
       const selected = bounds();
@@ -232,7 +231,7 @@ export function createQuitProgressWindow(
       // one-second refresh after it: `render` asks the clock, so the clock has
       // to be there.
       cancelGrace = atDeadline(
-        (startedAt ?? now()) + QUIT_FORCE_GRACE_MS,
+        startedAt + QUIT_FORCE_GRACE_MS,
         { now, after: idleTimer },
         render,
       );
@@ -248,7 +247,7 @@ export function createQuitProgressWindow(
     observe(stage) {
       if (disposed) return;
       try {
-        if (stage.stage === "drain-entered" && startedAt === null) {
+        if (stage.stage === "drain-entered") {
           startedAt = now();
           showTimer = setTimeout(
             show,

@@ -142,9 +142,9 @@ export function quitCollect(
               await core.close();
             }
           : null,
+        taskSaves,
         () => ports.now() < context.deadlineAt,
         startDeadlineAt,
-        taskSaves,
       ),
     );
     step("chat-routes", ports.disposeChatGptRoutes);

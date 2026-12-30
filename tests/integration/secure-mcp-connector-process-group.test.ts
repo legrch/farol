@@ -60,6 +60,7 @@ it.skipIf(process.platform !== "darwin")(
         finishQuit = resolve;
       });
       const quit = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 5_000,
         collect: () => [
           {

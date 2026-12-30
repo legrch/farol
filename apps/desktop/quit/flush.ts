@@ -17,7 +17,7 @@ type StorageFlushPorts = Readonly<{
    * One resolver per session whose storage should be written. Each resolver is
    * called in its own try, so a lookup failure skips only that session.
    */
-  sessions: () => readonly (() => FlushableSession)[];
+  sessions: readonly (() => FlushableSession)[];
 }>;
 
 /** Resolves when every flush settled; never rejects, may never resolve. */
@@ -25,34 +25,19 @@ export function createStorageFlush(
   ports: StorageFlushPorts,
 ): () => Promise<void> {
   return async () => {
-    const pending: Promise<unknown>[] = [];
-    let resolvers: readonly (() => FlushableSession)[] = [];
-    try {
-      resolvers = ports.sessions();
-    } catch {
-      return;
-    }
+    const pending: Promise<void>[] = [];
     const seen = new Set<FlushableSession>();
-    for (const resolve of resolvers) {
+    for (const resolve of ports.sessions) {
       try {
         const target = resolve();
         if (seen.has(target)) continue;
         seen.add(target);
-        // Each request has its own try: one throwing never skips the other.
         try {
           target.flushStorageData();
         } catch {
           // The cookie store below is still flushed.
         }
-        try {
-          pending.push(
-            Promise.resolve()
-              .then(() => target.cookies.flushStore())
-              .catch(() => undefined),
-          );
-        } catch {
-          // Nothing more can be scheduled for this session.
-        }
+        pending.push(Promise.resolve().then(() => target.cookies.flushStore()));
       } catch {
         // One session that cannot be resolved does not stop the others.
       }

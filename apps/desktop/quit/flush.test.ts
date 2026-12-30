@@ -20,11 +20,7 @@ describe("storage flush before a hard exit", () => {
     const calls: string[] = [];
     const defaults = fake("default", calls);
     const flush = createStorageFlush({
-      sessions: () => [
-        () => defaults,
-        () => fake("chatgpt", calls),
-        () => defaults,
-      ],
+      sessions: [() => defaults, () => fake("chatgpt", calls), () => defaults],
     });
     await flush();
     expect(calls.sort()).toEqual([
@@ -38,7 +34,7 @@ describe("storage flush before a hard exit", () => {
   it("survives a session that throws or rejects and still flushes the rest", async () => {
     const calls: string[] = [];
     const flush = createStorageFlush({
-      sessions: () => [
+      sessions: [
         () => ({
           flushStorageData: () => {
             throw new Error("x");
@@ -61,7 +57,7 @@ describe("storage flush before a hard exit", () => {
     try {
       let settled = false;
       void createStorageFlush({
-        sessions: () => [
+        sessions: [
           () => ({
             flushStorageData: () => undefined,
             cookies: { flushStore: () => new Promise<void>(() => {}) },
@@ -79,7 +75,7 @@ describe("storage flush before a hard exit", () => {
   it("settles once every flush answered", async () => {
     let settled = false;
     void createStorageFlush({
-      sessions: () => [() => fake("a", [])],
+      sessions: [() => fake("a", [])],
     })().then(() => (settled = true));
     await settle();
     expect(settled).toBe(true);
@@ -88,7 +84,7 @@ describe("storage flush before a hard exit", () => {
   it("one request throwing never skips the other for the same session", async () => {
     const calls: string[] = [];
     const flush = createStorageFlush({
-      sessions: () => [
+      sessions: [
         () => ({
           flushStorageData: () => {
             throw new Error("storage flush failed");
@@ -115,7 +111,7 @@ describe("storage flush before a hard exit", () => {
   it("a lookup that throws skips only that session: default and ChatGPT are still flushed", async () => {
     const calls: string[] = [];
     const flush = createStorageFlush({
-      sessions: () => [
+      sessions: [
         () => fake("default", calls),
         () => fake("chatgpt", calls),
         () => {

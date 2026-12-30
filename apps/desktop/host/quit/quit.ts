@@ -123,7 +123,7 @@ export function assembleQuit(ports: QuitPorts): void {
   };
   // Browser storage held in memory is written first, within the same bound.
   const flushStorage = createStorageFlush({
-    sessions: () => [
+    sessions: [
       // The main window's default session holds renderer preferences.
       () => session.defaultSession,
       () => session.fromPartition(activeDesktopIdentity.chatGptPartition),
@@ -215,8 +215,7 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.runWitness,
           () => {
             // No asynchronous gap between this claim and submitting unlink.
-            if (quitTerminal.started() || !quitRecordGate.claimRemoval())
-              return false;
+            if (!quitRecordGate.claimRemoval()) return false;
             quitProgress.dispose();
             return true;
           },

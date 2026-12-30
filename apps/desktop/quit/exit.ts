@@ -32,53 +32,31 @@ export type QuitExitPorts = Readonly<{
 }>;
 
 export function createQuitExit(ports: QuitExitPorts): () => void {
-  let started = false;
-  const guarded = <T>(read: () => T, fallback: T): T => {
-    try {
-      return read();
-    } catch {
-      return fallback;
-    }
-  };
   return () => {
-    if (started) return;
-    started = true;
     // A terminal run already started (Force Quit): this only adds its reason to
     // the trace. The graceful exit and the announcement stand down.
-    if (guarded(() => ports.terminal.started(), false)) {
+    if (ports.terminal.started()) {
       ports.terminal.run("exit-after-force");
       return;
     }
-    const drained = guarded(() => ports.drained(), false);
-    const recorded = drained && guarded(() => ports.recorded(), false);
-    const graceful = () => {
+    const drained = ports.drained();
+    const recorded = drained && ports.recorded();
+    let announced = false;
+    if (recorded) {
       try {
-        ports.trace()?.record({
-          stage: "exit-begin",
-          drained,
-          recorded,
-          announced: false,
-        });
+        announced = ports.announce();
       } catch {
-        // A diagnostic can never change Quit.
+        // A failed launcher write keeps the graceful exit.
       }
-      if (!guarded(() => ports.terminal.started(), false)) ports.gracefulExit();
-    };
-    // Not fully recorded: announce nothing, so the launcher arms no drained
-    // watchdog for a Quit whose record did not complete.
-    if (!recorded) return graceful();
-    const announced = guarded(() => ports.announce(), false);
-    if (!announced) return graceful();
+    }
     try {
-      ports.trace()?.record({
-        stage: "exit-begin",
-        drained,
-        recorded,
-        announced,
-      });
+      ports
+        .trace()
+        ?.record({ stage: "exit-begin", drained, recorded, announced });
     } catch {
       // A diagnostic can never change Quit.
     }
+    if (!announced) return ports.gracefulExit();
     ports.terminal.run("drained-exit");
   };
 }

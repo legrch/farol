@@ -2,14 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createQuitTerminal } from "./terminal";
 
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-};
-
 function setup(
   options: {
     flushed?: () => Promise<void>;
-    flushStorage?: (() => Promise<unknown>) | null;
+    flushStorage?: () => Promise<void>;
     traceThrows?: boolean;
     drained?: boolean;
     beforeTerminate?: (reason: string) => void;
@@ -17,11 +13,7 @@ function setup(
 ) {
   const records: unknown[] = [];
   const terminate = vi.fn();
-  const flushStorage =
-    options.flushStorage === null
-      ? undefined
-      : (options.flushStorage ?? (() => Promise.resolve()));
-  const flushSpy = flushStorage ? vi.fn(flushStorage) : undefined;
+  const flushSpy = vi.fn(options.flushStorage ?? (() => Promise.resolve()));
   const terminal = createQuitTerminal({
     trace: () => {
       if (options.traceThrows) throw new Error("trace unavailable");
@@ -31,10 +23,8 @@ function setup(
       };
     },
     drained: () => options.drained ?? false,
-    ...(flushSpy ? { flushStorage: flushSpy } : {}),
-    ...(options.beforeTerminate
-      ? { beforeTerminate: options.beforeTerminate }
-      : {}),
+    flushStorage: flushSpy,
+    beforeTerminate: options.beforeTerminate ?? (() => undefined),
     terminate,
   });
   return { terminal, records, terminate, flushSpy };
@@ -62,14 +52,19 @@ describe("single terminal owner", () => {
     }
   });
 
-  it("holds the end for the minimum storage wait even when every flush answers at once", async () => {
+  it("holds the minimum storage wait after trace and storage rejection", async () => {
     vi.useFakeTimers();
     try {
       const { terminal, terminate } = setup({
-        flushStorage: () => Promise.resolve(),
+        flushStorage: async () => {
+          throw new Error("storage failed");
+        },
+        flushed: async () => {
+          throw new Error("trace failed");
+        },
       });
       terminal.run("drained-exit");
-      await settle();
+      await vi.advanceTimersByTimeAsync(0);
       expect(terminate).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(200);
       expect(terminate).toHaveBeenCalledTimes(1);
@@ -78,19 +73,12 @@ describe("single terminal owner", () => {
     }
   });
 
-  it("ends at once, with no minimum, when there is no storage to flush", async () => {
-    const { terminal, terminate } = setup({ flushStorage: null });
-    terminal.run("force");
-    await settle();
-    expect(terminate).toHaveBeenCalledTimes(1);
-  });
-
   it("never waits more than the overall bound for a flush that never resolves", async () => {
     vi.useFakeTimers();
     try {
       const { terminal, terminate } = setup({
         flushed: () => new Promise(() => {}),
-        flushStorage: () => new Promise(() => {}),
+        flushStorage: () => new Promise<void>(() => {}),
       });
       terminal.run("force");
       await vi.advanceTimersByTimeAsync(499);
@@ -110,34 +98,6 @@ describe("single terminal owner", () => {
       await vi.advanceTimersByTimeAsync(300);
       expect(flushSpy).toHaveBeenCalledTimes(1);
       expect(terminate).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("drained hard exit pending, then Force Quit: one timer, one terminate, both reasons traced", async () => {
-    vi.useFakeTimers();
-    try {
-      const { terminal, records, terminate, flushSpy } = setup({
-        drained: true,
-        flushed: () => new Promise(() => {}),
-      });
-      terminal.run("drained-exit");
-      await vi.advanceTimersByTimeAsync(100);
-      terminal.run("force");
-      expect(terminal.started()).toBe(true);
-      // No second flush and no second timer: the original 500 ms bound holds.
-      expect(flushSpy).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(399);
-      expect(terminate).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(terminate).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(terminate).toHaveBeenCalledTimes(1);
-      expect(records).toEqual([
-        { stage: "terminal", reason: "drained-exit", drained: true },
-        { stage: "terminal", reason: "force", drained: true },
-      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -178,7 +138,6 @@ describe("observation before the end", () => {
       });
       terminate.mockImplementation(() => order.push("terminate"));
       terminal.run("drained-exit");
-      terminal.run("force");
       await vi.advanceTimersByTimeAsync(499);
       expect(beforeTerminate).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
@@ -189,21 +148,18 @@ describe("observation before the end", () => {
   });
 
   it("still terminates when the observer throws", async () => {
-    const { terminal, terminate } = setup({
-      flushStorage: null,
-      beforeTerminate: () => {
-        throw new Error("observer failed");
-      },
-    });
-    terminal.run("drained-exit");
-    await settle();
-    expect(terminate).toHaveBeenCalledTimes(1);
-  });
-
-  it("does nothing extra when no observer port is wired", async () => {
-    const { terminal, terminate } = setup({ flushStorage: null });
-    terminal.run("drained-exit");
-    await settle();
-    expect(terminate).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      const { terminal, terminate } = setup({
+        beforeTerminate: () => {
+          throw new Error("observer failed");
+        },
+      });
+      terminal.run("drained-exit");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

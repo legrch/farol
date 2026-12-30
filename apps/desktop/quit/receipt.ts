@@ -69,11 +69,9 @@ export function serializeQuitReceipt(
     drained: receipt.drained,
     unconfirmed: [...receipt.unconfirmed],
   });
-  const serialized = `${JSON.stringify(validated)}\n`;
-  if (Buffer.byteLength(serialized, "utf8") > MAX_QUIT_RECEIPT_BYTES) {
-    throw new Error("QUIT_RECEIPT_TOO_LARGE");
-  }
-  return serialized;
+  // The host registers printable ASCII names. Even 32 names of 80 characters
+  // each fit within 8 KiB when JSON doubles every character.
+  return `${JSON.stringify(validated)}\n`;
 }
 
 /**

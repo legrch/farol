@@ -96,7 +96,6 @@ async function privateRoot(directory: string): Promise<void> {
   const effectiveUser = process.geteuid?.();
   if (
     !info.isDirectory() ||
-    info.isSymbolicLink() ||
     (effectiveUser !== undefined && info.uid !== effectiveUser) ||
     (info.mode & 0o077) !== 0
   )

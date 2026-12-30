@@ -502,6 +502,7 @@ describe("quitCollect and the live task saves", () => {
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 2_000,
       // As Quit's claim does, before anything is collected.
       onClaim: [
@@ -701,6 +702,7 @@ describe("quitCollect connector stop and run marker", () => {
         });
         const quit = vi.fn();
         const drain = createQuitDrain({
+          prepare: async () => undefined,
           deadlineMs: 5_000,
           collect: quitCollect(
             ports([], { desktopGoCore: serving(stop), now: () => Date.now() }),

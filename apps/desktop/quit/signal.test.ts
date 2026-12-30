@@ -16,6 +16,7 @@ describe("desktop graceful signals", () => {
       });
       const events: string[] = [];
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 1_000,
         collect: () => [
           {
@@ -150,6 +151,7 @@ describe("desktop graceful signals", () => {
     const signals = new EventEmitter();
     const events: string[] = [];
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 20,
       collect: () => [
         { name: "owned-child", close: () => Promise.reject(new Error("EIO")) },

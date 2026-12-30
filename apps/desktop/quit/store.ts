@@ -50,26 +50,6 @@ function assertPrivateFile(info: Stats): void {
 }
 
 /**
- * The directory must be a real private directory this user owns — not a
- * symlink standing in for one, and not one another user can write.
- * `mkdir` with a mode does nothing at all when the directory already
- * exists, which is exactly the case that matters here.
- */
-async function ensureRoot(directory: string): Promise<void> {
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-  const info = await fs.lstat(directory);
-  const effectiveUser = process.geteuid?.();
-  if (
-    !info.isDirectory() ||
-    info.isSymbolicLink() ||
-    (effectiveUser !== undefined && info.uid !== effectiveUser)
-  ) {
-    stateError("QUIT_RECEIPT_STATE_UNSAFE");
-  }
-  if ((info.mode & 0o077) !== 0) await fs.chmod(directory, 0o700);
-}
-
-/**
  * A target that already exists must be the kind of file this app writes.
  * `rename` would replace a symlink or a hard-linked entry silently; the
  * point is not that the rename would leak, it is that something has
@@ -117,17 +97,16 @@ export async function writeQuitReceipt(
   directory: string,
   receipt: QuitReceiptInput,
   at: string,
-  run?: RunWitness,
+  run: RunWitness,
 ): Promise<void> {
   const serialized = serializeQuitReceipt(receipt, at);
-  if (run) await requireRunMarker(directory, run);
-  else await ensureRoot(directory);
+  await requireRunMarker(directory, run);
   const written = await writeRecord(
     directory,
     QUIT_RECEIPT_FILE_NAME,
     serialized,
   );
-  if (!run || !receipt.drained || receipt.unconfirmed.length !== 0) return;
+  if (!receipt.drained) return;
 
   // The desktop verifies the run marker and receipt before the host can remove the marker.
   await requireRunMarker(directory, run);

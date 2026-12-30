@@ -5,15 +5,14 @@ import { withinQuitDeadline, type OwnedCloser } from "./drain";
 export function goCoreQuitClosers(
   dependent: OwnedCloser | null,
   closeCore: (() => Promise<void>) | null,
-  canCloseCore: () => boolean = () => true,
-  dependentDeadlineAt?: number,
   // The live tasks' saves. They wait for the dependent, whose drain may still
   // report a turn's end, and the core closes only after them.
-  saves: OwnedCloser | null = null,
+  saves: OwnedCloser,
+  canCloseCore: () => boolean,
+  dependentDeadlineAt?: number,
 ): readonly OwnedCloser[] {
   let dependentClose: Promise<void> | undefined;
   let savesClose: Promise<void> | undefined;
-  let coreClose: Promise<void> | undefined;
   const closeDependent = () =>
     (dependentClose ??= withinQuitDeadline(
       Promise.resolve().then(() => dependent!.close()),
@@ -23,27 +22,21 @@ export function goCoreQuitClosers(
   const closeSaves = () =>
     (savesClose ??= (async () => {
       if (dependent) await closeDependent().catch(() => undefined);
-      await saves!.close();
+      await saves.close();
     })());
-  const beforeCore = saves ? closeSaves : dependent ? closeDependent : null;
-  return [
-    ...(dependent ? [{ name: dependent.name, close: closeDependent }] : []),
-    ...(saves ? [{ name: saves.name, close: closeSaves }] : []),
-    ...(closeCore
-      ? [
-          {
-            name: "go-core",
-            close: () =>
-              (coreClose ??= (async () => {
-                // Failure still requires exact host cleanup, but never upgrades
-                // a separately named outcome to confirmed drain.
-                if (beforeCore) await beforeCore().catch(() => undefined);
-                if (!canCloseCore())
-                  throw new Error("GO_CORE_QUIT_DEADLINE_EXPIRED");
-                await closeCore();
-              })()),
-          },
-        ]
-      : []),
-  ];
+  const closers: OwnedCloser[] = [];
+  if (dependent) closers.push({ name: dependent.name, close: closeDependent });
+  closers.push({ name: saves.name, close: closeSaves });
+  if (closeCore) {
+    closers.push({
+      name: "go-core",
+      close: async () => {
+        // Cleanup still runs after a failed save. Its failure stays in the receipt.
+        await closeSaves().catch(() => undefined);
+        if (!canCloseCore()) throw new Error("GO_CORE_QUIT_DEADLINE_EXPIRED");
+        await closeCore();
+      },
+    });
+  }
+  return closers;
 }
