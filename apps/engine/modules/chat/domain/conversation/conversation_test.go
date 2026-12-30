@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func conversationSelection() domainselection.Selection {
@@ -13,8 +14,21 @@ func conversationSelection() domainselection.Selection {
 func TestOwnedConversationNeverBecomesANewOne(t *testing.T) {
 	selection := conversationSelection()
 	fresh := Target{Mode: NewSaved, Selection: selection, Required: domainselection.RequiredControls{Model: true}}
-	owned := fresh
-	owned.Mode, owned.ConversationID, owned.PreviousUserTurnID, owned.PreviousReplyID = OwnedSaved, "conversation", "user", "reply"
+	previous := turn.TurnBinding{OperationID: "one", TurnID: "prior", TurnGeneration: 1}
+	next := Input{Binding: turn.TurnBinding{OperationID: "two", TurnID: "next", TurnGeneration: 2}, Selection: selection, Required: fresh.Required}
+	owned := next.After("conversation", "user", "reply")
+	if !next.Follows(previous, fresh) || owned.ConversationID != "conversation" || owned.PreviousUserTurnID != "user" || owned.PreviousReplyID != "reply" {
+		t.Fatal("lost the predecessor")
+	}
+	crossed := next
+	crossed.Selection.AccountID = "another"
+	if crossed.Follows(previous, fresh) {
+		t.Fatal("changed account followed")
+	}
+	next.Binding.TurnID = previous.TurnID
+	if next.Follows(previous, fresh) {
+		t.Fatal("reused the immediate predecessor")
+	}
 	if !fresh.Valid() || !owned.Valid() {
 		t.Fatal("canonical target refused")
 	}

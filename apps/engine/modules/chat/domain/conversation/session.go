@@ -1,5 +1,11 @@
 package conversation
 
+import (
+	"time"
+
+	ledger "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+)
+
 // View is what the owner is told about the conversation.
 type View string
 
@@ -48,6 +54,12 @@ func Recover(record *Record, fixtureOrigin string) Saved {
 		return Saved{}
 	}
 	return Saved{Available: true, Record: record}
+}
+
+// Missed reports a possibly sent operation for which the saved address is
+// no longer evidence. It must be recorded as unresolved before admission.
+func (s Saved) Missed(held ledger.Record, found bool) bool {
+	return ledger.Unsettled(held, found) && (s.Record == nil || s.Record.OperationID != held.ID)
 }
 
 // Address is the retained address a start opens, or empty for the home page.
@@ -120,6 +132,15 @@ func (s Saved) Retention(outcome Outcome, routed bool, address *string) Retentio
 		return Retention{Write: true, Answer: ViewReview}
 	}
 	return Retention{Write: true, Address: address, Answer: ViewRetained}
+}
+
+// NewProfileRecord checks the exact observed address before any storage normalization.
+// A profile must be able to open the link it saves on its next start.
+func NewProfileRecord(operationID string, address *string, at time.Time, fixtureOrigin string) (Record, bool) {
+	if address != nil && !Canonical(*address, fixtureOrigin) {
+		return Record{}, false
+	}
+	return NewRecord(operationID, address, at)
 }
 
 // Shown is what the page of a finished task shows of its conversation: whether

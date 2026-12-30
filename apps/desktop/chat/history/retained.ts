@@ -51,8 +51,7 @@ export type RetainedConversation = Readonly<{
   /**
    * The window read that a file was set aside, or the owner dismissed it: Go is
    * asked once more, which is how it keeps that. Until then the next start says
-   * it again. Nothing of the answer is shown; one not answered done is asked
-   * again at the next of these.
+   * it again. Only a refusal allows another attempt on this engine.
    */
   told(): Promise<void>;
   /**
@@ -212,7 +211,7 @@ export function createRetainedConversation(
       if (!said || bridge() !== said.go) return;
       untold = null;
       const answer = await call(ask((go) => go.recover(said.fixtureOrigin)));
-      if (answer.status !== "done") untold ??= said;
+      if (answer.status === "refused") untold ??= said;
     },
     // A record that was not saved leaves the conversation unavailable, also
     // where nothing was written: the save is never repeated.

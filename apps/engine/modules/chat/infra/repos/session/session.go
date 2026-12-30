@@ -56,30 +56,23 @@ func (s *Store) Save(ctx context.Context, next session.Session, grant *session.G
 	}); err != nil {
 		return err
 	}
-	if grant == nil || !found {
-		return nil
-	}
-	epoch, request, completes := retiredEpoch(existing, next)
-	if !completes {
+	if grant == nil || !found || !existing.RetiredBy(next) {
 		return nil
 	}
 	// The session is written: what fails from here leaves it unproven.
-	return unproven(s.complete(next, grant, epoch, request))
+	return unproven(s.complete(next, grant))
 }
 
-func (s *Store) complete(next session.Session, grant *session.Grant, epoch int64, request session.Request) error {
-	checkpoint, found := session.Envelope{}, false
-	if next.LastCheckpointID != nil {
-		var err error
-		if checkpoint, found, err = s.checkpoint(next.Binding, *next.LastCheckpointID); err != nil {
-			return err
-		}
+func (s *Store) complete(next session.Session, grant *session.Grant) error {
+	checkpoint, found, err := s.accepted(next)
+	if err != nil {
+		return err
 	}
-	if !found || checkpoint.Epoch != epoch || requested(checkpoint) != request {
+	if !found {
 		return completionCheckpoint
 	}
 	proof := Completion{
-		Admission:    session.Admission{Binding: next.Binding, SourceEpoch: checkpoint.Epoch, Request: request},
+		Admission:    checkpoint.Admission(),
 		CheckpointID: checkpoint.CheckpointID, CheckpointSHA256: Digest(checkpoint.Value()),
 	}
 	if err := s.admitted(proof.Admission); err != nil {

@@ -3,7 +3,12 @@
 // into the next. It is pure; identities, times and digests are passed in.
 package session
 
-import "github.com/legrch/farol/apps/engine/kernel/domain/codec"
+import (
+	"slices"
+	"strings"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+)
 
 // Phase is how far the current compaction of a session has come.
 type Phase string
@@ -86,9 +91,71 @@ type Session struct {
 	BlockedCode              *string
 }
 
+// ThreadBinding preserves the stored convention: one task is both the host
+// thread and session, with the last segment of the model as its mode.
+func ThreadBinding(owner, profile, thread, model string) Binding {
+	mode := model[strings.LastIndexByte(model, '/')+1:]
+	if !named(mode) {
+		mode = "default"
+	}
+	return Binding{
+		OwnerID: owner, TaskID: thread, HostThreadID: thread, SessionID: thread,
+		ProviderProfileID: profile, ModelID: model, Mode: mode,
+	}
+}
+
+// Closed requires a loaded registry and the exact local binding before either
+// settling a closed task or sweeping its files.
+func (live Inventory) Closed(task TaskBinding, bindingFor func(string) Binding) bool {
+	id := task.Binding.TaskID
+	return live.Loaded && task.Readable && !slices.Contains(live.Tasks, id) && task.Binding == bindingFor(id)
+}
+
 // New is the first epoch of a binding.
 func New(binding Binding) Session {
 	return Session{Binding: binding, Epoch: 1, Phase: Active}
+}
+
+// SummaryAsk identifies the open summary, including its original boundary.
+func (s Session) SummaryAsk() (SummaryAsk, bool) {
+	if s.Operation == nil {
+		return SummaryAsk{}, false
+	}
+	return SummaryAsk{Binding: s.Binding, Request: s.Operation.Request}, true
+}
+
+// SourceEpoch is the epoch the admission must still hold.
+func (s Session) SourceEpoch() int64 {
+	if s.Operation != nil {
+		return s.Operation.SourceEpoch
+	}
+	return s.Epoch
+}
+
+// Completed identifies the summary accepted for this active epoch. An open
+// offer or an older record without the completed request cannot prove it.
+func (s Session) Completed() (Admission, bool) {
+	done := s.LastCompletedRequest
+	if s.Phase != Active || s.Operation != nil || done == nil ||
+		s.LastCompletedOperationID == nil || *s.LastCompletedOperationID != done.OperationID {
+		return Admission{}, false
+	}
+	return Admission{Binding: s.Binding, SourceEpoch: s.Epoch - 1, Request: *done}, true
+}
+
+// RetiredBy recognizes the one transition that needs durable completion proof.
+// The checkpoint itself must still be read and matched after saving the session.
+func (s Session) RetiredBy(next Session) bool {
+	done, ok := next.Completed()
+	if !ok || !s.in(OldEpochRetired) || done.Binding != s.Binding || done.SourceEpoch != s.Epoch {
+		return false
+	}
+	o := s.Operation
+	if o.SummaryDispatch != ResultReceived || o.HostContextRef == nil || o.SourceEpoch != s.Epoch || o.Request != done.Request {
+		return false
+	}
+	a, b := o.CheckpointID, next.LastCheckpointID
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 // Value is the session in the key order of its record.
@@ -290,6 +357,15 @@ func (s Session) OfferCheckpointHandoff() (Session, error) {
 // replacement the host was never heard to hold.
 func (s Session) Unconfirmed() bool {
 	return s.in(Validated) || s.in(DurablyStored) || s.in(HandoffOffered)
+}
+
+// ConfirmedByHost includes a confirmed handoff interrupted during retirement.
+func (s Session) ConfirmedByHost() bool {
+	if s.in(HostContextConfirmed) || s.in(OldEpochRetired) {
+		return true
+	}
+	_, err := s.ResumeSourceRetirementCleanup()
+	return err == nil
 }
 
 // GiveUpUnconfirmed abandons such a compaction. The epoch and the checkpoint it

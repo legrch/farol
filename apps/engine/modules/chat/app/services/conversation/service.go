@@ -41,10 +41,9 @@ type Service struct {
 	// fixtureOrigin is what the start named; a save is held to it too.
 	fixtureOrigin string
 	saved         conversation.Saved
-	// setAside is set where this run has to say that a record was set aside,
-	// said once an answer carried that and told once it is kept that the owner
-	// was told.
-	setAside, said, told bool
+	// said records that a response carried the notice. Only a proven refusal
+	// leaves the acknowledgment open for another attempt in this run.
+	setAside, said, noticeClosed bool
 }
 
 func (s *Service) known() conversation.Known {

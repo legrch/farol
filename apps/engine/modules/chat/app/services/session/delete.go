@@ -44,27 +44,15 @@ type DeleteResult struct{}
 func (c *Continuity) closed(ctx context.Context, binding session.Binding) {
 	c.settle(ctx, binding)
 	current, found, err := c.deps.Store.Load(ctx, binding)
-	if err != nil || !found || current.Binding != binding || current.Operation == nil {
+	ask, ok := current.SummaryAsk()
+	if err != nil || !found || !ok || ask.Binding != binding {
 		return
 	}
-	cmd := CompactCommand{Binding: binding, Request: current.Operation.Request}
+	cmd := CompactCommand(ask)
 	switch {
 	case current.Unconfirmed():
 		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), cmd)
-	case confirmedByHost(current):
+	case current.ConfirmedByHost():
 		_ = c.compaction.Retired(context.WithoutCancel(ctx), cmd)
 	}
-}
-
-// confirmedByHost reports a compaction past its offer: the host holds it, and
-// what is left of it is its retirement.
-func confirmedByHost(s session.Session) bool {
-	if s.Operation == nil {
-		return false
-	}
-	if s.Phase == session.HostContextConfirmed || s.Phase == session.OldEpochRetired {
-		return true
-	}
-	_, err := s.ResumeSourceRetirementCleanup()
-	return err == nil && s.Phase != session.HandoffOffered
 }
