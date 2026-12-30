@@ -140,10 +140,7 @@ it("refuses to start on a launch file an older version left, and leaves it uncha
     });
     child.stdin.on("error", () => undefined);
     child.stdin.write(requests);
-    const deadline = setTimeout(
-      () => child.kill("SIGKILL"),
-      ENTRY_DEADLINE_MS,
-    );
+    const deadline = setTimeout(() => child.kill("SIGKILL"), ENTRY_DEADLINE_MS);
     const code = await new Promise<number | null>((resolve, reject) => {
       child.once("error", reject);
       child.once("close", resolve);

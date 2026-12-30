@@ -14,10 +14,7 @@ import { constants as fsConstants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import {
-  linuxLock,
-  testedApp,
-} from "../support/linux-app/layout.mjs";
+import { linuxLock, testedApp } from "../support/linux-app/layout.mjs";
 import { displayEnvironment } from "../support/electron.mjs";
 import "../support/linuxlock.mjs";
 import { parseRecoveryArguments } from "./fixtures/startup-recovery-arguments.ts";

@@ -133,11 +133,7 @@ describe("the Linux lock never reaches the application", () => {
     );
     try {
       // The policy reads all of its entries; the others are empty here.
-      for (const name of [
-        "main.cjs",
-        "preload.cjs",
-        "shell.js",
-      ])
+      for (const name of ["main.cjs", "preload.cjs", "shell.js"])
         await fs.writeFile(
           path.join(directory, name),
           name === output ? result.outputFiles[0].text : "",

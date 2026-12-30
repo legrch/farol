@@ -1,8 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import {
-  linuxElectron,
-} from "../support/linux-app/layout.mjs";
+import { linuxElectron } from "../support/linux-app/layout.mjs";
 import {
   cancellable,
   displayEnvironment,

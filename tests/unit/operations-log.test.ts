@@ -1648,9 +1648,7 @@ const processInput = {
   stdoutOffset: "0",
   stderrOffset: "0",
 };
-function processRead(
-  patch: Partial<ComputerConnectorProcessResult> = {},
-) {
+function processRead(patch: Partial<ComputerConnectorProcessResult> = {}) {
   const data: ComputerConnectorProcessResult = {
     ...processInput,
     execution: processExecution,
