@@ -1,5 +1,6 @@
 import type { ConfigurationAssemblyPorts } from "./composition";
 export type { ConfigurationAssemblyPorts } from "./composition";
+import { connectionRuntime } from "../connector/projection";
 import { assembleComputer } from "./computer/assembly";
 import { assembleChatgpt } from "./chatgpt/assembly";
 import { changesComputerAuthority, readsGuide } from "./computer/authority";
@@ -150,6 +151,13 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
+      connectionRuntime: () =>
+        connectionRuntime(
+          desktopGoCore(),
+          connectorState.startupChecking.get(),
+        ),
+      connectionTransport: () =>
+        ports.connector.currentConnectionStatus().state,
       desktopAdmission,
       authorityChanging: ports.desktopAuthority.changing,
     }));

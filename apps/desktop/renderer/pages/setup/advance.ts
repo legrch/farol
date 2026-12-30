@@ -2,7 +2,6 @@ import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { SetupCheckpoint } from "../../checkpoint/model";
-import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 import { adjacentSetupSection } from "./sections";
 import {
@@ -12,7 +11,7 @@ import {
 
 /** What going on needs of the page: all of it is read when the owner presses. */
 type AdvancePort = Readonly<{
-  facade: Pick<RendererFacade, "getSnapshot" | "navigate" | "configure">;
+  facade: Pick<RendererFacade, "getSnapshot" | "navigate" | "finishSetup">;
   local(snapshot: WindowSnapshot): readonly Intent[];
   /** Whether something typed on the page is not saved. */
   inputsChanged(): boolean;
@@ -48,25 +47,17 @@ export async function advance(
   }
   const local = retained(latest);
   const changed = inputsChanged();
-  const current = setupChecklist(latest, changed, local);
   if (
     !setupStepCheck(latest, step, stepInputsChanged(step, changed), local)
       .allowed
   )
     return;
   if (next) goTo(next);
-  else if (current.ready) {
-    const result = await facade.configure(
-      {
-        kind: "setup.progress",
-        currentStep: "connect",
-        dismissed: true,
-      },
-      "settings:setup.progress:",
-    );
+  else {
+    const result = await facade.finishSetup();
     const saved = facade.getSnapshot();
     if (
-      result.state === "applied" &&
+      result?.state === "applied" &&
       saved.configuration?.status === "ready" &&
       saved.configuration.settings.setup.journey.dismissed &&
       saved.destination === latest.destination

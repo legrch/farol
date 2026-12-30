@@ -1,7 +1,6 @@
-import { onboardingFacts } from "../../../ipc/computer/onboarding";
+import { liveRuntime } from "../../../ipc/computer/live";
 import { savedSignIn } from "../../../ipc/computer/readiness";
 import { connectorConfirmed } from "../../../ipc/configuration/selected";
-import { connectorRuntimeUncertain } from "../../../ipc/configuration/uncertainty";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { dependencyFences } from "../../command/admission/fences";
 import { connectionRefused, windowSteps } from "../../checkpoint/completion";
@@ -12,16 +11,10 @@ export function computerSetup(snapshot: WindowSnapshot) {
   const settings = savedSettings(snapshot);
   const { current, running, checks } = windowSteps(snapshot);
   const buildId = snapshot.buildId ?? "";
-  // Go withholds all steps during an edit or uncertain connector change.
-  // Only the tunnel light still needs the saved runtime in that case.
   const runtimeCurrent =
-    checks.connection ||
-    (current &&
-      running &&
-      settings !== null &&
-      (settings.computer.pendingEdit !== null ||
-        connectorRuntimeUncertain(settings)) &&
-      onboardingFacts(settings, buildId).runtimeCurrent);
+    current &&
+    snapshot.configuration?.status === "ready" &&
+    liveRuntime(snapshot.configuration, buildId, running);
   const { pending, unknown } = dependencyFences(snapshot, "computer");
   // The engine checks every saved folder. An empty catalogue needs no access.
   const folderCurrent =

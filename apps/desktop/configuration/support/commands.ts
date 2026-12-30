@@ -9,6 +9,10 @@ import { onboardingHelpUrl } from "./help";
 import type { ProductConfigurationService } from "../product";
 import type { SupportHostFacts } from "./facts";
 import type { SetupCompletionContext } from "../../ipc/computer/completion";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../../ipc/computer/status";
 import { ExportUnsentError } from "../../bridge/computer/evidence";
 import type {
   SupportExportRequest,
@@ -60,6 +64,9 @@ export type ConfigurationSupportPorts = Readonly<{
   taskSurfaceFailures: Readonly<{ size: number }>;
   chatGptRoute: () => SetupRoute | null;
   setupSignInCheck: () => SetupCompletionContext["signInCheck"];
+  /** What this core observes of the connector, and what its server answers. */
+  connectionRuntime: () => ConnectionRuntime;
+  connectionTransport: () => ConnectionStatusView["state"];
   desktopAdmission: Pick<DesktopAdmission, "closed" | "occupied">;
   /** Whether this window asked for a change that is not answered yet. */
   authorityChanging: () => boolean;
@@ -82,6 +89,8 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     taskSurfaceFailures,
     chatGptRoute,
     setupSignInCheck,
+    connectionRuntime: observedRuntime,
+    connectionTransport,
     desktopAdmission,
     authorityChanging,
   } = ports;
@@ -208,6 +217,9 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
             // A page that moved on, and one beside work under way, is not seen.
             () =>
               observation != null &&
+              // Both may have changed during the read above.
+              observedRuntime() === "running" &&
+              connectionTransport() !== "action_required" &&
               runtimeState() === "ready" &&
               !desktopAdmission.closed() &&
               !desktopAdmission.occupied("connector-task") &&

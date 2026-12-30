@@ -47,7 +47,7 @@ function createFeedback() {
 // Window-owned presentation receipts survive page dismissal. No command bodies,
 // credentials or authority are cached; the facade still owns operation outcomes.
 const feedbackByWindow = new WeakMap<
-  RendererFacade,
+  object,
   ReturnType<typeof createFeedback>
 >();
 export function useSettingsFeedback(facade: RendererFacade) {
@@ -61,7 +61,8 @@ export function useSettingsFeedback(facade: RendererFacade) {
 }
 /** Retained transport outcomes also fence Setup when the facade lost its receipt. */
 export function retainedSetupIntents(
-  facade: RendererFacade,
+  // Only the window's identity is read here.
+  facade: object,
   snapshot: WindowSnapshot,
 ): readonly Intent[] {
   const feedback = feedbackByWindow.get(facade);

@@ -7,6 +7,7 @@ import {
   readySettings,
 } from "../../../../../tests/renderer/setup-fixture";
 import { advance } from "./advance";
+import { createCompletion } from "./completion";
 
 const binding = { documentGeneration: 1, sequence: 1 };
 function port(setupStep: string, dismissed = false, change = {}) {
@@ -39,8 +40,14 @@ function port(setupStep: string, dismissed = false, change = {}) {
       return { id, state: "applied", code: null } as Intent;
     }),
   };
+  const { finish } = createCompletion({
+    snapshot: facade.getSnapshot,
+    disposed: () => false,
+    local: () => [],
+    configure: facade.configure,
+  });
   return {
-    facade,
+    facade: { ...facade, finishSetup: finish },
     local: () => [],
     inputsChanged: () => false,
     goTo: vi.fn(),

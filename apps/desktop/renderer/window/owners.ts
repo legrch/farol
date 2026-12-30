@@ -4,10 +4,14 @@ import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { ConfigurationRequestOrder } from "./order";
 import { ConnectionStatusClock } from "../computer/connection/clock";
-import type { Appearance } from "../contract/snapshot";
+import type {
+  Appearance,
+  WindowSnapshot as Snapshot,
+} from "../contract/snapshot";
 import type { Destination } from "../contract/destination";
 import type { PreloadApi } from "../contract/preload";
 import type { RendererFacade } from "../contract/facade";
+import { retainedSetupIntents } from "../command/feedback/feedback";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";
 import { withoutForeignRecovery } from "../computer/connection/recovery";
@@ -73,7 +77,9 @@ export function createOwners(ports: OwnerPorts) {
       facade.navigate(destination),
     navigationRevision: () => visits.revision(),
   };
-  const completeSetup = createCompletion(window);
+  const retained = (state: Snapshot) => retainedSetupIntents(facade, state);
+  const completion = createCompletion({ ...window, local: retained });
+  const completeSetup = completion.complete;
   const dispatcher = createDispatch({
     ...window,
     settled: (key, result) =>
@@ -161,6 +167,7 @@ export function createOwners(ports: OwnerPorts) {
       signin,
       edits,
       presentBrowser: browser.present,
+      local: retained,
     }),
   });
   const record = createRecord({
@@ -178,6 +185,6 @@ export function createOwners(ports: OwnerPorts) {
   return {
     ...{ store, window, connection, dispatcher, session, layout, signin },
     ...{ readback, browser, visits, host, preferences, writes },
-    ...{ configure, boot },
+    ...{ configure, boot, completion },
   };
 }

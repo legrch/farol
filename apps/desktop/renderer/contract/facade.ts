@@ -66,5 +66,9 @@ export interface RendererFacade {
   dismissOverlay(): void;
   appearance(value: Appearance): void;
   returnToSetup(): void;
+  /** The owner's Finish; null where setup may not be finished. */
+  finishSetup(): Promise<Intent | null>;
+  /** Whether something typed in Setup is not saved. */
+  setupInputs?(changed: boolean): void;
   presentation(): void;
 }

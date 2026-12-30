@@ -34,7 +34,11 @@ function settings(
 function ports(
   log: string[],
   overrides: Partial<MenuBarAttachedPorts> = {},
-  snapshot: unknown = { status: "ready", settings: settings() },
+  snapshot: unknown = {
+    status: "ready",
+    settings: settings(),
+    steps: { connection: true },
+  },
 ) {
   const owners: MenuBarAttachedPorts = {
     captureConnectionStatus: () => {
@@ -81,6 +85,19 @@ describe("menuBarAttached", () => {
     expect(menuBarAttached(ports([], overrides))("recent_transport")).toBe(
       false,
     );
+  });
+
+  it("is not attached without the published connection step", () => {
+    gates.uncertain = false;
+    gates.runtime = gates.confirmed = true;
+    for (const steps of [undefined, { connection: false }]) {
+      const held = ports(
+        [],
+        {},
+        { status: "ready", settings: settings(), steps },
+      );
+      expect(menuBarAttached(held)("recent_transport")).toBe(false);
+    }
   });
 
   it("is not attached for a pending edit, unknown outcome, uncertain or old runtime, or unconfirmed app", () => {

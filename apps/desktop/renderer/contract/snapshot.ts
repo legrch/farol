@@ -102,6 +102,8 @@ export type WindowSnapshot = Readonly<{
     >;
   }> | null;
   setupReturn?: Destination | null;
+  /** Something typed in Setup is not saved. */
+  setupInputsChanged?: boolean;
   chatHistoryContext: ChatHistoryContext | null;
   /** Local invalidation counter, not a backend revision or restored authority. */
   chatHistoryEpoch: number;

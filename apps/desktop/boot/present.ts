@@ -69,7 +69,7 @@ export async function presentDesktop(
         core: cells.desk.goCore.get,
         startupChecking: cells.connector.startupChecking.get,
         admission: () => done.connectorHost.connectionAdmissionInProgress(),
-        settings: () => readySettings(configuration),
+        configuration: () => configuration.snapshot(),
         buildId: buildIdentity.buildId,
       }),
       attached: menuBarAttached({
