@@ -76,21 +76,6 @@ func NewForConnector(operationID string, selected ConnectorReservationScope, lea
 	return s, nil
 }
 
-// newForConnectorInvocation captures provenance before Prepare, using the SAME
-// invocation engine and durable reservation as NewForInvocation.
-func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
-	bound, err := connectorLease(selected, lease)
-	if err != nil {
-		return nil, err
-	}
-	s, err := NewForInvocation(operationID, bound, preparer, reservations, gate, clock)
-	if err != nil {
-		return nil, err
-	}
-	s.connector = &selected
-	return s, nil
-}
-
 // Bind the original Computer selection to all original execution snapshots.
 // This wrapper never admits, renews or changes the captured execution deadline.
 type connectorExecution struct {

@@ -29,16 +29,6 @@ type (
 	}
 )
 
-// NewRetainedObservation maps the existing read DTO onto a read-only retained
-// value. Root must already select qualified cold storage and exclude an existing
-// unresolved owner; this adapter cannot prove publication or restore a Child.
-func NewRetainedObservation(observer processReader) (*Observer, error) {
-	if observer == nil || observer == (*processsvc.RetainedObserver)(nil) {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
-	}
-	return &Observer{observer: observer}, nil
-}
-
 func (c *Contract) Observer(current reading, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})

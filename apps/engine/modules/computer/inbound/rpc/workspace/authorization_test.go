@@ -3,18 +3,25 @@ package workspace
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // asRead is a read of the wire in the values of the contract.
 func asRead(body wire.ComputerReadRequest) workspacect.ReadRequest {
-	return workspacect.ReadRequest{OwnerID: body.OwnerId, SessionID: body.SessionId, TaskID: body.TaskId, TaskEpoch: envelope.Uint(body.TaskEpoch),
-		ParticipantID: body.ParticipantId, TurnID: body.TurnId, Generation: envelope.Uint(body.Generation), CallID: body.CallId, WorkspaceID: body.WorkspaceId, RelativePath: body.RelativePath}
+	mustUint := func(value string) uint64 {
+		number, err := strconv.ParseUint(value, 10, 64)
+		if err != nil {
+			panic(err)
+		}
+		return number
+	}
+	return workspacect.ReadRequest{OwnerID: body.OwnerId, SessionID: body.SessionId, TaskID: body.TaskId, TaskEpoch: mustUint(body.TaskEpoch),
+		ParticipantID: body.ParticipantId, TurnID: body.TurnId, Generation: mustUint(body.Generation), CallID: body.CallId, WorkspaceID: body.WorkspaceId, RelativePath: body.RelativePath}
 }
 
 func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {

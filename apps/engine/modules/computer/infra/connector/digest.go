@@ -29,16 +29,6 @@ type bindingRecord struct {
 	ConnectorGeneration string `json:"connectorGeneration"`
 }
 
-type executionRecord struct {
-	OwnerID       string `json:"ownerId"`
-	SessionID     string `json:"sessionId"`
-	TaskID        string `json:"taskId"`
-	TaskEpoch     string `json:"taskEpoch"`
-	ParticipantID string `json:"participantId"`
-	TurnID        string `json:"turnId"`
-	Generation    string `json:"generation"`
-}
-
 type closeRecord struct {
 	Recovery string        `json:"recovery,omitempty"`
 	Binding  bindingRecord `json:"binding"`

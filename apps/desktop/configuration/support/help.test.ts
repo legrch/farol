@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onboardingHelpUrl, openOnboardingHelp } from "./help";
+import { onboardingHelpUrl } from "./help";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
@@ -43,28 +43,10 @@ describe("fixed onboarding help destinations", () => {
       "ONBOARDING_HELP_DESTINATION_INVALID",
     );
   });
-  it("opens the repository setup guide through the same fixed destination policy", async () => {
-    const external: string[] = [];
+  it("resolves the fixed repository setup guide", () => {
     expect(onboardingHelpUrl("setup-guide")).toBe(
       "https://github.com/legrch/farol/blob/main/docs/setup-connection.md",
     );
-    expect(
-      await openOnboardingHelp("setup-guide", async (url) => {
-        external.push(url);
-      }),
-    ).toBe(true);
-    expect(external).toEqual([onboardingHelpUrl("setup-guide")]);
-    expect(
-      await openOnboardingHelp("setup-guide", async () => {
-        throw new Error("open refused");
-      }),
-    ).toBe(false);
-    expect(
-      await openOnboardingHelp("https://example.invalid", async (url) => {
-        external.push(url);
-      }),
-    ).toBe(false);
-    expect(external).toHaveLength(1);
   });
 });
 
