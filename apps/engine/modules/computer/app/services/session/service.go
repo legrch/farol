@@ -183,6 +183,9 @@ func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, r
 		return slot.closeErr
 	}
 	slot.closing = true
+	if !retain && slot.participant != nil {
+		slot.participant.background.close()
+	}
 	slot.guard.Close() // Negative authority precedes all shutdown IO.
 	s.root.DetachRenewal(slot.attachment)
 	var failures []error
@@ -212,6 +215,9 @@ func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, r
 		default:
 			failures = append(failures, slot.owner.Withdraw(ctx))
 		}
+	}
+	if retain && !released && slot.participant != nil {
+		slot.participant.background.close()
 	}
 	slot.closeErr = errors.Join(failures...)
 	if slot.closeErr == nil {

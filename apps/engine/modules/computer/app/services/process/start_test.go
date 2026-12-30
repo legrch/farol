@@ -122,10 +122,11 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	}
 }
 
-func TestStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
+func TestFullStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
 	h := newConnectorHarness(t)
+	h.slot.commands = authority.FullCommands
 	for i := range ledger.MaximumCommandsPerParticipant {
-		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant"}}
+		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant", full: true}}
 	}
 	on := For(h.c, h.slot, nil)
 	cmd := StartCommand{OperationID: "next", CallID: "call", Select: selection(nil, nil, nil)}
@@ -145,6 +146,7 @@ func TestStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
 
 func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	h := newConnectorHarness(t)
+	h.slot.commands = authority.FullCommands
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	c := NewConnector(h.d)
 	on := For(c, h.slot, nil)
@@ -181,5 +183,17 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	}
 	if h.owned.r.calls != 0 || h.owned.launch.calls != 0 {
 		t.Fatal("quit reached dispatch")
+	}
+}
+
+func TestWorkspaceStartIgnoresParticipantFullLimit(t *testing.T) {
+	h := newConnectorHarness(t)
+	h.slot.commands = authority.WorkspaceCommands
+	for i := range ledger.MaximumCommandsPerParticipant {
+		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant"}}
+	}
+	_, err := For(h.c, h.slot, nil).Start(t.Context(), StartCommand{OperationID: "next", CallID: "call", Select: selection(nil, nil, nil)})
+	if len(h.l.claims) != 1 {
+		t.Fatal("workspace start blocked before claim", err)
 	}
 }

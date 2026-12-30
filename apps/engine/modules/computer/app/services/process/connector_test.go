@@ -27,7 +27,7 @@ type connectorReadDouble struct {
 func (d *connectorReadDouble) ConnectorScope() ConnectorReadScope { return d.selected }
 
 func connectorScopeDouble() ConnectorReservationScope {
-	return ConnectorReservationScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+	return ConnectorReservationScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
@@ -69,7 +69,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 	host.RuntimeID = "later-runtime"
 	host.LaunchDigest = strings.Repeat("c", 64)
 	host.ConnectorGeneration = 12
-	return &connectorReadDouble{ObservationAuthority: read, selected: ConnectorReadScope{"chatgpt", host, "owner", "computer", 9}}, read
+	return &connectorReadDouble{ObservationAuthority: read, selected: ConnectorReadScope{"configured", host, "owner", "computer", 9}}, read
 }
 
 // newForConnectorInvocation captures provenance before Prepare, using the SAME

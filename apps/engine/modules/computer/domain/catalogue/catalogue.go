@@ -217,7 +217,7 @@ var table = []Tool{
 	{
 		Name: "computer_shell_input", Title: "Write or close standard input",
 		Description: "Write text once to a Full command started with keepStdinOpen. Supply its operationId and handle and a new inputOperationId. Begin with sequence 0 and use only the acknowledged nextSequence. Include any newline in text. Set close=true to send EOF after the text, which may be empty. Never resend input after an unknown answer.",
-		Method:      "computer.process.input", Family: Process, Kind: Input, needs: Offer.full,
+		Method:      "computer.process.input", Family: Process, Kind: Input, OpenWorld: true, needs: Offer.full,
 		Asks: "ComputerConnectorProcessInput", Answers: "ComputerConnectorProcessWritten",
 		Input: object(field("operationId", id), field("handle", id), field("inputOperationId", id), field("sequence", bounded(input.Count, 0, 1<<32-2)), field("text", ruled(0, "Expected at most 64 KiB of UTF-8", func(text string) bool { return utf8.ValidString(text) && len(text) <= 64<<10 })), field("close", flag)),
 	},

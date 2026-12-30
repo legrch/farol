@@ -22,7 +22,7 @@ func TestListAndControlCheckConnectionAndCurrentApproval(t *testing.T) {
 	if _, err := on.Cancel(t.Context(), cancel); err == nil || pipe.cancels != 0 {
 		t.Fatal("foreign stop")
 	}
-	other.connection = "chatgpt"
+	other.connection = h.slot.ConnectionID()
 	out, err = on.List(t.Context(), ListQuery{})
 	if err != nil || len(out.Jobs) != 1 || out.Jobs[0].Handle != p.handle || out.Jobs[0].State != Running {
 		t.Fatal(out, err)

@@ -147,8 +147,10 @@ func (s slotDouble) ConnectionID() string {
 	if s.connection != "" {
 		return s.connection
 	}
-	return "chatgpt"
+	return "configured"
 }
+func (s slotDouble) Background(lease Execution) Execution { return lease }
+
 func (s slotDouble) Host() connector.Host { return s.host }
 
 func (s slotDouble) Publication() wire.Publication {

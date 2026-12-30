@@ -41,10 +41,12 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 			stored = true
 		case attempt == nil:
 			err = refuse("PROCESS_HANDLE_MISMATCH")
-		case !attempt.origin.BelongsTo(lease.scope.ConnectionID):
+		case attempt.origin != (ConnectorReservationScope{}) && !attempt.origin.BelongsTo(lease.scope.ConnectionID):
 			err = refuse("PROCESS_RESULT_UNAVAILABLE")
 		case held.Entry(operation).Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
 			err = uncertain()
+		case attempt.origin == (ConnectorReservationScope{}):
+			err = refuse("PROCESS_UNAVAILABLE")
 		default:
 			retained, service, workspace = attempt, attempt.service, attempt.workspace
 			if kept = attempt.released; kept != nil {

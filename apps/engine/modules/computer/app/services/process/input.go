@@ -34,13 +34,13 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		switch {
 		case ledger.StartBlocked(*held.State()) || p == nil || !p.full || p.handle != cmd.Handle || !p.origin.BelongsTo(on.slot.ConnectionID()) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
 			err = refuse("PROCESS_UNAVAILABLE")
-		case p.inputBusy || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
+		case p.inputDone != nil || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
 			err = uncertain()
 		case !p.inputOpen || p.sequence != cmd.Sequence || p.cancelling || p.capturing || p.publishAttempted:
 			err = refuse("PROCESS_UNAVAILABLE")
 		default:
 			attempt, service = p, p.service
-			p.inputBusy = true
+			p.inputDone = make(chan struct{})
 		}
 	})
 	if err != nil {
@@ -48,12 +48,13 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 	}
 	sent, known := false, false
 	defer c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-		attempt.inputBusy = false
 		if sent {
 			attempt.sequence++
 			attempt.inputUnknown = !known
 			attempt.inputOpen = known && !cmd.Close
 		}
+		close(attempt.inputDone)
+		attempt.inputDone = nil
 	})
 	if err := on.fullAccess(ctx, nil); err != nil {
 		return nil, err
@@ -70,7 +71,7 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 	child, ok := service.child.(client.ChildInput)
 	ready := ok && service.started && service.handle == cmd.Handle && !service.cancelAttempted && !service.uncertain && !service.completed && !service.terminal
 	service.gate.Unlock()
-	if !ready || ctx.Err() != nil {
+	if !ready || ctx.Err() != nil || current(ctx, on.slot, refuse("PROCESS_UNAVAILABLE")) != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	sent = true

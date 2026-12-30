@@ -100,6 +100,9 @@ func (s *Service[A]) close(ctx context.Context, cmd CloseCommand, acknowledge fu
 	disposition := s.recoveryDisposition(ctx, s.closed.Recovery(), false)
 	digest, err := acknowledge(disposition)
 	if err != nil {
+		if s.retained != nil {
+			s.retained.background.close()
+		}
 		return nil, s.unavailable()
 	}
 	s.closedParentID, s.closedOperationID, s.closedDigest = parent, cmd.OperationID, digest

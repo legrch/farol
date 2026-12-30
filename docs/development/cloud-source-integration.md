@@ -56,17 +56,17 @@ not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 
+The current record is `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v35`.
+The changed watchdog handshake still needs native qualification by the Lead.
+The declaration tests below check source consistency only.
+
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed
-copy of `process.go` pinned by the qualified v30 record and unchanged in
-`macos-26A434-arm64-engine-watchdog-v32`. The latter includes the
-Darwin image parent check and the shared watchdog for Full commands, and is qualified natively.
-The current `macos-26A434-arm64-engine-watchdog-v34` record
-adds the open input and the rolling output of Full commands and is qualified
-natively as well. The fixture SHA-256 is
-`82c19713389ee589b1e1c77316730806daeed4c73c4e711785e225b3df0a2c58`,
-the independent platform pin. Beyond import paths, it differs from the
-natively qualified v28 source in the separate limits of the wrapped command. It changes only with a reviewed native
-requalification. Producer/consumer contract tests use
+copy of `apps/engine/modules/computer/infra/process/process.go` from the
+natively qualified `macos-26A434-arm64-engine-watchdog-v34` record at
+`9b14b61f4`. It includes open input and rolling output for Full commands.
+Its independent SHA-256 is
+`4ae2c2fb36460a6e40137943daa1916e51204c10864357da8b42e957182c24a1`.
+It changes only with a reviewed native requalification. Producer/consumer contract tests use
 that fixture, so negative tests reach their intended changed/missing/link
 conditions instead of failing early on unrelated live-source drift.
 

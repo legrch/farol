@@ -116,7 +116,7 @@ func TestAdmitConnectorProcessOrder(t *testing.T) {
 		{State{Frozen: true}, false, staged, true, Capacity, Staging},
 		{State{Frozen: true}, true, nil, true, Capacity, Staging},
 	} {
-		if got := AdmitConnectorProcess(test.state, test.staging, entries(test.list...), test.exists, test.size, "one"); got != test.want {
+		if got := AdmitConnectorProcess(test.state, test.staging, entries(test.list...), test.exists, test.size, "one", true); got != test.want {
 			t.Fatal(test, got)
 		}
 	}
@@ -139,17 +139,29 @@ func TestStartBlocked(t *testing.T) {
 	}
 }
 
-func TestCommandCapacity(t *testing.T) {
-	own := &Process{ParticipantID: "one"}
-	list := []Entry{{Phase: Settled, Process: own}, {Phase: Pending}, {Phase: Pending, Process: &Process{ParticipantID: "two"}}}
+func TestFullCommandCapacity(t *testing.T) {
+	own := &Process{Full: true, ParticipantID: "one"}
+	list := []Entry{{Phase: Pending, Process: &Process{ParticipantID: "one"}}, {Phase: Settled, Process: own}, {Phase: Pending}, {Phase: Pending, Process: &Process{ParticipantID: "two"}}}
 	for i := 0; i < MaximumCommandsPerParticipant; i++ {
-		if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one") != Admitted {
+		if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one", true) != Admitted {
 			t.Fatal("counted an unrelated or settled attempt", i)
 		}
 		list = append(list, Entry{Phase: Pending, Process: own})
 	}
-	list[len(list)-1] = Entry{Phase: Unsettled, Process: &Process{ParticipantID: "one", Unknown: true}}
-	if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one") != AtCapacity || AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "two") != Admitted {
+	list[len(list)-1] = Entry{Phase: Unsettled, Process: &Process{Full: true, ParticipantID: "one", Unknown: true}}
+	if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one", true) != AtCapacity || AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "two", true) != Admitted {
 		t.Fatal("lost participant isolation or released an unknown attempt")
+	}
+}
+
+func TestWorkspaceCapacityIgnoresFullAllowance(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		var list []Entry
+		for range MaximumCommandsPerParticipant {
+			list = append(list, Entry{Phase: Pending, Process: &Process{ParticipantID: "one", Full: full}})
+		}
+		if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one", false) != Admitted {
+			t.Fatal("workspace refused", full)
+		}
 	}
 }

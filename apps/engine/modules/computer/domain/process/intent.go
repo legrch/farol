@@ -34,7 +34,12 @@ type ConnectorScope struct {
 	ComputerGeneration, Generation uint64
 }
 
-// BelongsTo interprets only legacy records without the field as ChatGPT's.
+// BelongsTo accepts a legacy default-client record only when its original
+// profile and configured generation establish the same connection.
 func (s ConnectorScope) BelongsTo(connection string) bool {
-	return Identifier(connection) && (s.ConnectionID == connection || s.ConnectionID == "" && connection == "chatgpt")
+	id := s.ConnectionID
+	if id == "" || id == "chatgpt" {
+		id = s.Host.ConnectionID()
+	}
+	return Identifier(connection) && id == connection
 }

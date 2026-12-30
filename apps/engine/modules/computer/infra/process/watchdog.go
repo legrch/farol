@@ -285,9 +285,13 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		name, value, _ := strings.Cut(entry, "=")
 		prepare.Environment[name] = value
 	}
-	if child.send(bounded, prepare) != nil || child.await(bounded, child.prepared) != nil ||
+	// Drain owns the pending request until the ready handoff. Closing this
+	// channel interrupts a blocked write as well as a missing acknowledgement.
+	disarm := context.AfterFunc(ctx, child.fence)
+	failed := child.send(bounded, prepare) != nil || child.await(bounded, child.prepared) != nil ||
 		launch.recheck != nil && !launch.recheck() || check() != nil ||
-		child.send(bounded, watchdogControl{Type: "start", ID: id}) != nil || child.await(bounded, child.ready) != nil {
+		child.send(bounded, watchdogControl{Type: "start", ID: id}) != nil || child.await(bounded, child.ready) != nil
+	if !disarm() || failed || ctx.Err() != nil {
 		child.fence()
 		return child, &processsvc.NativeFailure{Unknown: true}
 	}

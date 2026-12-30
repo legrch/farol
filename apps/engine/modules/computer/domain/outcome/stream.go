@@ -73,10 +73,6 @@ func command(source *document.Object) (*document.Object, []string) {
 	unknown := source.Text("state") == "unknown"
 	// Unconfirmed, and the command's own process has not ended: more may come.
 	perhaps := unknown && source.Text("rootState") == "running"
-	if source.Text("state") == "exited" && source.Text("groupCleanup") == "confirmed" && source.Text("descendantCleanup") == "unverified" &&
-		!source.Flag("cancelRequested") && !source.Flag("authorityLost") && !source.Flag("timedOut") && !source.Flag("endedLeftRunning") {
-		data = data.Without("descendantCleanup")
-	}
 	var notes, unread []string
 	repository := false
 	for _, stream := range []string{"stdout", "stderr"} {

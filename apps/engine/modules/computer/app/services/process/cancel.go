@@ -26,7 +26,6 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	var p *Attempt
-	var reconnect bool
 	var err error
 	exited, settled := false, false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
@@ -53,11 +52,10 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			case attempt.result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
 			default:
-				exited = true
+				p, exited = attempt, true
 			}
 		default:
 			p = attempt
-			reconnect = attempt.owner != slot || attempt.origin.Host != slot.Host()
 			p.cancelling = true
 			p.cancelDone = make(chan struct{})
 			settled = entry.Phase == ledger.Settled
@@ -68,6 +66,11 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return nil, err
 	}
 	if exited {
+		if p.full {
+			if err := on.fullAccess(ctx, nil); err != nil {
+				return nil, err
+			}
+		}
 		if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
 			return nil, err
 		}
@@ -87,7 +90,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		finish(false)
 		return nil, err
 	}
-	if reconnect {
+	if p.full {
 		if err := on.fullAccess(ctx, nil); err != nil {
 			finish(false)
 			return nil, err
@@ -96,6 +99,12 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if err := c.d.Claim(cmd.CancelOperationID); err != nil {
 		finish(false)
 		return nil, err
+	}
+	if p.full {
+		if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
+			finish(false)
+			return nil, err
+		}
 	}
 	// No owner or ledger lock spans a child call. Stop may remain necessary
 	// after the original execution lease expires; it never renews or

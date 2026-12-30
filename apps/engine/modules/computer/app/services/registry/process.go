@@ -14,7 +14,7 @@ import (
 )
 
 func (a *attempt) process(ctx context.Context) *document.Object {
-	if a.resent && a.registry.offer.Commands == authority.FullCommands && (a.tool.Kind == catalogue.Start || a.tool.Kind == catalogue.Input) {
+	if a.resent && a.registry.offer.Commands == authority.FullCommands && (a.tool.Kind == catalogue.Start || a.tool.Kind == catalogue.Input || a.tool.Kind == catalogue.Cancel) {
 		return a.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")
 	}
 	if a.tool.Name == "computer_shell_list" {

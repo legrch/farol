@@ -422,13 +422,13 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 }
 
 func TestRetainedConnectionAcrossRenewal(t *testing.T) {
-	for _, original := range []string{"", "chatgpt", "other"} {
-		for _, connection := range []string{"chatgpt", "other"} {
+	for _, original := range []string{"", "chatgpt", "configured", "other"} {
+		for _, connection := range []string{"configured", "other", connectorScopeDouble().Host.ConnectionID()} {
 			result, current, _, workspace, c := retainedFixture([]byte("private"), nil)
 			result.Scope.ConnectionID = original
 			current.selected.ConnectionID = connection
 			reader, err := newRetainedObserver(result, current, workspace, c)
-			if original == connection || original == "" && connection == "chatgpt" {
+			if original == connection || (original == "" || original == "chatgpt") && connection == result.Scope.Host.ConnectionID() {
 				if err != nil {
 					t.Fatal(err)
 				}

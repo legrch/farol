@@ -5,7 +5,9 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -133,5 +135,61 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 		return refused
 	}); err != refused {
 		t.Fatal("current", err)
+	}
+}
+
+func (g guardDouble) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
+	return inspect(true)
+}
+
+type backgroundStore struct{ snapshot port.AccessSnapshot }
+
+func (s backgroundStore) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+	return inspect(s.snapshot)
+}
+
+func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
+	h := newHarness(t)
+	approval := h.ports.approval.Clone()
+	approval.Commands = authority.FullCommands
+	participant := authority.Participant{ParticipantID: "participant"}
+	participant.Grant.Commands = authority.FullCommands
+	host := connector.Host{ProfileID: "profile", ConnectorGeneration: 7}
+	slot := &Slot[parts]{host: host}
+	ceiling := connector.ExecutionCeiling{Participant: participant, Approval: approval}
+	b, err := h.service.join(slot, ceiling, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.journal = backgroundStore{port.AccessSnapshot{Participant: &participant, Approval: &approval}}
+	r := running{owner: b, binding: authority.Binding{ParticipantID: "participant"}, deadline: h.clock.Now().Add(time.Minute)}
+	check := func(want bool) {
+		t.Helper()
+		calls := 0
+		err := r.WithSnapshot(t.Context(), "participant", func(v port.AccessSnapshot) error {
+			calls++
+			if !v.Participant.Grant.ExpiresAt.Equal(r.Deadline()) {
+				t.Fatal("renewed command")
+			}
+			return nil
+		})
+		if (err == nil) != want || (calls == 1) != want {
+			t.Fatal(want, calls, err)
+		}
+	}
+	check(true)
+	approval.Commands = authority.NoCommands
+	check(false)
+	approval.Commands = authority.FullCommands
+	participant.Grant.AuthorityID = "different"
+	check(false)
+	participant.Grant.AuthorityID = ""
+	approval.ExpiresAt = approval.ExpiresAt.Add(time.Hour)
+	check(true)
+	h.clock.now = r.deadline
+	check(false)
+	slot.host.ConnectorGeneration++
+	if _, err := h.service.join(slot, ceiling, b); err == nil {
+		t.Fatal("joined different configuration")
 	}
 }

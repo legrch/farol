@@ -51,6 +51,9 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 			} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.result == nil {
 				live = append(live, p)
 			}
+			if p.inputDone != nil {
+				pending = append(pending, p.inputDone)
+			}
 			if p.collectionDone == nil {
 				fenced = true
 				continue
@@ -88,7 +91,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 	}
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		for id, p := range held.Attempts() {
-			if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.cancelling || p.cancelUnknown {
+			if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.inputDone != nil || p.inputUnknown || p.cancelling || p.cancelUnknown {
 				fenced = true
 				return
 			}

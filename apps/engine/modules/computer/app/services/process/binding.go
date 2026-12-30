@@ -94,29 +94,30 @@ type Run struct {
 // The ledger Gate guards every field except the audit fields, which the
 // attempt's own audit locks guard.
 type Attempt struct {
-	startedAt                          int64
-	handle                             string
-	full                               bool
-	inputOpen, inputBusy, inputUnknown bool
-	sequence                           uint32
-	owner                              capability.Slot
-	participant                        string
-	endStart                           context.CancelFunc
-	generation                         uint64
-	origin                             ConnectorReservationScope
-	service                            *Service
-	workspace                          ObservationWorkspace
-	capturing                          bool
-	publishAttempted                   bool
-	result                             *TerminalResult
-	publication                        string
-	publicationDone                    chan struct{}
-	cancelling                         bool
-	cancelUnknown                      bool
-	cancelDone                         chan struct{}
-	collectionDone                     chan struct{}
-	collectionErr                      error
-	auditCommand                       AuditCommand
+	startedAt               int64
+	handle                  string
+	full                    bool
+	inputOpen, inputUnknown bool
+	inputDone               chan struct{}
+	sequence                uint32
+	owner                   capability.Slot
+	participant             string
+	endStart                context.CancelFunc
+	generation              uint64
+	origin                  ConnectorReservationScope
+	service                 *Service
+	workspace               ObservationWorkspace
+	capturing               bool
+	publishAttempted        bool
+	result                  *TerminalResult
+	publication             string
+	publicationDone         chan struct{}
+	cancelling              bool
+	cancelUnknown           bool
+	cancelDone              chan struct{}
+	collectionDone          chan struct{}
+	collectionErr           error
+	auditCommand            AuditCommand
 	// released: the output is in the store only. result then holds the facts
 	// without it, and service is gone.
 	released *released
@@ -177,8 +178,8 @@ func (p *Attempt) HasService() bool { return p.service != nil || p.released != n
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{ParticipantID: p.participant, Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
-		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
+	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
+		InputUnknown: p.inputUnknown, CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone
 	}
@@ -187,7 +188,7 @@ func (p *Attempt) Process() ledger.Process {
 		facts.DescendantConfirmed = r.Observation.DescendantCleanup == CleanupConfirmed
 		facts.Write = r.Intent.Seal.Write
 	}
-	if p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil {
+	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.publishAttempted && p.publication == "" || p.collectionDone == nil {
 		facts.Unknown = true
 		return facts
 	}
@@ -197,7 +198,7 @@ func (p *Attempt) Process() ledger.Process {
 	default:
 		collecting = true
 	}
-	facts.Busy = p.cancelling || p.capturing || collecting
+	facts.Busy = p.inputDone != nil || p.cancelling || p.capturing || collecting
 	return facts
 }
 

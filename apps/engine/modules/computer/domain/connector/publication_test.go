@@ -118,3 +118,21 @@ func TestFullLaunchNeedsOnlyTheSharedWriter(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectionIdentityUsesOnlyConfiguredGenerationAndProfile(t *testing.T) {
+	host := Host{ProfileID: "profile", ConnectorGeneration: 2}
+	id := host.ConnectionID()
+	host.RuntimeID, host.LaunchDigest, host.BackendGeneration = "new", "other", "later"
+	if !ValidDigest(id) || host.ConnectionID() != id {
+		t.Fatal("runtime affected connection identity")
+	}
+	host.ConnectorGeneration++
+	if host.ConnectionID() == id {
+		t.Fatal("generation reused identity")
+	}
+	host.ConnectorGeneration--
+	host.ProfileID = "another"
+	if host.ConnectionID() == id || (Host{}).ConnectionID() != "" {
+		t.Fatal("profile not bound")
+	}
+}

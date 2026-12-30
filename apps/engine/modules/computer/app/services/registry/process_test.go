@@ -76,6 +76,7 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 			var list struct {
 				Tools []struct {
 					Name, Description string
+					Annotations       struct{ OpenWorldHint bool }
 					InputSchema       struct {
 						Required   []string
 						Properties map[string]struct{ Const string }
@@ -85,8 +86,14 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 			if err := json.Unmarshal(s.List(), &list); err != nil {
 				t.Fatal(err)
 			}
-			found := false
+			found, input := false, false
 			for _, tool := range list.Tools {
+				if tool.Name == "computer_shell_input" {
+					input = true
+				}
+				if (tool.Name == name || tool.Name == "computer_shell_input") && tool.Annotations.OpenWorldHint != full {
+					t.Fatal(level, tool.Name, tool.Annotations)
+				}
 				if tool.Name != name {
 					continue
 				}
@@ -104,7 +111,7 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 					}
 				}
 			}
-			if !found {
+			if !found || input != full {
 				t.Fatal("missing command tool")
 			}
 			stale := []string{`"access":"full"`}
@@ -172,6 +179,18 @@ func TestFullJobTools(t *testing.T) {
 		restricted := openCommands(t, methods, nil, nil, authority.WorkspaceCommands)
 		if strings.Contains(string(restricted.List()), tc.name) {
 			t.Fatal("exposed to Workspace", tc.name)
+		}
+	}
+}
+
+func TestFullCancelLostResponseIsNeverResent(t *testing.T) {
+	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	s := openCommands(t, methods, []exchange{{err: context.DeadlineExceeded}}, nil, authority.FullCommands)
+	s.engine.anything = true
+	for i, id := range []string{"cancel", "cancel", "another"} {
+		raw, err := s.Call(t.Context(), "computer_shell_cancel", []byte(`{"operationId":"op","handle":"h","cancelOperationId":"`+id+`"}`))
+		if err != nil || len(s.engine.asked) != 1 || !strings.Contains(string(raw), `"status":"unknown"`) || i > 0 && !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") {
+			t.Fatal(id, string(raw), err, s.engine.asked)
 		}
 	}
 }
