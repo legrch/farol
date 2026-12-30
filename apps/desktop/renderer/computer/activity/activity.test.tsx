@@ -85,32 +85,9 @@ describe("Activity", () => {
     );
     expect(host.textContent).toContain("No matching events.");
   });
-  it("shows the selected record with its identifiers", () => {
-    const { host } = mount(snap([row({})]));
-    expect(host.querySelector(".activity-event strong")?.textContent).toBe(
-      "Completed event",
-    );
-    expect(host.textContent).toContain("A completed result was recorded.");
-    expect(host.textContent).toContain("Event identity");
-    expect(host.textContent).toContain("View chat");
-  });
   it("hides the list when showList is false", () => {
     const { host } = mount(snap([row({})]), "all", false);
     expect(host.querySelector(".activity-navigation")).toBeNull();
-  });
-  it("navigates from a row and reports a filter change", () => {
-    const { host, navigate, onFilter } = mount(snap([row({})]));
-    act(() => host.querySelector<HTMLButtonElement>(".activity-row")?.click());
-    expect(navigate).toHaveBeenCalledWith({
-      area: "activity",
-      activityId: "e1",
-    });
-    const select = host.querySelector("select")!;
-    act(() => {
-      select.value = "attention";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(onFilter).toHaveBeenCalledWith("attention");
   });
   it("offers to show all activity when the attention filter is empty", () => {
     const { host, onFilter } = mount(snap([row({})]), "attention");

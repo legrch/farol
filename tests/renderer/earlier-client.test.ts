@@ -1,7 +1,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/controls/sheet";
+import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/controls/content";
 import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import { dependencyFences } from "../../apps/desktop/renderer/command/admission/fences";
 import { earlierClientSentence } from "../../apps/desktop/renderer/computer/connection/earlier";

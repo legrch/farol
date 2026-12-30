@@ -25,6 +25,7 @@ it("opens one sheet, and a new one where another replaces it", async () => {
     act(async () =>
       root.render(
         <Sheets
+          key={overlay}
           snapshot={{ ...c.getSnapshot(), overlay }}
           facade={c}
           filter="all"

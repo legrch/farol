@@ -1,7 +1,7 @@
 // How a step is read from the window: its state, and what is behind it.
 import { rootRefusal } from "../computer/folder/root";
 import { observedResult } from "../command/dispatch/intents";
-import { setupCompletionChecks } from "./completion";
+import { completionContext, setupCompletionChecks } from "./completion";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { dependencyFences } from "../command/admission/fences";
@@ -103,13 +103,7 @@ export function readStep(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.steps
       : undefined,
-    {
-      connectionRuntime: snapshot.connectionRuntime,
-      buildId: snapshot.buildId ?? "",
-      current: snapshot.status === "current" && snapshot.runtime === "ready",
-      signInObservation: snapshot.signInObservation ?? null,
-      signInCheck: snapshot.setupSignInCheck ?? null,
-    },
+    completionContext(snapshot),
   )[step];
   const current =
     snapshot.status === "current" &&

@@ -1,3 +1,4 @@
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { ProductConfigurationSnapshot } from "../../ipc/configuration/contract";
 import type { SetupCompletionContext } from "../../ipc/computer/completion";
 
@@ -5,6 +6,18 @@ type Steps = Extract<
   ProductConfigurationSnapshot,
   { status: "ready" }
 >["steps"];
+
+export function completionContext(
+  snapshot: WindowSnapshot,
+): SetupCompletionContext {
+  return {
+    connectionRuntime: snapshot.connectionRuntime,
+    buildId: snapshot.buildId ?? "",
+    current: snapshot.status === "current" && snapshot.runtime === "ready",
+    signInObservation: snapshot.signInObservation ?? null,
+    signInCheck: snapshot.setupSignInCheck ?? null,
+  };
+}
 
 // Only this window knows the page reading and whether the connector runs.
 export function setupCompletionChecks(

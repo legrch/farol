@@ -1,3 +1,4 @@
+import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 // Saves the name of the ChatGPT app.
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Actions } from "../../command/dispatch/actions";
@@ -42,12 +43,7 @@ export async function keepChoice(
   const saved = before.configuration.settings.connectors.secureMcp;
   const { tunnelId, generation } = saved;
   if (!tunnelId) return false;
-  if (
-    saved.chatgptApp?.name === appName &&
-    saved.chatgptApp.tunnelId === tunnelId &&
-    saved.chatgptApp.connectorGeneration === generation
-  )
-    return true;
+  if (selectedConnectorApp(saved) === appName) return true;
   port.busy.current = true;
   port.saving(true);
   try {

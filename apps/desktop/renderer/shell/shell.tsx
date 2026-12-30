@@ -68,6 +68,7 @@ export function Shell() {
         heading={activityHeading}
       />
       <Sheets
+        key={snapshot.overlay}
         snapshot={snapshot}
         facade={facade}
         filter={activityFilter}

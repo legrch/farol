@@ -1,30 +1,14 @@
 import { Fragment } from "react";
 import type { ReadConversationView } from "../../../ipc/configuration/conversation";
-import type { ReadConversationTurn } from "./state";
 
 /** Text shown as it came: its line breaks and nothing of it as markup. */
-function plainText(text: string) {
+export function plainText(text: string) {
   return text.split("\n").map((line, index) => (
     <Fragment key={index}>
       {index > 0 && <br />}
       {line}
     </Fragment>
   ));
-}
-
-export function PreviousTurns({
-  history,
-}: Readonly<{ history: readonly ReadConversationTurn[] }>) {
-  return (
-    <section aria-label="Previous turns">
-      <h3>Previous turns</h3>
-      {history.map((turn) => (
-        <p className="notice" key={turn.view.handleId}>
-          {plainText(turn.view.result?.text ?? turn.text)}
-        </p>
-      ))}
-    </section>
-  );
 }
 
 /** The latest turn: its answer, what was confirmed of it and its result's ACK. */

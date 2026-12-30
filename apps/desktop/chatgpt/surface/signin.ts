@@ -6,7 +6,7 @@ import {
   type SignInObservation,
   type SignInRead,
 } from "../profile/signin";
-import { routeTitle } from "../navigation/conversation";
+import { routeTitle } from "../navigation/title";
 import {
   decideSignInExit,
   decideSignInReturn,
