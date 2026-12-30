@@ -66,7 +66,8 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 func effect(in *computerv1.AuthorityChange) request.Effect {
 	out := request.Effect{Command: in.GetCommand()}
 	if c := in.GetChange(); c != nil {
-		out.Change = &authority.Change{Kind: c.GetKind(), Now: c.GetNow(), Revision: c.Revision, Input: []byte(c.GetInput())}
+		out.Change = &authority.Change{Kind: c.GetKind(), Now: c.GetNow(), Revision: c.Revision,
+			CommandGeneration: c.CommandGeneration, Input: []byte(c.GetInput())}
 	}
 	if add := in.GetAdd(); add != nil {
 		out.Add = &authority.Addition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}

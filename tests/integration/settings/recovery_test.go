@@ -628,18 +628,48 @@ func (n noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval)
 
 func (c *composed) off(id string) wire.ComputerAuthorityChanged {
 	c.t.Helper()
-	const body = `{"command":"{\"kind\":\"computer.update-commands\",\"commands\":\"none\"}","change":{"kind":"commands","now":"2026-12-24T09:00:00.000Z","input":"{\"commands\":\"none\"}"}}`
-	out, err := c.change["computer.authority.change"].Handle(c.t.Context(), envelope.Request{OperationID: id, Body: []byte(body)})
+	reply := c.commands(id, "none", nil)
+	if reply.Status != "done" {
+		c.t.Fatal(reply.Status, reply.Code)
+	}
+	return reply
+}
+
+func (c *composed) commands(id, level string, generation *uint64) wire.ComputerAuthorityChanged {
+	c.t.Helper()
+	change := &wire.SettingsDocumentChange{Kind: "commands", Now: "2026-12-24T09:00:00.000Z",
+		Input: `{"commands":"` + level + `"}`}
+	if generation != nil {
+		change.CommandGeneration = new(strconv.FormatUint(*generation, 10))
+	}
+	body, err := json.Marshal(wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.update-commands","commands":"` + level + `"}`, Change: change})
+	must(c.t, err)
+	out, err := c.change["computer.authority.change"].Handle(c.t.Context(), envelope.Request{OperationID: id, Body: body})
 	must(c.t, err)
 	var reply wire.ComputerAuthorityChanged
 	if out.Status != "ok" {
 		c.t.Fatal(out.Status, out.Code)
 	}
 	must(c.t, json.Unmarshal(out.Data, &reply))
-	if reply.Status != "done" {
-		c.t.Fatal(reply.Status, reply.Code)
-	}
 	return reply
+}
+
+func TestDirectCommandConsent(t *testing.T) {
+	c := compose(t)
+	old := c.saved().Count("computer.commandGeneration")
+	c.off("withdraw")
+	for id, generation := range map[string]*uint64{"missing": nil, "stale": &old} {
+		got := c.commands(id, "workspace", generation)
+		if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) {
+			t.Fatal(id, got.Status, got.Code)
+		}
+		c.assertOff()
+	}
+	current := c.saved().Count("computer.commandGeneration")
+	if got := c.commands("fresh", "workspace", &current); got.Status != "done" || c.saved().Text("computer.commands") != "workspace" {
+		t.Fatal(got.Status, got.Code)
+	}
 }
 
 type pausedGrant struct {
@@ -748,18 +778,6 @@ func TestCommandConsentReplay(t *testing.T) {
 func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	ctx := t.Context()
 	c := compose(t)
-	change := func(level string) wire.ComputerAuthorityChanged {
-		t.Helper()
-		body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-commands","commands":"` + level + `"}`,
-			"change": map[string]any{"kind": "commands", "now": "2026-12-24T09:00:00.000Z",
-				"input": `{"commands":"` + level + `"}`}})
-		must(t, err)
-		outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: level, Body: body})
-		must(t, err)
-		var changed wire.ComputerAuthorityChanged
-		must(t, json.Unmarshal(outcome.Data, &changed))
-		return changed
-	}
 	choice := c.choice("full")
 	plan, state := access.New(choice, composedBuild, c.saved(), false)
 	if state != "" {
@@ -773,7 +791,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 		t.Fatal(got)
 	}
 	c.file.set(func() { c.file.armed = 2 })
-	if got := change("none"); got.Status != "unknown" {
+	if got := c.commands("none", "none", nil); got.Status != "unknown" {
 		t.Fatal(got.Status, got.Code)
 	}
 	before := c.saved()
@@ -782,7 +800,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 		t.Fatal("expected a stale display after the committed withdrawal")
 	}
 	c.unconfirmed = true
-	got := change("workspace")
+	got := c.commands("workspace", "workspace", new(shown.Document.Count("computer.commandGeneration")))
 	if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) || !document.Same(c.saved(), before) {
 		t.Fatal(got.Status, got.Code, c.saved().Text("computer.commands"))
 	}

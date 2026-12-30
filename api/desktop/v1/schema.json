@@ -3697,6 +3697,7 @@
         "kind": { "type": "text" },
         "now": { "type": "string", "maxBytes": 64 },
         "revision": { "type": "decimal", "optional": true },
+        "commandGeneration": { "type": "decimal", "optional": true },
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
