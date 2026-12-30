@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -94,30 +95,19 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	if err := validateOwnerRequest(r); err != nil {
-		return nil, err
-	}
-	op := convert(r.Operation)
-	digest, err := s.engine.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
-	if err != nil || !state.SHA256(digest) {
-		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
-	}
-	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: r.WorkspaceID,
-		ComputerGeneration: s.selected.ComputerGeneration, RelativePath: op.Path(), RequestDigest: digest}
-	out, err := s.engine.executeBound(ctx, binding, op, nil)
+	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
 	if err != nil {
 		return nil, err
 	}
-	return ownerResponse(s.selected, r.WorkspaceID, out), nil
-}
-
-// validateOwnerRequest is pure. Composition may reject malformed intent before
-// beginning an execution lifetime; Execute independently enforces the same rule.
-func validateOwnerRequest(r OwnerCommand) error {
-	if !state.Identifier(r.WorkspaceID, 120) {
-		return invalid()
+	binding, err := s.engine.bind(edit, s.selected.identity(), s.selected.ComputerGeneration, state.ConnectorOrigin{})
+	if err != nil {
+		return nil, err
 	}
-	return state.ValidateInput(convert(r.Operation))
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
+	if err != nil {
+		return nil, err
+	}
+	return ownerResponse(s.selected, edit.Workspace(), out), nil
 }
 
 func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResult) *OwnerResult {
@@ -135,6 +125,7 @@ type ownerRecords interface {
 type OwnerObserver struct {
 	selected OwnerSelection
 	records  ownerRecords
+	retained *Service
 }
 
 func NewOwnerObserver(selected OwnerSelection, records ownerRecords) (*OwnerObserver, error) {
@@ -148,9 +139,25 @@ func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*Owner
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
-	record, err := s.records.Load(ctx, s.selected.identity())
+	record, publication, err := s.retained.lookup()
 	if err != nil {
-		return nil, storeUnavailable()
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
+	}
+	if record == nil {
+		loaded, err := s.records.Load(ctx, s.selected.identity())
+		if ctx.Err() != nil {
+			return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
+		}
+		if err != nil {
+			return nil, storeUnavailable()
+		}
+		record, publication, err = s.retained.inspect(loaded)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
@@ -158,39 +165,16 @@ func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*Owner
 	if record == nil {
 		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
 	}
-	return observeOwnerRecord(s.selected, r, record, "durable")
+	return observeOwnerRecord(s.selected, r, record, publication)
 }
 
 // Observe retains a known memory-only terminal result in the current lifetime.
 // A prepared peer is re-read without admitting, saving, tombstoning or executing.
 func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
-	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
+	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	s.engine.gate.Lock()
-	if s.engine.pending {
-		s.engine.gate.Unlock()
-		return nil, authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
-	}
-	var cached *state.State
-	publication, blocked := s.engine.publication, s.engine.blocked
-	if s.engine.terminal != nil && s.engine.terminal.Phase() != state.Prepared {
-		copy := s.engine.terminal.Clone()
-		cached = &copy
-	}
-	s.engine.gate.Unlock()
-	if ctx.Err() != nil {
-		return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
-	}
-	if cached == nil && blocked != nil {
-		// This lifetime already lost or refused its attempt. A later apparently
-		// empty read cannot downgrade that fence into permission to start over.
-		return nil, blocked
-	}
-	if cached != nil {
-		return observeOwnerRecord(s.selected, r, cached, publication)
-	}
-	observer := OwnerObserver{selected: s.selected, records: s.engine.repository}
+	observer := OwnerObserver{selected: s.selected, records: s.engine.repository, retained: s.engine}
 	return observer.Observe(ctx, r)
 }
 
@@ -200,9 +184,6 @@ func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *sta
 		return nil, storeUnavailable()
 	}
 	if binding.Identity != selected.identity() || binding.ComputerGeneration != selected.ComputerGeneration || binding.WorkspaceID != r.WorkspaceID || binding.RelativePath != r.RelativePath {
-		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
-	}
-	if receipt := record.Receipt(); receipt != nil && receipt.RelativePath != r.RelativePath {
 		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 	}
 	out := ownerResponse(selected, r.WorkspaceID, resultOf(record, publication))

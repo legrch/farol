@@ -114,6 +114,7 @@ func (u *unreadable) Room() error {
 }
 
 func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	u.at("save")
 	if u.isFull() {
 		return false, errSynthetic
 	}
@@ -266,15 +267,17 @@ func compose(t *testing.T) *composed {
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
 	// its record moves the approval.
-	for _, rule := range []func(settings.State) (settings.Delta, error){
-		func(s settings.State) (settings.Delta, error) {
-			return settings.SetCommands(s, authority.WorkspaceCommands)
-		},
-		func(s settings.State) (settings.Delta, error) {
-			return settings.SetPolicy(s, authority.RootScopedFiles)
-		},
+	changes := service.Changes{Settings: c.owner}
+	shown := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{}))
+	for _, request := range []authority.Change{
+		{Kind: "commands", CommandGeneration: new(shown.Document.Count("computer.commandGeneration")), Input: []byte(`{"commands":"workspace"}`)},
+		{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)},
 	} {
-		if set := answered(c.owner.Change(ctx, service.ChangeCommand{Rule: settings.Ruled(rule)})); set.Status != service.Done {
+		apply, err := changes.Applied(request)
+		must(t, err)
+		set, err := apply(ctx)
+		must(t, err)
+		if set.Status != connector.RecordDone {
 			t.Fatal(set.Code)
 		}
 	}
@@ -550,16 +553,13 @@ func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
 			var release func()
 			if point == "turn" {
 				// Another change holds the turn.
-				entered, let := make(chan struct{}), make(chan struct{})
+				var entered <-chan struct{}
+				entered, release = c.file.stall("save")
 				go func() {
-					_, _ = c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-						close(entered)
-						<-let
-						return d, nil
-					}})
+					visit := service.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}
+					_, _ = c.owner.Record(ctx, service.RecordCommand{Asked: visit})
 				}()
 				within(t, "the turn taken", entered)
-				release = sync.OnceFunc(func() { close(let) })
 			} else {
 				_, release = c.file.stall(point)
 			}

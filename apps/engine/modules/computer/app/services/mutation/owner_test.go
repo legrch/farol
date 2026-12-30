@@ -217,6 +217,59 @@ func TestOwnerObservationAfterRevocationIsReadOnlyAndExact(t *testing.T) {
 		t.Fatal("observation had effects")
 	}
 }
+
+type cancellingGate struct {
+	sync.Mutex
+	once    sync.Once
+	waiting chan struct{}
+}
+
+func (g *cancellingGate) Lock() {
+	g.once.Do(func() { close(g.waiting) })
+	g.Mutex.Lock()
+}
+
+func TestOwnerCancellationAtGateSkipsLoad(t *testing.T) {
+	f := newOwnerFixture(t)
+	g := &cancellingGate{waiting: make(chan struct{})}
+	f.service.engine.gate = g
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	g.Mutex.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.service.Observe(ctx, OwnerObservation{"work", "note.md"})
+		done <- err
+	}()
+	<-g.waiting
+	cancel()
+	g.Unlock()
+	err := <-done
+	if f.store.loads != 0 {
+		t.Errorf("read journal after cancellation: %d", f.store.loads)
+	}
+	requireCode(t, err, "WORKSPACE_MUTATION_CANCELLED")
+}
+
+type cancellingRecords struct{ cancel context.CancelFunc }
+
+func (r cancellingRecords) Load(context.Context, state.Identity) (*state.State, error) {
+	r.cancel()
+	return nil, context.Canceled
+}
+
+func TestOwnerCancellationDuringFailedLoad(t *testing.T) {
+	f := newOwnerFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	observer, err := NewOwnerObserver(f.selected, cancellingRecords{cancel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = observer.Observe(ctx, OwnerObservation{"work", "note.md"})
+	requireCode(t, err, "WORKSPACE_MUTATION_CANCELLED")
+}
+
 func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing.T) {
 	f := newOwnerFixture(t)
 	observer, _ := NewOwnerObserver(f.selected, f.store)
@@ -228,6 +281,11 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 	out, err := f.service.Execute(context.Background(), f.request)
 	if err != nil || out.Phase != "outcome_unknown" {
 		t.Fatalf("%#v %v", out, err)
+	}
+	f.store.record = nil
+	out, err = f.service.Observe(t.Context(), OwnerObservation{"work", "note.md"})
+	if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
+		t.Fatalf("lost prepared observation: %#v %v", out, err)
 	}
 	terminal, _ := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 	f.store.record = terminal
@@ -333,8 +391,8 @@ func TestOwnerObservationPathMustMatchEveryPhaseAndPublication(t *testing.T) {
 					t.Fatal(err)
 				}
 				f.store.record = record
-				f.service.engine.terminal = record
-				f.service.engine.publication = publication
+				f.service.engine.attempt.Begin(b)
+				f.service.engine.attempt.Finish(record, publication, nil)
 				_, err = f.service.Observe(context.Background(), OwnerObservation{"work", "other.md"})
 				requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 				observer, _ := NewOwnerObserver(f.selected, f.store)
@@ -370,5 +428,33 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
 	if f.native.calls != 1 || f.store.record.Phase() != state.Failed {
 		t.Fatal("owner policy change admitted old effect")
+	}
+}
+
+func TestOwnerInspectionRejectsChangedRequestDigest(t *testing.T) {
+	f := newOwnerFixture(t)
+	b := state.Binding{Identity: f.selected.identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
+	prepared, err := state.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.record = prepared
+	out, err := f.service.Execute(context.Background(), f.request)
+	if err != nil || out.Phase != "outcome_unknown" {
+		t.Fatal(out, err)
+	}
+	b.RequestDigest = strings.Repeat("b", 64)
+	other, err := state.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.record, err = other.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.Observe(context.Background(), OwnerObservation{"work", "note.md"})
+	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+	if f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
+		t.Fatal("inspection had effects")
 	}
 }

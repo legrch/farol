@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -11,25 +12,24 @@ import (
 )
 
 // excluding is a change to exactly these exclusions of the one folder.
-func excluding(paths ...any) func(*document.Object) (*document.Object, error) {
-	return func(d *document.Object) (*document.Object, error) {
-		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
-		return d.With("revision", d.Count("revision")+1).
-			With("computer.workspaces", []any{folder.With("excludedPaths", append([]any{}, paths...))}), nil
+func excluding(paths ...string) ChangeCommand {
+	if paths == nil {
+		paths = []string{}
 	}
+	input, err := json.Marshal(paths)
+	if err != nil {
+		panic(err)
+	}
+	return requested("exclude", `{"workspaceId":"`+folderID+`","excludedPaths":`+string(input)+`}`)
 }
 
 // Whatever ended a change that takes something away, the next engine is told
 // that it is held, unless it is known as saved and published.
 func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
 	excluded := func(t *testing.T) *document.Object {
-		saved, err := excluding("/a/b")(verified(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return saved
+		return afterChange(t, verified(t), excluding("/a/b"))
 	}
-	swap := ChangeCommand{Edit: excluding("/a/secrets")}
+	swap := excluding("/a/secrets")
 	for name, row := range map[string]struct {
 		before func(*testing.T, *Service, *world)
 		change ChangeCommand
@@ -38,12 +38,12 @@ func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
 		"a mixed change whose withdrawal failed": {func(_ *testing.T, _ *Service, w *world) { w.withdraw = errPort }, swap, Unknown},
 		"a mixed change after a failed withdrawal": {func(t *testing.T, s *Service, w *world) {
 			w.withdraw = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Unknown, codeWriteFailed)
+			outcome(t, change(t, s, widening()), Unknown, codeWriteFailed)
 		}, swap, Refused},
 		"a change over a lost writer": {func(_ *testing.T, s *Service, _ *world) { s.lose() }, swap, Refused},
 		"a change over a writer lost by a publication": {func(t *testing.T, s *Service, w *world) {
 			w.publish = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Unknown, codeWriteFailed)
+			outcome(t, change(t, s, widening()), Unknown, codeWriteFailed)
 		}, swap, Refused},
 		"a writer lost during the change": {func(_ *testing.T, s *Service, w *world) {
 			w.on = map[string]func(){"withdraw": s.lose}
@@ -69,13 +69,13 @@ func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
 	// A record that Farol makes itself over a lost writer is none of his changes.
 	s, _ := open(t, excluded(t))
 	s.lose()
-	if got := change(t, s, ChangeCommand{Edit: opensComputer}); got.Status != Refused || got.Withheld {
+	if got := opensComputer(t, s); got.Status != Refused || got.Withheld {
 		t.Fatal("a page visit is held", got.Status, got.Withheld)
 	}
 	// What gives access alone is held for nobody.
 	s, w := open(t, excluded(t))
 	w.withdraw = errPort
-	if got := owned(t, s, ChangeCommand{Edit: excluding()}); got.Status != Unknown || got.Withheld {
+	if got := owned(t, s, excluding()); got.Status != Unknown || got.Withheld {
 		t.Fatal(got.Status, got.Withheld)
 	}
 }

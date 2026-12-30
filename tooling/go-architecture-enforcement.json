@@ -647,21 +647,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
-      "detail": "MutateCommand publishes func at Run.Owns: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
-      "detail": "MutateCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/observation.go",
-      "detail": "ObservationResult publishes func at Observation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/shell.go",
       "detail": "ShellCommand publishes func at Confirm: keep facts in domain and live objects in the constructor"
     },

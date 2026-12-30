@@ -73,26 +73,31 @@ func (s *ConnectorObserver) authorized(ctx context.Context, r ConnectorObservati
 	return inspected
 }
 
-// cached is also checked AFTER repository IO. A concurrent attempt, uncertain
-// admission or newly retained memory-only result must win over loaded bytes.
-func (s *ConnectorObserver) cached() (*state.State, string, error) {
-	if s.retained == nil {
+// lookup checks for a final answer before reading the journal.
+func (s *Service) lookup() (*state.State, string, error) {
+	if s == nil {
 		return nil, "", nil
 	}
-	e := s.retained
-	e.gate.Lock()
-	defer e.gate.Unlock()
-	if e.pending {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	if s.cleaning {
 		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	}
-	if e.blocked != nil {
-		return nil, "", e.blocked
+	return s.attempt.Lookup()
+}
+
+// inspect reconciles a cold read with the attempt under its gate. A result
+// retained while the load was in flight wins over the disk copy.
+func (s *Service) inspect(loaded *state.State) (*state.State, string, error) {
+	if s == nil {
+		return loaded, "durable", nil
 	}
-	if e.terminal != nil && e.terminal.Phase() != state.Prepared {
-		copy := e.terminal.Clone()
-		return &copy, e.publication, nil
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	if s.cleaning {
+		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	}
-	return nil, "", nil
+	return s.attempt.Inspect(loaded)
 }
 
 func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation) (*ConnectorResult, error) {
@@ -102,7 +107,7 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 	if err := s.authorized(ctx, r, nil); err != nil {
 		return nil, err
 	}
-	record, publication, err := s.cached()
+	record, _, err := s.retained.lookup()
 	if err != nil {
 		return nil, err
 	}
@@ -111,16 +116,12 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 		if err != nil {
 			return nil, storeUnavailable()
 		}
-		publication = "durable"
 	}
 	var response *ConnectorResult
 	err = s.authorized(ctx, r, func() error {
-		cached, retainedPublication, err := s.cached()
+		record, publication, err := s.retained.inspect(record)
 		if err != nil {
 			return err
-		}
-		if cached != nil {
-			record, publication = cached, retainedPublication
 		}
 		if record == nil {
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
@@ -131,14 +132,6 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 		}
 		if b.Identity != s.owner.identity() || b.WorkspaceID != r.WorkspaceID || b.RelativePath != r.RelativePath {
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
-		}
-		if e := s.retained; e != nil {
-			e.gate.Lock()
-			crossed := e.binding != nil && *e.binding != b
-			e.gate.Unlock()
-			if crossed {
-				return authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
-			}
 		}
 		response = connectorResponse(b, resultOf(record, publication))
 		return nil

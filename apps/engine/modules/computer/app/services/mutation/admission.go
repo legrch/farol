@@ -1,21 +1,14 @@
 package mutation
 
-import "context"
+import (
+	"context"
 
-// Check qualifies the exact target under the original lease before composition
-// enters the mutation engine. It persists nothing and is never reusable proof:
-// Execute still rechecks at admission, native publication and disclosure.
-func (s *ConnectorService) Check(ctx context.Context, r ConnectorCommand) error {
-	if s == nil || s.engine == nil {
-		return invalid()
-	}
-	if err := validateOwnerRequest(OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: r.Operation}); err != nil {
-		return err
-	}
-	op := convert(r.Operation)
-	if op.Kind() != s.selected.Origin.Operation {
-		return invalid()
-	}
-	_, err := s.engine.current(ctx, r.WorkspaceID, op.Path(), nil, nil)
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+)
+
+// check qualifies the pinned target under the original lease. The engine
+// checks it again at admission, native publication and disclosure.
+func (s *ConnectorService) check(ctx context.Context, edit folder.Edit) error {
+	_, err := s.engine.current(ctx, edit.Workspace(), edit.Path(), nil, nil)
 	return err
 }

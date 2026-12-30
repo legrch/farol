@@ -99,7 +99,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	}
 	w.save, w.submit = nil, errPort
 	w.on = map[string]func(){"saved": func() { w.file = old }}
-	if got := change(t, s, ChangeCommand{Edit: narrow}); got.Status != Unknown || !withdrawn(got.Document) {
+	if got := change(t, s, excluding("/a/b")); got.Status != Unknown || !withdrawn(got.Document) {
 		t.Fatal("shown from the file read again", got.Status, got.Code)
 	}
 }

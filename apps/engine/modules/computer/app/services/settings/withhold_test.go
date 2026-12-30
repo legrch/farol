@@ -3,7 +3,6 @@ package settings
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -12,27 +11,23 @@ import (
 // is held for nobody, and what was not is held until he settles it. Nothing
 // is written for it.
 func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
-	remove := rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.Remove(s, folderID) })
-	readOnly := rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetAccess(s, folderID, authority.ReadAccess) })
-	saved := func(change rules.Change, d *document.Object) *document.Object {
-		next, err := change(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return next
+	remove := removal.Rule
+	read := readOnly.Rule
+	writable := afterChange(t, verified(t), widening())
+	proven, err := rules.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z")(verified(t))
+	if err != nil {
+		t.Fatal(err)
 	}
-	writable := saved(allowing("write"), verified(t))
-	proven := saved(rules.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z"), verified(t))
 	for name, row := range map[string]struct {
 		file   *document.Object
 		change rules.Change
 		held   bool
 	}{
-		"a removal that was saved":        {saved(remove, verified(t)), remove, false},
+		"a removal that was saved":        {afterChange(t, verified(t), removal), remove, false},
 		"a removal that was not":          {verified(t), remove, true},
-		"read only that was saved":        {verified(t), readOnly, false},
-		"read only that was not":          {writable, readOnly, true},
-		"a change that gives access":      {verified(t), allowing("write"), false},
+		"read only that was saved":        {verified(t), read, false},
+		"read only that was not":          {writable, read, true},
+		"a change that gives access":      {verified(t), widening().Edit, false},
 		"a Codex that was refused":        {proven, codexAt("/y/codex"), false},
 		"a change that cannot be decided": {verified(t), func(*document.Object) (*document.Object, error) { return nil, errPort }, true},
 	} {
@@ -48,8 +43,8 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 	}
 	// The change made again ends it, and so does the owner's word for the file.
 	for name, command := range map[string]ChangeCommand{
-		"again": {Rule: remove},
-		"kept":  {Rule: func(d *document.Object) (*document.Object, error) { return d, nil }, SkipUnchanged: true, Keep: true},
+		"again": removal,
+		"kept":  keep,
 	} {
 		s, w := open(t, verified(t))
 		inherit(t, s, WithholdCommand{Changes: []rules.Change{remove}})

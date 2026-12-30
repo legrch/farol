@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -170,9 +172,9 @@ func TestMutateRefusalsBeforeTheEngine(t *testing.T) {
 	bad := h.command("bad id")
 	_, err := For(h.c, h.slot).Mutate(ctx, bad)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
-	run := h.command("run")
-	run.Run = &Run{Workspace: "work", OperationID: "run"}
-	_, err = For(h.c, h.slot).Mutate(ctx, run)
+	on := For(h.c, h.slot)
+	on.run = &capability.SelfTestRun{Workspace: "work", OperationID: "run"}
+	_, err = on.Mutate(ctx, h.command("run"))
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 	h.l.scratch = true
 	_, err = For(h.c, h.slot).Mutate(ctx, h.command("staged"))
@@ -210,9 +212,6 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	cause := errors.New("cause")
 	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
 		t.Fatal("markers")
-	}
-	if _, kind := target(Remove{RelativePath: "x"}); kind != "remove" {
-		t.Fatal("target kind")
 	}
 	if settled(&ConnectorResult{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResult{Publication: "memory", Phase: "completed"}, nil) {
 		t.Fatal("settlement")
@@ -269,6 +268,66 @@ type sizedDigest struct {
 func (d sizedDigest) RequestSize(in client.MutationDigestInput) (int, error) {
 	*d.measured = in
 	return d.size, d.err
+}
+
+type versionDigest struct {
+	sized, digested string
+}
+
+func (d *versionDigest) RequestSize(in client.MutationDigestInput) (int, error) {
+	d.sized = *in.Operation.(domain.Write).ExpectedSHA256
+	return 0, nil
+}
+
+func (d *versionDigest) Digest(in client.MutationDigestInput) (string, error) {
+	d.digested = *in.Operation.(domain.Write).ExpectedSHA256
+	return d.digested, nil
+}
+
+// The lease callback can run after sizing and before the durable claim.
+func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
+	h := newMutationHarness(t)
+	before := strings.Repeat("a", 64)
+	hash := before
+	digest := &versionDigest{}
+	h.d.Digester = digest
+	h.c = NewConnector(h.d)
+	cmd := h.command("op")
+	cmd.Request.Operation = Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
+	h.f.native.run = func(_ context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+		if err := domain.CheckPrecondition(r.Operation, &before); err != nil {
+			t.Fatal(err)
+		}
+		return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
+	}
+	out, err := For(h.c, h.slot).Mutate(context.Background(), cmd)
+	if err != nil || out.Response.Phase != "completed" || hash == before || h.f.native.calls != 1 || h.f.store.admissions != 1 {
+		t.Fatal(out, err)
+	}
+	if digest.sized != before || digest.digested != before || h.f.store.record.Binding().RequestDigest != before {
+		t.Fatalf("sized %s, digested %s, admitted %s", digest.sized, digest.digested, h.f.store.record.Binding().RequestDigest)
+	}
+}
+
+func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
+	h := newMutationHarness(t)
+	h.f.store.saveErr = errors.New("lost acknowledgement")
+	on := For(h.c, h.slot)
+	ctx := context.Background()
+	first, err := on.Mutate(ctx, h.command("op"))
+	if err != nil || first.Response.Publication != "memory_only" {
+		t.Fatal(first, err)
+	}
+	first.Response.Receipt.AfterSHA256 = "discarded"
+	readable(h)
+	observed, err := on.Observe(ctx, ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}})
+	if err != nil || observed.Response.Publication != "memory_only" || observed.Response.Receipt.AfterSHA256 != writtenHash {
+		t.Fatal(observed, err)
+	}
+	if ledger.Rests(mutationHeld{h.l}.Entry("op")) || h.f.store.loads != 0 || h.f.store.saves != 1 || h.f.native.calls != 1 || h.f.store.admissions != 1 {
+		t.Fatal("cleanup could discard the only copy or inspection repeated an effect")
+	}
 }
 
 func (*mutationSlot) ConnectionID() string { return "chatgpt" }
