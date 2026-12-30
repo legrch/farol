@@ -109,12 +109,8 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope journal.Scope) 
 	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	view, err := cancelOn(s, context.Background(), h, "result-"+scope.BackendGeneration)
-	if err != nil || view.Result.Code != "NOT_DISPATCHED" || view.Reserved || view.SendIntent {
-		t.Fatal("fixture is not a known unreserved cancellation", err)
-	}
-	if _, err := applyOn(s, context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: view.Result.ID}); err != nil {
-		t.Fatal("explicit initiating-client fixture ACK", err)
+	if err := withdrawOn(s, context.Background(), h); err != nil {
+		t.Fatal("known cancellation and initiating-client ACK", err)
 	}
 	return h
 }
@@ -195,6 +191,10 @@ func nativeKnownCleanSuccessor(t *testing.T) {
 	h := nativeKnownTerminalTurn(t, owner, first)
 	origin, proof := nativeKnownRetirement(t, owner)
 	retired, hash := nativeRetirementPublication(t, root, limits)
+	view := retired.Writes[1].Entry.After
+	if view.Result.Code != "NOT_DISPATCHED" || view.Reserved || view.SendIntent || !retired.Writes[2].Entry.After.DeliveryAcknowledged {
+		t.Fatal("fixture is not a known, acknowledged unreserved cancellation")
+	}
 	if hash != proof.PublicationDigest || retired.Retirement == nil || !journal.SameRetirement(*retired.Retirement, proof.Write) || proof.Write.Root != root.identity() || proof.Write.PreviousRevision != 3 || proof.Write.Revision != 4 || len(proof.Write.Turns) != 1 || proof.Write.Turns[0].AcknowledgedRevision != 3 {
 		t.Fatal("native known retirement lost exact publication/revision/ACK binding")
 	}

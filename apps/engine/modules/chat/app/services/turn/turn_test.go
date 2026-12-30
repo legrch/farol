@@ -385,11 +385,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 }
 
 func (f *chatFixture) follow(ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	out, err := f.service.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
-	if out == nil {
-		return nil, err
-	}
-	return out.Conversation, err
+	return lifecycle.For(f.service).Follow(ctx, previous, input)
 }
 
 func finishTurn(t *testing.T, h *lifecycle.Conversation) *domainconversation.Result {

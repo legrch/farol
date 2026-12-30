@@ -11,7 +11,6 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -122,7 +121,10 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		}
 		var view turn.Snapshot
 		view, err = s.queue.Snapshot(identity(h.fixed))
-		if h.unqueued == nil && (view.Phase != turn.Pending || view.Reserved) {
+		// Another writer can take the journal after the cancel commits. Only
+		// the published snapshot can authorize resuming its missing ACK.
+		resume := h.retirementCancel && view.Phase == turn.Cancelled && view.HasResult && !view.DeliveryAcknowledged
+		if h.unqueued == nil && !resume && (view.Phase != turn.Pending || view.Reserved) {
 			continue
 		}
 		turns = append(turns, never{h, view})
@@ -136,30 +138,13 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		h, resultID := item.h, item.view.Result.ID
 		if !item.view.HasResult {
 			resultID = h.fixed.OperationID
-			// Not staged as a closing transition: one that meets another write
-			// closes Chat, and this one can wait for a later retirement.
-			// Whoever still reads this owner sees the turn end with its frame.
-			var frames *stream.Buffer
-			m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-				after, err := q.Cancel(identity(h.fixed), resultID)
-				if err == nil {
-					frames = h.frames.Clone()
-					err = failureFrames(h, after.Result.Code, frames)
-				}
-				h.closed = h.closed || err == nil
-				return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
-			})
-			if err != nil {
-				return err
-			}
-			m.frames = frames
-			if err := s.commit(ctx, m, true); err != nil {
+			if err := h.cancelUnstarted(ctx); err != nil {
 				return err
 			}
 		}
 		// The turn never had a view, so no release follows.
 		if !item.view.DeliveryAcknowledged {
-			if _, err := s.transition(ctx, h, Change{Action: Acknowledge, ResultID: resultID}); err != nil {
+			if _, err := h.transition(ctx, Change{Action: Acknowledge, ResultID: resultID}); err != nil {
 				return err
 			}
 		}

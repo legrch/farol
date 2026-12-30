@@ -8,42 +8,27 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// SendCommand is the transient prompt of one admitted turn and the result ID a
-// known not-sent failure takes.
-type SendCommand struct {
-	Admission       *Handle
-	Prompt          string
-	DeadlineMillis  uint64
-	FailureResultID string
-}
-
-// SendResult has the turn as its Send left it. NotHandedOut: no browser was given
-// the message, and the turn ended as not sent.
-type SendResult struct {
+type dispatch struct {
 	Turn         turn.Snapshot
 	NotHandedOut bool
 }
 
-// Send durably records one exact intent, then calls Desktop once with transient
+// send durably records one exact intent, then calls Desktop once with transient
 // prompt bytes. It never replays. Submitted is not provider acceptance; Accept
 // remains a separately correlated observation. Errors, lost/mismatched replies
 // and unknown outcomes commit sticky Unknown when possible, never another Send.
-func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
-	h, prompt, deadlineMillis, failureResultID := cmd.Admission, cmd.Prompt, cmd.DeadlineMillis, cmd.FailureResultID
+func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64, failureResultID string) (*dispatch, error) {
+	s := h.owner
 	if s == nil || prompt == "" || !utf8.ValidString(prompt) || deadlineMillis == 0 || !opaque.Valid(failureResultID) {
 		return nil, Invalid
 	}
 	if s.deps.Browser == nil {
 		return nil, Unavailable
-	}
-	if h == nil || h.owner != s {
-		return nil, Invalid
 	}
 	var target conversation.Target
 	var intentDigest string
@@ -52,7 +37,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		// coherent snapshot before dispatch; a pre-stage read can miss promotion.
 		target, intentDigest = h.target, h.digest
 		if target.Mode != "" {
-			var retained *Continuation
+			var retained *continuation
 			if h.conversation != nil {
 				retained = h.conversation.retained
 			}
@@ -74,16 +59,18 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
 	}
-	if err := s.effectCurrent(ctx, m); err != nil {
-		return nil, err
-	}
 	binding := browserBinding(m.entry.After.Binding)
 	s.deps.Gate.Lock()
+	if err := s.current(ctx, m); err != nil {
+		s.deps.Gate.Unlock()
+		return nil, err
+	}
+	frozen := s.frozen
 	h.prompt = ""
 	s.deps.Gate.Unlock()
 	var verification browser.SendVerification
 	notHandedOut := false
-	if target.Mode != "" {
+	if !frozen && target.Mode != "" {
 		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := s.deps.Browser.VerifySend(request)
 		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
@@ -103,7 +90,6 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 			verification = *proof
 			s.usedVerifications[proof.EvidenceID] = true
 			h.verification = verification
-			h.prompt = ""
 		}
 		s.deps.Gate.Unlock()
 		if err != nil {
@@ -113,7 +99,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	notSent := &client.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: client.NotSent}
 	var reply *client.SendResponse
 	var browserErr error
-	if notHandedOut {
+	if frozen || notHandedOut {
 		reply = notSent
 	} else if request, err := s.authorizeSend(ctx, m, client.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis}); err != nil {
 		// No physical call occurred. Settle through the same known not-sent
@@ -155,7 +141,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		if !metadata.Valid(result, nil) {
 			return nil, s.fail(m)
 		}
-		if err := s.retainResult(ctx, m, store.RetainRequest{Binding: h.fixed, Result: result, Conversation: metadata}); err != nil {
+		if err := m.retainResult(ctx, result, nil, metadata); err != nil {
 			return nil, err
 		}
 	}
@@ -170,7 +156,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	if err != nil {
 		return nil, err
 	}
-	return &SendResult{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
+	return &dispatch{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
 }
 
 func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {

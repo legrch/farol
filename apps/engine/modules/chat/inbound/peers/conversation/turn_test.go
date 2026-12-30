@@ -33,7 +33,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversation.New(s)
+	facade := conversation.New(lifecycle.For(s))
 	return facade, service, conversation.NewTurns(facade, turn.Registry{Turns: service}), b, input
 }
 

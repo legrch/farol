@@ -161,24 +161,32 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	return settle(state, advance(state, next)), nil
 }
 
-// settle ends every change. A verification stands only for a folder that
-// carries the identity it was made for, so no consumer can take a pathname for
-// the folder the owner approved.
+// boundStep checks the binding of a saved verification. A missing folder
+// or a path alone cannot support it. An unknown file effect stays marked.
+func (s State) boundStep() snapshot.Readiness {
+	step := s.Step
+	var folder *snapshot.Workspace
+	if v := step.Verified; v != nil && v.WorkspaceID != nil {
+		folder = s.Folder(*v.WorkspaceID)
+	}
+	if folder != nil && folder.RootIdentity != nil {
+		return step
+	}
+	needs := "Verify a folder."
+	if folder != nil {
+		needs = "Verify " + folder.Label + " again so Farol binds it to the folder you approved."
+	}
+	step.Reachable, step.Verified, step.NeedsAction = snapshot.ReachUnknown, nil, &needs
+	return step
+}
+
+// settle ends every change. Only a change that has not already revised the
+// settings needs a revision for the withdrawal itself.
 func settle(before, after State) Delta {
-	if verified := after.Step.Verified; verified != nil {
-		var folder *snapshot.Workspace
-		if verified.WorkspaceID != nil {
-			folder = after.Folder(*verified.WorkspaceID)
-		}
-		if folder == nil || folder.RootIdentity == nil {
-			needs := "Verify a folder."
-			if folder != nil {
-				needs = "Verify " + folder.Label + " again so Farol binds it to the folder you approved."
-			}
-			after.Step.Reachable, after.Step.Verified, after.Step.NeedsAction = snapshot.ReachUnknown, nil, &needs
-			if after.Revision == before.Revision {
-				after.Revision++
-			}
+	if after.Step.Verified != nil {
+		after.Step = after.boundStep()
+		if after.Step.Verified == nil && after.Revision == before.Revision {
+			after.Revision++
 		}
 	}
 	return compare(before, after)

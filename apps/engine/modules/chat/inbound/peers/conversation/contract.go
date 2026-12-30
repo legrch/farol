@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
@@ -102,16 +103,16 @@ func failure(err error) error {
 
 // conversations is what the facade asks of the lifecycle owner.
 type conversations interface {
-	CreateConversation(context.Context, lifecycle.CreateConversationCommand) (*lifecycle.CreateConversationResult, error)
-	FollowConversation(context.Context, lifecycle.FollowConversationCommand) (*lifecycle.FollowConversationResult, error)
+	Create(context.Context, domainconversation.Input) (*lifecycle.Conversation, error)
+	Follow(context.Context, *lifecycle.Conversation, domainconversation.Input) (*lifecycle.Conversation, error)
 	PrepareNext(context.Context, lifecycle.PrepareNextCommand) (*lifecycle.PrepareNextResult, error)
 	PreparedOwner(context.Context, lifecycle.PreparedOwnerQuery) (*lifecycle.PreparedOwnerResult, error)
-	CreateConversationAuthorized(context.Context, lifecycle.CreateConversationAuthorizedCommand) (*lifecycle.CreateConversationAuthorizedResult, error)
-	StageConversation(context.Context, lifecycle.StageConversationCommand) (*lifecycle.StageConversationResult, error)
-	ContinueConversation(context.Context, lifecycle.ContinueConversationCommand) (*lifecycle.ContinueConversationResult, error)
-	Admit(context.Context, lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error)
-	PromoteConversation(context.Context, lifecycle.PromoteConversationCommand) (*lifecycle.PromoteConversationResult, error)
-	WithdrawReadIntent(context.Context, lifecycle.WithdrawReadIntentCommand) (*lifecycle.WithdrawReadIntentResult, error)
+	Authorized(context.Context, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
+	Stage(context.Context, *lifecycle.Handle, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
+	Continue(context.Context, capability.HistoryPredecessor, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
+	Admit(context.Context, turn.TurnBinding, string) (*lifecycle.Handle, error)
+	Promote(context.Context, *lifecycle.Handle, domainconversation.Input) (*lifecycle.Conversation, error)
+	Withdraw(context.Context, *lifecycle.Handle) error
 }
 
 // Facade is captured from trusted composition of one existing lifecycle owner.
@@ -124,7 +125,7 @@ type Handle struct {
 
 func New(service conversations) *Facade {
 	// A nil service must stay absent so that every operation refuses it.
-	if service == (*lifecycle.Service)(nil) {
+	if service == lifecycle.For(nil) {
 		return &Facade{}
 	}
 	return &Facade{service: service}
@@ -133,21 +134,21 @@ func (f *Facade) Create(ctx context.Context, input Input) (*Handle, error) {
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	created, err := f.service.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: toInput(input)})
+	created, err := f.service.Create(ctx, toInput(input))
 	if created == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: created.Conversation}, failure(err)
+	return &Handle{facade: f, current: created}, failure(err)
 }
 func (f *Facade) Follow(ctx context.Context, previous *Handle, input Input) (*Handle, error) {
 	if f == nil || f.service == nil || previous == nil || previous.facade != f || previous.current == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	followed, err := f.service.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous.current, Input: toInput(input)})
+	followed, err := f.service.Follow(ctx, previous.current, toInput(input))
 	if followed == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: followed.Conversation}, failure(err)
+	return &Handle{facade: f, current: followed}, failure(err)
 }
 
 // PrepareNext prepares the oldest queued turn. With an unavailable error the
