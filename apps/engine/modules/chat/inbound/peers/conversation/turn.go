@@ -20,6 +20,9 @@ type Turn struct {
 // Send sends the message of this turn, with the check it was retained with ahead
 // of it, and of no other one retained under its ID since.
 func (t Turn) Send(ctx context.Context, deadline uint64) error {
+	if t.service == nil {
+		return turn.ErrHandleRefused
+	}
 	_, err := t.service.Send(ctx, turn.SendCommand{Handle: t.ID, View: t.Conversation, DeadlineMillis: deadline})
 	return err
 }
@@ -43,11 +46,12 @@ func NewTurns(facade *Facade, service turns) *Turns { return &Turns{facade: faca
 
 // Retain registers a turn that was admitted through the Facade and not by the
 // registry's owner. beforeSend, if any, runs ahead of its every Send there. The
-// caller mints id before its admission, so no admitted turn is left without one.
+// caller mints id before admission. A collision returns the zero turn.
 func (t *Turns) Retain(id string, binding Binding, live *Handle, beforeSend func(context.Context) error) Turn {
-	// The owner refuses only a command without a conversation, and this one has
-	// one: an absent live refuses its own calls.
-	_, _ = t.service.Retain(context.Background(), turn.RetainCommand{Handle: id, Binding: toBinding(binding), Live: live.retained(), BeforeSend: beforeSend, View: live})
+	_, err := t.service.Retain(context.Background(), turn.RetainCommand{Handle: id, Binding: toBinding(binding), Live: live.retained(), BeforeSend: beforeSend, View: live})
+	if err != nil {
+		return Turn{}
+	}
 	return Turn{ID: id, Binding: binding, Conversation: live, service: t.service}
 }
 

@@ -32,3 +32,20 @@ func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
 		t.Fatal(r.counts(t))
 	}
 }
+
+func TestAHandleCannotBeReboundToAnotherTurn(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	first := r.create(t, "first")
+	other := first.Binding
+	other.TaskEpoch++
+	if out, err := r.Retain(ctx, RetainCommand{Handle: first.Handle, Binding: other, Live: &scriptedLive{}}); out != nil || err != ErrHandleRefused {
+		t.Fatal(out, err)
+	}
+	r.parts.NewID = func() (string, error) { return first.Handle, nil }
+	if out, err := r.Create(ctx, CreateCommand{OperationID: "second", SessionID: "session"}); out != nil || err != ErrHandleRefused || len(r.chats.calls) != 1 {
+		t.Fatal(out, err)
+	}
+	if out, err := r.Read(ctx, ReadQuery{Handle: first.Handle}); err != nil || out.Binding != first.Binding {
+		t.Fatal(out, err)
+	}
+}

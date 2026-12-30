@@ -59,6 +59,9 @@ func (s *Service) admit(ctx context.Context, cmd CreateCommand, account *approve
 			return nil, err
 		}
 	}
+	if _, exists := s.entries[handle]; exists {
+		return nil, ErrHandleRefused
+	}
 	next := entry{binding: turn.TurnBinding{ProfileID: s.parts.ProfileID, BackendGeneration: s.parts.BackendGeneration, OwnerID: s.parts.OwnerID, SessionID: cmd.SessionID, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turnID, OperationID: cmd.OperationID, TurnGeneration: 1}}
 	var previous capability.LiveConversation
 	if cmd.Previous != nil {

@@ -153,7 +153,7 @@ func TestResultRecordGoldenBytes(t *testing.T) {
 func TestResultKeyGoldenDigest(t *testing.T) {
 	q := requestFixture()
 	q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID = "profile<&>", "backend\u2028ж", `op"\`
-	if !validBinding(q.Binding) {
+	if !q.Binding.Valid() {
 		t.Fatal("fixture binding refused")
 	}
 	if got := resultKey(q); got != "ebddc40afd07caf33f98bfb0a52453cddafedd2d148c4efb7a1b48b7935cd3d3" {

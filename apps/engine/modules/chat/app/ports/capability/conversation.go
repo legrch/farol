@@ -38,8 +38,9 @@ type LiveConversation interface {
 	Result(context.Context) (*domainconversation.Result, error)
 	// Events reads the frames that follow after. ErrBusy: none were read.
 	Events(ctx context.Context, after uint64) ([]stream.Frame, error)
-	// Acknowledge and AcknowledgeFrame name none of their errors.
-	Acknowledge(ctx context.Context, resultID string) error
+	// AcknowledgeResult checks the original recipient before delivery.
+	// Neither acknowledgement classifies its errors as retryable.
+	AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error
 	AcknowledgeFrame(ctx context.Context, sequence uint64) (stream.AckStatus, error)
 }
 

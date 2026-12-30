@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"testing"
 
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -101,4 +102,23 @@ func TestAPageThatOutlivesThePreviewIsFinished(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	prepared(t, s, attach(other))
+}
+
+type crossedLedger struct{ *effects }
+
+func (l crossedLedger) Retain(ctx context.Context, _ string, result operation.Result) (operation.Record, error) {
+	return l.effects.Retain(ctx, other, result)
+}
+
+func TestAnotherTasksReceiptCannotConfirmThisAnswer(t *testing.T) {
+	s, e := granted(t)
+	s.parts.Ledger = crossedLedger{e}
+	got, err := s.Finish(ctx, ended())
+	if err != nil || got.RecordErr != ErrUnconfirmed || got.Record != (operation.Record{}) {
+		t.Fatal(got, err)
+	}
+	if again, err := s.Finish(ctx, ended()); again != nil || err != ErrUnavailable {
+		t.Fatal(again, err)
+	}
+	did(t, e, "remove", "keep "+one, "retain")
 }

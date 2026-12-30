@@ -57,9 +57,17 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 	id := started.Handle.HandleId
 	h := f.owned(t, started.Handle)
 	h.Binding.TurnGeneration = math.MaxUint64
-	f.shared.Retain(id, h.Binding, h.Conversation, nil)
+	if replaced := f.shared.Retain(id, h.Binding, h.Conversation, nil); replaced.ID != "" {
+		t.Fatal("an existing handle accepted another generation")
+	}
+	// Give the overflow fixture its own handle so the follow actually sees it.
+	previous := started.Handle
+	previous.HandleId = "overflow-handle"
+	if held := f.shared.Retain(previous.HandleId, h.Binding, h.Conversation, nil); held.Binding != h.Binding {
+		t.Fatal("the overflow fixture was not retained")
+	}
 	writes := len(f.journal.entries)
-	out, err := f.create(context.Background(), "overflow-follow", chatStartFollowInput(started, started.Handle))
+	out, err := f.create(context.Background(), "overflow-follow", chatStartFollowInput(started, previous))
 	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes {
 		t.Fatal("generation overflow was admitted", out, err)
 	}

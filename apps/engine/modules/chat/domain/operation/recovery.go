@@ -13,7 +13,8 @@ func Recover(held Record, found bool, at time.Time) (next Record, write, outstan
 	case Prepared:
 		return acknowledged(held, at), true, false
 	case Intended:
-		return retained(held, Result{State: OutcomeUnknown, Code: Interrupted}, at), true, true
+		// Older records store the phase and the result independently.
+		return recovered(held, at), true, true
 	case Retained:
 		return held, false, true
 	}
@@ -50,8 +51,13 @@ func Dismiss(held Record, found bool, at time.Time) (next Record, write bool) {
 	if !Unsettled(held, found) {
 		return held, false
 	}
+	return acknowledged(recovered(held, at), at), true
+}
+
+func recovered(held Record, at time.Time) Record {
+	result := held.Result
 	if !held.HasResult {
-		held = retained(held, Result{State: OutcomeUnknown, Code: Interrupted}, at)
+		result = Result{State: OutcomeUnknown, Code: Interrupted}
 	}
-	return acknowledged(held, at), true
+	return retained(held, result, at)
 }

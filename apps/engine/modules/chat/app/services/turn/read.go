@@ -28,5 +28,8 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	if err != nil {
 		return nil, err
 	}
+	if result == nil || result.Binding != held.binding {
+		return nil, turn.Correlation
+	}
 	return &ReadResult{Binding: held.binding, Result: *result}, nil
 }

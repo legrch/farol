@@ -84,3 +84,14 @@ func TestStateCorrelatesAnEventWithTheHeldTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestAnEarlierFailureCannotEndTheNextQuestion(t *testing.T) {
+	waiting := New(64, "previous", "old-reply")
+	if !waiting.Ends("", "") || waiting.Ends("previous", "") || waiting.Ends("", "old-reply") {
+		t.Fatal("late failure before acceptance")
+	}
+	accepted, _, err := waiting.Accept("current")
+	if err != nil || accepted.Ends("current", "old-reply") || !accepted.Ends("current", "") {
+		t.Fatal("late failure before the first block", err)
+	}
+}

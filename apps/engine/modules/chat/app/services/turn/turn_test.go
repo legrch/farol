@@ -60,10 +60,13 @@ func (l *scriptedLive) Result(ctx context.Context) (*domainconversation.Result, 
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
-	return &domainconversation.Result{ResultID: l.name}, nil
+	return &domainconversation.Result{Binding: l.state.Binding, ResultID: l.name}, nil
 }
 
-func (l *scriptedLive) Acknowledge(ctx context.Context, _ string) error {
+func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
+	if b != l.state.Binding {
+		return turn.Correlation
+	}
 	return l.run(ctx, "acknowledge")
 }
 
@@ -85,6 +88,9 @@ type scriptedChats struct {
 func (c *scriptedChats) admit(call string, input domainconversation.Input) (capability.LiveConversation, error) {
 	c.calls = append(c.calls, call)
 	c.inputs = append(c.inputs, input)
+	if live, ok := c.live.(*scriptedLive); ok {
+		live.state.Binding = input.Binding
+	}
 	if c.admitting != nil {
 		c.admitting()
 	}

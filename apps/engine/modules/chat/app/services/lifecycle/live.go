@@ -93,6 +93,18 @@ func (l Live) Result(ctx context.Context) (*domainconversation.Result, error) {
 	return result, busy(err)
 }
 
+// AcknowledgeResult checks the immutable admission. The journal transition
+// still requires the retained result of this same handle under the owner gate.
+func (l Live) AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error {
+	if l.Conversation == nil || l.handle == nil {
+		return Invalid
+	}
+	if l.handle.fixed != binding {
+		return turn.Correlation
+	}
+	return l.Conversation.Acknowledge(ctx, resultID)
+}
+
 func (l Live) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
 	frames, err := l.Conversation.Events(ctx, after)
 	return frames, busy(err)
