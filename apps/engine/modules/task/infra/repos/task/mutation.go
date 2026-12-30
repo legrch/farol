@@ -20,7 +20,7 @@ func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i tas
 		if !before.Allows(i.Action, task.Capabilities{Continue: true, Resume: true}) {
 			return task.ErrState
 		}
-		if owned && (prepared.Admission.State != task.AdmissionActive || !i.Admission.Advances(before.Admission.Binding) || before.Admission.State == task.AdmissionActive) {
+		if owned && (prepared.Admission.State != task.AdmissionActive || !before.CanAdvance(i.Admission, image.Tasks[i.TaskID].Pending)) {
 			return task.ErrState
 		}
 	case task.Message, task.Cancel:
@@ -67,8 +67,11 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 	} else {
 		switch i.Action {
 		case task.Create, task.Continue, task.Resume:
-			expected.Reference, expected.Lifecycle, expected.Result = r.Reference, r.Lifecycle, r.Result
-			expected.DispatchID, expected.DeliveryDispatchID, expected.CancelRequested = i.OperationID, "", false
+			run, err := i.Launch(r)
+			if err != nil {
+				return err
+			}
+			expected.Run = run
 		case task.Message:
 		case task.Cancel:
 			expected.CancelRequested = true
@@ -87,6 +90,15 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 	return nil
 }
 
+func (image *filesystemImage) reusesLaunch(i task.Intent, ref task.Reference) bool {
+	for _, op := range image.Operations {
+		if op.Settled && i.ReusesLaunch(ref, op.Intent, op.Receipt) {
+			return true
+		}
+	}
+	return false
+}
+
 // filesystemSettle ends a pending operation with its receipt and leaves the task
 // as next. The revision is the caller's to raise, once for its whole update.
 func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, next task.Task) error {
@@ -102,7 +114,7 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 		// of before takes a journal with one for a damaged one.
 		op.Lineage = task.Reference{}
 	}
-	if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
+	if !filesystemReceipt(op.Intent, op.Lineage, receipt) || (receipt.State == task.Known && image.reusesLaunch(op.Intent, receipt.Reference)) {
 		return task.ErrIdentity
 	}
 	if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {

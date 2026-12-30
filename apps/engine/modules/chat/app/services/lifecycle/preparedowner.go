@@ -1,0 +1,36 @@
+package lifecycle
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+)
+
+// PreparedOwnerQuery names the prepared browser route being asked about.
+type PreparedOwnerQuery struct{ Binding browser.Binding }
+
+type PreparedOwnerResult struct{ Binding turn.TurnBinding }
+
+// PreparedOwner returns only the exact current reservation's fixed caller
+// binding. The browser's DOM identity can never mint TaskEpoch/ParticipantID.
+func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (*PreparedOwnerResult, error) {
+	binding := query.Binding
+	if s == nil || ctx == nil {
+		return nil, Invalid
+	}
+	s.deps.Gate.Lock()
+	defer s.deps.Gate.Unlock()
+	if err := s.settlementAvailable(ctx); err != nil {
+		return nil, err
+	}
+	h := s.handles[binding.Lease.Identity.OperationID]
+	if h == nil {
+		return nil, Mismatch
+	}
+	view, err := s.queue.Snapshot(identity(h.fixed))
+	if err != nil || h.closed || !view.Bound || browserBinding(view.Binding) != binding {
+		return nil, Mismatch
+	}
+	return &PreparedOwnerResult{Binding: h.fixed}, nil
+}

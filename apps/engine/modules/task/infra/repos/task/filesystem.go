@@ -352,7 +352,7 @@ func (j *Filesystem) Progress(ctx context.Context, id string, ref task.Reference
 		if err != nil {
 			return false, err
 		}
-		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) {
+		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, ref) {
 			return false, task.ErrIdentity
 		}
 		if op.Lineage == ref {
@@ -396,10 +396,9 @@ func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next tas
 		if !next.Lifecycle.Valid() || next.Lifecycle == task.Unknown || next.Lifecycle == task.Refused || !filesystemText(next.Result) {
 			return false, task.ErrInvalid
 		}
-		expected := current.Task
-		expected.Lifecycle, expected.Result = next.Lifecycle, next.Result
-		if expected.Admission.Binding != (task.AdmissionBinding{}) && next.Lifecycle.Terminal() && expected.Admission.State != task.AdmissionRevoked {
-			expected.Admission.State = task.AdmissionClosed
+		expected, err := current.Task.Observe(next.Reference, next.Lifecycle, next.Result)
+		if err != nil {
+			return false, err
 		}
 		if next != expected {
 			return false, task.ErrIdentity

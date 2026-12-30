@@ -9,6 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+// AdmitCommand is one new turn's route correlation and intent digest.
+type AdmitCommand struct {
+	Binding turn.TurnBinding
+	Digest  string
+}
+
+// AdmitResult is the live handle only this owner mints.
+type AdmitResult struct{ Admission *Handle }
+
 func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
 	h, err := s.admit(ctx, cmd.Binding, cmd.Digest, nil)
 	if err != nil {

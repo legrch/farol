@@ -10,6 +10,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+// FinishCommand is the terminal result of one bound turn and its delivery bytes.
+type FinishCommand struct {
+	Admission *Handle
+	Binding   turn.Binding
+	Result    turn.Result
+	Payload   []byte
+}
+
+type FinishResult struct{ Turn turn.Snapshot }
+
 // Finish retains the actual delivery bytes while current membership is withdrawn,
 // then commits terminal metadata. A matching known retention reply is mandatory;
 // byte storage is not a journal field and is never persisted by this owner.

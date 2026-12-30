@@ -40,13 +40,18 @@ func (call Call) Result(ctx context.Context, q ResultQuery) (*ResultResult, erro
 	if !op.Settled {
 		return nil, task.ErrUnknown
 	}
-	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID, Lifecycle: op.Receipt.Lifecycle, Retained: op.Receipt.Lifecycle.Terminal(), Observed: observed || op.Receipt.Lifecycle.Terminal(), Text: op.Receipt.Result}
-	// Codex always ends a completed turn with a text: none here was not read.
-	if op.Receipt.Lifecycle == task.Completed && op.Receipt.Result == "" {
-		out.Retained = false
-	}
+	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID}
 	if op.Receipt.State == task.Rejected {
 		out.Lifecycle, out.Observed = task.Refused, true
+	} else {
+		run, err := op.Intent.Launch(op.Receipt)
+		if err != nil {
+			return nil, task.ErrUnknown
+		}
+		out.Lifecycle, out.Text = run.Lifecycle, run.Result
+		out.Observed = observed || run.Lifecycle.Terminal()
+		// Codex always ends a completed turn with text. Empty means unreadable.
+		out.Retained = run.Lifecycle.Terminal() && (run.Lifecycle != task.Completed || run.Result != "")
 	}
 	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err

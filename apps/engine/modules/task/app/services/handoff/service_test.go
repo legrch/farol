@@ -1337,7 +1337,7 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	stored := func(n int, lifecycle task.Lifecycle, seen uint64) repo.ProfileTask {
 		var found repo.ProfileTask
 		found.Seen = seen
-		found.Snapshot.Task = task.Task{ID: fmt.Sprintf("t-%024d", n), Lifecycle: lifecycle, Binding: e.grant.Selection.Binding()}
+		found.Snapshot.Task = task.Task{ID: fmt.Sprintf("t-%024d", n), Binding: e.grant.Selection.Binding(), Run: task.Run{Lifecycle: lifecycle}}
 		found.Snapshot.Task.Admission.Binding.OwnerID = "owner"
 		return found
 	}

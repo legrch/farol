@@ -33,3 +33,9 @@ type ExecutionAdmission struct {
 func (s AdmissionState) Valid() bool {
 	return s == AdmissionActive || s == AdmissionClosed || s == AdmissionRevoked
 }
+
+// CanAdvance is checked on selection and again under the route's write lock.
+func (t Task) CanAdvance(next AdmissionBinding, pending string) bool {
+	return pending == "" && t.Admission.State != AdmissionActive &&
+		next.Advances(t.Admission.Binding) && t.CanContinue()
+}

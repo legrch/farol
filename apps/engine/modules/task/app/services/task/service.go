@@ -227,7 +227,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 // unsent settles a stored effect that never reached its provider, so that it does
 // not hold the task and its folder. The caller may be gone by then. What the
 // journal cannot store stays unknown.
-func (s *Service) unsent(ctx context.Context, intent task.Intent, turn task.Turn) *mutationResult {
+func (s *Service) unsent(ctx context.Context, intent task.Intent, turn task.Operation) *mutationResult {
 	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
 	next, err := turn.Apply(receipt)
 	if err == nil {

@@ -7,6 +7,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+// ApplyCommand names the admitted turn and its one closed transition.
+type ApplyCommand struct {
+	Admission *Handle
+	Change    Change
+}
+
+// ApplyResult is the turn as its committed journal entry left it.
+type ApplyResult struct{ Turn turn.Snapshot }
+
 func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
 	view, err := s.transition(ctx, cmd.Admission, cmd.Change)
 	if err != nil {
