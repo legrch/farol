@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -64,7 +65,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		AuditFilter: processinfra.NewScalarFilter(), Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace),
 		root: root, claims: held.Claim, identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
-		edits:  edits, commands: commands, shell: shell, shellRefusal: processsvc.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
+		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: publication.CurrentAuthority(root, held.Native),
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}},
@@ -124,7 +125,7 @@ func (c *Connector) SlotPort(slot *sessionsvc.Slot[*ConnectorParts]) sessionsvc.
 func (c *Connector) Edits() mutationsvc.Session {
 	return mutationsvc.Session{Writer: c.edits, Lock: func() mutationsvc.Gate { return &sync.Mutex{} },
 		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
-		Identify: c.identify, Shell: func() (computercapability.ShellSelection, processsvc.NativeRefusalReason) {
+		Identify: c.identify, Shell: func() (computercapability.ShellSelection, processdomain.NativeRefusalReason) {
 			return c.shell(), c.shellRefusal
 		}, Clock: func() computerport.Clock { return c.Clock }}
 }

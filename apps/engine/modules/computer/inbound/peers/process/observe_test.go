@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestObserverContractWithdrawalAndUnknownNeverRetry(t *testing.T) {
@@ -30,7 +30,7 @@ func TestObserverContractWithdrawalAndUnknownNeverRetry(t *testing.T) {
 	// Fixture recovery only, to test result uncertainty independently.
 	current.withdrawn = false
 	p.child.afterRead = nil
-	p.child.err = &processsvc.NativeFailure{Unknown: true}
+	p.child.err = &processdomain.NativeFailure{Unknown: true}
 	out, err = o.Read(context.Background(), ReadRequest{Handle: "child"})
 	if out != nil || !errors.As(err, &f) || f.Outcome != "outcome_unknown" || f.Retry != "never" {
 		t.Fatal(out, err)
@@ -158,7 +158,7 @@ func TestConnectorObserveContractRefusesLateWithdrawalAndPreservesUnknown(t *tes
 	// Fixture recovery only, to check an independent unknown-result case.
 	current.withdrawn = false
 	p.child.afterRead = nil
-	p.child.err = &processsvc.NativeFailure{Unknown: true}
+	p.child.err = &processdomain.NativeFailure{Unknown: true}
 	if out, err = o.Read(context.Background(), ReadRequest{Handle: "child"}); out != nil || !errors.As(err, &f) || f.Outcome != "outcome_unknown" || f.Retry != "never" {
 		t.Fatal(out, err)
 	}

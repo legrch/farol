@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -47,7 +47,7 @@ func ProcessOutcome(err error) *envelope.Outcome {
 		}
 		return &envelope.Outcome{Status: status, Code: failure.Code, NativeRefusalReason: processct.NativeRefusalReason(failure.Code, failure.NativeRefusalReason)}
 	}
-	var local *service.Failure
+	var local *processdomain.Failure
 	if errors.As(err, &local) {
 		status := "refused"
 		if local.Unknown {

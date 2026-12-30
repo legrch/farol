@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
@@ -29,7 +32,6 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -69,7 +71,7 @@ func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlo
 func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
 	var selected processsvc.Selection
 	if selectLaunch != nil {
-		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
 			prepared, workspace, err := selectLaunch(ctx, lease)
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
@@ -102,7 +104,7 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 }
 
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
-	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
+	selectWorkspace func(processsvc.Seal) (client.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
 	on := processsvc.For(observing.Commands().Connector(), selected, nil)
@@ -220,7 +222,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -232,15 +234,15 @@ func (n *connectorProcessNativeDouble) Seal() processsvc.Seal { return n.seal }
 
 func (n *connectorProcessNativeDouble) Handle() string { return "retained-child" }
 
-func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
+func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client.Spawn) (processsvc.Child, error) {
 	if n.journal.reserves != 1 || !request.Deadline.Equal(n.journal.intent.Deadline) {
-		return nil, &processsvc.NativeFailure{Unknown: true}
+		return nil, &process.NativeFailure{Unknown: true}
 	}
 	if n.beforeSpawn != nil {
 		n.beforeSpawn()
 	}
 	if err := request.Check(ctx); err != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	n.spawns++
 	if n.afterSpawn != nil {
@@ -268,7 +270,7 @@ func (n *connectorProcessNativeDouble) unlocked() bool {
 	return ledgerGateFree(n.s) && connectorGuardFree(n.s)
 }
 
-func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*processsvc.ObservedWorkspace, error) {
+func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
 	// A paging child is read while the root is busy, so a taken gate says
 	// nothing about who took it.
 	if n.paged == nil && !n.unlocked() {
@@ -278,7 +280,7 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*proce
 	if n.afterProbe != nil {
 		n.afterProbe()
 	}
-	return &processsvc.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
+	return &client.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
 }
 
 func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc.Window) (*processsvc.Observation, error) {
@@ -382,7 +384,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -489,7 +491,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) {
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, native)
-	native.readErr = &processsvc.NativeFailure{Unknown: true}
+	native.readErr = &process.NativeFailure{Unknown: true}
 	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("unknown child became success")
 	}
@@ -522,7 +524,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
 					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -637,22 +639,22 @@ func connectorPreparationCases() []struct {
 		code, outcome string
 	}{
 		{"policy", fmt.Errorf("synthetic token=fixture-private /private/fixture: %w", connectorProcessRefusal("PROCESS_PREPARATION_POLICY_MISMATCH")), "PROCESS_PREPARATION_POLICY_MISMATCH", "refused"},
-		{"workspace", &processsvc.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
+		{"workspace", &process.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
 		{"scope", connectorProcessRefusal("PROCESS_PREPARATION_SCOPE_REFUSED"), "PROCESS_PREPARATION_SCOPE_REFUSED", "refused"},
 		{"changed-policy", connectorProcessRefusal("PROCESS_PREPARATION_AUTHORIZATION_CHANGED"), "PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "refused"},
 		{"deadline", fmt.Errorf("synthetic token=fixture-private: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", "refused"},
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
-		{"native-refused", &processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
+		{"native-refused", &process.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
 		{"unknown", &processct.Failure{Code: "PROCESS_PREPARATION_UNKNOWN", Outcome: "outcome_unknown", Retry: "automatic"}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
-		{"native-unknown", &processsvc.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
-		{"native-filesystem", &processsvc.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
-		{"unknown-filesystem", &processsvc.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-unknown", &process.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-filesystem", &process.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
+		{"unknown-filesystem", &process.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"contract-secret", &processct.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Outcome: "refused", Retry: "automatic"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"service-secret", &processsvc.Failure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"service-secret", &process.Failure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"unlisted-unknown", &processsvc.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unlisted-unknown", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	}
 }
 
@@ -660,7 +662,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+			selection := func(context.Context, processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)

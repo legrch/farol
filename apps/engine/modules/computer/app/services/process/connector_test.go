@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All authorities, physical observations, reservations and children in this
@@ -74,7 +75,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 
 // newForConnectorInvocation captures provenance before Prepare, using the SAME
 // invocation engine and durable reservation as NewForInvocation.
-func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer client.InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	bound, err := connectorLease(selected, lease)
 	if err != nil {
 		return nil, err
@@ -287,7 +288,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder.selected.child.readError = &NativeFailure{Unknown: true}
+	builder.selected.child.readError = &processdomain.NativeFailure{Unknown: true}
 	if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil {
 		t.Fatal(out)
 	} else {

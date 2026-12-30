@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
@@ -18,15 +20,15 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 		code    string
 		unknown bool
 	}{
-		"wrapped-policy": {fmt.Errorf("token /private: %w", &Failure{Code: "PROCESS_PREPARATION_POLICY_MISMATCH"}), "PROCESS_PREPARATION_POLICY_MISMATCH", false},
+		"wrapped-policy": {fmt.Errorf("token /private: %w", &processdomain.Failure{Code: "PROCESS_PREPARATION_POLICY_MISMATCH"}), "PROCESS_PREPARATION_POLICY_MISMATCH", false},
 		"deadline":       {fmt.Errorf("x: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", false},
 		"cancelled":      {context.Canceled, "PROCESS_CANCELLED", false},
 		"authority":      {authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private"), "AUTHORITY_COMPUTER_MISMATCH", false},
-		"native-unknown": {&NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
-		"native-fs":      {&NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
+		"native-unknown": {&processdomain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"native-fs":      {&processdomain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
 		"raw":            {errors.New("command=private"), "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-code":    {&Failure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-unknown": {&Failure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"secret-code":    {&processdomain.Failure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
+		"secret-unknown": {&processdomain.Failure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		once := Preparation(tc.err)
 		f := failureOf(t, once)
@@ -37,14 +39,14 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 			t.Fatal(name, "classifying twice changed the failure")
 		}
 	}
-	reason := failureOf(t, Preparation(&Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
+	reason := failureOf(t, Preparation(&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
 	if reason.NativeRefusalReason != "cwd_fence" {
 		t.Fatal("native refusal reason lost")
 	}
 }
 
-func selection(prepared Prepared, workspace ObservationWorkspace, err error) Selection {
-	return func(context.Context, Execution) (Prepared, ObservationWorkspace, error) {
+func selection(prepared Prepared, workspace client.ObservationWorkspace, err error) Selection {
+	return func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) {
 		return prepared, workspace, err
 	}
 }
@@ -54,7 +56,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	h := newConnectorHarness(t)
 	cmd := StartCommand{OperationID: "operation", CallID: "call"}
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	c := For(NewConnector(h.d), h.slot, nil).ForStart(selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}), nil)
+	c := For(NewConnector(h.d), h.slot, nil).ForStart(selection(nil, nil, &processdomain.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}), nil)
 	if _, err := c.Start(ctx, cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}
@@ -107,7 +109,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	frozen := func(context.Context, Execution) (Prepared, ObservationWorkspace, error) {
+	frozen := func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
@@ -152,7 +154,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	done := make(chan error, ledger.MaximumCommandsPerParticipant)
-	prepare := func(ctx context.Context, _ Execution) (Prepared, ObservationWorkspace, error) {
+	prepare := func(ctx context.Context, _ Execution) (Prepared, client.ObservationWorkspace, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return nil, nil, ctx.Err()

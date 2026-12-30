@@ -2,10 +2,13 @@ package process
 
 import (
 	"errors"
-	"github.com/m-mizutani/masq"
 	"log/slog"
 	"regexp"
+
+	"github.com/m-mizutani/masq"
 )
+
+var errInvalidAuditFilter = errors.New("audit_filter_invalid")
 
 // NewScalarFilter masks the complete scalar when a supported credential shape
 // matches. It does not claim to recognize arbitrary secrets or personal data.
@@ -18,7 +21,7 @@ func NewScalarFilter() func(string) (string, error) {
 	return func(value string) (string, error) {
 		result := filter(nil, slog.String("value", value))
 		if result.Key != "value" || result.Value.Kind() != slog.KindString {
-			return "", errors.New("audit_filter_invalid")
+			return "", errInvalidAuditFilter
 		}
 		return result.Value.String(), nil
 	}

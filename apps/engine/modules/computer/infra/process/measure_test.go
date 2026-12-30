@@ -3,13 +3,14 @@ package process
 import (
 	"context"
 	"errors"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // In-memory pins only. No native runtime/resource qualification or launch.
@@ -30,10 +31,10 @@ func TestRetainedPinFailureKeepsItsOriginReason(t *testing.T) {
 				launch.gitRuntimeResources.Python = &PythonRuntimeResources{Files: []ExecutablePin{{Path: "/synthetic/runtime.py", SHA256: strings.Repeat("a", 64)}}}
 				fs.directories[gitRuntimeTemplates] = directoryFacts{identity: authority.RootIdentity{Device: "1", Inode: "templates"}, mode: os.ModeDir | 0755, uid: 0}
 				path := launch.pins[0].Path
-				reason := processsvc.RefusalRuntimeIntegrity
+				reason := processdomain.RefusalRuntimeIntegrity
 				switch origin {
 				case "executable":
-					reason = processsvc.RefusalExecutableIntegrity
+					reason = processdomain.RefusalExecutableIntegrity
 				case "git-resource":
 					path = launch.gitRuntimeResources.Files[0].Path
 				case "python-resource":
@@ -64,7 +65,7 @@ func TestRetainedPinFailureKeepsItsOriginReason(t *testing.T) {
 				if measurement != nil {
 					measurement.Close()
 				}
-				var failure *processsvc.NativeFailure
+				var failure *processdomain.NativeFailure
 				if !errors.As(err, &failure) || failure.Unknown || failure.Reason != reason {
 					t.Errorf("wanted known %s refusal, got %#v (%v)", reason, failure, err)
 				}
@@ -234,7 +235,7 @@ func measureThenDispatch(t *testing.T, selected *Seatbelt, command Command, fs *
 	ctx := context.Background()
 	launch, err := selectedLaunch(selected, command)
 	if err != nil || check(ctx) != nil {
-		return &processsvc.NativeFailure{}
+		return &processdomain.NativeFailure{}
 	}
 	closeMeasurements, err := measureLaunchFiles(ctx, command, launch, fs)
 	if closeMeasurements != nil {
@@ -244,13 +245,13 @@ func measureThenDispatch(t *testing.T, selected *Seatbelt, command Command, fs *
 		return err
 	}
 	if closeMeasurements == nil || check(ctx) != nil {
-		return &processsvc.NativeFailure{}
+		return &processdomain.NativeFailure{}
 	}
 	dispatch.calls++
 	if dispatch.before != nil {
 		dispatch.before()
 	}
-	return &processsvc.NativeFailure{Unknown: true}
+	return &processdomain.NativeFailure{Unknown: true}
 }
 
 func TestRootMeasurementsAllBindingsHeldThroughOneDispatch(t *testing.T) {
@@ -262,7 +263,7 @@ func TestRootMeasurementsAllBindingsHeldThroughOneDispatch(t *testing.T) {
 		}
 	}}
 	err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
-	var failure *processsvc.NativeFailure
+	var failure *processdomain.NativeFailure
 	if !errors.As(err, &failure) || !failure.Unknown || dispatch.calls != 1 {
 		t.Fatal("synthetic dispatch not reached once", err)
 	}
@@ -323,7 +324,7 @@ func TestRootMeasurementsMismatchClosesAllPinsAndNeverDispatches(t *testing.T) {
 			}
 			dispatch := &measurementDispatchDouble{}
 			err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
-			var failure *processsvc.NativeFailure
+			var failure *processdomain.NativeFailure
 			if !errors.As(err, &failure) || failure.Unknown || dispatch.calls != 0 {
 				t.Fatal("bad measurement reached dispatch or changed refusal", err)
 			}
@@ -354,7 +355,7 @@ func TestRootMeasurementsLateSecondaryPolicyChangeNeverDispatches(t *testing.T) 
 		}
 		return nil
 	}, dispatch)
-	var failure *processsvc.NativeFailure
+	var failure *processdomain.NativeFailure
 	if !errors.As(err, &failure) || failure.Unknown || dispatch.calls != 0 || checks != 2 {
 		t.Fatal("late policy change dispatched", err, checks)
 	}
@@ -405,7 +406,7 @@ func TestRootMeasurementsAcceptStaleSavedIdentity(t *testing.T) {
 			dispatch := &measurementDispatchDouble{}
 			err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
 			// The double reports UNKNOWN after a dispatch by design.
-			var failure *processsvc.NativeFailure
+			var failure *processdomain.NativeFailure
 			if !errors.As(err, &failure) || !failure.Unknown || dispatch.calls != 1 {
 				t.Fatalf("stale saved identity refused: %v (dispatches %d)", err, dispatch.calls)
 			}

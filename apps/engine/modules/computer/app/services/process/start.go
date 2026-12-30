@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Starter binds one trusted selection to the live slot that admits it.
@@ -214,10 +215,10 @@ func (r *StartResult) Dispatched() *DispatchResult {
 // nothing.
 func Preparation(err error) error {
 	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
-	var reason NativeRefusalReason
-	var service *Failure
+	var reason processdomain.NativeRefusalReason
+	var service *processdomain.Failure
 	var denied *authority.Failure
-	var native *NativeFailure
+	var native *processdomain.NativeFailure
 	switch {
 	case errors.As(err, &service) && service != nil:
 		code, unsure, reason = service.Code, service.Unknown, service.NativeRefusalReason
@@ -252,5 +253,5 @@ func Preparation(err error) error {
 			code = "PROCESS_OUTCOME_UNKNOWN"
 		}
 	}
-	return &Failure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
+	return &processdomain.Failure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
 }

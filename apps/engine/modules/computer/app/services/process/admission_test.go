@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestRevocationGenerationAndClockExpiryBeforeEffect(t *testing.T) {
@@ -80,5 +82,33 @@ func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing
 	policy.matches = false
 	if _, err := s.Output(context.Background(), OutputCommand{Handle: out.Handle}); err == nil {
 		t.Fatal("changed profile disclosed output")
+	}
+}
+
+func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
+	for _, reason := range []processdomain.NativeRefusalReason{
+		processdomain.RefusalAdmissionPolicy, processdomain.RefusalConfinementPolicy, processdomain.RefusalExecutableIntegrity,
+		processdomain.RefusalWorkspaceRootIdentity, processdomain.RefusalCwdFence, processdomain.RefusalDirectoryPolicy,
+		processdomain.RefusalFilesystemPolicy, processdomain.RefusalRuntimeIntegrity, processdomain.RefusalHelperPreflight, processdomain.RefusalUnclassified,
+	} {
+		t.Run(string(reason), func(t *testing.T) {
+			var got *processdomain.Failure
+			if !errors.As(boundary(&processdomain.NativeFailure{Reason: reason}), &got) || got.Code != "PROCESS_NATIVE_REFUSED" || got.Unknown || got.NativeRefusalReason != reason {
+				t.Fatalf("reason lost: %#v", got)
+			}
+		})
+	}
+}
+func TestBoundaryDoesNotDiscloseUnknownReasonOrReclassifyUnknownEffect(t *testing.T) {
+	for _, reason := range []processdomain.NativeRefusalReason{"", "future_reason", "/outside/private token=fixture"} {
+		var got *processdomain.Failure
+		errors.As(boundary(&processdomain.NativeFailure{Reason: reason}), &got)
+		if got.NativeRefusalReason != processdomain.RefusalUnclassified {
+			t.Fatalf("untrusted reason escaped: %#v", got)
+		}
+		errors.As(boundary(&processdomain.NativeFailure{Reason: reason, Unknown: true}), &got)
+		if got.Code != "PROCESS_OUTCOME_UNKNOWN" || !got.Unknown || got.NativeRefusalReason != "" {
+			t.Fatalf("unknown effect changed: %#v", got)
+		}
 	}
 }

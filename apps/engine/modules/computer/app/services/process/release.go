@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -103,7 +104,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
 func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation string, p *Attempt, kept released, facts TerminalResult,
-	workspace ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
+	workspace client.ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
 	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}

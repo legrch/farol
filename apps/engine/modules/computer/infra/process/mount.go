@@ -2,10 +2,11 @@ package process
 
 import (
 	"context"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"slices"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // APFS presents Data firmlinks under both names. These aliases are denial-only.
@@ -26,17 +27,17 @@ func mountDenialAliases(path string) []string {
 // scratch, an executable or a protected runtime dependency.
 func validateMountDenials(s SeatbeltSelection, c Command, roots []rootScopeBinding) error {
 	if s.RootVolumeOnly && s.FilePolicy != authority.RootScopedFiles {
-		return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+		return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 	}
 	if len(s.MountDenials) == 0 {
 		return nil
 	}
 	if !s.RootVolumeOnly || s.FilePolicy != authority.RootScopedFiles || len(s.MountDenials) > 1024 || !slices.IsSorted(s.MountDenials) {
-		return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+		return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 	}
 	for i, path := range s.MountDenials {
 		if !absolutePolicyPath(path) || (i > 0 && path == s.MountDenials[i-1]) {
-			return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+			return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 		}
 		contained := false
 		for _, root := range roots {
@@ -45,7 +46,7 @@ func validateMountDenials(s SeatbeltSelection, c Command, roots []rootScopeBindi
 			}
 		}
 		if !contained {
-			return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+			return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 		}
 		protected := []string{c.Cwd, s.Scratch}
 		if s.ProtectedBundle != nil {
@@ -57,7 +58,7 @@ func validateMountDenials(s SeatbeltSelection, c Command, roots []rootScopeBindi
 		for _, target := range protected {
 			for _, alias := range mountDenialAliases(path) {
 				if authority.ComparableWithin(alias, target) {
-					return &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+					return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 				}
 			}
 		}
@@ -65,7 +66,7 @@ func validateMountDenials(s SeatbeltSelection, c Command, roots []rootScopeBindi
 	return nil
 }
 func (s *RootScopedPlatformStrategy) mountBoundaryPaths(ctx context.Context, policy SeatbeltSelection, command Command) ([]string, error) {
-	refuse := func() ([]string, error) { return nil, &processsvc.NativeFailure{FilesystemUnsupported: true} }
+	refuse := func() ([]string, error) { return nil, &processdomain.NativeFailure{FilesystemUnsupported: true} }
 	if s == nil || s.frozen == nil || ctx == nil || ctx.Err() != nil {
 		return refuse()
 	}
@@ -104,7 +105,7 @@ func (s *RootScopedPlatformStrategy) mountBoundaryPaths(ctx context.Context, pol
 // instead of rewriting policy or renewing its selected deadline.
 func (s *RootScopedPlatformStrategy) selectMountBoundaries(ctx context.Context, policy SeatbeltSelection, command Command) (SeatbeltSelection, error) {
 	if policy.RootVolumeOnly || len(policy.MountDenials) > 0 || s == nil || s.frozen == nil {
-		return SeatbeltSelection{}, &processsvc.NativeFailure{Reason: processsvc.RefusalFilesystemPolicy}
+		return SeatbeltSelection{}, &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
 	}
 	if s.frozen.descriptor.FilesystemClass != rootScopedMountBoundaryClass {
 		return policy, nil

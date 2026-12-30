@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -30,7 +31,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	operation := query.OperationID
 	var retained *Attempt
 	var service *Service
-	var workspace ObservationWorkspace
+	var workspace client.ObservationWorkspace
 	var kept *released
 	var facts TerminalResult
 	stored := false

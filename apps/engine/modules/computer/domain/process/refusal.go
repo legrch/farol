@@ -45,3 +45,12 @@ type NativeFailure struct {
 }
 
 func (e *NativeFailure) Error() string { return "PROCESS_NATIVE_UNAVAILABLE" }
+
+// Failure preserves the classified process outcome across preparation and execution.
+type Failure struct {
+	NativeRefusalReason NativeRefusalReason
+	Code                string
+	Unknown             bool
+}
+
+func (e *Failure) Error() string { return e.Code }

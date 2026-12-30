@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Every producer below is an in-memory boundary double. These tests do NOT
@@ -99,7 +101,7 @@ func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *prepared) Seal() Seal { return p.seal }
 
-func (p *prepared) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
+func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (Child, error) {
 	if p.e.inCallback {
 		panic("spawn under authority gate")
 	}
@@ -109,7 +111,7 @@ func (p *prepared) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
 		p.before()
 	}
 	if err := r.Check(ctx); err != nil {
-		return nil, &NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -189,7 +191,7 @@ func start(t *testing.T, s *Service) {
 
 func unknown(t *testing.T, err error) {
 	t.Helper()
-	var failure *Failure
+	var failure *processdomain.Failure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
 	}

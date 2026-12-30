@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestPrepareContractHasNoHostAuthoritySelectorOrTranscriptReceipt(t *testing.T) {
@@ -32,7 +32,7 @@ func TestPrepareContractHasNoHostAuthoritySelectorOrTranscriptReceipt(t *testing
 }
 func TestPrepareContractUnknownStaysDistinctAndDoesNotRetry(t *testing.T) {
 	c, n, j, r := newPreparationContract(t)
-	n.err = &processsvc.NativeFailure{Unknown: true}
+	n.err = &processdomain.NativeFailure{Unknown: true}
 	for i := 0; i < 2; i++ {
 		_, err := c.Prepare(context.Background(), r)
 		var f *Failure

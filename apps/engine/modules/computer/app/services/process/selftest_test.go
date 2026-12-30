@@ -102,11 +102,11 @@ func TestSelfTestFailureClassifiesAsTheProcessOutcome(t *testing.T) {
 		err  error
 		want mutation.SelfTestShellFailure
 	}{
-		{&Failure{Code: "PROCESS_UNAVAILABLE"}, mutation.SelfTestShellFailure{Code: "PROCESS_UNAVAILABLE", Refused: true}},
-		{&Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}, mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}},
-		{&Failure{Code: "X"}, mutation.SelfTestShellFailure{Code: "X", Refused: true}},
+		{&process.Failure{Code: "PROCESS_UNAVAILABLE"}, mutation.SelfTestShellFailure{Code: "PROCESS_UNAVAILABLE", Refused: true}},
+		{&process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}, mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}},
+		{&process.Failure{Code: "X"}, mutation.SelfTestShellFailure{Code: "X", Refused: true}},
 		{authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant"), mutation.SelfTestShellFailure{Code: "AUTHORITY_CAPABILITY_DENIED", Refused: true}},
-		{errors.Join(authority.Fail("A", "s"), &Failure{Code: "P", Unknown: true}), mutation.SelfTestShellFailure{Code: "P"}},
+		{errors.Join(authority.Fail("A", "s"), &process.Failure{Code: "P", Unknown: true}), mutation.SelfTestShellFailure{Code: "P"}},
 		{errors.New("lost"), mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}},
 	} {
 		if got := shellCode(t, shellFailure(c.err)); got != c.want {

@@ -4,21 +4,20 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type Child struct {
 	releaseCaches                                                                         func()
 	full                                                                                  bool
 	stdoutDropped, stderrDropped                                                          uint64
-	supervisor                                                                            processsvc.SupervisorState
+	supervisor                                                                            processdomain.SupervisorState
 	mutex                                                                                 sync.Mutex
 	handle                                                                                string
 	process                                                                               owned
-	root                                                                                  processsvc.RootState
-	group, descendants                                                                    processsvc.Cleanup
+	root                                                                                  processdomain.RootState
+	group, descendants                                                                    processdomain.Cleanup
 	waited, drained, finished                                                             bool
 	code                                                                                  *int
 	signal                                                                                int
@@ -30,8 +29,8 @@ type Child struct {
 	done                                                                                  chan struct{}
 }
 
-var _ processsvc.Child = (*Child)(nil)
-var _ processsvc.ChildCompletion = (*Child)(nil)
+var _ client.Child = (*Child)(nil)
+var _ client.ChildCompletion = (*Child)(nil)
 
 func (c *Child) Handle() string { return c.handle }
 
@@ -40,10 +39,10 @@ func (c *Child) Handle() string { return c.handle }
 // by retention.
 func (c *Child) WaitForCompletion(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
-		return &processsvc.NativeFailure{}
+		return &processdomain.NativeFailure{}
 	}
 	if c == nil || c.done == nil {
-		return &processsvc.NativeFailure{Unknown: true}
+		return &processdomain.NativeFailure{Unknown: true}
 	}
 	select {
 	case <-ctx.Done():
@@ -60,7 +59,7 @@ func (c *Child) wait() {
 	observed, err := c.process.Wait()
 	c.mutex.Lock()
 	if err == nil && observed.Waited {
-		c.root = processsvc.RootExited
+		c.root = processdomain.RootExited
 		c.waited = true
 		c.drained = observed.Drained
 		c.signal = observed.Signal
@@ -83,21 +82,21 @@ func (c *Child) wait() {
 	// remain unverified even for a clean exit 0; group cleanup needs its own witness.
 	if c.supervisor != "" {
 		previous := c.supervisor
-		c.supervisor = processsvc.SupervisorUnknown
+		c.supervisor = processdomain.SupervisorUnknown
 		stopKnown := !c.signalUnknown && (!c.signalAttempted || c.signalCompleted)
-		if previous == processsvc.SupervisorRunning && err == nil && observed.supervisorExited && observed.Waited && observed.Drained && stopKnown {
-			c.supervisor = processsvc.SupervisorExited
+		if previous == processdomain.SupervisorRunning && err == nil && observed.supervisorExited && observed.Waited && observed.Drained && stopKnown {
+			c.supervisor = processdomain.SupervisorExited
 		}
 	}
 	c.finished = true
-	c.group = processsvc.CleanupUnverified
-	c.descendants = processsvc.CleanupUnverified
-	if c.supervisor == processsvc.SupervisorExited && observed.groupGone && !c.signalUnknown {
-		c.group = processsvc.CleanupConfirmed
+	c.group = processdomain.CleanupUnverified
+	c.descendants = processdomain.CleanupUnverified
+	if c.supervisor == processdomain.SupervisorExited && observed.groupGone && !c.signalUnknown {
+		c.group = processdomain.CleanupConfirmed
 	}
 	deadline, watch := c.deadline, c.watch
 	release := c.releaseCaches
-	confirmed := c.group == processsvc.CleanupConfirmed
+	confirmed := c.group == processdomain.CleanupConfirmed
 	c.mutex.Unlock()
 	if deadline != nil {
 		deadline.Stop()
@@ -114,7 +113,7 @@ func (c *Child) wait() {
 // Each stream keeps its own tail so a busy writer cannot evict the other.
 // Once full the slice is circular, with its oldest byte at dropped modulo size.
 func roll(stream *[]byte, dropped *uint64, data []byte) {
-	const size = process.MaximumOutput / 2
+	const size = processdomain.MaximumOutput / 2
 	n := min(size-len(*stream), len(data))
 	*stream = append(*stream, data[:n]...)
 	data = data[n:]
@@ -139,7 +138,7 @@ func ringWindow(data []byte, dropped, offset uint64) ([]byte, bool) {
 		return nil, false
 	}
 	start := (dropped + offset) % size
-	page := make([]byte, min(size-offset, process.WindowBytes))
+	page := make([]byte, min(size-offset, processdomain.WindowBytes))
 	n := copy(page, data[start:])
 	copy(page[n:], data)
 	return page, true
@@ -149,34 +148,34 @@ func window(data []byte, offset uint64) ([]byte, bool) {
 	if offset > uint64(len(data)) {
 		return nil, false
 	}
-	end := offset + processsvc.WindowBytes
+	end := offset + processdomain.WindowBytes
 	if end > uint64(len(data)) {
 		end = uint64(len(data))
 	}
 	return append([]byte(nil), data[int(offset):int(end)]...), true
 }
-func (c *Child) Read(ctx context.Context, request processsvc.Window) (*processsvc.Observation, error) {
+func (c *Child) Read(ctx context.Context, request client.Window) (*processdomain.Observation, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	request.StdoutOffset = process.Position(request.StdoutOffset, c.stdoutDropped, uint64(len(c.stdout)), request.Tail)
-	request.StderrOffset = process.Position(request.StderrOffset, c.stderrDropped, uint64(len(c.stderr)), request.Tail)
+	request.StdoutOffset = processdomain.Position(request.StdoutOffset, c.stdoutDropped, uint64(len(c.stdout)), request.Tail)
+	request.StderrOffset = processdomain.Position(request.StderrOffset, c.stderrDropped, uint64(len(c.stderr)), request.Tail)
 	out, ok := ringWindow(c.stdout, c.stdoutDropped, request.StdoutOffset)
 	if !ok {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	diagnostic, ok := ringWindow(c.stderr, c.stderrDropped, request.StderrOffset)
 	if !ok {
-		return nil, &processsvc.NativeFailure{}
+		return nil, &processdomain.NativeFailure{}
 	}
 	var code *int
 	if c.code != nil {
 		copy := *c.code
 		code = &copy
 	}
-	return &processsvc.Observation{Supervisor: c.supervisor, Handle: c.handle, Root: c.root, Waited: c.waited, ExitCode: code, ExitSignal: c.signal,
+	return &processdomain.Observation{Supervisor: c.supervisor, Handle: c.handle, Root: c.root, Waited: c.waited, ExitCode: code, ExitSignal: c.signal,
 		GroupCleanup: c.group, DescendantCleanup: c.descendants, Stdout: out, Stderr: diagnostic,
 		StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset,
 		StdoutNext: request.StdoutOffset + uint64(len(out)), StderrNext: request.StderrOffset + uint64(len(diagnostic)),
@@ -201,7 +200,7 @@ func (w output) Write(data []byte) (int, error) {
 		c.mutex.Unlock()
 		return len(data), nil
 	}
-	available := processsvc.MaximumOutput - len(c.stdout) - len(c.stderr)
+	available := processdomain.MaximumOutput - len(c.stdout) - len(c.stderr)
 	count := len(data)
 	if count > available {
 		count = available

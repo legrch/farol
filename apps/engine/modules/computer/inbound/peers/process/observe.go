@@ -3,7 +3,9 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Observer publishes only retained reads. Trusted composition selects current
@@ -25,13 +27,13 @@ type (
 		processsvc.ConnectorObservationAuthority
 	}
 	physical interface {
-		processsvc.ObservationWorkspace
+		client.ObservationWorkspace
 	}
 )
 
 func (c *Contract) Observer(current reading, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	return boundObserver(processsvc.NewObserver(c.service, current, workspace))
 }
@@ -41,7 +43,7 @@ func boundObserver(out processReader, err error) (*Observer, error) {
 		return nil, failure(err)
 	}
 	if out == nil || out == (*processsvc.Observer)(nil) {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	return &Observer{observer: out}, nil
 }
@@ -51,14 +53,14 @@ func boundObserver(out processReader, err error) (*Observer, error) {
 // request DTO; it cannot retrofit original provenance or renew execution.
 func (c *Contract) ConnectorObserver(current connected, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	return boundObserver(processsvc.NewConnectorObserver(c.service, current, workspace))
 }
 
 func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
 	if o == nil || o.observer == nil {
-		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+		return nil, failure(&processdomain.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
 	out, err := o.observer.Read(ctx, processsvc.OutputCommand{Tail: request.Tail, Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)

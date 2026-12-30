@@ -2,6 +2,7 @@ package process
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -9,15 +10,9 @@ const MaximumOutput = processdomain.MaximumOutput
 
 const WindowBytes = processdomain.WindowBytes
 
-type Failure struct {
-	NativeRefusalReason NativeRefusalReason
-	Code                string
-	Unknown             bool
+func fail(code string, unknown bool) error {
+	return &processdomain.Failure{Code: code, Unknown: unknown}
 }
-
-func (e *Failure) Error() string { return e.Code }
-
-func fail(code string, unknown bool) error { return &Failure{Code: code, Unknown: unknown} }
 
 type State = processdomain.State
 
@@ -32,8 +27,8 @@ type Service struct {
 	lease                                                  Execution
 	background                                             Execution
 	prepared                                               Prepared
-	preparer                                               InvocationPreparer
-	scope                                                  Scope
+	preparer                                               client.InvocationPreparer
+	scope                                                  client.Scope
 	connector                                              *ConnectorReservationScope
 	invocation                                             *Invocation
 	reservations                                           Reservation
