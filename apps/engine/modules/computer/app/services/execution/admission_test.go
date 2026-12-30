@@ -210,7 +210,7 @@ func TestFullCatalogueWithoutFolders(t *testing.T) {
 		f := emptyFixture(t)
 		a, p := &f.ceiling.Approval, &f.ceiling.Participant
 		a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
-		p.Grant.Policy, p.MutationOwnership = connector.LaunchPolicy(*a, true, shell)
+		p.Grant.Policy, p.MutationOwnership = connector.LaunchPolicy(*a, shell, false)
 		f.access.PutApproval(*a)
 		f.access.PutParticipant(*p)
 		issuer, err := executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)

@@ -93,7 +93,7 @@ func (s *Service) withCurrent(ctx context.Context, expected *authority.Binding, 
 	return snapshotResult
 }
 
-// A full approval produces an empty participant when no shell is composed.
+// A full approval produces an empty participant when no writer is composed.
 func folderless(a authority.Approval, p authority.Participant) bool {
 	if p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership {
 		return a.NoAccess() || a.WithoutFolders()

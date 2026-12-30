@@ -1991,7 +1991,8 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				}
 			}
 			access.onPublish = func(launch computerrepo.ConnectorLaunch) {
-				if launch.Admission.Policy.WithoutFolders() != shell || launch.Admission.Policy.NoAccess() == shell {
+				// Full commands need no restricted shell.
+				if !launch.Admission.Policy.WithoutFolders() || launch.Admission.Policy.NoAccess() {
 					t.Fatal("wrong participant policy")
 				}
 			}
