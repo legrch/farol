@@ -2,9 +2,9 @@ package settings
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -23,13 +23,13 @@ type AddCommand struct {
 // that is not canonical is refused after the protection check, which reads it by
 // its components, so such a store is still reported as protected.
 func Add(state State, cmd AddCommand) (Delta, error) {
-	if cmd.Access != authority.ReadAccess && cmd.Access != authority.WriteAccess {
+	if !rules.ValidAccess(cmd.Access) {
 		return Delta{}, InputInvalid
 	}
 	if Protected(cmd.Root, cmd.Home) {
 		return Delta{}, RootProtected
 	}
-	if slices.ContainsFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.Root == cmd.Root }) {
+	if state.AtRoot(cmd.Root) != nil {
 		return settle(state, state), nil
 	}
 	if !authority.CanonicalPath(cmd.Root) {
@@ -51,7 +51,7 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 
 // Remove withdraws the approval of a folder.
 func Remove(state State, workspaceID string) (Delta, error) {
-	if find(state.Computer, workspaceID) == nil {
+	if state.Folder(workspaceID) == nil {
 		return Delta{}, FolderMissing
 	}
 	next := authorize(state)
@@ -71,7 +71,7 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 	if len(paths) > restrictions {
 		return Delta{}, InputInvalid
 	}
-	current := find(state.Computer, workspaceID)
+	current := state.Folder(workspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
@@ -88,70 +88,58 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 	if len(paths) > len(current.ExcludedPaths) && total > authority.ApprovedExclusions {
 		return Delta{}, InputInvalid
 	}
-	prefix := strings.TrimSuffix(current.Root, "/") + "/"
-	seen := map[string]bool{}
-	for _, path := range paths {
-		if seen[path] || path == current.Root || !authority.CanonicalPath(path) || !strings.HasPrefix(path, prefix) {
-			return Delta{}, InputInvalid
-		}
-		seen[path] = true
+	if !rules.ValidExclusions(current.Root, paths) {
+		return Delta{}, InputInvalid
 	}
-	next := edit(authorize(state), workspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		w.ExcludedPaths = slices.Clone(paths)
-		w.GitHistoryApproved = new(false)
-		return w
-	})
-	next.Step = changedAuthority(next.Step, "Verify read access after changing exclusions.")
-	return settle(state, next), nil
+	updated := *current
+	updated.ExcludedPaths = slices.Clone(paths)
+	updated.GitHistoryApproved = new(false)
+	return changeFolder(state, updated, "Verify read access after changing exclusions."), nil
 }
 
 // SetAccess changes what a folder may be used for, which always withdraws its
 // Git history grant.
 func SetAccess(state State, workspaceID string, access authority.Access) (Delta, error) {
-	current := find(state.Computer, workspaceID)
+	current := state.Folder(workspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
 	if current.Access == access {
 		return Delta{}, nil
 	}
-	if access != authority.ReadAccess && access != authority.WriteAccess {
+	if !rules.ValidAccess(access) {
 		return Delta{}, InputInvalid
 	}
-	next := edit(authorize(state), workspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		w.Access = access
-		w.GitHistoryApproved = new(false)
-		return w
-	})
-	next.Step = changedAuthority(next.Step, "Verify "+string(access)+" access after changing workspace access.")
-	return settle(state, next), nil
+	updated := *current
+	updated.Access = access
+	updated.GitHistoryApproved = new(false)
+	return changeFolder(state, updated, "Verify "+string(access)+" access after changing workspace access."), nil
 }
 
 // SetHistory grants or withdraws Git history. A grant needs workspace commands
 // and a bound folder the Computer step verified at this generation; withdrawing
 // is never refused.
 func SetHistory(state State, workspaceID string, approved bool) (Delta, error) {
-	current := find(state.Computer, workspaceID)
+	current := state.Folder(workspaceID)
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
-	if approved {
-		verified := state.Step.Verified
-		if state.Computer.Commands != authority.WorkspaceCommands || current.RootIdentity == nil ||
-			verified == nil || verified.WorkspaceID == nil || *verified.WorkspaceID != workspaceID ||
-			verified.ConfigRevision != state.Computer.Generation {
-			return Delta{}, InputInvalid
-		}
+	if approved && (state.Computer.Commands != authority.WorkspaceCommands || current.RootIdentity == nil || !state.Verified(workspaceID)) {
+		return Delta{}, InputInvalid
 	}
 	if current.GitHistoryApproved != nil && *current.GitHistoryApproved == approved {
 		return Delta{}, nil
 	}
-	next := edit(authorize(state), workspaceID, func(w snapshot.Workspace) snapshot.Workspace {
-		w.GitHistoryApproved = new(approved)
-		return w
-	})
-	next.Step = changedAuthority(next.Step, "Verify workspace access after changing Git history authority.")
-	return settle(state, next), nil
+	updated := *current
+	updated.GitHistoryApproved = new(approved)
+	return changeFolder(state, updated, "Verify workspace access after changing Git history authority."), nil
+}
+
+// changeFolder withdraws the previous verification for every owner edit.
+func changeFolder(state State, updated snapshot.Workspace, needs string) Delta {
+	next := replace(authorize(state), updated)
+	next.Step = changedAuthority(next.Step, needs)
+	return settle(state, next)
 }
 
 // authorize starts a change of what the owner approves: a new revision under a
@@ -188,21 +176,38 @@ func copied[T any](value *T) *T {
 	return new(*value)
 }
 
-func find(computer snapshot.Computer, workspaceID string) *snapshot.Workspace {
-	for i := range computer.Workspaces {
-		if computer.Workspaces[i].WorkspaceID == workspaceID {
-			return &computer.Workspaces[i]
+// Folder looks up a saved folder by its stable ID, regardless of its label.
+func (s State) Folder(id string) *snapshot.Workspace {
+	for i := range s.Computer.Workspaces {
+		w := &s.Computer.Workspaces[i]
+		if w.WorkspaceID == id {
+			return w
 		}
 	}
 	return nil
 }
 
-func edit(state State, workspaceID string, change func(snapshot.Workspace) snapshot.Workspace) State {
-	state.Computer.Workspaces = each(state.Computer.Workspaces, func(w snapshot.Workspace) snapshot.Workspace {
-		if w.WorkspaceID == workspaceID {
-			return change(w)
+// AtRoot identifies a repeated pick even if the owner chose another label.
+func (s State) AtRoot(root string) *snapshot.Workspace {
+	for i := range s.Computer.Workspaces {
+		w := &s.Computer.Workspaces[i]
+		if w.Root == root {
+			return w
 		}
-		return w
-	})
+	}
+	return nil
+}
+
+// Verified reports which folder the current Computer step names. A caller
+// that needs a physical binding must also require its root identity.
+func (s State) Verified(id string) bool {
+	v := s.Step.Verified
+	return v != nil && v.WorkspaceID != nil && *v.WorkspaceID == id && v.ConfigRevision == s.Computer.Generation
+}
+
+// replace updates a folder already located in this snapshot.
+func replace(state State, updated snapshot.Workspace) State {
+	state.Computer.Workspaces = slices.Clone(state.Computer.Workspaces)
+	*state.Folder(updated.WorkspaceID) = updated
 	return state
 }

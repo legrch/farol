@@ -3,7 +3,6 @@ package folder
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -36,7 +35,7 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	if command.Generation != nil && *command.Generation != generation {
 		return refuse(rules.CodeRootChanged)
 	}
-	w := find(state, command.WorkspaceID)
+	w := state.Folder(command.WorkspaceID)
 	if w == nil {
 		return refuse(rules.CodeNotFound)
 	}
@@ -44,14 +43,14 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 		return refuse(rules.CodeUnverified)
 	}
 	code, writable := rules.CodeNotFound, false
-	// The measurement and the inspection share one bound.
+	// Both measurements and the inspection share one bound.
 	waiting, stop := s.readBound(ctx)
 	defer stop()
 	switch measured, err := s.identity(ctx, waiting, w.Root); {
 	case err == nil:
-		seen, found, lost, skipped := s.inspect(ctx, waiting, generation, *w, measured)
-		if skipped {
-			return refuse(found)
+		seen, found, lost, failed := s.inspect(ctx, waiting, generation, *w, measured)
+		if failed != nil {
+			return refuse(rules.CodeReadFailed)
 		}
 		if lost {
 			return &CheckResult{unknown(rules.Reads.Code(found))}, nil
@@ -65,7 +64,7 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	case !errors.Is(err, repo.RootGone):
 		return refuse(rules.CodeReadFailed)
 	}
-	if command.CheckID != "" && !rules.Identifier(command.CheckID) || !rules.Digest(s.deps.BuildID) || !rules.Measured(*w.RootIdentity) {
+	if !rules.ValidCheck(command.CheckID, s.deps.BuildID, *w.RootIdentity) {
 		return refuse(rules.CodeInput)
 	}
 	kept, cancel := s.kept(ctx)
@@ -85,38 +84,32 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	return &CheckResult{done()}, nil
 }
 
-// find is the saved folder of an ID, nil where there is none.
-func find(state settings.State, workspaceID string) *snapshot.Workspace {
-	at := slices.IndexFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.WorkspaceID == workspaceID })
-	if at < 0 {
-		return nil
-	}
-	return &state.Computer.Workspaces[at]
-}
-
-// inspect reads an approved folder within the bound, under the generation it was
-// asked at and against a measurement of this attempt, never the saved pair. The
-// code is empty where the folder stands. lost says the read may not have reached
-// its end: it may have written a renewal of the approval, so the command that
-// asked is unknown and records and withdraws nothing. skipped says it was not
-// begun, so nothing was read or written.
+// inspect checks that the same directory stood at the path on both sides
+// of one inspection. A lost inspection may have renewed the approval. A read
+// that could not start or a failed measurement gives no evidence to save.
 func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
-	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost, skipped bool) {
+	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost bool, failed error) {
 	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
 	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {
 		return s.deps.Browser.Inspect(ctx, scope)
 	})
 	switch {
 	case errors.Is(err, errNotRead):
-		return seen, rules.CodeReadFailed, false, true
+		return seen, "", false, err
 	case err != nil:
 		var failure *rules.Failure
-		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, false
+		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
 		!shown || current.Computer.Generation != generation {
-		return seen, rules.CodeRootChanged, false, false
+		return seen, rules.CodeRootChanged, false, nil
 	}
-	return *found, "", false, false
+	switch after, err := s.identity(ctx, bound, w.Root); {
+	case errors.Is(err, repo.RootGone) || err == nil && after != measured:
+		return seen, rules.CodeRootChanged, false, nil
+	case err != nil:
+		return seen, "", false, err
+	}
+	return *found, "", false, nil
 }

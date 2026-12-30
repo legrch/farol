@@ -1,42 +1,46 @@
 package access
 
 import (
-	"strings"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-func verified(d *document.Object, id, build string) bool {
-	step := d.At("setup.computer")
-	return step.Text("verified.workspaceId") == id && step.Text("verified.buildId") == build &&
-		step.Count("verified.configRevision") == d.Count("computer.generation") &&
-		step.Text("reachable") == "reachable" && !step.Flag("outcomeUnknown")
+func verified(state settings.State, id, build string) bool {
+	return state.Verified(id) && state.Step.Verified.BuildID == build &&
+		state.Step.Reachable == snapshot.Reachable && !state.Step.OutcomeUnknown
 }
 
-func checked(d, w *document.Object, build string) bool {
-	identity := w.At("rootIdentity")
-	if identity == nil {
+// Only older documents without an accessCheck member can inherit the single
+// Computer verification. An explicit null means that check was withdrawn.
+func checked(d *document.Object, state settings.State, w snapshot.Workspace, build string) bool {
+	if w.AccessCheck != nil {
+		return rules.Checked(w, state.Computer.Generation, build)
+	}
+	if w.RootIdentity == nil || !verified(state, w.WorkspaceID, build) {
 		return false
 	}
-	if _, present := w.Member("accessCheck"); !present {
-		return verified(d, w.Text("workspaceId"), build)
-	}
-	check := w.At("accessCheck")
-	return check != nil && check.Text("buildId") == build && check.Count("computerGeneration") == d.Count("computer.generation") &&
-		check.Text("rootIdentity.device") == identity.Text("device") && check.Text("rootIdentity.inode") == identity.Text("inode")
+	saved := folder(d, w.WorkspaceID)
+	_, present := saved.Member("accessCheck")
+	return saved != nil && !present
 }
 
 // The check can renew authority by one generation, clear revoked metadata
 // or measure an already approved primary checkout for the first time.
 func receipt(step Step, before, after *document.Object, build string) bool {
+	state, err := settings.Read(after)
+	if err != nil {
+		return false
+	}
+	w := state.Folder(step.WorkspaceID)
 	was, now := folder(before, step.WorkspaceID), folder(after, step.WorkspaceID)
 	generation := before.Count("computer.generation")
-	next := after.Count("computer.generation")
+	next := state.Computer.Generation
 	if next != generation && next != generation+1 || step.CheckID == "" || step.CheckID == was.Text("accessCheck.checkId") ||
-		now.Text("accessCheck.checkId") != step.CheckID || !checked(after, now, build) ||
-		step.Kind == "verify" && !verified(after, step.WorkspaceID, build) {
+		w == nil || !rules.Checked(*w, next, build) || w.AccessCheck.CheckID != step.CheckID ||
+		step.Kind == "verify" && !verified(state, step.WorkspaceID, build) {
 		return false
 	}
 	if document.Same(was.At("gitMetadata"), now.At("gitMetadata")) {
@@ -45,8 +49,7 @@ func receipt(step Step, before, after *document.Object, build string) bool {
 	if !was.Flag("gitHistoryApproved") {
 		return now.At("gitMetadata") == nil
 	}
-	primary := strings.TrimSuffix(was.Text("root"), "/") + "/.git"
-	return was.At("gitMetadata") == nil && now.Text("gitMetadata.gitDirectory") == primary && now.Text("gitMetadata.commonDirectory") == primary
+	return was.At("gitMetadata") == nil && rules.Primary(was.Text("root"), w.GitMetadata)
 }
 
 // Compare the saved choices against the existing settings rule for that

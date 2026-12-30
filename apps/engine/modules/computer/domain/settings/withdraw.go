@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"slices"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -16,6 +14,16 @@ type Observation struct {
 	RootIdentity      authority.RootIdentity
 	AccessCheck       *snapshot.AccessCheck
 	Verified          *snapshot.Verification
+}
+
+// Evidence captures the binding and both checks a withdrawal may clear.
+// An unbound folder has no evidence to withdraw.
+func (s State) Evidence(w snapshot.Workspace) *Observation {
+	if w.RootIdentity == nil {
+		return nil
+	}
+	return &Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
+		AccessCheck: w.AccessCheck, Verified: s.Step.Verified}
 }
 
 // Runtime is the state of the saved connector runtime; empty when none is saved.
@@ -45,8 +53,9 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 		return Delta{}, InputInvalid
 	}
 	ids := map[string]bool{}
+	checked := false
 	for _, o := range observations {
-		current := find(state.Computer, o.WorkspaceID)
+		current := state.Folder(o.WorkspaceID)
 		if current == nil || current.Root != o.Root ||
 			current.RootIdentity == nil || *current.RootIdentity != o.RootIdentity ||
 			next(current.AccessCheck, o.AccessCheck, equal[snapshot.AccessCheck]) != nil ||
@@ -54,12 +63,10 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 			return Delta{}, RootChanged
 		}
 		ids[o.WorkspaceID] = true
+		checked = checked || current.AccessCheck != nil
 	}
 	verified := state.Step.Verified
 	verifiedDrifted := verified != nil && verified.WorkspaceID != nil && ids[*verified.WorkspaceID]
-	checked := slices.ContainsFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool {
-		return ids[w.WorkspaceID] && w.AccessCheck != nil
-	})
 	needs := state.Step.NeedsAction
 	if !verifiedDrifted && !checked && connector.Runtime == NoRuntime &&
 		state.Step.Reachable == snapshot.ReachUnknown && needs != nil && *needs == drifted {

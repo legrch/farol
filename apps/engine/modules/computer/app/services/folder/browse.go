@@ -13,13 +13,11 @@ import (
 // empty where it is.
 func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Workspace, settings.State, string) {
 	state, shown := s.state(ctx)
-	w := find(state, workspaceID)
+	w := state.Folder(workspaceID)
 	if !shown || w == nil {
 		return snapshot.Workspace{}, state, rules.CodeNotFound
 	}
-	step := state.Step.Verified
-	if step == nil || step.WorkspaceID == nil || *step.WorkspaceID != workspaceID ||
-		step.ConfigRevision != state.Computer.Generation || w.RootIdentity == nil {
+	if !state.Verified(workspaceID) || w.RootIdentity == nil {
 		return snapshot.Workspace{}, state, rules.CodeUnverified
 	}
 	return *w, state, ""

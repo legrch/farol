@@ -32,7 +32,7 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	if first.Revision != state.Revision {
 		t.Fatalf("approval revision %d, saved %d", first.Revision, state.Revision)
 	}
-	if saved := find(state, first.WorkspaceID); saved == nil || saved.Access != authority.WriteAccess || saved.Root != added {
+	if saved := state.Folder(first.WorkspaceID); saved == nil || saved.Access != authority.WriteAccess || saved.Root != added {
 		t.Fatalf("%+v", saved)
 	}
 	// What the desktop picked just now names the same folder.

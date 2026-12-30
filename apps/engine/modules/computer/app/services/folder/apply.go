@@ -93,10 +93,10 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	if !shown {
 		return rules.CodeUnavailable
 	}
-	w, step := find(state, waiting.WorkspaceID), state.Step.Verified
+	w := state.Folder(waiting.WorkspaceID)
 	switch {
 	case w == nil || w.Access != authority.WriteAccess || state.Computer.Generation != waiting.generation ||
-		step == nil || step.WorkspaceID == nil || *step.WorkspaceID != waiting.WorkspaceID || step.ConfigRevision != waiting.generation:
+		!state.Verified(waiting.WorkspaceID):
 		return rules.CodeUnverified
 	// Nothing is saved or sent into a root that is known to hang.
 	case s.hangs(w.Root) || s.deps.Edits.Ready(ctx) != nil:

@@ -38,5 +38,5 @@ func unsettled(record capability.FolderRecorded) bool {
 // document can be read, and marked with it.
 func (s *Service) marked(ctx context.Context, workspaceID string) (marked, shown bool) {
 	state, shown := s.state(ctx)
-	return shown && (state.Step.OutcomeUnknown || find(state, workspaceID) == nil), shown
+	return shown && (state.Step.OutcomeUnknown || state.Folder(workspaceID) == nil), shown
 }

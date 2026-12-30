@@ -65,6 +65,6 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 // was asked for.
 func (s *Service) bound(ctx context.Context, c choice) bool {
 	state, shown := s.state(ctx)
-	w := find(state, c.workspaceID)
+	w := state.Folder(c.workspaceID)
 	return shown && w != nil && state.Computer.Generation == c.generation && w.Root == c.root
 }

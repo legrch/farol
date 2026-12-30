@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -59,44 +60,48 @@ func Derive(computer snapshot.Computer, readiness snapshot.Readiness, now time.T
 		write = write || saved.Access == authority.WriteAccess
 		shell = shell || workspace.ShellVerified
 	}
-	unbound := len(computer.Workspaces) > 0 && len(approval.Workspaces) == 0
-	if len(approval.Workspaces) == 0 {
-		if approval.Commands == authority.FullCommands {
-			approval.Capabilities = []authority.Capability{authority.Shell}
-			return Derived{Approval: approval}
-		}
+	hasFolders := len(approval.Workspaces) != 0
+	if !hasFolders && approval.Commands != authority.FullCommands {
 		approval.Commands = authority.NoCommands
-		return Derived{Approval: approval, Unbound: unbound}
-	}
-	if approval.Commands == authority.WorkspaceCommands && !shell {
+	} else if approval.Commands == authority.WorkspaceCommands && !shell {
 		approval.Commands = authority.VerificationCommands
 	}
-	approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Search}
-	if approval.Commands != authority.NoCommands {
-		approval.Capabilities = append(approval.Capabilities, authority.Verify)
+	approval.Capabilities = capabilities(approval.Commands, hasFolders, write, shell)
+	return Derived{Approval: approval, Unbound: !hasFolders && len(computer.Workspaces) > 0 && approval.Commands != authority.FullCommands}
+}
+
+// capabilities orders both the consent limits and the published grant. Only
+// publication requires evidence for a restricted shell.
+func capabilities(commands authority.Commands, folders, write, restricted bool) []authority.Capability {
+	var out []authority.Capability
+	if folders {
+		out = append(out, authority.List, authority.Read, authority.Search)
+		if commands != authority.NoCommands {
+			out = append(out, authority.Verify)
+		}
 	}
-	if shell || approval.Commands == authority.FullCommands {
-		approval.Capabilities = append(approval.Capabilities, authority.Shell)
+	if commands == authority.FullCommands || folders && restricted {
+		out = append(out, authority.Shell)
 	}
 	if write {
-		approval.Capabilities = append(approval.Capabilities, authority.Write)
+		out = append(out, authority.Write)
 	}
-	return Derived{Approval: approval}
+	return out
+}
+
+// RestrictedShell is the owner's choice, before any folder evidence is applied.
+func RestrictedShell(commands authority.Commands, policy authority.FilePolicy) bool {
+	return commands == authority.WorkspaceCommands && policy == authority.RootScopedFiles
 }
 
 // shellVerified treats every missing or unknown piece of evidence as absent: an
 // unknown Computer state never verifies a restricted shell.
 func shellVerified(computer snapshot.Computer, readiness snapshot.Readiness, workspace snapshot.Workspace) bool {
-	verified, check := readiness.Verified, workspace.AccessCheck
-	return computer.FilePolicy == authority.RootScopedFiles &&
-		computer.Commands == authority.WorkspaceCommands &&
-		readiness.Reachable == snapshot.Reachable &&
-		!readiness.OutcomeUnknown &&
-		verified != nil && check != nil && workspace.RootIdentity != nil &&
-		verified.ConfigRevision == computer.Generation &&
-		check.ComputerGeneration == computer.Generation &&
-		check.BuildID == verified.BuildID &&
-		check.RootIdentity == *workspace.RootIdentity
+	verified := readiness.Verified
+	return RestrictedShell(computer.Commands, computer.FilePolicy) &&
+		readiness.Reachable == snapshot.Reachable && !readiness.OutcomeUnknown &&
+		verified != nil && verified.ConfigRevision == computer.Generation &&
+		folder.Checked(workspace, computer.Generation, verified.BuildID)
 }
 
 func stated(value *bool) bool { return value != nil && *value }

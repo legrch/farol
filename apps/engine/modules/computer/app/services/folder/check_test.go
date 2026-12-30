@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -22,6 +23,16 @@ func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 	}
 	w.recorded["check"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 	expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome, Unknown, rules.CodeWriteFailed)
+
+	// The inspection can return the original identity after the path has
+	// already changed. No successful check can survive this substitution.
+	w, s = opened(t, "ready")
+	w.during = func() { w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"} }
+	expect(t, checkOf(t, s), Done, rules.CodeRootChanged)
+	state, shown := s.state(ctx)
+	if saved := state.Folder(folderA); !shown || saved == nil || saved.AccessCheck != nil || w.called("inspect") != 1 || w.called("check") != 1 {
+		t.Fatal(w.calls)
+	}
 }
 
 func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
@@ -29,6 +40,12 @@ func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 	w.failing["/farol-folders/a"] = errors.New("SYNTHETIC_IO")
 	expect(t, must[*CheckResult](t)(s.Check(context.Background(), CheckCommand{WorkspaceID: folderA})).Outcome, Refused, rules.CodeReadFailed)
 	if len(w.calls) != 0 {
+		t.Fatal(w.calls)
+	}
+	w, s = opened(t, "ready")
+	w.during = func() { w.failing["/farol-folders/a"] = errors.New("SYNTHETIC_IO") }
+	expect(t, checkOf(t, s), Refused, rules.CodeReadFailed)
+	if w.called("inspect") != 1 || w.writes() != 0 {
 		t.Fatal(w.calls)
 	}
 }
