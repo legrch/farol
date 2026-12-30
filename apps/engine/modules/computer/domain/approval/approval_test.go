@@ -214,3 +214,26 @@ func TestDeriveCopiesSavedEvidence(t *testing.T) {
 		t.Fatal("derived approval aliases the saved settings")
 	}
 }
+
+func TestOnlyABoundSelectionWithinTheLimitsIsPublishable(t *testing.T) {
+	of := func(unbound bool, workspaces, exclusions int) Derived {
+		return Derived{Unbound: unbound, Approval: authority.Approval{
+			Workspaces:    make([]authority.ApprovedWorkspace, workspaces),
+			ExcludedPaths: make([]authority.Exclusion, exclusions),
+		}}
+	}
+	for name, c := range map[string]struct {
+		derived Derived
+		want    bool
+	}{
+		"explicit empty":          {of(false, 0, 0), true},
+		"unbound":                 {of(true, 0, 0), false},
+		"at both limits":          {of(false, authority.ApprovedWorkspaces, authority.ApprovedExclusions), true},
+		"one folder above":        {of(false, authority.ApprovedWorkspaces+1, authority.ApprovedExclusions), false},
+		"one excluded path above": {of(false, authority.ApprovedWorkspaces, authority.ApprovedExclusions+1), false},
+	} {
+		if got := c.derived.Publishable(); got != c.want {
+			t.Errorf("%s: publishable %v", name, got)
+		}
+	}
+}
