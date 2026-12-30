@@ -73,9 +73,16 @@ func command(source *document.Object) (*document.Object, []string) {
 	unknown := source.Text("state") == "unknown"
 	// Unconfirmed, and the command's own process has not ended: more may come.
 	perhaps := unknown && source.Text("rootState") == "running"
+	if source.Text("state") == "exited" && source.Text("groupCleanup") == "confirmed" && source.Text("descendantCleanup") == "unverified" &&
+		!source.Flag("cancelRequested") && !source.Flag("authorityLost") && !source.Flag("timedOut") && !source.Flag("endedLeftRunning") {
+		data = data.Without("descendantCleanup")
+	}
 	var notes, unread []string
 	repository := false
 	for _, stream := range []string{"stdout", "stderr"} {
+		if dropped := source.Text(stream + "Dropped"); Decimal(dropped) > 0 {
+			notes = append(notes, "The first "+dropped+" bytes of "+stream+" were dropped. Offsets still count from the start.")
+		}
 		part, _ := base64.StdEncoding.DecodeString(source.Text(stream + "Base64"))
 		offset, total := Decimal(source.Text(stream+"Offset")), Decimal(source.Text(stream+"Bytes"))
 		more := Decimal(source.Text(stream+"Next")) < total

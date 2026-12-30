@@ -420,3 +420,47 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 		}
 	}
 }
+
+func TestRetainedConnectionAcrossRenewal(t *testing.T) {
+	for _, original := range []string{"", "chatgpt", "other"} {
+		for _, connection := range []string{"chatgpt", "other"} {
+			result, current, _, workspace, c := retainedFixture([]byte("private"), nil)
+			result.Scope.ConnectionID = original
+			current.selected.ConnectionID = connection
+			reader, err := newRetainedObserver(result, current, workspace, c)
+			if original == connection || original == "" && connection == "chatgpt" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := reader.Read(t.Context(), OutputCommand{Handle: result.Observation.Handle})
+				if err != nil || string(out.Observation.Stdout) != "private" {
+					t.Fatal(original, connection, err)
+				}
+			} else if reader != nil || failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" || workspace.calls != 0 {
+				t.Fatal("crossed connection", original, connection, err)
+			}
+		}
+	}
+}
+
+func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
+	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), WindowBytes)...), nil)
+	result.Intent.Seal = Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	fullGrant(e)
+	result.Observation.Supervisor = SupervisorExited
+	result.Observation.StdoutDropped = MaximumOutput + 1
+	reader, err := newRetainedObserver(result, current, nil, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		cursor uint64
+		tail   bool
+		want   uint64
+	}{{0, false, 0}, {MaximumOutput + 2, false, 1}, {0, true, 3}} {
+		out, err := reader.Read(t.Context(), OutputCommand{Handle: result.Observation.Handle, Tail: tc.tail, StdoutOffset: tc.cursor})
+		if err != nil || out.Observation.StdoutOffset != tc.want || len(out.Observation.Stdout) != WindowBytes || out.Observation.StdoutDropped != MaximumOutput+1 {
+			t.Fatal(tc, err)
+		}
+	}
+}

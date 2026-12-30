@@ -76,3 +76,28 @@ func TestChildCompletionLateContextAfterDoneRefuses(t *testing.T) {
 		t.Fatal("late cancellation after completion escaped", err)
 	}
 }
+
+func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
+	c := &Child{full: true}
+	out, diag := output{child: c}, output{child: c, stderr: true}
+	diag.Write([]byte("diagnostic"))
+	block := make([]byte, processsvc.MaximumOutput+9)
+	for i := range block {
+		block[i] = byte(i % 251)
+	}
+	out.Write(block)
+	out.Write([]byte("end"))
+	for _, tail := range []bool{false, true} {
+		o, err := c.Read(t.Context(), processsvc.Window{Tail: tail})
+		if err != nil || o.OutputLimitReached || o.StdoutDropped != processsvc.MaximumOutput/2+12 || string(o.Stderr) != "diagnostic" || len(o.Stdout) != processsvc.WindowBytes {
+			t.Fatal("wrong bounds", err)
+		}
+		start := int(o.StdoutDropped)
+		if tail {
+			start = len(block) + 3 - processsvc.WindowBytes
+		}
+		if string(o.Stdout) != string(append(block, []byte("end")...)[start:start+processsvc.WindowBytes]) {
+			t.Fatal("wrong retained window")
+		}
+	}
+}

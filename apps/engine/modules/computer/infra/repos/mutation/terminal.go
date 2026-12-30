@@ -17,6 +17,8 @@ const processOutputChunkBytes = processdomain.OutputChunkBytes
 // v6 adds explicit supervisor evidence without changing v5 cleanup semantics.
 // Original scope/intent retain their exact v4 representation, including uint64 strings.
 type processTerminalObservation struct {
+	StdoutDropped      uint64                        `json:"stdoutDropped,omitempty"`
+	StderrDropped      uint64                        `json:"stderrDropped,omitempty"`
 	Supervisor         processdomain.SupervisorState `json:"supervisorState,omitempty"`
 	Handle             string                        `json:"handle"`
 	Root               processdomain.RootState       `json:"root"`
@@ -97,12 +99,12 @@ func validProcessParent(parent string) bool {
 	return len(parent) == 69 && parent[64:] == ".json" && domain.SHA256(parent[:64])
 }
 func terminalMetadata(o processdomain.Observation) processTerminalObservation {
-	return processTerminalObservation{o.Supervisor, o.Handle, o.Root, o.Waited, o.ExitCode, o.ExitSignal, o.GroupCleanup, o.DescendantCleanup,
+	return processTerminalObservation{o.StdoutDropped, o.StderrDropped, o.Supervisor, o.Handle, o.Root, o.Waited, o.ExitCode, o.ExitSignal, o.GroupCleanup, o.DescendantCleanup,
 		o.StdoutOffset, o.StderrOffset, o.StdoutNext, o.StderrNext, o.StdoutBytes, o.StderrBytes,
 		o.OutputLimitReached, o.OutputDrained, o.CancelRequested, o.TimedOut, o.AuthorityLost}
 }
 func (o processTerminalObservation) observation() processdomain.Observation {
-	return processdomain.Observation{Supervisor: o.Supervisor, Handle: o.Handle, Root: o.Root, Waited: o.Waited, ExitCode: o.ExitCode, ExitSignal: o.ExitSignal,
+	return processdomain.Observation{StdoutDropped: o.StdoutDropped, StderrDropped: o.StderrDropped, Supervisor: o.Supervisor, Handle: o.Handle, Root: o.Root, Waited: o.Waited, ExitCode: o.ExitCode, ExitSignal: o.ExitSignal,
 		GroupCleanup: o.GroupCleanup, DescendantCleanup: o.DescendantCleanup,
 		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
 		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained,

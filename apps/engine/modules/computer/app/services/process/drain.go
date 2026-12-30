@@ -13,13 +13,12 @@ type DrainCommand struct{}
 // DrainResult is a drained ledger.
 type DrainResult struct{}
 
-// Drain stops further process admissions, then awaits existing preservation
-// attempts before the journal's final freeze verdict. It neither retries a
-// publication nor signals a process. A running or unknown execution owner or
-// lost ACK remains a failed retirement, even if later disk bytes look
-// complete. Known supervisor exit preserves its result but cannot settle
-// unverified group cleanup. A published result is never rewritten to
-// manufacture settlement. Without a ledger there is nothing to drain.
+// Drain closes admission and requests Stop on each original child before
+// waiting for collection. A Stop acknowledgement alone cannot settle the
+// operation. A running or unknown execution owner or lost ACK remains a
+// failed retirement, even if later disk bytes look complete. Known supervisor
+// exit preserves its result but cannot settle unverified group cleanup.
+// Without a ledger there is nothing to drain.
 func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
 	if c == nil || c.d.Ledger == nil {
 		return &DrainResult{}, nil
@@ -38,23 +37,46 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 	var retired error
 	fenced := false
 	var pending []<-chan struct{}
+	var preparing []context.CancelFunc
+	var live []*Attempt
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		if retired = held.State().Retired; retired != nil {
 			return
 		}
 		held.State().Draining = true
-		for _, p := range held.Attempts() {
+		for id, p := range held.Attempts() {
+			// Start stops any child returned after the pending call ends.
+			if p.endStart != nil {
+				preparing = append(preparing, p.endStart)
+			} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.result == nil {
+				live = append(live, p)
+			}
 			if p.collectionDone == nil {
 				fenced = true
-				return
+				continue
 			}
 			pending = append(pending, p.collectionDone)
 		}
 	})
+	for _, end := range preparing {
+		end()
+	}
 	switch {
 	case retired != nil:
 		return nil, retired
-	case fenced || ctx == nil || ctx.Err() != nil:
+	case ctx == nil || ctx.Err() != nil:
+		return nil, fence()
+	}
+	// A blocked acknowledgement must not prevent stopping the other jobs.
+	for _, p := range live {
+		done := make(chan struct{})
+		pending = append(pending, done)
+		go func() {
+			defer close(done)
+			c.stopForDrain(ctx, p)
+		}()
+	}
+	if fenced {
 		return nil, fence()
 	}
 	for _, done := range pending {
@@ -84,4 +106,45 @@ func (c *Connector) retirement() error {
 		return uncertain()
 	}
 	return c.d.Retirement()
+}
+
+// stopForDrain serializes with connector cancellation and collection. A
+// concurrent cancellation may have been refused before reaching the child.
+// Stop itself remembers any attempt, including a lost acknowledgement.
+func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
+	for {
+		var wait <-chan struct{}
+		var service *Service
+		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+			switch {
+			case p.cancelling:
+				wait = p.cancelDone
+			case p.service != nil && !p.cancelUnknown && !p.capturing && !p.publishAttempted:
+				service = p.service
+				p.cancelling = true
+				p.cancelDone = make(chan struct{})
+			}
+		})
+		if wait != nil {
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		if service == nil {
+			return
+		}
+		service.gate.Lock()
+		handle := service.handle
+		service.gate.Unlock()
+		out, err := service.Stop(ctx, StopCommand{Handle: handle})
+		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+			p.cancelUnknown = err != nil || out == nil || out.Status == CancelUnknown
+			p.cancelling = false
+			close(p.cancelDone)
+		})
+		return
+	}
 }

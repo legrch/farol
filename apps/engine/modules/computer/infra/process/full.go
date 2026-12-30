@@ -42,7 +42,7 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 		s.Participant.Grant.Commands != authority.FullCommands || s.Approval.Commands != authority.FullCommands ||
 		len(shell) > 4096 || !filepath.IsAbs(shell) || !utf8.ValidString(shell) || strings.ContainsRune(shell, 0) ||
 		len(input.Command) == 0 || len(input.Command) > commandTextBytes || strings.ContainsRune(input.Command, 0) || !utf8.ValidString(input.Command) ||
-		len(input.Stdin) > 256*1024 || !utf8.ValidString(input.Stdin) || len(environment) > fullVariables {
+		input.KeepStdinOpen && input.Stdin != "" || len(input.Stdin) > 256*1024 || !utf8.ValidString(input.Stdin) || len(environment) > fullVariables {
 		return nil, refused
 	}
 	size := 0
@@ -72,13 +72,13 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	if runtime.GOOS == "linux" {
 		engine = "/proc/self/exe"
 	}
-	command := copyCommand(Command{WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true})
+	command := copyCommand(Command{KeepStdinOpen: input.KeepStdinOpen, WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true})
 	id, err := fullDigest(command)
 	seal := processdomain.Seal{Digest: id, Full: true, Write: true, Cwd: cwd, WorkspaceID: input.WorkspaceID}
 	if err != nil || !seal.Recordable() {
 		return nil, refused
 	}
-	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: clock, host: fullHost{}}}
+	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: clock, host: fullHost{interactive: input.KeepStdinOpen}}}
 	prepared := &Prepared{command: command, seal: seal, boundary: boundary, clock: clock, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
 	return &fullLaunch{prepared, s.Participant.Clone(), s.Approval.Clone()}, nil
 }
@@ -92,10 +92,10 @@ func fullDigest(command Command) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-type fullHost struct{}
+type fullHost struct{ interactive bool }
 
-func (fullHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
-	return startWatchdog(ctx, engine.Path, cwd, check)
+func (h fullHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	return startWithInput(ctx, engine.Path, cwd, check, h.interactive)
 }
 
 type fullBoundary struct{ watchdogBoundary }
@@ -107,5 +107,9 @@ func (b *fullBoundary) StartLease(ctx context.Context, command Command, request 
 		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
 	}
 	bounded, cancel := context.WithDeadline(b.execution, request.Deadline)
-	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{kind: fullPrepare, id: id, executable: command.Executable, args: command.Args, supervised: true})
+	kind := fullPrepare
+	if command.KeepStdinOpen {
+		kind = openPrepare
+	}
+	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{kind: kind, id: id, executable: command.Executable, args: command.Args, supervised: true})
 }

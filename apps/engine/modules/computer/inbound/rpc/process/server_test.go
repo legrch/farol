@@ -71,7 +71,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 		return nil, nil, nil
 	}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ProcessServiceStartProcedure,
-		computerv1connect.ProcessServiceReadProcedure, computerv1connect.ProcessServiceCancelProcedure)
+		computerv1connect.ProcessServiceListProcedure, computerv1connect.ProcessServiceInputProcedure, computerv1connect.ProcessServiceReadProcedure, computerv1connect.ProcessServiceCancelProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	return r
 }
 
-var effects = []string{"computer.process.start", "computer.process.cancel"}
+var effects = []string{"computer.process.input", "computer.process.start", "computer.process.cancel"}
 
 var current = wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "2"}
 
@@ -98,7 +98,10 @@ func cancelBody() wire.ComputerConnectorProcessCancel {
 
 // bodies is one admitted body of every method.
 func bodies() map[string]any {
-	return map[string]any{"computer.process.start": startBody(), "computer.process.read": readBody(), "computer.process.cancel": cancelBody()}
+	return map[string]any{
+		"computer.process.list":  wire.ComputerConnectorProcessList{Execution: current, CallId: "call"},
+		"computer.process.input": wire.ComputerConnectorProcessInput{Execution: current, CallId: "call", OperationId: "original", Handle: "handle", Text: private},
+		"computer.process.start": startBody(), "computer.process.read": readBody(), "computer.process.cancel": cancelBody()}
 }
 
 func (r *routed) call(t *testing.T, ctx context.Context, name, operation string, body []byte) (*envelope.Outcome, error) {
@@ -215,3 +218,5 @@ func TestEveryRequestBindsTheCurrentOwner(t *testing.T) {
 		}
 	}
 }
+
+func (slotStub) ConnectionID() string { return "chatgpt" }

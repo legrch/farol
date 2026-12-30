@@ -28,7 +28,13 @@ type Intent struct {
 // no admission, host qualification, execution or recovery authority. All
 // fields are scalar values; the repository adapter retains an exact copy.
 type ConnectorScope struct {
+	ConnectionID                   string
 	Host                           connector.Host
 	OwnerID, ComputerID, CallID    string
 	ComputerGeneration, Generation uint64
+}
+
+// BelongsTo interprets only legacy records without the field as ChatGPT's.
+func (s ConnectorScope) BelongsTo(connection string) bool {
+	return Identifier(connection) && (s.ConnectionID == connection || s.ConnectionID == "" && connection == "chatgpt")
 }

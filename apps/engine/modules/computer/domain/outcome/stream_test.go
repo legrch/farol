@@ -103,3 +103,16 @@ func TestDecimal(t *testing.T) {
 		}
 	}
 }
+
+func TestOrdinaryExitOmitsOnlyUnverifiedDescendantDetail(t *testing.T) {
+	source := document.New().With("state", "exited").With("groupCleanup", "confirmed").With("descendantCleanup", "unverified").With("stdoutDropped", "125")
+	data, notes := command(source)
+	if data.Text("descendantCleanup") != "" || len(notes) != 1 || !strings.Contains(notes[0], "125 bytes of stdout") {
+		t.Fatal(data, notes)
+	}
+	for _, changed := range []*document.Object{source.With("state", "unknown"), source.With("cancelRequested", true), source.With("groupCleanup", "unverified")} {
+		if data, _ := command(changed); data.Text("descendantCleanup") != "unverified" {
+			t.Fatal("lost relevant cleanup evidence")
+		}
+	}
+}

@@ -51,6 +51,7 @@ type watchdogEvent struct {
 }
 
 type watchdogChild struct {
+	full                                                           bool
 	mutex, writes                                                  sync.Mutex
 	process                                                        watchdogProcess
 	channel                                                        watchdogChannel
@@ -182,11 +183,8 @@ func (c *watchdogChild) receiveBounded(remaining int) {
 		return
 	}
 	reader := bufio.NewReaderSize(c.channel, watchdogFrameLimit)
-	// Bound output by decoded bytes, independent of pipe fragmentation. Every
-	// accepted output frame consumes at least one byte of MaximumOutput; each
-	// control transition is single-use. Frame size and the original read deadline
-	// remain bounded. A fixed frame count could discard a small valid output
-	// stream before its exit/close observations arrived.
+	// Both modes bound each frame and the original read deadline. Workspace
+	// also limits total bytes. Full retains a rolling window per stream.
 	for {
 		raw, err := reader.ReadSlice('\n')
 		if err != nil {
@@ -202,7 +200,11 @@ func (c *watchdogChild) receiveBounded(remaining int) {
 			c.fence()
 			return
 		}
-		remaining -= len(raw)
+		// Full output rolls over continuously. Keep each frame bounded and
+		// the original absolute deadline, without a lifetime byte quota.
+		if !c.full {
+			remaining -= len(raw)
+		}
 		if c.event(raw) != nil {
 			c.fence()
 			return
@@ -258,7 +260,7 @@ func (c *watchdogChild) event(raw []byte) error {
 			var err error
 			data, err = base64.StdEncoding.Strict().DecodeString(*event.Data)
 			valid = err == nil && len(data) > 0 && len(data) <= watchdogChunkLimit && base64.StdEncoding.EncodeToString(data) == *event.Data
-			if valid && c.bytes+len(data) > processsvc.MaximumOutput {
+			if valid && !c.full && c.bytes+len(data) > processsvc.MaximumOutput {
 				c.outputLimit, valid = true, false
 			}
 			if valid {

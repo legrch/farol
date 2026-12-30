@@ -1,10 +1,29 @@
 package process
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 type OutputCommand struct {
+	Tail                       bool
 	Handle                     string
 	StdoutOffset, StderrOffset uint64
+}
+
+func (r OutputCommand) valid(full bool) bool {
+	if r.Tail {
+		return r.StdoutOffset == 0 && r.StderrOffset == 0
+	}
+	if full {
+		return max(r.StdoutOffset, r.StderrOffset) <= process.MaximumPosition
+	}
+	return max(r.StdoutOffset, r.StderrOffset) <= MaximumOutput
+}
+
+func (r OutputCommand) relative(o Observation) OutputCommand {
+	return OutputCommand{Handle: r.Handle, StdoutOffset: process.Position(r.StdoutOffset, o.StdoutDropped, o.StdoutBytes, r.Tail), StderrOffset: process.Position(r.StderrOffset, o.StderrDropped, o.StderrBytes, r.Tail)}
 }
 
 type OutputResult struct {
@@ -20,7 +39,9 @@ func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputRes
 }
 
 func validObservation(o *Observation, handle string, w Window) bool {
-	if o == nil || o.Handle != handle || o.StdoutOffset != w.StdoutOffset || o.StderrOffset != w.StderrOffset ||
+	if o == nil || o.Handle != handle || o.StdoutDropped > process.MaximumPosition-MaximumOutput || o.StderrDropped > process.MaximumPosition-MaximumOutput ||
+		o.StdoutOffset != process.Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail) ||
+		o.StderrOffset != process.Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail) ||
 		o.StdoutBytes > MaximumOutput || o.StderrBytes > MaximumOutput || o.StdoutBytes+o.StderrBytes > MaximumOutput ||
 		len(o.Stdout) > WindowBytes || len(o.Stderr) > WindowBytes || o.StdoutNext != o.StdoutOffset+uint64(len(o.Stdout)) || o.StderrNext != o.StderrOffset+uint64(len(o.Stderr)) ||
 		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
@@ -44,13 +65,13 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 		s.gate.Unlock()
 		return nil, fail("PROCESS_OBSERVATION_UNKNOWN", true)
 	}
-	if request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput {
+	if !request.valid(s.intent.Seal.Full) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	if err := current(ctx, nil); err != nil {
 		return nil, err
 	}
-	window := Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
+	window := Window{Tail: request.Tail, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
 	observed, err := child.Read(ctx, window)
 	if err != nil {
 		classified := boundary(err)
@@ -61,7 +82,7 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 		}
 		return nil, classified
 	}
-	if child.Handle() != handle || !validObservation(observed, handle, window) {
+	if child.Handle() != handle || !validObservation(observed, handle, window) || !s.intent.Seal.Full && (observed.StdoutDropped != 0 || observed.StderrDropped != 0) {
 		s.gate.Lock()
 		s.uncertain = true
 		s.gate.Unlock()

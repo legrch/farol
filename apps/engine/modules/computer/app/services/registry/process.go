@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
@@ -13,7 +14,15 @@ import (
 )
 
 func (a *attempt) process(ctx context.Context) *document.Object {
+	if a.resent && a.registry.offer.Commands == authority.FullCommands && (a.tool.Kind == catalogue.Start || a.tool.Kind == catalogue.Input) {
+		return a.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")
+	}
+	if a.tool.Name == "computer_shell_list" {
+		return a.processed(ctx, a.id, "", a.input)
+	}
 	switch a.tool.Kind {
+	case catalogue.Input:
+		return a.processed(ctx, a.id, a.input.Text("inputOperationId"), a.input.Without("inputOperationId"))
 	case catalogue.Start:
 		return a.start(ctx)
 	case catalogue.Cancel:
@@ -23,6 +32,9 @@ func (a *attempt) process(ctx context.Context) *document.Object {
 	input := a.input
 	for _, name := range []string{"stdoutOffset", "stderrOffset"} {
 		input = input.Without(name).With(name, strconv.FormatUint(a.input.Count(name), 10))
+	}
+	if input.Flag("tail") {
+		return a.processed(ctx, a.id, "", input)
 	}
 	return a.watched(ctx, input)
 }
@@ -111,6 +123,9 @@ func (a *attempt) start(ctx context.Context) *document.Object {
 			known, first = starts.add(a.operationID, &start{asked: asked, target: a.target()}), true
 		}
 	})
+	if !first && a.registry.offer.Commands == authority.FullCommands {
+		return a.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")
+	}
 	if piped {
 		input = input.With("stdin", stdin)
 	}

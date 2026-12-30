@@ -52,6 +52,9 @@ func (p SlotPort[A]) Attached() bool {
 	return p.slot != nil && p.home != nil && p.home.Routed(p.slot.Attachment())
 }
 
+// ChatGPT is currently the only client served by this connector.
+func (p SlotPort[A]) ConnectionID() string { return "chatgpt" }
+
 func (p SlotPort[A]) Host() connector.Host          { return p.slot.Host() }
 func (p SlotPort[A]) Publication() wire.Publication { return p.slot.Publication() }
 func (p SlotPort[A]) Execution() wire.Execution     { return p.slot.Execution() }

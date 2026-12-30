@@ -133,22 +133,31 @@ func (h ledgerHeld) Entries() ledger.Entries {
 
 // slotDouble is one live slot; equal values are the same incarnation.
 type slotDouble struct {
-	commands authority.Commands
-	id       int
-	host     connector.Host
-	ready    bool
-	lease    Execution
-	stale    *bool
-	admitFn  func() error
+	connection string
+	commands   authority.Commands
+	id         int
+	host       connector.Host
+	ready      bool
+	lease      Execution
+	stale      *bool
+	admitFn    func() error
 }
 
+func (s slotDouble) ConnectionID() string {
+	if s.connection != "" {
+		return s.connection
+	}
+	return "chatgpt"
+}
 func (s slotDouble) Host() connector.Host { return s.host }
 
 func (s slotDouble) Publication() wire.Publication {
 	return wire.Publication{Generation: "4"}
 }
 
-func (s slotDouble) Execution() wire.Execution { return wire.Execution{Generation: "7"} }
+func (s slotDouble) Execution() wire.Execution {
+	return wire.Execution{Generation: "7", ParticipantID: "participant"}
+}
 
 func (s slotDouble) Binding() wire.Binding { return wire.Binding{} }
 

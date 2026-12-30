@@ -53,6 +53,9 @@ func newRetained(result TerminalResult, state State, current ConnectorObservatio
 	if selected.OwnerID != result.Scope.OwnerID || binding.OwnerID != result.Scope.OwnerID {
 		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
 	}
+	if !result.Scope.BelongsTo(selected.ConnectionID) {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
+	}
 	if selected.Host.ProfileID != result.Scope.Host.ProfileID || selected.ComputerID != result.Scope.ComputerID {
 		return nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
@@ -84,6 +87,7 @@ func (o *RetainedObserver) Read(ctx context.Context, request OutputCommand) (*Ou
 		return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
 	}
 	observed := o.result.Observation
+	request = request.relative(observed)
 	return o.answer(ctx, request, window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset))
 }
 
@@ -93,8 +97,11 @@ func (o *RetainedObserver) selects(request OutputCommand) error {
 	if request.Handle == "" || request.Handle != observed.Handle {
 		return fail("PROCESS_HANDLE_MISMATCH", false)
 	}
-	if request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput ||
-		request.StdoutOffset > observed.StdoutBytes || request.StderrOffset > observed.StderrBytes {
+	if !request.valid(o.result.Intent.Seal.Full) {
+		return fail("PROCESS_INPUT_INVALID", false)
+	}
+	request = request.relative(observed)
+	if request.StdoutOffset > observed.StdoutBytes || request.StderrOffset > observed.StderrBytes {
 		return fail("PROCESS_INPUT_INVALID", false)
 	}
 	return nil

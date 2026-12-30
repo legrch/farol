@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -118,5 +119,67 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	}
 	if ledger.StartBlocked(h.l.state) != true {
 		t.Fatal("reserved ledger does not block a start")
+	}
+}
+
+func TestStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
+	h := newConnectorHarness(t)
+	for i := range ledger.MaximumCommandsPerParticipant {
+		h.l.records[fmt.Sprint(i)] = &recordDouble{pending: true, attempt: &Attempt{participant: "participant"}}
+	}
+	on := For(h.c, h.slot, nil)
+	cmd := StartCommand{OperationID: "next", CallID: "call", Select: selection(nil, nil, nil)}
+	if _, err := on.Start(t.Context(), cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.claims) != 0 {
+		t.Fatal("over capacity start claimed", err)
+	}
+	cmd.OperationID = "0"
+	if _, err := on.Start(t.Context(), cmd); !failureOf(t, err).Unknown {
+		t.Fatal("capacity hid a consumed operation", err)
+	}
+	h.l.records["0"].attempt.participant = "another"
+	cmd.OperationID = "next"
+	if _, err := on.Start(t.Context(), cmd); err == nil || len(h.l.claims) != 1 || h.l.records["next"].attempt.Process().ParticipantID != "participant" {
+		t.Fatal("another participant used a slot or the absent reservation passed", err)
+	}
+}
+
+func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
+	h := newConnectorHarness(t)
+	h.d.Journal = &journalDouble{reservation: h.owned.r}
+	c := NewConnector(h.d)
+	on := For(c, h.slot, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	entered := make(chan struct{})
+	done := make(chan error, ledger.MaximumCommandsPerParticipant)
+	prepare := func(ctx context.Context, _ Execution) (Prepared, ObservationWorkspace, error) {
+		entered <- struct{}{}
+		<-ctx.Done()
+		return nil, nil, ctx.Err()
+	}
+	for i := range ledger.MaximumCommandsPerParticipant {
+		go func() {
+			_, err := on.Start(ctx, StartCommand{OperationID: fmt.Sprint(i), CallID: "call", Select: prepare})
+			done <- err
+		}()
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal("preparation never began")
+		}
+	}
+	if _, err := on.Start(ctx, StartCommand{OperationID: "extra", CallID: "call", Select: selection(nil, nil, nil)}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.claims) != ledger.MaximumCommandsPerParticipant {
+		t.Fatal("extra start admitted", err)
+	}
+	if _, err := c.Drain(ctx, DrainCommand{}); err != nil || ctx.Err() != nil {
+		t.Fatal("drain failed to interrupt preparation", err)
+	}
+	for range ledger.MaximumCommandsPerParticipant {
+		if err := <-done; failureOf(t, err).Code != "PROCESS_CANCELLED" {
+			t.Fatal("preparation was not cancelled", err)
+		}
+	}
+	if h.owned.r.calls != 0 || h.owned.launch.calls != 0 {
+		t.Fatal("quit reached dispatch")
 	}
 }

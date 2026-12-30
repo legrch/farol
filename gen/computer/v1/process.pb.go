@@ -35,6 +35,7 @@ type ConnectorProcessStart struct {
 	// Workspace requires write. Full requires access = "full" and no write.
 	Write         *bool   `protobuf:"varint,7,opt,name=write,proto3,oneof" json:"write,omitempty"`
 	Access        *string `protobuf:"bytes,8,opt,name=access,proto3,oneof" json:"access,omitempty"`
+	KeepStdinOpen *bool   `protobuf:"varint,9,opt,name=keep_stdin_open,json=keepStdinOpen,proto3,oneof" json:"keep_stdin_open,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -125,6 +126,13 @@ func (x *ConnectorProcessStart) GetAccess() string {
 	return ""
 }
 
+func (x *ConnectorProcessStart) GetKeepStdinOpen() bool {
+	if x != nil && x.KeepStdinOpen != nil {
+		return *x.KeepStdinOpen
+	}
+	return false
+}
+
 type ConnectorProcessStarted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Execution     *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
@@ -200,9 +208,10 @@ type ConnectorProcessRead struct {
 	// The operation ID of the start.
 	OperationId string `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	Handle      string `protobuf:"bytes,4,opt,name=handle,proto3" json:"handle,omitempty"`
-	// Canonical decimals within the output limit.
+	// Canonical decimals of absolute byte positions.
 	StdoutOffset  string `protobuf:"bytes,5,opt,name=stdout_offset,json=stdoutOffset,proto3" json:"stdout_offset,omitempty"`
 	StderrOffset  string `protobuf:"bytes,6,opt,name=stderr_offset,json=stderrOffset,proto3" json:"stderr_offset,omitempty"`
+	Tail          *bool  `protobuf:"varint,7,opt,name=tail,proto3,oneof" json:"tail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -279,6 +288,13 @@ func (x *ConnectorProcessRead) GetStderrOffset() string {
 	return ""
 }
 
+func (x *ConnectorProcessRead) GetTail() bool {
+	if x != nil && x.Tail != nil {
+		return *x.Tail
+	}
+	return false
+}
+
 type ConnectorProcessResult struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Execution          *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
@@ -307,6 +323,8 @@ type ConnectorProcessResult struct {
 	TimedOut           bool                   `protobuf:"varint,24,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
 	AuthorityLost      bool                   `protobuf:"varint,25,opt,name=authority_lost,json=authorityLost,proto3" json:"authority_lost,omitempty"`
 	EndedLeftRunning   *bool                  `protobuf:"varint,26,opt,name=ended_left_running,json=endedLeftRunning,proto3,oneof" json:"ended_left_running,omitempty"`
+	StdoutDropped      *uint64                `protobuf:"varint,27,opt,name=stdout_dropped,json=stdoutDropped,proto3,oneof" json:"stdout_dropped,omitempty"`
+	StderrDropped      *uint64                `protobuf:"varint,28,opt,name=stderr_dropped,json=stderrDropped,proto3,oneof" json:"stderr_dropped,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -523,6 +541,20 @@ func (x *ConnectorProcessResult) GetEndedLeftRunning() bool {
 	return false
 }
 
+func (x *ConnectorProcessResult) GetStdoutDropped() uint64 {
+	if x != nil && x.StdoutDropped != nil {
+		return *x.StdoutDropped
+	}
+	return 0
+}
+
+func (x *ConnectorProcessResult) GetStderrDropped() uint64 {
+	if x != nil && x.StderrDropped != nil {
+		return *x.StderrDropped
+	}
+	return 0
+}
+
 type ConnectorProcessCancel struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Execution *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
@@ -676,11 +708,383 @@ func (x *ConnectorProcessCancelled) GetStatus() string {
 	return ""
 }
 
+type ConnectorProcessList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Execution     *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	CallId        string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectorProcessList) Reset() {
+	*x = ConnectorProcessList{}
+	mi := &file_computer_v1_process_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorProcessList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorProcessList) ProtoMessage() {}
+
+func (x *ConnectorProcessList) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_process_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorProcessList.ProtoReflect.Descriptor instead.
+func (*ConnectorProcessList) Descriptor() ([]byte, []int) {
+	return file_computer_v1_process_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ConnectorProcessList) GetExecution() *ConnectorExecution {
+	if x != nil {
+		return x.Execution
+	}
+	return nil
+}
+
+func (x *ConnectorProcessList) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+type ConnectorProcessJob struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Handle        string                 `protobuf:"bytes,2,opt,name=handle,proto3" json:"handle,omitempty"`
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	StartedAt     string                 `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectorProcessJob) Reset() {
+	*x = ConnectorProcessJob{}
+	mi := &file_computer_v1_process_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorProcessJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorProcessJob) ProtoMessage() {}
+
+func (x *ConnectorProcessJob) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_process_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorProcessJob.ProtoReflect.Descriptor instead.
+func (*ConnectorProcessJob) Descriptor() ([]byte, []int) {
+	return file_computer_v1_process_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ConnectorProcessJob) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessJob) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *ConnectorProcessJob) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ConnectorProcessJob) GetStartedAt() string {
+	if x != nil {
+		return x.StartedAt
+	}
+	return ""
+}
+
+type ConnectorProcessJobs struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Execution     *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	CallId        string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Jobs          []*ConnectorProcessJob `protobuf:"bytes,3,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	More          bool                   `protobuf:"varint,4,opt,name=more,proto3" json:"more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectorProcessJobs) Reset() {
+	*x = ConnectorProcessJobs{}
+	mi := &file_computer_v1_process_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorProcessJobs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorProcessJobs) ProtoMessage() {}
+
+func (x *ConnectorProcessJobs) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_process_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorProcessJobs.ProtoReflect.Descriptor instead.
+func (*ConnectorProcessJobs) Descriptor() ([]byte, []int) {
+	return file_computer_v1_process_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ConnectorProcessJobs) GetExecution() *ConnectorExecution {
+	if x != nil {
+		return x.Execution
+	}
+	return nil
+}
+
+func (x *ConnectorProcessJobs) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessJobs) GetJobs() []*ConnectorProcessJob {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
+}
+
+func (x *ConnectorProcessJobs) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
+type ConnectorProcessInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Execution     *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	CallId        string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Handle        string                 `protobuf:"bytes,4,opt,name=handle,proto3" json:"handle,omitempty"`
+	Sequence      uint32                 `protobuf:"varint,5,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Text          string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	Close         bool                   `protobuf:"varint,7,opt,name=close,proto3" json:"close,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectorProcessInput) Reset() {
+	*x = ConnectorProcessInput{}
+	mi := &file_computer_v1_process_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorProcessInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorProcessInput) ProtoMessage() {}
+
+func (x *ConnectorProcessInput) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_process_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorProcessInput.ProtoReflect.Descriptor instead.
+func (*ConnectorProcessInput) Descriptor() ([]byte, []int) {
+	return file_computer_v1_process_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ConnectorProcessInput) GetExecution() *ConnectorExecution {
+	if x != nil {
+		return x.Execution
+	}
+	return nil
+}
+
+func (x *ConnectorProcessInput) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessInput) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessInput) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *ConnectorProcessInput) GetSequence() uint32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *ConnectorProcessInput) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ConnectorProcessInput) GetClose() bool {
+	if x != nil {
+		return x.Close
+	}
+	return false
+}
+
+type ConnectorProcessWritten struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Execution        *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	CallId           string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	OperationId      string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Handle           string                 `protobuf:"bytes,4,opt,name=handle,proto3" json:"handle,omitempty"`
+	InputOperationId string                 `protobuf:"bytes,5,opt,name=input_operation_id,json=inputOperationId,proto3" json:"input_operation_id,omitempty"`
+	NextSequence     uint32                 `protobuf:"varint,6,opt,name=next_sequence,json=nextSequence,proto3" json:"next_sequence,omitempty"`
+	Closed           bool                   `protobuf:"varint,7,opt,name=closed,proto3" json:"closed,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ConnectorProcessWritten) Reset() {
+	*x = ConnectorProcessWritten{}
+	mi := &file_computer_v1_process_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectorProcessWritten) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectorProcessWritten) ProtoMessage() {}
+
+func (x *ConnectorProcessWritten) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_process_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectorProcessWritten.ProtoReflect.Descriptor instead.
+func (*ConnectorProcessWritten) Descriptor() ([]byte, []int) {
+	return file_computer_v1_process_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ConnectorProcessWritten) GetExecution() *ConnectorExecution {
+	if x != nil {
+		return x.Execution
+	}
+	return nil
+}
+
+func (x *ConnectorProcessWritten) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessWritten) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessWritten) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *ConnectorProcessWritten) GetInputOperationId() string {
+	if x != nil {
+		return x.InputOperationId
+	}
+	return ""
+}
+
+func (x *ConnectorProcessWritten) GetNextSequence() uint32 {
+	if x != nil {
+		return x.NextSequence
+	}
+	return 0
+}
+
+func (x *ConnectorProcessWritten) GetClosed() bool {
+	if x != nil {
+		return x.Closed
+	}
+	return false
+}
+
 var File_computer_v1_process_proto protoreflect.FileDescriptor
 
 const file_computer_v1_process_proto_rawDesc = "" +
 	"\n" +
-	"\x19computer/v1/process.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/mutation.proto\x1a\x14method/v1/name.proto\"\xdd\x02\n" +
+	"\x19computer/v1/process.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/mutation.proto\x1a\x14method/v1/name.proto\"\x9e\x03\n" +
 	"\x15ConnectorProcessStart\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12&\n" +
@@ -689,23 +1093,27 @@ const file_computer_v1_process_proto_rawDesc = "" +
 	"\acommand\x18\x05 \x01(\tR\acommand\x12\x19\n" +
 	"\x05stdin\x18\x06 \x01(\tH\x01R\x05stdin\x88\x01\x01\x12\x19\n" +
 	"\x05write\x18\a \x01(\bH\x02R\x05write\x88\x01\x01\x12\x1b\n" +
-	"\x06access\x18\b \x01(\tH\x03R\x06access\x88\x01\x01B\x0f\n" +
+	"\x06access\x18\b \x01(\tH\x03R\x06access\x88\x01\x01\x12+\n" +
+	"\x0fkeep_stdin_open\x18\t \x01(\bH\x04R\rkeepStdinOpen\x88\x01\x01B\x0f\n" +
 	"\r_workspace_idB\b\n" +
 	"\x06_stdinB\b\n" +
 	"\x06_writeB\t\n" +
-	"\a_access\"\xb2\x01\n" +
+	"\a_accessB\x12\n" +
+	"\x10_keep_stdin_open\"\xb2\x01\n" +
 	"\x17ConnectorProcessStarted\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x16\n" +
-	"\x06handle\x18\x04 \x01(\tR\x06handle\"\xf9\x01\n" +
+	"\x06handle\x18\x04 \x01(\tR\x06handle\"\x9b\x02\n" +
 	"\x14ConnectorProcessRead\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x16\n" +
 	"\x06handle\x18\x04 \x01(\tR\x06handle\x12#\n" +
 	"\rstdout_offset\x18\x05 \x01(\tR\fstdoutOffset\x12#\n" +
-	"\rstderr_offset\x18\x06 \x01(\tR\fstderrOffset\"\x9f\b\n" +
+	"\rstderr_offset\x18\x06 \x01(\tR\fstderrOffset\x12\x17\n" +
+	"\x04tail\x18\a \x01(\bH\x00R\x04tail\x88\x01\x01B\a\n" +
+	"\x05_tail\"\x9d\t\n" +
 	"\x16ConnectorProcessResult\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
@@ -738,11 +1146,15 @@ const file_computer_v1_process_proto_rawDesc = "" +
 	"\x10cancel_requested\x18\x17 \x01(\bR\x0fcancelRequested\x12\x1b\n" +
 	"\ttimed_out\x18\x18 \x01(\bR\btimedOut\x12%\n" +
 	"\x0eauthority_lost\x18\x19 \x01(\bR\rauthorityLost\x121\n" +
-	"\x12ended_left_running\x18\x1a \x01(\bH\x02R\x10endedLeftRunning\x88\x01\x01B\x13\n" +
+	"\x12ended_left_running\x18\x1a \x01(\bH\x02R\x10endedLeftRunning\x88\x01\x01\x12*\n" +
+	"\x0estdout_dropped\x18\x1b \x01(\x04H\x03R\rstdoutDropped\x88\x01\x01\x12*\n" +
+	"\x0estderr_dropped\x18\x1c \x01(\x04H\x04R\rstderrDropped\x88\x01\x01B\x13\n" +
 	"\x11_supervisor_stateB\f\n" +
 	"\n" +
 	"_exit_codeB\x15\n" +
-	"\x13_ended_left_running\"\xb1\x01\n" +
+	"\x13_ended_left_runningB\x11\n" +
+	"\x0f_stdout_droppedB\x11\n" +
+	"\x0f_stderr_dropped\"\xb1\x01\n" +
 	"\x16ConnectorProcessCancel\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
@@ -754,10 +1166,42 @@ const file_computer_v1_process_proto_rawDesc = "" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x16\n" +
 	"\x06handle\x18\x04 \x01(\tR\x06handle\x12.\n" +
 	"\x13cancel_operation_id\x18\x05 \x01(\tR\x11cancelOperationId\x12\x16\n" +
-	"\x06status\x18\x06 \x01(\tR\x06status2\x82\x03\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\"t\n" +
+	"\x14ConnectorProcessList\x12C\n" +
+	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\"\x85\x01\n" +
+	"\x13ConnectorProcessJob\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x16\n" +
+	"\x06handle\x18\x02 \x01(\tR\x06handle\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x1d\n" +
+	"\n" +
+	"started_at\x18\x04 \x01(\tR\tstartedAt\"\xc4\x01\n" +
+	"\x14ConnectorProcessJobs\x12C\n" +
+	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\x12:\n" +
+	"\x04jobs\x18\x03 \x03(\v2&.farol.computer.v1.ConnectorProcessJobR\x04jobs\x12\x12\n" +
+	"\x04more\x18\x04 \x01(\bR\x04more\"\xf6\x01\n" +
+	"\x15ConnectorProcessInput\x12C\n" +
+	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x16\n" +
+	"\x06handle\x18\x04 \x01(\tR\x06handle\x12\x1a\n" +
+	"\bsequence\x18\x05 \x01(\rR\bsequence\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\tR\x04text\x12\x14\n" +
+	"\x05close\x18\a \x01(\bR\x05close\"\x9d\x02\n" +
+	"\x17ConnectorProcessWritten\x12C\n" +
+	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x16\n" +
+	"\x06handle\x18\x04 \x01(\tR\x06handle\x12,\n" +
+	"\x12input_operation_id\x18\x05 \x01(\tR\x10inputOperationId\x12#\n" +
+	"\rnext_sequence\x18\x06 \x01(\rR\fnextSequence\x12\x16\n" +
+	"\x06closed\x18\a \x01(\bR\x06closed2\xf2\x04\n" +
 	"\x0eProcessService\x12y\n" +
 	"\x05Start\x12(.farol.computer.v1.ConnectorProcessStart\x1a*.farol.computer.v1.ConnectorProcessStarted\"\x1a\xca\xf3\x18\x16computer.process.start\x12u\n" +
-	"\x04Read\x12'.farol.computer.v1.ConnectorProcessRead\x1a).farol.computer.v1.ConnectorProcessResult\"\x19\xca\xf3\x18\x15computer.process.read\x12~\n" +
+	"\x04Read\x12'.farol.computer.v1.ConnectorProcessRead\x1a).farol.computer.v1.ConnectorProcessResult\"\x19\xca\xf3\x18\x15computer.process.read\x12s\n" +
+	"\x04List\x12'.farol.computer.v1.ConnectorProcessList\x1a'.farol.computer.v1.ConnectorProcessJobs\"\x19\xca\xf3\x18\x15computer.process.list\x12y\n" +
+	"\x05Input\x12(.farol.computer.v1.ConnectorProcessInput\x1a*.farol.computer.v1.ConnectorProcessWritten\"\x1a\xca\xf3\x18\x16computer.process.input\x12~\n" +
 	"\x06Cancel\x12).farol.computer.v1.ConnectorProcessCancel\x1a,.farol.computer.v1.ConnectorProcessCancelled\"\x1b\xca\xf3\x18\x17computer.process.cancelB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
 var (
@@ -772,7 +1216,7 @@ func file_computer_v1_process_proto_rawDescGZIP() []byte {
 	return file_computer_v1_process_proto_rawDescData
 }
 
-var file_computer_v1_process_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_computer_v1_process_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_computer_v1_process_proto_goTypes = []any{
 	(*ConnectorProcessStart)(nil),     // 0: farol.computer.v1.ConnectorProcessStart
 	(*ConnectorProcessStarted)(nil),   // 1: farol.computer.v1.ConnectorProcessStarted
@@ -780,26 +1224,40 @@ var file_computer_v1_process_proto_goTypes = []any{
 	(*ConnectorProcessResult)(nil),    // 3: farol.computer.v1.ConnectorProcessResult
 	(*ConnectorProcessCancel)(nil),    // 4: farol.computer.v1.ConnectorProcessCancel
 	(*ConnectorProcessCancelled)(nil), // 5: farol.computer.v1.ConnectorProcessCancelled
-	(*ConnectorExecution)(nil),        // 6: farol.computer.v1.ConnectorExecution
+	(*ConnectorProcessList)(nil),      // 6: farol.computer.v1.ConnectorProcessList
+	(*ConnectorProcessJob)(nil),       // 7: farol.computer.v1.ConnectorProcessJob
+	(*ConnectorProcessJobs)(nil),      // 8: farol.computer.v1.ConnectorProcessJobs
+	(*ConnectorProcessInput)(nil),     // 9: farol.computer.v1.ConnectorProcessInput
+	(*ConnectorProcessWritten)(nil),   // 10: farol.computer.v1.ConnectorProcessWritten
+	(*ConnectorExecution)(nil),        // 11: farol.computer.v1.ConnectorExecution
 }
 var file_computer_v1_process_proto_depIdxs = []int32{
-	6, // 0: farol.computer.v1.ConnectorProcessStart.execution:type_name -> farol.computer.v1.ConnectorExecution
-	6, // 1: farol.computer.v1.ConnectorProcessStarted.execution:type_name -> farol.computer.v1.ConnectorExecution
-	6, // 2: farol.computer.v1.ConnectorProcessRead.execution:type_name -> farol.computer.v1.ConnectorExecution
-	6, // 3: farol.computer.v1.ConnectorProcessResult.execution:type_name -> farol.computer.v1.ConnectorExecution
-	6, // 4: farol.computer.v1.ConnectorProcessCancel.execution:type_name -> farol.computer.v1.ConnectorExecution
-	6, // 5: farol.computer.v1.ConnectorProcessCancelled.execution:type_name -> farol.computer.v1.ConnectorExecution
-	0, // 6: farol.computer.v1.ProcessService.Start:input_type -> farol.computer.v1.ConnectorProcessStart
-	2, // 7: farol.computer.v1.ProcessService.Read:input_type -> farol.computer.v1.ConnectorProcessRead
-	4, // 8: farol.computer.v1.ProcessService.Cancel:input_type -> farol.computer.v1.ConnectorProcessCancel
-	1, // 9: farol.computer.v1.ProcessService.Start:output_type -> farol.computer.v1.ConnectorProcessStarted
-	3, // 10: farol.computer.v1.ProcessService.Read:output_type -> farol.computer.v1.ConnectorProcessResult
-	5, // 11: farol.computer.v1.ProcessService.Cancel:output_type -> farol.computer.v1.ConnectorProcessCancelled
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	11, // 0: farol.computer.v1.ConnectorProcessStart.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 1: farol.computer.v1.ConnectorProcessStarted.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 2: farol.computer.v1.ConnectorProcessRead.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 3: farol.computer.v1.ConnectorProcessResult.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 4: farol.computer.v1.ConnectorProcessCancel.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 5: farol.computer.v1.ConnectorProcessCancelled.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 6: farol.computer.v1.ConnectorProcessList.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 7: farol.computer.v1.ConnectorProcessJobs.execution:type_name -> farol.computer.v1.ConnectorExecution
+	7,  // 8: farol.computer.v1.ConnectorProcessJobs.jobs:type_name -> farol.computer.v1.ConnectorProcessJob
+	11, // 9: farol.computer.v1.ConnectorProcessInput.execution:type_name -> farol.computer.v1.ConnectorExecution
+	11, // 10: farol.computer.v1.ConnectorProcessWritten.execution:type_name -> farol.computer.v1.ConnectorExecution
+	0,  // 11: farol.computer.v1.ProcessService.Start:input_type -> farol.computer.v1.ConnectorProcessStart
+	2,  // 12: farol.computer.v1.ProcessService.Read:input_type -> farol.computer.v1.ConnectorProcessRead
+	6,  // 13: farol.computer.v1.ProcessService.List:input_type -> farol.computer.v1.ConnectorProcessList
+	9,  // 14: farol.computer.v1.ProcessService.Input:input_type -> farol.computer.v1.ConnectorProcessInput
+	4,  // 15: farol.computer.v1.ProcessService.Cancel:input_type -> farol.computer.v1.ConnectorProcessCancel
+	1,  // 16: farol.computer.v1.ProcessService.Start:output_type -> farol.computer.v1.ConnectorProcessStarted
+	3,  // 17: farol.computer.v1.ProcessService.Read:output_type -> farol.computer.v1.ConnectorProcessResult
+	8,  // 18: farol.computer.v1.ProcessService.List:output_type -> farol.computer.v1.ConnectorProcessJobs
+	10, // 19: farol.computer.v1.ProcessService.Input:output_type -> farol.computer.v1.ConnectorProcessWritten
+	5,  // 20: farol.computer.v1.ProcessService.Cancel:output_type -> farol.computer.v1.ConnectorProcessCancelled
+	16, // [16:21] is the sub-list for method output_type
+	11, // [11:16] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_process_proto_init() }
@@ -809,6 +1267,7 @@ func file_computer_v1_process_proto_init() {
 	}
 	file_computer_v1_mutation_proto_init()
 	file_computer_v1_process_proto_msgTypes[0].OneofWrappers = []any{}
+	file_computer_v1_process_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_process_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -816,7 +1275,7 @@ func file_computer_v1_process_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_process_proto_rawDesc), len(file_computer_v1_process_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

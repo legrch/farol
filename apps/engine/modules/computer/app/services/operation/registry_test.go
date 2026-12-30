@@ -319,7 +319,7 @@ func TestARestedCommandStillWithholdsTheSelfTest(t *testing.T) {
 	command := func(id string, facts ledger.Process) {
 		refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: id, Attempt: &processAttempt{facts: facts},
 			Decide: func(h repo.LedgerHeld[*processAttempt]) ledger.Refusal {
-				return ledger.AdmitConnectorProcess(*h.State(), false, h.Entries(), false, h.Len())
+				return ledger.AdmitConnectorProcess(*h.State(), false, h.Entries(), false, h.Len(), "participant")
 			}})
 		if refusal != ledger.Admitted || err != nil {
 			t.Fatal(id, refusal, err)

@@ -263,6 +263,7 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		return child, &processsvc.NativeFailure{Unknown: true}
 	}
 	child.id = id
+	child.full = launch.kind == fullPrepare || launch.kind == openPrepare
 	go child.receive()
 	go func() {
 		select {

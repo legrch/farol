@@ -26,18 +26,17 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	var p *Attempt
+	var reconnect bool
 	var err error
 	exited, settled := false, false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case held.State().Frozen || held.State().Reserved || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
+		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
 			err = refuse("PROCESS_UNAVAILABLE")
-		// Host metadata is correlation, not the original connector instance.
-		// Even an identical Open cannot adopt a previous slot's retained
-		// control handle.
-		case attempt.owner != slot || attempt.origin.Host != slot.Host():
+		// Only Full supports a later slot of the same trusted client.
+		case !attempt.origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.origin.Host != slot.Host()):
 			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
 		case attempt.cancelling || attempt.capturing:
 			err = refuse("PROCESS_UNAVAILABLE")
@@ -58,6 +57,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			}
 		default:
 			p = attempt
+			reconnect = attempt.owner != slot || attempt.origin.Host != slot.Host()
 			p.cancelling = true
 			p.cancelDone = make(chan struct{})
 			settled = entry.Phase == ledger.Settled
@@ -86,6 +86,12 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
 		finish(false)
 		return nil, err
+	}
+	if reconnect {
+		if err := on.fullAccess(ctx, nil); err != nil {
+			finish(false)
+			return nil, err
+		}
 	}
 	if err := c.d.Claim(cmd.CancelOperationID); err != nil {
 		finish(false)

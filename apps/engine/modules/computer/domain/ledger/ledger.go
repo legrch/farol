@@ -71,6 +71,8 @@ type State struct {
 // Process is the state of a record's original process as the ledger's
 // rules read it.
 type Process struct {
+	// ParticipantID is fixed at admission, before preparation starts.
+	ParticipantID string
 	// Unknown: its cancel or collection is uncertain, its publication was
 	// attempted without an acknowledgement, or it has no collector.
 	Unknown bool

@@ -69,7 +69,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 	host.RuntimeID = "later-runtime"
 	host.LaunchDigest = strings.Repeat("c", 64)
 	host.ConnectorGeneration = 12
-	return &connectorReadDouble{ObservationAuthority: read, selected: ConnectorReadScope{host, "owner", "computer", 9}}, read
+	return &connectorReadDouble{ObservationAuthority: read, selected: ConnectorReadScope{"chatgpt", host, "owner", "computer", 9}}, read
 }
 
 // newForConnectorInvocation captures provenance before Prepare, using the SAME
@@ -151,7 +151,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 }
 
 func TestConnectorObserveRejectsForeignSelectionWithoutIO(t *testing.T) {
-	for _, mode := range []string{"owner", "profile", "computer", "missing-original", "invalid-host", "unbounded-read"} {
+	for _, mode := range []string{"owner", "profile", "computer", "connection", "missing-original", "invalid-host", "unbounded-read"} {
 		t.Run(mode, func(t *testing.T) {
 			s, builder, c, original, _, _ := connectorPreparedDouble(t)
 			c.now = s.intent.Deadline
@@ -164,6 +164,8 @@ func TestConnectorObserveRejectsForeignSelectionWithoutIO(t *testing.T) {
 				selection.selected.Host.ProfileID = "foreign"
 			case "computer":
 				selection.selected.ComputerID = "foreign"
+			case "connection":
+				selection.selected.ConnectionID = "another"
 			case "missing-original":
 				s, _, _, _, _ = setup(t)
 			case "invalid-host":

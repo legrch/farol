@@ -1,5 +1,5 @@
 // Package process is the typed inbound adapter of the commands a connector slot
-// serves on its socket: computer.process.start, read and cancel, over the
+// serves on its socket: computer.process.start, read, list, input and cancel, over the
 // commands' own durable ledger. A server is of one slot and lives as long as it,
 // where the launch selected a shell. Commands and their output are private: no
 // error names them.
@@ -49,6 +49,8 @@ func (s *Server) Register(server *connect.Server) {
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"computer.process.start":  starting.Effect(refusal).Beside().Within(limit),
+		"computer.process.list":   listing.Read(refusal).Beside().Within(limit),
+		"computer.process.input":  writing.Effect(refusal).Beside().Within(limit),
 		"computer.process.read":   reading.Read(refusal).Beside().Within(limit),
 		"computer.process.cancel": cancelling.Effect(refusal).Beside().Within(limit),
 	})

@@ -116,7 +116,7 @@ func TestAdmitConnectorProcessOrder(t *testing.T) {
 		{State{Frozen: true}, false, staged, true, Capacity, Staging},
 		{State{Frozen: true}, true, nil, true, Capacity, Staging},
 	} {
-		if got := AdmitConnectorProcess(test.state, test.staging, entries(test.list...), test.exists, test.size); got != test.want {
+		if got := AdmitConnectorProcess(test.state, test.staging, entries(test.list...), test.exists, test.size, "one"); got != test.want {
 			t.Fatal(test, got)
 		}
 	}
@@ -136,5 +136,20 @@ func TestStartBlocked(t *testing.T) {
 		if got := StartBlocked(test.state); got != test.want {
 			t.Fatal(test, got)
 		}
+	}
+}
+
+func TestCommandCapacity(t *testing.T) {
+	own := &Process{ParticipantID: "one"}
+	list := []Entry{{Phase: Settled, Process: own}, {Phase: Pending}, {Phase: Pending, Process: &Process{ParticipantID: "two"}}}
+	for i := 0; i < MaximumCommandsPerParticipant; i++ {
+		if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one") != Admitted {
+			t.Fatal("counted an unrelated or settled attempt", i)
+		}
+		list = append(list, Entry{Phase: Pending, Process: own})
+	}
+	list[len(list)-1] = Entry{Phase: Unsettled, Process: &Process{ParticipantID: "one", Unknown: true}}
+	if AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "one") != AtCapacity || AdmitConnectorProcess(State{}, false, entries(list...), false, len(list), "two") != Admitted {
+		t.Fatal("lost participant isolation or released an unknown attempt")
 	}
 }

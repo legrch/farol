@@ -195,3 +195,5 @@ func TestEveryRequestBindsTheCurrentOwner(t *testing.T) {
 		}
 	}
 }
+
+func (slotStub) ConnectionID() string { return "chatgpt" }
