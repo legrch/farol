@@ -28,7 +28,7 @@ func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (
 	if h == nil {
 		return nil, Mismatch
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.closed || !view.Bound || browserBinding(view.Binding) != binding {
 		return nil, Mismatch
 	}

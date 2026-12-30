@@ -62,7 +62,7 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || view.Phase != turn.Admitted || view.HasResult || h.closed || s.unknown || j.count() != writes || len(b.prepares)+len(b.verifies)+len(b.sent) != 0 {
 		t.Fatal("a refusal moved or fenced the staged turn", view, err)
 	}
@@ -311,7 +311,7 @@ func TestReadIntentConfirmWritesOutliveTheirCaller(t *testing.T) {
 			t.Fatal("the caller reached a write")
 		}
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || view.Phase != turn.Cancelled {
 		t.Fatal(view, err)
 	}

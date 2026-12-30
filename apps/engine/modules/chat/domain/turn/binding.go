@@ -14,12 +14,22 @@ type TurnBinding struct {
 	TurnGeneration                     uint64
 }
 
-// Valid checks the complete admission used for account consent and delivery.
-func (b TurnBinding) Valid() bool {
+// Identity is the logical turn of this admission.
+func (b TurnBinding) Identity() Identity {
+	return Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
+		TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
+}
+
+// Named reports that every identifier of the admission is well formed and its
+// turn has a generation. It does not ask for the task epoch.
+func (b TurnBinding) Named() bool {
 	for _, value := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
 		if !id.Valid(value) {
 			return false
 		}
 	}
-	return b.TaskEpoch > 0 && b.TurnGeneration > 0
+	return b.TurnGeneration > 0
 }
+
+// Valid checks the complete admission used for account consent and delivery.
+func (b TurnBinding) Valid() bool { return b.Named() && b.TaskEpoch > 0 }

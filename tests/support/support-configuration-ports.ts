@@ -33,6 +33,8 @@ const defaults: ConfigurationSupportPorts = {
   taskSurfaceFailures: trap("taskSurfaceFailures"),
   chatGptRoute: fn("chatGptRoute"),
   setupSignInCheck: fn("setupSignInCheck"),
+  connectionRuntime: fn("connectionRuntime"),
+  connectionTransport: fn("connectionTransport"),
   desktopAdmission: trap("desktopAdmission"),
   authorityChanging: fn("authorityChanging"),
 };

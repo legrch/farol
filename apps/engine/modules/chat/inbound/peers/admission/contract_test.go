@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	admissionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissionct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
@@ -55,7 +55,7 @@ func reader(t *testing.T) (*currentFixture, *admissionct.Current) {
 	}
 	owner := &currentFixture{fixed: fixed,
 		view: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
-	service, err := admissionsvc.New(owner)
+	service, err := admissioncap.New(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,20 +158,20 @@ func requireFailure(t *testing.T, err error, code string) {
 }
 
 func TestTypedNilServiceIsRefused(t *testing.T) {
-	var missing *admissionsvc.Guard
+	var missing *admissioncap.Capability
 	err := admissionct.New(missing).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error {
 		t.Fatal("missing service inspected")
 		return nil
 	})
 	var failure *admissionct.Failure
-	if !errors.As(err, &failure) || failure.Code != string(admissionsvc.Invalid) || failure.Retry != "never" {
+	if !errors.As(err, &failure) || failure.Code != string(admissioncap.Invalid) || failure.Retry != "never" {
 		t.Fatal(err)
 	}
 }
 
 type brokenGuard int
 
-func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admissionsvc.TaskBinding) error) error {
+func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admissioncap.TaskBinding) error) error {
 	for range int(calls) {
 		_ = inspect(nil)
 	}

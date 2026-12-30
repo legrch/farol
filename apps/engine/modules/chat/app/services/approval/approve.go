@@ -10,7 +10,7 @@ import (
 
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
-// Grant. A used ID is never evicted/reused, including after withdrawal.
+// grant. A used ID is never evicted/reused, including after withdrawal.
 func (o Owner) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation domainapproval.AccountObservation) (client.AccountGrant, error) {
 	s := o.Service
 	if s == nil || s.gate == nil {
@@ -42,7 +42,7 @@ func (o Owner) Approve(ctx context.Context, approvalID string, expectedRevision 
 		return nil, err
 	}
 	s.revision++
-	g := &Grant{owner: s, approval: account.Approval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
+	g := &grant{owner: s, approval: account.Approval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
 	s.usedIDs[approvalID] = struct{}{}
 	s.current = g
 	return g, nil

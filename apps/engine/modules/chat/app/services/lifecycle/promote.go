@@ -103,7 +103,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conv
 
 // bare reads an admission that nothing has moved yet. The caller holds Gate.
 func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || !bareReadAdmission(view) {
 		return turn.Snapshot{}, turn.Transition
 	}
@@ -117,7 +117,7 @@ func (s *Service) queueConversation(h *Handle, staged *stagedConversation) (*mut
 		return nil, err
 	}
 	candidate := s.queue.Clone()
-	after, err := candidate.Enqueue(identity(h.fixed))
+	after, err := candidate.Enqueue(h.fixed.Identity())
 	if err != nil {
 		return nil, err
 	}

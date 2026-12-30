@@ -150,6 +150,13 @@ describe("save-and-connect eligibility over a recoverable credential fence", () 
     expect(signIn.action?.kind).toBe("refresh");
   });
 
+  it("cannot recover a key beside a saved runtime even with a matching flag", () => {
+    const current = snapshot(match, {}, document(revision, true, true));
+    expect(recoverableKeyFence(current)).toBeNull();
+    expect(commandAllowed(current, "connector.save-and-connect")).toBe(false);
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
+  });
+
   it("keeps an uncertain runtime refused even with a matching flag", () => {
     const value = fenced();
     value.connectors.secureMcp.runtime = {

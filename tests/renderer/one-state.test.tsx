@@ -93,6 +93,8 @@ type State = Readonly<{
   limited?: true;
   transport: Transport;
   settings?: (value: ProductSettings) => void;
+  /** What Go published of the connection step, over its own reading. */
+  step?: false | "missing";
   /** Null where Home says nothing of the connection. */
   home: string | null;
   rail: "calm" | "checking" | "attention";
@@ -174,6 +176,34 @@ const states: readonly State[] = [
     ...connected,
     icon: "hollow",
     overview: ready,
+  },
+  ...(["missing", false] as const).map((step): State => ({
+    name: `running, the connection step ${step || "false"}`,
+    seen: running,
+    transport: "recent_transport",
+    step,
+    home: "Setup complete · connection needs attention",
+    rail: "attention",
+    connect: ["Connect", "Your next step"],
+    line: "Not connected",
+    icon: "attention",
+    overview: unset,
+  })),
+  {
+    name: "running, a folder change that holds the steps",
+    seen: running,
+    transport: "recent_transport",
+    settings: (value) => {
+      value.computer.pendingEdit = {
+        workspaceId: value.computer.workspaces[0]!.workspaceId,
+      } as never;
+    },
+    // The connection stays; only the folder under change is in doubt.
+    ...connected,
+    home: "Connected · workspace needs attention",
+    connect: ["Connect", "Check the last result"],
+    icon: "filled",
+    overview: ["Waiting for confirmation", "Review"],
   },
   {
     name: "running, reconnecting",
@@ -371,6 +401,14 @@ async function places(state: State) {
     attention: false,
     validUntilMillis: Date.now() + 60_000,
   };
+  const configured = (value: ProductSettings) => {
+    const configuration = published(value);
+    const { steps, ...rest } = configuration;
+    if (state.step === "missing") return rest;
+    return state.step === false
+      ? { ...rest, steps: { ...steps!, connection: false } }
+      : configuration;
+  };
   const window = async (
     step: "home" | "connection" | "overview",
     render: (
@@ -386,7 +424,7 @@ async function places(state: State) {
       status: "current",
       runtime: "ready",
       buildId,
-      configuration: published(
+      configuration: configured(
         // The overview sums up live checks only until setup is finished.
         step === "overview"
           ? {
@@ -487,7 +525,7 @@ async function places(state: State) {
     connection: menuBarReading({
       ...main,
       status: () => connectionStatus,
-      settings: () => settings,
+      configuration: () => configured(settings),
       buildId,
     }),
     // Attachment is main's own check; here it holds whenever a poll is recent.

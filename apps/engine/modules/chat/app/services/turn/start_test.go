@@ -157,7 +157,7 @@ func TestStartCancellationAroundAdmissionIsUnconfirmed(t *testing.T) {
 	for step, want := range map[string]string{"capture": approving, "admit": order} {
 		s := &steps{cancel: step}
 		out, err := run(t, s)
-		if out != nil || err != ErrUnconfirmed || strings.Join(s.trace, " ") != want {
+		if out != nil || err != errUnconfirmed || strings.Join(s.trace, " ") != want {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
@@ -166,7 +166,7 @@ func TestStartCancellationAroundAdmissionIsUnconfirmed(t *testing.T) {
 func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
 	for _, step := range []string{"resolve", "open", "approve", "capture"} {
 		s := &steps{empty: step}
-		if out, err := run(t, s); out != nil || err == nil || errors.Is(err, ErrUnanswered) != (step != "capture") || s.trace[len(s.trace)-1] != step {
+		if out, err := run(t, s); out != nil || err == nil || errors.Is(err, errUnanswered) != (step != "capture") || s.trace[len(s.trace)-1] != step {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
@@ -190,7 +190,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	cmd := started("operation")
 	out, err := r.Start(context.Background(), cmd)
 	var refused *Refusal
-	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, ErrUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (CountResult{Claimed: 1}) {
+	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (CountResult{Claimed: 1}) {
 		t.Fatal(out, err, s.trace)
 	}
 	// The capture is asked under the approval just minted and the facts it was

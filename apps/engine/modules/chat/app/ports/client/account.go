@@ -20,13 +20,6 @@ type AccountGrant interface {
 	WithCurrent(context.Context, account.Scope, string, approval.AccountObservation, func(account.Approval) error) error
 }
 
-// ConsentGrant is a retained grant whose holder can tell a typed nil, which is
-// an absent one.
-type ConsentGrant interface {
-	AccountGrant
-	Present() bool
-}
-
 // ApprovedAccount pairs a retained grant with the approval ID it was minted
 // for.
 type ApprovedAccount struct {

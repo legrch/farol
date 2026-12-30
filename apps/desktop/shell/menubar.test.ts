@@ -103,7 +103,7 @@ describe("menuBarConnection", () => {
   const settings = () => {
     const value = firstSettings("00000000-0000-4000-8000-000000000001");
     value.connectors.secureMcp.runtime = { state: "ready" } as never;
-    return value;
+    return { status: "ready", settings: value } as const;
   };
 
   it("reads main's facts as the window reads its own", () => {

@@ -42,9 +42,9 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	// Every event has its own signal of the supervision, and a closed one checks
 	// nothing.
 	signals := map[capability.ConnectionEvent]Signal{
-		capability.ConnectionSuspended: Suspended, capability.ConnectionResumed: Resumed,
-		capability.ConnectionChanging: Invalidated, capability.ConnectionStopping: Suppressed,
-		capability.ConnectionClosed: Closed, capability.ConnectionAbandoned: Abandoned,
+		capability.ConnectionSuspended: suspended, capability.ConnectionResumed: resumed,
+		capability.ConnectionChanging: invalidated, capability.ConnectionStopping: suppressed,
+		capability.ConnectionClosed: closed, capability.ConnectionAbandoned: abandoned,
 	}
 	for event := capability.ConnectionSuspended; event <= capability.ConnectionAbandoned; event++ {
 		if signal, told := events[event]; !told || signal != signals[event] {

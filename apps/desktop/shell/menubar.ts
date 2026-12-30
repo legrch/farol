@@ -10,8 +10,8 @@ import {
   connectionWords,
   type ConnectionTone,
 } from "../ipc/computer/tone";
-import { onboardingFacts } from "../ipc/computer/onboarding";
-import type { ProductSettings } from "../ipc/configuration/contract";
+import { liveRuntime } from "../ipc/computer/live";
+import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status
@@ -33,17 +33,19 @@ type MenuBarConnection = Readonly<{
 export function menuBarConnection(
   view: Readonly<{ state: MenuBarState }>,
   runtime: ConnectionRuntime,
-  settings: ProductSettings | null,
+  configuration: ProductConfigurationSnapshot | null,
   buildId: string,
   // What the window hears of as its connection check.
   looking: boolean,
   limited: boolean,
 ): MenuBarConnection {
+  const ready = configuration?.status === "ready" ? configuration : null;
   const state = connectionState(
     connectionFacts({
       runtime,
-      saved: settings?.connectors.secureMcp.runtime?.state,
-      current: onboardingFacts(settings, buildId).runtimeCurrent,
+      saved: ready?.settings.connectors.secureMcp.runtime?.state,
+      current:
+        ready !== null && liveRuntime(ready, buildId, runtime === "running"),
       limited,
       checking: looking,
       transport: view.state,
@@ -66,7 +68,7 @@ export function menuBarReading(
       | null;
     startupChecking: () => boolean;
     admission: () => boolean;
-    settings: () => ProductSettings | null;
+    configuration: () => ProductConfigurationSnapshot | null;
     buildId: string;
   }>,
 ): () => MenuBarConnection {
@@ -75,7 +77,7 @@ export function menuBarReading(
     return menuBarConnection(
       owners.status(),
       connectionRuntime(core, owners.startupChecking()),
-      owners.settings(),
+      owners.configuration(),
       owners.buildId,
       connectionChecking(owners.startupChecking, owners.admission),
       core?.limitedSession === true,

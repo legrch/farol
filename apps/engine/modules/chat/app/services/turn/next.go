@@ -8,8 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-var errPreparedOwnerUnknown = errors.New("chat_prepared_owner_unknown")
-
 // NextCommand bounds one preparation.
 type NextCommand struct{ DeadlineMillis uint64 }
 
@@ -44,3 +42,5 @@ func (s *Service) Next(ctx context.Context, cmd NextCommand) (*NextResult, error
 	}
 	return nil, errPreparedOwnerUnknown
 }
+
+var errPreparedOwnerUnknown = errors.New("chat_prepared_owner_unknown")

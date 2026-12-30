@@ -41,10 +41,10 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		t.Fatal("canonical intent not published", err)
 	}
 	// Queue's digest is still ONLY the original admission deduplication key.
-	if _, err := s.queue.Clone().Admit(identity(i.Binding), intentDigest); err != nil {
+	if _, err := s.queue.Clone().Admit(i.Binding.Identity(), intentDigest); err != nil {
 		t.Fatal("original queue admission was rewritten", err)
 	}
-	if _, err := s.queue.Clone().Admit(identity(i.Binding), canonical); !errors.Is(err, turn.Conflict) {
+	if _, err := s.queue.Clone().Admit(i.Binding.Identity(), canonical); !errors.Is(err, turn.Conflict) {
 		t.Fatal("conversation digest reinterpreted initial admission", err)
 	}
 	writes := j.count()
@@ -55,7 +55,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		}
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared.Lease.Identity != browserLease(turn.Reservation{Identity: identity(i.Binding)}).Identity {
+	if err != nil || prepared.Lease.Identity != browserLease(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
 		t.Fatal(prepared, err)
 	}
 	b.events = observations("user-1", "reply-1", "useful fixture answer")
@@ -73,7 +73,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	if err != nil || !r.Complete || r.Binding != i.Binding || r.Text != "useful fixture answer" || retained.calls != 1 || h.fixed != i.Binding {
 		t.Fatal("result lost read owner", r, err)
 	}
-	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Lease.Identity != browserLease(turn.Reservation{Identity: identity(i.Binding)}).Identity {
+	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Lease.Identity != browserLease(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
 		t.Fatal("Send lost promoted intent")
 	}
 	if err := c.Acknowledge(ctx, r.ResultID); err != nil {

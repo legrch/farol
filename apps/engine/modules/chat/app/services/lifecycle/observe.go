@@ -30,7 +30,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return Mismatch
 	}
-	before, err := s.queue.Snapshot(identity(h.fixed))
+	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
 		s.deps.Gate.Unlock()
 		return nil
@@ -68,7 +68,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return Mismatch
 	}
-	current, snapshotErr := s.queue.Snapshot(identity(h.fixed))
+	current, snapshotErr := s.queue.Snapshot(h.fixed.Identity())
 	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()

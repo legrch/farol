@@ -1,6 +1,7 @@
 import type { ConnectionStatusView } from "../ipc/computer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { connectorRuntimeUncertain } from "../ipc/configuration/uncertainty";
+import { liveRuntime } from "../ipc/computer/live";
 import { onboardingFacts } from "../ipc/computer/onboarding";
 import type { ProductConfigurationService } from "../configuration/product";
 
@@ -36,6 +37,8 @@ export function menuBarAttached(
       !connectorRuntimeUncertain(snapshot.settings) &&
       snapshot.settings.computer.pendingEdit === null &&
       !snapshot.settings.setup.computer.outcomeUnknown &&
+      // The capture above is of a running connector.
+      liveRuntime(snapshot, ports.buildId, true) &&
       facts?.runtimeCurrent === true &&
       facts.confirmed
     );

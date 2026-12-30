@@ -6,7 +6,7 @@ import (
 )
 
 func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
-	for _, event := range []Signal{Suspended, Suppressed, Closed} {
+	for _, event := range []Signal{suspended, suppressed, closed} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		signal(t, s, event)
@@ -15,7 +15,7 @@ func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
 		}
 	}
 	// An event during the sample ends what it saw before it acts.
-	for _, event := range []Signal{Suspended, Invalidated} {
+	for _, event := range []Signal{suspended, invalidated} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["sample"] = func() { signal(t, s, event) }

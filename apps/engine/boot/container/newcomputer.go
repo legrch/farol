@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -17,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -72,7 +72,7 @@ type computerArea struct {
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
 	connectors assembly.Lazy[*Connector]
-	stops      assembly.Once[*stopsvc.Owner]
+	stops      assembly.Once[*stop.Capability]
 }
 
 // readPolicies reads the file policies over HOME and the running image; the
@@ -119,11 +119,11 @@ func (a *computerArea) connector() (*Connector, error) {
 // stopOwner is the root-selected Go owner over the native boot reader. No
 // renderer can construct a Stop admission; an unqualified empty host lifetime
 // fails closed.
-func (a *computerArea) stopOwner() *stopsvc.Owner {
-	return a.stops.Get(func() *stopsvc.Owner {
-		return stopsvc.New(
+func (a *computerArea) stopOwner() *stop.Capability {
+	return a.stops.Get(func() *stop.Capability {
+		return stop.New(
 			a.owned.store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.connector.Service},
-			stopsvc.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
+			stop.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
 		)

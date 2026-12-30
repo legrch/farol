@@ -85,6 +85,10 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     route: Route | null;
     signInCheck: ReturnType<ConfigurationSupportPorts["setupSignInCheck"]>;
     authorityChanging: boolean;
+    connection: {
+      runtime: ReturnType<ConfigurationSupportPorts["connectionRuntime"]>;
+      transport: ReturnType<ConfigurationSupportPorts["connectionTransport"]>;
+    };
     target: string | null | Error;
     tasks: readonly unknown[];
   } = {
@@ -94,6 +98,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     route: null,
     signInCheck: null,
     authorityChanging: false,
+    connection: { runtime: "running", transport: "recent_transport" },
     target: "/fixture/support.json",
     tasks: [{}, {}, {}],
   };
@@ -201,6 +206,8 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     setupSignInCheck: () => state.signInCheck,
     desktopAdmission: admission,
     authorityChanging: () => state.authorityChanging,
+    connectionRuntime: () => state.connection.runtime,
+    connectionTransport: () => state.connection.transport,
     ...overrides,
   });
   const handler = createConfigurationSupport(ports);
@@ -365,6 +372,28 @@ describe("setup.progress", () => {
       } as never);
       await s.run(dismissed);
       expect(s.stated).toEqual([{ state, binding: null, check: null }]);
+    },
+  );
+
+  it.each([
+    { runtime: "stopped", transport: "recent_transport" },
+    { runtime: "running", transport: "action_required" },
+  ] as const)(
+    "states nothing for a connection that is $runtime, $transport after the read",
+    async (connection) => {
+      const s = scene();
+      s.state.route = s.route;
+      let answer!: (value: never) => void;
+      s.observeSignInStatus.mockReturnValueOnce(
+        new Promise<never>((done) => {
+          answer = done;
+        }),
+      );
+      const sent = s.run(dismissed);
+      s.state.connection = connection;
+      answer({ state: "authenticated", binding: seen.binding } as never);
+      await sent;
+      expect(s.stated).toEqual([null]);
     },
   );
 

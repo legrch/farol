@@ -148,6 +148,13 @@ export class WindowController implements RendererFacade {
   returnToSetup(): void {
     returnToSetup({ ...this.owners.window, signin: this.owners.signin });
   }
+  finishSetup(): Promise<Intent | null> {
+    return this.owners.completion.finish();
+  }
+  setupInputs(changed: boolean): void {
+    if (Boolean(this.getSnapshot().setupInputsChanged) !== changed)
+      this.owners.window.patch({ setupInputsChanged: changed });
+  }
   presentation(): void {
     this.owners.layout.present();
   }

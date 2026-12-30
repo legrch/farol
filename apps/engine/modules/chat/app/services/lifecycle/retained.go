@@ -32,7 +32,7 @@ func (o Owner) Continue(ctx context.Context, witness capability.HistoryPredecess
 	}
 	b := input.Binding
 	reader := capability.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}
-	if v.CurrentScope != reader || !validBinding(v.Binding) || !opaque.Valid(v.ResultID) ||
+	if v.CurrentScope != reader || !v.Binding.Named() || !opaque.Valid(v.ResultID) ||
 		!input.Resumes(v.Binding, v.Requested, v.Observed, v.Evidence) {
 		return nil, Mismatch
 	}

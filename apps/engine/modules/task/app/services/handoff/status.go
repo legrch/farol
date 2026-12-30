@@ -33,7 +33,7 @@ type StatusResult struct {
 }
 
 // Status observes a running turn, or says that it did not.
-func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
@@ -71,6 +71,12 @@ func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, erro
 	return out, nil
 }
 
+func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
+		return calls.Status(ctx, q)
+	})
+}
+
 // EvidenceState is what became of an asked read of evidence.
 type EvidenceState string
 
@@ -82,9 +88,3 @@ const (
 	// Nothing was read, for no end of the turn is seen.
 	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
 )
-
-func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
-		return calls.Status(ctx, q)
-	})
-}

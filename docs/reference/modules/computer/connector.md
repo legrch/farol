@@ -494,7 +494,7 @@ ports with `Client`: it reaches the owner that the desktop calls reach, and its
 `Sample` judges one probe as the health check does, taking none for a caller that
 stopped waiting. `app/services/lifecycle` answers
 the lifecycle port with `Launch`. The original Stop owner of
-`app/services/stop` records stops, and
+`app/capabilities/stop` records stops, and
 `Slot` of `infra/admission` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
 

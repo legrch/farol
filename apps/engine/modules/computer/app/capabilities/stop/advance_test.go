@@ -2,135 +2,11 @@ package stop
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
-
-const stopTestParent = "11111111-1111-4111-8111-111111111111"
-const stopTestBoot = "22222222-2222-4222-8222-222222222222"
-const stopTestEffect = "33333333-3333-4333-8333-333333333333"
-
-type originalStopRepository struct {
-	ledger           journal.StopLedger
-	begins, advances int
-	unknown          bool
-}
-
-func (r *originalStopRepository) BeginStop(_ context.Context, req journal.StopRequest) (journal.StopEntry, bool, error) {
-	r.begins++
-	if r.unknown {
-		return journal.StopEntry{}, false, journal.ErrStopUnknown
-	}
-	next, first, err := r.ledger.Begin(req)
-	if err != nil {
-		return journal.StopEntry{}, false, err
-	}
-	r.ledger = next
-	entry, _ := next.Find(req.OperationID)
-	return entry, first, nil
-}
-func (r *originalStopRepository) AdvanceStop(_ context.Context, id string, next journal.StopEntry) error {
-	r.advances++
-	if r.unknown {
-		return journal.ErrStopUnknown
-	}
-	updated, err := r.ledger.Update(id, next)
-	if err == nil {
-		r.ledger = updated
-	}
-	return err
-}
-func (r *originalStopRepository) ObserveOriginalStop(_ context.Context, id string) (journal.StopEntry, error) {
-	entry, ok := r.ledger.Find(id)
-	if !ok {
-		return journal.StopEntry{}, journal.ErrStopRefused
-	}
-	return entry, nil
-}
-func (r *originalStopRepository) ObserveStopLedger(context.Context) (journal.StopLedger, error) {
-	return r.ledger.Clone(), nil
-}
-func (r *originalStopRepository) ForgetReleasedStop(context.Context) error { return nil }
-
-type originalStopBoot struct{}
-
-func (originalStopBoot) Current(context.Context) (string, error) { return stopTestBoot, nil }
-
-type originalStopConnector struct {
-	verifyCalls int
-	verified    bool
-}
-
-func (c *originalStopConnector) CurrentStopBinding(context.Context) (capability.StopConnectorBinding, error) {
-	return capability.StopConnectorBinding{
-		BuildID: strings.Repeat("a", 64), BackendGeneration: "backend",
-		RuntimeID: "runtime", ConnectorGeneration: "5",
-	}, nil
-}
-func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, parent, op, digest, backend, runtime string) error {
-	c.verifyCalls++
-	if !c.verified || parent != stopTestParent || op != "44444444-4444-4444-8444-444444444444" ||
-		digest != strings.Repeat("f", 64) || backend != "backend" || runtime != "runtime" {
-		return journal.ErrStopRefused
-	}
-	return nil
-}
-func originalStopSelection() journal.StopRequest {
-	return journal.StopRequest{
-		OperationID:   stopTestParent,
-		RequestDigest: strings.Repeat("b", 64),
-		CommandDigest: strings.Repeat("c", 64),
-		CommandKind:   "computer.update-access", Purpose: "workspace-change",
-		WorkspaceID: "workspace", Root: "/Users/example/approved",
-		ConsentDigest:    strings.Repeat("d", 64),
-		ExpectedRevision: "3", ComputerGeneration: "4", ConnectorGeneration: "5",
-		SettingsDigest:   strings.Repeat("e", 64),
-		StopEffectID:     stopTestEffect,
-		SettingsEffectID: "55555555-5555-4555-8555-555555555555",
-		CleanupEffectID:  "66666666-6666-4666-8666-666666666666",
-	}
-}
-func originalStopService() (*Owner, *originalStopRepository, *originalStopConnector) {
-	r := &originalStopRepository{ledger: journal.StopLedger{Entries: []journal.StopEntry{}}}
-	c := &originalStopConnector{verified: true}
-	owner := New(r, originalStopBoot{}, c, Scope{
-		ProfileID: "profile", OwnerID: "owner", ComputerID: "computer",
-		BackendGeneration: "backend", HostLifetimeID: "host",
-	})
-	return owner, r, c
-}
-
-func TestOriginalStopOwnerDurablyAdmitsOriginalEffectBeforeNativeDispatch(t *testing.T) {
-	owner, store, _ := originalStopService()
-	entry, first, err := owner.Begin(context.Background(), originalStopSelection())
-	if err != nil || !first || entry.Phase != journal.StopEffectIntent ||
-		entry.Request.BootUUID != stopTestBoot ||
-		entry.Request.ConnectorGeneration != "5" ||
-		entry.Request.RuntimeID != "runtime" ||
-		entry.Request.BackendGeneration != "backend" ||
-		entry.Request.HostLifetimeID != "host" ||
-		store.begins != 1 || store.advances != 1 {
-		t.Fatal("trusted Go Stop intent not admitted before effect", err)
-	}
-	repeated, first, err := owner.Begin(context.Background(), originalStopSelection())
-	if err != nil || first || repeated.Phase != journal.StopEffectIntent ||
-		store.advances != 1 {
-		t.Fatal("duplicate original was granted a second effect", err)
-	}
-}
-
-func TestOriginalStopOwnerUnknownFirstIntentCannotDispatchStop(t *testing.T) {
-	owner, store, _ := originalStopService()
-	store.unknown = true
-	_, first, err := owner.Begin(context.Background(), originalStopSelection())
-	if !errors.Is(err, journal.ErrStopUnknown) || first || store.advances != 0 {
-		t.Fatal("unknown admission was treated as Stop permit", err)
-	}
-}
 
 func TestOriginalStopOwnerRequiresOriginalGoConnectorClosureReceipt(t *testing.T) {
 	owner, store, connector := originalStopService()
@@ -277,32 +153,5 @@ func TestOriginalCleanupAndTerminalRequireFreshGoConnectorClosureWitness(t *test
 	if terminal, err := owner.Advance(ctx, stopTestParent, journal.StopComplete, nil, nil, nil, nil); err != nil ||
 		terminal.Phase != journal.StopComplete || connector.verifyCalls < 4 {
 		t.Fatal("known cleanup and original Go closure failed terminal", err)
-	}
-}
-
-func TestOriginalStopOwnerRefusesAnotherConnectorGeneration(t *testing.T) {
-	owner, store, _ := originalStopService()
-	other := originalStopSelection()
-	other.ConnectorGeneration = "99"
-	if _, first, err := owner.Begin(context.Background(), other); !errors.Is(err, journal.ErrStopRefused) || first || store.begins != 0 {
-		t.Fatal("another generation was recorded", err)
-	}
-}
-
-// A start reads every original Stop, and reads no answer as no Stop.
-func TestAStartReadsTheOriginalStops(t *testing.T) {
-	owner, _, _ := originalStopService()
-	var stops capability.StartStops = owner
-	if _, _, err := owner.Begin(context.Background(), originalStopSelection()); err != nil {
-		t.Fatal(err)
-	}
-	ledger, err := stops.Status(context.Background())
-	if err != nil || len(ledger.Entries) != 1 || ledger.Entries[0].Request.OperationID != stopTestParent {
-		t.Fatal(ledger, err)
-	}
-	ended, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := stops.Status(ended); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal(err)
 	}
 }

@@ -15,7 +15,7 @@ func TestZeroServicesAreRefused(t *testing.T) {
 		if _, err := revokeOn(s, context.Background(), 0); err != domainapproval.Invalid {
 			t.Fatal(err)
 		}
-		if _, err := revisionOf(s, context.Background()); err != domainapproval.Invalid {
+		if err := s.ready(context.Background()); err != domainapproval.Invalid {
 			t.Fatal(err)
 		}
 	}

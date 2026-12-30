@@ -118,3 +118,8 @@ it("gives the last step's place to its test until setup can end", () => {
   expect(page("attachment", {}, finished()).footer!.testAction).toBe(true);
   expect(page("connection", {}, finished()).footer!.label).toBe("Next");
 });
+
+it("dims the last button of a ready list that may not finish yet", () => {
+  const held = page("attachment", { setupInputsChanged: true });
+  expect(held.footer).toMatchObject({ testAction: false, dimmed: true });
+});

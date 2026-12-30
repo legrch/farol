@@ -2,6 +2,7 @@
 // takes in it. A kind that is not here has none: it is sent and answered.
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { converse } from "../chat/conversation/adopt";
 import { inspectAccount } from "../chat/direct/adopt";
 import { accountStep, cancelTask, prepareTask } from "../chat/readonly/adopt";
@@ -22,6 +23,7 @@ import {
 } from "../computer/folder/adopt";
 import type { EditRegistry } from "../computer/folder/edits";
 import type { Begin, Command } from "../kit/steps";
+import { finishSteps } from "../pages/setup/completion";
 
 export type Kinds = Readonly<{
   [Kind in ProductConfigurationCommand["kind"]]?: Begin<Command<Kind>>;
@@ -33,6 +35,8 @@ export type KindPorts = Omit<SurfacePorts, "signin"> &
       Pick<SignIn, "capture" | "startVerification" | "settleVerification">;
     presentBrowser: () => Promise<Intent>;
     edits: EditRegistry;
+    /** The receipts the pages still hold. */
+    local: (snapshot: WindowSnapshot) => readonly Intent[];
   }>;
 
 /** What a support export saved. */
@@ -75,5 +79,6 @@ export function createKinds(ports: KindPorts): Kinds {
     "chatgpt.approve-readonly-account": accountStep,
     "chatgpt.cancel-readonly-task": cancelTask,
     "support.export": exportSupport,
+    "setup.progress": finishSteps(ports.local),
   };
 }

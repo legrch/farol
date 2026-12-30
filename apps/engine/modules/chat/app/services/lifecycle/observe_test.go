@@ -261,7 +261,7 @@ func TestObservationOfAMovedTurnIsBusyAndTakesNothing(t *testing.T) {
 	b.observeHook = func(browser.ObserveRequest) {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
-		view, err := s.queue.Snapshot(identity(c.handle.fixed))
+		view, err := s.queue.Snapshot(c.handle.fixed.Identity())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -325,7 +325,7 @@ func (g *onceGate) Unlock() {
 func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
 	s, c, b, j := sentConversation(t)
 	observeOK(t, c)
-	before, err := s.queue.Snapshot(identity(c.handle.fixed))
+	before, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
 	if err := c.Observe(context.Background(), 100); err != Unsettled {
 		t.Fatalf("Observe=%v", err)
 	}
-	after, err := s.queue.Snapshot(identity(c.handle.fixed))
+	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	if err != nil || after != before || j.count() != writes || len(b.sent) != 1 || s.unknown {
 		t.Fatal(after, err, j.count()-writes, len(b.sent), s.unknown)
 	}

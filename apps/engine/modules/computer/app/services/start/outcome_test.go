@@ -35,7 +35,7 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 // further and waits for no client, and no later one begins an effect.
 func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	abandon := func(s *Service) {
-		if _, err := s.Signal(context.Background(), SignalCommand{Signal: Abandoned}); err != nil {
+		if _, err := s.Signal(context.Background(), SignalCommand{Signal: abandoned}); err != nil {
 			t.Fatal(err)
 		}
 	}

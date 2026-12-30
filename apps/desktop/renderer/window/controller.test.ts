@@ -15,6 +15,7 @@ import {
   task,
   signInReply,
 } from "../../../../tests/renderer/fixture";
+import { unavailableConnectionStatus } from "../../ipc/computer/status";
 import { signInPresentation } from "../chat/session/presentation";
 import { setupChecklist } from "../pages/setup/checklist";
 import { commandAllowed } from "../command/admission/allowed";
@@ -366,6 +367,87 @@ it.each(["SETUP_INCOMPLETE", "SETTINGS_WRITE_FAILED", "unknown"])(
     } finally {
       c.dispose();
     }
+  },
+);
+
+/** A window whose setup waits for the owner's Finish, and its requests. */
+async function awaitingFinish() {
+  const f = fixture();
+  const data = bootstrap();
+  data.configuration.settings = readySettings(true);
+  const current = published(data.configuration.settings);
+  vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
+    ...data,
+    configuration: current,
+  }));
+  vi.mocked(f.api.configure).mockImplementation(async (command) => {
+    if (command.kind === "chatgpt.observe-sign-in")
+      return signInReply(command, "authenticated", current);
+    if (command.kind === "chatgpt.verify")
+      return {
+        ok: true,
+        snapshot: current,
+        evidence: {
+          kind: "chatgpt.readiness",
+          state: "authenticated",
+          code: null,
+        },
+      };
+    return { ok: false, error: "SETUP_INCOMPLETE", snapshot: current };
+  });
+  let connection: (value: unknown) => void = () => {};
+  const c = new WindowController({
+    ...f.api,
+    onConnectionStatus: (listener) => {
+      connection = listener;
+      return () => {};
+    },
+  });
+  onTestFinished(() => c.dispose());
+  // Holds the window's own Finish back until the owner's.
+  c.setupInputs(true);
+  await c.start();
+  f.emit("route", { state: "loaded" });
+  await vi.waitFor(() => expect(c.getSnapshot().setupSignInCheck).toBeTruthy());
+  const sent = () =>
+    vi
+      .mocked(f.api.configure)
+      .mock.calls.filter(([command]) => command.kind === "setup.progress");
+  expect(sent()).toHaveLength(0);
+  c.setupInputs(false);
+  return { c, sent, turnAway: () => connection(refusedTransport) };
+}
+
+const refusedTransport = {
+  ...unavailableConnectionStatus,
+  revision: 1,
+  state: "action_required",
+} as const;
+
+it("sends a refused Finish again only when the owner presses", async () => {
+  const { c, sent } = await awaitingFinish();
+  await expect(c.finishSetup()).resolves.toMatchObject({
+    state: "refused",
+    code: "SETUP_INCOMPLETE",
+  });
+  for (let i = 0; i < 3; i++) await c.refresh();
+  expect(sent()).toHaveLength(1);
+  await c.finishSetup();
+  expect(sent()).toHaveLength(2);
+});
+
+it.each(["a connection refusal", "a typed draft"])(
+  "sends no Finish over %s that arrives while it is prepared",
+  async (arrival) => {
+    const { c, sent, turnAway } = await awaitingFinish();
+    const finish = c.finishSetup();
+    if (arrival === "a typed draft") c.setupInputs(true);
+    else turnAway();
+    await expect(finish).resolves.toMatchObject({
+      state: "refused",
+      code: "CURRENT_STATE_REQUIRED",
+    });
+    expect(sent()).toHaveLength(0);
   },
 );
 
