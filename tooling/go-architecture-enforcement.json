@@ -554,16 +554,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/browse",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/browse",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/connection",
       "detail": "No other production package uses Connected"
     },
@@ -591,11 +581,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/connection",
       "detail": "No other production package uses Wake"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/execution",
-      "detail": "No other production package uses New"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -729,11 +714,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses AlreadyTerminal"
     },
@@ -831,11 +811,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Intent"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses New"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1534,16 +1509,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/workspace",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/handoff",
-      "detail": "No other production package uses Service"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
     },
@@ -1570,22 +1535,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
       "detail": "No other production package uses Service.RecordExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/workflow",
-      "detail": "No other production package uses New"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/workflow",
-      "detail": "No other production package uses Service"
     },
     {
       "code": "GO_SERVICE_FILE",

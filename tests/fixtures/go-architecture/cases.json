@@ -1031,5 +1031,73 @@
       }
     ],
     "blocking": []
+  },
+  {
+    "name": "the service and its constructor are what a service folder demands",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Other struct{}\nfunc New() *Service { return &Service{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Other"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "the capability and its constructor are what a capability folder demands",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Capability struct{}\ntype Other struct{}\nfunc New() *Capability { return &Capability{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Other"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a constructor or the demanded type outside its own file is judged",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/other.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/capabilities/budget/capability.go": "package budget\ntype Service struct{}\n",
+      "apps/engine/modules/chat/app/capabilities/budget/other.go": "package budget\ntype Capability struct{}\nfunc New() *Capability { return &Capability{} }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses Service"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses New"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Service"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses Capability"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/capabilities/budget",
+        "detail": "No other production package uses New"
+      }
+    ],
+    "blocking": []
   }
 ]

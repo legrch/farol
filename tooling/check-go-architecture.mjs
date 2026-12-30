@@ -2855,14 +2855,22 @@ function seen(tokens, from, end) {
 // An exported name of a service or a capability has a user in another production
 // package, or a used signature, a Command, Query or Result, or an interface
 // needs it. A method is judged by its name alone, so a namesake elsewhere hides
-// an unused one and nothing used is reported.
-function exportReports(directory, files, used, report) {
+// an unused one and nothing used is reported. What the standard itself demands,
+// `home.type` and New in `home.file`, is not judged.
+function exportReports(directory, home, files, used, report) {
   if (used.whole.has(directory)) return;
   const declared = new Map();
   const types = new Set();
   const methods = [];
-  for (const { tokens } of files) {
+  const demanded = new Set();
+  for (const { name: file, tokens } of files) {
     const { functions } = declarations(tokens);
+    if (file === `${directory}/${home.file}`) {
+      if (typeSpecs(tokens).some(({ name }) => name === home.type))
+        demanded.add(home.type);
+      if (functions.some((fn) => !fn.receiver && fn.name === "New"))
+        demanded.add("New");
+    }
     for (const { name, at } of typeSpecs(tokens)) {
       const [, end] = statements(tokens, at, tokens.length)[0];
       types.add(name);
@@ -2911,7 +2919,8 @@ function exportReports(directory, files, used, report) {
       for (let k = start; k < end; k++)
         if (tokens[k - 1]?.value !== ".") need(tokens[k].value);
   for (const name of declared.keys())
-    if (exported(name) && !needed.has(name)) unused.push(name);
+    if (exported(name) && !needed.has(name) && !demanded.has(name))
+      unused.push(name);
   for (const name of unused)
     report(
       "GO_INTERNAL_EXPORT",
@@ -2935,7 +2944,10 @@ function serviceReports(files, report, note) {
   }
   const used = usage(files);
   for (const [directory, { zone, files: own }] of packages) {
-    exportReports(directory, own, used, report);
+    const home = zone.service
+      ? { file: "service.go", type: "Service" }
+      : { file: "capability.go", type: "Capability" };
+    exportReports(directory, home, own, used, report);
     if (zone.service) {
       serviceFileReports(directory, own, report);
       if (own.length > serviceFileBudget)
