@@ -11,14 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func taskSelectorSetup(t *testing.T, drop bool) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle, *TaskIngress) {
@@ -40,20 +42,10 @@ func taskSelectorSetup(t *testing.T, drop bool) (*TaskSelector, *taskProfileTest
 	return selector, f, h, surface.handles[h.HandleId]
 }
 
-// taskSelectorTurns is what each issued address was selected over.
-func taskSelectorTurns(t *testing.T, s *TaskSelector) map[string]profile.RetainedSelection {
-	t.Helper()
-	out, err := s.selector.Turns(context.Background(), profile.TurnsQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.Turns
-}
-
 func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) {
 	s, f, h, g := taskSelectorSetup(t, false)
 	ctx := context.Background()
-	first := taskSelectorTurns(t, s)[h.HandleId].Turn.Scope
+	first := s.turn(t, h.HandleId).Scope
 	chat := f.parent.Binding
 	if first.OwnerID != f.profile.owner || first.TaskEpoch != 1 || first.SessionID == chat.SessionID || first.TaskID == chat.TaskID || first.ParticipantID == chat.ParticipantID || first.TurnID == chat.TurnID || f.task.store.snapshot != nil || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("coding scope reused Chat authority or selected provider", first)
@@ -74,7 +66,7 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := taskSelectorTurns(t, s)[next.HandleId].Turn.Scope
+	second := s.turn(t, next.HandleId).Scope
 	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("follow-up changed original identity/lifetime", second)
 	}
@@ -130,7 +122,7 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 			if next, err := s.ContinueCodex(ctx, prior, dispatch, f.input.ChatHandle); err == nil || next != nil {
 				t.Fatal("unqualified scope was advanced", next, err)
 			}
-			if f.profile.retained().Routes != routes || f.profile.retained().Tasks != owners || len(taskSelectorTurns(t, s)) != 1 || f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+			if f.profile.retained().Routes != routes || f.profile.retained().Tasks != owners || len(s.surface.handles) != 1 || f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("refused selection created another route/owner/provider effect")
 			}
 		})
@@ -167,7 +159,7 @@ func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 			count++
 		}
 	}
-	if count != 1 || len(taskSelectorTurns(t, s)) != 2 || f.profile.retained().Routes != 2 || f.task.pipe.count("turn/start") != 1 {
+	if count != 1 || len(s.surface.handles) != 2 || f.profile.retained().Routes != 2 || f.task.pipe.count("turn/start") != 1 {
 		t.Fatal("concurrent selection duplicated a facade or started a turn")
 	}
 }
@@ -250,8 +242,8 @@ func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfile
 	if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
 		t.Fatal("moved state published a follow-up", next, err, journal.reads)
 	}
-	if len(taskSelectorTurns(t, s)) != 1 {
-		t.Fatal("observation returned an address that was never issued")
+	if len(s.surface.handles) != 2 || s.surface.handles[h.HandleId] == nil {
+		t.Fatal("expected the original and the withheld facade")
 	}
 	journal.armed = false
 	return s, f, h
@@ -269,8 +261,8 @@ func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixtu
 	if again, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle); err == nil || again != nil {
 		t.Fatal("successful follow-up did not consume the original address")
 	}
-	if len(taskSelectorTurns(t, s)) != 2 {
-		t.Fatal("issued follow-up not observed")
+	if len(s.surface.handles) != 3 || s.surface.handles[next.HandleId] == nil {
+		t.Fatal("reselection did not publish its own facade")
 	}
 	return s.surface.handles[next.HandleId]
 }
@@ -292,13 +284,14 @@ func TestTaskSelectorFollowupOverAChangedJournalMaySelectAgain(t *testing.T) {
 // issued, opened or sent.
 func TestTaskSelectorFollowupOverAnUnreadableJournalRefusesTheNextAddress(t *testing.T) {
 	s, f, h := taskSelectorShifted(t, "unreadable")
+	facades := len(s.surface.handles)
 	before, routes, clients := f.task.pipe.methods(), f.profile.retained().Routes, len(f.profile.ownedClients())
 	next, err := s.ContinueCodex(context.Background(), *h, "create", f.input.ChatHandle)
 	if next != nil {
 		t.Fatal("address over an unreadable journal", next)
 	}
 	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
-	if len(taskSelectorTurns(t, s)) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != clients || !slices.Equal(before, f.task.pipe.methods()) {
+	if len(s.surface.handles) != facades || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != clients || !slices.Equal(before, f.task.pipe.methods()) {
 		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
 	}
 }
@@ -315,7 +308,7 @@ func TestTaskSelectorFollowupOverAKnownUnreadableJournalSelectsNothing(t *testin
 		t.Fatal("address over an unreadable journal", next)
 	}
 	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
-	if len(taskSelectorTurns(t, s)) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != 1 || !slices.Equal(before, f.task.pipe.methods()) {
+	if len(s.surface.handles) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != 1 || !slices.Equal(before, f.task.pipe.methods()) {
 		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
 	}
 }
@@ -323,16 +316,42 @@ func TestTaskSelectorFollowupOverAKnownUnreadableJournalSelectsNothing(t *testin
 // TaskSelector drives the composed selector with plain arguments, beside the
 // surface it selects into.
 type TaskSelector struct {
-	surface  *TaskSurface
-	selector *profile.Selector
+	surface   *TaskSurface
+	selector  *profile.Selector
+	published sync.Map
 }
 
 func newTaskSelector(surface *TaskSurface) (*TaskSelector, error) {
-	selector, err := container.NewTaskSelector(surface.Surface, surface.profile.TaskProfile)
+	addresses, err := delegation.NewSelector(surface.Surface, surface.profile.TaskProfile, surface.profile.lifetime)
 	if err != nil {
 		return nil, err
 	}
-	return &TaskSelector{surface: surface, selector: selector}, nil
+	s := &TaskSelector{surface: surface}
+	// Observe the actual surface input, including a provisional facade whose
+	// address the selector may withhold after its final journal read.
+	s.selector, err = profile.NewSelector(surface.profile.lifetime, profile.SelectorDependencies{
+		Gate: &sync.Mutex{}, NewID: envelope.NewID, ValidID: envelope.ValidID,
+		Surface: func(ctx context.Context, turn capability.ProfileTurn) (string, error) {
+			id, err := addresses.Handle(ctx, turn)
+			if err == nil {
+				s.published.Store(id, turn)
+			}
+			return id, err
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *TaskSelector) turn(t *testing.T, id string) capability.ProfileTurn {
+	t.Helper()
+	turn, ok := s.published.Load(id)
+	if !ok || s.surface.handles[id] == nil {
+		t.Fatal("address has no selected facade", id)
+	}
+	return turn.(capability.ProfileTurn)
 }
 
 func taskSelectorHandle(out *profile.BeginResult, err error) (*wire.TaskHandle, error) {
@@ -441,8 +460,8 @@ func TestCurrentCodexSourceRetainsAuthorityAcrossSameChatFollowup(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := taskSelectorTurns(t, s)[h.HandleId].Turn.Authority.(*profile.Source)
-	renewed := taskSelectorTurns(t, s)[next.HandleId].Turn.Authority.(*profile.Source)
+	original := s.turn(t, h.HandleId).Authority.(*profile.Source)
+	renewed := s.turn(t, next.HandleId).Authority.(*profile.Source)
 	originalGrant, originalParent := original.Joined()
 	renewedGrant, renewedParent := renewed.Joined()
 	if original == renewed || originalGrant != renewedGrant || originalParent == renewedParent {
@@ -507,7 +526,7 @@ func TestCurrentCodexSourceMissingWitnessCannotSelectOwner(t *testing.T) {
 	if h, err := s.BeginCurrentCodex(context.Background(), input); err == nil || h != nil {
 		t.Fatal("missing handoff witness selected")
 	}
-	if f.profile.retained().Tasks != 0 || len(taskSelectorTurns(t, s)) != 0 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.profile.retained().Tasks != 0 || len(s.surface.handles) != 0 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
 		t.Fatal("unqualified source acquired owner or effect")
 	}
 }

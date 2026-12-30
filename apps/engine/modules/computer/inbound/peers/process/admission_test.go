@@ -79,7 +79,7 @@ func newAdmissionFixture(t *testing.T) *admissionFixture {
 }
 
 func (f *admissionFixture) admission(operation string) *Admission {
-	return NewAdmission(operation, f.issuer, f.native, f.reservations, f.clock, &sync.Mutex{})
+	return NewAdmission(operation, execution.Borrow(f.issuer), f.native, f.reservations, f.clock, &sync.Mutex{})
 }
 
 func TestAdmissionOpensOverTheLeaseItAdmitted(t *testing.T) {
@@ -137,7 +137,7 @@ func TestAdmissionRefusalsStayContractFailures(t *testing.T) {
 func TestAdmissionWithoutAnIssuerRefusesACancelledCaller(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, want := NewAdmission("operation", (*execution.Service)(nil), nil, nil, nil, nil).Admit(ctx)
+	_, want := NewAdmission("operation", execution.Borrow(nil), nil, nil, nil, nil).Admit(ctx)
 	if want == nil {
 		t.Fatal("a nil issuer admitted")
 	}

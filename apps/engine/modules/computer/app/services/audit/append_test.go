@@ -12,9 +12,9 @@ import (
 func TestAnAnswerGivenUpDuringTheWriteLeavesTheCountToItsWriter(t *testing.T) {
 	s, store, _ := composed(t)
 	store.fail = true
-	command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, map[string]any{"outcome": "pending"})}},
-		GivenUp: func() bool { return store.appends == 1 }}
-	if result, err := s.Append(context.Background(), command); err != nil || result.Entries[0] != unknown || len(store.counters) != 0 {
+	command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, map[string]any{"outcome": "pending"})}}}
+	givenUp := func() bool { return store.appends == 1 }
+	if result, err := s.writerFor(givenUp).Append(context.Background(), command); err != nil || result.Entries[0] != unknown || len(store.counters) != 0 {
 		t.Fatal(result, err, store.counters)
 	}
 }
@@ -28,11 +28,12 @@ func TestABatchAsksWhoCountsItAfterItsLastWait(t *testing.T) {
 		s.owe(audit.Counters{UnmappedCodes: 1})
 		store.fail = true
 		saves := -1
-		command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, nil)}}, GivenUp: func() bool {
+		command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, nil)}}}
+		stalled := func() bool {
 			saves = store.saves
 			return givenUp
-		}}
-		if _, err := s.Append(context.Background(), command); err != nil || saves != 1 || store.saves != saves {
+		}
+		if _, err := s.writerFor(stalled).Append(context.Background(), command); err != nil || saves != 1 || store.saves != saves {
 			t.Fatal(err, saves, store.saves)
 		}
 		if _, err := s.Observe(context.Background(), ObserveCommand{}); err != nil {

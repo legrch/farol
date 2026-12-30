@@ -231,14 +231,11 @@ func (r *Records[M, P, S]) CheckEdit(ctx context.Context) (ledger.Refusal, error
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
 func (r *Records[M, P, S]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
 	pending := &row[M, P, S]{Workspace: edit.Workspace, Path: edit.Path, Generation: edit.Generation, Pending: true}
-	out, err := r.ledger.AdmitSettingsEdit(ctx, AdmitSettingsEditCommand[*row[M, P, S]]{OperationID: operation, Record: pending})
-	if err != nil {
-		return ledger.Frozen, nil, err
+	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, operation, pending)
+	if err != nil || refusal != ledger.Admitted {
+		return refusal, nil, err
 	}
-	if out.Refusal != ledger.Admitted {
-		return out.Refusal, nil, nil
-	}
-	return out.Refusal, admitted[M, P, S]{admission: out.Admission}, nil
+	return refusal, admitted[M, P, S]{admission: admission}, nil
 }
 
 // admitted finishes one admitted edit on its own record.
@@ -247,26 +244,23 @@ type admitted[M mutating, P supervised, S targeted] struct {
 }
 
 // Finish implements repo.SettingsAdmission. A second Finish changes nothing.
-func (a admitted[M, P, S]) Finish(ctx context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
-	_, _ = a.admission.Finish(ctx, FinishCommand[*row[M, P, S]]{Outcome: outcome,
-		Retain: func(r *row[M, P, S]) { r.Observer = observer }})
+func (a admitted[M, P, S]) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
+	_ = a.admission.finish(outcome, func(r *row[M, P, S]) { r.Observer = observer })
 }
 
 // ReadEdit judges the operation's record for the observation of edit.
-func (r *Records[M, P, S]) ReadEdit(ctx context.Context, operation string, edit ledger.Edit) (repo.SettingsRecord, error) {
+func (r *Records[M, P, S]) ReadEdit(_ context.Context, operation string, edit ledger.Edit) (repo.SettingsRecord, error) {
 	var kept repo.SettingsRecord
-	out, err := r.ledger.ReadSettingsEdit(ctx, ReadSettingsEditQuery[*row[M, P, S]]{OperationID: operation, Edit: edit,
-		Read: func(found *row[M, P, S]) { kept.Observer, kept.Failure = found.Observer, found.Failure }})
+	found, read, err := r.ledger.readSettingsEdit(operation, edit, func(found *row[M, P, S]) { kept.Observer, kept.Failure = found.Observer, found.Failure })
 	if err != nil {
 		return repo.SettingsRecord{}, err
 	}
-	kept.Found, kept.Read = out.Found, out.Read
+	kept.Found, kept.Read = found, read
 	return kept, nil
 }
 
 // SettleEdit settles the finished record of exactly edit.
-func (r *Records[M, P, S]) SettleEdit(ctx context.Context, operation string, edit ledger.Edit) error {
-	_, err := r.ledger.SettleSettingsEdit(ctx, SettleSettingsEditCommand[*row[M, P, S]]{OperationID: operation, Edit: edit,
-		Settle: func(found *row[M, P, S]) { found.Settled = true }})
+func (r *Records[M, P, S]) SettleEdit(_ context.Context, operation string, edit ledger.Edit) error {
+	_, err := r.ledger.settleSettingsEdit(operation, edit, func(found *row[M, P, S]) { found.Settled = true })
 	return err
 }

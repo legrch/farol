@@ -68,51 +68,5 @@
     ]
   },
   "exceptions": [],
-  "baseline": [
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/computer/connector.ts",
-      "detail": "File with behavior has no co-located test: connector.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/connector/client.ts",
-      "detail": "File with behavior has no co-located test: client.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/host/profile.ts",
-      "detail": "File with behavior has no co-located test: profile.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/preload.ts",
-      "detail": "File with behavior has no co-located test: preload.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/recovery/marker.ts",
-      "detail": "File with behavior has no co-located test: marker.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/resources/core.ts",
-      "detail": "File with behavior has no co-located test: core.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/resources/runtime.ts",
-      "detail": "File with behavior has no co-located test: runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/window/observer.ts",
-      "detail": "File with behavior has no co-located test: observer.test.ts"
-    }
-  ]
+  "baseline": []
 }

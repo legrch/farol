@@ -39,10 +39,6 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 func TestRefusedOwnerOperationsAnswerNoResult(t *testing.T) {
 	f := newFixture(t)
 	refusals := map[string]func() (bool, error){
-		"current": func() (bool, error) {
-			out, err := f.owner.WithCurrent(ctx, connector.WithCurrentCommand{})
-			return out == nil, err
-		},
 		"release": func() (bool, error) {
 			out, err := f.owner.Release(ctx, connector.ReleaseCommand{})
 			return out == nil, err

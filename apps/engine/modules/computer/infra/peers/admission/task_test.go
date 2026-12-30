@@ -146,7 +146,7 @@ func readonly(t *testing.T, kind, operation string) readFixture {
 	if operation == "read" {
 		capability = authority.Read
 	}
-	lease, err := admitLease(context.Background(), execution, capability)
+	lease, err := (&executionsvc.Route{Issuer: execution}).Admit(context.Background(), capability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 			f := readonly(t, kind, "read")
 			deadline := f.lease.Deadline()
 			f.clock.now = f.clock.now.Add(10 * time.Second)
-			second, err := admitLease(context.Background(), f.execution, authority.Read)
+			second, err := (&executionsvc.Route{Issuer: f.execution}).Admit(context.Background(), authority.Read)
 			if err != nil || !second.Deadline().Equal(f.clock.Now().Add(15*time.Second)) {
 				t.Fatal(err)
 			}
@@ -305,12 +305,3 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
 var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
-
-// admitLease is one Admit of kind; a lease beside a refusal stays visible.
-func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
-	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
-	if out == nil {
-		return nil, err
-	}
-	return out.Lease, err
-}

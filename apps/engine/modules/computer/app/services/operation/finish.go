@@ -1,35 +1,25 @@
 package operation
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-// FinishCommand ends the attempt. Retain, when set, keeps the attempt's
-// owner on the record in the same critical section, before the outcome.
-type FinishCommand[P Record[P]] struct {
-	Outcome ledger.Outcome
-	Retain  func(P)
-}
-
-// FinishResult reports the ended attempt.
-type FinishResult struct{}
-
-// Finish ends the pending attempt exactly once, under the ledger Gate.
-func (a *Admission[P]) Finish(_ context.Context, cmd FinishCommand[P]) (*FinishResult, error) {
+// finish ends the pending attempt exactly once, under the ledger Gate.
+// Retain runs before the outcome while the gate is held.
+func (a *Admission[P]) finish(outcome ledger.Outcome, retain func(P)) error {
 	a.gate.Lock()
 	defer a.gate.Unlock()
 	if a.finished {
-		return nil, errFinished
+		return errFinished
 	}
 	a.finished = true
-	if cmd.Retain != nil {
-		cmd.Retain(a.record)
+	if retain != nil {
+		retain(a.record)
 	}
-	a.record.Finish(cmd.Outcome)
-	return &FinishResult{}, nil
+	a.record.Finish(outcome)
+	return nil
 }
 
 // errFinished reports a second Finish of one admission.

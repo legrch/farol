@@ -46,10 +46,10 @@ func (s *Selector) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 		}
 		ids[n] = id
 	}
-	id, _, err := s.publish(ctx, capability.ProfileTurn{
+	id, err := s.publish(ctx, capability.ProfileTurn{
 		Scope:     task.CurrentBinding{OwnerID: d.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1, ParticipantID: ids[2], TurnID: ids[3]},
 		Selection: c.Selection, Authority: c.Authority, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent,
-	}, false)
+	})
 	if err != nil {
 		return nil, err
 	}

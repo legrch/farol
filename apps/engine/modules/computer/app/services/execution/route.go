@@ -99,23 +99,16 @@ func (r *Route) Admit(ctx context.Context, kind authority.Capability) (*Lease, e
 	if err := r.join(ctx); err != nil {
 		return nil, err
 	}
-	admitted, err := r.Issuer.Admit(ctx, AdmitQuery{Kind: kind})
-	if err != nil {
-		return nil, err
-	}
-	return admitted.Lease, nil
+	return r.Issuer.admit(ctx, kind, false)
 }
 
-// AdmitCatalogue joins the pre-admission step and admits one catalogue lease.
+// AdmitCatalogue joins the pre-admission step and permits an explicitly empty
+// approval without file access. Nonempty catalogues still require List.
 func (r *Route) AdmitCatalogue(ctx context.Context) (*Lease, error) {
 	if err := r.join(ctx); err != nil {
 		return nil, err
 	}
-	admitted, err := r.Issuer.AdmitCatalogue(ctx, AdmitCatalogueQuery{})
-	if err != nil {
-		return nil, err
-	}
-	return admitted.Lease, nil
+	return r.Issuer.admit(ctx, authority.List, true)
 }
 
 func (r *Route) join(ctx context.Context) error {

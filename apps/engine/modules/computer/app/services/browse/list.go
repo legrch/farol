@@ -16,7 +16,8 @@ import (
 type ListQuery struct{ WorkspaceID, RelativePath string }
 type ListResult struct {
 	WorkspaceID, RelativePath string
-	Root                      port.Root
+	Root                      string
+	RootIdentity              authority.RootIdentity
 	// WritableByOthers marks a root that other local users can write to (D49).
 	WritableByOthers bool
 	Entries          []string
@@ -116,13 +117,14 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
+	root := witnessedRoot(binding)
 	var metadata *authority.GitMetadata
 	if inspectOnly && query.RelativePath == "." {
 		// The Git layout is a second read, so it is admitted like the first.
 		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
 			return nil, err
 		}
-		if metadata, err = s.discover(ctx, witnessedRoot(binding), historyApproved); err != nil {
+		if metadata, err = s.discover(ctx, root, historyApproved); err != nil {
 			return nil, err
 		}
 	}
@@ -140,7 +142,8 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	var result *ListResult
 	err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, func() {
 		result = &ListResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
-			Root: witnessedRoot(binding), WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
+			Root: root.Path, RootIdentity: authority.RootIdentity{Device: root.Device, Inode: root.Inode},
+			WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
 			GitMetadata: metadata}
 	})
 	if err != nil {

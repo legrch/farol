@@ -41,12 +41,12 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 		t.Fatal(err)
 	}
 	s := p.selector.surface
-	record := taskSelectorTurns(t, p.selector)[h.HandleId]
+	turn := p.selector.turn(t, h.HandleId)
 	first := s.handles[h.HandleId]
-	scope := record.Turn.Scope
+	scope := turn.Scope
 	owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
 	client := owned.Client
-	if first == nil || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
+	if first == nil || scope.TaskEpoch != 1 || codexclient.SelectedProfile(turn.Selection).Selection != before.Selection || turn.Parent != task.Parent(p.input.Parent) || p.f.route(t, scope).Selection() != scope || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
@@ -75,7 +75,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextScope := taskSelectorTurns(t, p.selector)[next.HandleId].Turn.Scope
+	nextScope := p.selector.turn(t, next.HandleId).Scope
 	expectedScope := scope
 	expectedScope.TaskEpoch = 2
 	expectedScope.TurnID = nextScope.TurnID
@@ -185,7 +185,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			}
 			s := p.selector.surface
 			first := s.handles[h.HandleId]
-			scope := taskSelectorTurns(t, p.selector)[h.HandleId].Turn.Scope
+			scope := p.selector.turn(t, h.HandleId).Scope
 			owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
 			client := owned.Client
 			methods := s.Methods()

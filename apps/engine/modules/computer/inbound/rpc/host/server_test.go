@@ -82,11 +82,11 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	}
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
-	quieted, err := s.owner.Quiet(context.Background(), app.QuietCommand{})
-	if err != nil || quieted.Release == nil {
-		t.Fatal("still entered", err)
+	release, ok := (app.Desktop{Owner: s.owner}).Quiet()
+	if !ok || release == nil {
+		t.Fatal("still entered")
 	}
-	defer quieted.Release()
+	defer release()
 	s.ok("computer.desktop.enter", `{"kind":"codex-host-task","operationId":"next"}`, `{"admission":"busy"}`)
 }
 

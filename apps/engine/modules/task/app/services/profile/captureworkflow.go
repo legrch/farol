@@ -3,7 +3,6 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 )
@@ -15,7 +14,6 @@ type CaptureCommand struct {
 	ChatHandle string
 	Parent     task.Parent
 	Capacity   int
-	Composer   capability.WorkflowComposer
 }
 
 // CaptureWorkflow captures immutable associations. It never selects a Task turn,
@@ -25,7 +23,7 @@ func CaptureWorkflow(ctx context.Context, s *Service, d WorkflowDependencies, c 
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
-	if !s.d.Bound() || len(c.Scope) == 0 || len(c.Scope) > wf.MaxSteps || c.Capacity < 1 || c.Capacity > maxCapacity || s.d.Missing(c.Composer) || !task.ID(c.Parent.ThreadID) || !task.ID(c.Parent.TurnID) {
+	if !s.d.Bound() || len(c.Scope) == 0 || len(c.Scope) > wf.MaxSteps || c.Capacity < 1 || c.Capacity > maxCapacity || s.d.Missing(d.Composer) || !task.ID(c.Parent.ThreadID) || !task.ID(c.Parent.TurnID) {
 		return nil, wf.ErrWorkflowInvalid
 	}
 	chat, err := d.Chats(c.ChatHandle)
@@ -68,7 +66,7 @@ func CaptureWorkflow(ctx context.Context, s *Service, d WorkflowDependencies, c 
 	if err = w.Recheck(ctx, wf.Parent(c.Parent)); err != nil {
 		return nil, err
 	}
-	w.runner, err = d.Runners(store, w, c.Composer, w, c.Capacity)
+	w.runner, err = d.Runners(store, w, d.Composer, w, c.Capacity)
 	if err != nil {
 		return nil, err
 	}

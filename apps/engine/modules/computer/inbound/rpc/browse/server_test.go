@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -39,7 +39,7 @@ func (f *folders) List(_ context.Context, q service.SettingsListQuery) (*service
 }
 
 func listed() service.ListResult {
-	return service.ListResult{WorkspaceID: "work", RelativePath: ".", Root: port.Root{Path: "/disposable", Device: "1", Inode: "2"}, Entries: []string{"note.md", "a & b/"}, Truncated: true}
+	return service.ListResult{WorkspaceID: "work", RelativePath: ".", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Entries: []string{"note.md", "a & b/"}, Truncated: true}
 }
 
 // served is the desktop's method over owner, opened as boot does.

@@ -40,7 +40,7 @@ func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T)
 	if err != nil || source.follows != 1 || source.available != nil {
 		t.Fatal(out, err, source.available)
 	}
-	if got := f.turns(t)[out.HandleID].Turn; got.Selection != in.Selection {
+	if got := f.selector.turns[out.HandleID].turn; got.Selection != in.Selection {
 		t.Fatal("published selection lost", got)
 	} else if _, joined := got.Authority.(*Source); !joined {
 		t.Fatal("published authority was not joined to its parent")

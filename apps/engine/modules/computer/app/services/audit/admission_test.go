@@ -14,7 +14,7 @@ func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
 	_, b := s.Label(ctx, LabelCommand{})
 	_, c := s.Flush(ctx, FlushCommand{})
 	_, d := s.Snapshot(ctx, SnapshotQuery{})
-	_, e := s.Lookup(ctx, LookupQuery{})
+	_, e := s.lookup(ctx, LookupQuery{}, nil)
 	_, f := s.Observe(ctx, ObserveCommand{})
 	_, g := s.Stop(ctx, StopCommand{})
 	_, h := s.Stopped(ctx, StoppedCommand{})

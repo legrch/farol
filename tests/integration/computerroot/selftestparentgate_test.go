@@ -242,6 +242,5 @@ func finishParent(v *selftestsvc.Service, uncertain bool) {
 }
 
 func finishMarker(v *selftestsvc.Service, ctx context.Context, publish func()) bool {
-	out, _ := v.FinishMarker(ctx, selftestsvc.FinishMarkerCommand{Publish: publish})
-	return out.Published
+	return selftestsvc.FixtureOf(v).FinishMarker(ctx, publish)
 }

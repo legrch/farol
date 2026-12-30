@@ -41,7 +41,7 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 				follow, sendErr := s.surface.handles[next.HandleId].Continue(ctx, "foreign-follow", TaskIngressContinueRequest{DispatchID: "create", Message: "must never use unrelated Chat authority"})
 				t.Fatalf("foreign Chat task selected: receipt=%+v error=%v threadStarts=%d turnStarts=%d", follow, sendErr, f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
 			}
-			if f.profile.retained().Routes != routes || len(taskSelectorTurns(t, s)) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+			if f.profile.retained().Routes != routes || len(s.surface.handles) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("foreign parent changed scope or provider effects")
 			}
 		})

@@ -22,14 +22,14 @@ func TestAdmitSettingsEditInsertsThenClaimsOutsideLedgerGate(t *testing.T) {
 		seen = LedgerFixtureOf(h.ledger).Records()["op"] == r && r.pending
 		return false
 	}
-	out, err := admit(h, "op", r)
-	if err != nil || out.Refusal != ledger.Admitted || out.Admission == nil || !seen {
-		t.Fatal("claim ran before the pending record was inserted", out, err, seen)
+	refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r)
+	if err != nil || refusal != ledger.Admitted || admission == nil || !seen {
+		t.Fatal("claim ran before the pending record was inserted", admission, err, seen)
 	}
 	if FixtureOf(h.claims).State("op") != fence.Pending {
 		t.Fatal("admission did not claim")
 	}
-	if _, err := out.Admission.Finish(context.Background(), FinishCommand[*record]{Outcome: ledger.Outcome{Settled: true}}); err != nil || r.pending || !r.settled {
+	if err := admission.finish(ledger.Outcome{Settled: true}, nil); err != nil || r.pending || !r.settled {
 		t.Fatal(err, r)
 	}
 }
@@ -37,25 +37,24 @@ func TestAdmitSettingsEditInsertsThenClaimsOutsideLedgerGate(t *testing.T) {
 func TestAdmissionFinishesOnce(t *testing.T) {
 	h := newHarness(t)
 	r := &record{pending: true}
-	out, err := admit(h, "op", r)
+	_, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	failure := errors.New("unsettled")
 	retained := false
-	if _, err := out.Admission.Finish(context.Background(), FinishCommand[*record]{Outcome: ledger.Outcome{Failure: failure},
-		Retain: func(got *record) {
-			if !h.gate.held.Load() || got != r || !r.pending {
-				t.Error("retain ran outside the gate or after the outcome")
-			}
-			r.owner, retained = "contract", true
-		}}); err != nil {
+	if err := admission.finish(ledger.Outcome{Failure: failure}, func(got *record) {
+		if !h.gate.held.Load() || got != r || !r.pending {
+			t.Error("retain ran outside the gate or after the outcome")
+		}
+		r.owner, retained = "contract", true
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if !retained || r.pending || r.settled || r.failure != failure || r.owner != "contract" {
 		t.Fatal(r)
 	}
-	if _, err := out.Admission.Finish(context.Background(), FinishCommand[*record]{Outcome: ledger.Outcome{Settled: true}}); !errors.Is(err, errFinished) || r.settled {
+	if err := admission.finish(ledger.Outcome{Settled: true}, nil); !errors.Is(err, errFinished) || r.settled {
 		t.Fatal("second finish changed the outcome", err, r)
 	}
 }
@@ -65,16 +64,16 @@ func TestAdmissionFinishesOnce(t *testing.T) {
 func TestAdmitSettingsEditNeverRetriesUnsettledOutcome(t *testing.T) {
 	h := newHarness(t)
 	r := &record{pending: true}
-	out, err := admit(h, "op", r)
-	if err != nil || out.Admission == nil {
-		t.Fatal(out, err)
+	_, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r)
+	if err != nil || admission == nil {
+		t.Fatal(admission, err)
 	}
 	lost := errors.New("outcome unknown")
-	if _, err := out.Admission.Finish(context.Background(), FinishCommand[*record]{Outcome: ledger.Outcome{Failure: lost}}); err != nil {
+	if err := admission.finish(ledger.Outcome{Failure: lost}, nil); err != nil {
 		t.Fatal(err)
 	}
-	again, err := admit(h, "op", &record{pending: true})
-	if err != nil || again.Refusal != ledger.Exists || again.Admission != nil {
+	again, retry, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
+	if err != nil || again != ledger.Exists || retry != nil {
 		t.Fatal("unknown outcome was retried", again, err)
 	}
 	if LedgerFixtureOf(h.ledger).Records()["op"] != r || r.pending || r.settled || r.failure != lost || FixtureOf(h.claims).Len() != 1 {

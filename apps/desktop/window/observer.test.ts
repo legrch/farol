@@ -5,8 +5,8 @@ import {
   type E2EWindowLifetimeFrame,
   type E2EWindowObserverPorts,
   type WindowPort,
-} from "../../apps/desktop/window/observer.ts";
-import { windowFixture } from "../support/window.ts";
+} from "./observer.ts";
+import { windowFixture } from "../../../tests/support/window.ts";
 
 function observerFixture(overrides: Partial<E2EWindowObserverPorts> = {}) {
   const frames: E2EWindowLifetimeFrame[] = [];
