@@ -33,7 +33,7 @@ let adapter: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
   adapter = await buildComputerMcp();
 }, 300_000);
-afterAll(() => adapter.remove());
+afterAll(() => adapter?.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {

@@ -23,7 +23,7 @@ it("keeps identity and witness configuration attested, never test exemptions", (
   }
 });
 
-it("pins the controller exceptions to the eight approved test files", () => {
+it("pins the controller exceptions to the nine approved test files", () => {
   expect(EXACT_PACKAGE_WITNESSES).toHaveLength(1);
   expect([...EXACT_PACKAGE_WITNESSES[0].testInputs].sort()).toEqual([
     "tests/e2e/go-computer-mcp.diagnostics.ts",
@@ -33,6 +33,7 @@ it("pins the controller exceptions to the eight approved test files", () => {
     "tests/engine/authority.ts",
     "tests/fixtures/ordinary-git-environment.mjs",
     "tests/support/connect.ts",
+    "tests/support/launch.ts",
     "tests/support/settings.ts",
   ]);
 });

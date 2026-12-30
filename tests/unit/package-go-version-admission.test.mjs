@@ -3,6 +3,8 @@ import {
   BUILD_ENTRIES,
   LEGACY_BUILD_ENTRIES,
 } from "../../tooling/build-contract.mjs";
+import { BRAND_RESOURCES } from "../../tooling/brand-contract.mjs";
+import { TUNNEL_CLIENT_ENTRIES } from "../../apps/desktop/connector/client.ts";
 import { GO_CORE_ENTRIES } from "../../tooling/go-core-artifact.mjs";
 import { TREE_DIGEST_VERSION } from "../../tooling/artifact-digest.mjs";
 import {
@@ -87,6 +89,13 @@ beforeEach(() => {
     });
   }
 });
+
+// What a schema 6 package was built with, listed here apart from the verifier.
+const schema6Entries = [
+  ...LEGACY_BUILD_ENTRIES,
+  ...TUNNEL_CLIENT_ENTRIES,
+  ...BRAND_RESOURCES.map((resource) => resource.output),
+];
 
 function withoutEntries(...removed) {
   return [...BUILD_ENTRIES, ...GO_CORE_ENTRIES].filter(
@@ -262,15 +271,35 @@ describe("shared package Go version admission", () => {
       "PACKAGE_RESOURCE_SET_INVALID",
     ],
     [
+      "resource set with the removed tool server",
+      [...BUILD_ENTRIES, ...GO_CORE_ENTRIES, "computer-mcp.cjs"],
+      { schema: 4 },
+      "PACKAGE_RESOURCE_SET_INVALID",
+    ],
+    [
+      "schema 6 original resource set",
+      schema6Entries,
+      { schema: 3 },
+      "PACKAGE_EMBEDDED_ATTESTATION_INVALID",
+      [6, historicalVersion],
+    ],
+    [
+      "schema 6 resource set without the tool server",
+      schema6Entries.filter((entry) => entry !== "computer-mcp.cjs"),
+      { schema: 3 },
+      "PACKAGE_RESOURCE_SET_INVALID",
+      [6, historicalVersion],
+    ],
+    [
       "unattested Go manifest",
       [...BUILD_ENTRIES, ...GO_CORE_ENTRIES],
       { schema: 4 },
       "PACKAGE_EMBEDDED_ATTESTATION_INVALID",
     ],
   ])(
-    "schema 7 proceeds to the existing %s guard",
-    async (_label, entries, embedded, code) => {
-      const input = fixture();
+    "a package proceeds to the existing %s guard",
+    async (_label, entries, embedded, code, generation = []) => {
+      const input = fixture(...generation);
       observations.treeDigest.mockResolvedValue(input.artifact.artifactSha256);
       observations.readdir.mockImplementation(async (file) => {
         if (file === contents)

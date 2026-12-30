@@ -19,7 +19,7 @@ let built: Awaited<ReturnType<typeof buildComputerMcp>>;
 beforeAll(async () => {
   built = await buildComputerMcp();
 }, 300_000);
-afterAll(() => built.remove());
+afterAll(() => built?.remove());
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {

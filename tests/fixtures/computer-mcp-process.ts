@@ -19,15 +19,18 @@ export type Command = readonly [program: string, ...args: string[]];
 export async function buildComputerMcp() {
   const built = fs.mkdtempSync(path.join(os.tmpdir(), "farol-computer-mcp-"));
   const binary = path.join(built, "farol");
-  await promisify(execFile)(
-    "go",
-    ["build", "-o", binary, "./apps/engine/cmd/farol"],
-    { cwd: path.resolve(import.meta.dirname, "../..") },
-  );
-  return {
-    command: [binary, "computer-mcp"] satisfies Command,
-    remove: () => fs.rmSync(built, { recursive: true, force: true }),
-  };
+  const remove = () => fs.rmSync(built, { recursive: true, force: true });
+  try {
+    await promisify(execFile)(
+      "go",
+      ["build", "-o", binary, "./apps/engine/cmd/farol"],
+      { cwd: path.resolve(import.meta.dirname, "../..") },
+    );
+  } catch (error) {
+    remove();
+    throw error;
+  }
+  return { command: [binary, "computer-mcp"] satisfies Command, remove };
 }
 
 type Closing = (() => unknown)[];

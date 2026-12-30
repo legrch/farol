@@ -57,6 +57,16 @@ export const BUILD_ENTRIES = Object.freeze(
   ].sort(),
 );
 
+// A schema 6 package, branded and without the Go core, keeps the set of its
+// time: the JavaScript tool server, the tunnel client and the brand resources.
+export const BRANDED_BUILD_ENTRIES = Object.freeze(
+  [
+    ...LEGACY_BUILD_ENTRIES,
+    ...TUNNEL_CLIENT_ENTRIES,
+    ...BRAND_RESOURCES.map((resource) => resource.output),
+  ].sort(),
+);
+
 const CAPABILITY_BOUNDARY_ENTRIES = Object.freeze([
   "main.cjs",
   "preload.cjs",
