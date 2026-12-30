@@ -279,7 +279,14 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 		"chosen again":         {nil, "/x/codex"},
 		"forgotten":            {nil, ""},
 	} {
-		s, _, p, _ := choosing(t, chosenCodex(t))
+		original := chosenCodex(t)
+		before := settings.SavedCodexOf(original)
+		s, w, p, _ := choosing(t, original)
+		verifiedAt, err := time.Parse(time.RFC3339Nano, before.VerifiedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.now = verifiedAt
 		p.answer, p.fails = handing("/x/codex", chosenDigest), row.fails
 		checked := pick(t, s, "")
 		if p.asked.Path != "/x/codex" || p.asked.Expected != nil {
@@ -289,7 +296,13 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 			outcome(t, change(t, s, clearCodex), Done, "")
 		} else {
 			p.answer, p.fails = handing(row.path, chosenDigest), nil
-			saves(t, pick(t, s, row.path))
+			next := saves(t, pick(t, s, row.path))
+			if row.path == before.Path {
+				after := settings.SavedCodexOf(next)
+				if after.Path != before.Path || after.VerifiedAt != before.VerifiedAt || after.Generation <= before.Generation {
+					t.Fatalf("expected only generation to advance: %+v to %+v", before, after)
+				}
+			}
 		}
 		saved, controls := s.held, provenOf(t, s)
 		if checked.Unchanged != nil && checked.Unchanged(t.Context()) {

@@ -139,12 +139,18 @@ func (s *OwnerObserver) Observe(ctx context.Context, r OwnerObservation) (*Owner
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
-	record, publication, err := s.retained.inspect(nil)
+	record, publication, err := s.retained.lookup()
 	if err != nil {
 		return nil, err
 	}
+	if ctx.Err() != nil {
+		return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
+	}
 	if record == nil {
 		loaded, err := s.records.Load(ctx, s.selected.identity())
+		if ctx.Err() != nil {
+			return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
+		}
 		if err != nil {
 			return nil, storeUnavailable()
 		}

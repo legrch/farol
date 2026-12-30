@@ -46,6 +46,26 @@ func TestAttemptRetainsTheOnlyResult(t *testing.T) {
 	}
 }
 
+func TestAttemptSnapshotsClassifiedFailure(t *testing.T) {
+	var a Attempt
+	b := mutation.Binding{}
+	a.Begin(b)
+	supplied := authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store")
+	want := *supplied
+	_, _, returned := a.Finish(nil, "", supplied)
+	supplied.Code = "WORKSPACE_MUTATION_CONFLICT"
+	_, _, observed := a.Inspect(nil)
+	if got := observed.(*authority.Failure); *got != want {
+		t.Errorf("supplied error changed retained failure: %+v", *got)
+	}
+	returned.(*authority.Failure).Source = "caller"
+	observed.(*authority.Failure).Retry = "changed"
+	_, _, again := a.Begin(b)
+	if got := again.(*authority.Failure); *got != want {
+		t.Fatalf("returned error changed retained failure: %+v", *got)
+	}
+}
+
 func TestAttemptFencesALostClaim(t *testing.T) {
 	var a Attempt
 	b := mutation.Binding{}

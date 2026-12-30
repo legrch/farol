@@ -395,6 +395,11 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			if err != nil || out == nil || out.Phase != "outcome_unknown" || f.store.record.Phase() != state.Prepared {
 				t.Fatal("prepared observer changed peer", err)
 			}
+			f.store.record = nil
+			out, err = observer.Observe(t.Context(), ConnectorObservation{"work", "note.md"})
+			if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
+				t.Fatalf("lost prepared observation: %#v %v", out, err)
+			}
 			b := prepared.Binding()
 			switch mode {
 			case "origin-runtime":
@@ -428,7 +433,7 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 				requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 			}
 			original, _, inspectErr := f.connector.engine.inspect(prepared)
-			if inspectErr != nil || original == nil || original.Binding() != prepared.Binding() || guard.calls != 4 || f.store.loads != 2 || f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
+			if inspectErr != nil || original == nil || original.Binding() != prepared.Binding() || guard.calls != 6 || f.store.loads != 3 || f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
 				t.Fatal("prepared observation rebound, published or executed")
 			}
 		})

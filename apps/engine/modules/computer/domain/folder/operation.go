@@ -39,7 +39,7 @@ func (a *Attempt) Finish(record *mutation.State, publication string, err error) 
 	}
 	switch {
 	case err != nil:
-		a.blocked = err
+		a.blocked = copyFailure(err)
 	case record == nil || record.Binding() != *a.binding:
 		a.blocked = authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store")
 	default:
@@ -54,20 +54,36 @@ func (a *Attempt) answer() (*mutation.State, string, error) {
 		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	}
 	if a.record == nil {
-		return nil, "", a.blocked
+		return nil, "", copyFailure(a.blocked)
 	}
 	copy := a.record.Clone()
 	return &copy, a.publication, nil
+}
+
+func copyFailure(err error) error {
+	if failure, ok := err.(*authority.Failure); ok && failure != nil {
+		copy := *failure
+		return &copy
+	}
+	return err
+}
+
+// Lookup leaves prepared attempts open for a peer completion in the journal.
+func (a *Attempt) Lookup() (*mutation.State, string, error) {
+	if a.record != nil && a.record.Phase() == mutation.Prepared {
+		return nil, "", nil
+	}
+	return a.answer()
 }
 
 // Inspect prefers the sole retained result over disk. A peer can finish
 // a prepared write, but only under the exact binding we originally saw.
 func (a *Attempt) Inspect(loaded *mutation.State) (*mutation.State, string, error) {
 	record, publication, err := a.answer()
-	if err != nil || record != nil && record.Phase() != mutation.Prepared {
+	if err != nil || loaded == nil || record != nil && record.Phase() != mutation.Prepared {
 		return record, publication, err
 	}
-	if loaded != nil && a.binding != nil && loaded.Binding() != *a.binding {
+	if a.binding != nil && loaded.Binding() != *a.binding {
 		return nil, "", conflict()
 	}
 	return loaded, "durable", nil

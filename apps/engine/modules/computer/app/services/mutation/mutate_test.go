@@ -270,11 +270,28 @@ func (d sizedDigest) RequestSize(in client.MutationDigestInput) (int, error) {
 	return d.size, d.err
 }
 
+type versionDigest struct {
+	sized, digested string
+}
+
+func (d *versionDigest) RequestSize(in client.MutationDigestInput) (int, error) {
+	d.sized = *in.Operation.(domain.Write).ExpectedSHA256
+	return 0, nil
+}
+
+func (d *versionDigest) Digest(in client.MutationDigestInput) (string, error) {
+	d.digested = *in.Operation.(domain.Write).ExpectedSHA256
+	return d.digested, nil
+}
+
 // The lease callback can run after sizing and before the durable claim.
 func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	h := newMutationHarness(t)
 	before := strings.Repeat("a", 64)
 	hash := before
+	digest := &versionDigest{}
+	h.d.Digester = digest
+	h.c = NewConnector(h.d)
 	cmd := h.command("op")
 	cmd.Request.Operation = Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
@@ -287,6 +304,9 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	out, err := For(h.c, h.slot).Mutate(context.Background(), cmd)
 	if err != nil || out.Response.Phase != "completed" || hash == before || h.f.native.calls != 1 || h.f.store.admissions != 1 {
 		t.Fatal(out, err)
+	}
+	if digest.sized != before || digest.digested != before || h.f.store.record.Binding().RequestDigest != before {
+		t.Fatalf("sized %s, digested %s, admitted %s", digest.sized, digest.digested, h.f.store.record.Binding().RequestDigest)
 	}
 }
 

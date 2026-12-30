@@ -73,6 +73,19 @@ func (s *ConnectorObserver) authorized(ctx context.Context, r ConnectorObservati
 	return inspected
 }
 
+// lookup checks for a final answer before reading the journal.
+func (s *Service) lookup() (*state.State, string, error) {
+	if s == nil {
+		return nil, "", nil
+	}
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	if s.cleaning {
+		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
+	}
+	return s.attempt.Lookup()
+}
+
 // inspect reconciles a cold read with the attempt under its gate. A result
 // retained while the load was in flight wins over the disk copy.
 func (s *Service) inspect(loaded *state.State) (*state.State, string, error) {
@@ -94,7 +107,7 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 	if err := s.authorized(ctx, r, nil); err != nil {
 		return nil, err
 	}
-	record, _, err := s.retained.inspect(nil)
+	record, _, err := s.retained.lookup()
 	if err != nil {
 		return nil, err
 	}
