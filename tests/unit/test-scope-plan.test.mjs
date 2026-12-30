@@ -252,6 +252,12 @@ describe("source test scopes", () => {
     );
   });
 
+  it("runs the tests of the shared Go fixtures as Go integration packages", () => {
+    const next = classifyTests([...files, "tests/support/x/x_test.go"]);
+    expect(next.goIntegration).toContain("./tests/support/x");
+    expect(next.goUnit).not.toContain("./tests/support/x");
+  });
+
   it("bounds each serial integration group without dropping or repeating a file", () => {
     const suites = planTests("integration", files).suites.filter(
       (suite) => suite.runner === "vitest",
