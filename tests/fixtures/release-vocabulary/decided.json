@@ -228,6 +228,10 @@
       "added": ["MODEL_CONFIG_ROLLBACK_UNKNOWN"]
     },
     {
+      "why": "The state of a published selection that only reads saved agent answers. It is held in memory and no operation ends with it; a row of the log never carries it.",
+      "added": ["journal"]
+    },
+    {
       "why": "The engine refuses its handshake before it can record the desktop's hub.start result. The host reports the code in its existing startup notice. The previous release skips and counts any row with a code it does not know.",
       "added": [
         "FRESH_SESSION_CLAIM_BUSY",
