@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -168,7 +169,7 @@ func newAdmissions() (*hostservice.Service, *admission.Slot) {
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
 func (r *nativeRuntime) startConnection(area *authorityArea) error {
-	area.facts = hostservice.Desktop{Owner: r.desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(r.contexts)}
+	area.facts = hostservice.Desktop{Owner: r.desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(contextct.New(r.contexts))}
 	area.compose()
 	r.reserving.Authority, r.client = area.authority, area.tunnel
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()

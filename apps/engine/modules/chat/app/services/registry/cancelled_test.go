@@ -1,0 +1,52 @@
+package registry
+
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+)
+
+func TestATicketWritesOnce(t *testing.T) {
+	w, id := running(t)
+	ticket := w.ticket(id)
+	if err := w.cancelled(ticket, turn.CancelUnknown); err != nil {
+		t.Fatal(err)
+	}
+	refused(t, w.cancelled(ticket, turn.CancelConfirmed), conversation.ErrStale)
+	w.lifecycle(id, conversation.Unknown)
+	refused(t, w.cancelled("never issued", turn.CancelConfirmed), conversation.ErrStale)
+}
+
+func TestANewerTicketReplacesTheOlder(t *testing.T) {
+	w, id := running(t)
+	older, newer := w.ticket(id), w.ticket(id)
+	refused(t, w.cancelled(older, turn.CancelConfirmed), conversation.ErrStale)
+	if err := w.cancelled(newer, turn.CancelConfirmed); err != nil {
+		t.Fatal(err)
+	}
+	w.lifecycle(id, conversation.Cancelled)
+}
+
+func TestARefusedResultKeepsItsTicket(t *testing.T) {
+	w, id := running(t)
+	ticket := w.ticket(id)
+	w.disk.next = func(conversation.Stored) error { return unsaved }
+	refused(t, w.cancelled(ticket, turn.CancelConfirmed), ErrUnavailable)
+	w.lifecycle(id, conversation.Running)
+	refused(t, w.cancelled(ticket, "other"), conversation.ErrValue)
+	if err := w.cancelled(ticket, turn.CancelConfirmed); err != nil {
+		t.Fatal(err)
+	}
+	w.lifecycle(id, conversation.Cancelled)
+}
+
+func TestTheTicketOfAClosedTaskIsGone(t *testing.T) {
+	w, id := running(t)
+	ticket := w.ticket(id)
+	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)}))
+	refused(t, w.cancelled(ticket, turn.CancelConfirmed), conversation.ErrStale)
+	if len(w.s.tickets) != 0 {
+		t.Fatal(w.s.tickets)
+	}
+}

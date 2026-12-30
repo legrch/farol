@@ -30,6 +30,282 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Live task file and promotion lease
+
+Chat owns the live ChatGPT tabs (`domain/conversation`), their rules and
+`live-tasks/live-tasks.json`. A cancellation names the exact admission in
+`domain/turn/cancel.go`. The desktop calls `task.registry.*` to read and update the tabs. `host/startup/lease.ts`
+does the desktop's share of the promotion lease.
+
+`apps/desktop/bridge/task/registry.ts` is the client of those methods. It sends each
+command once and answers done, refused, unavailable or unknown; after an unknown
+it reads once and offers what it saw, without calling that durable. It holds the
+state in the product's shape and the registry's order, never takes an older
+revision, and reads again when the revision moved by anything but what the
+answered task shows. `tests/contract/task-registry.test.ts` holds the client, and
+the desktop tests' fake of the registry, to the real service through
+`tests/fixtures/task-registry`, on macOS and Linux.
+
+Every change of a task in the desktop goes through one interface, `TaskOwner`
+(`apps/desktop/task/owner.ts`), and `apps/desktop/task/remote.ts` implements the
+desktop's owner of it over that client. A caller names a task by the `taskId`
+and `turnId` it took before its first await and handles all four answers. The remote owner keeps no rule of its own:
+
+- One command is sent at a time, in call order; a display read does not wait.
+  A command asked for after the client is lost, or after Quit took the last one,
+  is answered `unavailable` and never sent.
+- What it shows is what Go last answered, published after the answer, never
+  before.
+- A Cancel's result, or an observed window, activity or
+  conversation that certainly was not stored (refused with
+  `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
+  order and in the same queue, before the next command of that task and before
+  Quit's drain, until Go stores it or refuses it as no
+  longer of the task. A later conversation report replaces the owed one. A
+  later activity or window report replaces owed ones only after the last owed
+  Cancel result: `running`, `outcome_unknown` and a failed window
+  every one of its kind, an idle or opened one only one like it. So a task owes
+  few reports. While it owes any, a new report joins behind them. While a Cancel's result is owed, no other Cancel of the task is
+  asked for: it is answered `TASK_STATE_UNAVAILABLE` and nothing is clicked.
+- A task that owes a report, or whose report was answered unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
+  is for display only and makes no command legal. The revision it publishes is
+  Go's plus one for every such change. Closing the task forgets both.
+- `open` builds the routes of the stored tasks, all or none. With no Go core, or
+  where open is refused, there are no tasks and every command is
+  `unavailable` with `TASK_STATE_UNAVAILABLE`. An open that certainly gave none
+  is asked for again by a later read, judgement or command, one at a time and no
+  sooner than 5 s after the last; an unknown one is not repeated. Only the open
+  of the start selects the first task. The command
+  that asks may itself still be refused, and what else a start does with the
+  tasks, the context reconcile among it, is not repeated.
+- When a new Go core takes over, the desktop includes any unsent cancellation
+  result in `open`, with the task's `taskId` and `turnId`. A refused or unavailable
+  open leaves the result for a later open. After success or an unknown answer
+  the desktop never sends that result again. Even after success, the old page
+  shows `outcome_unknown` until the desktop restores the routes and adopts the
+  new state. If route creation fails, a later open can rebuild the missing routes
+  without repeating the cancellation.
+- Each retained task keeps its page. The desktop removes routes for tasks that
+  disappeared and moves a lost selection to the first remaining task, if any.
+  At takeover it clears earlier doubts and sends any owed conversation address
+  and activity after the cancellation, skipping activity for a task whose
+  outcome is unknown. A command for the previous core gets `unavailable`.
+- A task's route reports the conversation its page shows and clears it on the
+  home page only. A window closed on another page that is no conversation, such
+  as a sign-in page, leaves the stored one.
+
+Whether a task command goes on is Go's (`domain/conversation/command.go`,
+`task.registry.steps`). The desktop sends what only it knows: whether it takes
+work, shows fixtures, holds its one task mutation or can write tasks; for a
+create whether a page can be made and the ready settings show ChatGPT as
+configured, reachable and verified with a known outcome
+(`apps/desktop/chat/startup/outcome.ts`). For a close it reports
+whether the task's page is in use or already closing; for a Cancel whether the
+task has a page. Go judges them with the
+tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
+and answers the refusal or the steps in order; it changes nothing. No answer is
+`TASK_STATE_UNAVAILABLE`, and no step is taken, except that an open desktop
+whose core is gone still shows a held task's page on `task.activate`, which
+stores nothing; a live core's unreadable answer shows none. The desktop takes an
+answer only where it is one of that command's whole plans
+(`tests/fixtures/task-command-plans.json`, held by both sides) that the facts it
+sent and the tasks it holds allow. It removes nothing private before the task's
+removal is done, and clears nothing of a task it holds. A close is named whole, so a
+core lost after the removal leaves the context reported as kept while the
+route still goes; a removal that is not proven stops it there. The desktop
+keeps the mutation gate.
+
+Quit waits, within one deadline, for the queued commands, sends
+`task.registry.drain` as the last one, waits for a recovery under way, and only
+then closes the core. A save that
+did not end, a lost answer and a report still owed are recorded as unconfirmed,
+`live-task-saves`. A Cancel of a page's work takes a ticket; the
+route is asked for the page-turn epoch the Cancel saw and clicks nothing at
+another one, nor, where no turn names the
+conversation, on a page that replaced the one it was asked on. While the ticket is out, the route
+holds that turn's Send if it has not left yet: a ticket stops the turn unsent,
+and a refused or unanswered one lets it go on.
+
+`app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
+explicit absolute directory. It reads and writes `live-tasks.json` with the modes,
+schema 1 and bytes of the desktop's earlier TypeScript writer, with no version
+change and no second file, so a build from before the switch reads it.
+
+`Own` creates the directory, opens it and takes an exclusive kernel lock on that
+open directory, with no lock file: one owner at a time. Another owner, in this
+process or another, is the value `busy` after 21 attempts 5 ms apart, because a
+lock that was just released can look taken for a moment. The owner loads, saves and confirms, and holds the lock until `Close` or the end of
+the process. A save is refused once the path no longer names the held directory.
+A build from before the switch takes no such lock: only one of the two may run
+over a profile at a time.
+The file is held to `tests/fixtures/live-task-registry-corpus.json`. A file of more
+than 128 KiB is refused on read; the domain's limits keep the largest legal
+state at 101,853 bytes, so a save has no size to refuse. A refused file is
+neither repaired nor replaced by the load.
+
+One difference remains: the domain's address rule is looser than the URL parser
+TypeScript uses. Go takes what IDNA refuses in a non-ASCII or `xn--` host, a
+non-ASCII host that ends in a number and is no IPv4 address, and whatever follows
+a scheme other than `http`, `https`, `ws`, `wss` and `ftp`, `file` included. The
+rule therefore does not stand in for that parser: the caller of
+`task.registry.observe` must pass only addresses that the browser parser
+accepted, as the schema says, or the TypeScript readers may be unable to read the
+file.
+
+A save checks the target, writes and syncs `.live-tasks.json.<uuid>.tmp`,
+verifies the caller's lease hold if one was given, renames and syncs the
+directory. It has three answers:
+
+| Answer                    | Meaning                                                          |
+| ------------------------- | ---------------------------------------------------------------- |
+| no error                  | renamed, and the directory is synced                             |
+| `repo.ErrRegistryUnsaved` | the old state is certainly still stored                          |
+| `repo.ErrRegistryUnknown` | the new state may be stored; a caller must never call it refused |
+
+After a failed rename or directory sync it reads the target again. A temporary
+file left by a killed process stays: no reader looks at it
+and nothing sweeps it.
+
+`Confirm` settles an unknown save. It reads the target on the held directory and,
+only where it is the new state, syncs the directory. No error means stored and
+durable, `ErrRegistryUnsaved` that the old state is still there, and
+`ErrRegistryUnknown` that neither is proven. A state that can be read and not
+synced is unknown: a crash may still lose it.
+
+`app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
+over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
+kernel lock of `host/startup/lease.ts`. Another holder, in this process or another, is
+the value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file
+with the locked one,
+`Release` empties the record and closes without removing the file, and a holder
+that dies loses the lock. `tests/integration/lease` holds it against the
+TypeScript lease run from source; it needs macOS and Node 24 and skips
+otherwise. The hosted `native` job runs it through `task test:core:native`; on
+Linux the `portable_core_rest` job skips it. Both packages build for macOS and
+Linux and answer unavailable elsewhere.
+
+## Live task service and its desktop methods
+
+`app/services/registry` is the one owner of the live tasks of a run, and of the
+stored file from `open` to the end of the run. It holds the
+committed state in memory and takes one change at a time: the domain gives the
+next state, the repository saves it, and only then is it what the service holds
+and answers. A change that leaves the file as it is saves nothing. The adapter is
+`inbound/rpc/registry`, under the contract `api/proto/chat/v1/registry.proto`; no
+`task.registry.*` method is concurrent, so their answers leave in the order of
+their revisions.
+
+`task.context.recover` and `task.context.delete` are the two that are concurrent:
+both may wait 30 seconds for the execution fence, and a recovery that could not
+have it 30 more for the sentinel, so the desktop gives them 75 and loses one that
+is late alone. It asks again, as a new call, for one that Go had no room to run. A
+late recovery is unknown until its answer comes: the desktop then reads the tasks
+again, and until then counts them as unsaved, so that Quit
+waits for it within its deadline. `recover` asks `app/services/session` for the saved contexts,
+writes each task's context that changed and answers
+the state; a context that cannot be read is shown blocked. A save of unknown
+outcome ends it as unknown. A refusal gives no tasks and says nothing of the
+contexts: with a registry that is not open the recovery runs all the same, and the
+engine keeps what it concluded. The contexts of closed tasks are swept only where
+the file held tasks when it was opened: what this run added to a file that was
+never written does not make it name the tasks of earlier runs. `delete` removes that
+of one task, and only of one that is no longer in the registry. The registry's
+seal lets neither start, cancels and joins one under way, and nothing is written
+after it.
+
+Go reads one request after the other, so any request waits behind a running
+save. A `read`, `steps` or `task.model.resolve` that is not
+answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
+runs before it. Then the desktop asks whether Go still answers, and an answer of the
+command that comes before that one still counts, unless Quit or an
+owner's Stop is waiting. A command without any is unknown, is never sent again and
+ends the desktop's client. The
+[client's rule](../../../desktop-core.md#wire-and-generation) decides both.
+
+The host names the state directory with the launch flag
+`--state-directory <absolute clean path>`, the one directory that holds
+`live-tasks/` and `promotion.lease`. It is given once or not at all, and only
+with a profile root. Constructing the service touches nothing. Only
+`task.registry.open` may create a directory: it takes the ownership of the live
+task file and reads it. Before recovering running tasks, Go applies a cancellation
+result only when both `taskId` and `turnId` match the stored admission. The result
+can settle even a completed task as `cancelled` or `outcome_unknown`. A stored
+`cancelled` or `outcome_unknown` is final. Any remaining `running` task becomes
+`outcome_unknown`, as does the summary of [an earlier version's Agent](#a-task-an-earlier-version-gave-a-native-agent)
+that owes a result. Go saves the changes before answering or confirms the file
+if nothing changed. Open is
+unavailable without the flag, while another owner has the file, and over a file
+that cannot be read, holds an identity that no frame can carry or cannot be made
+durable. A refused open keeps no ownership and writes nothing, except where its
+own save was unknown, and may then be tried again unless it fenced the service. A
+second open answers the current state, and every other method is refused until an
+open succeeded.
+
+The runtime teardown closes the service once everything that works in the run is
+joined, Chat's admissions last, and before the stores, the profile claim and the
+profile are given up, so that the next owner of the profile finds the tasks free.
+`Close` waits for a running change and its save, and may be called again.
+
+Every command about a task names it by `taskId` and `turnId`, the value
+its admission answered with and keeps for as long as the task lives.
+
+| Method      | Lease | After drain | Answer                             |
+| ----------- | ----- | ----------- | ---------------------------------- |
+| `open`      | no    | yes         | the whole state                    |
+| `steps`     | no    | yes         | the steps of a command             |
+| `read`      | no    | yes         | the whole state                    |
+| `admit`     | yes   | refused     | revision and the new task          |
+| `cancel`    | no    | yes         | revision and a ticket, no write    |
+| `cancelled` | no    | yes         | revision and the task              |
+| `observe`   | no    | yes         | revision and the task              |
+| `edit`      | no    | refused     | revision and the task              |
+| `close`     | no    | refused     | revision                           |
+| `drain`     | no    | yes         | revision and what is still running |
+
+A change answer carries only the changed task. A pin can reorder the list, which
+`read` shows. `close` removes the task; ending the service is not on the wire.
+A ticket
+names one `cancel`, is bound to the task and its admission, is replaced
+by the next one, is used up by the result it wrote and dies with the process.
+`drain` is not reversible in the process; it answers once the running save has
+ended.
+
+A save that was not made changes nothing and may be repeated. When its outcome is
+unknown the repository confirms once: a durable new state is a save, the old one
+is not, and anything else, a visible state that cannot be synced among it, fences
+the service, which then refuses every change until a restart and still answers
+`read`. A lease release that fails after a save is only logged.
+
+| Code                         | Meaning                                                    |
+| ---------------------------- | ---------------------------------------------------------- |
+| `TASK_STATE_UNAVAILABLE`     | not open, fenced, not saved, or (as `unavailable`) no open |
+| `TASK_STATE_UNCONFIRMED`     | status `unknown`: the change may be stored; now fenced     |
+| `TASK_ROUTE_UNAVAILABLE`     | another holds the lease; `admit`: the identity is taken    |
+| `TASK_OPERATION_IN_PROGRESS` | the service is drained                                     |
+| `TASK_CAPACITY_REACHED`      | five tasks are live                                        |
+| `TASK_IDENTITY_INVALID`      | an identity cannot be a task's, or no frame can carry it   |
+| `TASK_TURN_STALE`            | the admission or ticket was replaced or has ended          |
+| `TASK_NOT_FOUND`             | no such task                                               |
+| `TASK_NOT_RUNNING`           | nothing to cancel                                          |
+| `TASK_COMMAND_INVALID`       | a value the domain does not take                           |
+
+The file allows a string with half of a surrogate pair and no frame does. In an
+identity or the conversation address it is refused: a replacement could make two
+of them meet. A frame that carries one is `invalid_ingress_request`. In text that
+is only shown, the label, models, modes and context code, it is answered with
+U+FFFD in its place.
+
+### A task an earlier version gave a native Agent
+
+No version runs a native Agent and nothing can take its result. A stored `agent`
+summary is still read and shown. Where one owes a result, `running` or
+`completed` with a result that was not acknowledged, `task.registry.open` records
+it `outcome_unknown` with the running turns: one revision step, saved before the
+open is answered. Its binding and workspace are kept. The assignment and input
+files that version stored are never read. The input file of a task goes once its
+removal is proven, unless it is a link or has more than one; the assignment files
+stay.
+
 ## Context sessions
 
 `domain/session` is the Go port of the TypeScript context model
@@ -116,9 +392,8 @@ nothing. `Shown` is what a restored task shows. The orphan sweep removes only co
 operation is over.
 
 The engine runs this itself; a host only asks for it, without arguments.
-`inbound/peers/continuity` publishes it, and [the task module](../task/README.md)
-serves it as `task.context.recover` and `task.context.delete` and copies what it
-found into its registry. `app/services/session` asks the launch root once per
+`inbound/rpc/registry` serves `task.context.recover` and `task.context.delete`.
+The tab registry applies the recovered summaries directly. `app/services/session` asks the launch root once per
 engine whether a record stands in the fence, one it cannot list counting as
 standing. Where none does, the store is not opened, read or changed. Where one
 does, `Continuity.Restore` runs as above with the registry's task IDs, saying

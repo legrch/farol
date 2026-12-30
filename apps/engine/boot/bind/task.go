@@ -2,9 +2,9 @@ package bind
 
 import (
 	"connectrpc.com/connect/v2"
+
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
-	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
@@ -12,7 +12,6 @@ import (
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
-	registryrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -62,25 +61,6 @@ func Route(routes *routeapp.Service, claim func(string) error) invocation.Group 
 		Procedures: []string{taskv1connect.RouteServiceApproveProcedure, taskv1connect.RouteServiceRevokeProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(routes != nil, func() map[string]envelope.Method { return routerpc.Methods(opened, claim) })}
-		},
-	}
-}
-
-// Registry is the live tasks and what is kept of their conversations, which
-// every launch has.
-func Registry(tasks *registryapp.Service) invocation.Group {
-	return invocation.Group{
-		Register: func(server *connect.Server) { registryrpc.New(tasks).Register(server) },
-		Procedures: []string{
-			taskv1connect.RegistryServiceOpenProcedure, taskv1connect.RegistryServiceReadProcedure,
-			taskv1connect.RegistryServiceAdmitProcedure, taskv1connect.RegistryServiceCancelProcedure,
-			taskv1connect.RegistryServiceCancelledProcedure, taskv1connect.RegistryServiceObserveProcedure,
-			taskv1connect.RegistryServiceEditProcedure, taskv1connect.RegistryServiceCloseProcedure,
-			taskv1connect.RegistryServiceDrainProcedure, taskv1connect.RegistryServiceStepsProcedure,
-			taskv1connect.RegistryServiceRecoverContextsProcedure, taskv1connect.RegistryServiceDeleteContextProcedure,
-		},
-		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{registryrpc.Methods(opened)}
 		},
 	}
 }

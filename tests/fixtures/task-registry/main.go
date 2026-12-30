@@ -26,6 +26,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	stored "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	repository "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -37,14 +42,9 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	stored "github.com/legrch/farol/apps/engine/modules/task/domain/registry"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
-	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -60,11 +60,11 @@ func has(folder, name string) bool {
 
 // holding is the live tasks' repository whose saves the folder of faults holds.
 type holding struct {
-	taskrepo.Registry
+	chatrepo.Registry
 	folder string
 }
 
-func (h holding) Own(ctx context.Context) (taskrepo.Owned, bool, error) {
+func (h holding) Own(ctx context.Context) (chatrepo.Owned, bool, error) {
 	owned, busy, err := h.Registry.Own(ctx)
 	if owned == nil {
 		return owned, busy, err
@@ -73,11 +73,11 @@ func (h holding) Own(ctx context.Context) (taskrepo.Owned, bool, error) {
 }
 
 type waiting struct {
-	taskrepo.Owned
+	chatrepo.Owned
 	folder string
 }
 
-func (w waiting) Save(ctx context.Context, state stored.Stored, at time.Time, hold taskrepo.Hold) error {
+func (w waiting) Save(ctx context.Context, state stored.Stored, at time.Time, hold chatrepo.Hold) error {
 	for has(w.folder, "hold") {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -147,7 +147,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set settings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := owner.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
+	parts := owner.Dependencies{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
 			return nil
