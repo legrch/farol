@@ -255,7 +255,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		// +1 ms past original expiry; later advances also pass the last renewed
 		// expiry strictly, rather than relying on exact-boundary equality.
 		at := start.Add(time.Duration(hours) * time.Hour).Add(time.Duration(boundary+1) * time.Millisecond)
-		if !at.After(root.known().CurrentApproval().ExpiresAt) {
+		if !at.After(latestApproval(root.known()).ExpiresAt) {
 			t.Fatal("modeled boundary has not expired")
 		}
 		fileBefore, err := os.Lstat(filepath.Join(workspace, "sentinel.txt"))
@@ -285,7 +285,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		after, err := store.Status(ctx)
 		if err != nil || after.Revision != before.Revision+1 || root.known().RefreshCount != refreshes+1 ||
-			!root.known().CurrentApproval().ExpiresAt.Equal(at.Add(authority.TaskGrantLifetime)) {
+			!latestApproval(root.known()).ExpiresAt.Equal(at.Add(authority.TaskGrantLifetime)) {
 			t.Fatal("first observation did not renew exactly once", hours, err)
 		}
 		if !reflect.DeepEqual(retained.Origin, first.Origin) || !reflect.DeepEqual(retained.Receipt, first.Receipt) || retained.Publication != first.Publication {

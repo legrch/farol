@@ -30,7 +30,7 @@ func TestRefreshRenewsTheOwnersPublication(t *testing.T) {
 		t.Fatal("publication", h.claimed, h.renewed, h.published)
 	}
 	if h.svc.known != record || record.Current == nil || !record.Current.ExpiresAt.Equal(want) || record.RefreshCount != 1 ||
-		!record.CurrentApproval().ExpiresAt.Equal(want) || !record.Approval.ExpiresAt.Equal(renewalNow.Add(time.Minute)) || h.svc.unknown {
+		!record.currentApproval().ExpiresAt.Equal(want) || !record.Approval.ExpiresAt.Equal(renewalNow.Add(time.Minute)) || h.svc.unknown {
 		t.Fatal("record", record)
 	}
 	if h.ownerReads != 2 || len(h.ownerHeld) != 2 || !h.ownerHeld[0] || !h.ownerHeld[1] {

@@ -710,11 +710,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Known.CurrentApproval"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Prepared"
     },
     {

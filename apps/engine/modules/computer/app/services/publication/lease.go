@@ -92,7 +92,7 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
 				status.Generation != l.approval.Generation ||
 				!authority.SameApprovalPolicy(*current, l.approval) ||
-				!current.ExpiresAt.Equal(held.Known.CurrentApproval().ExpiresAt) || ctx.Err() != nil {
+				!current.ExpiresAt.Equal(held.Known.currentApproval().ExpiresAt) || ctx.Err() != nil {
 				return s.unavailable()
 			}
 			if status.Revision < held.Known.RefreshCount {
