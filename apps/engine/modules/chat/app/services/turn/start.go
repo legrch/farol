@@ -54,7 +54,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, err
 	}
 	if ctx.Err() != nil {
-		return nil, ErrUnconfirmed
+		return nil, errUnconfirmed
 	}
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
@@ -63,7 +63,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, err
 	}
 	if ctx.Err() != nil {
-		return nil, ErrUnconfirmed
+		return nil, errUnconfirmed
 	}
 	return &StartResult{Handle: admitted.Handle, Binding: admitted.Binding, Capture: *capture}, nil
 }
@@ -80,12 +80,12 @@ func (r *Refusal) Error() string { return r.Code }
 func (r *Refusal) Unwrap() error { return r.Err }
 
 var (
-	// ErrUnconfirmed reports a cancellation observed around admission. It is never
+	// errUnconfirmed reports a cancellation observed around admission. It is never
 	// a refusal.
-	ErrUnconfirmed = errors.New("chat_start_unconfirmed")
-	// ErrUnanswered reports a port that returned neither a value nor an error. It
+	errUnconfirmed = errors.New("chat_start_unconfirmed")
+	// errUnanswered reports a port that returned neither a value nor an error. It
 	// comes only as a Refusal, before admission.
-	ErrUnanswered = errors.New("chat_start_port_unanswered")
+	errUnanswered = errors.New("chat_start_port_unanswered")
 )
 
 // approve mints the approval of the observed account and captures the model under
@@ -127,4 +127,4 @@ func (s *Service) approve(ctx context.Context, cmd StartCommand, capture domains
 	return out, nil
 }
 
-func unanswered() error { return &Refusal{Code: ErrUnanswered.Error(), Err: ErrUnanswered} }
+func unanswered() error { return &Refusal{Code: errUnanswered.Error(), Err: errUnanswered} }

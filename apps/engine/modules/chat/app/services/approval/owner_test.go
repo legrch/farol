@@ -48,8 +48,8 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	}); err != domainapproval.Stale {
 		t.Fatal(err)
 	}
-	if out, err := second.(Owner).Revision(ctx, RevisionQuery{}); err != nil || out.Revision != 0 {
-		t.Fatal("another owner was withdrawn", out, err)
+	if got := revisionOf(second.(Owner).Service); got != 0 {
+		t.Fatal("another owner was withdrawn", got)
 	}
 	if opened, err := owners.Open(account.Scope{}, ownerClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {
 		t.Fatal("invalid scope opened an owner", opened, err)

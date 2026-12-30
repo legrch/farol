@@ -722,7 +722,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	t.Helper()
 	ctx := context.Background()
 	writes := journal.count()
-	before, err := s.queue.Snapshot(identity(c.handle.fixed))
+	before, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +775,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	}
 	// Public methods truthfully refuse reads after fencing. Inspect only the
 	// already committed candidate to exclude hidden terminal/truncated publication.
-	after, err := s.queue.Snapshot(identity(c.handle.fixed))
+	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	stored, frameErr := c.handle.frames.After(streamScope(c.handle.fixed), 0)
 	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
 		t.Fatalf("overflow changed committed state: snapshot=%v frames=%v", err, frameErr)
@@ -815,7 +815,7 @@ func ownerReadProbe(t *testing.T, c *Conversation) []byte {
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
-	view, _ := s.queue.Snapshot(identity(h.fixed))
+	view, _ := s.queue.Snapshot(h.fixed.Identity())
 	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "unresolved": h.unresolvedCallID, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
 	encoded, err := json.Marshal(probe)
 	if err != nil {
@@ -835,7 +835,7 @@ func queueView(t *testing.T, s *Service, c *Conversation) turn.Snapshot {
 	t.Helper()
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
-	view, err := s.queue.Snapshot(identity(c.handle.fixed))
+	view, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	if err != nil {
 		t.Fatal(err)
 	}

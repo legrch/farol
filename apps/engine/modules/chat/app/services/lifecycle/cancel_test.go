@@ -26,7 +26,7 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 	go func() { _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue}); done <- err }()
 	<-entered
 	expectUnavailable(t, h)
-	if view, err := s.queue.Snapshot(identity(h.fixed)); err != nil || view.Phase != turn.Admitted {
+	if view, err := s.queue.Snapshot(h.fixed.Identity()); err != nil || view.Phase != turn.Admitted {
 		t.Fatal("uncommitted candidate published", view, err)
 	}
 	if _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue}); !errors.Is(err, Busy) {
@@ -83,7 +83,7 @@ func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 
 func cancelOn(s *Service, ctx context.Context, h *Handle, resultID string) (*turn.Snapshot, error) {
 	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := q.Cancel(identity(h.fixed), resultID)
+		after, err := q.Cancel(h.fixed.Identity(), resultID)
 		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {

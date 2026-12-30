@@ -33,6 +33,32 @@ type ConnectResult struct {
 	Polling  *domain.Polling
 }
 
+// Connect holds a single intention through its final check. A Stop withdraws the
+// remaining steps, never a key change already sent.
+func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
+	mine, done, begins := s.begin(ctx, true)
+	if !begins {
+		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
+	}
+
+	defer done()
+	steps := workflow{
+		service: s, owner: mine, ctx: mine.ctx,
+		command: command, revision: command.Revision,
+	}
+	steps.run()
+	result := &steps.result
+	if result.Step == connecting || result.Step == savedConnection || result.Step == repair {
+		result.Evidence = nil
+	}
+	result.finish()
+	s.progress(result.Step, result.Status)
+	if result.Step == Connected && command.Key == nil {
+		result.Step = savedComplete
+	}
+	return result, nil
+}
+
 // Effects records what this command did, even when a later health check failed.
 // A saved key used without a write leaves the credential effect unstarted.
 type Effects struct {
@@ -74,32 +100,6 @@ func (r ConnectResult) effects() (credentials, connection string) {
 	default:
 		return idle, idle
 	}
-}
-
-// Connect holds a single intention through its final check. A Stop withdraws the
-// remaining steps, never a key change already sent.
-func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
-	mine, done, begins := s.begin(ctx, true)
-	if !begins {
-		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
-	}
-
-	defer done()
-	steps := workflow{
-		service: s, owner: mine, ctx: mine.ctx,
-		command: command, revision: command.Revision,
-	}
-	steps.run()
-	result := &steps.result
-	if result.Step == connecting || result.Step == savedConnection || result.Step == repair {
-		result.Evidence = nil
-	}
-	result.finish()
-	s.progress(result.Step, result.Status)
-	if result.Step == Connected && command.Key == nil {
-		result.Step = savedComplete
-	}
-	return result, nil
 }
 
 // finish classifies the answer before observers and effects read it. A refused

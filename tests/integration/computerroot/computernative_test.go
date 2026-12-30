@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	chatadmission "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -86,7 +86,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil || handle == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}
-	admitted, err := chatadmission.New(handle)
+	admitted, err := admissioncap.New(handle)
 	if err != nil {
 		t.Fatal(err)
 	}

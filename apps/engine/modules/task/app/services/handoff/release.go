@@ -13,7 +13,7 @@ type ReleaseResult struct{ ReleasedAt uint64 }
 
 // Release cannot race the original dispatch. It opens no provider route,
 // changes no receipt and sends no stop.
-func (o *Owner) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult, error) {
+func (o *ownerCalls) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult, error) {
 	target := c.Target
 	if !task.ID(target.OperationID) || !task.ID(target.TaskID) || target.Revision == 0 || target.Binding == "" {
 		return nil, task.ErrInvalid

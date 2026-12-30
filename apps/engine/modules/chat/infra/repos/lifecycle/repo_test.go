@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	admissionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -250,11 +250,11 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil || h == nil {
 			t.Fatal(h, err)
 		}
-		projection, err := admissionsvc.New(h)
+		projection, err := admissioncap.New(h)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admissioncap.TaskBinding) error {
 			if b == nil || b.TaskEpoch != 7 {
 				t.Fatal("not actual current")
 			}
@@ -265,7 +265,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err = withdrawOn(s, context.Background(), h); err != nil {
 			t.Fatal(err)
 		}
-		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admissioncap.TaskBinding) error {
 			if b != nil {
 				t.Fatal("terminal still current")
 			}

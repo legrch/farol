@@ -17,7 +17,7 @@ func (h *Handle) cancelUnstarted(ctx context.Context) error {
 		if before.Reserved || before.SendIntent {
 			return repo.JournalEntry{}, turn.Transition
 		}
-		after, err := q.Cancel(identity(h.fixed), h.fixed.OperationID)
+		after, err := q.Cancel(h.fixed.Identity(), h.fixed.OperationID)
 		if err == nil {
 			frames = h.frames.Clone()
 			err = failureFrames(h, after.Result.Code, frames)

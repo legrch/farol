@@ -12,7 +12,7 @@ import (
 func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	e := start(t)
 	e.codex.lost = "thread"
-	out, err := For(e.Service, allowed).Create(t.Context(), creating("op"))
+	out, err := forCaller(e.Service, allowed).Create(t.Context(), creating("op"))
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
@@ -55,7 +55,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				ctx := t.Context()
 				e := start(t)
 				id := e.taskID("late")
-				call := For(e.Service, allowed)
+				call := forCaller(e.Service, allowed)
 				if action == task.Continue {
 					id = e.created("first")
 					e.codex.end("first", task.Completed, "")
@@ -99,7 +99,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					t.Fatal(again, err)
 				}
 				sent := e.codex.sent()
-				if _, err := For(e.Service, allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.codex.sent() != sent {
+				if _, err := forCaller(e.Service, allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.codex.sent() != sent {
 					t.Fatal(err, e.codex.sent())
 				}
 				e.codex.observeFails = false

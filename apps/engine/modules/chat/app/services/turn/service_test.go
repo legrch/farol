@@ -20,7 +20,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 	} {
 		parts := whole
 		drop(&parts)
-		if s, err := New(parts); s != nil || err != ErrDependencies {
+		if s, err := New(parts); s != nil || err != errDependencies {
 			t.Fatal(name, s, err)
 		}
 	}

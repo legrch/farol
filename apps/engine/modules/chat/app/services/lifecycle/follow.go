@@ -23,7 +23,7 @@ func (o Owner) Follow(ctx context.Context, previous *Conversation, input convers
 		return nil, Mismatch
 	}
 	h := previous.handle
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || !followSettled(h, view) {
 		s.deps.Gate.Unlock()
 		return nil, Unsettled

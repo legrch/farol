@@ -19,7 +19,7 @@ func TestCurrentGrantNeverReturnsAfterReplacementOrRevoke(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	third := approve(t, s, "third", 3) // Same principal returns after withdrawal.
-	for _, old := range []*Grant{old, second} {
+	for _, old := range []*grant{old, second} {
 		refused(t, old, context.Background(), testScope, old.approval.ApprovalID, observation(), domainapproval.Stale)
 	}
 	accepted(t, third, "third")
@@ -28,7 +28,7 @@ func TestCurrentGrantNeverReturnsAfterReplacementOrRevoke(t *testing.T) {
 
 func TestCapacityStillAllowsWithdrawal(t *testing.T) {
 	s, _, clock := fixture(t)
-	var current *Grant
+	var current *grant
 	for n := 0; n < domainapproval.MaxApprovalIDs; n++ {
 		current = approve(t, s, fmt.Sprintf("approval-%d", n), uint64(n))
 	}

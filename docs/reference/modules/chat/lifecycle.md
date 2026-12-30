@@ -60,7 +60,7 @@ participant, digest or other identity conflicts. Closed routes cannot reopen.
 Each `Handle` has private owner/identity state and immutable `Binding()`. Only the
 exact registered handle is current; a struct copy or another owner's handle is
 refused. There is no public handle constructor or lookup by request IDs. Capture
-this handle once via `app/services/admission.New(handle)` and then
+this handle once via `app/capabilities/admission.New(handle)` and then
 `inbound/peers/admission.New(service)` for Computer's peer adapter. Use that same
 published guard throughout one qualified Computer operation and final disclosure.
 This is membership evidence; Computer still owns permission and execution leases.

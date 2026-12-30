@@ -23,13 +23,6 @@ type DescribeResult struct {
 	ConfigError *string
 	Configured  []ConfiguredModel
 }
-type ConfiguredModel struct {
-	Alias           string
-	Model           string
-	DefaultEffort   *string
-	Available       string
-	EffortAvailable *bool
-}
 
 // Describe projects a single configured-policy and observed-catalogue snapshot.
 // Every harness in the policy is validated by the same validator as Resolve.
@@ -107,6 +100,14 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	return out, nil
 }
 
+type ConfiguredModel struct {
+	Alias           string
+	Model           string
+	DefaultEffort   *string
+	Available       string
+	EffortAvailable *bool
+}
+
 func validCatalogue(c codex.RuntimeCatalogue) bool {
 	switch c.Status {
 	case "unavailable":
@@ -145,6 +146,7 @@ func catalogueText(s string, min, max int) bool {
 	}
 	return n >= min && n <= max
 }
+
 func cloneString(s *string) *string {
 	if s == nil {
 		return nil
@@ -152,6 +154,7 @@ func cloneString(s *string) *string {
 	value := strings.Clone(*s)
 	return &value
 }
+
 func cloneCatalogue(c codex.RuntimeCatalogue) codex.RuntimeCatalogue {
 	out := codex.RuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]codex.RuntimeModel, 0, len(c.Models))}
 	for _, m := range c.Models {

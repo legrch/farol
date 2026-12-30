@@ -12,7 +12,7 @@ import (
 
 func opened(source, kind string) string { return source + " " + kind + " pending" }
 
-func closed(kind string, end capability.ConnectorEnd) string {
+func closedRow(kind string, end capability.ConnectorEnd) string {
 	return fmt.Sprintf("%s %q %v", kind, end.Code, end.Lost)
 }
 
@@ -36,7 +36,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Service) {
 
 func signalClosed(t *testing.T, s *Service) {
 	t.Helper()
-	if _, err := s.Signal(context.Background(), SignalCommand{Signal: Closed}); err != nil {
+	if _, err := s.Signal(context.Background(), SignalCommand{Signal: closed}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -70,14 +70,14 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 						stopEnded = capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}
 					}
 					w.wrote(t, opened(capability.LogOwner, kind), opened(capability.LogOwner, capability.LogStop),
-						closed(capability.LogStop, stopEnded), closed(kind, end))
+						closedRow(capability.LogStop, stopEnded), closedRow(kind, end))
 
 					// The row is ended: no later halt or close ends it again.
 					clear(w.hooks)
 					clear(w.answers)
 					stop(t, s, context.Background(), StopCommand{Owner: true})
 					signalClosed(t, s)
-					w.wrote(t, opened(capability.LogOwner, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+					w.wrote(t, opened(capability.LogOwner, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
 				})
 			})
 		}
@@ -99,17 +99,17 @@ func TestAStartWhichEndsAfterItsHaltStillEndsItsRow(t *testing.T) {
 		cancel()
 		unconfirmedStop(t, "a start that does not end in time", <-stopped)
 		w.wrote(t, opened(capability.LogOwner, capability.LogStart), opened(capability.LogOwner, capability.LogStop),
-			closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+			closedRow(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
 		close(release)
 		<-started
-		w.wrote(t, closed(capability.LogStart, unknownStart))
+		w.wrote(t, closedRow(capability.LogStart, unknownStart))
 	})
 }
 
 func TestARowNoStopTookEndsUnknownAtTheClose(t *testing.T) {
 	w, s := sentAndWithdrawn(t)
 	signalClosed(t, s)
-	w.wrote(t, closed(capability.LogStart, unknownStart))
+	w.wrote(t, closedRow(capability.LogStart, unknownStart))
 	signalClosed(t, s)
 	w.wrote(t)
 
@@ -120,7 +120,7 @@ func TestARowNoStopTookEndsUnknownAtTheClose(t *testing.T) {
 		signalClosed(t, s)
 	}
 	run(t, s, StartCommand{})
-	w.wrote(t, opened(capability.LogOwner, capability.LogStart), closed(capability.LogStart, unknownStart))
+	w.wrote(t, opened(capability.LogOwner, capability.LogStart), closedRow(capability.LogStart, unknownStart))
 }
 
 // A Quit closes the supervision before its Stop halts: that Stop still decides,
@@ -131,14 +131,14 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 	signalClosed(t, s)
 	w.wrote(t)
 	stop(t, s, context.Background(), StopCommand{})
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}),
-		closed(capability.LogStart, failedStart))
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}),
+		closedRow(capability.LogStart, failedStart))
 
 	w, s = sentAndWithdrawn(t)
 	w.closed = true
 	signalClosed(t, s)
 	signalClosed(t, s)
-	w.wrote(t, closed(capability.LogStart, unknownStart))
+	w.wrote(t, closedRow(capability.LogStart, unknownStart))
 }
 
 // The start of the window's folder flow is Farol's.
@@ -155,6 +155,6 @@ func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 		if outcome := run(t, s, row.command); outcome.Status != Done {
 			t.Fatal(outcome)
 		}
-		w.wrote(t, opened(row.source, capability.LogStart), closed(capability.LogStart, capability.ConnectorEnd{}))
+		w.wrote(t, opened(row.source, capability.LogStart), closedRow(capability.LogStart, capability.ConnectorEnd{}))
 	}
 }

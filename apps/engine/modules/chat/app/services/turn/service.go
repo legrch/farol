@@ -12,8 +12,8 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// ErrDependencies refuses a service without one of its dependencies.
-var ErrDependencies = errors.New("the turn service needs all its dependencies")
+// errDependencies refuses a service without one of its dependencies.
+var errDependencies = errors.New("the turn service needs all its dependencies")
 
 // Consent captures the model of an approved start and binds the guard of its
 // conversation. Both are asked of one consent, which binds only its own captures.
@@ -54,7 +54,7 @@ type Service struct {
 func New(parts Dependencies) (*Service, error) {
 	if parts.Conversations == nil || parts.ProfileID == "" || parts.BackendGeneration == "" || parts.OwnerID == "" ||
 		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.NewID == nil || parts.Gate == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts, entries: make(map[string]*entry), used: fence.New()}, nil
 }

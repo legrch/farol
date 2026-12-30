@@ -16,7 +16,7 @@ func TestACompletedResultWithoutATextIsNotRetained(t *testing.T) {
 		id := e.created("op")
 		e.codex.end("op", end, "")
 		e.status(id)
-		out, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 		if err != nil || out.Lifecycle != end || out.Retained != retained || !out.Observed || out.Text != "" {
 			t.Fatal(end, out, err)
 		}
@@ -39,11 +39,11 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 	for i, run := range runs {
 		if i > 0 {
 			cmd := ContinueCommand(following(id, runs[i-1].id, run.id))
-			out, err := For(e.Service, allowed).Continue(ctx, cmd)
+			out, err := forCaller(e.Service, allowed).Continue(ctx, cmd)
 			if err != nil || out.DispatchID != run.id {
 				t.Fatal(out, err)
 			}
-			current, err := For(e.Service, allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
+			current, err := forCaller(e.Service, allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
 			if err != nil || current.Lifecycle != task.Running || current.Text != "" || current.Retained {
 				t.Fatal("inherited an answer", current, err)
 			}
@@ -54,7 +54,7 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 		}
 	}
 	e = e.restart()
-	call := For(e.Service, allowed)
+	call := forCaller(e.Service, allowed)
 	if _, err := call.Continue(ctx, ContinueCommand(following(id, "first", "stale"))); !errors.Is(err, ErrDispatch) {
 		t.Fatal("accepted a stale run", err)
 	}

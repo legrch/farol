@@ -19,7 +19,7 @@ func TestReadIntentWithdrawalKnownCancelAckAndDuplicate(t *testing.T) {
 	if err := withdrawOn(s, context.Background(), h); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
+	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || !view.HasResult || view.Phase != turn.Cancelled || view.Result.Code != "NOT_DISPATCHED" || view.Result.Outcome != turn.CancelledOutcome || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.Reserved || h.ackRevision != 3 || j.count() != 3 {
 		t.Fatal("withdrawal lacks known Cancel and business ACK", view, err)
 	}

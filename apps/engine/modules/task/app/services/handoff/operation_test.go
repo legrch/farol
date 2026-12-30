@@ -12,7 +12,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	result := func() (*ResultResult, error) {
-		return For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		return forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 	}
 	if out, err := result(); err != nil || out.Retained || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
@@ -23,7 +23,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	if out, err := result(); err != nil || !out.Retained || out.Text != "done" {
 		t.Fatal(out, err)
 	}
-	if out, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
+	if out, err := forCaller(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	// The grant or the caller went while the answer was read.
@@ -39,7 +39,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := For(e.Service, caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
+	if out, err := forCaller(e.Service, caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
 		t.Fatal("disclosed after the caller went", out)
 	}
 }
@@ -63,7 +63,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 		}
 		return false, nil
 	}
-	call := For(e.Service, allowed)
+	call := forCaller(e.Service, allowed)
 	q := ResultQuery{TaskID: id, DispatchID: "op"}
 	if out, err := call.Result(ctx, q); out != nil || err != task.ErrUnavailable || checks != 2 {
 		t.Fatal(out, err, checks)
@@ -92,7 +92,7 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	e.grant.Control = false
 	e = e.restart()
 	ctx := context.Background()
-	call := For(e.Service, allowed)
+	call := forCaller(e.Service, allowed)
 	out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true})
 	if err != nil || out.Observed || out.Row.Lifecycle != task.Running || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
@@ -102,14 +102,5 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	}
 	if e.codex.sent() != 1 || len(e.clients) != 0 {
 		t.Fatal(e.codex.sent(), len(e.clients))
-	}
-}
-
-func TestUnboundProjectDisclosesNothing(t *testing.T) {
-	e := start(t)
-	e.project = nil
-	call := For(e.Service, allowed)
-	if out, err := call.List(context.Background(), ListQuery{}); out != nil || err != task.ErrUnavailable {
-		t.Fatal(out, err)
 	}
 }

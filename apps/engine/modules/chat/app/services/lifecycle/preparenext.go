@@ -45,7 +45,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		return nil, err
 	}
 	h := s.handles[reservation.Identity.OperationID]
-	if h == nil || h.closed || identity(h.fixed) != reservation.Identity {
+	if h == nil || h.closed || h.fixed.Identity() != reservation.Identity {
 		s.deps.Gate.Unlock()
 		return nil, Mismatch
 	}
@@ -133,7 +133,7 @@ func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn
 		return nil, err
 	}
 	candidate := before.Clone()
-	after, err := candidate.Cancel(identity(h.fixed), h.fixed.OperationID)
+	after, err := candidate.Cancel(h.fixed.Identity(), h.fixed.OperationID)
 	frames := h.frames
 	if err == nil && h.conversation != nil {
 		frames = h.frames.Clone()

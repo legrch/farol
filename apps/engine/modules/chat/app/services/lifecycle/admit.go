@@ -24,7 +24,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
-	if !validBinding(binding) || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
+	if !binding.Named() || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
 		return nil, Mismatch
 	}
 	s.deps.Gate.Lock()
@@ -56,7 +56,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		}
 	}
 	candidate := s.queue.Clone()
-	after, err := candidate.Admit(identity(binding), digest)
+	after, err := candidate.Admit(binding.Identity(), digest)
 	if err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err

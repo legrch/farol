@@ -16,12 +16,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -225,7 +225,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	owned.ingress = keptOnce(t, "ingress", computers.ingress)
 	keptOnce(t, "connector journal", computers.journal)
 	owned.connector = keptOnce(t, "connector", computers.connector)
-	keptOnce(t, "stop owner", func() (*stopsvc.Owner, error) { return computers.stopOwner(), nil })
+	keptOnce(t, "stop owner", func() (*stop.Capability, error) { return computers.stopOwner(), nil })
 	facts, slot := newAdmissions()
 	run := &nativeRuntime{buildID: "build"}
 	run.ingress, run.store, run.connector = owned.ingress, owned.store, owned.connector

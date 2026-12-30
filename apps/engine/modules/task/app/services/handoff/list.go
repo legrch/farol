@@ -22,7 +22,7 @@ type ListResult struct {
 }
 
 // List reads the journal and asks no provider.
-func (call Call) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	s := call.s
 	if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
 		return nil, task.ErrInvalid
@@ -57,8 +57,6 @@ func (call Call) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	return out, nil
 }
 
-const maxRows = 50
-
 func (c *Connector) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	return seen(ctx, c, func(ctx context.Context, calls calls) (*ListResult, error) {
 		return calls.List(ctx, q)
@@ -70,7 +68,7 @@ func (c *Connector) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 // while fewer work, then the last heard of. A running turn Codex reported as
 // ended is not at work, and no stop of it is offered. Rows the journal has no time for
 // come last, in the order of their IDs.
-func (o *Owner) List(ctx context.Context) ([]OwnedRow, error) {
+func (o *ownerCalls) List(ctx context.Context) ([]OwnedRow, error) {
 	stored, err := o.d.Journal.List(ctx)
 	if err != nil {
 		return nil, task.ErrUnknown
@@ -114,6 +112,8 @@ func (d *Desktop) List(ctx context.Context) ([]OwnedRow, error) {
 	return own(d.run, false, func(owned ownedTasks) ([]OwnedRow, error) { return owned.List(ctx) })
 }
 
+const maxRows = 50
+
 // OwnedRow is a row as its owner is told it. Folder is where the task writes.
 // StartedAt and SeenAt are those of repo.ProfileTask. Reported is the end Codex
 // reported of a turn that still reads as running, empty otherwise. CanStop says
@@ -138,7 +138,7 @@ func over(found repo.ProfileTask) bool {
 }
 
 // open says whether there is a way a stop of such a task would be sent over.
-func (o *Owner) open(ctx context.Context, binding task.Binding) bool {
+func (o *ownerCalls) open(ctx context.Context, binding task.Binding) bool {
 	grant, err := o.ways.Owner(ctx, binding)
 	// As Stop asks it: under this exact binding, with a proven interrupt.
 	return err == nil && grant != nil && grant.Selection != nil && grant.Selection.Binding() == binding &&

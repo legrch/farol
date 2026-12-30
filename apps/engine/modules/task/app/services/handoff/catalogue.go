@@ -12,7 +12,7 @@ type CatalogueQuery struct{}
 // CatalogueResult names the granted project, or none.
 type CatalogueResult struct{ Project *Project }
 
-func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
+func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
@@ -42,6 +42,12 @@ func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRes
 		See: grant.See, Control: grant.Control, Capabilities: available}}, nil
 }
 
+func (c *Connector) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*CatalogueResult, error) {
+		return calls.Catalogue(ctx, q)
+	})
+}
+
 // Project is what the owner granted. Revision is empty when it cannot be read;
 // Capabilities are none without Control.
 type Project struct {
@@ -51,10 +57,4 @@ type Project struct {
 	ExpiresAt                                time.Time
 	See, Control                             bool
 	Capabilities                             task.Capabilities
-}
-
-func (c *Connector) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*CatalogueResult, error) {
-		return calls.Catalogue(ctx, q)
-	})
 }

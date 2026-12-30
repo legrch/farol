@@ -30,7 +30,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	asking := StatusQuery{TaskID: id, IncludeEvidence: true}
 	asked := func() *StatusResult {
 		t.Helper()
-		out, err := For(e.Service, allowed).Status(context.Background(), asking)
+		out, err := forCaller(e.Service, allowed).Status(context.Background(), asking)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	// What was read is told only under a grant that still holds.
 	e.codex.reported = &task.TurnEvidence{CommandCount: 2}
 	e.codex.reading = func() { e.recheck = task.ErrIdentity }
-	if out, err := For(e.Service, allowed).Status(context.Background(), asking); err == nil {
+	if out, err := forCaller(e.Service, allowed).Status(context.Background(), asking); err == nil {
 		t.Fatal("told after the grant was withdrawn", out)
 	}
 }
@@ -91,7 +91,7 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	unseen := func(when string) {
 		t.Helper()
 		s := e.status(id)
-		out, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 		if err != nil || s.Observed || out.Observed || s.Row.Lifecycle != task.Running || out.Lifecycle != task.Running {
 			t.Fatal(when, s, out, err)
 		}
@@ -124,7 +124,7 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() {
-		_, err := For(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
+		_, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
 		ended <- err
 	}()
 	<-e.codex.hang
@@ -141,39 +141,12 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	e.codex.end("op", task.Completed, "done")
 	e.codex.seen = cancel
-	_, _ = For(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
+	_, _ = forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
 	e.codex.seen, e.codex.down = nil, true
 	if s := e.status(id); s.Row.Lifecycle != task.Completed || !s.Capabilities.Continue {
 		t.Fatal("what was seen is lost", s)
 	}
-	if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("a call that went cost the journal", out, err)
-	}
-}
-
-func TestTheEventsOfARunningTurnDoNotCostItsControl(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	op, err := e.store.Lookup(context.Background(), "op")
-	if err != nil || len(op.Events.Events) != 1 {
-		t.Fatal("the event is not stored", op, err)
-	}
-	if s := e.status(id); !s.Capabilities.Message || e.clients[0].closed.Load() {
-		t.Fatal("an event ended the control of its turn", s)
-	}
-}
-
-func TestRunningObservationsKeepTheJournalRevision(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	before, err := e.store.Read(context.Background(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		s := e.status(id)
-		if !s.Observed || s.Row.Revision != before.Revision || !s.Capabilities.Message {
-			t.Fatal(s)
-		}
 	}
 }

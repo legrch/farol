@@ -43,6 +43,14 @@ func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error
 	return lifecycle.Invalid
 }
 
+// refusing is a grant whose owner refuses it before any inspection: one it never
+// minted is invalid, and a copy of the one it retains is stale.
+type refusing struct{ refusal error }
+
+func (r refusing) WithCurrent(context.Context, domainaccount.Scope, string, domainapproval.AccountObservation, func(domainaccount.Approval) error) error {
+	return r.refusal
+}
+
 func chatAccountAuthorizationInput() domainconversation.Input {
 	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "controlled-model", Effort: "low", Mode: "standard"}
 	return domainconversation.Input{
@@ -251,10 +259,9 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			account, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
 			case "unminted-grant":
-				account.Grant = &approval.Grant{}
+				account.Grant = refusing{domainapproval.Invalid}
 			case "copied-grant":
-				copied := *account.Grant.(*approval.Grant)
-				account.Grant = &copied
+				account.Grant = refusing{domainapproval.Stale}
 			case "selected-approval-id":
 				account.ApprovalID = "unapproved"
 			case "selected-account":

@@ -121,7 +121,7 @@ func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
 // The observation of a recovery decides up to the launch. Once the client is
 // started the start goes to its recorded end, whatever expires meanwhile.
 func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
-	for _, event := range []Signal{Suspended, Invalidated, Suppressed} {
+	for _, event := range []Signal{suspended, invalidated, suppressed} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["start"] = func() { signal(t, s, event) }
@@ -134,7 +134,7 @@ func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
 		}
 		// Nobody has to stop it: it is supervised like any other.
 		delete(w.hooks, "start")
-		signal(t, s, Resumed)
+		signal(t, s, resumed)
 		w.verdicts = repeated(connector.TransportHealthy, 1)
 		observe(t, s)
 		if samples(w) != 2 {
@@ -144,7 +144,7 @@ func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
 }
 
 func TestAnObservationThatExpiresBeforeTheLaunchStartsNothing(t *testing.T) {
-	for _, event := range []Signal{Suspended, Invalidated, Suppressed} {
+	for _, event := range []Signal{suspended, invalidated, suppressed} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["preparing"] = func() { signal(t, s, event) }

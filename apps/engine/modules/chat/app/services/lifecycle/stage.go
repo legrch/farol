@@ -85,13 +85,13 @@ func (c *Conversation) Confirm(ctx context.Context, live func() bool) error {
 // found it current, with the same turn's cancel. It reuses the pending writer, as
 // the withdrawal ACK does.
 func (s *Service) stageWithdrawnPromotion(m *mutation) error {
-	before, err := s.queue.Snapshot(identity(m.handle.fixed))
+	before, err := s.queue.Snapshot(m.handle.fixed.Identity())
 	if err != nil {
 		s.unknown = true
 		return Unsettled
 	}
 	candidate := s.queue.Clone()
-	after, err := candidate.Cancel(identity(m.handle.fixed), m.handle.fixed.OperationID)
+	after, err := candidate.Cancel(m.handle.fixed.Identity(), m.handle.fixed.OperationID)
 	if err != nil {
 		s.unknown = true
 		return Unsettled

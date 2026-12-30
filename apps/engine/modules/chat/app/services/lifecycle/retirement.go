@@ -120,7 +120,7 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 			continue
 		}
 		var view turn.Snapshot
-		view, err = s.queue.Snapshot(identity(h.fixed))
+		view, err = s.queue.Snapshot(h.fixed.Identity())
 		// Another writer can take the journal after the cancel commits. Only
 		// the published snapshot can authorize resuming its missing ACK.
 		resume := h.retirementCancel && view.Phase == turn.Cancelled && view.HasResult && !view.DeliveryAcknowledged
@@ -189,7 +189,7 @@ func (s *Service) retirementTurns() ([]domainjournal.RetirementTurn, error) {
 		if h.observing {
 			return nil, Busy
 		}
-		view, err := s.queue.Snapshot(identity(h.fixed))
+		view, err := s.queue.Snapshot(h.fixed.Identity())
 		if err != nil || !h.closed || !view.HasResult || view.Phase == turn.Unknown || view.Result.Outcome == turn.UnknownOutcome || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.OutstandingCallID != "" || h.unresolvedCallID != "" || h.ackRevision == 0 {
 			return nil, Unsettled
 		}

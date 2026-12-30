@@ -827,6 +827,21 @@
     {
       "why": "Never saved: the domain now also checks an address against the loopback origin of the test page before it is kept.",
       "added": ["http://127.0.0.1", "http://127.0.0.1:"]
+    },
+    {
+      "why": "Never saved: the record gets no new value, and the codec writes its members by hand. The binding now names its turn (turn.TurnBinding.Identity), so the reader follows the domain to the turn identity and on to the refusals of its transitions. The words are not new: the turn package declared them before, and the release declares the codes too.",
+      "added": [
+        "CHAT_CAPACITY",
+        "CHAT_CONFLICT",
+        "CHAT_CORRELATION",
+        "CHAT_INVALID",
+        "CHAT_NOT_FOUND",
+        "CHAT_NO_DELTA",
+        "CHAT_SEQUENCE",
+        "CHAT_TRANSITION",
+        "CHAT_UNSETTLED",
+        "Generation"
+      ]
     }
   ],
   "chat-task-journal": [

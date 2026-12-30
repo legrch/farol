@@ -32,7 +32,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	}
 	h := handles[0]
 	fixed := h.Binding()
-	view, _ := s.queue.Snapshot(identity(fixed))
+	view, _ := s.queue.Snapshot(fixed.Identity())
 	binding := view.Binding
 	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failure"); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 		t.Fatal("slot reuse changed durable route")
 	}
 	expectCurrent(t, h, false)
-	if _, err := s.queue.ActiveBinding(identity(fixed)); !errors.Is(err, turn.NotFound) {
+	if _, err := s.queue.ActiveBinding(fixed.Identity()); !errors.Is(err, turn.NotFound) {
 		t.Fatal("old route opened reused view", err)
 	}
 }

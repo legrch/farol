@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -28,7 +29,7 @@ type CreateResult struct {
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked. An error other than task.ErrUnknown or
 // capability.ErrHandoffHeld says that this call stored nothing.
-func (call Call) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
+func (call oneCall) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
 	s := call.s
 	effect := capability.HandoffEffect{Action: task.Create, OperationID: c.OperationID, TaskID: s.taskID(c.OperationID), Message: c.Message, Selection: task.Selection{ProjectID: c.ProjectID}}
 	receipt, err := s.change(ctx, call.caller, effect, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
@@ -42,6 +43,12 @@ func (call Call) Create(ctx context.Context, c CreateCommand) (*CreateResult, er
 		out.DispatchID = c.OperationID
 	}
 	return out, nil
+}
+
+func (c *Connector) Create(ctx context.Context, d CreateCommand) (*CreateResult, error) {
+	return changed(ctx, c, d.DeadlineMillis, task.Create, func(ctx context.Context, calls calls) (*CreateResult, error) {
+		return calls.Create(ctx, d)
+	})
 }
 
 // taskID is derived, so that a repeat in another run names the same task.
@@ -78,8 +85,5 @@ func (s *Service) create(ctx context.Context, grant *capability.HandoffGrant, ef
 	return scope(grant, admission), nil
 }
 
-func (c *Connector) Create(ctx context.Context, d CreateCommand) (*CreateResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, task.Create, func(ctx context.Context, calls calls) (*CreateResult, error) {
-		return calls.Create(ctx, d)
-	})
-}
+// ErrRevision refuses a create for another revision than the folder is at.
+var ErrRevision = errors.New("TASK_REVISION_CHANGED")

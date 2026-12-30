@@ -566,7 +566,7 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 			t.Fatal(source, result, err, w.calls())
 		}
 		w.wrote(t, opened(source, capability.LogStop),
-			closed(capability.LogStop, capability.ConnectorEnd{Code: client.TunnelEarlierClient, Lost: true}))
+			closedRow(capability.LogStop, capability.ConnectorEnd{Code: client.TunnelEarlierClient, Lost: true}))
 		clear(w.answers)
 		// It binds no start of the owner, which asks the client's lock itself.
 		if made := run(t, s, StartCommand{}); made.Status != Done {
@@ -588,7 +588,7 @@ func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &first.Begun}); outcome.Status != Done {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
 }
 
 // A lock that could not be asked says nothing about a client that was left: the
@@ -602,7 +602,7 @@ func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T
 	}
 	unconfirmedStop(t, "not asked", result.Outcome)
 	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
-		closed(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+		closedRow(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
 	clear(w.answers)
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
@@ -630,7 +630,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 	const earlier = client.TunnelEarlierClient
 	row := func(source string) []string {
 		return []string{
-			opened(source, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{Code: earlier, Lost: true}),
+			opened(source, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{Code: earlier, Lost: true}),
 		}
 	}
 	for name, fresh := range map[string]bool{"the whole way": false, "a fresh session": true} {
@@ -693,7 +693,7 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	if outcome := since(first.Begun); outcome.Status != Done || outcome.Begun != 1 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
 	// One that did something ends it: nothing is asked.
 	if started := run(t, s, StartCommand{}); started.Status != Done {
 		t.Fatal(started.Status, started.Code)

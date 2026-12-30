@@ -25,7 +25,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		s.deps.Gate.Unlock()
 		return err
 	}
-	before, err := s.queue.Snapshot(identity(h.fixed))
+	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.conversation != nil || h.staged != nil || h.observing || h.unresolvedCallID != "" {
 		s.deps.Gate.Unlock()
 		return turn.Transition
@@ -43,7 +43,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		return turn.Transition
 	}
 	candidate := s.queue.Clone()
-	after, err := candidate.Cancel(identity(h.fixed), h.fixed.OperationID)
+	after, err := candidate.Cancel(h.fixed.Identity(), h.fixed.OperationID)
 	if err != nil {
 		s.deps.Gate.Unlock()
 		return err
@@ -65,7 +65,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 // cancellation never reaches this continuation and unknown ACK never retries.
 func (s *Service) stageReadWithdrawalACK(m *mutation) error {
 	candidate := s.queue.Clone()
-	after, err := candidate.Acknowledge(identity(m.handle.fixed), m.entry.After.Result.ID)
+	after, err := candidate.Acknowledge(m.handle.fixed.Identity(), m.entry.After.Result.ID)
 	if err != nil {
 		s.unknown = true
 		return Unsettled
