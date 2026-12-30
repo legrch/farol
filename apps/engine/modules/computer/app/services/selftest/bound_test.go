@@ -43,7 +43,7 @@ func TestBoundWorkspaceRetainsPublishedCustody(t *testing.T) {
 			directory, previous, current := &boundHold{}, &boundHold{}, &boundHold{}
 			native := &boundNative{result: &store.MutationReceipt{ScratchFile: published, ScratchFileHold: current}}
 			s := &boundWorkspace{native: native, binding: binding, directory: directory, unavailable: storeUnavailable}
-			w := BoundWorkspace{w: s}
+			w := workspaceHandle{w: s}
 			if mode == "edit" || mode == "old close unknown" {
 				s.previous, s.expected = previous, &published
 			}
@@ -90,7 +90,7 @@ func boundBinding(*testing.T) mutation.ScratchCleanupBinding {
 }
 
 func TestBoundWorkspaceRefusesWhatItDoesNotOwn(t *testing.T) {
-	var zero BoundWorkspace
+	var zero workspaceHandle
 	if _, err := zero.Mutate(context.Background(), store.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.Bound() || zero.Binding().Valid() {
 		t.Fatal("zero workspace")
 	}
@@ -110,7 +110,7 @@ func TestBoundWorkspaceRefusesWhatItDoesNotOwn(t *testing.T) {
 		s := &boundWorkspace{native: native, binding: boundBinding(t), directory: &boundHold{}, unavailable: storeUnavailable}
 		request := store.MutationRequest{}
 		edit(s, &request)
-		if _, err := (BoundWorkspace{w: s}).Mutate(context.Background(), request); !errors.Is(err, errStore) || native.calls != 0 || s.attempted {
+		if _, err := (workspaceHandle{w: s}).Mutate(context.Background(), request); !errors.Is(err, errStore) || native.calls != 0 || s.attempted {
 			t.Fatal(name, err)
 		}
 	}

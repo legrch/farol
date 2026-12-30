@@ -727,7 +727,7 @@ double tests only exact command mapping and refusal propagation. Independent rev
 native/race/full CI, package, normal route activation and installed/live acceptance
 remain Lead's serialized work.
 
-`app/services/process.PolicyBound` is a pure consumer port on the existing preparer
+`app/services/process.policyBound` is a pure consumer port on the existing preparer
 and prepared launch. Current guards compare participant/task/admission identity
 and recompile profile values from the SAME coherent current snapshot. The digest
 must still match before preparation, reservation, native check and disclosure.

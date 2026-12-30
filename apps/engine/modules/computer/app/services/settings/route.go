@@ -30,12 +30,12 @@ func (s *Service) Route(ctx context.Context, command RouteCommand) (*RouteResult
 	defer s.turn.unlock()
 	lost := s.lost()
 	outcome := s.route(ctx, command, revision)
-	return &RouteResult{s.ended(ctx, lost, Routed(command.Route), outcome)}, nil
+	return &RouteResult{s.ended(ctx, lost, routing(command.Route), outcome)}, nil
 }
 
-// Routed puts the route itself into the document: when it was approved, and over
+// routing puts the route itself into the document: when it was approved, and over
 // which revision, is no part of what it gives.
-func Routed(route *document.Object) settings.Change {
+func routing(route *document.Object) settings.Change {
 	return func(held *document.Object) (*document.Object, error) {
 		return held.With("nativeHosts.taskRoute", route), nil
 	}

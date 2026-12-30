@@ -9,16 +9,16 @@ import (
 )
 
 // Bound reports a native workspace present to mutate in.
-func (w BoundWorkspace) Bound() bool { return w.w != nil && w.w.native != nil }
+func (w workspaceHandle) Bound() bool { return w.w != nil && w.w.native != nil }
 
-// BoundWorkspace is the workspace of one fixture file mutation inside the
+// workspaceHandle is the workspace of one fixture file mutation inside the
 // run's scratch. It borrows the run's existing handles and keeps the new
 // published handle before the ordinary mutation engine saves its terminal
 // result. It is lifetime-local to that one mutation; every copy is the same
 // workspace.
-type BoundWorkspace struct{ w *boundWorkspace }
+type workspaceHandle struct{ w *boundWorkspace }
 
-var _ store.MutableWorkspace = BoundWorkspace{}
+var _ store.MutableWorkspace = workspaceHandle{}
 
 type boundWorkspace struct {
 	native                 store.ScratchBoundMutableWorkspace
@@ -34,14 +34,14 @@ type boundWorkspace struct {
 }
 
 // Binding is the scratch the workspace is bound to.
-func (w BoundWorkspace) Binding() mutation.ScratchCleanupBinding {
+func (w workspaceHandle) Binding() mutation.ScratchCleanupBinding {
 	if w.w == nil {
 		return mutation.ScratchCleanupBinding{}
 	}
 	return w.w.binding
 }
 
-func (w BoundWorkspace) refusal() error {
+func (w workspaceHandle) refusal() error {
 	if w.w == nil || w.w.unavailable == nil {
 		return ErrUnavailable
 	}
@@ -52,7 +52,7 @@ func (w BoundWorkspace) refusal() error {
 // the directory custody, and for an edit the previous file's custody and
 // identity. A result without a held published file, or a previous file
 // whose close is lost, is an unknown outcome.
-func (w BoundWorkspace) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
+func (w workspaceHandle) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
 	s := w.w
 	if s == nil || s.native == nil || s.directory == nil || request.ScratchParent != nil || request.ScratchDirectoryHold != nil || request.ScratchExpectedFile != nil || request.ScratchPreviousFile != nil || request.HoldScratchFile || s.attempted {
 		return nil, w.refusal()

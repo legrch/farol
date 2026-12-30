@@ -1170,11 +1170,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Attempt.HasService"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses AuditInput"
     },
     {
@@ -1186,11 +1181,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses CancelRequested"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses CancelUnknown"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1285,11 +1275,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses PolicyBound"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Preparation"
     },
     {
@@ -1315,11 +1300,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ReadLease"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses ReservationReceipt"
     },
     {
@@ -1336,11 +1316,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses ResultState"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses RetainedObserver"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1385,11 +1360,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Starter"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses SupervisorExited"
     },
     {
@@ -1424,18 +1394,8 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses WindowBytes"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Amendment"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses ErrCrossed"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1491,11 +1451,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Known.CurrentApproval"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Lease"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1606,16 +1561,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses BoundRun.AbandonRun"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses BoundWorkspace"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses Call"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1825,11 +1770,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StagedWorkspace.TakeCustody"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StateFixture"
     },
     {
@@ -1966,11 +1906,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/settings",
       "detail": "No other production package uses ParseChange"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Routed"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -2529,196 +2464,6 @@
     },
     {
       "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "func ProjectAudit stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "func ProjectAuditCommand stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "func applyFilter stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "func cleanBytes stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "func empty stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "type AuditInput stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/filter.go",
-      "detail": "type AuditScalarFilter stands before ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/list.go",
-      "detail": "func Slotted.fullAccess stands before Slotted.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/list.go",
-      "detail": "type Job stands before Slotted.List"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/observe.go",
-      "detail": "func Service.newObserver stands before Observer.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/observe.go",
-      "detail": "type ObservationAuthority stands before Observer.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/observe.go",
-      "detail": "type Observer stands before Observer.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/retained.go",
-      "detail": "func newRetained stands before RetainedObserver.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/retained.go",
-      "detail": "func newRetainedObserver stands before RetainedObserver.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/retained.go",
-      "detail": "type RetainedObserver stands before RetainedObserver.Read"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/shell.go",
-      "detail": "func Slotted.ForShell stands before ShellRunner.Shell"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/shell.go",
-      "detail": "type ShellRunner stands before ShellRunner.Shell"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "func Slotted.ForStart stands before Starter.Start"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/process/start.go",
-      "detail": "type Starter stands before Starter.Start"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/amend.go",
-      "detail": "type Amendment stands before Amendment.Amend"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/borrow.go",
-      "detail": "func Borrow stands before borrowed.Identity"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/borrow.go",
-      "detail": "func borrowed.held stands before borrowed.Identity"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/borrow.go",
-      "detail": "type borrowed stands before borrowed.Identity"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/borrow.go",
-      "detail": "var _ stands before borrowed.Identity"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/commit.go",
-      "detail": "type committing stands before committing.Commit"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/publish.go",
-      "detail": "type Publisher stands before Publisher.Publish"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "const readbackBound stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func For stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func Refusal.Error stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func Refusal.Unwrap stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func Service.disclosed stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func Uncertain.Error stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "func Uncertain.Unwrap stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "type Refusal stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "type Uncertain stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "type renewing stands before renewing.Refresh"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/selftest/owns.go",
-      "detail": "func ForRun stands before BoundRun.Owns"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/selftest/owns.go",
-      "detail": "type BoundRun stands before BoundRun.Owns"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/session/close.go",
       "detail": "func For stands before boundClose.Close"
     },
@@ -2726,16 +2471,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/session/close.go",
       "detail": "type boundClose stands before boundClose.Close"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/settings/change.go",
-      "detail": "type Writer stands before Writer.Change"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/settings/stop.go",
-      "detail": "type StopWriter stands before StopWriter.Stop"
     },
     {
       "code": "GO_USECASE_ORDER",

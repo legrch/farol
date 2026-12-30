@@ -44,7 +44,7 @@ func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
 
 // Exercise disclosure separately from the lifecycle owner's bounded collection.
 func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *testing.T) {
-	for _, size := range []int{0, 7, WindowBytes + 31, MaximumOutput} {
+	for _, size := range []int{0, 7, windowBytes + 31, MaximumOutput} {
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			stdout, stderr := bytes.Repeat([]byte{0xff}, size/2), bytes.Repeat([]byte{0}, size-size/2)
 			f := newOwnedFixture(t, stdout, stderr, true)
@@ -61,7 +61,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			}
 			request := OutputCommand{Handle: out.Observation.Handle}
 			page, err := reader.Read(context.Background(), request)
-			if err != nil || page == nil || !bytes.Equal(page.Observation.Stdout, stdout[:min(len(stdout), WindowBytes)]) || !bytes.Equal(page.Observation.Stderr, stderr[:min(len(stderr), WindowBytes)]) {
+			if err != nil || page == nil || !bytes.Equal(page.Observation.Stdout, stdout[:min(len(stdout), windowBytes)]) || !bytes.Equal(page.Observation.Stderr, stderr[:min(len(stderr), windowBytes)]) {
 				t.Fatal("first retained window changed", err)
 			}
 			if size > 1 {
@@ -84,7 +84,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 	for _, fault := range []string{"running", "unknown", "zero-progress", "changed-exit", "changed-size", "changed-flags", "withdraw-page", "expire-page", "physical-final", "unknown-final"} {
 		t.Run(fault, func(t *testing.T) {
-			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), WindowBytes+3), nil, true)
+			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), windowBytes+3), nil, true)
 			completeOwned(t, f)
 			switch fault {
 			case "running":
@@ -99,7 +99,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 					t.Fatal(err)
 				}
 				first, err := o.Read(context.Background(), OutputCommand{Handle: f.child.Handle()})
-				if err != nil || first == nil || first.Observation.StdoutNext != WindowBytes {
+				if err != nil || first == nil || first.Observation.StdoutNext != windowBytes {
 					t.Fatal("missing first window", err)
 				}
 				f.child.mutate = func(_ int, _ *Observation) {

@@ -9,10 +9,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// RetainedObserver reads one immutable, complete bounded execution VALUE. It has
+// Read returns only the existing bounded windows and completion metadata, after
+// current READ preflight, fresh physical observation outside owner gates, and
+// current-authority recheck before disclosure. It never consults native state.
+func (o *retainedObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+	if o == nil || o.current.current == nil || o.workspace == nil && !o.result.Intent.Seal.Full || ctx == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	if err := o.selects(request); err != nil {
+		return nil, err
+	}
+	window := func(data []byte, offset uint64) []byte {
+		return bytes.Clone(data[offset:min(offset+windowBytes, uint64(len(data)))])
+	}
+	observed := o.result.Observation
+	request = request.relative(observed)
+	return o.answer(ctx, request, window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset))
+}
+
+// retainedObserver reads one immutable, complete bounded execution VALUE. It has
 // no Service or Child and cannot probe an old process, execute, admit, renew,
 // settle, publish, acknowledge, cancel or retry anything.
-type RetainedObserver struct {
+type retainedObserver struct {
 	result    TerminalResult
 	state     State
 	current   observationGuard
@@ -27,7 +45,7 @@ type RetainedObserver struct {
 // Original owner/profile/computer and workspace/root/physical identity/cwd stay
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
-func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !ValidTerminalResult(result) {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -42,7 +60,7 @@ func newRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 
 // newRetained holds a result its caller has proven, with or without its output, to
 // the current READ authority.
-func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*RetainedObserver, error) {
+func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -71,29 +89,11 @@ func newRetained(result TerminalResult, state State, current ConnectorObservatio
 	if err := guard.selected(now); err != nil {
 		return nil, err
 	}
-	return &RetainedObserver{result: result, state: state, current: guard, workspace: workspace}, nil
-}
-
-// Read returns only the existing bounded windows and completion metadata, after
-// current READ preflight, fresh physical observation outside owner gates, and
-// current-authority recheck before disclosure. It never consults native state.
-func (o *RetainedObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if o == nil || o.current.current == nil || o.workspace == nil && !o.result.Intent.Seal.Full || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	if err := o.selects(request); err != nil {
-		return nil, err
-	}
-	window := func(data []byte, offset uint64) []byte {
-		return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
-	}
-	observed := o.result.Observation
-	request = request.relative(observed)
-	return o.answer(ctx, request, window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset))
+	return &retainedObserver{result: result, state: state, current: guard, workspace: workspace}, nil
 }
 
 // selects refuses a request that names no part of this result.
-func (o *RetainedObserver) selects(request OutputCommand) error {
+func (o *retainedObserver) selects(request OutputCommand) error {
 	observed := o.result.Observation
 	if request.Handle == "" || request.Handle != observed.Handle {
 		return fail("PROCESS_HANDLE_MISMATCH", false)
@@ -110,7 +110,7 @@ func (o *RetainedObserver) selects(request OutputCommand) error {
 
 // answer discloses one selected window of each stream under the current
 // authority.
-func (o *RetainedObserver) answer(ctx context.Context, request OutputCommand, stdout, stderr []byte) (*OutputResult, error) {
+func (o *retainedObserver) answer(ctx context.Context, request OutputCommand, stdout, stderr []byte) (*OutputResult, error) {
 	var response *OutputResult
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
 		out := o.result.Observation
@@ -130,6 +130,6 @@ func (o *RetainedObserver) answer(ctx context.Context, request OutputCommand, st
 	return response, nil
 }
 
-func (o *RetainedObserver) withAuthority(ctx context.Context, disclose func() error) error {
+func (o *retainedObserver) withAuthority(ctx context.Context, disclose func() error) error {
 	return o.current.withAuthority(ctx, o.result.Intent.Seal, nil, disclose)
 }

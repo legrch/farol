@@ -12,31 +12,9 @@ import (
 
 type ListQuery struct{}
 
-type Job struct {
-	OperationID, Handle string
-	State               State
-	StartedAt           int64
-}
-
 type ListResult struct {
 	Jobs []Job
 	More bool
-}
-
-// fullAccess checks this slot's current authority, independent of the original
-// execution. Full covers every folder. No Workspace command uses this shortcut.
-func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
-	lease, err := on.lease(ctx)
-	if err != nil {
-		return err
-	}
-	scope, binding := lease.ConnectorScope(), lease.Binding()
-	if on.slot.Commands() != authority.FullCommands || binding.OwnerID != scope.OwnerID || !validConnectorReadScope(scope) ||
-		lease.Deadline().After(on.c.d.Clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
-		return refuse("PROCESS_UNAVAILABLE")
-	}
-	guard := observationGuard{current: lease, binding: binding, deadline: lease.Deadline(), connector: &scope, clock: on.c.d.Clock}
-	return guard.withAuthority(ctx, Seal{Full: true, Write: true}, nil, inspect)
 }
 
 // List includes live handles and recent results of this engine lifetime.
@@ -78,4 +56,26 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	})
 	const limit = 50
 	return &ListResult{Jobs: jobs[:min(limit, len(jobs))], More: len(jobs) > limit}, nil
+}
+
+type Job struct {
+	OperationID, Handle string
+	State               State
+	StartedAt           int64
+}
+
+// fullAccess checks this slot's current authority, independent of the original
+// execution. Full covers every folder. No Workspace command uses this shortcut.
+func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
+	lease, err := on.lease(ctx)
+	if err != nil {
+		return err
+	}
+	scope, binding := lease.ConnectorScope(), lease.Binding()
+	if on.slot.Commands() != authority.FullCommands || binding.OwnerID != scope.OwnerID || !validConnectorReadScope(scope) ||
+		lease.Deadline().After(on.c.d.Clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
+		return refuse("PROCESS_UNAVAILABLE")
+	}
+	guard := observationGuard{current: lease, binding: binding, deadline: lease.Deadline(), connector: &scope, clock: on.c.d.Clock}
+	return guard.withAuthority(ctx, Seal{Full: true, Write: true}, nil, inspect)
 }

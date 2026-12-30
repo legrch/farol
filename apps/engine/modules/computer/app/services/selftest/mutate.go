@@ -24,7 +24,7 @@ func fileRequestValid(request selftest.FileInput) bool {
 }
 
 // fileRun is r's run of request over bounded.
-func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request selftest.FileInput) capability.SelfTestRun {
+func (v *Service) fileRun(r *Run, bounded *workspaceHandle, request selftest.FileInput) capability.SelfTestRun {
 	binding := bounded.Binding()
 	return capability.SelfTestRun{Workspace: r.Workspace(), OperationID: r.Operation(), Owner: r.Owner(), Native: bounded, Generation: binding.Creation.ComputerGeneration,
 		Bound: bounded.Bound() && binding.Valid() && binding.Creation.Identity.OperationID == r.Operation() && binding.Creation.WorkspaceID == r.Workspace() && fileRequestValid(request),
@@ -97,7 +97,7 @@ func (v *Service) mutateFile(ctx context.Context, cmd fileMutation) (*selftest.O
 		original := file.file
 		bound.previous, bound.expected = file.previous, &original
 	}
-	out, callErr := cmd.mutate(bounded, operation, cmd.call, request, v.fileRun(r, &BoundWorkspace{w: bound}, request))
+	out, callErr := cmd.mutate(bounded, operation, cmd.call, request, v.fileRun(r, &workspaceHandle{w: bound}, request))
 	if bound.previousCloseAttempted {
 		_ = v.dropFileCustody(r)
 	}

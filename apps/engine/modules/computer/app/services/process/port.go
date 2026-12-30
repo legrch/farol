@@ -32,7 +32,7 @@ type (
 	Child           = client.Child
 	Invocation      = processdomain.Invocation
 	Selected        = client.Selected
-	PolicyBound     = client.PolicyBound
+	policyBound     = client.PolicyBound
 )
 
 const (
@@ -46,7 +46,7 @@ const (
 	SupervisorUnknown = processdomain.SupervisorUnknown
 	CancelRequested   = processdomain.CancelStatusRequested
 	AlreadyTerminal   = processdomain.CancelStatusAlreadyTerminal
-	CancelUnknown     = processdomain.CancelStatusUnknown
+	cancelUnknown     = processdomain.CancelStatusUnknown
 )
 
 type Gate interface {

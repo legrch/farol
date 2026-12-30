@@ -14,14 +14,14 @@ import (
 // cold disk bytes; a live read also observes publication uncertainty raised
 // during its IO.
 type guard struct {
-	*ReadLease
+	*readLease
 	c         *Connector
 	operation string
 	original  *Attempt
 }
 
-func (c *Connector) guard(lease *ReadLease, operation string, original *Attempt) *guard {
-	return &guard{ReadLease: lease, c: c, operation: operation, original: original}
+func (c *Connector) guard(lease *readLease, operation string, original *Attempt) *guard {
+	return &guard{readLease: lease, c: c, operation: operation, original: original}
 }
 
 // current runs with the ledger Gate held. Only the original, still-running
@@ -48,7 +48,7 @@ func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect fu
 	for {
 		var fence error
 		var pending <-chan struct{}
-		err := g.ReadLease.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+		err := g.readLease.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
 			var err error
 			g.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				pending, fence = g.current(held)

@@ -52,9 +52,9 @@ func (a *Attempt) Generation() uint64 { return a.generation }
 // stage lifetime. A run's creation holds the run's call when the run is
 // current, idle and live for exactly that operation and workspace; its call
 // ends with the run, and if the run ended, End abandons it.
-func (v *Service) beginScratch(ctx context.Context, run *Run, operation, workspace string) (*Call, error) {
+func (v *Service) beginScratch(ctx context.Context, run *Run, operation, workspace string) (*call, error) {
 	s := v.s
-	var c *Call
+	var c *call
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if run == nil {
 			if !s.staging() || s.run != nil || s.preflight != nil || s.stagePending || s.closed(h.State()) {
@@ -81,11 +81,11 @@ func (v *Service) beginScratch(ctx context.Context, run *Run, operation, workspa
 }
 
 // preflight bounds ctx by lifetime and clears the preflight under L at End.
-func (v *Service) preflight(ctx, lifetime context.Context, done chan struct{}) *Call {
+func (v *Service) preflight(ctx, lifetime context.Context, done chan struct{}) *call {
 	bounded, cancel := context.WithCancel(ctx)
 	stop := v.after(lifetime, cancel)
 	ended := false // guarded by L
-	return &Call{ctx: bounded, end: func(bool) {
+	return &call{ctx: bounded, end: func(bool) {
 		stop()
 		cancel()
 		v.ledger.With(func(repo.LedgerHeld[*Attempt]) {

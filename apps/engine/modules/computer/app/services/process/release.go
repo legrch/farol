@@ -37,7 +37,7 @@ func windowChunks(stream string, digests [][32]byte, total, offset uint64) []Out
 		return nil
 	}
 	var out []OutputChunk
-	for at := offset - offset%processdomain.OutputChunkBytes; at < min(offset+WindowBytes, total); at += processdomain.OutputChunkBytes {
+	for at := offset - offset%processdomain.OutputChunkBytes; at < min(offset+windowBytes, total); at += processdomain.OutputChunkBytes {
 		out = append(out, OutputChunk{Stream: stream, Offset: at, Bytes: uint32(min(processdomain.OutputChunkBytes, total-at)),
 			SHA256: digests[at/processdomain.OutputChunkBytes]})
 	}
@@ -57,7 +57,7 @@ func windowOf(chunks []OutputChunk, loaded [][]byte, total, offset uint64) ([]by
 	if len(chunks) == 0 {
 		return []byte{}, true
 	}
-	return joined[offset-chunks[0].Offset : min(offset+WindowBytes, total)-chunks[0].Offset], true
+	return joined[offset-chunks[0].Offset : min(offset+windowBytes, total)-chunks[0].Offset], true
 }
 
 // release leaves the output of a published command to the store: once the
@@ -103,7 +103,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation string, p *Attempt, kept released, facts TerminalResult,
+func (c *Connector) stored(ctx context.Context, lease *readLease, operation string, p *Attempt, kept released, facts TerminalResult,
 	workspace client.ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
 	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")

@@ -89,7 +89,7 @@ func TestStageOverRefusesWithoutItsParts(t *testing.T) {
 		t.Fatal("no refusal")
 	}
 	var zero StagedWorkspace
-	if _, err := zero.Mutate(context.Background(), store.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.TakeCustody() != nil {
+	if _, err := zero.Mutate(context.Background(), store.MutationRequest{}); !errors.Is(err, ErrUnavailable) || zero.takeCustody() != nil {
 		t.Fatal("zero workspace")
 	}
 }
@@ -173,8 +173,8 @@ func TestStagedWorkspaceKeepsOrClosesTheCreatedCustody(t *testing.T) {
 			if unknownOutcome(err) != c.unknown || c.nativeErr != nil && !c.unknown && err != c.nativeErr {
 				t.Fatal("outcome", err)
 			}
-			custody := w.TakeCustody()
-			if (custody != nil) != c.kept || hold.closes != c.closes || w.TakeCustody() != nil {
+			custody := w.takeCustody()
+			if (custody != nil) != c.kept || hold.closes != c.closes || w.takeCustody() != nil {
 				t.Fatal("custody", custody, hold.closes)
 			}
 		})

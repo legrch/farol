@@ -10,14 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// Publisher binds the preparation of one approval to its root. Prepare
-// runs under the effects gate, after retirement and context checks and
-// before reading the fence. Its error is returned unchanged.
-type Publisher struct {
-	Root    *Service
-	Prepare func(context.Context) (*Prepared, error)
-}
-
 // PublishCommand names the operation that may claim this publication once.
 type PublishCommand struct {
 	OperationID string
@@ -100,6 +92,14 @@ func (p Publisher) Publish(ctx context.Context, cmd PublishCommand) (*PublishRes
 		return nil, s.publicationUnknown()
 	}
 	return &PublishResult{Publication: identity}, nil
+}
+
+// Publisher binds the preparation of one approval to its root. Prepare
+// runs under the effects gate, after retirement and context checks and
+// before reading the fence. Its error is returned unchanged.
+type Publisher struct {
+	Root    *Service
+	Prepare func(context.Context) (*Prepared, error)
 }
 
 var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")

@@ -100,7 +100,7 @@ func (c Changes) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
 func (c Changes) AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string)) {
 	change := settings.Change(settings.ClearRoute)
 	if route != nil {
-		change = Routed(route)
+		change = routing(route)
 	}
 	return Writer{Settings: c.Settings, Edit: change}.announcing(AnnounceCommand{})
 }

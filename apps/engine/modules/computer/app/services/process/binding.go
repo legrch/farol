@@ -170,13 +170,13 @@ func (p *Attempt) Publication() string { return p.execution.Publication }
 // Result is the retained original terminal result, if captured.
 func (p *Attempt) Result() *TerminalResult { return p.execution.Result }
 
-// HasService reports that the attempt's engine was constructed.
-func (p *Attempt) HasService() bool { return p.service != nil || p.released != nil }
+// hasService reports that the attempt's engine was constructed.
+func (p *Attempt) hasService() bool { return p.service != nil || p.released != nil }
 
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.execution.Result != nil, Service: p.HasService(), Published: p.execution.Publication != "",
+	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.execution.Result != nil, Service: p.hasService(), Published: p.execution.Publication != "",
 		InputUnknown: p.inputUnknown, CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone

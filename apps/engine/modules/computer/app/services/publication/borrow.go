@@ -9,6 +9,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
+// Identity reads the identity for the same root as WithCurrent.
+func (b borrowed) Identity(ctx context.Context, q IdentityQuery) (*IdentityResult, error) {
+	if b.s == nil {
+		return nil, errDependencies
+	}
+	return b.s.Identity(ctx, q)
+}
+
 // Borrow returns the view of s.
 func Borrow(s *Service) borrowed { return borrowed{s: s} }
 
@@ -25,14 +33,6 @@ func (b borrowed) held(q HeldQuery) HeldResult {
 		return HeldResult{}
 	}
 	return *out
-}
-
-// Identity reads the identity for the same root as WithCurrent.
-func (b borrowed) Identity(ctx context.Context, q IdentityQuery) (*IdentityResult, error) {
-	if b.s == nil {
-		return nil, errDependencies
-	}
-	return b.s.Identity(ctx, q)
 }
 
 // Known copies the record's identity and published approval; the caller holds

@@ -123,7 +123,7 @@ func (s *Service) ownedCaptureCurrentLocked(ctx context.Context, selected *owned
 // Bound both retained bytes and calls. Normal retained children return full
 // windows; smaller valid windows remain readable, but cannot force an unbounded
 // terminal capture loop under a clock-controlled authority implementation.
-const maximumTerminalPages = 2*(MaximumOutput/WindowBytes) + 2
+const maximumTerminalPages = 2*(MaximumOutput/windowBytes) + 2
 
 func (s *Service) terminalCaptureUnknown() error {
 	s.gate.Lock()

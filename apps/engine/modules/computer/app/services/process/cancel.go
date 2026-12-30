@@ -33,7 +33,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
+		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.hasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Only Full supports a later slot of the same trusted client.
 		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != slot.Host()):
@@ -117,7 +117,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			return nil, failure
 		}
 	}
-	unknown := err != nil || out == nil || out.Status == CancelUnknown || ctx.Err() != nil
+	unknown := err != nil || out == nil || out.Status == cancelUnknown || ctx.Err() != nil
 	if !unknown {
 		// A late withdrawal cannot disclose an ACK as a current success. The
 		// attempted cleanup stays consumed; another current read cannot reset

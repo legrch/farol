@@ -47,7 +47,7 @@ func TestBorrowedDrivesTheFenceOfItsService(t *testing.T) {
 	if err := root.Commit(1, true, func() { installed++ }); err != nil || installed != 1 || !root.Active(1) || root.Inactive(1) {
 		t.Fatal("commit", err, installed)
 	}
-	if err := root.Commit(1, true, func() { installed++ }); !errors.Is(err, ErrCrossed) || installed != 1 {
+	if err := root.Commit(1, true, func() { installed++ }); !errors.Is(err, errCrossed) || installed != 1 {
 		t.Fatal("crossed commit", err, installed)
 	}
 	if !h.svc.unknown {

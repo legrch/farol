@@ -70,21 +70,21 @@ func (s *state) release(run *Run) {
 	run.cancel()
 }
 
-// Call is one call inside the run fence or the standalone preflight: its
+// call is one call inside the run fence or the standalone preflight: its
 // context ends with the caller's or the run's, and End leaves the fence.
 // Every copy of a Call is the same call: they share one end.
-type Call struct {
+type call struct {
 	ctx context.Context
 	end func(completed bool)
 }
 
 // Context is the call's bounded context.
-func (c *Call) Context() context.Context { return c.ctx }
+func (c *call) Context() context.Context { return c.ctx }
 
 // End leaves the call: it stops the bounding, then marks the run idle under
 // L and closes the call's done channel. Only the first End of the call, from
 // any copy, leaves it; a later one does nothing.
-func (c *Call) End() { c.end(false) }
+func (c *call) End() { c.end(false) }
 
 // enter marks run active for one call. The caller holds L and has checked
 // every other condition.
@@ -98,7 +98,7 @@ func (r *Run) enter() chan struct{} {
 // completion its end reported. The bounding stops before that critical
 // section, or after it when settleFirst is set. The call ends once: the
 // flag that says so is read and set under L and shared by every copy.
-func (v *Service) call(ctx context.Context, run *Run, done chan struct{}, settleFirst bool, leave func(h repo.LedgerHeld[*Attempt], completed bool)) *Call {
+func (v *Service) call(ctx context.Context, run *Run, done chan struct{}, settleFirst bool, leave func(h repo.LedgerHeld[*Attempt], completed bool)) *call {
 	bounded, cancel := context.WithCancel(ctx)
 	stop := v.after(run.ctx, cancel)
 	ended := false // guarded by L
@@ -115,7 +115,7 @@ func (v *Service) call(ctx context.Context, run *Run, done chan struct{}, settle
 			}
 		})
 	}
-	return &Call{ctx: bounded, end: func(completed bool) {
+	return &call{ctx: bounded, end: func(completed bool) {
 		if settleFirst {
 			settle(completed)
 		}

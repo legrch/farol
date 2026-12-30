@@ -13,6 +13,30 @@ type ChangeCommand struct {
 	Revision, Generation *uint64
 }
 
+// ChangeResult is its answer.
+type ChangeResult struct{ Outcome }
+
+// Change admits one change and writes it.
+func (writer Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+	s := writer.Settings
+	s.turn.lock()
+	defer s.turn.unlock()
+	lost := s.lost()
+	var undo func()
+	if writer.Beside != nil {
+		undo = writer.Beside()
+	}
+	outcome := writer.write(ctx, command, undo != nil)
+	if outcome.Status == Done || undo == nil {
+		return &ChangeResult{s.ended(ctx, lost, writer.change(), outcome)}, nil
+	}
+	undo()
+	s.mu.lock()
+	undone := s.sequence
+	s.mu.unlock()
+	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, writer.change(), outcome))}, nil
+}
+
 // Writer binds one rule or edit and its checks to the settings turn.
 // The order is durable source, finish proof, then admission.
 type Writer struct {
@@ -58,30 +82,6 @@ type Writer struct {
 	// Keep is the owner's word that the saved settings are what he wants: it ends
 	// every hold, once it is saved. No other change does.
 	Keep bool
-}
-
-// ChangeResult is its answer.
-type ChangeResult struct{ Outcome }
-
-// Change admits one change and writes it.
-func (writer Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
-	s := writer.Settings
-	s.turn.lock()
-	defer s.turn.unlock()
-	lost := s.lost()
-	var undo func()
-	if writer.Beside != nil {
-		undo = writer.Beside()
-	}
-	outcome := writer.write(ctx, command, undo != nil)
-	if outcome.Status == Done || undo == nil {
-		return &ChangeResult{s.ended(ctx, lost, writer.change(), outcome)}, nil
-	}
-	undo()
-	s.mu.lock()
-	undone := s.sequence
-	s.mu.unlock()
-	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, writer.change(), outcome))}, nil
 }
 
 // takenBack shows the state without what a change stated beside the document: a

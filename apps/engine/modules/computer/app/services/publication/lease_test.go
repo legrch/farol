@@ -34,7 +34,7 @@ func newLeasing(t *testing.T) *leasing {
 	return h
 }
 
-func (h *leasing) lease(t *testing.T) *Lease {
+func (h *leasing) lease(t *testing.T) *lease {
 	t.Helper()
 	out, err := h.svc.lease(context.Background(), leasePublication)
 	if err != nil {

@@ -35,7 +35,7 @@ func TestFixtureReadsAndSetsWithoutTheGates(t *testing.T) {
 	if err := f.Activate(4); err != nil || !f.Active() || f.Inactive(4) {
 		t.Fatal("fixture activate", err)
 	}
-	if err := f.Activate(4); !errors.Is(err, ErrCrossed) {
+	if err := f.Activate(4); !errors.Is(err, errCrossed) {
 		t.Fatal("fixture second activate", err)
 	}
 }

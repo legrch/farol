@@ -13,17 +13,6 @@ type StopCommand struct {
 	Selection settings.Selection
 }
 
-// StopWriter binds the rule and journal reservation for one stop.
-type StopWriter struct {
-	Settings *Service
-	// Rule is the stopped publication over the current document.
-	Rule settings.Change
-	// Admit records the intent in the journal before any save.
-	Admit func(context.Context, journal.StopSettingsPlan) error
-	// Current says the reservation of the stop still holds.
-	Current func() bool
-}
-
 // StopResult carries the receipt of a committed save.
 type StopResult struct {
 	Outcome
@@ -80,6 +69,17 @@ func (w StopWriter) Stop(ctx context.Context, command StopCommand) (*StopResult,
 		return lost(), nil
 	}
 	return &StopResult{Outcome: s.done(), Receipt: settings.Receipt(plan)}, nil
+}
+
+// StopWriter binds the rule and journal reservation for one stop.
+type StopWriter struct {
+	Settings *Service
+	// Rule is the stopped publication over the current document.
+	Rule settings.Change
+	// Admit records the intent in the journal before any save.
+	Admit func(context.Context, journal.StopSettingsPlan) error
+	// Current says the reservation of the stop still holds.
+	Current func() bool
 }
 
 // noFence is a write with nothing of the caller's to ask.

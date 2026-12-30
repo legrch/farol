@@ -20,7 +20,7 @@ func FileHash(content string) string {
 // creation's generation, the scratch directory's custody and identity and,
 // for an edit, the written file's custody and published identity.
 type fileCall struct {
-	*Call
+	*call
 	generation uint64
 	directory  store.ScratchDirectoryCustody
 	identity   mutation.DirectoryIdentity
@@ -52,7 +52,7 @@ func (v *Service) beginFile(ctx context.Context, r *Run, edit bool, writeHash st
 		} else {
 			r.fixtureWriteStarted = true
 		}
-		out = &fileCall{Call: v.call(ctx, r, r.enter(), false, nil), generation: e.Edit.Generation, directory: r.scratchCustody, identity: r.scratchIdentity, previous: r.fixtureCustody, file: r.fixtureFileIdentity}
+		out = &fileCall{call: v.call(ctx, r, r.enter(), false, nil), generation: e.Edit.Generation, directory: r.scratchCustody, identity: r.scratchIdentity, previous: r.fixtureCustody, file: r.fixtureFileIdentity}
 	})
 	if out == nil {
 		return nil, ErrUnavailable

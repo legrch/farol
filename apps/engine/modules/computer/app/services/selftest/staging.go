@@ -82,9 +82,9 @@ func (w StagedWorkspace) BeginStage(ctx context.Context, request store.MutationR
 	return &stagedAttempt{lease: lease, request: request, parent: w}, nil
 }
 
-// TakeCustody returns the created directory's custody, nil for none, and
+// takeCustody returns the created directory's custody, nil for none, and
 // leaves the workspace without it: the caller keeps or closes it once.
-func (w StagedWorkspace) TakeCustody() store.ScratchDirectoryCustody {
+func (w StagedWorkspace) takeCustody() store.ScratchDirectoryCustody {
 	if w.w == nil {
 		return nil
 	}

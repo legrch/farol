@@ -42,7 +42,7 @@ func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, e
 	s.gate.Unlock()
 	receipt, err := child.Cancel(ctx)
 	if err != nil || receipt == nil || receipt.Handle != handle ||
-		!(receipt.Status == CancelRequested || receipt.Status == AlreadyTerminal || receipt.Status == CancelUnknown) {
+		!(receipt.Status == CancelRequested || receipt.Status == AlreadyTerminal || receipt.Status == cancelUnknown) {
 		s.gate.Lock()
 		s.uncertain = true
 		s.cancelFailure = fail("PROCESS_CANCEL_UNKNOWN", true)
@@ -55,7 +55,7 @@ func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, e
 	// and group/cohort observation. Stop itself never publishes terminal state.
 	s.gate.Lock()
 	s.cancellation = &saved
-	if saved.Status == CancelUnknown {
+	if saved.Status == cancelUnknown {
 		s.uncertain = true
 	}
 	s.gate.Unlock()

@@ -26,7 +26,7 @@ func TestReleasedWindowIsCutFromTheChunksItNeeds(t *testing.T) {
 			loaded[i] = data[chunk.Offset : chunk.Offset+uint64(chunk.Bytes)]
 		}
 		window, held := windowOf(chunks, loaded, total, offset)
-		if !held || window == nil || !bytes.Equal(window, data[offset:min(offset+WindowBytes, total)]) {
+		if !held || window == nil || !bytes.Equal(window, data[offset:min(offset+windowBytes, total)]) {
 			t.Fatal("window at", offset, held, len(window))
 		}
 	}

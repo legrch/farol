@@ -92,7 +92,7 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, nil, nil, true)
-	f.child.cancelStatus = CancelUnknown
+	f.child.cancelStatus = cancelUnknown
 	p := Fixture{Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	h.c.stopForDrain(t.Context(), p)

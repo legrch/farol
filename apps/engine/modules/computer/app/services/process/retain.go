@@ -28,7 +28,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			case original != nil && current == original && original.cancelling:
 				waiting, done = true, original.cancelDone
 			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
-				original.cancelUnknown || original.collectionErr != nil || !original.HasService():
+				original.cancelUnknown || original.collectionErr != nil || !original.hasService():
 				err = refuse("PROCESS_UNAVAILABLE")
 			case original.capturing || original.execution.Attempted:
 				err = refuse("PROCESS_RESULT_ATTEMPT_CONSUMED")

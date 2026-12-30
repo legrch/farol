@@ -14,9 +14,9 @@ func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 
 func TestGuardIsTheLiveReadAuthority(t *testing.T) {
 	h := newConnectorHarness(t)
-	lease := &ReadLease{}
+	lease := &readLease{}
 	g := h.c.guard(lease, "operation", nil)
-	if g.ReadLease != lease || g.c != h.c || g.operation != "operation" || g.original != nil {
+	if g.readLease != lease || g.c != h.c || g.operation != "operation" || g.original != nil {
 		t.Fatal("guard changed the admitted selection")
 	}
 }

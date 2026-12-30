@@ -181,7 +181,7 @@ func TestMutateFileHandsTheConnectorTheRunsOwnCheck(t *testing.T) {
 		}
 	}
 	for i, got := range connector.runs {
-		if _, bound := got.Native.(*BoundWorkspace); got.Workspace != "work" || got.OperationID != original || got.Owner != run.Owner() || got.Generation != 1 || !got.Bound || !bound || !connector.owned[i] {
+		if _, bound := got.Native.(*workspaceHandle); got.Workspace != "work" || got.OperationID != original || got.Owner != run.Owner() || got.Generation != 1 || !got.Bound || !bound || !connector.owned[i] {
 			t.Fatal("run", i, got, connector.owned[i])
 		}
 		if got.Owns() {
@@ -201,8 +201,8 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := selftest.FileInput{Content: FileBefore}
-	bound := func(native store.ScratchBoundMutableWorkspace, binding mutation.ScratchCleanupBinding) *BoundWorkspace {
-		return &BoundWorkspace{w: &boundWorkspace{native: native, binding: binding}}
+	bound := func(native store.ScratchBoundMutableWorkspace, binding mutation.ScratchCleanupBinding) *workspaceHandle {
+		return &workspaceHandle{w: &boundWorkspace{native: native, binding: binding}}
 	}
 	if got := h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), write); !got.Bound || got.Generation != 1 {
 		t.Fatal("the run's own check unbound", got)

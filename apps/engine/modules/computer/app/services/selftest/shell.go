@@ -13,9 +13,9 @@ import (
 // descendants have settled; cleanup checks those owners independently. claim
 // binds the check to the run, at most once; it runs with L held and must only
 // take the check's own lock.
-func (v *Service) beginShell(ctx context.Context, r *Run, claim func() bool) (*Call, error) {
+func (v *Service) beginShell(ctx context.Context, r *Run, claim func() bool) (*call, error) {
 	s := v.s
-	var out *Call
+	var out *call
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if claim == nil || !s.fenced(h, r) {
 			return
