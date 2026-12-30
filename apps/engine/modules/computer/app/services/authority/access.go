@@ -83,7 +83,8 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 		body = body.With(key, input.Get(key))
 	}
 	return ApplyCommand{Command: string(document.Compact(body)),
-		Change: &authority.Change{Kind: kind, Now: now, Generation: step.Generation, Input: document.Compact(input)}}, true
+		Change: &authority.Change{Kind: kind, Now: now, Generation: step.Generation, Input: document.Compact(input),
+			ReduceOnly: kind == "commands" && step.Generation == nil}}, true
 }
 
 // A changed device number is diagnostic only. Never log the folder path.

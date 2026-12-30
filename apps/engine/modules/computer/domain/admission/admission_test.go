@@ -102,7 +102,7 @@ func TestCommandWithdrawalUsesCurrentChoice(t *testing.T) {
 	}{
 		{"full", "workspace", true}, {"full", "verification", true}, {"full", "none", true}, {"workspace", "full", false}, {"none", "workspace", false}, {"", "workspace", false}, {"", "none", true},
 	} {
-		if Reduces("computer.update-commands", "", tc.after, tc.before) != tc.want {
+		if WithdrawsCommands(tc.after, tc.before) != tc.want {
 			t.Fatal(tc)
 		}
 	}

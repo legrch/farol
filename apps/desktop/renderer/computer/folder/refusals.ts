@@ -3,7 +3,7 @@ import { NOT_CHANGED, STOP_UNFINISHED } from "../settings/refusals";
 
 // What Go still refuses a change of the folders for, and what ends it.
 export const folderChange =
-  /^settings:computer\.(?:guide-folder|choose-workspace|add-workspace|remove-workspace|keep-settings):/u;
+  /^settings:computer\.(?:guide-folder|choose-workspace|add-workspace|remove-workspace|update-commands|keep-settings):/u;
 
 /** Why a change of the folders was not made, where the window knows. */
 export function folderRefusal(

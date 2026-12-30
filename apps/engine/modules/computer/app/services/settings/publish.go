@@ -80,7 +80,7 @@ func (c PublishCommand) left() WithholdCommand {
 			continue
 		}
 		if open.Kind == "commands" {
-			change = settings.RecoverCommands(change)
+			change = settings.ReduceCommands(change)
 		}
 		left.Changes = append(left.Changes, change)
 	}

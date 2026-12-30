@@ -6,10 +6,11 @@ connector record change of the desktop; no settings format changed.
 
 - `domain/snapshot` holds the saved values the rules read.
 - `domain/approval.Derive` projects them into the approval the owner publishes.
-  A folder without a verified identity is left out. Shell needs the root-scoped
-  file policy, workspace commands, a reachable Computer with no unknown outcome
-  and a folder check of the same generation, build and folder object. Folders
-  that are all unbound must not be published as an empty selection.
+  A folder without a verified identity is left out. A restricted
+  shell requires `workspace`, the root-scoped file policy, a reachable Computer
+  with no unknown outcome and a folder check of the same generation, build and
+  folder object. With `full`, absent or entirely unbound folders yield a
+  shell-only approval. Otherwise an entirely unbound selection stays unpublished.
 - `domain/approval.Consent` and `Digest` give the canonical document and digest
   of the owner's choices. The digest is stored in the stop journal, so its bytes
   are frozen.

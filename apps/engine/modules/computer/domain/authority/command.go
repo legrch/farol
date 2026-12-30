@@ -8,6 +8,7 @@ type Change struct {
 	Kind, Now  string
 	Revision   *uint64
 	Generation *uint64
+	ReduceOnly bool
 	Input      []byte
 }
 

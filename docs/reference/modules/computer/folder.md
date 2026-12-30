@@ -64,10 +64,11 @@ document proves are rules of `domain/settings/access`.
   admitted addition can use the folder owner's matching ID and generation once
   to inherit commands from the other folders. A plain check cannot use that pick,
   and a second pick of an approved folder ends it.
-- The guide stops a live connection once. It then changes access, file policy and
-  commands, withdraws Git history if requested, verifies the folder, approves Git
-  history with its own verification and checks the other folders. It skips steps
-  already satisfied. Each step retains its own admission, journal and record.
+- The guide stops a live connection once. It withdraws access, commands and Git
+  history before granting access or changing file policy. It then verifies the
+  folder, approves Git history with its own verification and checks the other
+  folders. It skips steps already satisfied. Each step retains its own admission,
+  journal and record.
 - Each grant and measurement carries the computer generation the plan read.
   The settings owner checks it inside the write turn. The folder owner checks
   it before measuring and binds the record to that scope. Setup progress alone
@@ -81,10 +82,10 @@ document proves are rules of `domain/settings/access`.
   cannot restore the wider saved permission. A second guide during a run
   receives a busy refusal, including a withdrawal. The window reports that
   refusal and never queues the request.
-- A requested reduction to read access or a lower command level is sent once even if
-  consent changed or a previous step failed or became uncertain. It preserves
-  the original answer, unless its own answer is lost: then the run is `unknown`.
-  A partial command reduction is bound to the observed generation so it cannot restore a later withdrawal. Invalid input and closing the service admit no such step.
+- If consent changed or a step failed or became uncertain, the guide still sends
+  each outstanding withdrawal once and preserves the first failure. Command
+  withdrawals need no generation. The writer refuses a level above the choice
+  it rereads. Invalid input and closing the service admit no further step.
 - After every folder passes, a guide may return a ready connection it stopped.
   Only the continuation of a change that itself found a connection can return the
   one that change stopped.

@@ -37,7 +37,7 @@ export type Folder = Readonly<{
 export type Commands = Readonly<{
   ready: boolean;
   held: Held;
-  note: "select" | "earlier-policy" | "git-only" | null;
+  note: "full" | "select" | "earlier-policy" | "git-only" | null;
 }>;
 
 export type FoldersPage = Readonly<{
@@ -76,6 +76,7 @@ function commandsNote(
   computer: ProductSettings["computer"],
   ready: boolean,
 ): Commands["note"] {
+  if (computer.commands === "full") return "full";
   if (computer.commands === "verification") return "git-only";
   if (computer.commands !== "workspace") return null;
   if (computer.filePolicy !== "approved-roots-v1") return "earlier-policy";
@@ -145,7 +146,8 @@ export function foldersPage(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.folderSet
       : undefined;
-  const ready = set?.commandsReady ?? false;
+  const full = computer.commands === "full";
+  const ready = !full && (set?.commandsReady ?? false);
   const leftStopped =
     flow.stopped === true &&
     !paused &&
@@ -154,20 +156,23 @@ export function foldersPage(
   return {
     folders: computer.workspaces.map(folder),
     commandsUnavailable:
-      ready && !down && set?.shellRefusal
+      (ready || full) && !down && set?.shellRefusal
         ? commandsUnavailable(set.shellRefusal)
         : null,
     commands: {
       ready,
-      held: ready
-        ? (picker ?? unless(allowed("computer.guide-folder", undefined, true)))
-        : (paused ??
-          unless(
-            allowed("computer.guide-folder", undefined, false, {
-              commands: "workspace",
-              filePolicy: "approved-roots-v1",
-            }),
-          )),
+      held: full
+        ? unless(allowed("computer.update-commands", undefined, true))
+        : ready
+          ? (picker ??
+            unless(allowed("computer.guide-folder", undefined, true)))
+          : (paused ??
+            unless(
+              allowed("computer.guide-folder", undefined, false, {
+                commands: "workspace",
+                filePolicy: "approved-roots-v1",
+              }),
+            )),
       note: commandsNote(computer, ready),
     },
     leftStopped: leftStopped

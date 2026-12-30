@@ -162,11 +162,11 @@ func Applied(change string) bool {
 	return false
 }
 
-// Reduces reports a command that only takes access away: a folder, the right to
-// write in one, the commands, or the chosen Codex.
-func Reduces(command Command, access, commands, previous string) bool {
-	return Revokes(command, access) || command == "computer.update-commands" && (authority.Commands(commands) == authority.NoCommands || authority.Commands(commands).Reduces(authority.Commands(previous))) ||
-		command == "host.remove-codex"
+// WithdrawsCommands selects the reduction-only writer. Only that writer can
+// decide whether the request still lowers the saved choice.
+func WithdrawsCommands(commands, previous string) bool {
+	choice := authority.Commands(commands)
+	return choice == authority.NoCommands || choice.Reduces(authority.Commands(previous))
 }
 
 // Revokes reports a command that takes a folder, or the writing in one, away.

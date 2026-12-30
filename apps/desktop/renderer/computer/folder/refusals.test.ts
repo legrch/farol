@@ -9,6 +9,9 @@ it("tells a change of the folders, and no command that changes nothing", () => {
   expect(said("settings:computer.remove-workspace:one", code)).toContain(
     "another change in Farol",
   );
+  expect(said("settings:computer.update-commands:", code)).toContain(
+    "another change in Farol",
+  );
   expect(said("settings:computer.list-workspace:one", code)).toBeNull();
   expect(said("settings:computer.guide-folder:one", code)).toContain(
     "another change",

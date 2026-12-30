@@ -15,6 +15,8 @@ type ChangeCommand struct {
 	// Command is the command as the desktop parsed it, its members in the order
 	// it holds them: the digests of a stop are taken over its text.
 	Command *document.Object
+	// Both callbacks enforce the command ceiling against the writer's document.
+	reduceCommands bool
 	// Apply makes the change once it is admitted and answers what became of it.
 	// It runs under the reservation of a command that holds it.
 	Apply func(context.Context) (connector.Recorded, error)
@@ -128,13 +130,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// Taking access away waits for no stop that cannot be had, and for nothing
 	// that cannot be read: the settings owner withdraws the approval before it
 	// writes, so what may still run gets nothing it had.
-	var previous string
-	if kind == "computer.update-commands" {
-		if saved := s.deps.Records.Current(ctx); saved != nil {
-			previous = saved.Text("computer.commands")
-		}
-	}
-	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"), previous)
+	reduces := command.reduceCommands || admission.Revokes(kind, command.Command.Text("access")) ||
+		kind == "computer.update-commands" && command.Command.Text("commands") == "none" ||
+		kind == "computer.update-git-history" && command.Command.Get("approved") == false ||
+		kind == "host.remove-codex"
 	var unconfirmed bool
 	var failed error
 	if rule.Drained {

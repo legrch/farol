@@ -272,6 +272,36 @@ describe("Folders", () => {
       "Farol could not verify the system or the files it needs to run commands.",
     );
   });
+  it.each([true, false])(
+    "withdraws full consent directly with folders=%s",
+    async (withFolders) => {
+      const { host, run, runClassified } = setup({
+        commands: { commands: "full" },
+        ...(withFolders ? {} : { workspaces: [] }),
+        shellRefusal: "executable_integrity",
+      });
+      expect(host.textContent).toContain(
+        "Full command access is saved, but this version cannot run commands.",
+      );
+      expect(host.textContent).toContain("Farol could not verify the system");
+      expect(
+        host.querySelector('input[type="checkbox"], option[value="full"]'),
+      ).toBeNull();
+      await act(async () => button(host, "Withdraw command access").click());
+      expect(run).toHaveBeenCalledExactlyOnceWith({
+        kind: "computer.update-commands",
+        commands: "none",
+      });
+      expect(runClassified).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows saved full consent while withdrawal is disabled", () => {
+    const { host } = setup({ commands: { commands: "full" }, allowed: false });
+    expect(button(host, "Withdraw command access").disabled).toBe(true);
+    expect(host.textContent).toContain("Full command access is saved");
+  });
+
   it("explains the command state of the profile", () => {
     const { host } = setup({
       commands: { commands: "verification" },

@@ -219,6 +219,11 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
       .max(32)
       .refine((paths) => paths.length === new Set(paths).size),
   }),
+  // Full consent can outlive the last folder. This route can only withdraw it.
+  z.strictObject({
+    kind: z.literal("computer.update-commands"),
+    commands: z.literal("none"),
+  }),
   guideCommand,
   z.strictObject({ kind: z.literal("computer.keep-settings") }),
   z.strictObject({

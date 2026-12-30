@@ -112,6 +112,18 @@ it("uses the reported readiness even where saved approvals look complete", () =>
   ).toBe(true);
 });
 
+it("permits full withdrawal over an unconfirmed change without reporting readiness", () => {
+  const { commands } = page({
+    change: (settings) => {
+      settings.computer.commands = "full";
+    },
+    flow: { held: true },
+    denied: ["computer.guide-folder", "computer.update-commands"],
+    set: folderSet,
+  });
+  expect(commands).toEqual({ ready: false, note: "full", held: null });
+});
+
 describe("what holds a control", () => {
   const free = {
     access: null,

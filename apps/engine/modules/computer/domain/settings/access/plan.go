@@ -5,6 +5,7 @@ package access
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -39,20 +40,19 @@ type Plan struct {
 	ready, owed bool
 }
 
-// Reduction is the one withdrawal the owner can still ask for over uncertainty.
-func Reduction(req Request, saved *document.Object) (Step, bool) {
+// Reductions lists each withdrawal that can still run over stale consent.
+func Reductions(req Request, saved *document.Object) []Step {
+	var steps []Step
 	if req.Access == "read" {
-		return Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"}, true
+		steps = append(steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
 	}
-	choice := authority.Commands(req.Commands)
-	if choice == authority.NoCommands || saved != nil && choice.Reduces(authority.Commands(saved.Text("computer.commands"))) {
-		step := Step{Kind: "commands", Value: req.Commands}
-		if choice != authority.NoCommands {
-			step.Generation = new(saved.Count("computer.generation"))
-		}
-		return step, true
+	if admission.WithdrawsCommands(req.Commands, saved.Text("computer.commands")) {
+		steps = append(steps, Step{Kind: "commands", Value: req.Commands})
 	}
-	return Step{}, false
+	if req.GitHistoryApproved != nil && !*req.GitHistoryApproved {
+		steps = append(steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
+	}
+	return steps
 }
 
 const mcp = "connectors.secureMcp"
@@ -188,23 +188,31 @@ func (p *Plan) prepare(d, target *document.Object) {
 	}
 	accessChanged := req.Access != "" && req.Access != target.Text("access")
 	commandsChanged := req.Commands != "" && req.Commands != d.Text("computer.commands")
-	if accessChanged {
+	// Access and Commands also clear Git history. An explicit withdrawal
+	// must otherwise precede any widening step.
+	readOnly := accessChanged && req.Access == "read"
+	reduceCommands := commandsChanged && admission.WithdrawsCommands(req.Commands, d.Text("computer.commands"))
+	if readOnly {
+		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
+	}
+	if reduceCommands {
+		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
+	}
+	git := req.GitHistoryApproved
+	if git != nil && !*git && target.Flag("gitHistoryApproved") && !readOnly && !reduceCommands {
+		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
+	}
+	if accessChanged && !readOnly {
 		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: req.Access})
 	}
 	if req.FilePolicy != "" && req.FilePolicy != d.Text("computer.filePolicy") {
 		p.steps = append(p.steps, Step{Kind: "policy", Value: req.FilePolicy})
 	}
-	if commandsChanged {
+	if commandsChanged && !reduceCommands {
 		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
 	}
 
-	// Access and Commands withdraw history on their own. An explicit withdrawal
-	// must otherwise land before a folder that cannot be opened is verified.
 	approved := target.Flag("gitHistoryApproved") && !accessChanged && !commandsChanged
-	git := req.GitHistoryApproved
-	if git != nil && !*git && approved {
-		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
-	}
 	p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
 	if git != nil && *git && !approved {
 		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "true"}, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
@@ -260,7 +268,9 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 // Only withdrawals can safely cross a change in scope.
 func (s Step) bound(d *document.Object) Step {
 	switch {
-	case s.Kind == "stop", s.Kind == "access" && s.Value == "read", s.Kind == "commands" && s.Value == "none", s.Kind == "git" && s.Value == "false":
+	case s.Kind == "stop", s.Kind == "access" && s.Value == "read",
+		s.Kind == "commands" && admission.WithdrawsCommands(s.Value, d.Text("computer.commands")),
+		s.Kind == "git" && s.Value == "false":
 	default:
 		s.Generation = new(d.Count("computer.generation"))
 	}

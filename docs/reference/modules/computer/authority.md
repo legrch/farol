@@ -59,18 +59,18 @@ Where Go differs, on purpose:
   refused `SETTINGS_UNAVAILABLE`, not as a change under way. A write whose end is
   unknown leaves the Access Store, which keeps that record, unread until the next
   start, so room on the disk alone does not end it.
-- `CONNECTOR_STOP_UNCONFIRMED` is always unknown.
+- A drain that returns `CONNECTOR_STOP_UNCONFIRMED` has an unknown outcome.
 - An admitted change runs to its end whatever becomes of the caller.
 
 ## Taking access away
 
-Removing a folder, making one read only, turning commands off and removing the
-chosen Codex only take access away. The settings owner withdraws the approval
-before it writes, so such a change waits for no stop that cannot be confirmed
-and for nothing that cannot be read: over an unconfirmed Stop, a Stop marker or
-a stop journal that cannot be read, an effect without a known end or a saved
-outcome that is not known it is applied all the same. A change that gives access
-is refused over each of these, as before.
+Removing a folder, making one read only, withdrawing Git history, reducing the
+command level and removing the chosen Codex only take access away. The settings
+owner withdraws the approval before writing. An unconfirmed Stop, an unreadable
+Stop marker or journal, or an effect with unknown outcome blocks grants but
+allows withdrawals. The writer compares a command withdrawal with the current
+saved level and refuses any increase, even if the display still shows a higher
+level after a lost reply.
 
 A connector that runs is stopped by the ordinary halt, as a Stop stops it, and
 not by a drain: no original stop is journaled, so nothing is left to finish

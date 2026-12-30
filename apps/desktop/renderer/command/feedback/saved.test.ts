@@ -49,6 +49,7 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "computer.choose-workspace": "held",
   "computer.add-workspace": "read",
   "computer.remove-workspace": "read",
+  "computer.update-commands": "read",
   "computer.update-exclusions": "read",
   "computer.guide-folder": "held",
   "computer.keep-settings": "read",

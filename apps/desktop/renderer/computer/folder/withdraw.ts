@@ -30,6 +30,7 @@ export function checkOnly(choices: GuideChoices): boolean {
 export function takesAway(command: ProductConfigurationCommand): boolean {
   return (
     command.kind === "computer.remove-workspace" ||
+    command.kind === "computer.update-commands" ||
     (command.kind === "computer.guide-folder" &&
       !command.continues &&
       (command.access === "read" ||

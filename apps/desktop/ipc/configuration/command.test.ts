@@ -6,6 +6,7 @@ const id = "11111111-1111-4111-8111-111111111111";
 describe("configuration command schema", () => {
   it("accepts bare and parameterised commands", () => {
     for (const command of [
+      { kind: "computer.update-commands", commands: "none" },
       { kind: "connector.start" },
       { kind: "connector.start", resume: true },
       { kind: "connector.stop", resume: true },
@@ -20,6 +21,8 @@ describe("configuration command schema", () => {
   it("refuses unknown kinds, unknown keys and bad parameters", () => {
     for (const command of [
       { kind: "unknown" },
+      { kind: "computer.update-commands", commands: "workspace" },
+      { kind: "computer.update-commands", commands: "full" },
       { kind: "connector.start", extra: 1 },
       { kind: "connector.start", resume: false },
       { kind: "connector.repair", resume: true },

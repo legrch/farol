@@ -212,7 +212,7 @@ func (op Operation) guided() (decision, bool) {
 			d.open = !r.Unrun && !(r.Status == "refused" && r.Code == "SETTINGS_INPUT_INVALID")
 		}
 	}
-	// The plan can contain all three. Reduction selects only the first fallback.
+	// Recover each requested withdrawal independently.
 	add := func(kind, folder string, input map[string]any, withdraw bool) {
 		raw, err := json.Marshal(input)
 		if err != nil {

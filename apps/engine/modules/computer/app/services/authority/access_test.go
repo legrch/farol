@@ -27,9 +27,13 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		if !ok || asked.Change == nil || asked.Change.Generation != &generation || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
 			t.Fatal(row.step, asked)
 		}
-		if _, ok := s.read(asked, &ApplyResult{}); !ok {
+		if _, ok := s.read(t.Context(), asked, &ApplyResult{}); !ok {
 			t.Fatal(asked)
 		}
+	}
+	withdraw, ok := g.request(access.Step{Kind: "commands", Value: "workspace"})
+	if !ok || !withdraw.Change.ReduceOnly || withdraw.Change.Generation != nil {
+		t.Fatal("an unbound withdrawal could become a grant")
 	}
 	ctx := context.Background()
 	if got := g.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c", Generation: &generation}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {

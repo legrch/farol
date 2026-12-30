@@ -22,6 +22,7 @@ const kinds = [
   "computer.rename",
   "computer.add-workspace",
   "computer.remove-workspace",
+  "computer.update-commands",
   "computer.update-exclusions",
   "computer.guide-folder",
   "computer.keep-settings",

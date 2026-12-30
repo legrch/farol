@@ -38,14 +38,18 @@ func fewerCommands(before, after *document.Object) bool {
 	return next.Reduces(previous)
 }
 
-// RecoverCommands keeps a wider or equal request from invalidating saved checks.
-func RecoverCommands(change Change) Change {
+// ReduceCommands compares the request with the writer's current document.
+// A stale withdrawal can never become a grant or invalidate saved checks.
+func ReduceCommands(change Change) Change {
 	return func(saved *document.Object) (*document.Object, error) {
 		next, err := change(saved)
-		if err == nil && !fewerCommands(saved, next) {
-			return saved, nil
+		if err != nil || fewerCommands(saved, next) {
+			return next, err
 		}
-		return next, err
+		if next.Text("computer.commands") != saved.Text("computer.commands") {
+			return nil, AuthorityMoved
+		}
+		return saved, nil
 	}
 }
 

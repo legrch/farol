@@ -92,11 +92,19 @@ func (s *Service) withCurrent(ctx context.Context, expected *authority.Binding, 
 	return snapshotResult
 }
 
+// A full approval produces an empty participant when no shell is composed.
+func folderless(a authority.Approval, p authority.Participant) bool {
+	if p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership {
+		return a.NoAccess() || a.WithoutFolders()
+	}
+	return a.WithoutFolders() && p.Grant.Policy.WithoutFolders() && p.MutationOwnership == authority.TaskOwnership
+}
+
 func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*Lease, error) {
 	var out *Lease
 	err := s.withCurrent(ctx, nil, func(binding authority.Binding, snapshot port.AccessSnapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
-		emptyCatalogue := catalogue && a.NoAccess() && p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership
+		emptyCatalogue := catalogue && folderless(a, p)
 		if !emptyCatalogue && (!slices.Contains(p.Grant.Capabilities, kind) || kind == authority.NetworkUse) {
 			return authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")
 		}

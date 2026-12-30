@@ -38,23 +38,25 @@ export function FolderRow({
           <option value="write">Read &amp; write</option>
         </select>
       </label>
-      <label className="workspace-commands">
-        <input
-          type="checkbox"
-          aria-label={`Commands for ${name}`}
-          checked={commands.ready}
-          disabled={commands.held !== null}
-          onChange={(event) =>
-            onUpdate({
-              commands: event.currentTarget.checked ? "workspace" : "none",
-              ...(event.currentTarget.checked
-                ? { filePolicy: "approved-roots-v1" as const }
-                : {}),
-            })
-          }
-        />
-        Commands
-      </label>
+      {commands.note !== "full" && (
+        <label className="workspace-commands">
+          <input
+            type="checkbox"
+            aria-label={`Commands for ${name}`}
+            checked={commands.ready}
+            disabled={commands.held !== null}
+            onChange={(event) =>
+              onUpdate({
+                commands: event.currentTarget.checked ? "workspace" : "none",
+                ...(event.currentTarget.checked
+                  ? { filePolicy: "approved-roots-v1" as const }
+                  : {}),
+              })
+            }
+          />
+          Commands
+        </label>
+      )}
       <div className="workspace-row-result" role="status">
         {folder.checked ? (
           <>

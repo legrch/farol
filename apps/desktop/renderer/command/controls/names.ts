@@ -9,6 +9,7 @@ export const actionNames: Readonly<Record<string, string>> = {
   "computer.guide-folder": "Changing workspace access",
   "computer.keep-settings": "Using the saved settings",
   "computer.remove-workspace": "Removing a workspace",
+  "computer.update-commands": "Withdrawing command access",
   "computer.rename": "Renaming a workspace",
   "connector.check-health": "Checking the connection",
   "connector.discover-client": "Finding the connection helper",

@@ -101,11 +101,11 @@ func TestNothingIsHeldOnlyWithoutBoth(t *testing.T) {
 	}
 }
 
-func TestRecoverCommandsIgnoresIncidentalInvalidationsOnAGrant(t *testing.T) {
+func TestReduceCommandsRefusesAGrant(t *testing.T) {
 	saved := rich(t).With("computer.commands", "none")
 	proposed := saved.With("computer.commands", "verification").Without("setup.computer.verified")
-	got, err := RecoverCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
-	if err != nil || got != saved {
+	got, err := ReduceCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
+	if err != AuthorityMoved || got != nil {
 		t.Fatal("a wider choice changed the saved document", err)
 	}
 }

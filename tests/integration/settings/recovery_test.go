@@ -154,22 +154,23 @@ type around struct {
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
 	service.Authorities
-	slot *admission.Slot
+	slot        *admission.Slot
+	unconfirmed *bool
 }
 
-func (around) Facts() capability.ResumeFacts                    { return capability.ResumeFacts{} }
-func (around) Changed()                                         {}
-func (around) Quiet() (func(), bool)                            { return func() {}, true }
-func (around) QuietForUpdate() (func(), bool)                   { return func() {}, true }
-func (around) Closed() bool                                     { return false }
-func (around) Running() bool                                    { return false }
-func (around) Starting() bool                                   { return false }
-func (around) Unresolved() bool                                 { return false }
-func (a around) Busy() bool                                     { return a.slot.Busy() }
-func (a around) Claim() (func(), bool)                          { return a.slot.Claim() }
-func (around) EndChecks()                                       {}
-func (around) StopIdle(context.Context) (bool, error)           { return true, nil }
-func (around) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
+func (around) Facts() capability.ResumeFacts                      { return capability.ResumeFacts{} }
+func (around) Changed()                                           {}
+func (around) Quiet() (func(), bool)                              { return func() {}, true }
+func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
+func (around) Closed() bool                                       { return false }
+func (around) Running() bool                                      { return false }
+func (around) Starting() bool                                     { return false }
+func (around) Unresolved() bool                                   { return false }
+func (a around) Busy() bool                                       { return a.slot.Busy() }
+func (a around) Claim() (func(), bool)                            { return a.slot.Claim() }
+func (around) EndChecks()                                         {}
+func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
+func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
@@ -180,8 +181,9 @@ type unconnected struct{ capability.ResumeConnector }
 func (unconnected) State() capability.ResumeState { return capability.ResumeState{} }
 
 type composed struct {
-	t    *testing.T
-	base string
+	unconfirmed bool
+	t           *testing.T
+	base        string
 	// later is how far the writer's clock is ahead.
 	later     time.Duration
 	file      *unreadable
@@ -275,7 +277,7 @@ func compose(t *testing.T) *composed {
 
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
-	beside := around{slot: c.slot}
+	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
 	c.browser = browsesvc.Folders{Publication: publicationsvc.Folders{Root: c.root}, Native: native,
 		Clock: func() port.Clock { return accessrepo.Clock{} }}
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
@@ -618,4 +620,41 @@ type noTasks struct{ file *unreadable }
 func (n noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval) (any, error) {
 	n.file.at("publish")
 	return nil, nil
+}
+
+func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
+	ctx := t.Context()
+	c := compose(t)
+	change := func(level string) wire.ComputerAuthorityChanged {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-commands","commands":"` + level + `"}`,
+			"change": map[string]any{"kind": "commands", "now": "2026-12-24T09:00:00.000Z",
+				"input": `{"commands":"` + level + `"}`}})
+		must(t, err)
+		outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: level, Body: body})
+		must(t, err)
+		var changed wire.ComputerAuthorityChanged
+		must(t, json.Unmarshal(outcome.Data, &changed))
+		return changed
+	}
+	if got := change("full"); got.Status != "done" {
+		t.Fatal(got.Status, got.Code)
+	}
+	c.file.set(func() { c.file.armed = 2 })
+	if got := change("none"); got.Status != "unknown" {
+		t.Fatal(got.Status, got.Code)
+	}
+	before := c.saved()
+	shown := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{}))
+	if !shown.Unread || shown.Document.Text("computer.commands") != "full" || before.Text("computer.commands") != "none" {
+		t.Fatal("expected a stale display after the committed withdrawal")
+	}
+	c.unconfirmed = true
+	got := change("workspace")
+	if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) || !document.Same(c.saved(), before) {
+		t.Fatal(got.Status, got.Code, c.saved().Text("computer.commands"))
+	}
+	if current := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{})); current.Unread || current.Document.Text("computer.commands") != "none" {
+		t.Fatal("the writer did not adopt the narrower saved choice")
+	}
 }

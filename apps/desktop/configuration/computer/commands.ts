@@ -66,6 +66,10 @@ export function createConfigurationComputer(
           ),
         });
       }
+      case "computer.update-commands":
+        return authority.change(command, "commands", {
+          commands: command.commands,
+        });
       case "computer.keep-settings":
         return authority.change(command, "keep", {});
       case "computer.choose-workspace":

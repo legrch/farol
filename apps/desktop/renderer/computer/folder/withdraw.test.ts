@@ -17,6 +17,7 @@ const guide = {
 
 it.each<[ProductConfigurationCommand, boolean]>([
   [{ kind: "computer.remove-workspace", workspaceId }, true],
+  [{ kind: "computer.update-commands", commands: "none" }, true],
   [{ ...guide, access: "read" }, true],
   [{ ...guide, access: "write" }, false],
   [{ ...guide, gitHistoryApproved: false }, true],
