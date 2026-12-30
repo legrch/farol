@@ -756,28 +756,40 @@ func (h *Handoff) prepare(ctx context.Context, in capability.HandoffScope, slot 
 }
 
 func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) error {
-	s := h.profile
-	if err := s.seal(ctx, &in); err != nil {
+	if err := h.profile.seal(ctx, &in); err != nil {
 		return err
 	}
+	reused, err := h.observe(ctx, in, read)
+	if reused && errors.Is(err, task.ErrUnknown) && ctx.Err() == nil {
+		// The client may have lost its connection long before this call.
+		_, err = h.observe(ctx, in, read)
+	}
+	return err
+}
+
+// observe runs read once. Reused says that the client was there before.
+func (h *Handoff) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) (reused bool, err error) {
+	s := h.profile
+	// What is opened here is closed also when the call is gone.
 	lasting := context.WithoutCancel(ctx)
 	s.d.Gate.Lock()
 	record, _, err := s.serve(in)
 	if err != nil {
 		s.d.Gate.Unlock()
-		return err
+		return reused, err
 	}
 	route := record.turns[in.Turn].route
 	var stale clientport.ProfileClient
 	if s.observer != nil && !s.observer.matches(in) {
 		stale, s.observer = s.observer.client, nil
 	}
+	reused = s.observer != nil
 	turn, err := h.prepare(lasting, in, &s.observer, route, s.asking(in.Grant, in.Turn.TaskID, ""), false)
 	selected := s.observer
 	s.d.Gate.Unlock()
 	_ = s.release(lasting, stale)
 	if err != nil {
-		return err
+		return reused, err
 	}
 	err = read(ctx, turn, route)
 	if errors.Is(err, task.ErrUnknown) {
@@ -788,7 +800,7 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 		s.d.Gate.Unlock()
 		_ = s.release(lasting, selected.client)
 	}
-	return err
+	return reused, err
 }
 
 func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {

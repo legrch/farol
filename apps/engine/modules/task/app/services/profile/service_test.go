@@ -1855,34 +1855,35 @@ func TestDispatchOutlivesTheCallThatAsked(t *testing.T) {
 	}
 }
 
-func TestReadBindsOneRunAndNeverRepeatsUnknown(t *testing.T) {
+func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
 	scope := f.scope("task")
-	read := func(answer error) {
+	read := func(answer error, times int) {
 		t.Helper()
 		calls := 0
 		err := f.handoff.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
 			calls++
 			return answer
 		})
-		if err != answer || calls != 1 {
+		if err != answer || calls != times {
 			t.Fatal(err, calls)
 		}
 	}
-	read(nil)
-	read(task.ErrConflict)
+	read(nil, 1)
+	read(task.ErrConflict, 1)
 	if len(f.opened) != 1 || f.effects[0] || f.dispatch(ctx, task.Intent{}) != task.ErrUnsupported {
 		t.Fatal("read client replaced or able to dispatch")
 	}
 	scope.Turn.TurnID = "another"
-	read(nil)
+	read(nil, 1)
 	scope = f.scope("other")
-	read(nil)
+	read(nil, 1)
 	scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-	read(nil)
-	read(task.ErrUnknown)
-	if len(f.opened) != 4 || len(f.retained(t).Clients) != 0 {
+	read(nil, 1)
+	// Only a client that was there before may have lost its connection.
+	read(task.ErrUnknown, 2)
+	if len(f.opened) != 5 || len(f.retained(t).Clients) != 0 {
 		t.Fatal("client crossed runs or grants", len(f.opened))
 	}
 	for _, client := range f.opened {
@@ -1890,8 +1891,8 @@ func TestReadBindsOneRunAndNeverRepeatsUnknown(t *testing.T) {
 			t.Fatal("client not retired once")
 		}
 	}
-	read(nil)
-	if len(f.opened) != 5 {
+	read(task.ErrUnknown, 1)
+	if len(f.opened) != 6 {
 		t.Fatal("lost client reused")
 	}
 }
