@@ -21,6 +21,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Real root/connector policy with injected stores, endpoint and native ports.
@@ -41,7 +42,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}
-	if result := connectorListFixture(t, endpoint.methods, out); result.Status != "ok" || reads.calls != 1 || access.publications != 1 {
+	if result := connectorListFixture(t, endpoint.methods, out); result.Status != "ok" || reads.Calls != 1 || access.publications != 1 {
 		t.Fatal("read-only connector did not list its approved workspace", result)
 	}
 	if result, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "denied-write", "call", connectorWriteFixture()); err == nil || result != nil || records.admits != 0 || writes.calls != 0 {
@@ -252,18 +253,18 @@ func hasCode(err error, code string) bool {
 }
 
 type connectorRefusedReadFixture struct {
-	*settingsNativeFixture
+	*workspacefixture.Settings
 	reads int
 }
 
 func (n *connectorRefusedReadFixture) Read(ctx context.Context, in computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	n.reads++
-	return n.settingsNativeFixture.Read(ctx, in)
+	return n.Settings.Read(ctx, in)
 }
 
 func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 	s, access, native, endpoint, in := newConnectorFixture(t)
-	spy := &connectorRefusedReadFixture{settingsNativeFixture: native}
+	spy := &connectorRefusedReadFixture{Settings: native}
 	s.root.native = spy
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.PutApproval(access.approval)
@@ -285,7 +286,7 @@ func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 	if err := json.Unmarshal(result.Data, &refusal); err != nil {
 		t.Fatal(err)
 	}
-	if refusal.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || refusal.Source != "authority-store" || refusal.Retry != "never" || refusal.Request == nil || *refusal.Request != request || native.calls != 0 || spy.reads != 0 {
+	if refusal.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || refusal.Source != "authority-store" || refusal.Retry != "never" || refusal.Request == nil || *refusal.Request != request || native.Calls != 0 || spy.reads != 0 {
 		t.Fatal("withdrawal changed classification, identity or reached native IO", refusal)
 	}
 }

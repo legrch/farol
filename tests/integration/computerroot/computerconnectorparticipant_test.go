@@ -20,6 +20,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Real disposable access Store and ConnectorJournal behind the real connector
@@ -72,7 +73,7 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 // connector starts one backend lifetime over the fixture's current Store.
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
-	root := withKnown(withClaims(&ComputerIngress{store: f.store, native: &settingsNativeFixture{}, clock: f.clock, ownerID: "owner", computerID: "computer",
+	root := withKnown(withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
 		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}}), f.receipt, f.approval.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)

@@ -6,21 +6,13 @@ import (
 	"testing"
 	"time"
 
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
-
-func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
-	w.calls++
-	if w.after != nil {
-		w.after()
-	}
-	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
-}
 
 func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 	for _, mode := range []string{"allowed", "wrong-turn", "revoked", "late-revoke", "expired", "no-search"} {
@@ -37,34 +29,26 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 			case "revoked":
 				current.binding = nil
 			case "late-revoke":
-				native.after = func() { access.RevokeParticipant("participant") }
+				native.After = func() { access.RevokeParticipant("participant") }
 			case "expired":
-				native.after = func() { clock.now = clock.now.Add(16 * time.Second) }
+				native.After = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
 			method := workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.search"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
-				if out.Status != "ok" || native.calls != 1 {
+				if out.Status != "ok" || native.Calls != 1 {
 					t.Fatalf("search unavailable: %+v", out)
 				}
 			} else {
 				if out.Status != "refused" {
 					t.Fatalf("invalid authority disclosed searching: %+v", out)
 				}
-				if mode != "late-revoke" && mode != "expired" && native.calls != 0 {
+				if mode != "late-revoke" && mode != "expired" && native.Calls != 0 {
 					t.Fatal("invalid selected owner reached native searching")
 				}
 			}
 		})
 	}
-}
-
-func (w *settingsNativeFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
-	w.calls++
-	if w.after != nil {
-		w.after()
-	}
-	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
@@ -75,7 +59,7 @@ func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
 
 func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.FilePolicy) {
 	s, j, native, _, in := newConnectorFixture(t)
-	unused := &settingsNativeFixture{}
+	unused := &workspacefixture.Settings{}
 	owners := &filesystem.Policies{LegacyRead: native, RootRead: unused}
 	if policy == authority.RootScopedFiles {
 		owners.LegacyRead, owners.RootRead = unused, native
@@ -102,7 +86,7 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 		t.Fatal("external endpoint omitted search")
 	}
 	result := computerInvoke(t, method, body)
-	if result.Status != "ok" || native.calls != 1 || unused.calls != 0 || j.publications != 1 {
+	if result.Status != "ok" || native.Calls != 1 || unused.Calls != 0 || j.publications != 1 {
 		t.Fatal("search bypassed original connector owner", result)
 	}
 	if s.root.reads().Chat() != nil || s.root.consumed() != 0 {
@@ -111,7 +95,7 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	s.root.rootState().Withdraw()
 	raw, _ := json.Marshal(body)
 	result, err = method.Handle(context.Background(), envelope.Request{RequestID: "withdrawn", Body: raw})
-	if (err == nil && (result == nil || result.Status == "ok")) || native.calls != 1 {
+	if (err == nil && (result == nil || result.Status == "ok")) || native.Calls != 1 {
 		t.Fatal("withdrawn owner executed search")
 	}
 	if err := s.Shutdown(); err != nil {

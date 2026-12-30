@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
@@ -16,10 +17,10 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, f, h, g := taskSelectorSetup(t, false)
 			ctx := context.Background()
-			if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "original parent task"}); err != nil {
+			if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "original parent task"}); err != nil {
 				t.Fatal(err)
 			}
-			f.task.pipe.complete("turn-1")
+			f.task.Pipe.Complete("turn-1")
 			if _, err := g.Observe(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -38,10 +39,10 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 			if next != nil && err == nil {
 				// Demonstrate the downstream physical consequence in the original
 				// controlled provider; this is not an installed/live operation.
-				follow, sendErr := s.surface.handles[next.HandleId].Continue(ctx, "foreign-follow", TaskIngressContinueRequest{DispatchID: "create", Message: "must never use unrelated Chat authority"})
-				t.Fatalf("foreign Chat task selected: receipt=%+v error=%v threadStarts=%d turnStarts=%d", follow, sendErr, f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+				follow, sendErr := s.surface.handles[next.HandleId].Continue(ctx, "foreign-follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "must never use unrelated Chat authority"})
+				t.Fatalf("foreign Chat task selected: receipt=%+v error=%v threadStarts=%d turnStarts=%d", follow, sendErr, f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"))
 			}
-			if f.profile.retained().Routes != routes || len(s.surface.handles) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+			if f.profile.retained().Routes != routes || len(s.surface.handles) != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 {
 				t.Fatal("foreign parent changed scope or provider effects")
 			}
 		})
@@ -51,11 +52,11 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 func TestTaskSelectorAcceptsFreshTurnOfOriginalChatTask(t *testing.T) {
 	s, f, h, g := taskSelectorSetup(t, false)
 	ctx := context.Background()
-	created, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "first coding task turn"})
+	created, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "first coding task turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := g.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +71,8 @@ func TestTaskSelectorAcceptsFreshTurnOfOriginalChatTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	follow, err := s.surface.handles[next.HandleId].Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "same Chat and coding thread"})
-	if err != nil || follow.Receipt.State != controlct.Known || follow.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || follow.Receipt.Reference.TurnID != "turn-2" || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 {
+	follow, err := s.surface.handles[next.HandleId].Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same Chat and coding thread"})
+	if err != nil || follow.Receipt.State != controlct.Known || follow.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || follow.Receipt.Reference.TurnID != "turn-2" || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 {
 		t.Fatal("valid parent continuation was lost", follow, err)
 	}
 }

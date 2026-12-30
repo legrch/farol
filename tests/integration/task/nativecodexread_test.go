@@ -23,6 +23,7 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 // In-memory scratch system: no files, native descriptors or scratch allocation
@@ -192,8 +193,8 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 	input := f.source.input
 	input.HostID = "codex"
 	// Script only the trusted launcher mapping and CPU scratch physical spelling.
-	f.source.publication.f.task.pipe.selection.Binding.HostID = input.HostID
-	f.source.publication.f.task.pipe.selection.ScratchRoot = "/app/tmp/" + f.dirs.childName
+	f.source.publication.f.task.Pipe.Selection.Binding.HostID = input.HostID
+	f.source.publication.f.task.Pipe.Selection.ScratchRoot = "/app/tmp/" + f.dirs.childName
 	f.scratch = scratch.NewWith("/app/tmp", f.dirs)
 	f.directory = &nativeReadDirectory{SelectedDirectory: scratch.Selected{Resource: f.scratch}, released: make(chan struct{})}
 	f.profiles = newCodexReadProfiles(input, func() (*TaskProfile, error) {
@@ -264,7 +265,7 @@ func TestNativeCodexReadLazyOnceRetainsOriginalProfileScratchAndReader(t *testin
 		}
 	}
 	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-	if err != nil || out == nil || out.Text != "" || f.profiles.profile != f.source.publication.f.profile || f.opens.Load() != 1 || f.source.factories.Load() != 1 || f.source.publication.f.task.pipe.launches.Load() != 1 {
+	if err != nil || out == nil || out.Text != "" || f.profiles.profile != f.source.publication.f.profile || f.opens.Load() != 1 || f.source.factories.Load() != 1 || f.source.publication.f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("lazy owner replaced an original or lost opt-in", out, err)
 	}
 	allocations := 0
@@ -294,7 +295,7 @@ func TestNativeCodexReadCurrentWithdrawalAndChangedExactReferenceFenceDisclosure
 				p := f.source.publication
 				var changed atomic.Bool
 				f.source.verifier.hook = func(context.Context) error {
-					if phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
+					if phase == "after-io" && p.f.task.Pipe.Count("thread/items/list") == 0 {
 						return nil
 					}
 					if changed.Swap(true) {
@@ -327,7 +328,7 @@ func TestNativeCodexReadCurrentWithdrawalAndChangedExactReferenceFenceDisclosure
 				if out != nil || !errors.As(err, &failure) || !changed.Load() {
 					t.Fatal("changed authority disclosed a result", out, err)
 				}
-				if phase == "before-io" && p.f.task.pipe.launches.Load() != 0 || phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
+				if phase == "before-io" && p.f.task.Pipe.Launches.Load() != 0 || phase == "after-io" && p.f.task.Pipe.Count("thread/items/list") == 0 {
 					t.Fatal("CPU boundary did not exercise the specified phase")
 				}
 				if f.opens.Load() != 1 || f.source.factories.Load() != 1 {
@@ -407,7 +408,7 @@ func (p *nativeReadLateProcess) Wait(context.Context) error {
 }
 
 type nativeReadLateBoundary struct {
-	pipe             *taskIngressTestPipe
+	pipe             *taskfixture.TaskIngressTestPipe
 	started, release chan struct{}
 	process          *nativeReadLateProcess
 }
@@ -424,7 +425,7 @@ func (b *nativeReadLateBoundary) Launch(context.Context, codexclient.Selection) 
 
 func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
-	b := &nativeReadLateBoundary{pipe: f.source.publication.f.task.pipe, started: make(chan struct{}), release: make(chan struct{}), process: &nativeReadLateProcess{waited: make(chan struct{})}}
+	b := &nativeReadLateBoundary{pipe: f.source.publication.f.task.Pipe, started: make(chan struct{}), release: make(chan struct{}), process: &nativeReadLateProcess{waited: make(chan struct{})}}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(b.release) }) })
 	f.source.publication.f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
@@ -564,7 +565,7 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 // it: the lifetime ends it and reports its failure whatever the read answers.
 func TestNativeCodexReadRefusalBesideATurnClientIsUnattempted(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now},
+	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.Pipe}, Now: time.Now},
 		func() (*TaskProfile, error) { return p.f.profile, nil })
 	if _, err := profiles.OpenSelected(context.Background()); err != nil {
 		t.Fatal(err)

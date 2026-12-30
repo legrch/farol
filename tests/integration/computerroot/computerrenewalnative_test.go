@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/role"
+	"github.com/legrch/farol/tests/support/temporary"
 	"golang.org/x/sys/unix"
 )
 
@@ -45,7 +46,7 @@ func (c *renewalNativeClock) set(now time.Time) { c.mu.Lock(); c.now = now; c.mu
 func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *testing.T) {
 	role.Native(t)
 	ctx := context.Background()
-	base, err := os.MkdirTemp(temporaryParent(), "farol-renewal-native-")
+	base, err := os.MkdirTemp(temporary.Parent(), "farol-renewal-native-")
 	if err != nil {
 		t.Fatal(err)
 	}

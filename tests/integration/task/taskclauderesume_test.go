@@ -10,15 +10,16 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
-func taskClaudeCompletedFirst(t *testing.T) (*taskClaudeFixture, *taskWireTestPeer, wire.TaskDispatch) {
+func taskClaudeCompletedFirst(t *testing.T) (*taskClaudeFixture, *taskfixture.TaskWireTestPeer, wire.TaskDispatch) {
 	t.Helper()
 	f := taskClaudeSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
-	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
-	taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", "{}"), "TaskStatus")
-	result := taskWireTestData[wire.TaskDispatch](t, p.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	taskfixture.TaskWireTestData[wire.TaskStatus](t, p.Call("task.observe", "", "{}"), "TaskStatus")
+	result := taskfixture.TaskWireTestData[wire.TaskDispatch](t, p.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !result.Retained || result.Lifecycle != "completed" {
 		t.Fatal("setup not settled", result)
 	}
@@ -33,32 +34,32 @@ func TestTaskClaudeResumeCommonWireUsesExactSessionAndFreshInvocation(t *testing
 	f.selectInvocation("resume-2", true)
 	next := taskWireTestConnect(t, f.ingress)
 	// Old facade cannot select a new operation, and no body can select latest.
-	stale := first.call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`)
+	stale := first.Call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`)
 	if stale.Result == nil || stale.Result.Status == "ok" || f.native.starts != 0 {
 		t.Fatal("stale route admitted", stale)
 	}
-	wrong := next.call("task.resume", "resume-2", `{"dispatchId":"not-current","message":"followup"}`)
+	wrong := next.Call("task.resume", "resume-2", `{"dispatchId":"not-current","message":"followup"}`)
 	if wrong.Result == nil || wrong.Result.Status != "refused" || f.native.starts != 0 {
 		t.Fatal("historical parent substituted", wrong)
 	}
-	started := taskWireTestData[wire.TaskMutation](t, next.call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`), "TaskMutation")
+	started := taskfixture.TaskWireTestData[wire.TaskMutation](t, next.Call("task.resume", "resume-2", `{"dispatchId":"create-1","message":"followup"}`), "TaskMutation")
 	if started.Receipt.Reference.SessionId == nil || *started.Receipt.Reference.SessionId != taskClaudeSession || started.Receipt.Reference.InvocationId == nil || *started.Receipt.Reference.InvocationId != "resume-2" {
 		t.Fatal("resume selected a new session or old invocation", started)
 	}
-	progress := taskWireTestData[wire.TaskObservation](t, next.call("task.observation.read", "", `{"dispatchId":"resume-2","includeResult":true}`), "TaskObservation")
+	progress := taskfixture.TaskWireTestData[wire.TaskObservation](t, next.Call("task.observation.read", "", `{"dispatchId":"resume-2","includeResult":true}`), "TaskObservation")
 	if progress.Retained || progress.Lifecycle != "running" || len(progress.Events) != 1 || len(f.outputs) != 2 || f.native.reads != 1 {
 		t.Fatal("missing useful progress before final", progress)
 	}
-	history := taskWireTestData[wire.TaskDispatch](t, next.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	history := taskfixture.TaskWireTestData[wire.TaskDispatch](t, next.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !reflect.DeepEqual(history, result) || old.reads != 2 || old.starts != 1 {
 		t.Fatal("prior result changed or re-observed", history)
 	}
-	taskWireTestData[wire.TaskStatus](t, next.call("task.observe", "", "{}"), "TaskStatus")
-	final := taskWireTestData[wire.TaskDispatch](t, next.call("task.result", "", `{"dispatchId":"resume-2"}`), "TaskDispatch")
+	taskfixture.TaskWireTestData[wire.TaskStatus](t, next.Call("task.observe", "", "{}"), "TaskStatus")
+	final := taskfixture.TaskWireTestData[wire.TaskDispatch](t, next.Call("task.result", "", `{"dispatchId":"resume-2"}`), "TaskDispatch")
 	if !final.Retained || final.Text != "Retained resumed result" || final.Delivery != "not_observed" || f.native.starts != 1 || f.native.prepares != 1 || f.native.reservations != 1 || !f.native.deadline.After(old.deadline) {
 		t.Fatal("resume did not settle exact invocation", final)
 	}
-	frames, _ := json.Marshal(append(first.frames, next.frames...))
+	frames, _ := json.Marshal(append(first.Frames, next.Frames...))
 	t.Logf("TASK_WIRE_CONTROLLED_FRAMES %s", frames)
 }
 
@@ -70,7 +71,7 @@ func TestTaskClaudeResumeCommonWireLostStartACKNeverRetries(t *testing.T) {
 	f.native.unknownStart = true
 	p := taskWireTestConnect(t, f.ingress)
 	for _, id := range []string{"resume-2", "resume-2", "replacement-3"} {
-		r := p.call("task.resume", id, `{"dispatchId":"create-1","message":"followup"}`)
+		r := p.Call("task.resume", id, `{"dispatchId":"create-1","message":"followup"}`)
 		if r.Result == nil || r.Result.Status == "ok" {
 			t.Fatal("unknown resumed again", r)
 		}
@@ -78,7 +79,7 @@ func TestTaskClaudeResumeCommonWireLostStartACKNeverRetries(t *testing.T) {
 	if f.native.starts != 1 || f.native.prepares != 1 || f.native.reservations != 1 || f.native.reads != 0 || old.starts != 1 || old.reads != 2 {
 		t.Fatal("lost ACK caused another process")
 	}
-	history := taskWireTestData[wire.TaskDispatch](t, p.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	history := taskfixture.TaskWireTestData[wire.TaskDispatch](t, p.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !reflect.DeepEqual(history, first) {
 		t.Fatal("unknown resume destroyed prior result", history)
 	}

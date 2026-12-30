@@ -42,6 +42,7 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 // selectedCodexReadMethod is the wire name of the one selected read.
@@ -99,7 +100,7 @@ func selectedReadConnectorWith(t *testing.T, configure func(*computerConnector, 
 	t.Helper()
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
-	f.input.HostID, p.f.task.pipe.selection.Binding.HostID = "codex", "codex"
+	f.input.HostID, p.f.task.Pipe.Selection.Binding.HostID = "codex", "codex"
 	endpoint := &connectorEndpointFixture{}
 	ctx := context.Background()
 	s := readConnector(t, f, endpoint)
@@ -131,7 +132,7 @@ func selectedReadTransport(t *testing.T, endpoint *connectorEndpointFixture) fun
 	sequence := 0
 	call := func(method string, body json.RawMessage) wire.Outcome {
 		sequence++
-		in := wire.Request{Jsonrpc: "2.0", Id: wireTestID(sequence), Method: method}
+		in := wire.Request{Jsonrpc: "2.0", Id: taskfixture.WireTestID(sequence), Method: method}
 		in.Params.Body = body
 		if method != "core.handshake" {
 			in.Params.Context = &wire.Context{ProfileId: endpoint.value.Binding.ProfileId, BackendGeneration: endpoint.value.Binding.BackendGeneration}
@@ -167,7 +168,7 @@ func TestSelectedCodexReadWireOriginalReaderAndCapability(t *testing.T) {
 				}
 				return
 			}
-			if opened.CodexRead == nil || f.publication.f.task.pipe.launches.Load() != 0 {
+			if opened.CodexRead == nil || f.publication.f.task.Pipe.Launches.Load() != 0 {
 				t.Fatal("missing inert selection")
 			}
 			for _, include := range []bool{false, true} {
@@ -182,7 +183,7 @@ func TestSelectedCodexReadWireOriginalReaderAndCapability(t *testing.T) {
 				}
 			}
 			p := f.publication
-			if f.factories.Load() != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.profile.retained().Tasks != 0 || len(p.f.task.store.ops) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 || p.f.chat.journal.revision != f.chatRevision || p.store.admits != 1 {
+			if f.factories.Load() != 1 || p.f.task.Pipe.Launches.Load() != 1 || p.f.profile.retained().Tasks != 0 || len(p.f.task.Store.Ops) != 0 || p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 || p.f.chat.journal.revision != f.chatRevision || p.store.admits != 1 {
 				t.Fatal("read created Task/Chat admission, replay or replacement")
 			}
 		})
@@ -193,12 +194,12 @@ func TestSelectedCodexReadWireRejectsTargetAndMalformedBeforeProvider(t *testing
 	_, f, endpoint, _ := selectedReadConnectorFixture(t, true)
 	for _, raw := range []string{`{"threadId":"other"}`, `{"turnId":"other"}`, `{"includeResult":null}`, `{"includeResult":true,"includeResult":false}`, `{"includeResult":"true"}`} {
 		out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), envelope.Request{Body: []byte(raw)})
-		if err != nil || out.Status != "refused" || len(out.Data) != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
+		if err != nil || out.Status != "refused" || len(out.Data) != 0 || f.publication.f.task.Pipe.Launches.Load() != 0 {
 			t.Fatal("malformed request reached provider", raw, out, err)
 		}
 	}
 	out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), envelope.Request{OperationID: "effect", Body: []byte(`{}`)})
-	if err != nil || out.Status != "refused" || f.publication.f.task.pipe.launches.Load() != 0 {
+	if err != nil || out.Status != "refused" || f.publication.f.task.Pipe.Launches.Load() != 0 {
 		t.Fatal("read accepted effect identity", out, err)
 	}
 }
@@ -215,7 +216,7 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 				_, _ = s.root.rootState().Withdraw()
 			}
 			out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
-			if err != nil || withdraw && (out.Status == "ok" || f.publication.f.task.pipe.launches.Load() != 0) || !withdraw && out.Status != "ok" {
+			if err != nil || withdraw && (out.Status == "ok" || f.publication.f.task.Pipe.Launches.Load() != 0) || !withdraw && out.Status != "ok" {
 				t.Fatal("reader/owner fence failed", out, err)
 			}
 		})
@@ -274,7 +275,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 				return nil
 			})
 			out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), envelope.Request{Body: []byte(`{"includeResult":true}`)})
-			if err != nil || out.Status != want.Status || out.Code != want.Code || len(out.Data) != 0 || f.factories.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 1 {
+			if err != nil || out.Status != want.Status || out.Code != want.Code || len(out.Data) != 0 || f.factories.Load() != 1 || f.publication.f.task.Pipe.Launches.Load() != 1 {
 				t.Fatal("late failure disclosed or replaced", out, err)
 			}
 		})
@@ -429,7 +430,7 @@ func TestSelectedCodexReadWireOnlyTheCodexSlotAdvertisesARead(t *testing.T) {
 func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
-	f.input.HostID, p.f.task.pipe.selection.Binding.HostID = "codex", "codex"
+	f.input.HostID, p.f.task.Pipe.Selection.Binding.HostID = "codex", "codex"
 	endpoint := &connectorEndpointFixture{}
 	ctx := context.Background()
 	s := readConnector(t, f, endpoint)

@@ -12,16 +12,14 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/readintent"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
-
-type accountSendClock struct{ now uint64 }
-
-func (c *accountSendClock) NowMillis() uint64 { return c.now }
 
 // accountControl gives the account of the real preview the test's clock: its
 // approval ends when the test says so. What else ends one is private to the
 // adapter and is tested beside it.
-type accountControl struct{ clock accountSendClock }
+type accountControl struct{ clock readintent.Clock }
 
 type accountChat struct {
 	peer.IntentChat
@@ -47,7 +45,7 @@ func (o accountOwner) Account(_ peer.IntentClock) (peer.IntentAccount, error) {
 
 func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intent.Receipt, *accountControl) {
 	t.Helper()
-	control := &accountControl{clock: accountSendClock{now: 1}}
+	control := &accountControl{clock: readintent.Clock{Now: 1}}
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
 		shared := container.IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
 			h, err := chat.Retain(id, binding, live, beforeSend)
@@ -57,19 +55,15 @@ func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, i
 	})
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = readintent.Snapshot()
 	return f, computer, a, control
-}
-
-func accountSendSnapshot() bridge.AccountObservation {
-	return bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 
 func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T) {
 	f, computer, admission := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, computer, admission)
 	resolveReadSelectionFixture(t, computer, admission)
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = readintent.Snapshot()
 	peer := chatComputerWireServe(t, f, computer)
 	handle, err := computer.promoteRead(context.Background(), "wire-promote", readIntentPromotion(admission))
 	if err != nil {
@@ -77,21 +71,21 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	}
 	// Known final account mismatch: no physical Send and no provider IDs exist.
 	f.physical.verifyHook = func() { f.physical.account.PrincipalKey = strings.Repeat("d", 64) }
-	taskWireTestData[wire.Empty](t, progressed(t, peer, "wire-send", handle.HandleId), "Empty")
+	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, peer, "wire-send", handle.HandleId), "Empty")
 	before := len(f.journal.entries)
 	// Its page was asked for the check, and has no news of a message it never had.
-	taskWireTestData[wire.Empty](t, progressed(t, peer, "wire-later", handle.HandleId), "Empty")
+	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, peer, "wire-later", handle.HandleId), "Empty")
 	if f.physical.observes != 0 {
 		t.Fatal("the page of an unsent turn was looked at")
 	}
 	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: handle.HandleId})
 	for attempt := range 2 {
-		state := taskWireTestData[wire.ChatState](t, peer.call("chat.conversation.state", "", body), "ChatState")
+		state := taskfixture.TaskWireTestData[wire.ChatState](t, peer.Call("chat.conversation.state", "", body), "ChatState")
 		if state.Handle != *handle || !state.HasResult || state.Phase != "result-ready" || state.DeliveryAcknowledged || state.LifecycleSettled || state.Released || state.FollowReady {
 			t.Fatal("known failure state changed", state)
 		}
-		taskWireTestData[wire.ChatFrames](t, peer.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"})), "ChatFrames")
-		result := taskWireTestData[wire.ChatResult](t, peer.call("chat.conversation.result", "", body), "ChatResult")
+		taskfixture.TaskWireTestData[wire.ChatFrames](t, peer.Call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"})), "ChatFrames")
+		result := taskfixture.TaskWireTestData[wire.ChatResult](t, peer.Call("chat.conversation.result", "", body), "ChatResult")
 		if result.Handle != *handle || result.Outcome != "failed" || result.Code != "SEND_NOT_SENT" || result.ConversationId != "" || result.UserTurnId != "" || result.ReplyId != "" || result.Acknowledged || result.Complete || result.Text != "" {
 			t.Fatal("known failure result changed", result)
 		}
@@ -150,7 +144,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				case "changed":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "expired":
-					control.clock.now = 100
+					control.clock.Now = 100
 				}
 			}
 			// Bypass the ingress convenience wrapper: the actual Chat handle retains
@@ -228,7 +222,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			}
 			f.physical.verifyHook = func() {
 				if variant == "account-expired" {
-					control.clock.now = 100
+					control.clock.Now = 100
 				}
 				if variant == "computer-revoked" {
 					if _, err := computer.Deactivate(ctx, "followup-revoked"); err != nil {

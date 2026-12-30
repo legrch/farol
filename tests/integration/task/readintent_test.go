@@ -34,6 +34,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/readintent"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -75,7 +76,7 @@ func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, in
 	f, computer, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = readintent.Snapshot()
 	return f, computer, a
 }
 
@@ -341,7 +342,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	})
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = readintent.Snapshot()
 	earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
 	if err != nil {
 		t.Fatal(err)
@@ -600,9 +601,9 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	doApprove := func(edit func(*readAccountConfirmation)) func(*owner) string {
+	doApprove := func(edit func(*readintent.Confirmation)) func(*owner) string {
 		return func(o *owner) string {
-			in := readAccountInput(o.receipt)
+			in := readintent.Account(o.receipt)
 			if edit != nil {
 				edit(&in)
 			}
@@ -610,9 +611,9 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			return readIntentClass(v, err)
 		}
 	}
-	doResolve := func(edit func(*readSelection)) func(*owner) string {
+	doResolve := func(edit func(*readintent.Selection)) func(*owner) string {
 		return func(o *owner) string {
-			in := readSelectionInput(o.receipt)
+			in := readintent.Model(o.receipt)
 			if edit != nil {
 				edit(&in)
 			}
@@ -650,21 +651,21 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		{"promote an exact replay after deactivation", []step{approve, resolve, promote, deactivate}, doPromote(nil), "ok", false},
 		{"promote after deactivation", []step{approve, resolve, deactivate}, doPromote(nil), "unknown read_intent_authority_withdrawn", true},
 		{"approve a withdrawn exact replay", []step{approve, withdraw}, doApprove(nil), "refused read_intent_account_retired", false},
-		{"approve a changed replay", []step{approve}, doApprove(func(in *readAccountConfirmation) { in.Observation.ExpiresAtMillis = "99" }), "refused read_intent_account_conflict", false},
+		{"approve a changed replay", []step{approve}, doApprove(func(in *readintent.Confirmation) { in.Observation.ExpiresAtMillis = "99" }), "refused read_intent_account_conflict", false},
 		{"approve an exact replay after promotion", []step{approve, resolve, promote}, doApprove(nil), "ok", false},
 		{"approve an exact replay after deactivation", []step{approve, deactivate}, doApprove(nil), "ok", false},
 		{"approve after deactivation", []step{deactivate}, doApprove(nil), "refused read_intent_authority_withdrawn", false},
 		{"approve invalid before lookup", nil, func(o *owner) string {
 			crossed(o)
-			return doApprove(func(in *readAccountConfirmation) { in.ConfirmedPrincipalKey = strings.Repeat("d", 64) })(o)
+			return doApprove(func(in *readintent.Confirmation) { in.ConfirmedPrincipalKey = strings.Repeat("d", 64) })(o)
 		}, "refused read_intent_account_invalid", false},
 		{"approve crossed", nil, func(o *owner) string { crossed(o); return doApprove(nil)(o) }, "unknown read_intent_not_owned", false},
 		{"resolve a withdrawn exact replay", []step{approve, resolve, withdraw}, doResolve(nil), "refused read_intent_account_not_approved", false},
-		{"resolve a changed replay", []step{approve, resolve}, doResolve(func(in *readSelection) { in.Profiles[0].Id = "other" }), "refused read_intent_selection_conflict", false},
+		{"resolve a changed replay", []step{approve, resolve}, doResolve(func(in *readintent.Selection) { in.Profiles[0].Id = "other" }), "refused read_intent_selection_conflict", false},
 		{"resolve an exact replay after promotion", []step{approve, resolve, promote}, doResolve(nil), "ok", false},
 		{"resolve an exact replay after deactivation", []step{approve, resolve, deactivate}, doResolve(nil), "ok", false},
 		{"resolve after deactivation", []step{approve, deactivate}, doResolve(nil), "refused read_intent_authority_withdrawn", false},
-		{"resolve invalid policy", []step{approve}, doResolve(func(in *readSelection) {
+		{"resolve invalid policy", []step{approve}, doResolve(func(in *readintent.Selection) {
 			in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
 		}), "refused read_intent_selection_invalid", false},
 		{"resolve crossed", []step{approve}, func(o *owner) string { crossed(o); return doResolve(nil)(o) }, "unknown read_intent_not_owned", false},
@@ -674,7 +675,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
-			computer.setAccountClock(&accountSendClock{now: 1})
+			computer.setAccountClock(&readintent.Clock{Now: 1})
 			o := &owner{computer: computer, receipt: a}
 			for _, step := range test.setup {
 				step(t, o)
@@ -704,11 +705,11 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		approval string
 	}
 	approve := func(l late) string {
-		v, err := l.computer.approveReadAccount(l.ctx, "probe", readAccountInput(l.receipt))
+		v, err := l.computer.approveReadAccount(l.ctx, "probe", readintent.Account(l.receipt))
 		return readIntentClass(v, err)
 	}
 	resolve := func(l late) string {
-		v, err := l.computer.resolveRead(l.ctx, "probe", readSelectionInput(l.receipt))
+		v, err := l.computer.resolveRead(l.ctx, "probe", readintent.Model(l.receipt))
 		return readIntentClass(v, err)
 	}
 	promote := func(l late) string {
@@ -736,7 +737,7 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
-			computer.setAccountClock(&accountSendClock{now: 1})
+			computer.setAccountClock(&readintent.Clock{Now: 1})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			l := late{ctx: ctx, computer: computer, receipt: a}
@@ -852,7 +853,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	}
 	approveReadAccountFixture(t, computer, *a)
 	resolveReadSelectionFixture(t, computer, *a)
-	f.physical.account = accountSendSnapshot()
+	f.physical.account = readintent.Snapshot()
 	return f, computer, readIntentPromotion(*a)
 }
 
@@ -1158,20 +1159,9 @@ type (
 		SessionId, TaskId, TurnId string
 		WorkspaceIds              []string
 	}
-	readAccountConfirmation struct {
-		Admission             intentdomain.Receipt
-		Observation           wire.BrowserAccountObservation
-		ConfirmedPrincipalKey string
-	}
 	readApproved struct {
 		Admission                intentdomain.Receipt
 		ApprovalId, PrincipalKey string
-	}
-	readSelection struct {
-		Admission intentdomain.Receipt
-		Policy    wire.ChatModelPolicy
-		Requested wire.ChatModelRequest
-		Profiles  []wire.ChatBrowserModelProfile
 	}
 	readResolved struct {
 		Admission  intentdomain.Receipt
@@ -1204,7 +1194,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 	return &out.Receipt, nil
 }
 
-func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readAccountConfirmation) (*readApproved, error) {
+func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readintent.Confirmation) (*readApproved, error) {
 	seen := in.Observation
 	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{OperationID: operation, Receipt: in.Admission,
 		Approval: intentsvc.Approval{ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}})
@@ -1216,7 +1206,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 
 // resolveRead resolves as the read-only task does: the wire arrays mapped by
 // Chat's policy mapping over its contract and resolved by Chat's resolver.
-func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in readSelection) (*readResolved, error) {
+func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in readintent.Selection) (*readResolved, error) {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return nil, err

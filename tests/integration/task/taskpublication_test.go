@@ -38,6 +38,7 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskPublicationStore struct {
@@ -73,8 +74,8 @@ type taskPublicationFixture struct {
 func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	t.Helper()
 	f := taskProfileTestSetup(t, false)
-	f.task.pipe.selection.ApprovalPolicy = "on-request"
-	x := f.task.pipe.selection
+	f.task.Pipe.Selection.ApprovalPolicy = "on-request"
+	x := f.task.Pipe.Selection
 	i, store, _, _ := f.chat.computer(t)
 	store.clock.now = x.GrantedAt.Add(time.Minute)
 	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}
@@ -104,7 +105,7 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.input = PublishedCodexTaskSource{Current: i, HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Verifier: f.task.pipe, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent}
+	p.input = PublishedCodexTaskSource{Current: i, HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Verifier: f.task.Pipe, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent}
 	return p
 }
 
@@ -184,11 +185,11 @@ func TestTaskPublicationRetainsOriginalClientAcrossIdenticalPublicationAndFollow
 		t.Fatal(err)
 	}
 	first := p.selector.surface.handles[h.HandleId]
-	created, err := first.Create(ctx, "create", TaskIngressCreateRequest{Message: "published current grant"})
+	created, err := first.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "published current grant"})
 	if err != nil || created.Receipt.State != controlct.Known {
 		t.Fatal(created, err)
 	}
-	p.f.task.pipe.complete("turn-1")
+	p.f.task.Pipe.Complete("turn-1")
 	if _, err = first.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -206,15 +207,15 @@ func TestTaskPublicationRetainsOriginalClientAcrossIdenticalPublicationAndFollow
 		t.Fatal(err)
 	}
 	second := p.selector.surface.handles[next.HandleId]
-	follow, err := second.Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "same original thread"})
+	follow, err := second.Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same original thread"})
 	if err != nil || follow.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || follow.Receipt.Reference.TurnID != "turn-2" {
 		t.Fatal(follow, err)
 	}
-	prior, err := second.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create"})
+	prior, err := second.Result(ctx, taskfixture.TaskIngressDispatchRequest{DispatchID: "create"})
 	if err != nil || !prior.Retained || prior.Text != "retained turn-1" {
 		t.Fatal(prior, err)
 	}
-	if p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 2 {
+	if p.f.task.Pipe.Launches.Load() != 1 || p.f.task.Pipe.Count("thread/start") != 1 || p.f.task.Pipe.Count("turn/start") != 2 {
 		t.Fatal("retained client replaced")
 	}
 }
@@ -241,7 +242,7 @@ func TestTaskPublicationWithdrawalBeforeSaveBlocksPausedPhysicalVerification(t *
 	p := newTaskPublicationFixture(t)
 	p.publish(t, &p.metadata)
 	ctx := context.Background()
-	v := &taskPublicationVerifier{delegate: p.f.task.pipe, entered: make(chan struct{}), release: make(chan struct{})}
+	v := &taskPublicationVerifier{delegate: p.f.task.Pipe, entered: make(chan struct{}), release: make(chan struct{})}
 	p.input.Verifier = v
 	h, err := p.selector.BeginPublishedCodex(ctx, p.input)
 	if err != nil {
@@ -250,7 +251,7 @@ func TestTaskPublicationWithdrawalBeforeSaveBlocksPausedPhysicalVerification(t *
 	v.armed.Store(true)
 	done := make(chan error, 1)
 	go func() {
-		_, err := p.selector.surface.handles[h.HandleId].Create(ctx, "held-create", TaskIngressCreateRequest{Message: "held before effect"})
+		_, err := p.selector.surface.handles[h.HandleId].Create(ctx, "held-create", taskfixture.TaskIngressCreateRequest{Message: "held before effect"})
 		done <- err
 	}()
 	select {
@@ -280,7 +281,7 @@ func TestTaskPublicationWithdrawalBeforeSaveBlocksPausedPhysicalVerification(t *
 	case <-time.After(time.Second):
 		t.Fatal("Create did not settle")
 	}
-	if p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
+	if p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
 		t.Fatal("physical Send after negative ACK")
 	}
 }
@@ -295,14 +296,14 @@ func TestTaskPublicationFinalQualificationWithdrawalPreventsSend(t *testing.T) {
 	}
 	var catalogues atomic.Int32
 	cut := make(chan error, 1)
-	p.f.task.pipe.notifications = func(r taskIngressTestRPC) [][]byte {
+	p.f.task.Pipe.Notifications = func(r taskfixture.TaskIngressTestRPC) [][]byte {
 		if r.Method == "model/list" && catalogues.Add(1) == 2 {
 			_, err := p.ingress.Deactivate(ctx, "final-before-send")
 			cut <- err
 		}
 		return nil
 	}
-	_, err = p.selector.surface.handles[h.HandleId].Create(ctx, "create", TaskIngressCreateRequest{Message: "withdraw while provider qualifies"})
+	_, err = p.selector.surface.handles[h.HandleId].Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "withdraw while provider qualifies"})
 	select {
 	case e := <-cut:
 		if e != nil {
@@ -311,7 +312,7 @@ func TestTaskPublicationFinalQualificationWithdrawalPreventsSend(t *testing.T) {
 	default:
 		t.Fatal("final qualification not reached")
 	}
-	if err == nil || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
+	if err == nil || p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
 		t.Fatal("physical effect after withdrawal", err)
 	}
 }
@@ -342,7 +343,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: before, ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return p.read() }, Verifier: p.f.task.pipe, Now: p.input.Now})
+			a, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: before, ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return p.read() }, Verifier: p.f.task.Pipe, Now: p.input.Now})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -379,7 +380,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			if e := a.Recheck(context.Background(), before.Selection.Binding); e == nil {
 				t.Fatal("old source revived")
 			}
-			if p.f.task.pipe.launches.Load() != 0 {
+			if p.f.task.Pipe.Launches.Load() != 0 {
 				t.Fatal("validation launched provider")
 			}
 		})
@@ -1198,7 +1199,7 @@ func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
 				c.change(p, &input)
 			}
 			h, err := p.selector.BeginPublishedCodex(c.ctx, input)
-			failure, coded := err.(*TaskRuntimeFailure)
+			failure, coded := err.(*taskfixture.TaskRuntimeFailure)
 			switch {
 			case h != nil || err == nil:
 				t.Fatal("refused publication was selected", h, err)
@@ -1207,7 +1208,7 @@ func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
 			case c.want != "" && (!coded || failure.Code != c.want):
 				t.Fatal(err, "want", c.want)
 			}
-			if len(p.selector.surface.handles) != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.store.ops) != 0 {
+			if len(p.selector.surface.handles) != 0 || p.f.task.Pipe.Launches.Load() != 0 || len(p.f.task.Store.Ops) != 0 {
 				t.Fatal("refusal had an effect")
 			}
 		})

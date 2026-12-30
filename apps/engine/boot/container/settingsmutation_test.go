@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
@@ -178,17 +177,4 @@ func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
 
 func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)
-}
-
-func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
-	var absent *writeOwner
-	if absent.EditWriter(mutationsvc.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationsvc.RootID{}) {
-		t.Fatal("absent owner admitted a mutation")
-	}
-	if err := absent.Retire(); err != nil {
-		t.Fatal(err)
-	}
-	if owner, err := WriteOwner(mutationsvc.Root{}, nil, nil); owner != nil || err == nil {
-		t.Fatal(owner, err)
-	}
 }

@@ -268,14 +268,14 @@ func TestWorkflowTaskExactRejectsSuccessorBetweenReadAndMutation(t *testing.T) {
 						if err != nil {
 							t.Error(err)
 						}
-						successor = *f.journal.snapshot
+						successor = *f.journal.Snapshot
 					}()
 					<-done
 				}
 				row := workflowTaskExactCall(t, s, p, action)
 				taskRuntimeTestRequireFailure(t, peer.lastFailure, "TASK_IDENTITY_MISMATCH")
-				if successor.Task.DispatchID != "follow-2" || *f.journal.snapshot != successor || f.provider.effects != 2 || f.delivery.calls != 0 {
-					t.Fatalf("stale consumer changed successor: %+v %+v", successor, f.journal.snapshot)
+				if successor.Task.DispatchID != "follow-2" || *f.journal.Snapshot != successor || f.provider.effects != 2 || f.delivery.calls != 0 {
+					t.Fatalf("stale consumer changed successor: %+v %+v", successor, f.journal.Snapshot)
 				}
 				if op, _ := f.journal.Lookup(taskRuntimeTestCtx, string(action)+"-1"); op != nil {
 					t.Fatalf("stale target admitted auxiliary intent: %+v", op)

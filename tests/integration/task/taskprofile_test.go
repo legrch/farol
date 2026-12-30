@@ -27,13 +27,14 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	hostprofile "github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskProfileTestFixture struct {
 	profile *TaskProfile
 	chat    *chatComputerFixture
 	parent  conversation.Turn
-	task    *taskIngressTestFixture
+	task    *taskfixture.TaskIngressTestFixture
 	input   CodexTaskTurn
 	closed  atomic.Int32
 }
@@ -44,13 +45,13 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	parent := chat.start(t, "parent", chatComputerInput(true))
 	f := taskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f}
-	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil }, codexclient.NewNative().Clients)
-	followup := codexclient.FollowupQualification{Selection: f.pipe.selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.pipe.selection.Protocol, BaseSchemaSHA256: f.pipe.selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
+	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.Store, func() error { x.closed.Add(1); return nil }, codexclient.NewNative().Clients)
+	followup := codexclient.FollowupQualification{Selection: f.Pipe.Selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.Pipe.Selection.Protocol, BaseSchemaSHA256: f.Pipe.Selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	x.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
-	x.input = CodexTaskTurn{Scope: f.route.Selection(), Selection: f.pipe.selection, Followup: followup, Authority: f.authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	x.input = CodexTaskTurn{Scope: f.Route.Selection(), Selection: f.Pipe.Selection, Followup: followup, Authority: f.Authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -82,7 +83,7 @@ func (in CodexTaskTurn) turn() capability.ProfileTurn {
 		Authority: in.Authority, Delivery: in.Delivery, ChatHandle: in.ChatHandle, Parent: task.Parent(in.Parent)}
 }
 
-func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIngress {
+func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *taskfixture.TaskIngress {
 	t.Helper()
 	in := f.input
 	in.Scope = f.scope(epoch)
@@ -125,14 +126,14 @@ func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 	ctx := context.Background()
 	first := f.selectTurn(t, 1)
 	owner := f.profile.owners["task"]
-	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("selection created provider/admission")
 	}
-	created, err := first.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "profile-owned task"})
+	created, err := first.Create(ctx, "create-1", taskfixture.TaskIngressCreateRequest{Message: "profile-owned task"})
 	if err != nil || created.Receipt.State != controlct.Known {
 		t.Fatal(created, err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err = first.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -140,15 +141,15 @@ func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 	if f.profile.owners["task"] != owner || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("new owner/client selected")
 	}
-	follow, err := second.Continue(ctx, "follow-2", TaskIngressContinueRequest{DispatchID: "create-1", Message: "same exact thread"})
+	follow, err := second.Continue(ctx, "follow-2", taskfixture.TaskIngressContinueRequest{DispatchID: "create-1", Message: "same exact thread"})
 	if err != nil || follow.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || follow.Receipt.Reference.TurnID != "turn-2" {
 		t.Fatal(follow, err)
 	}
-	result, err := second.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create-1"})
+	result, err := second.Result(ctx, taskfixture.TaskIngressDispatchRequest{DispatchID: "create-1"})
 	if err != nil || result.Text != "retained turn-1" || result.Delivery != "not_observed" {
 		t.Fatal(result, err)
 	}
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 || f.task.pipe.launches.Load() != 1 {
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("wrong original lifetime")
 	}
 	if err = f.profile.Close(ctx); err != nil {
@@ -194,7 +195,7 @@ func TestTaskProfileRejectsSubstitutedSelectionBeforeProvider(t *testing.T) {
 			if _, err := f.profile.SelectCodex(context.Background(), in.turn()); err == nil {
 				t.Fatal("substitution admitted")
 			}
-			if f.profile.retained().Routes != 1 || f.profile.retained().Tasks != 1 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+			if f.profile.retained().Routes != 1 || f.profile.retained().Tasks != 1 || f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 				t.Fatal("substitution changed owner or effects")
 			}
 		})
@@ -217,14 +218,14 @@ func TestTaskProfileCurrentChatEndAndHostRecheckRemainIndependent(t *testing.T) 
 			}
 			g := f.selectTurn(t, 1)
 			if cut == "host-after-selection" {
-				f.task.authority.errorRead = task.ErrIdentity
+				f.task.Authority.ErrorRead = task.ErrIdentity
 			} else if err := f.chat.end(f.parent); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := g.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "must not send"}); err == nil {
+			if _, err := g.Create(ctx, "create-1", taskfixture.TaskIngressCreateRequest{Message: "must not send"}); err == nil {
 				t.Fatal("withdrawn authority dispatched")
 			}
-			if f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 || f.task.store.snapshot != nil {
+			if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 || f.task.Store.Snapshot != nil {
 				t.Fatal("effect after withdrawal")
 			}
 		})
@@ -235,15 +236,15 @@ func TestTaskProfileUnknownOriginalEffectCannotSelectReplacementLifetime(t *test
 	f := taskProfileTestSetup(t, true)
 	ctx := context.Background()
 	first := f.selectTurn(t, 1)
-	unknown, err := first.Create(ctx, "lost-create", TaskIngressCreateRequest{Message: "one original effect"})
+	unknown, err := first.Create(ctx, "lost-create", taskfixture.TaskIngressCreateRequest{Message: "one original effect"})
 	if err != nil || unknown.Receipt.State != controlct.Uncertain {
 		t.Fatal(unknown, err)
 	}
 	second := f.selectTurn(t, 2)
-	if out, err := second.Create(ctx, "new-create", TaskIngressCreateRequest{Message: "no replacement"}); err == nil && out.Receipt.State == controlct.Known {
+	if out, err := second.Create(ctx, "new-create", taskfixture.TaskIngressCreateRequest{Message: "no replacement"}); err == nil && out.Receipt.State == controlct.Known {
 		t.Fatal(out)
 	}
-	if f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+	if f.task.Pipe.Launches.Load() != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 {
 		t.Fatal("unknown effect restarted")
 	}
 }
@@ -267,7 +268,7 @@ func TestTaskProfileCloseFencesBeforeJournalRetirementAndRetainsError(t *testing
 	f := taskProfileTestSetup(t, false)
 	g := f.selectTurn(t, 1)
 	ctx := context.Background()
-	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "running"}); err != nil {
+	if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "running"}); err != nil {
 		t.Fatal(err)
 	}
 	original := errors.New("controlled-journal-close-unknown")
@@ -289,22 +290,22 @@ func TestTaskProfileCloseFencesBeforeJournalRetirementAndRetainsError(t *testing
 	if err := f.profile.Close(ctx); !errors.Is(err, original) || f.closed.Load() != 1 {
 		t.Fatal("unknown close retried", err)
 	}
-	if _, err := g.Create(ctx, "second", TaskIngressCreateRequest{Message: "blocked"}); err == nil {
+	if _, err := g.Create(ctx, "second", taskfixture.TaskIngressCreateRequest{Message: "blocked"}); err == nil {
 		t.Fatal("closed facade dispatched")
 	}
-	if f.task.pipe.count("thread/start") != 1 {
+	if f.task.Pipe.Count("thread/start") != 1 {
 		t.Fatal("extra provider effect")
 	}
 }
 
 type taskProfileBlockedAdmission struct {
-	*taskRuntimeTestMemory
+	*taskfixture.TaskRuntimeTestMemory
 	entered chan struct{}
 	release chan struct{}
 }
 
 func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, r uint64, next task.Task) (*repo.Admission, error) {
-	out, err := j.taskRuntimeTestMemory.Admit(ctx, i, r, next)
+	out, err := j.TaskRuntimeTestMemory.Admit(ctx, i, r, next)
 	close(j.entered)
 	<-j.release
 	return out, err
@@ -312,12 +313,12 @@ func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, 
 
 func TestTaskProfileCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
-	j := &taskProfileBlockedAdmission{taskRuntimeTestMemory: f.task.store, entered: make(chan struct{}), release: make(chan struct{})}
+	j := &taskProfileBlockedAdmission{TaskRuntimeTestMemory: f.task.Store, entered: make(chan struct{}), release: make(chan struct{})}
 	f.profile.journal.Journal = j
 	g := f.selectTurn(t, 1)
 	done := make(chan error, 1)
 	go func() {
-		_, err := g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "held admission"})
+		_, err := g.Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "held admission"})
 		done <- err
 	}()
 	select {
@@ -339,7 +340,7 @@ func TestTaskProfileCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("late admission did not settle")
 	}
-	if f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 {
+	if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 {
 		t.Fatal("provider dispatched after close")
 	}
 }
@@ -348,7 +349,7 @@ func TestTaskProfileParentWithdrawalDuringProviderQualificationPreventsSend(t *t
 	f := taskProfileTestSetup(t, false)
 	g := f.selectTurn(t, 1)
 	var catalogues atomic.Int32
-	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
 		// First catalogue is Service.Resolve/Supports. The second is inside
 		// concrete Client.Create after Task's durable admission and final check.
 		if q.Method == "model/list" && catalogues.Add(1) == 2 {
@@ -358,19 +359,19 @@ func TestTaskProfileParentWithdrawalDuringProviderQualificationPreventsSend(t *t
 		}
 		return nil
 	}
-	out, err := g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "must not send after parent withdrawal"})
+	out, err := g.Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "must not send after parent withdrawal"})
 	if catalogues.Load() != 2 {
 		t.Fatalf("did not reach concrete post-admission qualification: %d", catalogues.Load())
 	}
-	if f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 {
-		t.Fatalf("parent revoked during concrete qualification still dispatched: thread=%d turn=%d out=%+v err=%v", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"), out, err)
+	if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 {
+		t.Fatalf("parent revoked during concrete qualification still dispatched: thread=%d turn=%d out=%+v err=%v", f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"), out, err)
 	}
 }
 
 func TestTaskProfileParentWithdrawalBetweenCreateWritesRetainsOriginalThread(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	g := f.selectTurn(t, 1)
-	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
 		if q.Method == "thread/start" {
 			if err := f.chat.end(f.parent); err != nil {
 				t.Errorf("controlled parent end: %v", err)
@@ -378,16 +379,16 @@ func TestTaskProfileParentWithdrawalBetweenCreateWritesRetainsOriginalThread(t *
 		}
 		return nil
 	}
-	_, _ = g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "thread created, parent withdrawn before turn"})
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 0 {
-		t.Fatalf("new turn after withdrawn parent: thread=%d turn=%d", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+	_, _ = g.Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "thread created, parent withdrawn before turn"})
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 0 {
+		t.Fatalf("new turn after withdrawn parent: thread=%d turn=%d", f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"))
 	}
-	op, err := f.task.store.Lookup(context.Background(), "create")
+	op, err := f.task.Store.Lookup(context.Background(), "create")
 	if err != nil || op == nil || op.Intent.OperationID != "create" || op.Receipt.State != task.Uncertain || op.Settled || op.Lineage.ThreadID != "thread-exact" {
 		t.Fatal("original partial effect lost", op, err)
 	}
-	_, _ = g.Create(context.Background(), "changed-id", TaskIngressCreateRequest{Message: "no replay"})
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.launches.Load() != 1 {
+	_, _ = g.Create(context.Background(), "changed-id", taskfixture.TaskIngressCreateRequest{Message: "no replay"})
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("replacement effect or client")
 	}
 }
@@ -396,15 +397,15 @@ func TestTaskProfileParentWithdrawalDuringContinueHistoryPreventsNewTurn(t *test
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
 	first := f.selectTurn(t, 1)
-	if _, err := first.Create(ctx, "create", TaskIngressCreateRequest{Message: "original"}); err != nil {
+	if _, err := first.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "original"}); err != nil {
 		t.Fatal(err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := first.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
 	second := f.selectTurn(t, 2)
-	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
+	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
 		if q.Method == "thread/turns/list" {
 			if err := f.chat.end(f.parent); err != nil {
 				t.Errorf("controlled parent end: %v", err)
@@ -412,11 +413,11 @@ func TestTaskProfileParentWithdrawalDuringContinueHistoryPreventsNewTurn(t *test
 		}
 		return nil
 	}
-	_, _ = second.Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "same thread, parent must remain current"})
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 || f.task.pipe.launches.Load() != 1 {
+	_, _ = second.Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same thread, parent must remain current"})
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("follow-up dispatched after parent withdrawal")
 	}
-	op, err := f.task.store.Lookup(ctx, "follow")
+	op, err := f.task.Store.Lookup(ctx, "follow")
 	if err != nil || op == nil || op.Receipt.State != task.Uncertain || op.Intent.Expected.ThreadID != "thread-exact" || op.Intent.Expected.TurnID != "turn-1" {
 		t.Fatal("original exact parent lost", op, err)
 	}
@@ -449,11 +450,11 @@ func TestTaskProfileDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 				})
 			}
 			g := f.selectTurn(t, 1)
-			_, _ = g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "bound original intent"})
-			if f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 {
+			_, _ = g.Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "bound original intent"})
+			if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 {
 				t.Fatal("crossed intent reached provider write")
 			}
-			op, err := f.task.store.Lookup(context.Background(), "create")
+			op, err := f.task.Store.Lookup(context.Background(), "create")
 			if err != nil || op == nil || op.Intent.OperationID != "create" || op.Intent.TaskID != "task" || op.Receipt.State != task.Uncertain {
 				t.Fatal("original intent replaced or made repeatable", op, err)
 			}
@@ -515,7 +516,7 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 		t.Run(cut, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			ctx := context.Background()
-			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool {
+			order := &taskProfileOrder{AdmissionJournal: f.task.Store, Authority: f.task.Authority, t: t, free: func() bool {
 				if !f.profile.gate.TryLock() {
 					return false
 				}
@@ -560,9 +561,9 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 					}
 				}
 			}
-			_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "ordered dispatch"})
+			_, _ = g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "ordered dispatch"})
 			if cut == "message" {
-				_, _ = g.Message(ctx, "steer", TaskIngressMessageRequest{DispatchID: "create", Message: "ordered steer"})
+				_, _ = g.Message(ctx, "steer", taskfixture.TaskIngressMessageRequest{DispatchID: "create", Message: "ordered steer"})
 			}
 			var result error
 			select {
@@ -582,7 +583,7 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 			default:
 				// A close that already cancelled the client reaches the parent read first.
 				withdrawn := errors.Is(result, task.ErrUnavailable) || cut == "closed-by-parent" && errors.Is(result, context.Canceled)
-				if !withdrawn || f.task.pipe.count("thread/start") != 0 {
+				if !withdrawn || f.task.Pipe.Count("thread/start") != 0 {
 					t.Fatal("withdrawn lifetime dispatched", result)
 				}
 			}
@@ -598,7 +599,7 @@ func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *te
 		writes, sends int
 		cut           func(*testing.T, *taskProfileTestFixture)
 	}{
-		{"unreadable", 0, 0, func(_ *testing.T, f *taskProfileTestFixture) { f.task.store.unreadable.Store(true) }},
+		{"unreadable", 0, 0, func(_ *testing.T, f *taskProfileTestFixture) { f.task.Store.Broken.Store(true) }},
 		{"fenced", 0, 0, func(t *testing.T, f *taskProfileTestFixture) { f.route(t, f.input.Scope).Fence() }},
 		{"revoked", 0, 0, func(t *testing.T, f *taskProfileTestFixture) {
 			if err := f.route(t, f.input.Scope).Revoke(context.Background()); err != nil {
@@ -609,7 +610,7 @@ func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *te
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
-			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool { return true }}
+			order := &taskProfileOrder{AdmissionJournal: f.task.Store, Authority: f.task.Authority, t: t, free: func() bool { return true }}
 			f.input.Authority = order
 			rechecks := 0
 			factory := f.profile.clients.New
@@ -623,15 +624,15 @@ func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *te
 			}
 			g := f.selectTurn(t, 1)
 			order.onRead = func() { c.cut(t, f) }
-			out, err := g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "withheld"})
-			if f.task.pipe.count("thread/start") != c.writes || f.task.pipe.count("turn/start") != c.sends {
-				t.Fatal("write over a broken route", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+			out, err := g.Create(context.Background(), "create", taskfixture.TaskIngressCreateRequest{Message: "withheld"})
+			if f.task.Pipe.Count("thread/start") != c.writes || f.task.Pipe.Count("turn/start") != c.sends {
+				t.Fatal("write over a broken route", f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"))
 			}
 			if err != nil || out.Receipt.State != controlct.Uncertain {
 				t.Fatal("outcome", out, err)
 			}
-			f.task.store.unreadable.Store(false)
-			op, err := f.task.store.Lookup(context.Background(), "create")
+			f.task.Store.Broken.Store(false)
+			op, err := f.task.Store.Lookup(context.Background(), "create")
 			if err != nil || op == nil || op.Settled {
 				t.Fatal("pending intention settled", op, err)
 			}
@@ -649,13 +650,13 @@ func TestTaskProfileRefusesSelectionOverAnUnreadableJournal(t *testing.T) {
 			routes := 0
 			if used {
 				g := f.selectTurn(t, 1)
-				f.task.store.unreadable.Store(true)
+				f.task.Store.Broken.Store(true)
 				if _, err := g.Observe(ctx); err == nil {
 					t.Fatal("unreadable journal not observed")
 				}
 				routes = 1
 			} else {
-				f.task.store.unreadable.Store(true)
+				f.task.Store.Broken.Store(true)
 			}
 			in := f.input
 			in.Scope.TaskEpoch, in.Scope.TurnID = 2, "after-the-damage"
@@ -664,7 +665,7 @@ func TestTaskProfileRefusesSelectionOverAnUnreadableJournal(t *testing.T) {
 				t.Fatal("handle that can never work", err)
 			}
 			runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
-			if got := f.profile.retained(); got.Routes != routes || got.Tasks != routes || len(f.profile.ownedClients()) != routes || f.task.pipe.launches.Load() != 0 {
+			if got := f.profile.retained(); got.Routes != routes || got.Tasks != routes || len(f.profile.ownedClients()) != routes || f.task.Pipe.Launches.Load() != 0 {
 				t.Fatal("refused selection registered something", got)
 			}
 			if f.closed.Load() != 0 {
@@ -701,7 +702,7 @@ func TestTaskProfileCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 		return built, err
 	}
 	g := f.selectTurn(t, 1)
-	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "connected client"}); err != nil {
+	if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "connected client"}); err != nil {
 		t.Fatal(err)
 	}
 	reference := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
@@ -759,10 +760,10 @@ func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
 	ctx := context.Background()
 	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: taskProfileUnclosedBoundary{f.task.pipe}, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: taskProfileUnclosedBoundary{f.task.Pipe}, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	g := f.selectTurn(t, 1)
-	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "connected client"}); err != nil {
+	if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "connected client"}); err != nil {
 		t.Fatal(err)
 	}
 	original := errors.New("controlled-journal-close-unknown")
@@ -778,13 +779,13 @@ func TestTaskProfileRefusesAChatOfAnotherBackend(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	peer := f.profile.peer
 	peer.BackendGeneration = "other-backend"
-	crossed := newTaskProfile(peer, f.profile.owner, f.profile.chat, f.task.store, f.profile.journal.Retire, f.profile.clients)
+	crossed := newTaskProfile(peer, f.profile.owner, f.profile.chat, f.task.Store, f.profile.journal.Retire, f.profile.clients)
 	g, err := crossed.SelectCodex(context.Background(), f.input.turn())
 	if g != nil {
 		t.Fatal("a crossed Chat selected a turn")
 	}
 	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
-	if len(crossed.ownedClients()) != 0 || f.task.pipe.launches.Load() != 0 {
+	if len(crossed.ownedClients()) != 0 || f.task.Pipe.Launches.Load() != 0 {
 		t.Fatal("a refused selection built a client")
 	}
 }
@@ -800,7 +801,7 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 	if err := absent.Available(ctx); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
-	var failure *TaskRuntimeFailure
+	var failure *taskfixture.TaskRuntimeFailure
 	if g, err := absent.SelectCodex(ctx, CodexTaskTurn{}.turn()); g != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_INPUT_INVALID" {
 		t.Fatal(g, err)
 	}

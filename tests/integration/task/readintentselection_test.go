@@ -6,23 +6,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/readintent"
 )
-
-// Real selection policy and original lifecycle owner; journal, native Computer
-// and browser boundaries remain injected. No runtime/provider proof is implied.
-func readSelectionInput(a intent.Receipt) readSelection {
-	low, standard := "low", "standard"
-	return readSelection{Admission: a,
-		Policy:    wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},
-		Requested: wire.ChatModelRequest{Effort: &low, Mode: &standard},
-		Profiles:  []wire.ChatBrowserModelProfile{{Id: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelId: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []wire.ChatModelEffort{{Requested: "low", Resolved: "low"}}, Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}}},
-	}
-}
 
 func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a intent.Receipt) readResolved {
 	t.Helper()
-	got, err := s.resolveRead(context.Background(), "resolve-original-selection", readSelectionInput(a))
+	got, err := s.resolveRead(context.Background(), "resolve-original-selection", readintent.Model(a))
 	expected := readIntentPromotion(a)
 	if err != nil || got == nil || got.Admission != a || got.Selection != expected.Selection || got.Resolution != expected.Resolution || got.Required != expected.Required {
 		t.Fatal("resolve", got, err)
@@ -33,7 +22,7 @@ func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a intent.Rece
 func TestReadIntentSelectionRequiresApprovalAndCannotBeInventedByPromotion(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
 	entries, claims := len(f.journal.entries), s.claims().Len()
-	if out, err := s.resolveRead(context.Background(), "unapproved-selection", readSelectionInput(a)); err == nil || out != nil {
+	if out, err := s.resolveRead(context.Background(), "unapproved-selection", readintent.Model(a)); err == nil || out != nil {
 		t.Fatal("unapproved resolved", out, err)
 	}
 	if s.claims().Len() != claims || len(f.journal.entries) != entries {
@@ -52,7 +41,7 @@ func TestReadIntentSelectionRequiresApprovalAndCannotBeInventedByPromotion(t *te
 func TestReadIntentSelectionKnownRefusalAllowsExactWithdrawal(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, s, a)
-	in := readSelectionInput(a)
+	in := readintent.Model(a)
 	unsupported := "high"
 	in.Requested.Effort = nil
 	in.Policy.Harnesses[0].Models[0].DefaultEffort = &unsupported
@@ -64,7 +53,7 @@ func TestReadIntentSelectionKnownRefusalAllowsExactWithdrawal(t *testing.T) {
 	if err != nil || got == nil || got.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("exact refusal withdrawal", got, err)
 	}
-	if out, err := s.resolveRead(ctx, "late-retry", readSelectionInput(a)); err == nil || out != nil || f.physical.sends != 0 {
+	if out, err := s.resolveRead(ctx, "late-retry", readintent.Model(a)); err == nil || out != nil || f.physical.sends != 0 {
 		t.Fatal("withdrawn selection was revived", out, err)
 	}
 }
@@ -72,7 +61,7 @@ func TestReadIntentSelectionKnownRefusalAllowsExactWithdrawal(t *testing.T) {
 func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, s, a)
-	in := readSelectionInput(a)
+	in := readintent.Model(a)
 	before := len(f.journal.entries)
 	got, err := s.resolveRead(context.Background(), "resolve-once", in)
 	if err != nil || got == nil {
@@ -86,7 +75,7 @@ func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 	if _, err = s.resolveRead(context.Background(), "changed-config", in); err == nil {
 		t.Fatal("silently re-resolved configuration")
 	}
-	replay, err := s.resolveRead(context.Background(), "duplicate-ui-request", readSelectionInput(a))
+	replay, err := s.resolveRead(context.Background(), "duplicate-ui-request", readintent.Model(a))
 	if err != nil || replay == nil || *replay != want || s.claims().Len() != claims || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("capture not exact/detached", replay, err)
 	}
@@ -94,7 +83,7 @@ func TestReadIntentSelectionPinsDetachedPolicyAndExactReplay(t *testing.T) {
 	if err != nil || h == nil {
 		t.Fatal(h, err)
 	}
-	pinned, err := s.resolveRead(context.Background(), "after-promotion", readSelectionInput(a))
+	pinned, err := s.resolveRead(context.Background(), "after-promotion", readintent.Model(a))
 	if err != nil || *pinned != want {
 		t.Fatal("promotion changed pinned model")
 	}
@@ -139,7 +128,7 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 		t.Run(variant, func(t *testing.T) {
 			f, s, a := readIntentUnapprovedFixture(t)
 			approveReadAccountFixture(t, s, a)
-			in := readSelectionInput(a)
+			in := readintent.Model(a)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch variant {
@@ -188,7 +177,7 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 func TestReadIntentSelectionRefusalIsClassified(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, s, a)
-	in := readSelectionInput(a)
+	in := readintent.Model(a)
 	in.Profiles[0].RuntimeModel = "unsupported"
 	got, err := s.resolveRead(context.Background(), "unsupported-selection", in)
 	out, mapped := readAccountOutcome(err)
@@ -201,7 +190,7 @@ func TestReadIntentSelectionRefusalIsClassified(t *testing.T) {
 // policy hash above is also exercised by the chat.readonly journeys.
 func TestReadSelectionFixtureHasFullProof(t *testing.T) {
 	f, s, a := readIntentFixture(t)
-	c, err := s.resolveRead(context.Background(), "fixture-proof", readSelectionInput(a))
+	c, err := s.resolveRead(context.Background(), "fixture-proof", readintent.Model(a))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 // selectedCodexReadMethod is the wire name of the one selected read.
@@ -96,7 +97,7 @@ func selectedReadConnectorWith(t *testing.T, configure func(*computerConnector, 
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
 	p.ingress.store = readConnectorJournal{p.store}
-	f.input.HostID, p.f.task.pipe.selection.Binding.HostID = "codex", "codex"
+	f.input.HostID, p.f.task.Pipe.Selection.Binding.HostID = "codex", "codex"
 	endpoint := &connectorEndpointFixture{}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -136,7 +137,7 @@ func selectedReadTransport(t *testing.T, endpoint *connectorEndpointFixture) fun
 	sequence := 0
 	call := func(method string, body json.RawMessage) wire.Outcome {
 		sequence++
-		in := wire.Request{Jsonrpc: "2.0", Id: wireTestID(sequence), Method: method}
+		in := wire.Request{Jsonrpc: "2.0", Id: taskfixture.WireTestID(sequence), Method: method}
 		in.Params.Body = body
 		if method != "core.handshake" {
 			in.Params.Context = &wire.Context{ProfileId: endpoint.value.Binding.ProfileId, BackendGeneration: endpoint.value.Binding.BackendGeneration}
@@ -524,7 +525,7 @@ func TestTaskHandoffAndSelectedReadEndTogether(t *testing.T) {
 				if !clientFails {
 					return
 				}
-				pipe := h.source.publication.f.task.pipe
+				pipe := h.source.publication.f.task.Pipe
 				h.source.publication.f.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 					x := selected.Selection
 					return codexclient.New(codexclient.Options{Selection: x, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: taskProfileUnclosedBoundary{pipe},
