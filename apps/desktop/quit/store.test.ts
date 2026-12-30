@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { writeOwnedRunMarker, removeRunMarker } from "../recovery/marker";
 import os from "node:os";
@@ -372,34 +371,18 @@ describe("quit receipt store", () => {
   });
 });
 
-describe("offline quit evidence", () => {
+describe("quit receipt with an owned run marker", () => {
   const started = {
     pid: 42,
     now: Date.parse(AT) - 1000,
     bootTime: null,
     processStart: "Sun Sep 20 17:59:59 2026",
   };
-  it("binds exact marker and v1 receipt bytes to their original profile before removal", async () => {
+  it("leaves only the v1 receipt after marker removal", async () => {
     const root = await stateRoot();
     const { witness } = await writeOwnedRunMarker(root, started);
     await writeQuitReceipt(root, RECEIPT, AT, witness);
     const raw = await fs.readFile(path.join(root, QUIT_RECEIPT_FILE_NAME));
-    const marker = await fs.readFile(path.join(root, "running.json"), "utf8");
-    const state = await fs.stat(root, { bigint: true });
-    const receipt = await fs.stat(path.join(root, QUIT_RECEIPT_FILE_NAME), {
-      bigint: true,
-    });
-    const name = path.join(root, "last-closed.json");
-    expect((await fs.stat(name)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await fs.readFile(name, "utf8"))).toEqual({
-      schema: 1,
-      marker,
-      lastQuitSha256: createHash("sha256").update(raw).digest("hex"),
-      stateDevice: String(state.dev),
-      stateInode: String(state.ino),
-      quitDevice: String(receipt.dev),
-      quitInode: String(receipt.ino),
-    });
     expect(parseQuitReceipt(raw.toString())).toEqual({
       ok: true,
       receipt: { schema: 1, at: AT, ...RECEIPT },
@@ -407,34 +390,7 @@ describe("offline quit evidence", () => {
     expect(await removeRunMarker(root, 42, witness, () => true)).toEqual({
       removed: true,
     });
-    expect((await fs.readdir(root)).sort()).toEqual([
-      "last-closed.json",
-      "last-quit.json",
-    ]);
-  });
-  it("keeps v1 readable and leaves stale closure evidence separate on rollback", async () => {
-    const root = await stateRoot();
-    const { witness } = await writeOwnedRunMarker(root, started);
-    await writeQuitReceipt(root, RECEIPT, AT, witness);
-    expect((await removeRunMarker(root, 42, witness)).removed).toBe(true);
-    const previous = await fs.readFile(
-      path.join(root, "last-closed.json"),
-      "utf8",
-    );
-    // A v1-only writer knows nothing about the companion. Even identical
-    // serialized bytes now belong to a different file.
-    await writeQuitReceipt(root, RECEIPT, AT);
-    const target = path.join(root, QUIT_RECEIPT_FILE_NAME);
-    expect(parseQuitReceipt(await fs.readFile(target, "utf8"))).toEqual({
-      ok: true,
-      receipt: { schema: 1, at: AT, ...RECEIPT },
-    });
-    expect(await fs.readFile(path.join(root, "last-closed.json"), "utf8")).toBe(
-      previous,
-    );
-    expect(String((await fs.stat(target, { bigint: true })).ino)).not.toBe(
-      JSON.parse(previous).quitInode,
-    );
+    expect(await fs.readdir(root)).toEqual([QUIT_RECEIPT_FILE_NAME]);
   });
   it.each(["inode", "content", "successor"])(
     "keeps a substituted %s before recording and before removal",
@@ -461,10 +417,11 @@ describe("offline quit evidence", () => {
         "RUN_MARKER_CHANGED",
       );
       expect(await fs.readFile(name)).toEqual(before);
-      for (const file of ["last-closed.json", "last-quit.json"])
-        await expect(fs.stat(path.join(root, file))).rejects.toMatchObject({
-          code: "ENOENT",
-        });
+      await expect(
+        fs.stat(path.join(root, QUIT_RECEIPT_FILE_NAME)),
+      ).rejects.toMatchObject({
+        code: "ENOENT",
+      });
     },
   );
   it("keeps the marker after receipt publication if Force Quit takes over", async () => {
@@ -474,20 +431,6 @@ describe("offline quit evidence", () => {
     expect(
       (await removeRunMarker(root, 42, witness, () => false)).removed,
     ).toBe(false);
-    expect(await fs.readFile(path.join(root, "running.json"), "utf8")).toBe(
-      witness.marker,
-    );
-  });
-  it("leaves a foreign companion link and the active marker alone", async () => {
-    const root = await stateRoot();
-    const { witness } = await writeOwnedRunMarker(root, started);
-    const foreign = path.join(root, "different");
-    await fs.writeFile(foreign, "untouched", { mode: 0o600 });
-    await fs.symlink(foreign, path.join(root, "last-closed.json"));
-    await expect(writeQuitReceipt(root, RECEIPT, AT, witness)).rejects.toThrow(
-      "QUIT_RECEIPT_STATE_UNSAFE",
-    );
-    expect(await fs.readFile(foreign, "utf8")).toBe("untouched");
     expect(await fs.readFile(path.join(root, "running.json"), "utf8")).toBe(
       witness.marker,
     );

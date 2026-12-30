@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -129,24 +129,9 @@ export async function writeQuitReceipt(
   );
   if (!run || !receipt.drained || receipt.unconfirmed.length !== 0) return;
 
-  // Preserve the v1 receipt for older readers. The Go owner checks both
-  // identities, the exact receipt bytes, marker absence and process exit.
-  // An interrupted write leaves running.json in place.
+  // The desktop verifies the run marker and receipt before the host can remove the marker.
   await requireRunMarker(directory, run);
-  const companion =
-    JSON.stringify({
-      schema: 1,
-      marker: run.marker,
-      lastQuitSha256: createHash("sha256").update(serialized).digest("hex"),
-      stateDevice: run.stateDevice,
-      stateInode: run.stateInode,
-      quitDevice: written.device,
-      quitInode: written.inode,
-    }) + "\n";
   await requireRecord(directory, QUIT_RECEIPT_FILE_NAME, written);
-  const closed = await writeRecord(directory, "last-closed.json", companion);
-  await requireRecord(directory, QUIT_RECEIPT_FILE_NAME, written);
-  await requireRecord(directory, "last-closed.json", closed);
 }
 
 type RecordIdentity = Readonly<{ device: string; inode: string }>;
