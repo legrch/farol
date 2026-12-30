@@ -38,12 +38,12 @@ func TestWhateverEndsAReductionIsToldToTheNextEngine(t *testing.T) {
 		"a mixed change whose withdrawal failed": {func(_ *testing.T, _ *Service, w *world) { w.withdraw = errPort }, swap, Unknown},
 		"a mixed change after a failed withdrawal": {func(t *testing.T, s *Service, w *world) {
 			w.withdraw = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, codeWriteFailed)
+			outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Unknown, codeWriteFailed)
 		}, swap, Refused},
 		"a change over a lost writer": {func(_ *testing.T, s *Service, _ *world) { s.lose() }, swap, Refused},
 		"a change over a writer lost by a publication": {func(t *testing.T, s *Service, w *world) {
 			w.publish = errPort
-			outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Unknown, codeWriteFailed)
+			outcome(t, change(t, s, ChangeCommand{Edit: allowing("write")}), Unknown, codeWriteFailed)
 		}, swap, Refused},
 		"a writer lost during the change": {func(_ *testing.T, s *Service, w *world) {
 			w.on = map[string]func(){"withdraw": s.lose}

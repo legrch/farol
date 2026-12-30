@@ -138,14 +138,19 @@ function refusedRow(intent: Intent): Attention["refused"][number] {
   // The click goes where the row's words point.
   const inSetup =
     !ping && (!action || /^(computer|connector|chatgpt)\./u.test(kind));
-  const keySaved = intent.connectorSetup?.credentials === "saved";
+  const setup = intent.connectorSetup;
+  const failedAfterSave =
+    setup?.credentials === "saved" &&
+    (setup.connection === "refused" || setup.connection === "not-started");
   return {
     key: intent.id,
     title: ping ? "Ping did not go through" : "An action could not finish",
     note: ping
       ? pingRefusalText(intent.code)
       : (everyStepRefusal(intent) ??
-        (keySaved ? "The key is saved, but Farol did not connect." : null) ??
+        (failedAfterSave
+          ? "The key is saved, but Farol did not connect."
+          : null) ??
         connectorRefusal(intent.code) ??
         (action
           ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`

@@ -8,10 +8,10 @@ import {
   connectorSetupStepResult,
   type ConnectorSetupIdentity,
   type ConnectorSetupReceipt,
-  type ConnectorSetupStage,
 } from "../ipc/configuration/receipt";
 import type { ConnectionBridge } from "../bridge/computer/connection";
 import type {
+  ComputerConnectorConnected,
   ComputerConnectorAttempt,
   ComputerConnectorEvidence,
   ComputerConnectorPollingState,
@@ -202,14 +202,22 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         }
         if (settles) {
           const failed = ports.configurationFailure("CONNECTOR_START_FAILED");
-          return result.connectorSetup
-            ? receipted(
-                result.connectorSetup,
-                failed,
-                result.connectorSetup.stoppedAt,
-                false,
-              )
-            : failed;
+          const receipt = result.connectorSetup;
+          if (!receipt) return failed;
+          // Only the pending start can be settled. Keep the key effect Go reported.
+          return receipted(
+            receipt,
+            failed,
+            {
+              step: receipt.stoppedAt,
+              credentials: receipt.credentials,
+              connection:
+                receipt.connection === "unknown"
+                  ? "refused"
+                  : receipt.connection,
+            },
+            false,
+          );
         }
       }
       return result;
@@ -318,14 +326,16 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // Project Go's terminal step into the window's credential and connection receipt.
   function receipted(
     identity: ConnectorSetupIdentity,
     result: ProductConfigurationResult,
-    stoppedAt: ConnectorSetupStage,
+    effects: Pick<
+      ComputerConnectorConnected,
+      "step" | "credentials" | "connection" | "stopSettles"
+    >,
     unknown: boolean,
-    source?: "lost" | "stop-settles",
   ): ProductConfigurationResult {
+    const { step: stoppedAt, credentials, connection } = effects;
     const attempt =
       !result.ok &&
       (stoppedAt === "connection" ||
@@ -340,44 +350,6 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
           code: result.error,
           ...(attempt ? { connectorAttempt: attempt } : {}),
         });
-    const failure = step.state === "completed" ? undefined : step.state;
-    const idle = {
-      credentials: "not-started",
-      connection: "not-started",
-    } as const;
-    const stages = {
-      discovery: idle,
-      stop: idle,
-      repair: {
-        credentials: "not-started",
-        connection: failure ?? "connected",
-      },
-      "saved-connection": {
-        credentials: "not-started",
-        connection: failure ?? "connected",
-      },
-      "saved-health": { credentials: "not-started", connection: "connected" },
-      health: { credentials: "saved", connection: "connected" },
-      "saved-complete": { credentials: "not-started", connection: "connected" },
-      "credential-admission": {
-        credentials: "not-started",
-        connection: "not-started",
-      },
-      credentials: {
-        credentials: failure ?? "saved",
-        connection: source === "lost" ? "unknown" : "not-started",
-      },
-      "connection-admission": {
-        credentials: "saved",
-        connection: "not-started",
-      },
-      connection: {
-        credentials: "saved",
-        connection: failure ?? "connected",
-      },
-      complete: { credentials: "saved", connection: "connected" },
-    } as const;
-    const { credentials, connection } = stages[stoppedAt];
     const receipt: ConnectorSetupReceipt = {
       kind: "connector.save-and-connect",
       operationId: identity.operationId,
@@ -387,7 +359,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       credentials,
       connection,
       code: step.code,
-      ...(source === "stop-settles" &&
+      ...(effects.stopSettles &&
       stoppedAt === "stop" &&
       step.state === "unknown"
         ? { stopSettles: true }
@@ -423,7 +395,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     return receipted(
       identity,
       ports.configurationFailure(code),
-      "credential-admission",
+      {
+        step: "credential-admission",
+        credentials: "not-started",
+        connection: "not-started",
+      },
       false,
     );
   }
@@ -468,31 +444,28 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         });
         answered(reply);
         const { answer } = reply;
-        if (
-          answer &&
-          command.runtimeKey &&
-          !["discovery", "stop", "credential-admission"].includes(answer.step)
-        )
+        if (answer && answer.recoveryDisposition !== "kept")
           recovered(answer.recovery ?? null);
-        if (!answer)
-          // A snapshot cannot identify the writer of a key.
-          return reply.status === "refused"
-            ? setupRefusal(identity, "SETTINGS_UNAVAILABLE")
-            : receipted(
-                identity,
-                ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-                command.runtimeKey ? "credentials" : "saved-connection",
-                true,
-                "lost",
-              );
-        if (answer.status === "done") {
-          if (!answer.polling || !answer.checkedRuntime)
+        if (!answer && reply.status === "refused")
+          return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
+        if (!answer || answer.status === "done") {
+          if (!answer?.polling || !answer.checkedRuntime)
+            // A snapshot cannot identify the writer of a key.
             return receipted(
               identity,
               ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-              command.runtimeKey ? "credentials" : "saved-connection",
+              command.runtimeKey
+                ? {
+                    step: "credentials",
+                    credentials: "unknown",
+                    connection: "unknown",
+                  }
+                : {
+                    step: "saved-connection",
+                    credentials: "not-started",
+                    connection: "unknown",
+                  },
               true,
-              "lost",
             );
           return receipted(
             identity,
@@ -503,7 +476,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               answer.checkedRuntime,
               answer.checkedComputer,
             ),
-            command.runtimeKey ? "complete" : "saved-complete",
+            answer,
             false,
           );
         }
@@ -518,9 +491,8 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             ports.configurationFailure(failure, attemptOf(answer.attempt)),
             answer.retryAtMillis,
           ),
-          answer.step,
+          answer,
           reply.status === "unknown",
-          answer.stopSettles ? "stop-settles" : undefined,
         );
       }),
     );

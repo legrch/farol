@@ -6,9 +6,19 @@ import {
 } from "../../../../../tests/fixtures/guided-onboarding";
 import type { ProductSettings } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { commandsReady, folderDisplayName, foldersPage } from "./model";
+import { folderDisplayName, foldersPage } from "./model";
 
+const folderSet = {
+  identified: 1,
+  exclusions: 0,
+  folderLimit: 32,
+  exclusionLimit: 32,
+  addLimit: 32,
+  commandsReady: false,
+};
+const readySet = { ...folderSet, commandsReady: true };
 type Input = {
+  set?: typeof folderSet;
   change?: (settings: ProductSettings) => void;
   snapshot?: Record<string, unknown>;
   flow?: {
@@ -23,6 +33,7 @@ type Input = {
 };
 function page({
   change = () => {},
+  set,
   snapshot = {},
   flow = {},
   refused,
@@ -31,12 +42,13 @@ function page({
 }: Input = {}) {
   const settings = guidedSettingsFixture();
   change(settings);
+  const reply = published(settings, fixtureBuildId);
   return foldersPage(
     {
       status: "current",
       runtime: "ready",
       buildId: fixtureBuildId,
-      configuration: published(settings, fixtureBuildId),
+      configuration: set ? { ...reply, folderSet: set } : reply,
       ...snapshot,
     } as unknown as WindowSnapshot,
     settings,
@@ -93,27 +105,11 @@ const held = (input: Input) => {
   };
 };
 
-describe("commandsReady", () => {
-  it("needs the commands, the policy and every folder's Git history", () => {
-    const { computer } = guidedSettingsFixture();
-    const folder = { ...computer.workspaces[0]!, gitHistoryApproved: true };
-    const ready = {
-      ...computer,
-      commands: "workspace" as const,
-      filePolicy: "approved-roots-v1" as const,
-      workspaces: [folder],
-    };
-    expect(commandsReady(ready)).toBe(true);
-    expect(commandsReady({ ...ready, commands: "verification" })).toBe(false);
-    const { filePolicy: _, ...earlier } = ready;
-    expect(commandsReady(earlier as typeof ready)).toBe(false);
-    expect(
-      commandsReady({
-        ...ready,
-        workspaces: [folder, { ...folder, gitHistoryApproved: false }],
-      }),
-    ).toBe(false);
-  });
+it("uses the reported readiness even where saved approvals look complete", () => {
+  expect(page({ change: allReady, set: folderSet }).commands.ready).toBe(false);
+  expect(
+    page({ set: { ...folderSet, commandsReady: true } }).commands.ready,
+  ).toBe(true);
 });
 
 describe("what holds a control", () => {
@@ -140,6 +136,7 @@ describe("what holds a control", () => {
       held({
         flow: { busy: true, held: true },
         change: writableReady,
+        set: readySet,
       }),
     ).toEqual({ ...running, access: null, commands: null });
   });
@@ -152,16 +149,19 @@ describe("what holds a control", () => {
       remove: null,
       add: "unconfirmed",
     });
-    expect(held({ flow, change: writableReady })).toMatchObject({
+    expect(held({ flow, change: writableReady, set: readySet })).toMatchObject({
       access: null,
       commands: null,
     });
   });
   it("is a command that is not allowed, each its own", () => {
     const only = (denied: string, over: object, change?: Input["change"]) =>
-      expect(held({ denied: [denied], ...(change ? { change } : {}) })).toEqual(
-        { ...free, ...over },
-      );
+      expect(
+        held({
+          denied: [denied],
+          ...(change ? { change, set: readySet } : {}),
+        }),
+      ).toEqual({ ...free, ...over });
     const no = "not-allowed";
     only("computer.guide-folder", { access: no, commands: no, check: no });
     only("computer.guide-folder", { check: no }, writableReady);
@@ -225,7 +225,7 @@ describe("the page's notes", () => {
         settings.computer.commands = "verification";
       }),
     ).toBe("git-only");
-    expect(note(allReady)).toBeNull();
+    expect(page({ change: allReady, set: readySet }).commands.note).toBeNull();
     expect(note(earlierReady)).toBe("earlier-policy");
     expect(
       note((settings) => {
@@ -269,14 +269,7 @@ describe("the page's notes", () => {
   });
   it("says that there are too many folders", () => {
     expect(page().tooMany).toBeNull();
-    const full = page({
-      change: ({ computer }) => {
-        computer.workspaces = Array.from({ length: 33 }, (_, index) => ({
-          ...computer.workspaces[0]!,
-          workspaceId: `w${index}`,
-        }));
-      },
-    });
+    const full = page({ set: { ...folderSet, identified: 33 } });
     expect(full.tooMany).toContain("Remove one first.");
   });
 });

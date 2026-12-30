@@ -38,11 +38,18 @@ export function configurationIntent(
   carries?: Steps["carries"],
 ): Intent {
   const result = outcome.result;
+  const addLimit =
+    !result.ok &&
+    result.error === "WORKSPACE_LIMIT_REACHED" &&
+    result.snapshot.status === "ready"
+      ? result.snapshot.folderSet?.addLimit
+      : undefined;
   return {
     id: intention,
     state: outcome.effect === "skipped" ? "refused" : outcome.effect,
     code: result.ok ? (result.caveat ?? null) : result.error,
     ...(outcome.effect === "skipped" ? { cancelled: true as const } : {}),
+    ...(addLimit !== undefined ? { addLimit } : {}),
     ...(result.guide ? { guide: result.guide } : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),
     ...(result.ok && result.evidence ? carries?.(result.evidence) : {}),

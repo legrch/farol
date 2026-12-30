@@ -14,7 +14,7 @@ func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Steps: settings.Steps{Signin: true, Connection: true}, Sequence: 5, Served: granted()}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, publishing, "bare", `{}`),
-		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false}}}`)
+		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false}}}`)
 	if asked, _ := owner.asked[0].(service.PublishCommand); asked.Withheld || asked.Unanswered != nil {
 		t.Fatalf("a bare publication: %+v", asked)
 	}

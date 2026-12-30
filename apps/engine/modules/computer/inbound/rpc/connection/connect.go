@@ -33,14 +33,17 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.ConnectorConnected{Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
+	effects := result.Effects()
+	out := &computerv1.ConnectorConnected{
+		Credentials: effects.Credentials, Connection: effects.Connection, RecoveryDisposition: effects.RecoveryDisposition,
+		Status: statuses[result.Status], Code: optional(result.Code), Step: string(result.Step),
 		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), StopSettles: stopSettles(result.Outcome)}
 	if read := result.Polling; read != nil {
 		out.CheckedRuntime = optional(read.Runtime)
 		out.CheckedComputer = &read.ComputerGeneration
 		out.Polling = &computerv1.ConnectorPollingState{Binding: binding(read.Binding), State: read.State, ObservedAtMillis: read.ObservedAtMillis}
 	}
-	if held := result.Recovery; held != nil {
+	if held := result.Recovery; effects.RecoveryDisposition == "held" && held != nil {
 		out.Recovery = &computerv1.CustodyRecovery{Generation: held.Generation, Revision: held.Revision}
 		if held.TunnelID != nil {
 			named := text(*held.TunnelID)

@@ -1230,8 +1230,16 @@ describe("an add that found the folder list full says so", () => {
     const result = setupStepCheck(
       {
         ...snapshot,
+        ...(base === "success-current"
+          ? { configuration: published(readySettings(true)) }
+          : {}),
         intents: {
-          [id]: { id, state: "refused", code: "WORKSPACE_LIMIT_REACHED" },
+          [id]: {
+            id,
+            state: "refused",
+            code: "WORKSPACE_LIMIT_REACHED",
+            addLimit: 39,
+          },
         },
       },
       "folders",
@@ -1239,7 +1247,7 @@ describe("an add that found the folder list full says so", () => {
     );
     expect(result.state).toBe(state);
     expect(result.actionError?.cause ?? result.cause).toBe(
-      "Farol can hold 32 folders. Remove one first.",
+      "Farol can hold 39 folders. Remove one first.",
     );
   });
 });

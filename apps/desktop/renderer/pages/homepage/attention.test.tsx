@@ -215,35 +215,46 @@ it.each([
   expect(h.c.getSnapshot().destination.area).toBe(area);
 });
 it.each([
-  null,
-  // Any fault reading the key at the start: the key itself is saved.
-  "CONNECTOR_CREDENTIAL_STORE_FAILED",
-])("says the key is saved when connecting then failed (%s)", async (code) => {
-  const id = "settings:connector.save-and-connect:";
-  const h = await mount({
-    ...working(),
-    intents: {
-      [id]: {
-        id,
-        state: "refused",
-        code,
-        connectorSetup: {
-          kind: "connector.save-and-connect",
-          operationId: "11111111-1111-4111-8111-111111111111",
-          buildId: "a".repeat(64),
+  ["connection", "refused", null],
+  ["connection", "refused", "CONNECTOR_CREDENTIAL_STORE_FAILED"],
+  ["connection-admission", "not-started", "AUTHORITY_CHANGE_IN_PROGRESS"],
+  ["health", "connected", "CONNECTOR_POLLING_EXPIRED"],
+] as const)(
+  "reports the saved key and the result at %s (%s, %s)",
+  async (stoppedAt, connection, code) => {
+    const id = "settings:connector.save-and-connect:";
+    const h = await mount({
+      ...working(),
+      intents: {
+        [id]: {
+          id,
           state: "refused",
-          stoppedAt: "connect",
-          credentials: "saved",
-          connection: "refused",
           code,
-          externalVerification: "not-proven",
-        } as never,
+          connectorSetup: {
+            kind: "connector.save-and-connect",
+            operationId: "11111111-1111-4111-8111-111111111111",
+            buildId: "a".repeat(64),
+            state: "refused",
+            stoppedAt,
+            credentials: "saved",
+            connection,
+            code,
+            externalVerification: "not-proven",
+          } as never,
+        },
       },
-    },
-  });
-  expect(h.host.textContent).toContain(
-    "The key is saved, but Farol did not connect.",
-  );
-  expect(h.host.textContent).not.toContain("did not go through");
-  expect(h.host.textContent).not.toContain("key storage");
-});
+    });
+    if (connection === "connected") {
+      expect(h.host.textContent).toContain(
+        "The connection started, but its health check did not finish.",
+      );
+      expect(h.host.textContent).not.toContain("Farol did not connect");
+    } else {
+      expect(h.host.textContent).toContain(
+        "The key is saved, but Farol did not connect.",
+      );
+    }
+    expect(h.host.textContent).not.toContain("did not go through");
+    expect(h.host.textContent).not.toContain("key storage");
+  },
+);

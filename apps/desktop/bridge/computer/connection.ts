@@ -1,3 +1,4 @@
+import { validSetupEffects } from "../../ipc/configuration/receipt.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Client } from "../client.ts";
@@ -333,7 +334,16 @@ export class ConnectionBridge {
     // The wire enum and status form one discriminated setup answer.
     if (
       "step" in answer &&
-      (answer.step === "complete") !== (answer.status === "done")
+      ((answer.recoveryDisposition === "kept") !==
+        (answer.credentials === "not-started") ||
+        (answer.recoveryDisposition === "held") !==
+          (answer.recovery !== undefined) ||
+        !validSetupEffects(
+          answer.step,
+          answer.status === "done" ? "completed" : answer.status,
+          answer.credentials,
+          answer.connection,
+        ))
     )
       return { status: "unknown" };
     return {

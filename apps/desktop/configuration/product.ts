@@ -129,6 +129,7 @@ export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
   private accessStays: Stays;
+  private folderSet: SettingsDocumentState["folderSet"];
   private steps: SettingsDocumentState["steps"];
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
@@ -190,6 +191,7 @@ export class ProductConfigurationService {
         : {
             status: "ready",
             settings: structuredClone(this.held),
+            ...(this.folderSet ? { folderSet: this.folderSet } : {}),
             ...(this.steps ? { steps: this.steps } : {}),
             ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
             ...(this.accessHeld === CHANGE_NOT_SAVED && this.accessStays
@@ -306,10 +308,17 @@ export class ProductConfigurationService {
   protected show(
     state: Pick<
       SettingsDocumentState,
-      "document" | "error" | "held" | "withheld" | "accessStays" | "steps"
+      | "document"
+      | "error"
+      | "held"
+      | "withheld"
+      | "accessStays"
+      | "steps"
+      | "folderSet"
     >,
   ): void {
     // The other sentences ask for a restart, which does not end what is withheld.
+    this.folderSet = state.folderSet;
     this.steps = state.steps;
     this.accessStays = state.accessStays;
     this.accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;

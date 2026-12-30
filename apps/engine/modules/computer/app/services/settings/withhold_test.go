@@ -21,7 +21,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		}
 		return next
 	}
-	writable := saved(access("write"), verified(t))
+	writable := saved(allowing("write"), verified(t))
 	proven := saved(rules.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z"), verified(t))
 	for name, row := range map[string]struct {
 		file   *document.Object
@@ -32,7 +32,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		"a removal that was not":          {verified(t), remove, true},
 		"read only that was saved":        {verified(t), readOnly, false},
 		"read only that was not":          {writable, readOnly, true},
-		"a change that gives access":      {verified(t), access("write"), false},
+		"a change that gives access":      {verified(t), allowing("write"), false},
 		"a Codex that was refused":        {proven, codexAt("/y/codex"), false},
 		"a change that cannot be decided": {verified(t), func(*document.Object) (*document.Object, error) { return nil, errPort }, true},
 	} {
