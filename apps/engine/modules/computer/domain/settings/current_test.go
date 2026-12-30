@@ -35,6 +35,20 @@ func TestUnboundWithdrawsAVerificationByPathnameAlone(t *testing.T) {
 	}
 }
 
+func TestUnboundReadsOnlyTheBinding(t *testing.T) {
+	d := rich(t)
+	if odd := d.With("computer.name", false); unbound(odd) != odd {
+		t.Fatal("an unrelated unreadable field withdrew a bound verification")
+	}
+	// A label may hold half of a surrogate pair. The guidance keeps it.
+	label := object(t, `{"label":"A\ud800"}`).Text("label")
+	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+	next := unbound(d.With("computer.workspaces", []any{folder.With("label", label).Without("rootIdentity")}))
+	if !bytes.Contains(document.File(next), []byte(`"Verify A\ud800 again`)) {
+		t.Fatalf("%s", document.Compact(next.At("setup.computer")))
+	}
+}
+
 func TestUnboundChangesOnlyTheVerificationFields(t *testing.T) {
 	d := rich(t).With("tasks", object(t, `{"other":[null,false]}`)).
 		With("setup.computer.outcomeUnknown", true)

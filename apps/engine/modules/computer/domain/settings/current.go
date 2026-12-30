@@ -1,13 +1,13 @@
 package settings
 
 import (
-	"slices"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // The invalidations every write of the document goes through. Each answers the
@@ -21,10 +21,16 @@ func unbound(d *document.Object) *document.Object {
 	if d.At("setup.computer.verified") == nil {
 		return d
 	}
-	state, err := Read(d)
-	if err != nil {
-		// An unreadable binding cannot support a verification.
-		state = State{}
+	// Only the binding is read, from the document itself: the label keeps its
+	// bytes, and an unrelated unreadable field cannot withdraw a verification.
+	id := d.Text("setup.computer.verified.workspaceId")
+	state := State{Step: snapshot.Readiness{Verified: &snapshot.Verification{WorkspaceID: &id}}}
+	if folder, _ := folderAt(d.List("computer.workspaces"), id); folder != nil {
+		w := snapshot.Workspace{WorkspaceID: id, Label: folder.Text("label")}
+		if folder.At("rootIdentity") != nil {
+			w.RootIdentity = &authority.RootIdentity{}
+		}
+		state.Computer.Workspaces = []snapshot.Workspace{w}
 	}
 	step := state.boundStep()
 	if step.Verified != nil {
@@ -306,7 +312,7 @@ func Marked(before, marked *document.Object) (*document.Object, error) {
 	next := carryChecks(state.Computer, before.Count("computer.generation"))
 	// The transition preserves order. Patch by position so even repeated IDs
 	// keep their own evidence, including absent and explicitly null checks.
-	workspaces := slices.Clone(marked.List("computer.workspaces"))
+	workspaces := marked.List("computer.workspaces")
 	for i, w := range next.Workspaces {
 		if w.AccessCheck != state.Computer.Workspaces[i].AccessCheck {
 			workspace := workspaces[i].(*document.Object)
