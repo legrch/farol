@@ -155,7 +155,7 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 			t.Fatal("unqualified file mutation had effects", out, err)
 		}
 	}
-	if !s.mutations().fixture().ScratchPending() || runState(run).CleanupStarted {
+	if !scratchPending(s.mutations()) || runState(run).CleanupStarted {
 		t.Fatal("refusal released or consumed the original run")
 	}
 }

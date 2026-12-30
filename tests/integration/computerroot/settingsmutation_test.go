@@ -18,12 +18,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -185,15 +187,16 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 			reserved := false
 			store.after = func() {
 				store.after = nil
-				if !s.fixture().TryLock() {
+				if !tryLedger(s) {
 					t.Fatal("approval read held the ledger lock")
 				}
-				defer s.fixture().Gate().Unlock()
-				if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims {
+				records := len(s.fixture().Records())
+				s.fixture().Gate().Unlock()
+				if records != 0 || s.computer.claims().Len() != claims {
 					t.Fatal("operation already admitted before approval refresh")
 				}
 				if gate == "recovery" {
-					s.fixture().State().Reserved = true
+					editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
 				} else {
 					s.staging().SetStagePending(true)
 				}
@@ -206,7 +209,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 			if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 				t.Fatal("refused edit recorded a claim or dispatched an effect")
 			}
-			if gate == "recovery" && !s.fixture().State().Reserved || gate == "scratch" && !s.staging().StagePending() {
+			if gate == "recovery" && !ledgerState(s).Reserved || gate == "scratch" && !s.staging().StagePending() {
 				t.Fatal("refused edit released another owner's reservation")
 			}
 		})
@@ -505,6 +508,44 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	return s
 }
 
+// heldLedger runs fn once with the ledger Gate held, through a view of the
+// ledger's own.
+func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*processsvc.Attempt])) {
+	view, err := s.Capability.Processes()
+	if err != nil {
+		panic(err)
+	}
+	view.With(fn)
+}
+
+func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
+	heldLedger(s, func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+}
+
+// ledgerState is a copy of the ledger's admission state.
+func ledgerState(s *SettingsMutationIngress) (out ledgerdomain.State) {
+	editLedgerState(s, func(v *ledgerdomain.State) { out = *v })
+	return out
+}
+
+func scratchPending(s *SettingsMutationIngress) (out bool) {
+	heldLedger(s, func(held repo.LedgerHeld[*processsvc.Attempt]) { out = held.ScratchPending() })
+	return out
+}
+
+func ledgerDisposition(s *SettingsMutationIngress) ledgerdomain.Disposition {
+	out, err := s.RecoveryDisposition(context.Background(), false)
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// tryLedger takes the ledger Gate when it is free and reports whether it did.
+func tryLedger(s *SettingsMutationIngress) bool {
+	return s.fixture().Gate().(interface{ TryLock() bool }).TryLock()
+}
+
 func ledgerSize(s *SettingsMutationIngress) int {
 	s.fixture().Gate().Lock()
 	defer s.fixture().Gate().Unlock()
@@ -522,9 +563,7 @@ func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutatio
 }
 
 func ledgerRecoveryReserved(s *SettingsMutationIngress) bool {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	return s.fixture().State().Reserved
+	return ledgerState(s).Reserved
 }
 
 // fillSettledLedger inserts n settled records with no owner, the state a
@@ -674,7 +713,7 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 	reads := 0
 	store.after = func() { reads++ }
 	claims := s.computer.claims().Len()
-	s.fixture().State().Reserved = true
+	editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
 	out, err := s.edit(context.Background(), "early", in)
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("reserved ledger did not refuse", out, err)

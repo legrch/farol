@@ -383,9 +383,7 @@ func connectorPendLedger(s *computerConnector) {
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
-	s.mutations().fixture().Gate().Lock()
-	defer s.mutations().fixture().Gate().Unlock()
-	return s.mutations().fixture().State().Reserved
+	return ledgerState(s.mutations()).Reserved
 }
 
 func connectorStoreUnavailable(err error) bool {

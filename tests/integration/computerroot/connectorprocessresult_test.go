@@ -262,7 +262,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("read neither awaited original publication nor completed")
 			}
-			if !s.mutations().fixture().TryLock() {
+			if !tryLedger(s.mutations()) {
 				t.Fatal("wait holds ledger gate")
 			}
 			s.mutations().fixture().Gate().Unlock()

@@ -7,6 +7,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {
@@ -178,28 +179,20 @@ func TestSelfTestParentAndRecoveryExcludeEachOther(t *testing.T) {
 	ledger := s.mutations()
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger.fixture().Gate().Lock()
-	ledger.fixture().State().Reserved = true
-	ledger.fixture().Gate().Unlock()
+	editLedgerState(ledger, func(v *ledgerdomain.State) { v.Reserved = true })
 	if ledger.beginSelfTestParent("original", cancel) {
 		t.Fatal("parent crossed recovery reservation")
 	}
-	ledger.fixture().Gate().Lock()
-	ledger.fixture().State().Reserved = false
-	ledger.fixture().Gate().Unlock()
+	editLedgerState(ledger, func(v *ledgerdomain.State) { v.Reserved = false })
 	if !ledger.beginSelfTestParent("original", cancel) {
 		t.Fatal("parent refused")
 	}
-	ledger.fixture().Gate().Lock()
-	disposition := string(ledger.fixture().Disposition(false))
-	ledger.fixture().Gate().Unlock()
+	disposition := string(ledgerDisposition(ledger))
 	if disposition != "pending_operation" {
 		t.Fatal("recovery missed active parent", disposition)
 	}
 	finishParent(ledger.selftest, true)
-	ledger.fixture().Gate().Lock()
-	disposition = string(ledger.fixture().Disposition(false))
-	ledger.fixture().Gate().Unlock()
+	disposition = string(ledgerDisposition(ledger))
 	if disposition != "operation_unknown" {
 		t.Fatal("recovery missed unknown parent", disposition)
 	}

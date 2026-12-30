@@ -42,7 +42,7 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	// origin is still unconsumed. The session test
 	// TestHealthAnswersAnOwnerStoppedOriginBetweenTwoRecoveryChecks pins that
 	// the read keeps the origin and the attempt window as they were.
-	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations().fixture().State().Reserved {
+	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || ledgerState(s.mutations()).Reserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
 	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {

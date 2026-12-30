@@ -662,9 +662,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 		s.mutations().fixture().Gate().Unlock()
 	}
 	state := func(s *computerConnector, change func(*ledgerdomain.State)) {
-		s.mutations().fixture().Gate().Lock()
-		change(s.mutations().fixture().State())
-		s.mutations().fixture().Gate().Unlock()
+		editLedgerState(s.mutations(), change)
 	}
 	read := func(s *computerConnector, id, path string) wire.ComputerConnectorMutationRead {
 		return wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: id, WorkspaceId: "work", RelativePath: path}

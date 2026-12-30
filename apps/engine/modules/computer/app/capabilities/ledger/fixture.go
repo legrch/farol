@@ -1,9 +1,10 @@
 package ledger
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-
-// Fixture is a test seam over one operation ledger: its live record
-// data, its admission state and its Gate, all without taking the Gate.
+// Fixture is a test seam over one operation ledger: its live record data and
+// its Gate, without taking the Gate. It keeps only what tests of the whole
+// composition cannot reach through an operation: a record in a state no
+// operation leaves it in, a record taken away, the data of a record, and the
+// Gate held across their own reads.
 type Fixture[M mutating, P supervised, S targeted] struct{ r *Capability[M, P, S] }
 
 // FixtureOf returns the test seam of r.
@@ -29,23 +30,5 @@ func (f Fixture[M, P, S]) Put(id string, fields *Fields[M, P, S]) {
 // Delete removes the record of id.
 func (f Fixture[M, P, S]) Delete(id string) { delete(f.r.ledger.records, id) }
 
-// State is the ledger's live admission state.
-func (f Fixture[M, P, S]) State() *ledger.State { return &f.r.ledger.state }
-
 // Gate is the ledger's one lock.
 func (f Fixture[M, P, S]) Gate() Gate { return f.r.ledger.gate }
-
-// TryLock takes the Gate when it is free and reports whether it did.
-func (f Fixture[M, P, S]) TryLock() bool {
-	return f.r.ledger.gate.(interface{ TryLock() bool }).TryLock()
-}
-
-// ScratchPending reports a self-test scratch admission in progress, without
-// taking the Gate.
-func (f Fixture[M, P, S]) ScratchPending() bool { return f.r.ledger.scratchPending() }
-
-// Disposition judges the ledger as RecoveryDisposition does, without taking
-// the Gate.
-func (f Fixture[M, P, S]) Disposition(reserved bool) ledger.Disposition {
-	return f.r.ledger.disposition(reserved)
-}

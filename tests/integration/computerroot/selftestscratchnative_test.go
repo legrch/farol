@@ -21,6 +21,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -131,7 +132,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	workspace, publication := runtime.approve(t)
 	const id = "00000000-0000-4000-8000-000000000005"
 	const ws = "00000000-0000-4000-8000-000000000004"
-	runtime.mutations.fixture().State().Reserved = true
+	editLedgerState(runtime.mutations, func(v *ledgerdomain.State) { v.Reserved = true })
 	runtime.mutations.computer.effects.Lock()
 	refused := make(chan bool, 1)
 	go func() {
@@ -149,7 +150,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 		<-refused
 		t.Fatal("scratch waited on recovery effects")
 	}
-	runtime.mutations.fixture().State().Reserved = false
+	editLedgerState(runtime.mutations, func(v *ledgerdomain.State) { v.Reserved = false })
 	// A prior unconfirmed attempt must not admit another filesystem effect.
 	runtime.mutations.fixture().Put("earlier", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || result != nil || runtime.mutations.fixture().Records()[id] != nil {
