@@ -13,6 +13,7 @@ type SnapshotQuery struct{}
 // SnapshotResult is the document, or why it cannot be shown.
 type SnapshotResult struct {
 	Document *document.Object
+	Steps    settings.Steps
 	Error    string
 	Held     string
 	// Withheld says that the document grants what a refused write was to take
@@ -39,5 +40,6 @@ func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
 		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+	doc := settings.Floored(s.held, s.floor)
+	return &SnapshotResult{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }

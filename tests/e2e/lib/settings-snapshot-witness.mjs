@@ -1,3 +1,4 @@
+import { unchecked } from "../../fixtures/steps.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
@@ -503,7 +504,7 @@ export function snapshotWitnessSelfTest(pass, reject) {
     kind: "computer.cancel-workspace-edit",
     operationId: preview.operationId,
   };
-  const reply = { ok: true, snapshot: { status: "ready", settings } };
+  const reply = { ok: true, snapshot: unchecked(settings) };
   pass(() => snapshotCancelWitness(command, reply, preview, settings));
   reject(() =>
     snapshotCancelWitness(

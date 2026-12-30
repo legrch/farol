@@ -8,7 +8,7 @@ import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../apps/desktop/ipc/shell/runtime";
 import { bootstrap, fixture, task } from "./fixture";
-import { readySettings } from "./setup-fixture";
+import { published, readySettings } from "./setup-fixture";
 
 // Every area of the window over a scripted bootstrap that says the engine is
 // down: what it says, and what it still offers to press.
@@ -78,10 +78,7 @@ async function window_(dismissed: boolean) {
     ...bootstrap(),
     engine,
     engineRestarts: 0,
-    configuration: {
-      status: "ready" as const,
-      settings: engine === "running" ? value : lost,
-    },
+    configuration: published(engine === "running" ? value : lost),
     taskRevision: 1,
     tasks: [
       {

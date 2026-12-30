@@ -1,3 +1,4 @@
+import { published } from "../../../../tests/fixtures/steps";
 import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { StrictMode, act, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -310,10 +311,7 @@ it("history stage scroll distinguishes workspace entries with the same former pa
   }));
   const { host, c, f } = await mount({
     ...bootstrap(),
-    configuration: {
-      status: "ready",
-      settings: ProductSettingsSchema.parse(value),
-    },
+    configuration: published(ProductSettingsSchema.parse(value)),
   });
   await act(async () =>
     c.navigate({
@@ -443,10 +441,7 @@ it("returns an unresolved Setup workspace action to its actual Setup step", asyn
   ];
   const { host, c, f } = await mount({
     ...bootstrap(),
-    configuration: {
-      status: "ready",
-      settings: ProductSettingsSchema.parse(value),
-    },
+    configuration: published(ProductSettingsSchema.parse(value)),
   });
   await act(async () => c.navigate({ area: "setup", setupStep: "folders" }));
   vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost reply"));

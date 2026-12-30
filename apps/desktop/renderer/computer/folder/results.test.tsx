@@ -1,10 +1,11 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { PageProps } from "../../command/dispatch/actions";
+import { settings as emptySettings } from "../../../../../tests/renderer/fixture";
 import { WorkspaceEditResults } from "./results";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -27,19 +28,30 @@ function render(
     intents?: object;
   } = {},
 ) {
-  const settings = {
-    computer: {
-      workspaces: options.folderRemoved ? [] : [{ workspaceId: "kept" }],
-      pendingEdit: options.pendingEdit
-        ? { operationId, workspaceId: "kept", relativePath: "notes.md" }
-        : null,
-    },
-  } as unknown as PageProps["settings"];
+  const settings = emptySettings();
+  if (!options.folderRemoved)
+    settings.computer.workspaces = [
+      {
+        workspaceId: "kept",
+        root: "/fixture/project",
+        label: "Project",
+        access: "read",
+        excludedPaths: [],
+      },
+    ];
+  if (options.pendingEdit)
+    settings.computer.pendingEdit = {
+      operationId,
+      workspaceId: "kept",
+      relativePath: "notes.md",
+      computerGeneration: 1,
+      submittedAt: "2026-09-18T09:00:00.000Z",
+    };
   const snapshot = {
     status: "current",
     intents: options.intents ?? {},
     workspaceEditDelivery: options.delivery ? operationId : null,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   } as unknown as WindowSnapshot;
   const facade = {
     getSnapshot: () => snapshot,

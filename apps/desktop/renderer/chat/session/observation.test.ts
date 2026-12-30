@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import type { Destination } from "../../contract/destination";
@@ -37,7 +38,7 @@ function configuration(
   const value = settings();
   if (options.verified) value.setup.chatgpt.verified = verification;
   if (options.dismissed) value.setup.journey.dismissed = true;
-  return { status: "ready" as const, settings: value };
+  return published(value);
 }
 
 function baseState(overrides: Partial<WindowSnapshot> = {}): WindowSnapshot {
@@ -219,7 +220,7 @@ describe("observation settle window", () => {
       const { world, sign, lastObservation } = harness();
       world.answer = (request) => ({
         ok: true,
-        snapshot: { status: "ready", settings: settings() },
+        snapshot: published(settings()),
         evidence: mutate(
           signInReply(request, "authenticated").evidence as Record<
             string,

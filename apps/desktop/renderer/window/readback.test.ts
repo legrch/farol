@@ -1,3 +1,4 @@
+import { published } from "../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import { ConfigurationRequestOrder } from "./order";
 import type { ActivityEntry } from "../computer/activity/entry";
@@ -19,10 +20,7 @@ const reply = (overrides: Record<string, unknown> = {}) => ({
   ...bootstrap(),
   ...overrides,
 });
-const ready = (revision: number) => ({
-  status: "ready" as const,
-  settings: settings(revision),
-});
+const ready = (revision: number) => published(settings(revision));
 const entry = (taskId: string, ordinal = 1): ActivityEntry => ({
   id: `${taskId}:${ordinal}`,
   taskId,
@@ -43,7 +41,7 @@ function harness(start: Partial<WindowSnapshot> = {}) {
       status: "current",
       runtime: "ready",
       buildId,
-      configuration: { status: "ready", settings: settings() },
+      configuration: published(settings()),
       ...start,
     } as WindowSnapshot,
     route: 0,
@@ -163,10 +161,7 @@ describe("ordering of readbacks", () => {
       tasks?: unknown;
     };
     withTasks.tasks = { enabled: true };
-    readback.adoptConfiguration(
-      { status: "ready", settings: withTasks } as never,
-      current,
-    );
+    readback.adoptConfiguration(published(withTasks) as never, current);
     const adopted = world.state.configuration;
     expect(adopted?.status === "ready" && "tasks" in adopted.settings).toBe(
       false,

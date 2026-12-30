@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
@@ -57,7 +58,10 @@ describe("runClassified", () => {
     const edit = "settings:computer.apply-workspace-edit:op";
     Object.assign(current, {
       buildId: fixtureBuildId,
-      configuration: { status: "ready", settings, folderCheck: "failed" },
+      configuration: {
+        ...published(settings, fixtureBuildId),
+        folderCheck: "failed",
+      },
       deliveredEdits: ["op"],
       intents: {
         [edit]: {
@@ -127,7 +131,7 @@ describe("runClassified", () => {
       },
     };
     Object.assign(current, {
-      configuration: { status: "ready", settings },
+      configuration: published(settings, fixtureBuildId),
       intents: { [id]: earlier },
     });
     w.feedback.intents[id] = earlier;

@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
@@ -5,7 +6,7 @@ import { checkedTime } from "./checked";
 
 const of = (settings: ReturnType<typeof readySettings>) =>
   ({
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   }) as unknown as WindowSnapshot;
 const unread = { configuration: null } as unknown as WindowSnapshot;
 

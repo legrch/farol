@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -68,7 +69,7 @@ function configuration(revision: number, pending: boolean): Ready {
         submittedAt: "2026-10-04T20:00:00.000Z",
       }
     : null;
-  return { status: "ready", settings: value };
+  return published(value);
 }
 function snapshot(overrides: Partial<WindowSnapshot> = {}): WindowSnapshot {
   return {

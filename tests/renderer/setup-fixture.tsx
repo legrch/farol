@@ -17,6 +17,7 @@ import type {
   SetupStep,
   SettingsPage,
 } from "../../apps/desktop/renderer/navigation/destinations";
+import { buildId, published } from "../fixtures/steps";
 import { bootstrap, fixture, settings, signInReply } from "./fixture";
 
 // Scripted renderer/IPC evidence only: no native filesystem, account or tunnel.
@@ -31,7 +32,7 @@ afterEach(async () => {
 });
 export const workspaceId = "22222222-2222-4222-8222-222222222222";
 export const selectionId = "33333333-3333-4333-8333-333333333333";
-export const buildId = "3".repeat(64);
+export { buildId, published };
 export function readySettings(confirmed = false) {
   const value = settings();
   const runtimeGeneration = "a".repeat(64);
@@ -114,7 +115,7 @@ export const stepWindow = (change = {}, value = readySettings(true)) =>
       binding,
     },
     setupSignInCheck: { buildId, binding },
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
     ...change,
   }) as unknown as WindowSnapshot;
 
@@ -152,8 +153,7 @@ export async function mount({
   // What main last published about its retained credential recovery.
   let recovery = credentialRecovery;
   const configuration = () => ({
-    status: "ready" as const,
-    settings: saved,
+    ...published(saved),
     ...(folderCheck ? { folderCheck } : {}),
     ...(accessHeld ? { accessHeld } : {}),
     ...(accessHeld && accessStays ? { accessStays } : {}),

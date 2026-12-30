@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -108,7 +109,7 @@ describe("an earlier connection's client", () => {
     over: Partial<WindowSnapshot> = {},
   ): WindowSnapshot => ({
     ...initial,
-    configuration: { status: "ready", settings: settings(), earlierClient },
+    configuration: { ...published(settings()), earlierClient },
     ...over,
   });
 

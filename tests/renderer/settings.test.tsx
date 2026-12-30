@@ -5,6 +5,7 @@ import { deferred, settings } from "./fixture";
 import {
   mount,
   change,
+  published,
   readySettings,
   workspaceId,
   selectionId,
@@ -21,7 +22,7 @@ describe("Workspace rows", () => {
     removed.computer.workspaces = [];
     h.reply(() => ({
       ok: true,
-      snapshot: { status: "ready", settings: removed },
+      snapshot: published(removed),
     }));
     await h.click("Remove project");
     expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
@@ -56,7 +57,7 @@ describe("Workspace rows", () => {
       };
       return {
         ok: true,
-        snapshot: { status: "ready", settings: value },
+        snapshot: published(value),
         guide: {
           operationId: command.operationId,
           state: "done",
@@ -155,10 +156,10 @@ describe("Workspace rows", () => {
         leftStopped: false,
         reconnected: true,
       },
-      snapshot: {
-        status: "ready",
-        settings: { ...structuredClone(value), revision: value.revision + 1 },
-      },
+      snapshot: published({
+        ...structuredClone(value),
+        revision: value.revision + 1,
+      }),
       evidence: {
         kind: "computer.workspace-inspection",
         workspaceId: selectionId,
@@ -184,7 +185,7 @@ describe("Workspace rows", () => {
           leftStopped: false,
           reconnected: true,
         },
-        snapshot: { status: "ready", settings: next },
+        snapshot: published(next),
       };
     });
     await h.click("Re-check");
@@ -225,7 +226,7 @@ describe("Workspace rows", () => {
       await h.publish(newer);
       return {
         ok: true,
-        snapshot: { status: "ready", settings: newer },
+        snapshot: published(newer),
         evidence: {
           kind: "computer.workspace-selection",
           workspaceId,
@@ -250,7 +251,7 @@ describe("Workspace rows", () => {
       if (command.kind === "computer.choose-workspace")
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           evidence: { kind: "computer.workspace-pick", selectionId },
         };
       if (command.kind === "computer.add-workspace") {
@@ -261,7 +262,7 @@ describe("Workspace rows", () => {
         value.setup.computer.verified = null;
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           evidence: {
             kind: "computer.workspace-selection",
             revision: value.revision,
@@ -277,7 +278,7 @@ describe("Workspace rows", () => {
         value.connectors = settings().connectors;
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           guide: {
             operationId: command.operationId,
             state: "done",
@@ -289,7 +290,7 @@ describe("Workspace rows", () => {
       return {
         ok: false,
         error: "WORKSPACE_NOT_FOUND",
-        snapshot: { status: "ready", settings: value },
+        snapshot: published(value),
       };
     });
     await h.click("+ Add workspace");
@@ -327,7 +328,7 @@ describe("Workspace rows", () => {
       if (command.kind === "computer.choose-workspace")
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           evidence: { kind: "computer.workspace-pick", selectionId },
         };
       value.revision++;
@@ -342,7 +343,7 @@ describe("Workspace rows", () => {
         value.connectors.secureMcp.runtime = null;
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           evidence: {
             kind: "computer.workspace-selection",
             revision: value.revision,
@@ -364,7 +365,7 @@ describe("Workspace rows", () => {
         };
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           guide: {
             operationId: command.operationId,
             state: "done",
@@ -421,7 +422,7 @@ describe("Workspace rows", () => {
       };
       return {
         ok: true,
-        snapshot: { status: "ready", settings: value },
+        snapshot: published(value),
         guide: {
           operationId: command.operationId,
           state: "done",
@@ -574,7 +575,7 @@ describe("Connection", () => {
     await act(async () =>
       pending.resolve({
         ok: true,
-        snapshot: { status: "ready", settings: stopped },
+        snapshot: published(stopped),
       }),
     );
     expect(h.button("Disconnect")).toBeUndefined();
@@ -646,7 +647,7 @@ describe("Connection", () => {
     expect(h.button("Disconnect")?.disabled).toBe(false);
     h.reply(() => ({
       ok: true,
-      snapshot: { status: "ready", settings: value },
+      snapshot: published(value),
     }));
     await h.click("Disconnect");
     expect(h.f.api.configure).toHaveBeenCalledTimes(2);
@@ -696,7 +697,7 @@ describe("Connection", () => {
         const value = { ...readySettings(), revision: 5 };
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           connectorSetup: {
             kind: command.kind,
             operationId: command.operationId,
@@ -779,10 +780,7 @@ describe("Connection", () => {
     await act(async () =>
       wait.resolve({
         ok: true,
-        snapshot: {
-          status: "ready",
-          settings: { ...readySettings(), revision: 2 },
-        },
+        snapshot: published({ ...readySettings(), revision: 2 }),
       }),
     );
     expect(h.f.api.configure).toHaveBeenCalledTimes(1);

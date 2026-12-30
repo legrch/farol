@@ -30,7 +30,6 @@ import {
   ProductConfigurationResultSchema,
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
-  type ProductSettings,
 } from "../../apps/desktop/ipc/configuration/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
@@ -346,14 +345,14 @@ async function setupCompletionFixture(appName = "Farol") {
 }
 
 function setupRendererSnapshot(
-  settings: ProductSettings,
+  configuration: ProductConfigurationSnapshot,
   context: SetupCompletionContext,
 ) {
   return {
     status: "current",
     runtime: context.current ? "ready" : "failed",
     buildId: context.buildId,
-    configuration: { status: "ready", settings },
+    configuration,
     activity: [],
     intents: {},
     update: { phase: "idle" },
@@ -1657,7 +1656,7 @@ describe("Farol product configuration", () => {
       const { service, context } = await setupCompletionFixture(appName);
       const before = service.snapshot();
       if (before.status !== "ready") throw Error("settings missing");
-      expect(setupCompletionAllowed(before.settings, context)).toBe(true);
+      expect(setupCompletionAllowed(before.steps, context)).toBe(true);
       expect(
         await service.setSetupJourney(
           { currentStep: "connect", dismissed: true },
@@ -1671,10 +1670,10 @@ describe("Farol product configuration", () => {
     const { root, service: first, context } = await setupCompletionFixture();
     const before = first.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
-    expect(setupCompletionAllowed(before.settings, context)).toBe(true);
-    expect(
-      setupChecklist(setupRendererSnapshot(before.settings, context)).ready,
-    ).toBe(true);
+    expect(setupCompletionAllowed(before.steps, context)).toBe(true);
+    expect(setupChecklist(setupRendererSnapshot(before, context)).ready).toBe(
+      true,
+    );
     expect(first.snapshot()).toMatchObject({
       status: "ready",
       settings: { setup: { journey: { dismissed: false } } },
@@ -1725,13 +1724,20 @@ describe("Farol product configuration", () => {
     await restarted.initialize();
     const saved = restarted.snapshot();
     if (saved.status !== "ready") throw Error("settings missing");
+    // The default engine has another build. The journey persists across it.
+    expect(saved.steps).toEqual({
+      signin: false,
+      folders: false,
+      connection: false,
+      attachment: false,
+    });
     expect(saved.settings.setup.journey).toEqual({
       currentStep: "computer",
       dismissed: true,
     });
     expect(saved.settings.connectors.secureMcp.confirmed).not.toBeNull();
-    expect(setupCompletionAllowed(saved.settings, context)).toBe(false);
-    const snapshot = setupRendererSnapshot(saved.settings, context);
+    expect(setupCompletionAllowed(saved.steps, context)).toBe(false);
+    const snapshot = setupRendererSnapshot(saved, context);
     const checklist = setupChecklist(snapshot);
     expect(checklist.completed).toBe(true);
     expect(checklist.entries.every((entry) => entry.state === "verified")).toBe(
@@ -1745,7 +1751,7 @@ describe("Farol product configuration", () => {
         dismissed: true,
       }),
     ).toMatchObject({ ok: true });
-    expect(setupCompletionAllowed(saved.settings, context)).toBe(false);
+    expect(setupCompletionAllowed(saved.steps, context)).toBe(false);
   });
 
   it.each(
@@ -1806,9 +1812,10 @@ describe("Farol product configuration", () => {
       await service.initialize();
       await service.seed(settings);
       const before = service.snapshot();
+      if (before.status !== "ready") throw new Error("settings missing");
       const bytes = await fs.readFile(path.join(root, "config.json"));
-      expect(setupCompletionAllowed(settings, context)).toBe(false);
-      const renderer = setupRendererSnapshot(settings, context);
+      expect(setupCompletionAllowed(before.steps, context)).toBe(false);
+      const renderer = setupRendererSnapshot(before, context);
       expect(setupStepCheck(renderer, step).allowed).toBe(false);
       expect(setupChecklist(renderer).ready).toBe(false);
       const result = await service.setSetupJourney(
@@ -1822,7 +1829,7 @@ describe("Farol product configuration", () => {
       });
       expect(service.snapshot()).toEqual(before);
       expect(await fs.readFile(path.join(root, "config.json"))).toEqual(bytes);
-      const restarted = new ProductConfigurationService(store, dependencies());
+      const restarted = setupService(store);
       await restarted.initialize();
       expect(restarted.snapshot()).toEqual(before);
     },

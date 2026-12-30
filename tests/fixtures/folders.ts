@@ -1,3 +1,4 @@
+import { published } from "./steps";
 import type {
   ProductConfigurationCommand,
   ProductSettings,
@@ -26,7 +27,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
     destination: { area: "setup", setupStep: "folders" },
     evidence: null,
     intents: {},
-    configuration: { status: "ready", settings },
+    configuration: published(settings, fixtureBuildId),
   } as unknown as WindowSnapshot;
   const facade = {
     getSnapshot: () => snapshot,
@@ -45,7 +46,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
     const next = structuredClone(saved());
     change(next);
     next.revision += 1;
-    move({ configuration: { status: "ready", settings: next } });
+    move({ configuration: published(next, fixtureBuildId) });
   };
   const evidence = (value: Record<string, unknown>) =>
     move({ evidence: { revision: saved().revision, value } });

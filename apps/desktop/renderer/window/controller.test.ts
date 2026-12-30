@@ -1,4 +1,7 @@
-import { readySettings } from "../../../../tests/renderer/setup-fixture";
+import {
+  readySettings,
+  published,
+} from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { WindowController } from "./controller";
@@ -136,7 +139,7 @@ it.each([
     const data = bootstrap();
     data.configuration.settings = readySettings(true);
     data.configuration.settings.setup.journey.dismissed = false;
-    let current = { ...data.configuration, status: "ready" as const };
+    let current = published(data.configuration.settings);
     vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
       ...data,
       configuration: current,
@@ -167,7 +170,7 @@ it.each([
         const settings = structuredClone(current.settings);
         settings.revision++;
         settings.setup.journey.dismissed = true;
-        current = { status: "ready", settings };
+        current = published(settings);
         return { ok: true, snapshot: current };
       }
       throw Error("unexpected command");
@@ -215,7 +218,7 @@ it.each([false, true])(
   async (lostReply) => {
     const f = fixture();
     const data = bootstrap();
-    data.configuration.settings = readySettings();
+    data.configuration = published(readySettings());
     const verified = readySettings(true);
     verified.revision = data.configuration.settings.revision + 1;
     const read = deferred<unknown>();
@@ -226,17 +229,18 @@ it.each([false, true])(
     );
     vi.mocked(f.api.configure).mockImplementation(async (command) => {
       if (command.kind === "chatgpt.observe-sign-in")
-        return signInReply(command, "authenticated", {
-          status: "ready",
-          settings: data.configuration.settings,
-        });
+        return signInReply(
+          command,
+          "authenticated",
+          published(data.configuration.settings),
+        );
       if (command.kind === "chatgpt.verify") return check.promise;
       if (command.kind === "setup.progress") {
         if (lostReply) throw Error("completion acknowledgement lost");
         const settings = structuredClone(verified);
         settings.revision++;
         settings.setup.journey.dismissed = true;
-        return { ok: true, snapshot: { status: "ready", settings } };
+        return { ok: true, snapshot: published(settings) };
       }
       throw Error("unexpected command");
     });
@@ -254,7 +258,7 @@ it.each([false, true])(
       const refresh = c.refresh();
       check.resolve({
         ok: true,
-        snapshot: { status: "ready", settings: verified },
+        snapshot: published(verified),
         evidence: {
           kind: "chatgpt.readiness",
           state: "authenticated",
@@ -271,7 +275,7 @@ it.each([false, true])(
       ).toBeUndefined();
       read.resolve({
         ...data,
-        configuration: { status: "ready", settings: verified },
+        configuration: published(verified),
       });
       await refresh;
       await vi.waitFor(() =>
@@ -297,7 +301,7 @@ it.each(["SETUP_INCOMPLETE", "SETTINGS_WRITE_FAILED", "unknown"])(
     const f = fixture();
     const data = bootstrap();
     data.configuration.settings = readySettings(true);
-    let current = { ...data.configuration, status: "ready" as const };
+    let current = published(data.configuration.settings);
     let sequence = 0,
       completions = 0;
     vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
@@ -329,7 +333,7 @@ it.each(["SETUP_INCOMPLETE", "SETTINGS_WRITE_FAILED", "unknown"])(
         const settings = structuredClone(current.settings);
         settings.revision++;
         settings.setup.journey.dismissed = true;
-        current = { status: "ready", settings };
+        current = published(settings);
         return { ok: true, snapshot: current };
       }
       throw Error("unexpected command");
@@ -380,7 +384,7 @@ describe("Goal17 explicit ChatGPT presentation", () => {
     expect(computerSetup(c.getSnapshot()).externalAccessVerified).toBe(false);
     const confirmed = readySettings(true);
     confirmed.revision = current.settings.revision + 1;
-    current = { status: "ready", settings: confirmed };
+    current = published(confirmed);
     f.emit("configuration", current);
     await vi.waitFor(() =>
       expect(computerSetup(c.getSnapshot()).externalAccessVerified).toBe(true),
@@ -812,7 +816,7 @@ describe("Save & connect original Intent", () => {
     ...(connectorSetup.state === "completed"
       ? { ok: true }
       : { ok: false, error: connectorSetup.code }),
-    snapshot: { status: "ready", settings: settings(revision) },
+    snapshot: published(settings(revision)),
     connectorSetup,
   });
 
@@ -1736,12 +1740,12 @@ describe("F0 window owner", () => {
     const next = c.configure({ kind: "computer.add-workspace" }, "new");
     b.resolve({
       ok: true,
-      snapshot: { status: "ready", settings: settings(3) },
+      snapshot: published(settings(3)),
     });
     await next;
     a.resolve({
       ok: true,
-      snapshot: { status: "ready", settings: settings(2) },
+      snapshot: published(settings(2)),
     });
     await old;
     expect(c.getSnapshot().configuration).toMatchObject({
@@ -2316,7 +2320,7 @@ describe("F0 window owner", () => {
       selectedTaskId: "task-2",
       taskRevision: 1,
       tasks: [task("task-1"), task("task-2")],
-      configuration: { status: "ready", settings: configured },
+      configuration: published(configured),
     });
     await started;
     expect(c.getSnapshot().destination).toEqual({
@@ -2460,7 +2464,7 @@ it("R07 R09 R14 reconnect read rejects unverified build and stale read completio
     next = c.refresh();
   b.resolve({
     ...bootstrap(),
-    configuration: { status: "ready", settings: settings(5) },
+    configuration: published(settings(5)),
   });
   await next;
   a.resolve(bootstrap());
@@ -2629,7 +2633,7 @@ it("R20 exact delivered result acknowledges only once by explicit owner action",
   };
   vi.mocked(f.api.configure).mockResolvedValueOnce({
     ok: true,
-    snapshot: { status: "ready", settings: value },
+    snapshot: published(value),
     evidence: {
       kind: "computer.workspace-mutation",
       operationId: id,
@@ -2766,7 +2770,7 @@ it("waits for the winning settings read when the older answer arrives first", as
   await new Promise((resolve) => setTimeout(resolve, 0));
   latest.resolve({
     ...bootstrap(),
-    configuration: { status: "ready", settings: settings(5) },
+    configuration: published(settings(5)),
   });
   await second;
   expect(await first).toMatchObject({ settings: { revision: 5 } });
@@ -3027,7 +3031,7 @@ async function unknownGuardedEdit(
   vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost reply"));
   const original = await c.configure(command, intention);
   expect(original.state).toBe("unknown");
-  const pending = { status: "ready" as const, settings: settings(2) };
+  const pending = published(settings(2));
   pending.settings.computer.pendingEdit = {
     operationId,
     workspaceId,
@@ -3394,12 +3398,7 @@ describe("bounded Setup sign-in observation", () => {
       try {
         const before = h.c.getSnapshot();
         const eligible = commandAllowed(before, "chatgpt.open-sign-in");
-        h.wait.resolve(
-          signInReply(h.command, state, {
-            status: "ready",
-            settings: settings(99),
-          }),
-        );
+        h.wait.resolve(signInReply(h.command, state, published(settings(99))));
         await Promise.resolve();
         const after = h.c.getSnapshot();
         expect(after.configuration).toBe(before.configuration);
@@ -3638,7 +3637,7 @@ describe("bounded Setup sign-in observation", () => {
       const command = observationCommand(h.f, 1);
       vi.mocked(h.f.api.bootstrap).mockResolvedValue({
         ...h.data,
-        configuration: { status: "ready", settings: settings(10) },
+        configuration: published(settings(10)),
       });
       await h.c.refresh();
       const publication = h.c.getSnapshot().configuration;
@@ -3965,7 +3964,7 @@ describe("Setup sign-in browser continuity", () => {
         checks++;
         return {
           ok: true,
-          snapshot: { status: "ready", settings: readySettings() },
+          snapshot: published(readySettings()),
           evidence: {
             kind: "chatgpt.readiness",
             state: "authenticated",
@@ -4342,7 +4341,7 @@ describe("retained browser independent of Computer readiness", () => {
     // A newer Settings snapshot in the transport must not gain publication.
     vi.mocked(f.api.configure).mockResolvedValue({
       ok: true,
-      snapshot: { status: "ready", settings: settings(99) },
+      snapshot: published(settings(99)),
     });
     c.navigate({ area: "chatgpt" });
     await c.configure({ kind: "chatgpt.present-browser" }, "another-label");
@@ -4573,7 +4572,7 @@ describe("automatic Setup sign-in after the owner login flow", () => {
           if (uncertain) throw Error("fixture lost verifier reply");
           return {
             ok: true,
-            snapshot: { status: "ready", settings: readySettings() },
+            snapshot: published(readySettings()),
             evidence: {
               kind: "chatgpt.readiness",
               state: "authenticated",
@@ -4646,7 +4645,7 @@ describe("automatic Setup sign-in after the owner login flow", () => {
           if (uncertain) throw Error("fixture lost writer reply");
           return {
             ok: true,
-            snapshot: { status: "ready", settings: ready },
+            snapshot: published(ready),
             evidence: {
               kind: "chatgpt.readiness",
               state: "authenticated",
@@ -4713,7 +4712,7 @@ it.each([false, true])(
         checks++;
         return {
           ok: true,
-          snapshot: { status: "ready", settings: readySettings() },
+          snapshot: published(readySettings()),
           evidence: {
             kind: "chatgpt.readiness",
             state: "authenticated",
@@ -4773,6 +4772,7 @@ it.each(
       data.configuration.settings.setup.chatgpt.verified!.buildId = "4".repeat(
         64,
       );
+    data.configuration = published(data.configuration.settings);
     vi.mocked(f.api.bootstrap).mockResolvedValue(data);
     let observations = 0;
     vi.mocked(f.api.configure).mockImplementation(async (command) => {
@@ -4780,7 +4780,7 @@ it.each(
         return signInReply(
           command,
           ++observations <= unknownReads ? "unknown" : "authenticated",
-          { status: "ready", settings: data.configuration.settings },
+          published(data.configuration.settings),
         );
       if (command.kind === "chatgpt.verify") {
         const settings = structuredClone(data.configuration.settings);
@@ -4788,7 +4788,7 @@ it.each(
         settings.setup.chatgpt.verified!.buildId = data.build.buildId;
         return {
           ok: true,
-          snapshot: { status: "ready", settings },
+          snapshot: published(settings),
           evidence: {
             kind: "chatgpt.readiness",
             state: "authenticated",
@@ -4886,7 +4886,7 @@ it("returns after a slow Google login even when bounded polling has stopped", as
       checks++;
       return {
         ok: true,
-        snapshot: { status: "ready", settings: readySettings() },
+        snapshot: published(readySettings()),
         evidence: {
           kind: "chatgpt.readiness",
           state: "authenticated",
@@ -5006,14 +5006,15 @@ it("recovers browser load state from bootstrap when its event preceded renderer 
 it("retains a confirmed document across Setup and browser navigation without a new read", async () => {
   const f = fixture();
   const data = bootstrap();
-  data.configuration.settings = readySettings();
+  data.configuration = published(readySettings());
   vi.mocked(f.api.bootstrap).mockResolvedValue(data);
   vi.mocked(f.api.configure).mockImplementation(async (command) => {
     if (command.kind === "chatgpt.observe-sign-in")
-      return signInReply(command, "authenticated", {
-        status: "ready",
-        settings: data.configuration.settings,
-      });
+      return signInReply(
+        command,
+        "authenticated",
+        published(data.configuration.settings),
+      );
     if (command.kind === "chatgpt.verify")
       return {
         ok: true,
@@ -5072,14 +5073,15 @@ it.each(["unknown", "signed_out"] as const)(
     vi.useFakeTimers();
     const f = fixture();
     const data = bootstrap();
-    data.configuration.settings = readySettings();
+    data.configuration = published(readySettings());
     vi.mocked(f.api.bootstrap).mockResolvedValue(data);
     vi.mocked(f.api.configure).mockImplementation(async (command) => {
       if (command.kind === "chatgpt.observe-sign-in")
-        return signInReply(command, answer, {
-          status: "ready",
-          settings: data.configuration.settings,
-        });
+        return signInReply(
+          command,
+          answer,
+          published(data.configuration.settings),
+        );
       throw Error("unexpected effect");
     });
     const c = new WindowController(f.api);
@@ -5116,15 +5118,16 @@ it("reconciles a loaded saved session when readiness arrives on a refresh", asyn
     ...bootstrap(),
     browserRouteState: { state: "loaded" as const },
   };
-  data.configuration.settings = readySettings();
+  data.configuration = published(readySettings());
   data.runtimeState = "starting";
   vi.mocked(f.api.bootstrap).mockResolvedValue(data);
   vi.mocked(f.api.configure).mockImplementation(async (command) => {
     if (command.kind === "chatgpt.observe-sign-in")
-      return signInReply(command, "authenticated", {
-        status: "ready",
-        settings: data.configuration.settings,
-      });
+      return signInReply(
+        command,
+        "authenticated",
+        published(data.configuration.settings),
+      );
     if (command.kind === "chatgpt.verify")
       return {
         ok: true,

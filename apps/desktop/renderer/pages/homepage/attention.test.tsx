@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { afterEach, expect, it } from "vitest";
 import { act } from "react";
 import { task } from "../../../../../tests/renderer/fixture";
@@ -110,11 +111,12 @@ it("keeps a refused action whose setup step does not pass, or has none", async (
     value.configuration as { settings: ReturnType<typeof readySettings> }
   ).settings;
   settings.connectors.secureMcp.confirmed = null;
+  const configuration = published(settings);
   for (const intents of [
     refused("settings:connector.test-connection:"),
     refused("settings:support.export:"),
   ]) {
-    const h = await mount({ ...value, intents });
+    const h = await mount({ ...value, configuration, intents });
     expect(h.host.textContent).toContain("An action could not finish");
   }
 });

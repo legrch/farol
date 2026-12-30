@@ -1,0 +1,85 @@
+import type {
+  ProductSettings,
+  ProductConfigurationSnapshot,
+} from "../../apps/desktop/ipc/configuration/contract";
+
+export const buildId = "3".repeat(64);
+
+// A scripted reply without any checks, including the partial documents
+// used by the page action and cancel witnesses.
+export function unchecked<T>(settings: T) {
+  return {
+    status: "ready" as const,
+    settings,
+    steps: {
+      signin: false,
+      folders: false,
+      connection: false,
+      attachment: false,
+    },
+  };
+}
+
+// Script the engine's Assess reply for the records used by window tests.
+export function published(
+  settings: ProductSettings,
+  currentBuild = buildId,
+): Extract<ProductConfigurationSnapshot, { status: "ready" }> {
+  const { computer, setup } = settings;
+  const connector = settings.connectors.secureMcp;
+  const { runtime, chatgptApp, confirmed } = connector;
+  const verified = setup.computer.verified;
+  const held =
+    !currentBuild ||
+    computer.pendingEdit ||
+    setup.connect.outcomeUnknown ||
+    runtime?.state === "outcome_unknown";
+  if (held) return unchecked(settings);
+  const connection = Boolean(
+    connector.tunnelClient &&
+    connector.tunnelId &&
+    connector.credential === "stored" &&
+    runtime?.state === "ready" &&
+    runtime.buildId === currentBuild &&
+    runtime.computerGeneration === computer.generation &&
+    runtime.connectorGeneration === connector.generation,
+  );
+  const matches = (record: typeof confirmed | typeof chatgptApp) =>
+    record?.tunnelId === connector.tunnelId &&
+    record?.connectorGeneration === connector.generation;
+  return {
+    status: "ready",
+    settings,
+    steps: {
+      signin:
+        !setup.chatgpt.outcomeUnknown &&
+        setup.chatgpt.verified?.buildId === currentBuild &&
+        setup.chatgpt.reachable === "reachable",
+      folders:
+        !setup.computer.outcomeUnknown &&
+        verified?.buildId === currentBuild &&
+        verified.configRevision === computer.generation &&
+        computer.workspaces.some(
+          (folder) => folder.workspaceId === verified.workspaceId,
+        ) &&
+        computer.workspaces.every(
+          ({ rootIdentity, accessCheck, workspaceId }) => {
+            if (!rootIdentity) return false;
+            if (accessCheck === undefined)
+              return (
+                workspaceId === verified.workspaceId &&
+                setup.computer.reachable === "reachable"
+              );
+            return (
+              accessCheck?.buildId === currentBuild &&
+              accessCheck.computerGeneration === computer.generation &&
+              accessCheck.rootIdentity.device === rootIdentity.device &&
+              accessCheck.rootIdentity.inode === rootIdentity.inode
+            );
+          },
+        ),
+      connection,
+      attachment: connection && matches(chatgptApp) && matches(confirmed),
+    },
+  };
+}

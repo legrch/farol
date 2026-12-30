@@ -1,3 +1,6 @@
+import { published } from "../fixtures/steps";
+import { settings } from "./fixture";
+import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { vi } from "vitest";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
@@ -28,6 +31,21 @@ export const applied = {
 
 /** A window with one verified folder; it answers every command applied. */
 export function previewFixture(over: object = {}) {
+  const saved = settings();
+  const guided = guidedSettingsFixture();
+  const folder = guided.computer.workspaces[0]!;
+  folder.workspaceId = workspaceId;
+  folder.accessCheck!.buildId = "build";
+  saved.computer.workspaces = [folder];
+  const verified = {
+    ...guided.setup.computer.verified!,
+    workspaceId,
+    buildId: "build",
+  };
+  saved.setup.computer.verified = verified;
+  saved.setup.computer.reachable = "reachable";
+  saved.setup.chatgpt.verified = verified;
+  saved.setup.chatgpt.reachable = "reachable";
   let snapshot = {
     status: "current",
     buildId: "build",
@@ -35,32 +53,7 @@ export function previewFixture(over: object = {}) {
     evidence: null,
     readPreview: null,
     readConversation: null,
-    configuration: {
-      status: "ready",
-      settings: {
-        revision: 1,
-        setup: {
-          chatgpt: { verified: {} },
-          computer: { verified: { workspaceId, configRevision: 1 } },
-        },
-        computer: {
-          generation: 1,
-          workspaces: [
-            {
-              workspaceId,
-              access: "read",
-              rootIdentity: { device: "1", inode: "2" },
-              accessCheck: {
-                buildId: "build",
-                computerGeneration: 1,
-                rootIdentity: { device: "1", inode: "2" },
-              },
-            },
-          ],
-        },
-        connectors: { secureMcp: {} },
-      },
-    },
+    configuration: published(saved, "build"),
     ...over,
   } as unknown as WindowSnapshot;
   const log: string[] = [];

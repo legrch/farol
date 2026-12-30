@@ -15,6 +15,7 @@ import {
   buildId,
   change,
   mount,
+  published,
   readySettings,
   workspaceId,
 } from "./setup-fixture";
@@ -40,6 +41,7 @@ it("reports an unavailable bundled helper without asking for a separate installa
   const result = setupStepCheck(
     {
       ...snapshot,
+      configuration: published(snapshot.configuration.settings),
       intents: {
         [id]: { id, state: "refused", code: "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" },
       },
@@ -447,7 +449,7 @@ function syntheticSnapshot(
     status: "current",
     runtime: "ready",
     buildId: currentBuildId,
-    configuration: { status: "ready", settings },
+    configuration: published(settings, currentBuildId),
     intents,
     signInObservation: {
       observationId: "synthetic-observation",
@@ -881,7 +883,14 @@ describe("rendered Setup gate", () => {
       const configuration = snapshot.configuration;
       if (configuration?.status !== "ready")
         throw new Error("fixture not ready");
-      const mutated = mutate(snapshot, configuration.settings);
+      const changed = mutate(snapshot, configuration.settings);
+      const mutated = {
+        ...changed,
+        configuration: published(
+          configuration.settings,
+          changed.buildId ?? buildId,
+        ),
+      };
       const facade = new Proxy(h.c, {
         get(target, property) {
           if (property === "getSnapshot") return () => mutated;

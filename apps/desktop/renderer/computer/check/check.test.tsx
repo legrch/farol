@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -115,8 +116,7 @@ function setup({
         }
       : {},
     configuration: {
-      status: "ready",
-      settings: value,
+      ...published(value),
       ...(earlierClient ? { earlierClient } : {}),
     },
   };

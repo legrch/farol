@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { afterEach, expect, it } from "vitest";
 import { settings } from "../../../../../tests/renderer/fixture";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
@@ -38,7 +39,7 @@ it("marks done/current/pending steps and continues at the first unfinished step"
   settings.connectors.secureMcp.confirmed = null;
   const h = await mount({
     ...value,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   });
   expect(h.host.querySelectorAll('[data-state="done"]')).toHaveLength(2);
   expect(h.host.querySelector('[aria-current="step"]')?.textContent).toContain(
@@ -53,7 +54,7 @@ it("keeps Finish setup when all four checks pass without persisted completion", 
   const settings = readySettings(true);
   const h = await mount({
     ...value,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   });
   expect(h.c.getSnapshot().destination).toMatchObject({
     area: "setup",
@@ -72,7 +73,7 @@ it("keeps Finish setup when all four checks pass without persisted completion", 
 it("missing configuration cannot become a fabricated zero-workspace success", async () => {
   const h = await mount({
     ...working(),
-    configuration: { status: "ready", settings: settings() },
+    configuration: published(settings()),
   });
   expect(h.host.textContent).toContain("Finish setup");
   expect(h.host.textContent).not.toContain("0 workspaces · checked");

@@ -1,7 +1,13 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
-import { change, mount, readySettings, selectionId } from "./setup-fixture";
+import {
+  change,
+  mount,
+  published,
+  readySettings,
+  selectionId,
+} from "./setup-fixture";
 
 // The folder flow of the window over a scripted engine, which gives back only
 // what a folder change ended and nothing after a Disconnect of the owner. The
@@ -33,7 +39,7 @@ async function page(during?: Moment | typeof lost) {
     const settings = structuredClone(saved.settings);
     settings.revision += 1;
     edit(settings);
-    saved = { status: "ready" as const, settings };
+    saved = published(settings);
     return { ok: true as const, snapshot: saved };
   };
   const end = (by: "change" | "owner") =>

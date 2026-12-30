@@ -4,7 +4,7 @@ import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapsh
 import { homeView } from "../../apps/desktop/renderer/pages/homepage/model";
 import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
-import { buildId, readySettings } from "./setup-fixture";
+import { buildId, published, readySettings } from "./setup-fixture";
 
 const binding = { documentGeneration: 0, sequence: 1 };
 
@@ -18,7 +18,7 @@ export function finished(over: Partial<WindowSnapshot> = {}): WindowSnapshot {
     runtime: "ready",
     buildId,
     connectionRuntime: "running",
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     connectionStatus: {
       ...unavailableConnectionStatus,
       revision: 1,
@@ -52,7 +52,7 @@ export function disconnected(): WindowSnapshot {
   if (value.configuration?.status !== "ready") throw Error("no settings");
   value.configuration.settings.connectors.secureMcp.runtime = null;
   value.configuration.settings.connectors.secureMcp.confirmed = null;
-  return value;
+  return { ...value, configuration: published(value.configuration.settings) };
 }
 export const view = (
   snapshot: WindowSnapshot,

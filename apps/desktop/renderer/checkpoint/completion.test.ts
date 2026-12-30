@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  fixtureBuildId,
-  guidedSettingsFixture,
-} from "../../../../tests/fixtures/guided-onboarding";
+import { fixtureBuildId } from "../../../../tests/fixtures/guided-onboarding";
 import type { SetupCompletionContext } from "../../ipc/computer/completion";
 import { setupCompletionAllowed, setupCompletionChecks } from "./completion";
 
+const steps = {
+  signin: true,
+  folders: true,
+  connection: true,
+  attachment: true,
+};
 const binding = { documentGeneration: 2, sequence: 5 };
 const context: SetupCompletionContext = {
   buildId: fixtureBuildId,
@@ -28,9 +31,9 @@ describe("the steps of Setup over the window's own state", () => {
       connection: false,
       attachment: false,
     };
-    expect(setupCompletionChecks(null, context)).toEqual(none);
+    expect(setupCompletionChecks(undefined, context)).toEqual(none);
     expect(
-      setupCompletionChecks(guidedSettingsFixture(), {
+      setupCompletionChecks(steps, {
         ...context,
         current: false,
       }),
@@ -39,7 +42,7 @@ describe("the steps of Setup over the window's own state", () => {
 
   it("takes a sign-in only from the document that was checked", () => {
     const signin = (signInCheck: SetupCompletionContext["signInCheck"]) =>
-      setupCompletionChecks(guidedSettingsFixture(), {
+      setupCompletionChecks(steps, {
         ...context,
         signInCheck,
       }).signin;
@@ -56,15 +59,21 @@ describe("the steps of Setup over the window's own state", () => {
     ).toBe(false);
   });
 
-  it("allows a Finish only while every step holds", () => {
-    const settings = guidedSettingsFixture();
-    const checks = setupCompletionChecks(settings, context);
-    expect(checks).toMatchObject({ folders: true, connection: true });
-    expect(setupCompletionAllowed(settings, context)).toBe(
-      Object.values(checks).every(Boolean),
-    );
-    settings.computer.workspaces[0]!.accessCheck = null;
-    expect(setupCompletionChecks(settings, context).folders).toBe(false);
-    expect(setupCompletionAllowed(settings, context)).toBe(false);
+  it("takes every saved answer from the same publication", () => {
+    expect(setupCompletionAllowed(steps, context)).toBe(true);
+    for (const key of Object.keys(steps)) {
+      const missing = { ...steps, [key]: false };
+      expect(setupCompletionChecks(missing, context)).toEqual(missing);
+      expect(setupCompletionAllowed(missing, context)).toBe(false);
+    }
+  });
+
+  it("needs a running connector for both live steps", () => {
+    expect(
+      setupCompletionChecks(steps, {
+        ...context,
+        connectionRuntime: undefined,
+      }),
+    ).toEqual({ ...steps, connection: false, attachment: false });
   });
 });

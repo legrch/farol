@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../command/admission/allowed";
 import { computerSetup } from "./ready";
@@ -78,8 +79,7 @@ async function snapshot(
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
     configuration: {
-      status: "ready",
-      settings: value,
+      ...published(value),
       ...(folderCheck ? { folderCheck } : {}),
     },
   });
@@ -218,7 +218,7 @@ describe("current Computer setup projection", () => {
     expect(computerSetup(current).embeddedChatGPT).toBe("Outcome unknown");
     expect(commandAllowed(current, "connector.repair")).toBe(true);
     expect(commandAllowed(current, "chatgpt.verify")).toBe(false);
-    expect(current.configuration).toEqual({ status: "ready", settings: value });
+    expect(current.configuration).toEqual(published(value));
   });
   it.each([
     "chatgpt.open-sign-in",
@@ -369,7 +369,7 @@ describe("embedded sign-in and external Computer are independent", () => {
       const f = fixture();
       vi.mocked(f.api.bootstrap).mockResolvedValue({
         ...bootstrap(),
-        configuration: { status: "ready", settings: value },
+        configuration: published(value),
       });
       vi.mocked(f.api.configure).mockImplementation(async (command) =>
         command.kind === "chatgpt.observe-sign-in"

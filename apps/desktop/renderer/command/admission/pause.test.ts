@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import { STOP_UNCONFIRMED } from "../feedback/stop";
 import type { Intent } from "../../contract/intent";
@@ -47,8 +48,7 @@ function window_({
     activity: [],
 
     configuration: {
-      status: "ready",
-      settings: value,
+      ...published(value),
       folderCheck,
       earlierClient,
     },

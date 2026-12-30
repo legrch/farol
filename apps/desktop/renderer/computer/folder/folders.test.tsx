@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -108,7 +109,7 @@ function setup({
     destination: { area: "setup", setupStep: "folders" },
     evidence: null,
     intents: {},
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
   };
   const facade = {
     getSnapshot: () => snapshot,

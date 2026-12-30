@@ -1,3 +1,4 @@
+import { published } from "../fixtures/steps";
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
 
 import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract";
@@ -125,10 +126,7 @@ export function shellRailFixture(ready: boolean) {
       sourceDirty: false,
       buildId,
     },
-    configuration: {
-      status: "ready",
-      settings: ProductSettingsSchema.parse(settings),
-    },
+    configuration: published(ProductSettingsSchema.parse(settings), buildId),
     runtimeState: "ready",
     connectionRuntime: ready ? "running" : "stopped",
     taskRevision: 0,

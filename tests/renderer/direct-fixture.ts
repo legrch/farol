@@ -1,3 +1,5 @@
+import { published } from "../fixtures/steps";
+import { settings } from "./fixture";
 import { vi } from "vitest";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
@@ -16,10 +18,7 @@ export function directFixture(over: object = {}) {
     status: "current",
     buildId: "build",
     intents: { checked: { id: "checked", state: "applied" } },
-    configuration: {
-      status: "ready",
-      settings: { revision: 1, setup: { chatgpt: {} } },
-    },
+    configuration: published(settings()),
     readPreview: null,
     readConversation: null,
     directChatPreview: account,

@@ -9,7 +9,7 @@ import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/window/snapshot";
-import { buildId, readySettings } from "./setup-fixture";
+import { buildId, published, readySettings } from "./setup-fixture";
 
 // What the window does with a Stop or a start that only waited for an earlier
 // connection's client. Go alone says what became of that client.
@@ -31,8 +31,7 @@ function snapshot(
     connectionRuntime: "running",
     buildId,
     configuration: {
-      status: "ready",
-      settings,
+      ...published(settings),
       ...(phase ? { earlierClient: phase } : {}),
     },
     intents: { [id]: intent },
@@ -83,8 +82,16 @@ describe("an earlier client that has closed", () => {
   const connected = () => snapshot(stop, "closed");
   const stopped = (id: string) => {
     const seen = snapshot(id, "closed");
-    if (seen.configuration?.status === "ready")
+    if (seen.configuration?.status === "ready") {
       seen.configuration.settings.connectors.secureMcp!.runtime = null;
+      return {
+        ...seen,
+        configuration: {
+          ...published(seen.configuration.settings),
+          earlierClient: "closed" as const,
+        },
+      };
+    }
     return seen;
   };
 
