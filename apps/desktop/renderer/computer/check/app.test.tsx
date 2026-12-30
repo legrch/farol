@@ -23,8 +23,7 @@ it("offers to save a valid name and says what an invalid one lacks", () => {
           actions={{ allowed: () => true } as unknown as Actions}
           tunnelId={null}
           appName="Farol"
-          checking={false}
-          details={null}
+          saving={false}
           onName={vi.fn()}
           onSave={onSave}
         />,
