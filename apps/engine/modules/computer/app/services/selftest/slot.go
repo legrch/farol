@@ -28,3 +28,28 @@ type Slot struct {
 	// Owner is the root's identity an observed selection is bound to.
 	Owner func() Owner
 }
+
+// Operations is the slot's self-test operations for the desktop methods.
+func (c Connector) Operations() *Slot {
+	return &Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
+		MarkerRepository: func() repo.SelfTestMarkerRepository { return c.scratch().Repository },
+		Owner: func() Owner {
+			if c.Identity == nil {
+				return Owner{}
+			}
+			return c.Identity()
+		},
+	}
+}
+
+// Selection selects, for each request, the operations of the slot that is
+// current then. A slot is an S, and over is the self-test over one.
+func Selection[S any](current func(context.Context) (S, error), over func(S) Connector) func(context.Context) (*Slot, error) {
+	return func(ctx context.Context) (*Slot, error) {
+		slot, err := current(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return over(slot).Operations(), nil
+	}
+}
