@@ -3,11 +3,9 @@ import {
   appBindingSchema,
   preparedTaskSchema,
 } from "./probe";
-import type { InstantProfileRefusal } from "../profile/instant";
 import {
   appBindingRefusal,
   initialReadinessRefusal,
-  instantProfileFailureCode,
   newOrdinaryChat,
   PING_READY_MS,
   preparedTaskDecision,
@@ -51,17 +49,6 @@ export async function prepareTurn(turn: Turn): Promise<PreparedTurn | Refused> {
   const opened = await openPage(turn);
   if ("refused" in opened) return opened;
   const { candidate } = opened;
-  if (turn.instant) {
-    const refused = await prepareProfile(turn, candidate);
-    if (refused) return { refused };
-  }
-  if (turn.instant) {
-    // Profile preparation may navigate. Its composer/model probes are not
-    // authentication evidence for the new document's dispatch.
-    const { state } = await turn.observeReadiness();
-    if (state !== "authenticated")
-      return { refused: turn.seen.notReady(readinessRefusal(state)) };
-  }
   const target = bindTarget(turn, candidate);
   if (
     turn.call.observer.ping === true &&
@@ -116,48 +103,17 @@ async function openPage(
   const candidate = route.surface();
   if (!candidate || candidate.isDestroyed())
     return { refused: seen.refused("CHATGPT_COMPOSER_UNAVAILABLE") };
-  // A Cancel that ended this turn while it waited must not reach the page.
-  turn.throwIfCancelled();
-  // The page learns which turn this is before the turn's first effect on it.
-  route.markTurn(candidate.webContents, turn.active.epoch);
   return { candidate };
-}
-
-async function prepareProfile(
-  turn: Turn,
-  candidate: ChatGptRouteSurface,
-): Promise<Refusal | null> {
-  const { route, seen, deadline, generation } = turn;
-  const { profile } = turn.call;
-  const activity = await turn
-    .execute(candidate.webContents, activityProbe)
-    .then((answer) => activityProbeSchema.safeParse(answer))
-    .catch(() => activityProbeSchema.safeParse(null));
-  if (!activity.success || activity.data.running)
-    return seen.refused("CHATGPT_TASK_IN_PROGRESS");
-  const failure: InstantProfileRefusal | null =
-    await route.prepareInstantProfile(
-      candidate,
-      profile === "temporary-instant",
-      deadline,
-      generation,
-    );
-  return failure === null
-    ? null
-    : seen.refused(instantProfileFailureCode(profile, failure));
 }
 
 // The page identity the readiness read just validated, taken once. Every
 // remaining step before the click that actually submits (the activity read,
 // typing the prompt, an attachment upload, and each retry of the click itself)
 // re-checks this exact identity first: a navigation in between must never let a
-// later step act on a conversation nobody validated. Once the click is
-// acknowledged, the page is already committed and following the answer owns
-// tracking it from there.
+// later step act on a conversation nobody validated.
 function bindTarget(turn: Turn, candidate: ChatGptRouteSurface): TurnTarget {
   const { route, seen } = turn;
   const url = candidate.webContents.getURL();
-  // Preparing the profile may have replaced the document.
   turn.throwIfCancelled();
   route.markTurn(candidate.webContents, turn.active.epoch);
   const documentGeneration = route.documentGeneration();
@@ -270,7 +226,7 @@ async function fillComposer(
     ),
   );
   if (!prepared.success)
-    return { refused: seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE") };
+    return { refused: seen.refused("CHATGPT_COMPOSER_UNAVAILABLE") };
   // The page compared its own location against the validated identity before
   // touching the composer. Where it found another page, nothing was typed.
   const decision = preparedTaskDecision(prepared.data, {
@@ -279,7 +235,7 @@ async function fillComposer(
   if (decision.kind === "refused")
     return { refused: seen.refused(decision.code) };
   if (decision.kind === "unavailable")
-    return { refused: seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE") };
+    return { refused: seen.refused("CHATGPT_COMPOSER_UNAVAILABLE") };
   return { task: decision.task };
 }
 

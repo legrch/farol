@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { Intent } from "../../contract/intent";
-import type { RendererFacade } from "../../contract/facade";
-import type { WindowSnapshot } from "../../contract/snapshot";
-import type { ProductTaskCommand } from "../../../ipc/task/task";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
+import type { ProductTaskCommand } from "../../ipc/task/task";
 export function taskActionFeedback(label: string, result: Intent) {
   if (result.state === "pending") return `${label}: In progress…`;
   if (result.state === "unknown")

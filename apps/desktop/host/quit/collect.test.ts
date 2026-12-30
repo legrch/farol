@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -503,6 +502,7 @@ describe("quitCollect and the live task saves", () => {
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 2_000,
       // As Quit's claim does, before anything is collected.
       onClaim: [
@@ -679,37 +679,19 @@ describe("quitCollect and the final flush", () => {
   });
 });
 
-describe("quitCollect connector stop and durable closed proof", () => {
+describe("quitCollect connector stop and run marker", () => {
   it.each(["unconfirmed", "unknown", "rejects", "confirmed"] as const)(
-    "records %s without admitting a false closed proof",
+    "records %s and removes the marker only on confirmation",
     async (result) => {
       const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-chain-"));
       try {
         const input = {
           pid: 42,
-          now: Date.parse("2026-10-15T11:00:00.000Z"),
-          bootTime: null,
-          processStart: "Thu Oct 15 11:00:00 2026",
-        };
-        const prior = await writeOwnedRunMarker(root, input);
-        await writeQuitReceipt(
-          root,
-          { drained: true, unconfirmed: [] },
-          "2026-10-15T11:00:01.000Z",
-          prior.witness,
-        );
-        expect(
-          (await removeRunMarker(root, input.pid, prior.witness)).removed,
-        ).toBe(true);
-        const oldClosed = await readFile(
-          path.join(root, "last-closed.json"),
-          "utf8",
-        );
-        const current = await writeOwnedRunMarker(root, {
-          ...input,
           now: Date.parse("2026-10-15T12:00:00.000Z"),
+          bootTime: null,
           processStart: "Thu Oct 15 12:00:00 2026",
-        });
+        };
+        const current = await writeOwnedRunMarker(root, input);
         const marker = await readFile(path.join(root, "running.json"), "utf8");
         const stop = vi.fn(async () => {
           if (result === "rejects") throw new Error("lost stop response");
@@ -720,6 +702,7 @@ describe("quitCollect connector stop and durable closed proof", () => {
         });
         const quit = vi.fn();
         const drain = createQuitDrain({
+          prepare: async () => undefined,
           deadlineMs: 5_000,
           collect: quitCollect(
             ports([], { desktopGoCore: serving(stop), now: () => Date.now() }),
@@ -752,12 +735,7 @@ describe("quitCollect connector stop and durable closed proof", () => {
           "utf8",
         );
         const receipt = JSON.parse(receiptBytes);
-        const closedBytes = await readFile(
-          path.join(root, "last-closed.json"),
-          "utf8",
-        );
         if (result === "confirmed") {
-          // Same marker and receipt bytes as TestOfflineClosure/stable-copy.
           expect(marker).toBe(
             '{"schema":1,"pid":42,"startedAt":"2026-10-15T12:00:00.000Z","bootTime":null,"processStart":"Thu Oct 15 12:00:00 2026"}\n',
           );
@@ -766,11 +744,6 @@ describe("quitCollect connector stop and durable closed proof", () => {
           );
           expect(receipt.drained).toBe(true);
           expect(receipt.unconfirmed).toEqual([]);
-          const closed = JSON.parse(closedBytes);
-          expect(closed.marker).toBe(current.witness.marker);
-          expect(closed.lastQuitSha256).toBe(
-            createHash("sha256").update(receiptBytes).digest("hex"),
-          );
           await expect(
             readFile(path.join(root, "running.json")),
           ).rejects.toMatchObject({ code: "ENOENT" });
@@ -779,10 +752,6 @@ describe("quitCollect connector stop and durable closed proof", () => {
           expect(receipt.unconfirmed).toContain("connector");
           expect(await readFile(path.join(root, "running.json"), "utf8")).toBe(
             marker,
-          );
-          expect(closedBytes).toBe(oldClosed);
-          expect(JSON.parse(closedBytes).lastQuitSha256).not.toBe(
-            createHash("sha256").update(receiptBytes).digest("hex"),
           );
         }
       } finally {

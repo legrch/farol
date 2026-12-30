@@ -40,24 +40,12 @@ import {
   type ChatGptSignInOutcomeDiagnostic,
   type ChatGptSignInBlockedDiagnostic,
 } from "../../apps/desktop/chatgpt/profile/signin";
-import {
-  classifyChatGptProviderError,
-  resolveChatGptWindowPresentation,
-} from "../../apps/desktop/chatgpt/surface/policy";
+import { resolveChatGptWindowPresentation } from "../../apps/desktop/chatgpt/surface/policy";
 import type { ChatGptRouteSurfaceFactory } from "../../apps/desktop/chatgpt/surface/surface";
 import {
   activateTaskScript,
   bindChatGptAppScript,
   collapseChatGptSidebarScript,
-  temporaryInstantProfileProbe,
-  instantModelLabelPattern,
-  openInstantPowerPickerScript,
-  focusInstantPowerSliderScript,
-  lowerInstantPowerSliderScript,
-  dismissInstantPowerPickerScript,
-  openTemporaryPersonalizationScript,
-  selectTemporaryPersonalizationScript,
-  taskProbeScript,
   readinessProbe,
   installManualAppGateScript,
   prepareTaskScript,
@@ -156,1228 +144,6 @@ function jumpMonotonicClock(ms: number): void {
   const read = performance.now.bind(performance);
   vi.spyOn(performance, "now").mockImplementation(() => read() + ms);
 }
-
-describe("temporary Instant connector profile", () => {
-  type Profile = {
-    composerReady: boolean;
-    draftPresent: boolean;
-    temporary: boolean;
-    personalized: boolean;
-    personalizationReady: boolean;
-    instant: boolean;
-    modelReady: boolean;
-  };
-  const regular: Profile = {
-    composerReady: true,
-    draftPresent: false,
-    temporary: false,
-    personalized: false,
-    personalizationReady: false,
-    instant: false,
-    modelReady: true,
-  };
-  const temporary = {
-    ...regular,
-    temporary: true,
-    personalized: true,
-    personalizationReady: true,
-  };
-
-  function profileRoute(
-    initial: Profile = regular,
-    afterLoad: Profile = temporary,
-    hydrating?: Profile,
-    initialUrl = "https://chatgpt.com/",
-  ) {
-    const route = devTaskRoute(vi.fn());
-    const diagnostic = vi.fn();
-    Reflect.get(route, "options").onProfilePreparationDiagnostic = diagnostic;
-    let current = initial;
-    let currentUrl = initialUrl;
-    let minimum = false;
-    let pickerOpens = 0;
-    let personalizationOpens = 0;
-    let readsDuringHydration = 0;
-    const loadURL = vi.fn(async (url: string) => {
-      currentUrl = url;
-      current = hydrating ?? afterLoad;
-      surface.webContents.emit("did-start-navigation", {}, url, false, true);
-      surface.webContents.emit("did-navigate", {}, url);
-      surface.webContents.emit("dom-ready");
-    });
-    const sendInputEvent = vi.fn(() => {
-      throw new Error("Background native keyboard must not be used");
-    });
-    const executeJavaScript = vi.fn(
-      async (script: string): Promise<unknown> => {
-        if (script === temporaryInstantProfileProbe) {
-          if (hydrating && current === hydrating && ++readsDuringHydration > 2)
-            current = afterLoad;
-          return current;
-        }
-        if (script === openInstantPowerPickerScript) {
-          pickerOpens += 1;
-          return true;
-        }
-        if (script === openTemporaryPersonalizationScript) {
-          personalizationOpens += 1;
-          return true;
-        }
-        if (script === selectTemporaryPersonalizationScript) {
-          current = { ...current, personalized: true };
-          return true;
-        }
-        if (script === focusInstantPowerSliderScript)
-          return { ready: true, atMinimum: minimum };
-        if (script === lowerInstantPowerSliderScript) {
-          minimum = true;
-          current = { ...current, instant: true };
-          return true;
-        }
-        if (script === dismissInstantPowerPickerScript) return true;
-        throw new Error("Unexpected provider script");
-      },
-    );
-    const surface = {
-      isDestroyed: () => false,
-      loadURL,
-      webContents: Object.assign(new EventEmitter(), {
-        setWindowOpenHandler: vi.fn(),
-        executeJavaScript,
-        sendInputEvent,
-        getURL: () => currentUrl,
-      }),
-    };
-    Reflect.set(route, "routeWindow", surface);
-    Reflect.get(route, "hardenContents").call(route, surface.webContents, true);
-    const prepare = Reflect.get(route, "prepareTemporaryInstantProfile") as (
-      candidate: typeof surface,
-      temporary?: boolean,
-      deadline?: number,
-    ) => Promise<string | null>;
-    return {
-      prepare: (temporary = true, deadline?: number) =>
-        prepare.call(route, surface, temporary, deadline),
-      diagnostic,
-      setProfile: (profile: Profile) => {
-        current = profile;
-      },
-      loadURL,
-      sendInputEvent,
-      executeJavaScript,
-      pickerOpens: () => pickerOpens,
-      personalizationOpens: () => personalizationOpens,
-      close: () => Reflect.set(route, "routeWindow", null),
-      replaceFrame: () => Reflect.set(surface.webContents, "mainFrame", {}),
-      retireOperation: () =>
-        Reflect.set(
-          Reflect.get(route, "turns"),
-          "taskObservationGeneration",
-          1,
-        ),
-      navigate: (url?: string) => {
-        if (url !== undefined) currentUrl = url;
-        Reflect.set(
-          Reflect.get(route, "document"),
-          "routeDocumentGeneration",
-          Number(
-            Reflect.get(
-              Reflect.get(route, "document"),
-              "routeDocumentGeneration",
-            ),
-          ) + 1,
-        );
-      },
-    };
-  }
-
-  it("opens a fresh ordinary Instant chat for connector checks without personalization", async () => {
-    const route = profileRoute(regular, regular);
-    await expect(route.prepare(false)).resolves.toBeNull();
-    expect(route.loadURL).toHaveBeenCalledExactlyOnceWith(
-      "https://chatgpt.com/",
-    );
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.personalizationOpens()).toBe(0);
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      openTemporaryPersonalizationScript,
-      true,
-    );
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      selectTemporaryPersonalizationScript,
-      true,
-    );
-  });
-
-  it("keeps an already selected Instant model without opening the power slider", async () => {
-    const instant = { ...temporary, instant: true };
-    const route = profileRoute(instant, instant);
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.pickerOpens()).toBe(0);
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      openInstantPowerPickerScript,
-      true,
-    );
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      focusInstantPowerSliderScript,
-      true,
-    );
-  });
-
-  it("opens a fresh temporary chat and actively lowers the model before continuing", async () => {
-    const route = profileRoute();
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.loadURL).toHaveBeenCalledWith(
-      "https://chatgpt.com/?temporary-chat=true",
-    );
-    expect(route.executeJavaScript).toHaveBeenCalledWith(
-      lowerInstantPowerSliderScript,
-      true,
-    );
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.executeJavaScript).toHaveBeenCalledWith(
-      dismissInstantPowerPickerScript,
-      true,
-    );
-  });
-
-  it("waits for the picker without clicking again after acknowledgement", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let attempts = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === openInstantPowerPickerScript && ++attempts <= 2)
-        return false;
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(attempts).toBe(3);
-    expect(route.pickerOpens()).toBe(1);
-  });
-
-  it.each(["unknown result", "exception"])(
-    "does not retry a picker with an %s",
-    async (outcome) => {
-      const route = profileRoute();
-      const execute = route.executeJavaScript.getMockImplementation()!;
-      let attempts = 0;
-      route.executeJavaScript.mockImplementation(async (script: string) => {
-        if (script !== openInstantPowerPickerScript) return execute(script);
-        attempts++;
-        if (outcome === "exception") throw new Error("unknown picker result");
-        return undefined;
-      });
-      await expect(route.prepare()).resolves.toBe(
-        "CHATGPT_INSTANT_MODEL_REQUIRED",
-      );
-      expect(attempts).toBe(1);
-      expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-        lowerInstantPowerSliderScript,
-        true,
-      );
-    },
-  );
-
-  it("refuses a model control that never becomes actionable", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let now = 0;
-    let attempts = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === openInstantPowerPickerScript) {
-        attempts++;
-        return false;
-      }
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(attempts).toBeLessThanOrEqual(20);
-    expect(route.pickerOpens()).toBe(0);
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      lowerInstantPowerSliderScript,
-      true,
-    );
-  });
-
-  it("does not click a control after the picker deadline", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let now = 0;
-    let attempts = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === openInstantPowerPickerScript) {
-        attempts++;
-        return attempts > 1;
-      }
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(attempts).toBe(1);
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      lowerInstantPowerSliderScript,
-      true,
-    );
-  });
-
-  it("refuses an unacknowledged page-control action without preparing a message", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    route.executeJavaScript.mockImplementation(async (script: string) =>
-      script === lowerInstantPowerSliderScript ? false : execute(script),
-    );
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      dismissInstantPowerPickerScript,
-      true,
-    );
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it("binds a same-document hydration update before opening the model picker", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let reads = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === temporaryInstantProfileProbe && ++reads === 2)
-        route.navigate();
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.pickerOpens()).toBe(1);
-  });
-
-  it("refuses if the page changes again during the hydration recheck", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let reads = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === temporaryInstantProfileProbe && ++reads >= 2)
-        route.navigate();
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(route.pickerOpens()).toBe(0);
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it("waits for the opened model picker to expose its slider before changing the model", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let sliderReads = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === focusInstantPowerSliderScript && ++sliderReads <= 2) {
-        expect(route.sendInputEvent).not.toHaveBeenCalled();
-        return { ready: false };
-      }
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(sliderReads).toBeGreaterThan(2);
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.executeJavaScript).toHaveBeenCalledWith(
-      lowerInstantPowerSliderScript,
-      true,
-    );
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it("stops waiting for an unavailable picker without typing or reopening it", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let now = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
-    route.executeJavaScript.mockImplementation(async (script: string) =>
-      script === focusInstantPowerSliderScript
-        ? { ready: false }
-        : execute(script),
-    );
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it("fails closed on an unrecognized slider response without a readiness retry", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let sliderReads = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === focusInstantPowerSliderScript) {
-        sliderReads += 1;
-        return { ready: "unknown" };
-      }
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(sliderReads).toBe(1);
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it("does not act on a replacement route while the picker is rendering", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let sliderReads = 0;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === focusInstantPowerSliderScript) {
-        sliderReads += 1;
-        route.close();
-        return { ready: false };
-      }
-      return execute(script);
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(sliderReads).toBe(1);
-    expect(route.sendInputEvent).not.toHaveBeenCalled();
-  });
-
-  it.each([undefined, "https://chatgpt.com/c/other"])(
-    "does not press model keys if the same surface document navigates while probing (%s)",
-    async (url) => {
-      const route = profileRoute();
-      const execute = route.executeJavaScript.getMockImplementation()!;
-      let sliderReads = 0;
-      route.executeJavaScript.mockImplementation(async (script: string) => {
-        if (script === focusInstantPowerSliderScript) {
-          sliderReads += 1;
-          if (sliderReads === 1) return { ready: false };
-          route.navigate(url);
-          return { ready: true, atMinimum: false };
-        }
-        return execute(script);
-      });
-      await expect(route.prepare()).resolves.toBe(
-        "CHATGPT_INSTANT_MODEL_REQUIRED",
-      );
-      expect(sliderReads).toBe(2);
-      expect(route.pickerOpens()).toBe(1);
-      expect(route.sendInputEvent).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([false, true])(
-    "reports only closed profile evidence even when its observer throws (%s)",
-    async (observerThrows) => {
-      const route = profileRoute();
-      const execute = route.executeJavaScript.getMockImplementation()!;
-      if (observerThrows)
-        route.diagnostic.mockImplementation(() => {
-          throw new Error("observer failure");
-        });
-      route.executeJavaScript.mockImplementation(async (script: string) => {
-        if (script === focusInstantPowerSliderScript) {
-          route.navigate("https://chatgpt.com/c/private-value");
-          return { ready: true, atMinimum: false };
-        }
-        return execute(script);
-      });
-      await expect(route.prepare()).resolves.toBe(
-        "CHATGPT_INSTANT_MODEL_REQUIRED",
-      );
-      expect(route.diagnostic).toHaveBeenCalledExactlyOnceWith({
-        stage: "slider",
-        code: "CHATGPT_INSTANT_MODEL_REQUIRED",
-        reason: "identity_lost",
-        elapsedMs: expect.any(Number),
-        expectedTemporary: true,
-        logicalDocumentChanged: true,
-        physicalDocumentChanged: false,
-        urlChanged: true,
-        operationChanged: false,
-        surfaceChanged: false,
-        probe: {
-          composerReady: true,
-          draftPresent: false,
-          temporary: true,
-          modelReady: true,
-          instant: false,
-          visibleModelLabel: null,
-          modelControlCount: 0,
-          labelHasInstant: false,
-          labelHasThinkingEffort: false,
-          labelHasFormatMarks: false,
-        },
-        sliderReady: true,
-        sliderAtMinimum: false,
-      });
-      expect(route.sendInputEvent).not.toHaveBeenCalled();
-    },
-  );
-
-  it("still requires the visible Instant label after reaching the slider minimum", async () => {
-    const route = profileRoute();
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let now = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      const result = await execute(script);
-      return script === temporaryInstantProfileProbe &&
-        typeof result === "object" &&
-        result !== null
-        ? { ...result, instant: false }
-        : result;
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_INSTANT_MODEL_REQUIRED",
-    );
-    expect(route.pickerOpens()).toBe(1);
-  });
-
-  it("preserves an owner draft before any profile navigation", async () => {
-    const route = profileRoute({ ...regular, draftPresent: true });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_COMPOSER_DRAFT_PRESENT",
-    );
-    expect(route.loadURL).not.toHaveBeenCalled();
-  });
-
-  it("selects Personalized so the approved app is available in temporary chat", async () => {
-    const route = profileRoute(regular, { ...temporary, personalized: false });
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.personalizationOpens()).toBe(1);
-  });
-
-  it("selects Instant before waiting for model-dependent personalization controls", async () => {
-    const route = profileRoute(regular, {
-      ...temporary,
-      personalized: false,
-      personalizationReady: false,
-    });
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    let now = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      if (script === openTemporaryPersonalizationScript)
-        expect(route.executeJavaScript).toHaveBeenCalledWith(
-          lowerInstantPowerSliderScript,
-          true,
-        );
-      const result = await execute(script);
-      return script === temporaryInstantProfileProbe &&
-        typeof result === "object" &&
-        result !== null &&
-        "instant" in result &&
-        result.instant === true
-        ? { ...result, personalizationReady: true }
-        : result;
-    });
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.personalizationOpens()).toBe(1);
-  });
-
-  it("goes on without personalization when it is still unavailable after selecting Instant", async () => {
-    const route = profileRoute(regular, {
-      ...temporary,
-      personalized: false,
-      personalizationReady: false,
-    });
-    let now = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.personalizationOpens()).toBe(0);
-    expect(route.diagnostic).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        code: null,
-        reason: "personalization_unavailable",
-        stage: "personalization",
-      }),
-    );
-  });
-
-  it("does not select personalization after the profile document changes", async () => {
-    const route = profileRoute(regular, { ...temporary, personalized: false });
-    const execute = route.executeJavaScript.getMockImplementation()!;
-    route.executeJavaScript.mockImplementation(async (script: string) => {
-      const result = await execute(script);
-      if (script === openTemporaryPersonalizationScript) route.navigate();
-      return result;
-    });
-    await expect(route.prepare()).resolves.toBe(
-      "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-    );
-    expect(route.executeJavaScript).not.toHaveBeenCalledWith(
-      selectTemporaryPersonalizationScript,
-      true,
-    );
-  });
-
-  it.each(["model", "draft"] as const)(
-    "checks the %s again after personalization before continuing",
-    async (changed) => {
-      const route = profileRoute(regular, {
-        ...temporary,
-        personalized: false,
-      });
-      const execute = route.executeJavaScript.getMockImplementation()!;
-      let personalized = false;
-      route.executeJavaScript.mockImplementation(async (script: string) => {
-        const result = await execute(script);
-        if (script === selectTemporaryPersonalizationScript)
-          personalized = true;
-        return script === temporaryInstantProfileProbe &&
-          personalized &&
-          typeof result === "object" &&
-          result !== null
-          ? {
-              ...result,
-              ...(changed === "model"
-                ? { instant: false }
-                : { draftPresent: true }),
-            }
-          : result;
-      });
-      await expect(route.prepare()).resolves.toBe(
-        changed === "model"
-          ? "CHATGPT_INSTANT_MODEL_REQUIRED"
-          : "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      );
-      expect(route.pickerOpens()).toBe(1);
-    },
-  );
-
-  it("waits on the existing temporary document before any navigation or control click", async () => {
-    const loading = { ...temporary, temporary: false };
-    const fixture = profileRoute(
-      loading,
-      temporary,
-      undefined,
-      "https://chatgpt.com/?temporary-chat=true",
-    );
-    const execute = fixture.executeJavaScript.getMockImplementation()!;
-    let reads = 0;
-    fixture.executeJavaScript.mockImplementation(async (script) => {
-      if (script === temporaryInstantProfileProbe && ++reads === 2) {
-        fixture.setProfile(temporary);
-        return temporary;
-      }
-      return execute(script);
-    });
-    const pending = fixture.prepare(true, performance.now() + 3_000);
-    await vi.waitFor(() => expect(reads).toBe(1));
-    expect(fixture.loadURL).not.toHaveBeenCalled();
-    expect(fixture.pickerOpens()).toBe(0);
-    expect(fixture.personalizationOpens()).toBe(0);
-    await expect(pending).resolves.toBeNull();
-    expect(fixture.loadURL).not.toHaveBeenCalled();
-    expect(fixture.pickerOpens()).toBe(1);
-  });
-
-  it.each([
-    "timeout",
-    "draft",
-    "navigation",
-    "frame",
-    "operation",
-    "loading",
-    "unknown",
-  ] as const)(
-    "refuses %s during existing temporary document hydration without mutation",
-    async (reason) => {
-      const loading = { ...temporary, temporary: false };
-      const fixture = profileRoute(
-        loading,
-        temporary,
-        undefined,
-        "https://chatgpt.com/?temporary-chat=true",
-      );
-      const execute = fixture.executeJavaScript.getMockImplementation()!;
-      let reads = 0;
-      fixture.executeJavaScript.mockImplementation(async (script) => {
-        if (script === temporaryInstantProfileProbe && ++reads > 1) {
-          if (reason === "draft") return { ...loading, draftPresent: true };
-          if (reason === "loading") return { ...loading, composerReady: false };
-          if (reason === "unknown") return { invalid: true };
-        }
-        return execute(script);
-      });
-      const pending = fixture.prepare(
-        true,
-        performance.now() +
-          (reason === "timeout"
-            ? 350
-            : reason === "loading" || reason === "unknown"
-              ? 600
-              : 3_000),
-      );
-      await vi.waitFor(() => expect(reads).toBe(1));
-      if (reason === "navigation") fixture.navigate();
-      if (reason === "frame") fixture.replaceFrame();
-      if (reason === "operation") fixture.retireOperation();
-      await expect(pending).resolves.toBe(
-        reason === "draft"
-          ? "CHATGPT_COMPOSER_DRAFT_PRESENT"
-          : "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      );
-      if (reason === "draft") expect(reads).toBe(2);
-      // A page that is still loading or unreadable is read again until the
-      // bound, never refused on its first bad read.
-      if (reason === "loading" || reason === "unknown")
-        expect(reads).toBeGreaterThan(2);
-      expect(fixture.loadURL).not.toHaveBeenCalled();
-      expect(fixture.pickerOpens()).toBe(0);
-      expect(fixture.personalizationOpens()).toBe(0);
-      expect(
-        fixture.executeJavaScript.mock.calls.every(
-          ([script]) => script === temporaryInstantProfileProbe,
-        ),
-      ).toBe(true);
-    },
-  );
-
-  it("waits for the temporary chat controls to hydrate before choosing the model", async () => {
-    const loading = {
-      ...temporary,
-      personalized: false,
-      personalizationReady: false,
-      modelReady: false,
-    };
-    const route = profileRoute(regular, temporary, loading);
-    await expect(route.prepare()).resolves.toBeNull();
-    expect(route.pickerOpens()).toBe(1);
-    expect(route.personalizationOpens()).toBe(0);
-  });
-
-  it.each([
-    "Instant",
-    "6 Instant",
-    "GPT-6.1 Instant",
-    "6Instant",
-    "Thinking effort6 Instant",
-    "Thinking effort\n6 Instant",
-  ])(
-    "classifies only the public %s model control despite hidden thinking-effort text",
-    (label) => {
-      class HTMLElement {
-        constructor(
-          readonly textContent = "",
-          readonly innerText = textContent,
-          readonly ariaLabel: string | null = null,
-        ) {}
-        getAttribute(name: string) {
-          return name === "aria-label" ? this.ariaLabel : null;
-        }
-        getBoundingClientRect() {
-          return { width: 100, height: 32 };
-        }
-        getClientRects() {
-          return [1];
-        }
-      }
-      class HTMLTextAreaElement extends HTMLElement {
-        value = "";
-      }
-      const composer = new HTMLTextAreaElement();
-      const controls = [
-        new HTMLElement("", "", "Turn off temporary chat"),
-        new HTMLElement("Personalized"),
-        new HTMLElement(
-          "Thinking effortInstant",
-          label,
-          "Select ChatGPT model",
-        ),
-      ];
-      const result = vm.runInNewContext(temporaryInstantProfileProbe, {
-        document: {
-          querySelector: (selector: string) =>
-            selector === "#prompt-textarea" ? composer : null,
-          querySelectorAll: () => controls,
-        },
-        getComputedStyle: () => ({ display: "block", visibility: "visible" }),
-        location: { href: "https://chatgpt.com/?temporary-chat=true" },
-        HTMLElement,
-        HTMLTextAreaElement,
-        URL,
-      });
-      expect(result).toMatchObject({
-        composerReady: true,
-        temporary: true,
-        personalized: true,
-        instant: !["6Instant", "Thinking effort6 Instant"].includes(label),
-        visibleModelLabel: label,
-      });
-    },
-  );
-
-  it("refuses an ordinary task whose page has no model control at all", async () => {
-    vi.useFakeTimers();
-    try {
-      const noChip = {
-        ...temporary,
-        instant: false,
-        modelReady: false,
-        modelControlCount: 0,
-      };
-      const route = profileRoute(regular, noChip as never);
-      const pending = route.prepare();
-      await vi.advanceTimersByTimeAsync(13_001);
-      expect(await pending).toBe("CHATGPT_INSTANT_MODEL_REQUIRED");
-      expect(route.pickerOpens()).toBe(0);
-      expect(route.personalizationOpens()).toBe(0);
-      expect(route.sendInputEvent).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("fails closed when ChatGPT does not confirm temporary mode", async () => {
-    vi.useFakeTimers();
-    try {
-      const route = profileRoute(regular, regular);
-      const pending = route.prepare();
-      await vi.advanceTimersByTimeAsync(13_001);
-      expect(await pending).toBe("CHATGPT_TEMPORARY_CHAT_REQUIRED");
-      expect(route.sendInputEvent).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("recognizes Russian temporary controls and rechecks them before one Send", () => {
-    let sends = 0;
-    class HTMLElement {
-      disabled = false;
-      constructor(
-        readonly textContent = "",
-        readonly innerText = textContent,
-        readonly attributes: Record<string, string> = {},
-      ) {}
-      getAttribute(name: string) {
-        return this.attributes[name] ?? null;
-      }
-      getBoundingClientRect() {
-        return { width: 100, height: 32 };
-      }
-      getClientRects() {
-        return [1];
-      }
-      click() {
-        sends++;
-      }
-    }
-    class HTMLTextAreaElement extends HTMLElement {
-      value = "";
-    }
-    class HTMLButtonElement extends HTMLElement {}
-    const composer = new HTMLTextAreaElement();
-    const send = new HTMLButtonElement();
-    const temporaryToggle = new HTMLButtonElement("", "", {
-      "aria-label": "Выйти из режима временного чата",
-    });
-    const personalized = new HTMLButtonElement("Персонализированный");
-    const model = new HTMLButtonElement("6 Instant", "6 Instant", {
-      "aria-haspopup": "menu",
-    });
-    const controls = [temporaryToggle, personalized, model];
-    const context = {
-      document: {
-        querySelector: (selector: string) =>
-          selector === "#prompt-textarea" ? composer : send,
-        querySelectorAll: () => controls,
-      },
-      getComputedStyle: () => ({ display: "block", visibility: "visible" }),
-      location: { href: "https://chatgpt.com/?temporary-chat=true" },
-      HTMLElement,
-      HTMLTextAreaElement,
-      HTMLButtonElement,
-      URL,
-    };
-    expect(
-      vm.runInNewContext(temporaryInstantProfileProbe, context),
-    ).toMatchObject({
-      temporary: true,
-      personalized: true,
-      personalizationReady: true,
-      instant: true,
-      modelReady: true,
-    });
-    expect(
-      vm.runInNewContext(
-        activateTaskScript(context.location.href, undefined, true, false),
-        context,
-      ),
-    ).toEqual({ activated: true });
-    expect(sends).toBe(1);
-    // Personalization is optional: an unpersonalized Temporary chat is sent.
-    controls[1] = new HTMLButtonElement("Без персонализации");
-    expect(
-      vm.runInNewContext(temporaryInstantProfileProbe, context),
-    ).toMatchObject({
-      personalized: false,
-      personalizationReady: true,
-    });
-    expect(
-      vm.runInNewContext(
-        activateTaskScript(context.location.href, undefined, true, false),
-        context,
-      ),
-    ).toEqual({ activated: true });
-    expect(sends).toBe(2);
-    controls[1] = personalized;
-    controls.push(
-      new HTMLButtonElement("Pro", "Pro", { "aria-haspopup": "menu" }),
-    );
-    expect(
-      vm.runInNewContext(temporaryInstantProfileProbe, context),
-    ).toMatchObject({
-      modelReady: false,
-    });
-    expect(
-      vm.runInNewContext(
-        activateTaskScript(context.location.href, undefined, true, false),
-        context,
-      ),
-    ).toEqual({ profileLost: true });
-    expect(sends).toBe(2);
-  });
-
-  // The page as the probe and the pre-send check see it, built from controls
-  // that carry only structure, not the English words the old layout used.
-  describe("the page layouts the probe and the pre-send check recognize", () => {
-    class HTMLElement {
-      disabled = false;
-      constructor(
-        readonly textContent = "",
-        readonly innerText = textContent,
-        readonly attributes: Record<string, string> = {},
-      ) {}
-      getAttribute(name: string) {
-        return this.attributes[name] ?? null;
-      }
-      getBoundingClientRect() {
-        return { width: 100, height: 32 };
-      }
-      getClientRects() {
-        return [1];
-      }
-      click() {}
-    }
-    class HTMLTextAreaElement extends HTMLElement {
-      value = "";
-    }
-    class HTMLButtonElement extends HTMLElement {}
-    const href = "https://chatgpt.com/?temporary-chat=true";
-    const page = (controls: HTMLElement[], url = href) => {
-      const composer = new HTMLTextAreaElement();
-      const send = new HTMLButtonElement();
-      return {
-        document: {
-          querySelector: (selector: string) =>
-            selector === "#prompt-textarea" ? composer : send,
-          querySelectorAll: () => controls,
-        },
-        getComputedStyle: () => ({ display: "block", visibility: "visible" }),
-        location: { href: url },
-        HTMLElement,
-        HTMLTextAreaElement,
-        HTMLButtonElement,
-        URL,
-      };
-    };
-    const chip = (label = "6.2 Instant") =>
-      new HTMLButtonElement(label, label, { "aria-haspopup": "menu" });
-    // Today's Temporary chat: a header "Personalization" dropdown, no
-    // Personalized/Unpersonalized button and no temporary-chat badge.
-    const newLayout = () => [
-      new HTMLButtonElement("Personalization", "Personalization", {
-        "aria-haspopup": "menu",
-        "aria-expanded": "false",
-      }),
-      chip(),
-    ];
-    // A French UI: every accessible name and word is French, the model name
-    // is the product name.
-    const frenchLayout = () => [
-      new HTMLButtonElement("", "", {
-        "aria-label": "Désactiver le chat temporaire",
-      }),
-      new HTMLButtonElement("Personnalisation", "Personnalisation", {
-        "aria-haspopup": "menu",
-      }),
-      chip(),
-    ];
-
-    it.each([
-      ["the new Personalization dropdown", newLayout],
-      ["a French UI", frenchLayout],
-    ])(
-      "sends from %s, which has no personalization buttons",
-      (_name, build) => {
-        const context = page(build());
-        expect(
-          vm.runInNewContext(temporaryInstantProfileProbe, context),
-        ).toMatchObject({
-          composerReady: true,
-          temporary: true,
-          personalized: false,
-          personalizationReady: false,
-          instant: true,
-          modelReady: true,
-          modelControlCount: 1,
-        });
-        expect(
-          vm.runInNewContext(
-            activateTaskScript(href, undefined, true, false),
-            context,
-          ),
-        ).toEqual({ activated: true });
-      },
-    );
-
-    it("trusts the address, not a badge, for a temporary chat", () => {
-      const withBadge = page(
-        [
-          new HTMLButtonElement("", "", {
-            "aria-label": "Turn off temporary chat",
-          }),
-          chip(),
-        ],
-        "https://chatgpt.com/",
-      );
-      expect(
-        vm.runInNewContext(temporaryInstantProfileProbe, withBadge),
-      ).toMatchObject({ temporary: false });
-      expect(
-        vm.runInNewContext(
-          activateTaskScript("https://chatgpt.com/", undefined, true, false),
-          withBadge,
-        ),
-      ).toEqual({ profileLost: true });
-      expect(
-        vm.runInNewContext(temporaryInstantProfileProbe, page(newLayout())),
-      ).toMatchObject({ temporary: true });
-    });
-
-    it("reports a page without any model control, which the strict Send refuses", () => {
-      const context = page([]);
-      expect(
-        vm.runInNewContext(temporaryInstantProfileProbe, context),
-      ).toMatchObject({ modelReady: false, modelControlCount: 0 });
-      expect(
-        vm.runInNewContext(
-          activateTaskScript(href, undefined, true, false),
-          context,
-        ),
-      ).toEqual({ profileLost: true });
-    });
-
-    it("does not send when the model control positively shows another model", () => {
-      const context = page([chip("6.2 Thinking")]);
-      expect(
-        vm.runInNewContext(
-          activateTaskScript(href, undefined, true, false),
-          context,
-        ),
-      ).toEqual({ profileLost: true });
-    });
-  });
-
-  it.each(["https://chatgpt.com/?temporary-chat=true", "https://chatgpt.com/"])(
-    "ordinary Instant refuses a temporary or unconfirmed model before Send (%s)",
-    (href) => {
-      const context = {
-        location: { href },
-        URL,
-        document: { querySelectorAll: () => [] },
-      };
-      expect(
-        vm.runInNewContext(
-          activateTaskScript(href, undefined, false, true),
-          context,
-        ),
-      ).toEqual({ profileLost: true });
-    },
-  );
-
-  describe.each([false, true])(
-    "pre-Send temporary mode %s",
-    (temporaryMode) => {
-      it.each([
-        "Instant",
-        "6 Instant",
-        "GPT-6.1 Instant",
-        "Thinking effort\n6 Instant",
-        "6 Pro",
-        "Instant Pro",
-        "Thinking effort6 Instant",
-        "Thinking\n6 Instant",
-        "Thinking effort\n6 Pro",
-        "Thinking effort\n6 Thinking",
-        "Thinking effort\nInstant Pro",
-      ])("rechecks the full selected model label before Send: %s", (label) => {
-        let sends = 0;
-        class HTMLElement {
-          constructor(
-            readonly innerText = "",
-            readonly ariaLabel: string | null = null,
-          ) {}
-          get textContent() {
-            return this.innerText;
-          }
-          getAttribute(name: string) {
-            return name === "aria-label" ? this.ariaLabel : null;
-          }
-          getClientRects() {
-            return [1];
-          }
-          getBoundingClientRect() {
-            return { width: 100, height: 32 };
-          }
-        }
-        class HTMLButtonElement extends HTMLElement {
-          disabled = false;
-          click() {
-            sends++;
-          }
-        }
-        const send = new HTMLButtonElement();
-        const model = new HTMLButtonElement(label, "Select ChatGPT model");
-        const href = temporaryMode
-          ? "https://chatgpt.com/?temporary-chat=true"
-          : "https://chatgpt.com/";
-        const controls = temporaryMode
-          ? [
-              model,
-              new HTMLButtonElement("", "Turn off temporary chat"),
-              new HTMLButtonElement("Personalized"),
-            ]
-          : [model];
-        const result = vm.runInNewContext(
-          activateTaskScript(href, undefined, temporaryMode, !temporaryMode),
-          {
-            location: { href },
-            URL,
-            HTMLElement,
-            HTMLButtonElement,
-            getComputedStyle: () => ({
-              display: "block",
-              visibility: "visible",
-            }),
-            document: {
-              querySelectorAll: () => controls,
-              querySelector: () => send,
-            },
-          },
-        );
-        const instant = [
-          "Instant",
-          "6 Instant",
-          "GPT-6.1 Instant",
-          "Thinking effort\n6 Instant",
-        ].includes(label);
-        expect(result).toEqual(
-          instant ? { activated: true } : { profileLost: true },
-        );
-        expect(sends).toBe(instant ? 1 : 0);
-      });
-    },
-  );
-
-  it("checks the active profile again in the send script before clicking", () => {
-    let sends = 0;
-    class HTMLElement {
-      getClientRects() {
-        return [1];
-      }
-      getAttribute() {
-        return null;
-      }
-      click() {
-        sends += 1;
-      }
-    }
-    const button = new HTMLElement();
-    const context = vm.createContext({
-      location: { href: "https://chatgpt.com/" },
-      document: { querySelectorAll: () => [button] },
-      HTMLElement,
-      URL,
-    });
-    expect(
-      vm.runInContext(
-        activateTaskScript("https://chatgpt.com/", undefined, true),
-        context,
-      ),
-    ).toEqual({ profileLost: true });
-    expect(sends).toBe(0);
-  });
-});
-
-it("correlates an app-bound reply when ChatGPT renders the selected app before the prompt", () => {
-  class HTMLElement {
-    constructor(
-      readonly role: string,
-      readonly id: string,
-      readonly textContent: string,
-      readonly innerText = textContent,
-    ) {}
-    getAttribute(name: string) {
-      return name === "data-message-author-role"
-        ? this.role
-        : name === "data-message-id"
-          ? this.id
-          : null;
-    }
-    closest(selector: string) {
-      return selector === "[data-message-id]" ? this : null;
-    }
-    getBoundingClientRect() {
-      return { width: 100, height: 32 };
-    }
-  }
-  const user = new HTMLElement("user", "user-1", "Farol Dev  Check once.");
-  const assistant = new HTMLElement("assistant", "assistant-1", "ok");
-  const send = new HTMLElement("button", "send", "");
-  const document = {
-    querySelector: (selector: string) =>
-      selector === 'button[aria-label="Send"]' ? send : null,
-    querySelectorAll: (selector: string) =>
-      selector.includes('data-message-author-role="user"') &&
-      selector.includes('data-message-author-role="assistant"')
-        ? [user, assistant]
-        : selector === '[data-message-author-role="user"]'
-          ? [user]
-          : [],
-  };
-  const context = {
-    document,
-    HTMLElement,
-    getComputedStyle: () => ({ display: "block", visibility: "visible" }),
-  };
-  expect(
-    vm.runInNewContext(
-      taskProbeScript("Check once.", [], undefined, "Farol Dev"),
-      context,
-    ),
-  ).toMatchObject({
-    turnUserId: "user-1",
-    turnAssistantId: "assistant-1",
-    assistantText: "ok",
-  });
-  expect(
-    vm.runInNewContext(
-      taskProbeScript("Different prompt.", [], undefined, "Farol Dev"),
-      context,
-    ),
-  ).toMatchObject({ turnUserId: null, turnAssistantId: null });
-});
 
 it("stops the initial sidebar collapse after ChatGPT exposes Show sidebar", () => {
   let tick: (() => void) | null = null;
@@ -1527,11 +293,10 @@ function devTaskRoute(
   return candidate;
 }
 
-function streamingTaskRoute(
+function timedTaskRoute(
   executeJavaScript: ReturnType<typeof vi.fn>,
   taskTimeoutMs = 1_000,
   activity: unknown = { running: false },
-  publicOutputProfile?: "message-anchors-v1",
   extra: Partial<ChatGptRouteOptions> = {},
 ): ChatGptRoute {
   const candidate = new ChatGptRoute({
@@ -1539,9 +304,7 @@ function streamingTaskRoute(
     initialUrl: "https://chatgpt.com/",
     e2eOrigin: null,
     parent: () => null,
-    taskPollMs: 1,
     taskTimeoutMs,
-    ...(publicOutputProfile ? { publicOutputProfile } : {}),
     ...extra,
   });
   vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
@@ -2226,110 +989,6 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       code: "CHATGPT_UI_UNRECOGNIZED",
     });
     expect(execute).not.toHaveBeenCalled();
-  });
-  it("re-observes the new profile document before preparing its composer", async () => {
-    let url = "https://chatgpt.com/c/fixture-document-a";
-    const probes: string[] = [];
-    const candidate = route();
-    const execute = vi.fn(async (script: string) => {
-      if (
-        script.includes("return { composerVisible: composer, signInVisible:")
-      ) {
-        probes.push(url);
-        return ready;
-      }
-      if (script.includes("const running = [")) return { running: false };
-      if (script.includes("const baselineAssistantCount")) {
-        expect(probes).toEqual([
-          "https://chatgpt.com/c/fixture-document-a",
-          "https://chatgpt.com/?temporary-chat=true",
-        ]);
-        return { navigated: true };
-      }
-      throw new Error("UNEXPECTED_EFFECT");
-    });
-    Reflect.set(candidate, "routeWindow", {
-      isDestroyed: () => false,
-      webContents: { getURL: () => url, executeJavaScript: execute },
-    });
-    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
-    vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "prepareTemporaryInstantProfile", async () => {
-      url = "https://chatgpt.com/?temporary-chat=true";
-      Reflect.set(
-        Reflect.get(candidate, "document"),
-        "routeDocumentGeneration",
-        1,
-      );
-      return null;
-    });
-    await expect(
-      candidate.runReadonlyTask(
-        "fixture prompt only",
-        [],
-        {},
-        "temporary-instant",
-      ),
-    ).resolves.toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-    });
-    expect(
-      execute.mock.calls.some(([script]) => script.includes("send.click()")),
-    ).toBe(false);
-  });
-  it("refuses Send while the new profile document has a pending readiness read", async () => {
-    const candidate = route();
-    let url = "https://chatgpt.com/c/fixture-document-a";
-    let pendingRead: Promise<unknown> | null = null;
-    let resolvePending!: (value: unknown) => void;
-    let sends = 0;
-    const execute = vi.fn(async (script: string) => {
-      if (script.includes("const labelledSignIn")) return pendingRead ?? ready;
-      if (script.includes("const running = [")) return { running: false };
-      if (script.includes("const baselineAssistantCount")) return prepared;
-      if (script.includes("send.click()")) {
-        sends += 1;
-        return { navigated: true };
-      }
-      return { invalidFixtureProbe: true };
-    });
-    Reflect.set(candidate, "routeWindow", {
-      isDestroyed: () => false,
-      webContents: { getURL: () => url, executeJavaScript: execute },
-    });
-    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
-    vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "prepareTemporaryInstantProfile", async () => {
-      url = "https://chatgpt.com/?temporary-chat=true";
-      Reflect.set(
-        Reflect.get(candidate, "document"),
-        "routeDocumentGeneration",
-        1,
-      );
-      return null;
-    });
-    let pendingObservation: Promise<unknown> | undefined;
-    const result = await candidate.runReadonlyTask(
-      "fixture prompt only",
-      [],
-      {
-        onDispatchIntent: async () => {
-          pendingRead = new Promise((resolve) => {
-            resolvePending = resolve;
-          });
-          pendingObservation = candidate.observe();
-        },
-      },
-      "temporary-instant",
-    );
-    resolvePending(signedOut);
-    await pendingObservation;
-    expect(result).toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_UI_UNRECOGNIZED",
-    });
-    expect(sends).toBe(0);
   });
   it("does not return an intermediate ready cache while the latest third read is pending", async () => {
     const { candidate, pending } = readinessRoute();
@@ -4086,369 +2745,9 @@ describe("ChatGPT route submission boundary", () => {
   });
 });
 
-describe("ChatGPT route streaming observation", () => {
-  const probe = (
-    assistantText: string,
-    input: Readonly<{ busy: boolean; sendVisible: boolean }>,
-  ) => ({
-    assistantCount: 1,
-    assistantCharacters: assistantText.length,
-    assistantText,
-    userCount: 1,
-    turnUserId: "user-current",
-    turnAssistantId: "assistant-current",
-    busy: input.busy,
-    sendVisible: input.sendVisible,
-    signInVisible: false,
-    errorVisible: false,
-  });
-  const correlatedProbe = (
-    assistantText: string,
-    input: Readonly<{
-      busy: boolean;
-      sendVisible: boolean;
-      turnUserId: string | null;
-      turnAssistantId: string | null;
-    }>,
-  ) => ({
-    ...probe(assistantText, input),
-    turnUserId: input.turnUserId,
-    turnAssistantId: input.turnAssistantId,
-  });
-
-  it("classifies only explicit provider limit messages", () => {
-    expect(
-      classifyChatGptProviderError("You have reached your usage limit"),
-    ).toBe("usage_limited");
-    expect(classifyChatGptProviderError("Too many requests; try later")).toBe(
-      "usage_limited",
-    );
-    expect(
-      classifyChatGptProviderError("The network connection was lost"),
-    ).toBe("generic");
-  });
-
-  it("classifies an explicit provider usage limit without a retry", async () => {
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValueOnce({
-        ...probe("", { busy: false, sendVisible: true }),
-        errorVisible: true,
-        errorKind: "usage_limited",
-      });
-
-    await expect(
-      streamingTaskRoute(executeJavaScript).runReadonlyTask(
-        "preserve this context",
-      ),
-    ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_USAGE_LIMITED",
-      deltaCount: 0,
-      observedCharacters: 0,
-    });
-    expect(executeJavaScript).toHaveBeenCalledTimes(3);
-  });
-
-  it("delivers exact incremental text before the terminal result", async () => {
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValueOnce(probe("Hel", { busy: true, sendVisible: false }))
-      .mockResolvedValueOnce(probe("Hello", { busy: true, sendVisible: false }))
-      .mockResolvedValueOnce(probe("Hello", { busy: false, sendVisible: true }))
-      .mockResolvedValueOnce(probe("Hello", { busy: false, sendVisible: true }))
-      .mockResolvedValueOnce(
-        probe("Hello", { busy: false, sendVisible: true }),
-      );
-    const deltas: unknown[] = [];
-
-    await expect(
-      streamingTaskRoute(executeJavaScript).runReadonlyTask(
-        "reply with a greeting",
-        [],
-        {
-          onTextDelta: (delta) => {
-            deltas.push(delta);
-          },
-        },
-      ),
-    ).resolves.toEqual({
-      state: "completed",
-      code: null,
-      deltaCount: 2,
-      observedCharacters: 5,
-      outputText: "Hello",
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-      // The page has no conversation of its own here.
-      conversationUrl: null,
-    });
-    expect(deltas).toEqual([
-      {
-        sequence: 1,
-        delta: "Hel",
-        text: "Hel",
-        observedCharacters: 3,
-      },
-      {
-        sequence: 2,
-        delta: "lo",
-        text: "Hello",
-        observedCharacters: 5,
-      },
-    ]);
-  });
-
-  it("refuses a non-prefix rewrite after text was delivered", async () => {
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValueOnce(probe("Alpha", { busy: true, sendVisible: false }))
-      .mockResolvedValueOnce(
-        probe("Omega", { busy: true, sendVisible: false }),
-      );
-    const deltas: unknown[] = [];
-
-    await expect(
-      streamingTaskRoute(executeJavaScript).runReadonlyTask("reply once", [], {
-        onTextDelta: (delta) => {
-          deltas.push(delta);
-        },
-      }),
-    ).resolves.toEqual({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_OUTPUT_CHANGED",
-      deltaCount: 1,
-      observedCharacters: 5,
-      outputText: "Alpha",
-    });
-    expect(deltas).toHaveLength(1);
-  });
-
-  it("continues the same logical provider turn after history remounts", async () => {
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValueOnce(
-        correlatedProbe("Hel", {
-          busy: true,
-          sendVisible: false,
-          turnUserId: "user-current",
-          turnAssistantId: "assistant-current",
-        }),
-      )
-      .mockResolvedValueOnce(
-        correlatedProbe("", {
-          busy: true,
-          sendVisible: false,
-          turnUserId: null,
-          turnAssistantId: null,
-        }),
-      )
-      .mockResolvedValueOnce(
-        correlatedProbe("Hello", {
-          busy: true,
-          sendVisible: false,
-          turnUserId: "user-current",
-          turnAssistantId: "assistant-current",
-        }),
-      )
-      .mockResolvedValue(
-        correlatedProbe("Hello", {
-          busy: false,
-          sendVisible: true,
-          turnUserId: "user-current",
-          turnAssistantId: "assistant-current",
-        }),
-      );
-
-    await expect(
-      streamingTaskRoute(executeJavaScript).runReadonlyTask("reply once"),
-    ).resolves.toMatchObject({
-      state: "completed",
-      code: null,
-      outputText: "Hello",
-    });
-  });
-
-  it("does not accept an uncorrelated late response as the current turn", async () => {
-    // Advance the deadline after the uncorrelated probe has returned. A real
-    // 20 ms budget can expire inside document execution on a loaded runner,
-    // which exercises the script-error path instead of this timeout case.
-    let now = 10_000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockImplementation(() => {
-        setTimeout(() => {
-          now += 21;
-        }, 0);
-        return Promise.resolve(
-          correlatedProbe("Late response from an older turn", {
-            busy: false,
-            sendVisible: true,
-            turnUserId: null,
-            turnAssistantId: null,
-          }),
-        );
-      });
-
-    await expect(
-      streamingTaskRoute(executeJavaScript, 20).runReadonlyTask("new turn"),
-    ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_TIMEOUT",
-      outputText: "",
-    });
-    expect(executeJavaScript).toHaveBeenCalledTimes(3);
-  });
-
-  it("returns the observed user-message identity when a correlated reply is still late", async () => {
-    // Advance logical time only after correlation was observed. A real 20ms
-    // budget can expire inside a probe under coverage, exercising a different
-    // failure path instead of the late-reply timeout this fixture owns.
-    let now = 10_000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(
-        correlatedProbe("", {
-          busy: true,
-          sendVisible: false,
-          turnUserId: "user-current",
-          turnAssistantId: null,
-        }),
-      );
-
-    await expect(
-      streamingTaskRoute(executeJavaScript, 20).runReadonlyTask(
-        "preserve this context",
-        [],
-        {
-          onCorrelation: () => {
-            now += 21;
-          },
-        },
-      ),
-    ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_TIMEOUT",
-      turnUserId: "user-current",
-      turnAssistantId: null,
-    });
-  });
-
+describe("ChatGPT submission and cancellation", () => {
   describe("when the wall clock steps backward while the monotonic clock advances", () => {
     afterEach(() => vi.useRealTimers());
-
-    it("reports a stalled post-submit probe as a timeout, never as a task error", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const executeJavaScript = vi
-        .fn()
-        .mockResolvedValueOnce(prepared)
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementation(() => new Promise(() => undefined));
-      const task = streamingTaskRoute(executeJavaScript, 100).runReadonlyTask(
-        "stalled after send",
-      );
-      await vi.advanceTimersByTimeAsync(10);
-      // The wall clock is stepped back an hour; only monotonic time passes.
-      vi.setSystemTime(10_000_000 - 3_600_000);
-      await vi.advanceTimersByTimeAsync(200);
-      await expect(task).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-      expect(executeJavaScript).toHaveBeenCalledTimes(3);
-    });
-
-    it("reports a probe rejection that arrives at the deadline as a timeout", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const executeJavaScript = vi
-        .fn()
-        .mockResolvedValueOnce(prepared)
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementation(
-          () =>
-            new Promise((_resolve, reject) =>
-              setTimeout(() => reject(new Error("script lost")), 100),
-            ),
-        );
-      const task = streamingTaskRoute(executeJavaScript, 100).runReadonlyTask(
-        "rejects at the deadline",
-      );
-      await vi.advanceTimersByTimeAsync(10);
-      vi.setSystemTime(10_000_000 - 3_600_000);
-      await vi.advanceTimersByTimeAsync(200);
-      await expect(task).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-    });
-
-    it("reports a stalled probe as a timeout when a fractional reading sits just below the deadline as the timer fires", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const read = performance.now.bind(performance);
-      // Readings taken once the task is running are 0.4 ms later than the
-      // reading its deadline was set from, so the runner's timer is armed
-      // with a fractional 99.6 ms; a truncated timer fires at 99.4 ms.
-      let drift = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => read() + drift);
-      const executeJavaScript = vi
-        .fn()
-        .mockImplementationOnce(async () => {
-          drift = 0.4;
-          return prepared;
-        })
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementation(() => new Promise(() => undefined));
-      const task = streamingTaskRoute(executeJavaScript, 100).runReadonlyTask(
-        "stalled with a fractional reading",
-      );
-      await vi.advanceTimersByTimeAsync(200);
-      await expect(task).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-    });
-
-    it("reports a stalled probe as a timeout when the timer fires before the clock reaches the deadline", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const read = performance.now.bind(performance);
-      // libuv floors its clock, so a deadline timer can fire up to a
-      // millisecond before the monotonic reading reaches the deadline.
-      let drift = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => read() + drift);
-      const executeJavaScript = vi
-        .fn()
-        .mockResolvedValueOnce(prepared)
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementation(() => new Promise(() => undefined));
-      const task = streamingTaskRoute(executeJavaScript, 100).runReadonlyTask(
-        "stalled with an early timer",
-      );
-      await vi.advanceTimersByTimeAsync(50);
-      drift = -0.9;
-      await vi.advanceTimersByTimeAsync(200);
-      await expect(task).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-    });
 
     it("never accepts a Send acknowledgement that settles after the submit window while its timer is re-armed", async () => {
       vi.useFakeTimers();
@@ -4464,10 +2763,9 @@ describe("ChatGPT route streaming observation", () => {
           () => new Promise((resolve) => (acknowledge = resolve)),
         )
         .mockImplementation(() => new Promise(() => undefined));
-      const task = streamingTaskRoute(
-        executeJavaScript,
-        60_000,
-      ).runReadonlyTask("late acknowledgement");
+      const task = timedTaskRoute(executeJavaScript, 60_000).runReadonlyTask(
+        "late acknowledgement",
+      );
       await vi.advanceTimersByTimeAsync(10);
       // The 5 s submit-window timer fires 0.9 ms before the window ends and
       // re-arms; the acknowledgement then settles 0.05 ms after it.
@@ -4476,8 +2774,6 @@ describe("ChatGPT route streaming observation", () => {
       drift = 0.05;
       acknowledge({ activated: true });
       await vi.advanceTimersByTimeAsync(0);
-      // Without the settle-time rule the task would carry on past the window
-      // and only end at its own deadline.
       await vi.advanceTimersByTimeAsync(70_000);
       await expect(task).resolves.toMatchObject({
         state: "outcome_unknown",
@@ -4485,141 +2781,6 @@ describe("ChatGPT route streaming observation", () => {
       });
       expect(executeJavaScript).toHaveBeenCalledTimes(2);
     });
-
-    it("does not shorten the task window when the wall clock jumps forward", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const executeJavaScript = vi
-        .fn()
-        .mockResolvedValueOnce(prepared)
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementationOnce(async () => {
-          // An hour passes on the wall clock inside the first probe.
-          vi.setSystemTime(10_000_000 + 3_600_000);
-          return correlatedProbe("Hello", {
-            busy: true,
-            sendVisible: false,
-            turnUserId: "user-current",
-            turnAssistantId: "assistant-current",
-          });
-        })
-        .mockResolvedValue(
-          correlatedProbe("Hello", {
-            busy: false,
-            sendVisible: true,
-            turnUserId: "user-current",
-            turnAssistantId: "assistant-current",
-          }),
-        );
-      const task = streamingTaskRoute(executeJavaScript, 5_000).runReadonlyTask(
-        "reply once",
-      );
-      await vi.advanceTimersByTimeAsync(50);
-      await expect(task).resolves.toMatchObject({
-        state: "completed",
-        outputText: "Hello",
-      });
-    });
-  });
-
-  it("keeps a provider error after streamed text outcome-unknown", async () => {
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValueOnce(
-        probe("Partial", { busy: true, sendVisible: false }),
-      )
-      .mockResolvedValueOnce({
-        ...probe("Partial", { busy: false, sendVisible: true }),
-        errorVisible: true,
-        errorKind: "generic",
-      });
-    const deltas: unknown[] = [];
-
-    await expect(
-      streamingTaskRoute(executeJavaScript).runReadonlyTask("reply once", [], {
-        onTextDelta: (delta) => void deltas.push(delta),
-      }),
-    ).resolves.toEqual({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_ERROR",
-      deltaCount: 1,
-      observedCharacters: 7,
-      outputText: "Partial",
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-    });
-    expect(deltas).toHaveLength(1);
-  });
-
-  it("F2-3 ends the poll as page-lost once the page moves to another conversation than the one this submission created, however similar its messages look", async () => {
-    let probeCalls = 0;
-    const answer = correlatedProbe("Done.", {
-      busy: false,
-      sendVisible: true,
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-    });
-    const executeJavaScript = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockImplementation(async () => {
-        probeCalls += 1;
-        return answer;
-      });
-    const candidate = new ChatGptRoute({
-      homeUrl: "https://chatgpt.com/",
-      initialUrl: "https://chatgpt.com/",
-      e2eOrigin: null,
-      parent: () => null,
-      taskPollMs: 1,
-      taskTimeoutMs: 1_000,
-    });
-    vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
-    Reflect.set(candidate, "routeWindow", {
-      isDestroyed: () => false,
-      webContents: {
-        executeJavaScript: routedExecutor(executeJavaScript, {
-          running: false,
-        }),
-        // Submitted from the home page; the conversation the submission
-        // created appears after the second probe (the one allowed
-        // transition), and the page then moves to another conversation
-        // that happens to show the same prompt and reply.
-        getURL: () =>
-          probeCalls < 2
-            ? "https://chatgpt.com/"
-            : probeCalls === 2
-              ? "https://chatgpt.com/c/first-conversation-0001"
-              : "https://chatgpt.com/c/other-conversation-0002",
-      },
-    });
-
-    const contents = Reflect.get(candidate, "routeWindow").webContents;
-    contents.mainFrame = {
-      get url() {
-        return contents.getURL();
-      },
-      isDestroyed: () => false,
-      executeJavaScript: contents.executeJavaScript,
-    };
-
-    await expect(
-      candidate.runReadonlyTask("read the selected file"),
-    ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_PAGE_LOST",
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-    });
-    // Three probes read the pinned conversation (home, home, then the
-    // created conversation); the fourth iteration saw another conversation
-    // and ended without reading it, so its matching messages were never
-    // adopted as this submission's result.
-    expect(probeCalls).toBe(3);
   });
 
   it("waits through an interim missing stop control before cancelling", async () => {
@@ -4952,7 +3113,7 @@ describe("ChatGPT embedded task surface", () => {
     expect(onConversationChanged).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it("opens a temporary chat in the retained browser and delegates native history", async () => {
+  it("opens an ordinary chat in the retained browser and delegates native history", async () => {
     const surface = embeddedSurface();
     const history = {
       canGoBack: vi.fn(() => true),
@@ -4969,10 +3130,8 @@ describe("ChatGPT embedded task surface", () => {
       surfaceFactory: (() => surface) as unknown as ChatGptRouteSurfaceFactory,
     });
     await candidate.open();
-    expect(await candidate.openTemporaryChat()).toEqual({ status: "opened" });
-    expect(surface.loadURL).toHaveBeenLastCalledWith(
-      "https://chatgpt.com/?temporary-chat=true",
-    );
+    expect(await candidate.openOrdinaryChat()).toEqual({ status: "opened" });
+    expect(surface.loadURL).toHaveBeenLastCalledWith("https://chatgpt.com/");
     expect(candidate.travelHistory(-1)).toBe(true);
     expect(history.goBack).toHaveBeenCalledOnce();
     expect(candidate.travelHistory(1)).toBe(false);
@@ -4980,22 +3139,7 @@ describe("ChatGPT embedded task surface", () => {
     candidate.dispose();
   });
 
-  it("opens a new ordinary chat at the home address", async () => {
-    const surface = embeddedSurface();
-    const candidate = new ChatGptRoute({
-      homeUrl: "https://chatgpt.com/",
-      initialUrl: "https://chatgpt.com/c/original",
-      e2eOrigin: null,
-      parent: () => null,
-      surfaceFactory: (() => surface) as unknown as ChatGptRouteSurfaceFactory,
-    });
-    await candidate.open();
-    expect(await candidate.openOrdinaryChat()).toEqual({ status: "opened" });
-    expect(surface.loadURL).toHaveBeenLastCalledWith("https://chatgpt.com/");
-    candidate.dispose();
-  });
-
-  it("opens one committed temporary document before slow subresources finish", async () => {
+  it("opens one committed ordinary document before slow subresources finish", async () => {
     const surface = embeddedSurface();
     const candidate = new ChatGptRoute({
       homeUrl: "https://chatgpt.com/",
@@ -5017,7 +3161,7 @@ describe("ChatGPT embedded task surface", () => {
       });
     });
     try {
-      expect(await candidate.openTemporaryChat()).toEqual({ status: "opened" });
+      expect(await candidate.openOrdinaryChat()).toEqual({ status: "opened" });
       expect(surface.loadURL).toHaveBeenCalledTimes(2);
       expect(surface.webContents.listenerCount("dom-ready")).toBe(1);
     } finally {
@@ -5033,7 +3177,7 @@ describe("ChatGPT embedded task surface", () => {
     "retired",
     "protected",
   ] as const)(
-    "does not admit a %s temporary DOM while navigation stays pending",
+    "does not admit a %s ordinary DOM while navigation stays pending",
     async (kind) => {
       vi.useFakeTimers();
       const surface = embeddedSurface();
@@ -5082,7 +3226,7 @@ describe("ChatGPT embedded task surface", () => {
         });
       });
       try {
-        const opening = candidate.openTemporaryChat();
+        const opening = candidate.openOrdinaryChat();
         await vi.advanceTimersByTimeAsync(30_001);
         expect(await opening).toEqual({ status: "unreachable" });
         expect(surface.loadURL).toHaveBeenCalledTimes(2);
@@ -5122,31 +3266,6 @@ describe("ChatGPT embedded task surface", () => {
     expect(onConversationChanged).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it.each([
-    "Instant",
-    "6 Instant",
-    "GPT-6 Instant",
-    "GPT-6.1 Instant",
-    "Thinking effort\n6 Instant",
-  ])("recognizes the complete selected Instant label %s", (label) => {
-    expect(instantModelLabelPattern.test(label)).toBe(true);
-  });
-  it.each([
-    "Pro",
-    "6 Pro",
-    "Thinking",
-    "Instant Pro",
-    "Choose Instant",
-    "6 Instant extra",
-    "Thinking effort6 Instant",
-    "Thinking\n6 Instant",
-    "Thinking effort\n6 Pro",
-    "Thinking effort\n6 Thinking",
-    "Thinking effort\nInstant Pro",
-    "Thinking effort\nThinking effort\n6 Instant",
-  ])("refuses a different or ambiguous model label %s", (label) => {
-    expect(instantModelLabelPattern.test(label)).toBe(false);
-  });
   it("keeps the ordinary Dev document visible through full auth navigation", async () => {
     const surface = embeddedSurface();
     const candidate = new ChatGptRoute({
@@ -7320,425 +5439,6 @@ describe("ChatGPT in-page navigation guard (S35-H2-4)", () => {
   });
 });
 
-describe("candidate public source route (synthetic observations)", () => {
-  const semanticProbe = (terminal: boolean, text = "**Hello** 👋") => ({
-    assistantCount: 1,
-    assistantCharacters: 0,
-    assistantText: "",
-    userCount: 1,
-    turnUserId: "u",
-    turnAssistantId: "a",
-    busy: !terminal,
-    sendVisible: terminal,
-    signInVisible: false,
-    errorVisible: false,
-    publicFrame: {
-      userId: "u",
-      terminal,
-      messages: [{ id: "a", text, channel: "answer", complete: terminal }],
-    },
-  });
-
-  const executor = () =>
-    vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true });
-  it("sends Markdown once and never also delivers text deltas", async () => {
-    const execute = executor()
-      .mockResolvedValueOnce(semanticProbe(false))
-      .mockResolvedValueOnce(semanticProbe(true));
-    const items: unknown[] = [];
-    const delta = vi.fn();
-    const candidate = streamingTaskRoute(
-      execute,
-      1000,
-      { running: false },
-      "message-anchors-v1",
-    );
-    expect(
-      await candidate.runReadonlyTask("hello", [], {
-        onVisibleItem: (item) => {
-          items.push(item);
-        },
-        onTextDelta: delta,
-      }),
-    ).toMatchObject({
-      state: "completed",
-      outputText: "**Hello** 👋",
-      deltaCount: 1,
-      turnUserId: "u",
-      turnAssistantId: "a",
-    });
-    expect(items).toEqual([
-      { id: "a", sequence: 1, channel: "answer", text: "**Hello** 👋" },
-    ]);
-    expect(delta).not.toHaveBeenCalled();
-  });
-  it("public status and commentary arrive while the answer remains pending", async () => {
-    const pending = {
-      ...semanticProbe(false),
-      publicFrame: {
-        userId: "u",
-        terminal: false,
-        messages: [
-          { id: "a", channel: "status", text: "Searching", complete: true },
-          {
-            id: "b",
-            channel: "commentary",
-            text: "Checking",
-            complete: true,
-          },
-          { id: "c", channel: "answer", text: "Partial", complete: false },
-        ],
-      },
-    };
-    let finalRead = false;
-    const execute = executor()
-      .mockResolvedValueOnce(pending)
-      .mockImplementationOnce(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 520));
-        return pending;
-      })
-      .mockImplementationOnce(async () => {
-        finalRead = true;
-        return {
-          ...semanticProbe(true),
-          publicFrame: {
-            userId: "u",
-            terminal: true,
-            messages: [
-              ...pending.publicFrame.messages.slice(0, 2),
-              {
-                id: "c",
-                channel: "answer",
-                text: "**Done** 👋",
-                complete: true,
-              },
-            ],
-          },
-        };
-      });
-    const observations: { channel: string; finalRead: boolean }[] = [];
-    const candidate = streamingTaskRoute(
-      execute,
-      2000,
-      { running: false },
-      "message-anchors-v1",
-    );
-    expect(
-      await candidate.runReadonlyTask("hello", [], {
-        onVisibleItem: (item) => {
-          observations.push({ channel: item.channel, finalRead });
-        },
-      }),
-    ).toMatchObject({
-      state: "completed",
-      outputText: "**Done** 👋",
-      deltaCount: 3,
-    });
-    expect(observations).toEqual([
-      { channel: "status", finalRead: false },
-      { channel: "commentary", finalRead: false },
-      { channel: "answer", finalRead: true },
-    ]);
-  });
-  it.each(["throw", "cancel"] as const)(
-    "preserves the acknowledged answer prefix on %s during batch delivery",
-    async (failure) => {
-      const execute = executor().mockResolvedValueOnce({
-        ...semanticProbe(true),
-        publicFrame: {
-          userId: "u",
-          terminal: true,
-          messages: [
-            { id: "a", channel: "answer", text: "A", complete: true },
-            { id: "b", channel: "answer", text: "B", complete: true },
-          ],
-        },
-      });
-      const candidate = streamingTaskRoute(
-        execute,
-        1000,
-        { running: false },
-        "message-anchors-v1",
-      );
-      let delivered = 0;
-      expect(
-        await candidate.runReadonlyTask("hello", [], {
-          onVisibleItem: async () => {
-            if (++delivered === 2) throw new Error("delivery refused");
-            if (failure === "cancel") await candidate.cancelActiveTask();
-          },
-        }),
-      ).toMatchObject({
-        state: "outcome_unknown",
-        deltaCount: 1,
-        outputText: "A",
-        observedCharacters: 1,
-      });
-    },
-  );
-  it("missing qualified frame is unknown without legacy fallback", async () => {
-    const execute = executor().mockResolvedValueOnce({
-      ...semanticProbe(true),
-      publicFrame: undefined,
-      assistantText: "legacy",
-    });
-    const onTextDelta = vi.fn();
-    const candidate = streamingTaskRoute(
-      execute,
-      1000,
-      { running: false },
-      "message-anchors-v1",
-    );
-    expect(
-      await candidate.runReadonlyTask("hello", [], {
-        onVisibleItem: vi.fn(),
-        onTextDelta,
-      }),
-    ).toMatchObject({ state: "outcome_unknown" });
-    expect(onTextDelta).not.toHaveBeenCalled();
-  });
-  it("cancellation during delivery prevents completion", async () => {
-    const execute = answerCancelScripts(
-      executor().mockResolvedValueOnce(semanticProbe(true)),
-    );
-    const candidate = streamingTaskRoute(
-      execute,
-      1000,
-      { running: false },
-      "message-anchors-v1",
-    );
-    expect(
-      await candidate.runReadonlyTask("hello", [], {
-        onVisibleItem: async () => {
-          await candidate.cancelActiveTask();
-        },
-      }),
-    ).toMatchObject({ state: "outcome_unknown" });
-  });
-  it("a broken display observer cannot complete", async () => {
-    const execute = executor().mockResolvedValueOnce(semanticProbe(true));
-    const candidate = streamingTaskRoute(
-      execute,
-      1000,
-      { running: false },
-      "message-anchors-v1",
-    );
-    expect(
-      await candidate.runReadonlyTask("hello", [], {
-        onVisibleItem: () => {
-          throw new Error("display closed");
-        },
-      }),
-    ).toMatchObject({ state: "outcome_unknown" });
-  });
-});
-
-describe("serialized task probe correlation (synthetic DOM)", () => {
-  class Message {
-    readonly parentElement = null;
-    constructor(
-      readonly id: string,
-      readonly role: string,
-      readonly innerText: string,
-      readonly hidden = false,
-    ) {}
-    getAttribute(name: string) {
-      return name === "data-message-id"
-        ? this.id
-        : name === "data-message-author-role"
-          ? this.role
-          : null;
-    }
-    closest(selector: string) {
-      return selector === "[data-message-id]" ? this : null;
-    }
-    getBoundingClientRect() {
-      return { width: 100, height: 30 };
-    }
-  }
-  const probe = (
-    messages: Message[],
-    userId: string | null,
-    assistantId: string | null = null,
-    options: Readonly<{
-      baseline?: readonly string[];
-      appName?: string;
-      semantic?: boolean;
-    }> = {},
-  ) =>
-    vm.runInNewContext(
-      taskProbeScript(
-        "same prompt",
-        options.baseline ?? [],
-        {
-          semantic: options.semantic ?? false,
-          userId,
-          assistantId,
-        },
-        options.appName,
-      ),
-      {
-        HTMLElement: Message,
-        getComputedStyle: () => ({ display: "block", visibility: "visible" }),
-        document: {
-          querySelector: () => null,
-          querySelectorAll: (selector: string) =>
-            selector ===
-            '[data-message-author-role="user"],[data-message-author-role="assistant"]'
-              ? messages
-              : selector === '[data-message-author-role="user"]'
-                ? messages.filter((message) => message.role === "user")
-                : [],
-        },
-      },
-    );
-  for (const semantic of [false, true]) {
-    const options = { appName: "Farol Dev", semantic };
-    it(`keeps the exact app-prefix match with source identity, semantic=${semantic}`, () => {
-      expect(
-        probe(
-          [new Message("u1", "user", "Farol Dev\nsame prompt")],
-          null,
-          null,
-          options,
-        ),
-      ).toMatchObject({ turnUserId: "u1" });
-    });
-    it(`refuses ambiguous app-prefixed new messages, semantic=${semantic}`, () => {
-      expect(() =>
-        probe(
-          [
-            new Message("u1", "user", "Farol Dev same prompt"),
-            new Message("u2", "user", "Farol Dev same prompt"),
-          ],
-          null,
-          null,
-          options,
-        ),
-      ).toThrow("CHATGPT_PUBLIC_USER_AMBIGUOUS");
-    });
-    it(`does not mistake the baseline app-prefixed message for a new reply, semantic=${semantic}`, () => {
-      expect(
-        probe(
-          [
-            new Message("old", "user", "Farol Dev same prompt"),
-            new Message("new", "user", "Farol Dev same prompt"),
-          ],
-          null,
-          null,
-          { ...options, baseline: ["old"] },
-        ),
-      ).toMatchObject({ turnUserId: "new" });
-    });
-    it(`resumes the retained app-prefixed user instead of another text match, semantic=${semantic}`, () => {
-      expect(
-        probe(
-          [
-            new Message("old", "user", "Farol Dev same prompt"),
-            new Message("new", "user", "Farol Dev same prompt"),
-          ],
-          "old",
-          null,
-          { ...options, baseline: ["old"] },
-        ),
-      ).toMatchObject({ turnUserId: "old" });
-      expect(
-        probe(
-          [new Message("new", "user", "Farol Dev same prompt")],
-          "old",
-          null,
-          options,
-        ),
-      ).toMatchObject({ turnUserId: null });
-    });
-    it(`does not accept a different, absent or hidden app-prefix match, semantic=${semantic}`, () => {
-      for (const text of [
-        "Farol Other same prompt",
-        "Farol Dev Other same prompt",
-      ]) {
-        expect(
-          probe([new Message("u1", "user", text)], null, null, options),
-        ).toMatchObject({ turnUserId: null });
-      }
-      expect(
-        probe(
-          [new Message("u1", "user", "Farol Dev same prompt")],
-          null,
-          null,
-          { semantic },
-        ),
-      ).toMatchObject({ turnUserId: null });
-      expect(
-        probe(
-          [new Message("u1", "user", "Farol Dev same prompt", true)],
-          null,
-          null,
-          options,
-        ),
-      ).toMatchObject({ turnUserId: null });
-    });
-  }
-
-  it("refuses duplicate matching new prompts rather than choosing the newest turn", () => {
-    expect(() =>
-      probe(
-        [
-          new Message("u1", "user", "same prompt"),
-          new Message("u2", "user", "same prompt"),
-        ],
-        null,
-      ),
-    ).toThrow("CHATGPT_PUBLIC_USER_AMBIGUOUS");
-  });
-  it("resolves the exact retained user and stops at the next user", () => {
-    expect(
-      probe(
-        [
-          new Message("u1", "user", "same prompt"),
-          new Message("a1", "assistant", "owned"),
-          new Message("u2", "user", "same prompt"),
-          new Message("a2", "assistant", "other"),
-        ],
-        "u1",
-      ),
-    ).toMatchObject({
-      turnUserId: "u1",
-      turnAssistantId: "a1",
-      assistantText: "owned",
-    });
-  });
-  it("does not manufacture a retained assistant ID when the actual legacy source changed", () => {
-    expect(
-      probe(
-        [
-          new Message("u1", "user", "same prompt"),
-          new Message("replacement", "assistant", "other"),
-        ],
-        "u1",
-        "a1",
-      ),
-    ).toMatchObject({ turnAssistantId: "replacement" });
-  });
-  it("never uses a different prompt match when the retained user is virtualized", () => {
-    expect(
-      probe(
-        [
-          new Message("u2", "user", "same prompt"),
-          new Message("a2", "assistant", "other"),
-        ],
-        "u1",
-      ),
-    ).toMatchObject({
-      turnUserId: null,
-      turnAssistantId: null,
-      assistantText: "",
-    });
-  });
-});
-
 describe("per-operation NEW app verification target", () => {
   it.each(["missing", "ambiguous", "conflict", "draft_present"] as const)(
     "fails closed for %s without typing or sending",
@@ -7749,7 +5449,6 @@ describe("per-operation NEW app verification target", () => {
         "local fixture",
         [],
         {},
-        "ordinary",
         { name: "NEW fixture" },
       );
       expect(result.state).toBe("failed_before_submit");
@@ -7766,9 +5465,14 @@ describe("per-operation NEW app verification target", () => {
     const execute = vi.fn();
     const candidate = devTaskRoute(execute);
     expect(
-      await candidate.runReadonlyTask("local fixture", [], {}, "ordinary", {
-        name: "NEW\nfixture",
-      }),
+      await candidate.runReadonlyTask(
+        "local fixture",
+        [],
+        {},
+        {
+          name: "NEW\nfixture",
+        },
+      ),
     ).toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_APP_TARGET_INVALID",
@@ -7784,9 +5488,14 @@ describe("per-operation NEW app verification target", () => {
       .mockResolvedValueOnce({ state: "blocked", reason: "missing" });
     const candidate = devTaskRoute(execute);
     expect(
-      await candidate.runReadonlyTask("local fixture", [], {}, "ordinary", {
-        name: "NEW fixture",
-      }),
+      await candidate.runReadonlyTask(
+        "local fixture",
+        [],
+        {},
+        {
+          name: "NEW fixture",
+        },
+      ),
     ).toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_APP_SELECTION_LOST",
@@ -7820,13 +5529,9 @@ describe("submit window across the pre-Send awaits", () => {
       .mockResolvedValueOnce({ activated: true });
     const intent = vi.fn();
     await expect(
-      devTaskRoute(execute).runReadonlyTask(
-        prompt,
-        [],
-        observer(intent),
-        "ordinary",
-        { name: "Farol DEV" },
-      ),
+      devTaskRoute(execute).runReadonlyTask(prompt, [], observer(intent), {
+        name: "Farol DEV",
+      }),
     ).resolves.toMatchObject({ state: "send_requested", code: null });
     expect(intent).toHaveBeenCalledOnce();
     expect(sendScripts(execute)).toHaveLength(1);
@@ -7843,13 +5548,9 @@ describe("submit window across the pre-Send awaits", () => {
       jumpMonotonicClock(6_000);
     });
     await expect(
-      devTaskRoute(execute).runReadonlyTask(
-        prompt,
-        [],
-        observer(intent),
-        "ordinary",
-        { name: "Farol DEV" },
-      ),
+      devTaskRoute(execute).runReadonlyTask(prompt, [], observer(intent), {
+        name: "Farol DEV",
+      }),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_SUBMIT_UNAVAILABLE",
@@ -7872,13 +5573,9 @@ describe("submit window across the pre-Send awaits", () => {
       .mockResolvedValue({ activated: true });
     const intent = vi.fn();
     await expect(
-      devTaskRoute(execute).runReadonlyTask(
-        prompt,
-        [],
-        observer(intent),
-        "ordinary",
-        { name: "Farol DEV" },
-      ),
+      devTaskRoute(execute).runReadonlyTask(prompt, [], observer(intent), {
+        name: "Farol DEV",
+      }),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_SUBMIT_UNAVAILABLE",
@@ -7896,7 +5593,7 @@ describe("a Send the runner refuses to issue", () => {
       String(script).includes("send.click()"),
     );
   const unsentRoute = (execute: ReturnType<typeof vi.fn>) =>
-    streamingTaskRoute(execute, 1_000);
+    timedTaskRoute(execute, 1_000);
 
   it("is failed_before_submit when the intent write returns after the overall deadline but inside the submit window", async () => {
     const execute = vi
@@ -7998,7 +5695,7 @@ describe("a Send the runner refuses to issue", () => {
       .mockResolvedValueOnce(prepared)
       .mockResolvedValue({ activated: true });
     // A 30 s task deadline: only the 5 s submit window has passed.
-    const candidate = streamingTaskRoute(execute, 30_000);
+    const candidate = timedTaskRoute(execute, 30_000);
     let armed = false;
     const webContents = Reflect.get(
       Reflect.get(candidate, "routeWindow") as object,
@@ -8061,7 +5758,7 @@ describe("a Send the runner refuses to issue", () => {
     expect(sendScripts(execute)).toHaveLength(1);
   });
 
-  it("stays outcome_unknown when the page moves while the Send script runs", async () => {
+  it("keeps a confirmed click when the page moves while the Send script runs", async () => {
     const candidate = unsentRoute(
       vi
         .fn()
@@ -8078,8 +5775,8 @@ describe("a Send the runner refuses to issue", () => {
     await expect(
       candidate.runReadonlyTask("fixture prompt"),
     ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_PAGE_LOST",
+      state: "send_requested",
+      code: null,
     });
   });
 });
@@ -8103,14 +5800,11 @@ describe("Ping prepared composer handoff", () => {
           ping: true,
           onDispatchIntent: intent,
         },
-        "ordinary",
         { name: "Farol DEV" },
       ),
     ).resolves.toMatchObject({
       state: "send_requested",
       code: null,
-      deltaCount: 0,
-      observedCharacters: 0,
     });
     expect(intent).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledTimes(4);
@@ -8139,7 +5833,6 @@ describe("Ping prepared composer handoff", () => {
             ping: true,
             onDispatchIntent: intent,
           },
-          "ordinary",
           { name: "Farol DEV" },
         ),
       ).resolves.toMatchObject({
@@ -8164,9 +5857,14 @@ describe("Ping prepared composer handoff", () => {
     const candidate = devTaskRoute(execute);
 
     await expect(
-      candidate.runReadonlyTask(prompt, [], { ping: true }, "ordinary", {
-        name: "Farol DEV",
-      }),
+      candidate.runReadonlyTask(
+        prompt,
+        [],
+        { ping: true },
+        {
+          name: "Farol DEV",
+        },
+      ),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
@@ -8174,22 +5872,10 @@ describe("Ping prepared composer handoff", () => {
     expect(execute).toHaveBeenCalledTimes(4);
     const activation = execute.mock.calls[3]![0] as string;
     expect(activation).toBe(
-      activateTaskScript(
-        "https://chatgpt.com/",
-        "Farol DEV",
-        false,
-        false,
-        snapshot,
-      ),
+      activateTaskScript("https://chatgpt.com/", "Farol DEV", snapshot),
     );
     expect(activation).not.toBe(
-      activateTaskScript(
-        "https://chatgpt.com/",
-        "Farol DEV",
-        false,
-        false,
-        prompt,
-      ),
+      activateTaskScript("https://chatgpt.com/", "Farol DEV", prompt),
     );
   });
 
@@ -8213,7 +5899,6 @@ describe("Ping prepared composer handoff", () => {
         "owned manual test prompt",
         [],
         { ping: true, onDispatchIntent: dispatchIntent },
-        "ordinary",
         { name: "Farol DEV" },
       ),
     ).resolves.toMatchObject({
@@ -8227,118 +5912,6 @@ describe("Ping prepared composer handoff", () => {
         (script as string).includes("send.click()"),
       ),
     ).toBe(false);
-  });
-});
-
-// A page that verifies and stops the Cancel's own scripts, and answers every
-// other script as `execute` does: a Cancel only ends a sent turn once the page
-// answered that its Stop was activated.
-function answerCancelScripts(execute: ReturnType<typeof vi.fn>) {
-  return vi.fn((script: string, ...rest: unknown[]): Promise<unknown> => {
-    if (script.includes("bound: true"))
-      return Promise.resolve({ bound: true, path: "/" });
-    if (script.includes("stop.click()"))
-      return Promise.resolve({ activated: true });
-    return (execute as (...args: unknown[]) => Promise<unknown>)(
-      script,
-      ...rest,
-    );
-  });
-}
-
-describe("a sent connector turn without an answer", () => {
-  function fixture(activation: unknown = { activated: true }) {
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce({ state: "bound" })
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ state: "bound" })
-      .mockImplementationOnce(async () => {
-        if (activation instanceof Error) throw activation;
-        return activation;
-      })
-      .mockResolvedValue({
-        assistantCount: 1,
-        assistantCharacters: 0,
-        assistantText: "",
-        userCount: 1,
-        turnUserId: "user-current",
-        turnAssistantId: "assistant-current",
-        busy: true,
-        sendVisible: false,
-        signInVisible: false,
-        errorVisible: false,
-      });
-    const candidate = streamingTaskRoute(execute, 50);
-    Reflect.set(
-      candidate,
-      "prepareTemporaryInstantProfile",
-      vi.fn(async () => null),
-    );
-    return { execute, candidate };
-  }
-
-  describe("a post-submit probe that reaches the observation deadline", () => {
-    beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
-    const sends = (execute: ReturnType<typeof vi.fn>) =>
-      execute.mock.calls.filter(([script]) =>
-        String(script).includes("send.click()"),
-      ).length;
-    const run = (candidate: ChatGptRoute) =>
-      candidate.runReadonlyTask(
-        "connection fixture",
-        [],
-        {},
-        "temporary-instant",
-        { name: "NEW fixture" },
-      );
-
-    it("reports a stalled probe as a timeout and never sends again", async () => {
-      const { execute, candidate } = fixture();
-      execute.mockImplementation(() => new Promise(() => undefined));
-      const running = run(candidate);
-      await vi.advanceTimersByTimeAsync(200);
-      expect(await running).toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-      expect(sends(execute)).toBe(1);
-      expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-    });
-
-    it("reports a rejection the clock has already passed as a timeout", async () => {
-      const { execute, candidate } = fixture();
-      let fail!: (error: Error) => void;
-      execute.mockImplementation(
-        () =>
-          new Promise<unknown>((_resolve, reject) => {
-            fail = reject;
-          }),
-      );
-      const running = run(candidate);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(execute).toHaveBeenCalledTimes(5);
-      jumpMonotonicClock(50);
-      fail(new Error("script failed"));
-      expect(await running).toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-      expect(sends(execute)).toBe(1);
-    });
-
-    it("keeps a rejection before the deadline classified as an error", async () => {
-      const { execute, candidate } = fixture();
-      execute.mockImplementation(() => Promise.reject(new Error("early")));
-      const running = run(candidate);
-      await vi.advanceTimersByTimeAsync(10);
-      expect(await running).toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_ERROR",
-      });
-      expect(sends(execute)).toBe(1);
-    });
   });
 });
 
@@ -8913,66 +6486,19 @@ describe("reading the composer before Ping navigates", () => {
   });
 });
 
-describe("the profile of a temporary turn", () => {
-  it("refuses a turn whose preparation refused", async () => {
-    const candidate = devTaskRoute(
-      vi.fn(async (script: string) =>
-        script.includes("const running = [")
-          ? { running: false }
-          : { state: "bound" },
-      ),
-    );
-    Reflect.set(
-      candidate,
-      "prepareTemporaryInstantProfile",
-      async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-    );
-    vi.spyOn(candidate, "observe").mockResolvedValue({
-      state: "authenticated",
-      code: null,
-    });
-    await expect(
-      candidate.runReadonlyTask("task", [], {}, "temporary-instant", {
-        name: "Farol DEV",
-      }),
-    ).resolves.toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-    });
-  });
-});
-
 describe("ChatGPT route cancellation binding", () => {
   const ROUTE_TASK_TIMEOUT_MS = 5_000;
-  // A turn its Cancel does not end runs on until its own task deadline. Moving
-  // the monotonic clock past that deadline ends it the same way, at its next
-  // poll, instead of after five real seconds. Call it once per test.
-  const outliveTaskDeadline = (): void =>
-    jumpMonotonicClock(ROUTE_TASK_TIMEOUT_MS + 1);
   const GPT = "https://chatgpt.com/g/g-example/c/gpt-0000-aaaa";
-  const pendingProbe = {
-    assistantCount: 1,
-    assistantCharacters: 0,
-    assistantText: "",
-    userCount: 1,
-    turnUserId: "user-current",
-    turnAssistantId: "assistant-current",
-    busy: true,
-    sendVisible: false,
-    signInVisible: false,
-    errorVisible: false,
-  };
 
   function routeWith(
     execute: ReturnType<typeof vi.fn>,
     extra: Partial<ChatGptRouteOptions>,
   ) {
     let url = "https://chatgpt.com/";
-    const candidate = streamingTaskRoute(
+    const candidate = timedTaskRoute(
       execute,
       ROUTE_TASK_TIMEOUT_MS,
       { running: false },
-      undefined,
       extra,
     );
     const contents = Reflect.get(candidate, "routeWindow").webContents;
@@ -9007,29 +6533,33 @@ describe("ChatGPT route cancellation binding", () => {
     };
   }
 
-  // A turn that has been sent from the home page and is still being read.
+  // A turn that has been sent from the home page and is waiting for the acknowledgement.
   async function turnInFlight() {
+    let settle!: (answer: unknown) => void;
     const execute = vi
       .fn()
       .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(pendingProbe);
+      .mockReturnValueOnce(new Promise((resolve) => (settle = resolve)));
+    execute.mockImplementation(async (script: string) => {
+      if (script.includes("bound: true"))
+        return { bound: true, path: contents.getURL().replace(/\/$/, "") };
+      if (script.includes("stop.click()")) return { activated: true };
+      return { running: false };
+    });
     const { candidate, setUrl, marks } = routeWith(execute, {});
+    const contents = Reflect.get(candidate, "routeWindow").webContents;
     const turn = candidate.runReadonlyTask("hello");
     await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
+      expect(execute.mock.calls.length).toBeGreaterThanOrEqual(2),
     );
     return {
       candidate,
       execute,
       turn,
+      settle,
       marks,
-      moveTo: async (next: string) => {
+      moveTo: (next: string) => {
         setUrl(next);
-        const seen = execute.mock.calls.length;
-        await vi.waitFor(() =>
-          expect(execute.mock.calls.length).toBeGreaterThan(seen + 1),
-        );
       },
       bindScripts: () =>
         execute.mock.calls
@@ -9055,7 +6585,7 @@ describe("ChatGPT route cancellation binding", () => {
     // The epoch it was taken for reaches the page as ever.
     await h.candidate.cancelActiveTask(ticket);
     expect(h.bindScripts()).toHaveLength(1);
-    outliveTaskDeadline();
+    h.settle({ activated: true });
     await h.turn;
   });
 
@@ -9179,9 +6709,9 @@ describe("ChatGPT route cancellation binding", () => {
 
   it("binds the page shown at Cancel", async () => {
     const h = await turnInFlight();
-    await h.moveTo(GPT);
+    h.moveTo(GPT);
     await h.candidate.cancelActiveTask();
-    outliveTaskDeadline();
+    h.settle({ activated: true });
     await h.turn;
     expect(h.bindScripts()).toHaveLength(1);
     expect(h.bindScripts()[0]).toContain(JSON.stringify(GPT));
@@ -9377,18 +6907,22 @@ describe("ChatGPT route cancellation binding", () => {
     const executeJavaScript = vi.fn(
       (_script: string) => new Promise<unknown>(() => undefined),
     );
+    let settle!: (answer: unknown) => void;
     const execute = vi
       .fn()
       .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(pendingProbe);
+      .mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
+      .mockImplementation(async (script: string) =>
+        script.includes("bound: true")
+          ? { bound: true, path: "/" }
+          : { activated: true },
+      );
     const { candidate } = routeWith(execute, {});
     const first = candidate.runReadonlyTask("first");
     await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
+      expect(execute.mock.calls.length).toBeGreaterThanOrEqual(2),
     );
-    await candidate.cancelActiveTask();
-    outliveTaskDeadline();
+    settle({ activated: true });
     await first;
     expect(candidate.pageTurnEpoch()).toBe(1);
     Reflect.get(candidate, "routeWindow").webContents.executeJavaScript =
@@ -9404,7 +6938,7 @@ describe("ChatGPT route cancellation binding", () => {
   it("never binds a document that replaced the one a Cancel started on, at the same address", async () => {
     // The route's physical document generation advances on every full
     // navigation and reload, and a reload keeps the path.
-    const execute = vi.fn().mockResolvedValue(pendingProbe);
+    const execute = vi.fn();
     const { candidate } = routeWith(execute, {});
     const contents = Reflect.get(candidate, "routeWindow").webContents;
     const inner = contents.executeJavaScript;
@@ -9435,18 +6969,18 @@ describe("ChatGPT route cancellation binding", () => {
     // The Cancel's bind never answers, so it is still pending when the next
     // turn begins: that turn must mark the page, or the Cancel's queued
     // scripts would find the epoch they were sent for.
+    let settle!: (value: unknown) => void;
     let prepareCalls = 0;
     const execute = vi.fn((script: string) => {
       if (script.includes("bound: true")) return new Promise(() => undefined);
       prepareCalls += 1;
       if (prepareCalls === 1) return Promise.resolve(prepared);
-      if (prepareCalls === 2) return Promise.resolve({ activated: true });
-      return Promise.resolve(pendingProbe);
+      return new Promise((resolve) => (settle = resolve));
     });
     const { candidate, marks, order } = routeWith(execute, {});
     const first = candidate.runReadonlyTask("first");
     await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
+      expect(execute.mock.calls.length).toBeGreaterThanOrEqual(2),
     );
     expect(
       Reflect.get(Reflect.get(candidate, "turns"), "activeTurn").epoch,
@@ -9455,7 +6989,7 @@ describe("ChatGPT route cancellation binding", () => {
     // No Cancel, no mark: an ordinary turn adds no page traffic.
     expect(marks).toEqual([]);
     const cancel = candidate.cancelActiveTask();
-    outliveTaskDeadline();
+    settle({ activated: true });
     await first;
     // The Cancel ended the first turn as it started and is still waiting on
     // its bind. The successor begins now, in the same document.
@@ -9478,7 +7012,7 @@ describe("ChatGPT route cancellation binding", () => {
   it("leaves no mark in the page of a turn with no other turn's Cancel pending", async () => {
     const h = await turnInFlight();
     await h.candidate.cancelActiveTask();
-    outliveTaskDeadline();
+    h.settle({ activated: true });
     await h.turn;
     expect(h.marks).toEqual([]);
   });
@@ -9489,142 +7023,12 @@ describe("ChatGPT route cancellation binding", () => {
       Reflect.get(Reflect.get(h.candidate, "turns"), "activeTurn"),
     ).not.toBeNull();
     await h.candidate.cancelActiveTask();
-    outliveTaskDeadline();
+    h.settle({ activated: true });
     await h.turn;
     expect(
       Reflect.get(Reflect.get(h.candidate, "turns"), "activeTurn"),
     ).toBeNull();
     // "No turn" is never an epoch of its own.
     expect(h.candidate.pageTurnEpoch()).toBe(1);
-  });
-});
-
-describe("ordinary post-submit response polling at its observation deadline", () => {
-  const TIMEOUT_MS = 1_000;
-  const input = "reply once";
-
-  // Every clock is fake, so each case moves time explicitly.
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  const submitted = () =>
-    vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true });
-  const sends = (execute: ReturnType<typeof vi.fn>) =>
-    execute.mock.calls.filter(([script]) =>
-      String(script).includes("send.click()"),
-    ).length;
-  const timeoutOutcome = {
-    state: "outcome_unknown",
-    code: "CHATGPT_TASK_TIMEOUT",
-  } as const;
-
-  it("reports a stalled probe as a timeout, never replays Send, and releases the route", async () => {
-    const execute = submitted().mockImplementation(
-      () => new Promise<unknown>(() => undefined),
-    );
-    const candidate = streamingTaskRoute(execute, TIMEOUT_MS);
-    const running = candidate.runReadonlyTask(input);
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1);
-    expect(await running).toMatchObject(timeoutOutcome);
-    expect(execute).toHaveBeenCalledTimes(3);
-    expect(sends(execute)).toBe(1);
-    expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-  });
-
-  it("reports a script rejection the clock has already passed as a timeout", async () => {
-    let fail!: (error: Error) => void;
-    const execute = submitted().mockImplementation(
-      () =>
-        new Promise<unknown>((_resolve, reject) => {
-          fail = reject;
-        }),
-    );
-    const candidate = streamingTaskRoute(execute, TIMEOUT_MS);
-    const running = candidate.runReadonlyTask(input);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(execute).toHaveBeenCalledTimes(3);
-    // The page script fails after the deadline but before the timer callback.
-    jumpMonotonicClock(TIMEOUT_MS);
-    fail(new Error("script failed"));
-    expect(await running).toMatchObject(timeoutOutcome);
-    expect(sends(execute)).toBe(1);
-  });
-
-  it("reports a synchronous throw the clock has already passed as a timeout", async () => {
-    const execute = submitted().mockImplementation(() => {
-      jumpMonotonicClock(TIMEOUT_MS);
-      throw new Error("script threw");
-    });
-    const candidate = streamingTaskRoute(execute, TIMEOUT_MS);
-    expect(await candidate.runReadonlyTask(input)).toMatchObject(
-      timeoutOutcome,
-    );
-    expect(execute).toHaveBeenCalledTimes(3);
-    expect(sends(execute)).toBe(1);
-  });
-
-  it("never completes from a final stable probe that answers after the deadline", async () => {
-    let release!: (value: unknown) => void;
-    const answer = (terminal: boolean) => ({
-      assistantCount: 1,
-      assistantCharacters: 7,
-      assistantText: "Summary",
-      userCount: 1,
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-      busy: !terminal,
-      sendVisible: terminal,
-      signInVisible: false,
-      errorVisible: false,
-    });
-    const execute = submitted()
-      .mockResolvedValueOnce(answer(false))
-      .mockResolvedValueOnce(answer(true))
-      .mockResolvedValueOnce(answer(true))
-      .mockImplementationOnce(
-        () =>
-          new Promise<unknown>((resolve) => {
-            release = resolve;
-          }),
-      );
-    const candidate = streamingTaskRoute(
-      execute,
-      TIMEOUT_MS,
-      { running: false },
-      undefined,
-      {
-        taskPollDelay: (ms) =>
-          new Promise<void>((resolve) => void setTimeout(resolve, ms)),
-      },
-    );
-    const settled = vi.fn();
-    const running = candidate.runReadonlyTask(input).then((value) => {
-      settled(value);
-      return value;
-    });
-    await vi.advanceTimersByTimeAsync(10);
-    expect(execute).toHaveBeenCalledTimes(6);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
-    release(answer(true));
-    expect(await running).toMatchObject(timeoutOutcome);
-    expect(sends(execute)).toBe(1);
-  });
-
-  it("keeps a rejection before the deadline classified as an error", async () => {
-    const execute = submitted().mockImplementation(() =>
-      Promise.reject(new Error("early")),
-    );
-    const candidate = streamingTaskRoute(execute, TIMEOUT_MS);
-    const running = candidate.runReadonlyTask(input);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(await running).toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_ERROR",
-    });
-    expect(sends(execute)).toBe(1);
   });
 });

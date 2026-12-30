@@ -29,7 +29,6 @@ export type TaskRoutesPorts<Route> = Readonly<{
     taskId: string,
   ) => NonNullable<ChatGptRouteOptions["surfaceFactory"]>;
   openRoute: (options: ChatGptRouteOptions) => Route;
-  writeStderr: (text: string) => void;
   env: Readonly<Record<string, string | undefined>>;
 }>;
 
@@ -47,7 +46,6 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
     chatGptWindowPresentationOption,
     liveChatGptSurfaceFactory,
     openRoute,
-    writeStderr,
     env,
   } = ports;
 
@@ -63,13 +61,6 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
               options.title ?? `ChatGPT · ${activeDesktopIdentity.displayName}`,
           }
         : {}),
-      onProfilePreparationDiagnostic: (diagnostic) => {
-        if (runtimeEnvironment === "dev")
-          writeStderr(
-            `FAROL_PROFILE_PREPARATION_DIAGNOSTIC ${JSON.stringify(diagnostic)}\n`,
-          );
-        options.onProfilePreparationDiagnostic?.(diagnostic);
-      },
       onDisposed: () => managedChatGptRoutes.delete(route),
     });
     managedChatGptRoutes.add(route);
@@ -121,7 +112,7 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
       onConversationChanged: recordConversationUrl,
       onTaskActivityChanged: recordTaskActivity,
       ...(env.FAROL_E2E === "1" && chatGptE2eOrigin() !== null
-        ? { taskTimeoutMs: 5_000, taskPollMs: 50 }
+        ? { taskTimeoutMs: 5_000 }
         : {}),
     });
   }

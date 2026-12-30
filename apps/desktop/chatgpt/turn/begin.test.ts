@@ -23,7 +23,7 @@ function begun(observe: () => Promise<unknown> = async () => ({})) {
     prompt: "hello",
     attachments: [],
     observer: {},
-    profile: "ordinary",
+
     appTarget: undefined,
     local: { cancelled: false },
   } satisfies TurnCall;

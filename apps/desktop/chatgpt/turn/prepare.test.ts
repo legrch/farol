@@ -38,7 +38,6 @@ function preparing(
       prompt: "hello",
       attachments: [],
       observer: { ping: over.states !== undefined || over.url !== undefined },
-      profile: "ordinary",
     },
     route: {
       options: { homeUrl: URL },

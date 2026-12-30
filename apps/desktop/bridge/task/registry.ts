@@ -4,9 +4,14 @@ import {
   ProductTaskSchema,
   ProductTasksStateSchema,
   type ProductTask,
-  type ProductTaskContext,
   type ProductTasksState,
 } from "../../ipc/task/task.ts";
+import type {
+  RegistryAnswer,
+  TaskFact,
+  TaskRef,
+  TaskTicket,
+} from "../../task/owner.ts";
 import { conversationAddressSchema } from "../../task/record.ts";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
@@ -32,35 +37,7 @@ import {
   type TaskRegistryTicket,
 } from "../wire.ts";
 
-/**
- * One command's answer. `refused` and `unavailable` certainly wrote nothing.
- * `unknown` may have: nothing here repeats it or calls it refused, and `seen`
- * is what one later read answered, which proves nothing durable. `later` is
- * there where only the wait for the answer ended: how the call ended, once Go
- * says so. It never settles where the engine is gone first.
- */
-export type RegistryAnswer<T> =
-  | Readonly<{ status: "done"; value: T }>
-  | Readonly<{ status: "refused"; code: string }>
-  | Readonly<{ status: "unavailable"; code: string }>
-  | Readonly<{
-      status: "unknown";
-      code: string;
-      seen: ProductTasksState | null;
-      later?: Promise<"done" | "refused" | "unavailable" | "unknown">;
-    }>;
-
-/** The task a command is about and the admission that made it. */
-export type TaskRef = Readonly<Pick<ProductTask, "taskId" | "turnId">>;
-
-/** One observed fact; `null` clears what the task holds. */
-export type TaskFact =
-  | Readonly<{ window: "opened" | "failed" }>
-  | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
-  | Readonly<{ conversation: string | null }>
-  | Readonly<{ context: ProductTaskContext | null }>;
-
-export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
+export type { RegistryAnswer, TaskFact, TaskRef, TaskTicket };
 
 // Calls the client may make without an answer having taken them.
 export const neverSent = new Set([

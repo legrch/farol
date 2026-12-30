@@ -439,7 +439,6 @@ export type TaskScriptDispatchGate = {
   revoked: boolean;
   dispatched: boolean;
   notAfter?: number;
-  onDispatched?: (() => void) | undefined;
 };
 
 export type TaskScriptRunner<Contents> = (
@@ -448,7 +447,7 @@ export type TaskScriptRunner<Contents> = (
   gesture: boolean,
   deadline: number,
   operationGeneration: number,
-  allowNavigationAfter?: boolean | "response",
+  allowNavigationAfter?: boolean,
   gate?: TaskScriptDispatchGate,
 ) => Promise<unknown>;
 
@@ -510,7 +509,6 @@ export function createTaskScriptRunner<Contents extends ObservedContents>(
       if (gate.revoked || (gate.notAfter !== undefined && now >= gate.notAfter))
         throw new TaskScriptNotDispatchedError("deadline");
       gate.dispatched = true;
-      gate.onDispatched?.();
     }
     {
       const value: unknown = await raceDeadline<unknown, never>(
@@ -523,14 +521,7 @@ export function createTaskScriptRunner<Contents extends ObservedContents>(
           throw new Error("ChatGPT task deadline exceeded");
         },
       );
-      // Response polling owns the allowed first in-place conversation transition.
-      // It still cannot adopt a replaced physical document or retired task.
-      if (
-        frame &&
-        (allowNavigationAfter === "response"
-          ? !samePhysicalDocument()
-          : !allowNavigationAfter && !sameDocument())
-      )
+      if (frame && !allowNavigationAfter && !sameDocument())
         throw new Error("ChatGPT task document unavailable");
       return value;
     }

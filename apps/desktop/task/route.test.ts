@@ -48,7 +48,6 @@ function build(
   const registry = new TestRegistry(5);
   const managed = new Set<Stand>();
   const opened: { options: ChatGptRouteOptions; route: Stand }[] = [];
-  const stderr: string[] = [];
   const surfaceRequests: string[] = [];
   const persist = vi.fn(() => Promise.resolve());
   const { owner } = remoteOwner({ registry, save: persist });
@@ -80,9 +79,6 @@ function build(
       opened.push({ options: routeOptions, route });
       return route;
     },
-    writeStderr: (text) => {
-      stderr.push(text);
-    },
     env: options.env ?? {},
   };
   return {
@@ -92,7 +88,6 @@ function build(
     owner,
     lifecycleOf,
     opened,
-    stderr,
     surfaceRequests,
     persist,
     subject: createTaskRoutes(ports),
@@ -102,9 +97,6 @@ function build(
 function managedOptions(
   extra: Readonly<{
     title?: string;
-    onProfilePreparationDiagnostic?: NonNullable<
-      ChatGptRouteOptions["onProfilePreparationDiagnostic"]
-    >;
   }> = {},
 ): ChatGptRouteOptions {
   return {
@@ -139,43 +131,6 @@ describe("managed route", () => {
     expect(options).not.toHaveProperty("title");
   });
 
-  it("writes the profile-preparation line only in dev and always forwards it", () => {
-    const diagnostic = {
-      stage: "picker",
-      code: "CHATGPT_INSTANT_MODEL_REQUIRED",
-      reason: "picker_not_opened",
-      elapsedMs: 12,
-      expectedTemporary: true,
-      logicalDocumentChanged: false,
-      physicalDocumentChanged: false,
-      urlChanged: false,
-      operationChanged: false,
-      surfaceChanged: false,
-      probe: null,
-      sliderReady: false,
-      sliderAtMinimum: false,
-    } as const;
-    for (const [runtime, lines] of [
-      [
-        "dev",
-        [
-          `FAROL_PROFILE_PREPARATION_DIAGNOSTIC ${JSON.stringify(diagnostic)}\n`,
-        ],
-      ],
-      ["owner-preview", []],
-      ["production", []],
-    ] as const) {
-      const subject = build({ runtime });
-      const forwarded = vi.fn();
-      subject.subject.managed(
-        managedOptions({ onProfilePreparationDiagnostic: forwarded }),
-      );
-      subject.opened[0]?.options.onProfilePreparationDiagnostic?.(diagnostic);
-      expect(subject.stderr, runtime).toEqual(lines);
-      expect(forwarded, runtime).toHaveBeenCalledExactlyOnceWith(diagnostic);
-    }
-  });
-
   it("tracks each route in the managed set until it is disposed", () => {
     const subject = build();
     const first = subject.subject.managed(managedOptions());
@@ -206,7 +161,6 @@ describe("live route", () => {
     expect(subject.surfaceRequests).toEqual(["task-1"]);
     expect(subject.managed.size).toBe(1);
     expect(options).not.toHaveProperty("taskTimeoutMs");
-    expect(options).not.toHaveProperty("taskPollMs");
   });
 
   it("keeps a given initial url and reads the home url when the route is built", () => {
@@ -250,7 +204,6 @@ describe("live route", () => {
     e2e.subject.live("t", "L");
     expect(e2e.opened[0]?.options).toMatchObject({
       taskTimeoutMs: 5_000,
-      taskPollMs: 50,
     });
 
     const noOrigin = build({ env: { FAROL_E2E: "1" } });

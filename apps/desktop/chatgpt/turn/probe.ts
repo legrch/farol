@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { MAX_PREPARED_COMPOSER_CHARACTERS } from "../scripts";
-import { PublicTurnFrameSchema } from "../scripts/public/turn";
 
 // What each in-page ChatGPT script may answer, as the closed shape the route
 // parses before it trusts a word of it. Every schema is strict about unknown
@@ -47,28 +46,9 @@ export const activatedControlSchema = z.strictObject({
 export const activatedTaskSchema = z.union([
   navigatedTaskSchema,
   z.strictObject({ appSelectionLost: z.literal(true) }),
-  z.strictObject({ profileLost: z.literal(true) }),
   z.strictObject({ draftPresent: z.literal(true) }),
   activatedControlSchema,
 ]);
-
-export const taskProbeSchema = z.strictObject({
-  publicFrame: PublicTurnFrameSchema.optional(),
-  assistantCount: z.number().int().nonnegative(),
-  assistantCharacters: z.number().int().nonnegative(),
-  assistantText: z.string().max(256 * 1_024),
-  userCount: z.number().int().nonnegative(),
-  turnUserId: z.string().min(1).max(256).nullable(),
-  turnAssistantId: z.string().min(1).max(256).nullable(),
-  busy: z.boolean(),
-  sendVisible: z.boolean(),
-  signInVisible: z.boolean(),
-  errorVisible: z.boolean(),
-  errorKind: z
-    .enum(["none", "usage_limited", "generic"])
-    .optional()
-    .default("none"),
-});
 
 export const activityProbeSchema = z.strictObject({ running: z.boolean() });
 
@@ -107,22 +87,3 @@ export const appBindingSchema = z.discriminatedUnion("state", [
     ]),
   }),
 ]);
-
-export const temporaryInstantProfileSchema = z.object({
-  composerReady: z.boolean(),
-  draftPresent: z.boolean(),
-  temporary: z.boolean(),
-  personalized: z.boolean(),
-  personalizationReady: z.boolean(),
-  instant: z.boolean(),
-  modelReady: z.boolean(),
-  visibleModelLabel: z.string().max(80).nullable().optional(),
-  modelControlCount: z.number().int().min(0).max(100).optional(),
-  labelHasInstant: z.boolean().optional(),
-  labelHasThinkingEffort: z.boolean().optional(),
-  labelHasFormatMarks: z.boolean().optional(),
-});
-export const instantPowerSliderSchema = z.object({
-  ready: z.boolean(),
-  atMinimum: z.boolean().optional(),
-});

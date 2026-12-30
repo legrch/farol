@@ -26,7 +26,7 @@ afterEach(() => {
 describe("actual Quit record composition flushes final operation observations", () => {
   function recording(shutdown?: () => Promise<boolean>) {
     const receipt = vi.fn(async () => undefined),
-      marker = vi.fn(async () => undefined),
+      marker = vi.fn(async () => ({ removed: true })),
       warn = vi.fn();
     const record = recordQuit({
       operationsLog: () => (shutdown ? { shutdown } : undefined),
@@ -90,6 +90,8 @@ describe("actual Quit record composition flushes final operation observations", 
   });
 });
 
+const saves = { name: "live-task-saves", close: async () => undefined };
+
 describe("Go core Quit dependency retains original closer promises", () => {
   it.each(["connector", "dependent"])(
     "keeps the core alive through pending %s closure, once",
@@ -108,17 +110,19 @@ describe("Go core Quit dependency retains original closer promises", () => {
       const closers = goCoreQuitClosers(
         { name, close: closeDependent },
         closeCore,
+        saves,
+        () => true,
       );
       const dependencyCloser = closers[0]!;
-      const coreCloser = closers[1]!;
+      const coreCloser = closers[2]!;
       const first = dependencyCloser.close();
+      const saving = closers[1]!.close();
       const retirement = coreCloser.close();
       expect(dependencyCloser.close()).toBe(first);
-      expect(coreCloser.close()).toBe(retirement);
       await Promise.resolve();
       expect(events).toEqual(["dependent"]);
       dependent.resolve();
-      await first;
+      await Promise.all([first, saving]);
       await vi.waitFor(() => expect(closeCore).toHaveBeenCalledTimes(1));
       expect(events).toEqual(["dependent", "core"]);
       core.resolve();
@@ -134,7 +138,12 @@ describe("Go core Quit dependency retains original closer promises", () => {
     const dependent = deferred<void>();
     const close = vi.fn(() => dependent.promise);
     const closeCore = vi.fn(async () => undefined);
-    const closers = goCoreQuitClosers({ name: "connector", close }, closeCore);
+    const closers = goCoreQuitClosers(
+      { name: "connector", close },
+      closeCore,
+      saves,
+      () => true,
+    );
     const receipt = drainOwnedChildren(closers, 1_000);
     dependent.reject(error);
     await expect(closers[0]!.close()).rejects.toBe(error);
@@ -155,12 +164,14 @@ describe("Go core Quit dependency retains original closer promises", () => {
     const closers = goCoreQuitClosers(
       { name: "connector", close: async () => undefined },
       closeCore,
+      saves,
+      () => true,
     );
     await expect(drainOwnedChildren(closers, 1_000)).resolves.toEqual({
       drained: false,
       unconfirmed: ["go-core"],
     });
-    await expect(closers[1]!.close()).rejects.toBe(error);
+    await expect(closeCore.mock.results[0]!.value).rejects.toBe(error);
     expect(closeCore).toHaveBeenCalledTimes(1);
   });
 
@@ -175,10 +186,11 @@ describe("Go core Quit dependency retains original closer promises", () => {
     const closers = goCoreQuitClosers(
       { name: "connector", close: () => new Promise<void>(() => {}) },
       closeCore,
+      saves,
       () => Date.now() < deadlineAt,
       deadlineAt,
     );
-    const refused = expect(closers[1]!.close()).rejects.toThrow(
+    const refused = expect(closers[2]!.close()).rejects.toThrow(
       "GO_CORE_QUIT_DEADLINE_EXPIRED",
     );
     await vi.advanceTimersByTimeAsync(1_000);
@@ -196,20 +208,18 @@ describe("Go core Quit dependency retains original closer promises", () => {
     const closers = goCoreQuitClosers(
       { name: "connector", close },
       closeCore,
+      saves,
       () => Date.now() < deadlineAt,
     );
     const receipt = drainOwnedChildren(closers, 58_000, deadlineAt);
     await vi.advanceTimersByTimeAsync(58_000);
     await expect(receipt).resolves.toEqual({
       drained: false,
-      unconfirmed: ["connector", "go-core"],
+      unconfirmed: ["connector", "live-task-saves", "go-core"],
     });
     dependent.resolve();
     await vi.advanceTimersByTimeAsync(0);
     await expect(dependent.promise).resolves.toBeUndefined();
-    await expect(closers[1]!.close()).rejects.toThrow(
-      "GO_CORE_QUIT_DEADLINE_EXPIRED",
-    );
     expect(closeCore).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -225,10 +235,11 @@ describe("Go core Quit dependency retains original closer promises", () => {
       const closers = goCoreQuitClosers(
         { name: "connector", close },
         closeCore,
+        saves,
         () => allowed,
       );
       const original = closers[0]!.close();
-      const retirement = closers[1]!.close();
+      const retirement = closers[2]!.close();
       allowed = false;
       if (outcome === "fulfilled") dependent.resolve();
       else dependent.reject(error);
@@ -241,25 +252,17 @@ describe("Go core Quit dependency retains original closer promises", () => {
     },
   );
 
-  it("supports dependent-only, core-only and absent lifetimes", async () => {
-    const dependent = vi.fn(async () => undefined);
-    const core = vi.fn(async () => undefined);
-    const dependencyOnly = goCoreQuitClosers(
-      { name: "dependent", close: dependent },
+  it("closes task saves when there is no core", async () => {
+    const close = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
       null,
+      null,
+      { ...saves, close },
+      () => true,
     );
-    expect(dependencyOnly.map((c) => c.name)).toEqual(["dependent"]);
-    const first = dependencyOnly[0]!.close();
-    expect(dependencyOnly[0]!.close()).toBe(first);
-    await first;
-    expect(dependent).toHaveBeenCalledTimes(1);
-    const coreOnly = goCoreQuitClosers(null, core);
-    expect(coreOnly.map((c) => c.name)).toEqual(["go-core"]);
-    const closing = coreOnly[0]!.close();
-    expect(coreOnly[0]!.close()).toBe(closing);
-    await closing;
-    expect(core).toHaveBeenCalledTimes(1);
-    expect(goCoreQuitClosers(null, null)).toEqual([]);
+    expect(closers.map((c) => c.name)).toEqual(["live-task-saves"]);
+    await closers[0]!.close();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -368,9 +371,6 @@ describe("actual desktop Quit collection", () => {
     h.stopped.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(h.core.close).not.toHaveBeenCalled();
-    await expect(
-      closers.find((c) => c.name === "go-core")!.close(),
-    ).rejects.toThrow("GO_CORE_QUIT_DEADLINE_EXPIRED");
   });
 });
 
@@ -384,14 +384,19 @@ it.each(["connector", "dependent"])(
     });
     const dependent = vi.fn(() => pending);
     const core = vi.fn(async () => undefined);
-    const closers = goCoreQuitClosers({ name, close: dependent }, core);
-    const closingCore = closers[1]!.close();
+    const closers = goCoreQuitClosers(
+      { name, close: dependent },
+      core,
+      saves,
+      () => true,
+    );
+    const closingCore = closers[2]!.close();
     const closingDependent = closers[0]!.close();
     await Promise.resolve();
     expect(dependent).toHaveBeenCalledTimes(1);
     expect(core).not.toHaveBeenCalled();
     release();
-    await Promise.all([closingCore, closingDependent, closers[1]!.close()]);
+    await Promise.all([closingCore, closingDependent]);
     expect(core).toHaveBeenCalledTimes(1);
   },
 );
@@ -405,9 +410,15 @@ it("retains a failed connector while closing Go once, without replay on reentran
   const record = vi.fn(async () => undefined);
   const quit = vi.fn();
   const drain = createQuitDrain({
+    prepare: async () => undefined,
     deadlineMs: 1_000,
     collect: () =>
-      goCoreQuitClosers({ name: "connector", close: dependent }, core),
+      goCoreQuitClosers(
+        { name: "connector", close: dependent },
+        core,
+        saves,
+        () => true,
+      ),
     record,
     quit,
   });
@@ -441,10 +452,16 @@ it("joins the original start and MCP cleanup before retiring Go", async () => {
     await mcp;
   });
   const drain = createQuitDrain({
+    prepare: async () => undefined,
     deadlineMs: 2_000,
     recordReserveMs: 500,
     collect: () =>
-      goCoreQuitClosers({ name: "connector", close: dependent }, core),
+      goCoreQuitClosers(
+        { name: "connector", close: dependent },
+        core,
+        saves,
+        () => true,
+      ),
     record,
     quit: vi.fn(),
   });
@@ -466,12 +483,15 @@ it("does not retire Go past a still-pending connector just to claim a clean dead
   const record = vi.fn(async () => undefined);
   const quit = vi.fn();
   const drain = createQuitDrain({
+    prepare: async () => undefined,
     deadlineMs: 1_000,
     recordReserveMs: 100,
     collect: () =>
       goCoreQuitClosers(
         { name: "connector", close: () => new Promise(() => {}) },
         core,
+        saves,
+        () => true,
       ),
     record,
     quit,
@@ -481,7 +501,7 @@ it("does not retire Go past a still-pending connector just to claim a clean dead
   expect(core).not.toHaveBeenCalled();
   expect(record).toHaveBeenCalledWith({
     drained: false,
-    unconfirmed: ["connector", "go-core"],
+    unconfirmed: ["connector", "live-task-saves", "go-core"],
   });
   expect(quit).toHaveBeenCalledTimes(1);
 });
@@ -496,14 +516,12 @@ it("does not start a late Go retirement from a connector that settled after its 
   const closers = goCoreQuitClosers(
     { name: "connector", close: () => dependent },
     core,
+    saves,
     () => allowed,
   );
-  const original = closers[1]!.close();
+  const original = closers[2]!.close();
   allowed = false;
   release();
   await expect(original).rejects.toThrow("GO_CORE_QUIT_DEADLINE_EXPIRED");
-  await expect(closers[1]!.close()).rejects.toThrow(
-    "GO_CORE_QUIT_DEADLINE_EXPIRED",
-  );
   expect(core).not.toHaveBeenCalled();
 });

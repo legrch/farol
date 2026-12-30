@@ -17,19 +17,6 @@ import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observ
 const HOME = "https://chatgpt.com/";
 const CONVERSATION = "https://chatgpt.com/c/turn-0000-aaaa";
 
-const answered = {
-  assistantCount: 1,
-  assistantCharacters: 4,
-  assistantText: "Done",
-  userCount: 1,
-  turnUserId: "user-current",
-  turnAssistantId: "assistant-current",
-  busy: false,
-  sendVisible: true,
-  signInVisible: false,
-  errorVisible: false,
-};
-const working = { ...answered, busy: true, sendVisible: false };
 const prepared = {
   ready: true,
   baselineAssistantCount: 0,
@@ -41,9 +28,6 @@ type Page = Readonly<{
   url?: string;
   // What each Send script answers, in order.
   sends: readonly object[];
-  probe?: () => object;
-  onSend?: (route: ChatGptRoute) => unknown;
-  onProbe?: (route: ChatGptRoute) => void;
 }>;
 
 function kind(script: string): string {
@@ -54,7 +38,6 @@ function kind(script: string): string {
   if (script.includes("bound: true")) return "bind";
   if (script.includes("const running = ["))
     return script.includes("navigated: true") ? "confirm" : "activity";
-  if (script.includes("CHATGPT_PUBLIC_USER_AMBIGUOUS")) return "probe";
   if (script.includes("preparationStartedAt")) return "prepare";
   if (script.includes("farol.cancel.turn")) return "stamp";
   return `other:${script.slice(0, 60)}`;
@@ -66,7 +49,6 @@ function scripted(page: Page, trace: string[]) {
     initialUrl: page.url ?? HOME,
     e2eOrigin: null,
     parent: () => null,
-    taskPollMs: 1,
   });
   const sends = [...page.sends];
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
@@ -88,11 +70,7 @@ function scripted(page: Page, trace: string[]) {
           case "prepare":
             return prepared;
           case "send":
-            await page.onSend?.(route);
             return sends.shift() ?? { activated: false };
-          case "probe":
-            page.onProbe?.(route);
-            return page.probe?.() ?? answered;
           case "bind":
             return { bound: true, path: CONVERSATION };
           case "stop":
@@ -117,12 +95,6 @@ function hooks(trace: string[]): ChatGptTaskObserver {
     beforeSend: () => {
       trace.push("gate");
       return true;
-    },
-    onSendAcknowledged: () => {
-      trace.push("acknowledged");
-    },
-    onTextDelta: ({ text }) => {
-      trace.push(`delta:${text}`);
     },
   };
 }
@@ -181,67 +153,20 @@ describe("page calls of a run", () => {
     );
     expect(trace).toEqual(TRACES.stoppedBeforeSend);
   });
-
-  it("stops a sent turn through the page", async () => {
-    const trace: string[] = [];
-    let cancel: Promise<unknown> | null = null;
-    let probes = 0;
-    const route = scripted(
-      {
-        url: CONVERSATION,
-        sends: sent,
-        probe: () => working,
-        onProbe: (current) => {
-          if ((probes += 1) !== 2) return;
-          cancel = current
-            .cancelActiveTask()
-            .then((outcome) => trace.push(`cancel:${outcome}`));
-        },
-      },
-      trace,
-    );
-    await run(route, {}, trace);
-    await cancel;
-    // The run and the Stop's confirmation overlap: only each one's order is
-    // fixed.
-    const stop = ["bind", "stop", "confirm", "cancel:cancelled"];
-    expect(trace.filter((call) => stop.includes(call))).toEqual(stop);
-    expect(
-      trace.filter((call) => call !== "probe" && !stop.includes(call)),
-    ).toEqual(TRACES.stoppedAfterSend);
-  });
 });
 
 const PLAIN = ["readiness", "activity", "prepare"];
 const PRESS = ["intent", "gate", "send"];
-const ANSWER = [
-  "acknowledged",
-  "probe",
-  "delta:Done",
-  "probe",
-  "probe",
-  "probe",
-  "completed:null",
-];
+const ANSWER = ["send_requested:null"];
 
 const TRACES = {
   once: [...PLAIN, ...PRESS, ...ANSWER],
   retried: [...PLAIN, ...PRESS, ...PRESS, ...ANSWER],
-  noHooks: [
-    ...PLAIN,
-    "send",
-    "send",
-    "probe",
-    "probe",
-    "probe",
-    "probe",
-    "completed:null",
-  ],
+  noHooks: [...PLAIN, "send", "send", "send_requested:null"],
   stoppedBeforeSend: [
     ...PLAIN,
     "intent",
     "cancel:cancelled",
     "failed_before_submit:CHATGPT_TASK_CANCELLED",
   ],
-  stoppedAfterSend: [...PLAIN, "send", "outcome_unknown:CHATGPT_TASK_ERROR"],
 };

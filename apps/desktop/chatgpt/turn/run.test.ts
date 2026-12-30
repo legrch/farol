@@ -21,7 +21,7 @@ const running = (over: object = {}, call: object = {}) => {
       prompt: "hello",
       attachments: [],
       observer: {},
-      profile: "ordinary",
+
       appTarget: undefined,
       local,
       ...call,

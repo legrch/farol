@@ -1,7 +1,7 @@
 // Opening one of Farol's tasks from the list: it is shown, then made the active
 // one, each only while the latest snapshot still holds that very turn.
-import type { RendererFacade } from "../../contract/facade";
-import type { WindowSnapshot } from "../../contract/snapshot";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 export type Listed = Readonly<
   Pick<

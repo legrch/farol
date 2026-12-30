@@ -58,7 +58,6 @@ const CANCEL_FAILURES: Readonly<
 };
 
 export type TaskCommandsPorts<Result> = Readonly<{
-  parseCommand: (value: unknown) => TaskCommandParse;
   taskFailure: (error: TaskCommandError) => Result;
   taskSuccess: (taskId: string | null) => Result;
   desktopAdmission: Readonly<{
@@ -105,7 +104,6 @@ export type TaskCommandsPorts<Result> = Readonly<{
 
 export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   const {
-    parseCommand,
     taskFailure,
     taskSuccess,
     desktopAdmission,
@@ -173,8 +171,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   // holds its unsent Send in the tick it is admitted, then takes its ticket;
   // the route, which captures the page when called, refuses to click for any
   // later epoch.
-  async function run(value: unknown): Promise<Result> {
-    const command = parseCommand(value);
+  async function run(command: TaskCommandParse): Promise<Result> {
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
     // The judge is not there. The answer is the one it gives while the desktop
     // takes no command: nothing was done, and the owner can ask again.

@@ -155,9 +155,7 @@ async function fixture(
       () => true,
       () => false,
     );
-  const companion = async () =>
-    JSON.parse(await readFile(path.join(root, "last-closed.json"), "utf8"));
-  return { ports, log, quit, receipt, marked, drained, startup, companion };
+  return { ports, log, quit, receipt, marked, drained, startup };
 }
 
 // Quit writes its files first, which takes over a second on a busy runner.
@@ -181,10 +179,6 @@ describe("quit assembly", () => {
     await ended(f.log);
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(await f.marked()).toBe(false);
-    expect(await f.companion()).toMatchObject({
-      schema: 1,
-      marker: f.ports.runWitness.marker,
-    });
     expect(f.drained.get()).toBe(true);
     const at = (entry: string) => f.log.indexOf(entry);
     expect(at("claim")).toBeGreaterThan(0);
@@ -228,7 +222,6 @@ describe("quit assembly", () => {
       unconfirmed: ["live-task-saves"],
     });
     expect(await f.marked()).toBe(true);
-    await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
     expect(f.drained.get()).toBe(false);
     expect(f.log).not.toContain("announce");
     expect(f.log.at(-1)).toBe("exit:0");
@@ -275,7 +268,6 @@ describe("quit assembly", () => {
       unconfirmed: ["startup"],
     });
     expect(await f.marked()).toBe(true);
-    await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
     expect(f.log.at(-1)).toBe("exit:0");
   });
 
@@ -304,9 +296,6 @@ describe("quit assembly", () => {
       expect(f.log).toContain("announce");
       expect(f.log).toContain("drained-exit");
       expect(await f.marked()).toBe(false);
-      expect(await f.companion()).toMatchObject({
-        marker: f.ports.runWitness.marker,
-      });
     } finally {
       release();
       block.mockRestore();
@@ -328,7 +317,6 @@ describe("quit assembly", () => {
     await vi.waitFor(() => expect(panel.stages).toContain("exit-requested"));
     await expect(f.receipt()).rejects.toThrow("ENOENT");
     expect(await f.marked()).toBe(true);
-    await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
     expect(f.log.filter((entry) => /^(exit|kill):/.test(entry))).toEqual([
       `kill:${PID}:SIGKILL`,
     ]);
@@ -344,7 +332,6 @@ describe("quit assembly", () => {
       unconfirmed: ["startup"],
     });
     expect(await f.marked()).toBe(true);
-    await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.each(["a core started before collection", "a build without a core"])(

@@ -152,15 +152,6 @@ export function createOrdinaryReady(
   };
 }
 
-// Navigation -------------------------------------------------------------------
-
-/** The temporary-chat address: the home page with the temporary flag set. */
-export function temporaryChatUrl(homeUrl: string): string {
-  const url = new URL(homeUrl);
-  url.searchParams.set("temporary-chat", "true");
-  return url.href;
-}
-
 // Retrying a failed open ------------------------------------------------------
 
 type RetryOpenState = Readonly<{

@@ -15,7 +15,7 @@ import {
 // Execute the REAL injected scripts against a closed DOM fixture. This is not
 // a witness of current ChatGPT markup, Electron navigation or a provider Send.
 const appName = "Farol Dev";
-const temporaryHref = "https://chatgpt.com/?temporary-chat=true";
+const homeHref = "https://chatgpt.com/";
 const prompt = "farol test";
 let sends = 0;
 const innerText = Object.getOwnPropertyDescriptor(
@@ -25,9 +25,6 @@ const innerText = Object.getOwnPropertyDescriptor(
 beforeEach(() => {
   sends = 0;
   document.body.innerHTML = `
-    <button type="button" aria-label="Turn off temporary chat">Temporary</button>
-    <button type="button">Personalized</button>
-    <button type="button" aria-label="Select ChatGPT model">Instant</button>
     <form id="composer-form">
       <span data-testid="composer-app-chip" data-app-name="Farol Dev" data-app-id="plugin_asdk_app_fixture">Farol Dev</span>
       <textarea id="prompt-textarea"></textarea>
@@ -70,7 +67,7 @@ afterEach(() => {
     Object.defineProperty(HTMLElement.prototype, "innerText", innerText);
   else Reflect.deleteProperty(HTMLElement.prototype, "innerText");
 });
-function execute(script: string, href = temporaryHref): unknown {
+function execute(script: string, href = homeHref): unknown {
   return vm.runInNewContext(script, {
     document,
     location: { href },
@@ -88,12 +85,11 @@ function execute(script: string, href = temporaryHref): unknown {
 }
 const composer = () =>
   document.querySelector<HTMLTextAreaElement>("#prompt-textarea")!;
-const activate = () =>
-  execute(activateTaskScript(temporaryHref, appName, true, false, prompt));
+const activate = () => execute(activateTaskScript(homeHref, appName, prompt));
 
-it("prepares the exact prompt and activates only the exact temporary/app/model/composer document", () => {
+it("prepares the exact prompt and activates only the exact app/composer document", () => {
   const prepared = execute(
-    prepareTaskScript(prompt, temporaryHref, appName, undefined, true),
+    prepareTaskScript(prompt, homeHref, appName, undefined, true),
   );
   expect(prepared).toMatchObject({ ready: true, preparedComposerText: prompt });
   expect(composer().value).toBe(prompt);
@@ -105,8 +101,6 @@ it.each([
   "text-changed",
   "app-changed",
   "second-app",
-  "model-changed",
-  "second-model",
   "staged-file",
   "send-other-form",
 ])("final %s fence prevents the sole Send activation", (kind) => {
@@ -121,14 +115,6 @@ it.each([
     form.insertAdjacentHTML(
       "beforeend",
       '<span data-testid="composer-app-chip" data-app-name="Other" data-app-id="plugin_asdk_app_other">Other</span>',
-    );
-  if (kind === "model-changed")
-    document.querySelector('[aria-label="Select ChatGPT model"]')!.textContent =
-      "Pro";
-  if (kind === "second-model")
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      '<button aria-label="Select ChatGPT model">Instant</button>',
     );
   if (kind === "staged-file")
     Object.defineProperty(
@@ -147,31 +133,9 @@ it.each([
   expect(sends).toBe(0);
   expect(composer().value).toBe(draft);
 });
-// The badge and the personalization control are decorations the page may
-// rename, move or drop. The address decides a Temporary chat, and
-// personalization is optional, so neither one's absence stops the Send.
-it("still sends when the temporary badge and the personalization control are gone", () => {
-  composer().value = prompt;
-  document.querySelector('[aria-label="Turn off temporary chat"]')!.remove();
-  [...document.querySelectorAll("button")]
-    .find((x) => x.textContent === "Personalized")!
-    .remove();
-  expect(activate()).toEqual({ activated: true });
-  expect(sends).toBe(1);
-});
-it("does not send when the address is no longer a temporary chat", () => {
-  composer().value = prompt;
-  expect(
-    execute(
-      activateTaskScript("https://chatgpt.com/", appName, true, false),
-      "https://chatgpt.com/",
-    ),
-  ).not.toEqual({ activated: true });
-  expect(sends).toBe(0);
-});
 
 // Ping reads the current composer before it navigates anywhere.
-const holds = () => execute(composerHoldsContentProbe(appName), temporaryHref);
+const holds = () => execute(composerHoldsContentProbe(appName), homeHref);
 it("reads an empty composer as clean and changes nothing", () => {
   const before = document.body.innerHTML;
   expect(holds()).toBe("clean");

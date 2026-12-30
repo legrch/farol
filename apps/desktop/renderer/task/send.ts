@@ -5,12 +5,12 @@ import {
   ProductTaskCommandSchema,
   type ProductTaskCommand,
   type ProductTaskReceipt,
-} from "../../../ipc/task/task";
-import type { Destination } from "../../contract/destination";
-import type { Intent } from "../../contract/intent";
-import type { PreloadApi } from "../../contract/preload";
-import type { WindowSnapshot } from "../../contract/snapshot";
-import { refused } from "../../kit/intent";
+} from "../../ipc/task/task";
+import type { Destination } from "../contract/destination";
+import type { Intent } from "../contract/intent";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { refused } from "../kit/intent";
 
 type Task = WindowSnapshot["tasks"]["tasks"][number];
 

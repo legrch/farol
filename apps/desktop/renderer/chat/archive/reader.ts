@@ -4,7 +4,7 @@ import { appendPage, checkCopy } from "./model";
 import type { ArchiveCopy } from "./read";
 import type { ArchiveReads } from "./reads";
 
-type Phase = "idle" | "loading" | "reading" | "ready" | "unknown";
+type Phase = "idle" | "loading" | "reading" | "unknown";
 export function useArchiveReader(api: ArchiveReads, available: boolean) {
   const [rows, setRows] = useState<RecoveryArchiveEntry[]>([]);
   // null before the first page, an empty cursor after the last page.
@@ -49,7 +49,7 @@ export function useArchiveReader(api: ArchiveReads, available: boolean) {
         setNext(page.next);
         setUnresolved(unresolved || page.unresolved);
       }
-      setPhase("ready");
+      setPhase("idle");
     } catch {
       if (epoch.current === current) setPhase("unknown");
     } finally {

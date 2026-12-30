@@ -101,9 +101,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       chatGptWindowPresentationOption: ports.chatGptWindowPresentationOption,
       liveChatGptSurfaceFactory: ports.liveChatGptSurfaceFactory,
       openRoute: (options) => new ChatGptRoute(options),
-      writeStderr: (text) => {
-        process.stderr.write(text);
-      },
       env,
     }));
   }

@@ -82,7 +82,6 @@ export function createConnectorPing(ports: ConnectorPingPorts) {
           beforeSend: () =>
             !desktopAdmission.closed() && chatGptRoute() === route,
         },
-        "ordinary",
         { name: appName },
       );
     } catch {

@@ -3,8 +3,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The Codex host path helpers live in apps/desktop/runtime/model.ts, bound to the
-// path functions in apps/desktop/model/assembly.ts; both are tested there.
 // Nothing else checks which main-process state each port reads, that the names
 // main keeps still reach the one owner, or that every factory still receives
 // them by their old names, so a swapped getter or a port left on a stale copy
@@ -26,7 +24,7 @@ async function read(): Promise<{
   flat: string;
 }> {
   const source = composition("status");
-  const begin = source.indexOf("\nconst modelHost = assembleModelHost({");
+  const begin = source.indexOf("\nconst modelHost = createModelHost({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const block = source
     .slice(begin, source.indexOf("\n});\n", begin) + 4)
@@ -48,24 +46,12 @@ describe("Codex host path wiring in main", () => {
       "buildIdentity",
       "buildEnvironment",
       "activeDesktopIdentity",
+      "desktopCodexChildHomes",
     ])
       expect(block).toContain(` ${name},`);
     expect(block).toContain(" env: process.env,");
     expect(block).not.toMatch(/\(value\) =>/);
     expect(block).not.toMatch(/ set[A-Z]\w*:/);
-    // The pure readers are bound once, in the assembly.
-    const assembly = (
-      await readFile(
-        path.resolve(
-          import.meta.dirname,
-          "../../apps/desktop/model/assembly.ts",
-        ),
-        "utf8",
-      )
-    ).replace(/\s+/g, " ");
-    expect(assembly).toContain(
-      "createModelHost({ ...ports, desktopCodexChildHomes, });",
-    );
   });
 
   it("keeps none of the moved bodies in the composition", () => {
@@ -81,8 +67,7 @@ describe("Codex host path wiring in main", () => {
       "desktopCodexChildHomes(buildEnvironment",
     ])
       expect(flat).not.toContain(fragment);
-    expect(source).not.toContain("createModelHost(");
-    expect(source.match(/assembleModelHost\(/g)).toHaveLength(1);
+    expect(source.match(/createModelHost\(/g)).toHaveLength(1);
   });
 
   it("keeps the old names, each reaching the one owner", () => {
@@ -136,7 +121,7 @@ describe("Codex host path wiring in main", () => {
 
   it("creates the owner after the values it copies and before any startup step", () => {
     const status = composition("status");
-    const created = status.indexOf("\nconst modelHost = assembleModelHost({");
+    const created = status.indexOf("\nconst modelHost = createModelHost({");
     // The boot identity provides buildEnvironment and activeDesktopIdentity.
     const identity = status.indexOf("\n} = base.environment;");
     expect(identity).toBeGreaterThanOrEqual(0);

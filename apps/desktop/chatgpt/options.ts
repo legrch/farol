@@ -1,5 +1,4 @@
 import type { BrowserWindow, WebPreferences } from "electron";
-import type { ChatGptProfilePreparationDiagnostic } from "./profile/instant";
 import type { ChatGptWindowPresentation } from "./surface/policy";
 import type {
   ChatGptSignInBlockedDiagnostic,
@@ -56,12 +55,6 @@ export type ChatGptRouteOptions = Readonly<{
     state: Readonly<{ back: boolean; forward: boolean }>,
   ) => void;
   onDisposed?: () => void;
-  // One best-effort notification per refused acquisition/recheck or failed release.
-  // Cleanup failures supersede an earlier probe refusal; repeated release shares
-  // its original promise and does not notify again. Successful operations are quiet.
-  onProfilePreparationDiagnostic?: (
-    diagnostic: ChatGptProfilePreparationDiagnostic,
-  ) => void;
   // Candidate source profile. Production composition must opt in only after
   // native DOM qualification; callbacks alone never enable unproved selectors.
   publicOutputProfile?: "message-anchors-v1";
@@ -70,7 +63,6 @@ export type ChatGptRouteOptions = Readonly<{
   // Synthetic settled units require a separately selected loopback fixture.
   physicalContentProfile?: PhysicalPageContentProfile;
   taskTimeoutMs?: number;
-  taskPollMs?: number;
   // Waits between task polls. Defaults to a real timer; tests drive it with a
   // fake clock so no ordering depends on host load.
   taskPollDelay?: (ms: number) => Promise<void>;

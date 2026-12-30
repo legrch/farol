@@ -1,13 +1,5 @@
-import {
-  composerSelectors,
-  selectedModelControlPredicate,
-  sendControlSelectors,
-} from "../selectors";
+import { composerSelectors, sendControlSelectors } from "../selectors";
 import { draftGuard } from "./draft";
-import {
-  chatgptTemporaryToggleLabels as temporaryToggleLabels,
-  instantModelLabelPattern,
-} from "./profile";
 import { appSelectionPrelude } from "./selection";
 
 export const MAX_PREPARED_COMPOSER_CHARACTERS = 128 * 1_024;
@@ -136,38 +128,12 @@ export function prepareTaskScript(
 export function activateTaskScript(
   expectedHref: string,
   requiredAppName?: string,
-  requireTemporaryInstant = false,
-  requireOrdinaryInstant = false,
   pingPrompt?: string,
 ): string {
   return `(() => {
     const expectedHref = ${JSON.stringify(expectedHref)};
     if (location.href !== expectedHref) return { navigated: true };
-    ${
-      requireTemporaryInstant
-        ? `if (new URL(location.href).searchParams.get("temporary-chat") !== "true" ||
-      // Exactly one model control, showing Instant. The ordinary task routes
-      // refuse a page without one.
-      ((models) => models.length !== 1 ||
-        !new RegExp(${JSON.stringify(instantModelLabelPattern.source)}, "iu").test((models[0].innerText || "").trim()))(
-        [...document.querySelectorAll("button")].filter((button) =>
-          ${selectedModelControlPredicate}(button) && button.getClientRects().length > 0)))
-      return { profileLost: true };`
-        : ""
-    }
-    ${
-      requireOrdinaryInstant
-        ? `if (new URL(location.href).searchParams.has("temporary-chat") ||
-      [...document.querySelectorAll("button")].some((button) =>
-        ${JSON.stringify(temporaryToggleLabels)}.includes(button.getAttribute("aria-label")) && button.getClientRects().length > 0) ||
-      ((models) => models.length !== 1 ||
-        !new RegExp(${JSON.stringify(instantModelLabelPattern.source)}, "iu").test((models[0].innerText || "").trim()))(
-        [...document.querySelectorAll("button")].filter((button) =>
-          ${selectedModelControlPredicate}(button) && button.getClientRects().length > 0)))
-      return { profileLost: true };`
-        : ""
-    }
-    ${requiredAppName ? appSelectionPrelude(requiredAppName) : ""}
+    \n    \n    ${requiredAppName ? appSelectionPrelude(requiredAppName) : ""}
     ${requiredAppName ? 'if (appSelection().state !== "bound") return { appSelectionLost: true };' : ""}
     ${pingPrompt !== undefined && requiredAppName ? draftGuard(pingPrompt, undefined, "exact") : ""}
     const visible = (element) => {

@@ -12,7 +12,6 @@ import {
   shouldReportUnopenedSignIn,
   signInReturnStillCurrent,
   signInStatusFromObservation,
-  temporaryChatUrl,
 } from "./open";
 
 function deferred<T>() {
@@ -468,26 +467,6 @@ describe("the ordinary-browser milestone", () => {
     });
     harness.fire();
     expect(reads).toEqual(["owned", "advanced"]);
-  });
-});
-
-describe("navigate URL policy", () => {
-  it("sets the temporary-chat flag on the home page", () => {
-    expect(temporaryChatUrl("https://chatgpt.com/")).toBe(
-      "https://chatgpt.com/?temporary-chat=true",
-    );
-  });
-
-  it("keeps the path and other parameters and replaces an existing flag", () => {
-    expect(
-      temporaryChatUrl(
-        "https://chatgpt.com/g/abc?model=x&temporary-chat=false",
-      ),
-    ).toBe("https://chatgpt.com/g/abc?model=x&temporary-chat=true");
-  });
-
-  it("throws on an address that is not a URL", () => {
-    expect(() => temporaryChatUrl("not a url")).toThrow();
   });
 });
 

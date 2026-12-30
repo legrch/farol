@@ -9,11 +9,9 @@ describe("record gate", () => {
     const forced = createRecordGate();
     expect(forced.claimForce()).toBe(true);
     expect(forced.claimRemoval()).toBe(false);
-    expect(forced.claimForce()).toBe(false);
     const draining = createRecordGate();
     expect(draining.claimRemoval()).toBe(true);
     expect(draining.claimForce()).toBe(false);
-    expect(draining.claimRemoval()).toBe(false);
     const expired = createRecordGate();
     expired.observe({ stage: "record-end", result: "timed-out" });
     expect(expired.claimRemoval()).toBe(false);
@@ -53,9 +51,12 @@ describe("record gate", () => {
       });
       const done = new Promise<void>((resolve) => {
         const drain = createQuitDrain({
+          prepare: async () => undefined,
           deadlineMs: 1_000,
           recordReserveMs: 500,
-          collect: () => [],
+          collect: () => [
+            { name: "attachment-staging", close: async () => undefined },
+          ],
           observe: (stage) => gate.observe(stage),
           record: async (receipt) => {
             drainedFlag = receipt.drained;
@@ -102,9 +103,12 @@ describe("record gate", () => {
       });
       const done = new Promise<void>((resolve) => {
         const drain = createQuitDrain({
+          prepare: async () => undefined,
           deadlineMs: 1_000,
           recordReserveMs: 500,
-          collect: () => [],
+          collect: () => [
+            { name: "attachment-staging", close: async () => undefined },
+          ],
           observe: (stage) => gate.observe(stage),
           record: async (receipt) => {
             drainedFlag = receipt.drained;

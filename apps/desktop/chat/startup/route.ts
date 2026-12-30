@@ -55,7 +55,7 @@ export function startupRouteOptions(
       ? { surfaceFactory: ports.signInSurfaceFactory() }
       : {}),
     ...(ports.e2eLane && ports.e2eOrigin !== null
-      ? { taskTimeoutMs: 5_000, taskPollMs: 50 }
+      ? { taskTimeoutMs: 5_000 }
       : {}),
     onSignInOutcome: (status, diagnostic) => {
       ports.signInOutcome.set(diagnostic);

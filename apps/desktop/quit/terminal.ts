@@ -1,11 +1,7 @@
 import type { QuitTraceEvent } from "./trace";
 
-// The ONE terminal owner of a Quit that ends the process by itself: either the
-// drained hard exit or the owner's Force Quit. Whichever runs first starts the
-// bounded work (the trace record and flush, then the browser storage flush)
-// exactly once and terminates exactly once. A second run, in either order, only
-// adds its reason to the trace: it never arms a second timer, never terminates
-// twice, and the graceful `app.exit(0)` stands down once a run has started.
+// The record gate chooses one terminal run. If the drain ends after Force
+// Quit, it adds a trace event while the original flush continues.
 
 /**
  * How long the trace write and the storage flush together may delay the end;
@@ -32,18 +28,16 @@ type QuitTerminalPorts = Readonly<{
   /** True once the drain receipt said nothing is left. */
   drained: () => boolean;
   /** Asks Chromium to write its browser storage. May never settle. */
-  flushStorage?: () => Promise<unknown>;
+  flushStorage: () => Promise<void>;
   /**
    * Runs once, synchronously, right before `terminate`, with the reason of the
    * run that started the end. It lets an observer that would otherwise see
    * only Electron's graceful exit record the end this path skips. It must be
    * bounded and cheap; a throw is swallowed and never changes the end.
    */
-  beforeTerminate?: (reason: QuitTerminalReason) => void;
+  beforeTerminate: (reason: QuitTerminalReason) => void;
   /** Ends this process now. Must not wait for any teardown. */
   terminate: () => void;
-  limitMs?: number;
-  minStorageWaitMs?: number;
 }>;
 
 export type QuitTerminal = Readonly<{
@@ -68,59 +62,30 @@ export function createQuitTerminal(ports: QuitTerminalPorts): QuitTerminal {
       } catch {
         // A diagnostic can never change the end; the flush below still runs.
       }
-      if (started) return;
+      if (reason === "exit-after-force") return;
       started = true;
-      const startedBy = reason;
-      const limit = ports.limitMs ?? QUIT_TERMINAL_LIMIT_MS;
       let finished = false;
-      let waitsSettled = false;
-      let minElapsed = true;
+      let minTimer: NodeJS.Timeout | undefined;
       const finish = () => {
         if (finished) return;
         finished = true;
         clearTimeout(limitTimer);
         clearTimeout(minTimer);
         try {
-          ports.beforeTerminate?.(startedBy);
+          ports.beforeTerminate(reason);
         } catch {
           // An observation can never hold or change the end.
         }
         ports.terminate();
       };
-      const maybeFinish = () => {
-        if (waitsSettled && minElapsed) finish();
-      };
-      let minTimer: NodeJS.Timeout | undefined;
-      const limitTimer = setTimeout(finish, limit);
-      const waits: Promise<unknown>[] = [];
-      try {
-        const wait = trace?.flushed();
-        if (wait) waits.push(wait.catch(() => undefined));
-      } catch {
-        // A failed trace flush cannot hold the end.
-      }
-      if (ports.flushStorage) {
-        minElapsed = false;
-        minTimer = setTimeout(
-          () => {
-            minElapsed = true;
-            maybeFinish();
-          },
-          Math.min(
-            ports.minStorageWaitMs ?? QUIT_TERMINAL_MIN_STORAGE_WAIT_MS,
-            limit,
-          ),
-        );
-        try {
-          waits.push(ports.flushStorage().catch(() => undefined));
-        } catch {
-          // A failed flush cannot hold the end.
-        }
-      }
-      void Promise.all(waits).then(() => {
-        waitsSettled = true;
-        maybeFinish();
+      const limitTimer = setTimeout(finish, QUIT_TERMINAL_LIMIT_MS);
+      const waits: Promise<void>[] = [];
+      if (trace) waits.push(trace.flushed());
+      const minimum = new Promise<void>((resolve) => {
+        minTimer = setTimeout(resolve, QUIT_TERMINAL_MIN_STORAGE_WAIT_MS);
       });
+      waits.push(minimum, ports.flushStorage());
+      void Promise.allSettled(waits).then(finish);
     },
   };
 }

@@ -29,9 +29,7 @@ export type RecordPorts = Readonly<{
    * meaning.
    */
   setQuitRecorded: (recorded: boolean) => void;
-  removeMarker: () => Promise<
-    Readonly<{ removed: boolean; reason?: string }> | undefined
-  >;
+  removeMarker: () => Promise<Readonly<{ removed: boolean; reason?: string }>>;
   quitTrace: () => Pick<QuitTrace, "record"> | null;
 }>;
 
@@ -72,11 +70,11 @@ export function recordQuit(
         const marker = await ports.removeMarker();
         ports.quitTrace()?.record({
           stage: "marker",
-          result: marker?.removed === true ? "removed" : "kept",
+          result: marker.removed ? "removed" : "kept",
         });
         // Only a confirmed removal counts: a missing marker is not proof that
         // this run's marker was removed, so it keeps the graceful exit.
-        ports.setQuitRecorded(marker?.removed === true);
+        ports.setQuitRecorded(marker.removed);
       } catch (error) {
         ports.quitTrace()?.record({ stage: "marker", result: "failed" });
         throw error;

@@ -10,6 +10,7 @@ import {
 } from "../operations/configuration";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
+import type { ChatgptConfigurationCommand } from "./ports";
 import type { createConfigurationChatgpt } from "./chatgpt";
 import type {
   ComputerConfigurationCommand,
@@ -68,13 +69,16 @@ export type ConfigurationDispatchPorts = Readonly<{
   >;
 }>;
 
-// The `computer.` prefix is the whole of what makes a command a computer
-// command, so the narrowing is the prefix test itself rather than an assertion
-// beside it.
 function isComputerCommand(
   command: ProductConfigurationCommand,
 ): command is ComputerConfigurationCommand {
   return command.kind.startsWith("computer.");
+}
+
+function isChatgptCommand(
+  command: ProductConfigurationCommand,
+): command is ChatgptConfigurationCommand {
+  return command.kind.startsWith("chatgpt.");
 }
 
 export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
@@ -160,28 +164,10 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     if (isComputerCommand(command)) {
       return configurationComputer().configureAdmittedComputer(command);
     }
+    if (isChatgptCommand(command)) {
+      return configurationChatgpt().configureAdmittedChatgpt(command);
+    }
     switch (command.kind) {
-      case "chatgpt.inspect-chat-account":
-      case "chatgpt.start-conversation":
-      case "chatgpt.observe-readonly-conversation":
-      case "chatgpt.ack-readonly-conversation":
-      case "chatgpt.follow-readonly-conversation":
-      case "chatgpt.recover-task-result":
-      case "chatgpt.reset-conversation":
-      case "chatgpt.ack-task-result":
-      case "chatgpt.open-sign-in":
-      case "chatgpt.observe-sign-in":
-      case "chatgpt.present-browser":
-      case "chatgpt.open-browser":
-      case "chatgpt.verify":
-      case "chatgpt.sign-in-return":
-      case "chatgpt.verification-return":
-      case "chatgpt.prepare-readonly-task":
-      case "chatgpt.inspect-readonly-account":
-      case "chatgpt.approve-readonly-account":
-      case "chatgpt.submit-readonly-task":
-      case "chatgpt.cancel-readonly-task":
-        return configurationChatgpt().configureAdmittedChatgpt(command);
       case "onboarding.open-help":
       case "support.export":
       case "general.update":
@@ -206,7 +192,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "model.rollback":
         return configurationModel().configureAdmittedModel(command);
     }
-    return configurationFailure("SETTINGS_INPUT_INVALID");
   }
 
   return {

@@ -35,13 +35,16 @@ describe("before-quit listener", () => {
     expect(onBeforeQuit).not.toHaveBeenCalled();
   });
 
-  it("closes the real gap: the drain alone lets a quit through once it is done", async () => {
+  it("prevents another quit after the drain hands over to exit", async () => {
     const { createQuitDrain } = await import("./drain");
     let quit = 0;
     let exiting = false;
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 1_000,
-      collect: () => [],
+      collect: () => [
+        { name: "attachment-staging", close: async () => undefined },
+      ],
       record: async () => undefined,
       quit: () => {
         exiting = true;
@@ -60,9 +63,5 @@ describe("before-quit listener", () => {
     const prevented = vi.fn();
     handler({ preventDefault: prevented });
     expect(prevented).toHaveBeenCalledTimes(1);
-    // Without the guard the drain itself would have let it through.
-    const bare = vi.fn();
-    drain.onBeforeQuit({ preventDefault: bare });
-    expect(bare).not.toHaveBeenCalled();
   });
 });

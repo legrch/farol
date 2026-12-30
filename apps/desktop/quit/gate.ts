@@ -18,16 +18,16 @@ type RecordGate = Readonly<{
 export function createRecordGate(): RecordGate {
   let result: string | null = null;
   let marker = false;
-  let claimed = false;
+  let owner: "force" | "removal" | null = null;
   return {
     claimRemoval() {
-      if (claimed || result !== null) return false;
-      claimed = true;
+      if (owner === "force" || result !== null) return false;
+      owner = "removal";
       return true;
     },
     claimForce() {
-      if (claimed) return false;
-      claimed = true;
+      if (owner === "removal") return false;
+      owner = "force";
       return true;
     },
     observe(stage) {

@@ -11,7 +11,7 @@ const drain = createQuitDrain({
         recordReserveMs: 40,
         prepare: () => new Promise(() => {}),
       }
-    : {}),
+    : { prepare: async () => undefined }),
   collect: () => [
     {
       name: "stalled-child",

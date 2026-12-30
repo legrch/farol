@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const CHATGPT_TASK_JOURNAL_FILE_NAME = "chatgpt-task-journal.json";
-export const MAX_CHATGPT_TASK_JOURNAL_BYTES = 64 * 1_024;
-
 const canonicalTimestampSchema = z.string().refine((value) => {
   const parsed = new Date(value);
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString() === value;

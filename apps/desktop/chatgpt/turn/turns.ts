@@ -29,13 +29,7 @@ export type RouteTurnsPorts = Readonly<{
 }> &
   Pick<
     TurnRoute,
-    | "taskInFlight"
-    | "occupy"
-    | "open"
-    | "observe"
-    | "readiness"
-    | "runScript"
-    | "prepareInstantProfile"
+    "taskInFlight" | "occupy" | "open" | "observe" | "readiness" | "runScript"
   >;
 
 /**

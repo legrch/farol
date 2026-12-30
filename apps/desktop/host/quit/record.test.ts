@@ -136,12 +136,12 @@ describe("quit record step", () => {
     expect(events).toEqual(["late-shutdown"]);
   });
 
-  it("traces a marker that was not removed, or an absent result, as kept", async () => {
-    for (const result of [{ removed: false }, undefined]) {
-      const f = fixture({ removeMarker: async () => result });
-      await f.record(drained);
-      expect(f.log.at(-1)).toBe('trace:{"stage":"marker","result":"kept"}');
-    }
+  it("traces an absent marker as kept", async () => {
+    const f = fixture({
+      removeMarker: async () => ({ removed: false, reason: "ABSENT" }),
+    });
+    await f.record(drained);
+    expect(f.log.at(-1)).toBe('trace:{"stage":"marker","result":"kept"}');
   });
 
   it("traces a failed marker removal and rethrows it after the owner write", async () => {
@@ -213,14 +213,11 @@ describe("quit record step", () => {
     // A missing marker is not a confirmed removal: no hard exit.
     expect(absent.quitRecorded).toEqual([false]);
 
-    for (const result of [
-      { removed: false, reason: "OTHER_PID" },
-      undefined,
-    ] as const) {
-      const kept = fixture({ removeMarker: async () => result });
-      await kept.record(drained);
-      expect(kept.quitRecorded).toEqual([false]);
-    }
+    const kept = fixture({
+      removeMarker: async () => ({ removed: false, reason: "OTHER_PID" }),
+    });
+    await kept.record(drained);
+    expect(kept.quitRecorded).toEqual([false]);
 
     const failing = fixture({
       removeMarker: async () => {
@@ -251,6 +248,8 @@ describe("Force Quit during the record step", () => {
     const terminal = createQuitTerminal({
       trace: () => null,
       drained: () => false,
+      flushStorage: async () => undefined,
+      beforeTerminate: () => undefined,
       terminate,
     });
     const after = (entry: string, log: () => string[]) =>
@@ -285,6 +284,8 @@ describe("Force Quit during the record step", () => {
     await recorded;
     expect(f.log).toEqual(["shutdown"]);
     expect(f.quitRecorded).toEqual([]);
+    expect(f.terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
     expect(f.terminate).toHaveBeenCalledOnce();
   });
 

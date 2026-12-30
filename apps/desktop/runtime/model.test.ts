@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BrowserWindow } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { desktopCodexChildHomes } from "../host/settings";
 import { createModelHost, type ModelHostPorts } from "./model";
 
 // The Codex host path helpers over scripted owners. The window is read afresh;
@@ -86,6 +87,7 @@ function build(options: Build = {}) {
     desktopCodexChildHomes: fake(childHomes),
   };
   return {
+    ports,
     host: createModelHost(ports),
     state,
     save,
@@ -181,6 +183,24 @@ async function looseDirectory(target: string): Promise<void> {
 }
 
 describe("codexHostProcessHomePath", () => {
+  it.each(["preview", "dev"] as const)(
+    "resolves the %s desktop home",
+    async (environment) => {
+      const userData = await privateTemp();
+      const { ports, identity } = build({ environment });
+      const host = createModelHost({
+        ...ports,
+        activeDesktopIdentity: { ...identity, userData },
+        desktopCodexChildHomes,
+      });
+      const expected =
+        environment === "preview"
+          ? "/native/home"
+          : path.join(userData, "farol-private", "process-home");
+      await expect(host.codexHostProcessHomePath()).resolves.toBe(expected);
+    },
+  );
+
   it("returns the native home in Preview without creating anything", async () => {
     const parent = await privateTemp();
     const root = path.join(parent, "native-home");

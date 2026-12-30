@@ -6,8 +6,6 @@ import {
   type OwnedCloser,
   type QuitDrainPorts,
   type QuitDrainReceipt,
-  type QuitPreparationContext,
-  type QuitPreparationResult,
 } from "./drain";
 
 describe("LIF-09 quit drains owned children before claiming they stopped", () => {
@@ -80,6 +78,7 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
       let quits = 0;
       let collects = 0;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 5_000,
         collect: () => {
           collects += 1;
@@ -98,6 +97,7 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
       expect(drain.state()).toBe("draining");
       // A child that unregisters itself while quit is under way is still
       // drained: the set was read once.
+      await vi.waitFor(() => expect(collects).toBe(1));
       registered.length = 0;
       // A second quit while draining is held too and starts nothing new.
       const second = event();
@@ -110,17 +110,13 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
       expect(closed).toEqual(["host-check", "product-agent"]);
       expect(receipts).toEqual([{ drained: true, unconfirmed: [] }]);
       expect(quits).toBe(1);
-      // After the drain the real quit is not intercepted.
-      const third = event();
-      drain.onBeforeQuit(third);
-      expect(third.prevented()).toBe(0);
-      expect(quits).toBe(1);
     });
 
     it("names a child that failed to close or outlived the deadline, records that, and still quits", async () => {
       const receipts: unknown[] = [];
       let quits = 0;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 20,
         collect: () => [
           {
@@ -158,6 +154,7 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
       const startedAt = Date.now();
       let quitAt = 0;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 30,
         collect: () => [{ name: "route-b", close: async () => undefined }],
         record: () => new Promise<void>(() => undefined),
@@ -177,6 +174,7 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
     it("quits even when the diagnostic receipt cannot be written", async () => {
       let quits = 0;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 1_000,
         collect: () => [{ name: "route-b", close: async () => undefined }],
         record: async () => {
@@ -196,6 +194,7 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
       let collects = 0;
       let quits = 0;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 1_000,
         collect: () => {
           collects += 1;
@@ -220,9 +219,6 @@ describe("LIF-09 quit drains owned children before claiming they stopped", () =>
         { drained: false, unconfirmed: ["collection"] },
       ]);
       expect(quits).toBe(1);
-      const final = event();
-      drain.onBeforeQuit(final);
-      expect(final.prevented()).toBe(0);
     });
   });
 });
@@ -258,6 +254,7 @@ describe("Quit reserves recording inside one absolute budget", () => {
     });
     const quit = vi.fn();
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 60_000,
       preparationMs: 10_000,
       recordReserveMs: 2_000,
@@ -270,21 +267,14 @@ describe("Quit reserves recording inside one absolute budget", () => {
   }
 
   it("caps pending preparation and drains before the original overall deadline", async () => {
-    const preparation = deferred<QuitPreparationResult>();
-    let context!: QuitPreparationContext;
+    const preparation = deferred<void>();
     const h = harness({
-      prepare: (value) => {
-        context = value;
-        return preparation.promise;
-      },
+      prepare: () => preparation.promise,
     });
     h.drain.onBeforeQuit({ preventDefault() {} });
-    expect(context.deadlineAt).toBe(startedAt + 10_000);
     await vi.advanceTimersByTimeAsync(9_999);
     expect(h.collect).not.toHaveBeenCalled();
-    expect(context.canStartEffect()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
-    expect(context.canStartEffect()).toBe(false);
     expect(h.collect).toHaveBeenCalledWith({
       deadlineAt: overallDeadline - 2_000,
     });
@@ -293,49 +283,43 @@ describe("Quit reserves recording inside one absolute budget", () => {
       { drained: false, unconfirmed: ["preparation"] },
     ]);
     expect(h.quit).toHaveBeenCalledTimes(1);
-    preparation.resolve({ status: "accepted" });
-    await expect(preparation.promise).resolves.toEqual({ status: "accepted" });
+    preparation.resolve();
+    await expect(preparation.promise).resolves.toBeUndefined();
     await vi.advanceTimersByTimeAsync(0);
     expect(h.record).toHaveBeenCalledTimes(1);
     expect(h.quit).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])(
-    "reserves an asynchronous record after a stalled closer (prepare=%s)",
-    async (prepare) => {
-      const child = deferred<void>();
-      const recorded = deferred<void>();
-      const close = vi.fn(() => child.promise);
-      const records: { at: number; receipt: QuitDrainReceipt }[] = [];
-      const h = harness({
-        ...(prepare
-          ? { prepare: async () => ({ status: "skipped" as const }) }
-          : {}),
-        collect: () => [{ name: "original-child", close }],
-        record: (receipt) => {
-          records.push({ at: Date.now(), receipt });
-          return recorded.promise;
-        },
-      });
-      h.drain.onBeforeQuit({ preventDefault() {} });
-      await vi.advanceTimersByTimeAsync(58_000);
-      expect(records).toEqual([
-        {
-          at: overallDeadline - 2_000,
-          receipt: { drained: false, unconfirmed: ["original-child"] },
-        },
-      ]);
-      expect(h.quit).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1_000);
-      recorded.resolve();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(h.quit).toHaveBeenCalledTimes(1);
-      expect(Date.now()).toBe(overallDeadline - 1_000);
-      child.resolve();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(records[0]?.receipt.drained).toBe(false);
-    },
-  );
+  it("reserves an asynchronous record after a stalled closer", async () => {
+    const child = deferred<void>();
+    const recorded = deferred<void>();
+    const close = vi.fn(() => child.promise);
+    const records: { at: number; receipt: QuitDrainReceipt }[] = [];
+    const h = harness({
+      collect: () => [{ name: "original-child", close }],
+      record: (receipt) => {
+        records.push({ at: Date.now(), receipt });
+        return recorded.promise;
+      },
+    });
+    h.drain.onBeforeQuit({ preventDefault() {} });
+    await vi.advanceTimersByTimeAsync(58_000);
+    expect(records).toEqual([
+      {
+        at: overallDeadline - 2_000,
+        receipt: { drained: false, unconfirmed: ["original-child"] },
+      },
+    ]);
+    expect(h.quit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    recorded.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.quit).toHaveBeenCalledTimes(1);
+    expect(Date.now()).toBe(overallDeadline - 1_000);
+    child.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(records[0]?.receipt.drained).toBe(false);
+  });
 
   it("retains the overall deadline when the reserved write itself stalls", async () => {
     const h = harness({
@@ -364,54 +348,20 @@ describe("Quit reserves recording inside one absolute budget", () => {
     vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
       armed(run, ms > 1 ? ms - 1 : ms),
     );
-    let context!: QuitPreparationContext;
     const h = harness({
-      prepare: (value) => {
-        context = value;
-        return deferred<QuitPreparationResult>().promise;
-      },
+      prepare: () => deferred<void>().promise,
       collect: () => [
         { name: "original-child", close: () => deferred<void>().promise },
       ],
     });
     h.drain.onBeforeQuit({ preventDefault() {} });
     await vi.advanceTimersByTimeAsync(9_999);
-    expect(context.canStartEffect()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
-    expect(context.canStartEffect()).toBe(false);
     await vi.advanceTimersByTimeAsync(47_999);
     expect(h.receipts).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(h.receipts).toEqual([
       { drained: false, unconfirmed: ["preparation", "original-child"] },
-    ]);
-  });
-
-  it("fences late preparation work without cancelling its original rejected Promise", async () => {
-    const resumed = deferred<void>();
-    const dispatch = vi.fn();
-    const originalError = new Error("ORIGINAL_PREPARATION_UNKNOWN");
-    let original!: Promise<QuitPreparationResult>;
-    const h = harness({
-      prepare: (context) => {
-        if (context.canStartEffect()) dispatch();
-        original = (async () => {
-          await resumed.promise;
-          if (context.canStartEffect()) dispatch();
-          throw originalError;
-        })();
-        return original;
-      },
-    });
-    h.drain.onBeforeQuit({ preventDefault() {} });
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(h.quit).toHaveBeenCalledTimes(1);
-    resumed.resolve();
-    await expect(original).rejects.toBe(originalError);
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(h.receipts).toEqual([
-      { drained: false, unconfirmed: ["preparation"] },
     ]);
   });
 
@@ -421,7 +371,6 @@ describe("Quit reserves recording inside one absolute budget", () => {
     const h = harness({
       collect: (context) => {
         expect(Object.isFrozen(context)).toBe(true);
-        expect(context.deadlineAt).toBe(overallDeadline - 2_000);
         vi.setSystemTime(context.deadlineAt);
         return [{ name: "original-child", close: () => child.promise }];
       },
@@ -439,18 +388,12 @@ describe("Quit reserves recording inside one absolute budget", () => {
   });
 
   it("bounds preparation by the earlier drain deadline when the preparation cap is longer", async () => {
-    let context!: QuitPreparationContext;
     const h = harness({
       preparationMs: 120_000,
-      prepare: (value) => {
-        context = value;
-        return new Promise<QuitPreparationResult>(() => undefined);
-      },
+      prepare: () => new Promise<void>(() => undefined),
     });
     h.drain.onBeforeQuit({ preventDefault() {} });
-    expect(context.deadlineAt).toBe(overallDeadline - 2_000);
     await vi.advanceTimersByTimeAsync(58_000);
-    expect(context.canStartEffect()).toBe(false);
     expect(h.receipts).toEqual([
       { drained: false, unconfirmed: ["preparation", "original-child"] },
     ]);
@@ -506,6 +449,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     });
     const quit = vi.fn();
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 10_000,
       collect,
       record,
@@ -520,21 +464,17 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     const collect = vi.fn(() => [
       { name: "stalled-child", close: () => new Promise<void>(() => {}) },
     ]);
-    let context!: QuitPreparationContext;
     const h = harness({
       preparationMs: 3_000,
       recordReserveMs: 1_000,
-      prepare: (value) => {
-        context = value;
+      prepare: () => {
         return new Promise(() => {});
       },
       collect,
       record: () => recorded.promise,
     });
     h.drain.onBeforeQuit(event());
-    expect(context.deadlineAt).toBe(startedAt + 3_000);
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(context.canStartEffect()).toBe(false);
     expect(collect).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(6_000);
     expect(h.quit).not.toHaveBeenCalled();
@@ -578,103 +518,53 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     },
   );
 
-  it.each(["accepted", "skipped", "blocked"] as const)(
-    "collects after %s preparation and closes the effect fence before collection",
-    async (status) => {
-      const preparation = deferred<QuitPreparationResult>();
-      let context!: QuitPreparationContext;
-      const prepare = vi.fn((value: QuitPreparationContext) => {
-        context = value;
-        return preparation.promise;
-      });
-      const close = vi.fn(async () => undefined);
-      const collect = vi.fn(() => {
-        expect(context.canStartEffect()).toBe(false);
-        return [{ name: "actual-child", close }];
-      });
-      const h = harness({ prepare, collect });
-      h.drain.onBeforeQuit(event());
-      expect(context.deadlineAt).toBe(deadlineAt);
-      expect(context.canStartEffect()).toBe(true);
-      expect(collect).not.toHaveBeenCalled();
-      expect(close).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2_500);
-      preparation.resolve({ status });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(prepare).toHaveBeenCalledTimes(1);
-      expect(collect).toHaveBeenCalledTimes(1);
-      expect(close).toHaveBeenCalledTimes(1);
-      expect(h.receipts).toEqual([{ drained: true, unconfirmed: [] }]);
-      expect(h.quit).toHaveBeenCalledTimes(1);
-      expect(h.drain.state()).toBe("done");
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
-
-  it("preserves a settled unknown on the original promise without retry or a clean receipt", async () => {
-    const result = {
-      status: "unknown" as const,
-      code: "QUIT_PREPARATION_UNKNOWN",
-    };
-    const original = Promise.resolve(result);
-    const prepare = vi.fn(() => original);
+  it("collects once after preparation settles", async () => {
+    const preparation = deferred<void>();
+    const prepare = vi.fn(() => preparation.promise);
     const h = harness({ prepare });
     h.drain.onBeforeQuit(event());
+    expect(h.collect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2500);
+    preparation.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(h.collect).toHaveBeenCalledTimes(1);
+    expect(h.close).toHaveBeenCalledTimes(1);
+    expect(h.receipts).toEqual([{ drained: true, unconfirmed: [] }]);
+    expect(h.quit).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still collects and quits with unconfirmed preparation on rejection", async () => {
+    const h = harness({
+      prepare: async () => {
+        throw new Error("STARTUP_FAILED");
+      },
+    });
     h.drain.onBeforeQuit(event());
     await vi.advanceTimersByTimeAsync(0);
-    expect(prepare.mock.results[0]?.value).toBe(original);
-    await expect(original).resolves.toBe(result);
+    expect(h.collect).toHaveBeenCalledTimes(1);
+    expect(h.close).toHaveBeenCalledTimes(1);
     expect(h.receipts).toEqual([
       { drained: false, unconfirmed: ["preparation"] },
     ]);
-    expect(h.close).toHaveBeenCalledTimes(1);
     expect(h.quit).toHaveBeenCalledTimes(1);
-    const final = event();
-    h.drain.onBeforeQuit(final);
-    expect(final.preventDefault).not.toHaveBeenCalled();
-    expect(prepare).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["throw", "reject"])(
-    "still collects and quits with unconfirmed preparation on a hook %s",
-    async (fault) => {
-      const h = harness({
-        prepare: () => {
-          if (fault === "throw") throw new Error("PREPARATION_OUTCOME_UNKNOWN");
-          return Promise.reject(new Error("PREPARATION_OUTCOME_UNKNOWN"));
-        },
-      });
-      expect(() => h.drain.onBeforeQuit(event())).not.toThrow();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(h.collect).toHaveBeenCalledTimes(1);
-      expect(h.close).toHaveBeenCalledTimes(1);
-      expect(h.receipts).toEqual([
-        { drained: false, unconfirmed: ["preparation"] },
-      ]);
-      expect(h.quit).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it.each(["accepted", "unknown", "reject"] as const)(
+  it.each(["resolve", "reject"] as const)(
     "bounds pending preparation without rewriting its late %s result or confirming late child exits",
     async (lateOutcome) => {
-      const preparation = deferred<QuitPreparationResult>();
+      const preparation = deferred<void>();
       const settled = vi.fn();
       void preparation.promise.then(settled, settled);
-      let context!: QuitPreparationContext;
-      const prepare = vi.fn((value: QuitPreparationContext) => {
-        context = value;
-        return preparation.promise;
-      });
+      const prepare = vi.fn(() => preparation.promise);
       const h = harness({ prepare });
       h.drain.onBeforeQuit(event());
       await vi.advanceTimersByTimeAsync(9_999);
       h.drain.onBeforeQuit(event());
-      expect(context.deadlineAt).toBe(deadlineAt);
       expect(h.collect).not.toHaveBeenCalled();
       expect(h.quit).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
-      expect(context.canStartEffect()).toBe(false);
       expect(Date.now()).toBe(deadlineAt);
       expect(h.drain.state()).toBe("done");
       expect(h.collect).toHaveBeenCalledTimes(1);
@@ -687,7 +577,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
       expect(prepare.mock.results[0]?.value).toBe(preparation.promise);
       if (lateOutcome === "reject")
         preparation.reject(new Error("LATE_PREPARATION_UNKNOWN"));
-      else preparation.resolve({ status: lateOutcome });
+      else preparation.resolve();
       await vi.advanceTimersByTimeAsync(0);
       expect(settled).toHaveBeenCalledTimes(1);
       expect(prepare).toHaveBeenCalledTimes(1);
@@ -697,51 +587,14 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     },
   );
 
-  it("fences a hook that resumes late without cancelling a helper dispatched in time", async () => {
-    const resumed = deferred<void>();
-    const dispatch = vi.fn();
-    const helperCompleted = vi.fn();
-    let original!: Promise<QuitPreparationResult>;
-    const prepare = vi.fn((context: QuitPreparationContext) => {
-      if (context.canStartEffect()) dispatch();
-      original = (async () => {
-        await resumed.promise;
-        helperCompleted();
-        // The hook must recheck this immediately before any new effect.
-        if (context.canStartEffect()) dispatch();
-        return { status: "accepted" as const };
-      })();
-      return original;
-    });
-    const h = harness({ prepare });
-    h.drain.onBeforeQuit(event());
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(h.quit).toHaveBeenCalledTimes(1);
-    expect(helperCompleted).not.toHaveBeenCalled();
-    h.drain.onBeforeQuit(event());
-    resumed.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    await expect(original).resolves.toEqual({ status: "accepted" });
-    expect(helperCompleted).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(prepare).toHaveBeenCalledTimes(1);
-    expect(h.receipts[0]?.drained).toBe(false);
-  });
-
-  it("closes the fence by absolute time even before a delayed timeout callback runs", async () => {
-    const preparation = deferred<QuitPreparationResult>();
-    let context!: QuitPreparationContext;
+  it("expires preparation by absolute time before a delayed timeout callback runs", async () => {
+    const preparation = deferred<void>();
     const h = harness({
-      prepare: (value) => {
-        context = value;
-        return preparation.promise;
-      },
+      prepare: () => preparation.promise,
     });
     h.drain.onBeforeQuit(event());
     vi.setSystemTime(deadlineAt);
-    expect(context.canStartEffect()).toBe(false);
-    preparation.resolve({ status: "accepted" });
+    preparation.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(h.receipts).toEqual([
       { drained: false, unconfirmed: ["preparation", "actual-child"] },
@@ -749,8 +602,8 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     expect(h.quit).toHaveBeenCalledTimes(1);
   });
 
-  it("claims preparation before synchronous reentry and allows the final Quit through", async () => {
-    const preparation = deferred<QuitPreparationResult>();
+  it("claims preparation before synchronous reentry", async () => {
+    const preparation = deferred<void>();
     const reentrant = event();
     const prepare = vi.fn(() => {
       expect(h.drain.state()).toBe("draining");
@@ -763,17 +616,14 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     expect(first.preventDefault).toHaveBeenCalledTimes(1);
     expect(reentrant.preventDefault).toHaveBeenCalledTimes(1);
     expect(prepare).toHaveBeenCalledTimes(1);
-    preparation.resolve({ status: "skipped" });
+    preparation.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    const final = event();
-    h.drain.onBeforeQuit(final);
-    expect(final.preventDefault).not.toHaveBeenCalled();
     expect(h.quit).toHaveBeenCalledTimes(1);
     expect(prepare).toHaveBeenCalledTimes(1);
   });
 
   it("gives child drain only the time remaining after preparation", async () => {
-    const preparation = deferred<QuitPreparationResult>();
+    const preparation = deferred<void>();
     const child = deferred<void>();
     const close = vi.fn(() => child.promise);
     const h = harness({
@@ -782,7 +632,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     });
     h.drain.onBeforeQuit(event());
     await vi.advanceTimersByTimeAsync(7_000);
-    preparation.resolve({ status: "accepted" });
+    preparation.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(close).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2_999);
@@ -800,7 +650,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
   it("charges collection time to the same budget and cannot confirm an exit at the deadline", async () => {
     const child = deferred<void>();
     const h = harness({
-      prepare: async () => ({ status: "accepted" }),
+      prepare: async () => undefined,
       collect: () => {
         vi.setSystemTime(deadlineAt - 1);
         return [{ name: "actual-child", close: () => child.promise }];
@@ -818,7 +668,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
   });
 
   it("shares receipt time with preparation and drain without granting a fresh write budget", async () => {
-    const preparation = deferred<QuitPreparationResult>();
+    const preparation = deferred<void>();
     const child = deferred<void>();
     const recorded = deferred<void>();
     const record = vi.fn(() => recorded.promise);
@@ -829,7 +679,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     });
     h.drain.onBeforeQuit(event());
     await vi.advanceTimersByTimeAsync(2_000);
-    preparation.resolve({ status: "accepted" });
+    preparation.resolve();
     await vi.advanceTimersByTimeAsync(3_000);
     child.resolve();
     await vi.advanceTimersByTimeAsync(0);
@@ -847,7 +697,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
 
   it("does not wait for recording when pending preparation spent the whole budget", async () => {
     const h = harness({
-      prepare: () => new Promise<QuitPreparationResult>(() => undefined),
+      prepare: () => new Promise<void>(() => undefined),
       record: () => new Promise<void>(() => undefined),
     });
     h.drain.onBeforeQuit(event());
@@ -858,7 +708,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
   });
 
   it("skips preparation on an expired budget, invokes actual closers, and does not fake confirmation", async () => {
-    const prepare = vi.fn(async () => ({ status: "accepted" as const }));
+    const prepare = vi.fn(async () => undefined);
     const h = harness({ deadlineMs: 0, prepare });
     h.drain.onBeforeQuit(event());
     await vi.advanceTimersByTimeAsync(0);
@@ -872,9 +722,11 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("preserves both unknown preparation and failed collection in the existing receipt", async () => {
+  it("preserves both failed preparation and failed collection in the existing receipt", async () => {
     const h = harness({
-      prepare: async () => ({ status: "unknown" }),
+      prepare: async () => {
+        throw new Error("STARTUP_FAILED");
+      },
       collect: () => {
         throw new Error("COLLECTION_UNCONFIRMED");
       },
@@ -887,18 +739,15 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
     expect(h.quit).toHaveBeenCalledTimes(1);
   });
 
-  it("counts synchronous preparation against the deadline and closes its fence without waiting for its promise", async () => {
-    const preparation = deferred<QuitPreparationResult>();
-    let context!: QuitPreparationContext;
+  it("counts synchronous preparation against the deadline without waiting for its promise", async () => {
+    const preparation = deferred<void>();
     const h = harness({
-      prepare: (value) => {
-        context = value;
+      prepare: () => {
         vi.setSystemTime(deadlineAt);
         return preparation.promise;
       },
     });
     h.drain.onBeforeQuit(event());
-    expect(context.canStartEffect()).toBe(false);
     // The original attempt is still pending; expiry cannot depend on its ACK
     // or on the timeout callback being serviced after synchronous hook work.
     await vi.advanceTimersByTimeAsync(0);
@@ -911,7 +760,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
 
   it("counts synchronous closer time before starting its remaining drain timer", async () => {
     const h = harness({
-      prepare: async () => ({ status: "accepted" }),
+      prepare: async () => undefined,
       collect: () => [
         {
           name: "actual-child",
@@ -940,7 +789,7 @@ describe("normal Quit preparation shares the original absolute drain budget", ()
       return new Promise<void>(() => undefined);
     });
     const h = harness({
-      prepare: async () => ({ status: "accepted" }),
+      prepare: async () => undefined,
       record,
     });
     h.drain.onBeforeQuit(event());
@@ -968,13 +817,13 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
         { name: "admission", run: () => order.push("admission") },
         { name: "start", run: () => order.push("start") },
       ],
-      prepare: (context) => {
-        order.push(`prepare:${context.canStartEffect()}`);
-        return Promise.resolve({ status: "skipped" });
+      prepare: () => {
+        order.push("prepare");
+        return Promise.resolve();
       },
       collect: () => {
         order.push("collect");
-        return [];
+        return [{ name: "attachment-staging", close: async () => undefined }];
       },
       record: async () => undefined,
       quit,
@@ -982,9 +831,9 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     const event = { preventDefault: vi.fn() };
     drain.onBeforeQuit(event);
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(order.slice(0, 3)).toEqual(["admission", "start", "prepare:true"]);
+    expect(order.slice(0, 3)).toEqual(["admission", "start", "prepare"]);
     await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
-    expect(order).toEqual(["admission", "start", "prepare:true", "collect"]);
+    expect(order).toEqual(["admission", "start", "prepare", "collect"]);
   });
 
   it("still drains when a claim step throws and records it as unconfirmed", async () => {
@@ -992,6 +841,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     const closed = vi.fn(async () => undefined);
     const quit = vi.fn();
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 1_000,
       onClaim: [
         {
@@ -1020,6 +870,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     let release!: () => void;
     const quit = vi.fn();
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 1_000,
       onClaim: [{ name: "admission", run: admission }],
       collect: () => [
@@ -1036,6 +887,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     drain.onBeforeQuit({ preventDefault: () => undefined });
     expect(admission).toHaveBeenCalledOnce();
     expect(stages).toContain("second-quit");
+    await vi.waitFor(() => expect(release).toBeDefined());
     release();
     await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
   });
@@ -1061,7 +913,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     const quit = vi.fn();
     const drain = createQuitDrain({
       deadlineMs: 1_000,
-      prepare: async () => ({ status: "skipped" }),
+      prepare: async () => undefined,
       collect: () => [
         { name: "connector", close: async () => undefined },
         {
@@ -1109,8 +961,11 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       const outcomes: string[] = [];
       const quit = vi.fn();
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 100,
-        collect: () => [],
+        collect: () => [
+          { name: "attachment-staging", close: async () => undefined },
+        ],
         record: () => new Promise<void>(() => undefined),
         quit,
         observe: (stage) => {
@@ -1133,6 +988,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       let release!: () => void;
       const quit = vi.fn();
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 100,
         collect: () => [
           {
@@ -1173,8 +1029,11 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       let release!: () => void;
       const quit = vi.fn();
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 100,
-        collect: () => [],
+        collect: () => [
+          { name: "attachment-staging", close: async () => undefined },
+        ],
         record: () => new Promise<void>((r) => (release = r)),
         quit,
         observe: (stage) =>
@@ -1204,8 +1063,11 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       const stages: string[] = [];
       let release!: () => void;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 100,
-        collect: () => [],
+        collect: () => [
+          { name: "attachment-staging", close: async () => undefined },
+        ],
         record: () => new Promise<void>((r) => (release = r)),
         quit: () => undefined,
         observe: (stage) =>
@@ -1241,17 +1103,19 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       vi.useFakeTimers();
       try {
         const stages: string[] = [];
-        let fulfil!: (value: { status: "accepted" }) => void;
+        let fulfil!: () => void;
         let reject!: (error: Error) => void;
         const drain = createQuitDrain({
           deadlineMs: 1_000,
           preparationMs: 100,
           prepare: () =>
-            new Promise((resolve, no) => {
+            new Promise<void>((resolve, no) => {
               fulfil = resolve;
               reject = no;
             }),
-          collect: () => [],
+          collect: () => [
+            { name: "attachment-staging", close: async () => undefined },
+          ],
           record: async () => undefined,
           quit: () => undefined,
           observe: (stage) =>
@@ -1263,7 +1127,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
         });
         drain.onBeforeQuit({ preventDefault: () => undefined });
         vi.setSystemTime(Date.now() + 150);
-        if (settlement === "fulfilled") fulfil({ status: "accepted" });
+        if (settlement === "fulfilled") fulfil();
         else reject(new Error("late"));
         for (let i = 0; i < 20; i++) await Promise.resolve();
         expect(stages.filter((s) => s.startsWith("preparation-"))).toEqual([
@@ -1284,17 +1148,19 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       try {
         const stages: string[] = [];
         const receipts: QuitDrainReceipt[] = [];
-        let fulfil!: (value: { status: "accepted" }) => void;
+        let fulfil!: () => void;
         let reject!: (error: Error) => void;
         const drain = createQuitDrain({
           deadlineMs: 1_000,
           preparationMs: 100,
           prepare: () =>
-            new Promise((resolve, no) => {
+            new Promise<void>((resolve, no) => {
               fulfil = resolve;
               reject = no;
             }),
-          collect: () => [],
+          collect: () => [
+            { name: "attachment-staging", close: async () => undefined },
+          ],
           record: async (receipt) => void receipts.push(receipt),
           quit: () => undefined,
           observe: (stage) =>
@@ -1307,7 +1173,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
         drain.onBeforeQuit({ preventDefault: () => undefined });
         // Fire the timer, then settle before the race continuation runs.
         vi.advanceTimersByTime(100);
-        if (settlement === "fulfilled") fulfil({ status: "accepted" });
+        if (settlement === "fulfilled") fulfil();
         else reject(new Error("late"));
         await vi.advanceTimersByTimeAsync(10);
         expect(stages.filter((s) => s.startsWith("preparation-"))).toEqual([
@@ -1370,44 +1236,43 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     },
   );
 
-  it.each(["accepted", "skipped", "blocked"] as const)(
-    "keeps preparation unconfirmed when %s settles before the deadline but the drain resumes after it",
-    async (status) => {
-      vi.useFakeTimers();
-      try {
-        const stages: string[] = [];
-        const receipts: QuitDrainReceipt[] = [];
-        let fulfil!: (value: { status: typeof status }) => void;
-        const drain = createQuitDrain({
-          deadlineMs: 1_000,
-          preparationMs: 100,
-          prepare: () => new Promise((resolve) => (fulfil = resolve)),
-          collect: () => [],
-          record: async (receipt) => void receipts.push(receipt),
-          quit: () => undefined,
-          observe: (stage) =>
-            stages.push(
-              stage.stage === "preparation-end"
-                ? `preparation-end:${stage.result}`
-                : stage.stage,
-            ),
-        });
-        drain.onBeforeQuit({ preventDefault: () => undefined });
-        vi.setSystemTime(Date.now() + 90);
-        fulfil({ status });
-        // Let the settlement be observed, then cross the deadline before the
-        // drain's continuation runs.
-        await Promise.resolve();
-        vi.setSystemTime(Date.now() + 20);
-        await vi.advanceTimersByTimeAsync(10);
-        expect(receipts[0]?.unconfirmed).toContain("preparation");
-        expect(stages).toContain("preparation-end:timed-out");
-        expect(stages).not.toContain(`preparation-end:${status}`);
-      } finally {
-        vi.useRealTimers();
-      }
-    },
-  );
+  it("keeps preparation unconfirmed when startup settles before the deadline but the drain resumes after it", async () => {
+    vi.useFakeTimers();
+    try {
+      const stages: string[] = [];
+      const receipts: QuitDrainReceipt[] = [];
+      let fulfil!: () => void;
+      const drain = createQuitDrain({
+        deadlineMs: 1_000,
+        preparationMs: 100,
+        prepare: () => new Promise<void>((resolve) => (fulfil = resolve)),
+        collect: () => [
+          { name: "attachment-staging", close: async () => undefined },
+        ],
+        record: async (receipt) => void receipts.push(receipt),
+        quit: () => undefined,
+        observe: (stage) =>
+          stages.push(
+            stage.stage === "preparation-end"
+              ? `preparation-end:${stage.result}`
+              : stage.stage,
+          ),
+      });
+      drain.onBeforeQuit({ preventDefault: () => undefined });
+      vi.setSystemTime(Date.now() + 90);
+      fulfil();
+      // Let the settlement be observed, then cross the deadline before the
+      // drain's continuation runs.
+      await Promise.resolve();
+      vi.setSystemTime(Date.now() + 20);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(receipts[0]?.unconfirmed).toContain("preparation");
+      expect(stages).toContain("preparation-end:timed-out");
+      expect(stages).not.toContain("preparation-end:accepted");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it.each(["fulfilled", "rejected"] as const)(
     "times out a closer whose timer fires in the same turn it %s (relative deadline)",
@@ -1457,6 +1322,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       const receipts: QuitDrainReceipt[] = [];
       let release!: () => void;
       const drain = createQuitDrain({
+        prepare: async () => undefined,
         deadlineMs: 100,
         collect: () => {
           // Collection spends the whole remaining budget.
@@ -1495,83 +1361,12 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
     }
   });
 
-  it("reads the preparation status exactly once", async () => {
-    let reads = 0;
-    const quit = vi.fn();
-    const drain = createQuitDrain({
-      deadlineMs: 1_000,
-      prepare: () =>
-        Promise.resolve({
-          get status() {
-            reads++;
-            return "accepted" as const;
-          },
-        }),
-      collect: () => [],
-      record: async () => undefined,
-      quit,
-    });
-    drain.onBeforeQuit({ preventDefault: () => undefined });
-    await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
-    expect(reads).toBe(1);
-  });
-
-  it("treats a throwing status getter as an unconfirmed preparation without an unhandled rejection", async () => {
-    const receipts: QuitDrainReceipt[] = [];
-    const unhandled = vi.fn();
-    process.on("unhandledRejection", unhandled);
-    try {
-      const quit = vi.fn();
-      const drain = createQuitDrain({
-        deadlineMs: 1_000,
-        prepare: () =>
-          Promise.resolve({
-            get status(): "accepted" {
-              throw new Error("getter");
-            },
-          }),
-        collect: () => [],
-        record: async (receipt) => void receipts.push(receipt),
-        quit,
-      });
-      drain.onBeforeQuit({ preventDefault: () => undefined });
-      await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
-      await new Promise((r) => setImmediate(r));
-      expect(receipts[0]?.unconfirmed).toContain("preparation");
-      expect(unhandled).not.toHaveBeenCalled();
-    } finally {
-      process.off("unhandledRejection", unhandled);
-    }
-  });
-
-  it("closes the preparation fence before the terminal event is observed", async () => {
-    let fenceAtEnd: boolean | undefined;
-    let context!: QuitPreparationContext;
-    const quit = vi.fn();
-    const drain = createQuitDrain({
-      deadlineMs: 1_000,
-      prepare: (value) => {
-        context = value;
-        return Promise.resolve({ status: "skipped" });
-      },
-      collect: () => [],
-      record: async () => undefined,
-      quit,
-      observe: (stage) => {
-        if (stage.stage === "preparation-end")
-          fenceAtEnd = context.canStartEffect();
-      },
-    });
-    drain.onBeforeQuit({ preventDefault: () => undefined });
-    await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
-    expect(fenceAtEnd).toBe(false);
-  });
-
   it("starts recording in the drain's own continuation, without an extra turn", async () => {
     const order: string[] = [];
     let releaseCloser!: () => void;
     const quit = vi.fn();
     const drain = createQuitDrain({
+      prepare: async () => undefined,
       deadlineMs: 1_000,
       onClaim: [
         {
@@ -1591,7 +1386,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       quit,
     });
     drain.onBeforeQuit({ preventDefault: () => undefined });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(releaseCloser).toBeDefined());
     releaseCloser();
     // Count the turns between the drain settling and recording starting.
     let turns = 0;
@@ -1600,8 +1395,7 @@ describe("Quit claim steps and stage observation (0.5.27 stabilization)", () => 
       turns++;
     }
     expect(order).toContain("record");
-    // The same number of turns as the baseline drain: recording begins in
-    // the continuation that receives the drain result.
-    expect(turns).toBe(5);
+    // The preparation continuation receives the drain result before recording.
+    expect(turns).toBe(6);
   });
 });

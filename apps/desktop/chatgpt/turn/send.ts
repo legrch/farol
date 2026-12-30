@@ -73,12 +73,10 @@ export async function sendTurn(
     const activated = activatedTaskSchema.safeParse(
       await handOver(turn, prepared, submitDeadline),
     );
-    if (!activated.success)
-      return seen.unknownWithoutTurn("CHATGPT_TASK_ERROR");
+    if (!activated.success) return seen.unknown("CHATGPT_TASK_ERROR");
     const activation = activationDecision(activated.data);
     if (activation.kind === "activated") {
       seen.phase = "submitted";
-      await observer.onSendAcknowledged?.();
       return "submitted";
     }
     // The page did not click and says so. That is a positive statement that
@@ -140,7 +138,7 @@ function handOver(
   { target, task }: PreparedTurn,
   submitDeadline: number,
 ): Promise<unknown> {
-  const { observer, profile } = turn.call;
+  const { observer } = turn.call;
   // The submit timeout and the runner race for this one script. The timeout
   // revokes the gate before it decides, and the runner checks it in the step
   // that hands the script over: a script not yet handed over can never run, so
@@ -151,7 +149,6 @@ function handOver(
     revoked: false,
     dispatched: false,
     notAfter: submitDeadline,
-    onDispatched: observer.onSendDispatched,
   };
   return raceDeadline<unknown, null>(
     turn.execute(
@@ -159,8 +156,6 @@ function handOver(
       activateTaskScript(
         target.url,
         turn.requiredAppName,
-        profile === "temporary-instant",
-        profile === "connector-instant",
         observer.ping ? task.preparedComposerText : undefined,
       ),
       true,

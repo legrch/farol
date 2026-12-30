@@ -100,11 +100,4 @@ describe("Quit exit", () => {
       expect(run).toHaveBeenCalledTimes(1);
     }
   });
-
-  it("runs once however often it is called", () => {
-    const { exit, run } = setup({ drained: true });
-    exit();
-    exit();
-    expect(run).toHaveBeenCalledTimes(1);
-  });
 });

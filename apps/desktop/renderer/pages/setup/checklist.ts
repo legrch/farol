@@ -67,7 +67,6 @@ export function setupChecklist(
         description: completed
           ? "Completed during setup. " + check.cause
           : check.cause,
-        optional: false,
         state: completed ? "verified" : liveState,
         liveState,
         status: completed

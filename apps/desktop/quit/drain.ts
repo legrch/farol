@@ -55,7 +55,7 @@ export type QuitStage =
   | Readonly<{ stage: "preparation-begin" }>
   | Readonly<{
       stage: "preparation-end";
-      result: QuitPreparationResult["status"] | "timed-out" | "failed";
+      result: "accepted" | "timed-out" | "failed";
     }>
   | Readonly<{ stage: "collect-end"; closers: number }>
   | Readonly<{ stage: "closer-begin"; closer: number; name: string }>
@@ -107,11 +107,8 @@ function phaseTerminal<R extends string>(ports: {
   expired(): boolean;
 }) {
   let final: R | "timed-out" | null = null;
-  let settled = false;
   return {
     settle(result: R): R | "timed-out" {
-      if (settled) return final!;
-      settled = true;
       if (final !== null) {
         ports.late();
         return final;
@@ -126,7 +123,6 @@ function phaseTerminal<R extends string>(ports: {
       final = "timed-out";
       ports.end(final);
     },
-    final: (): R | "timed-out" | null => final,
   };
 }
 
@@ -212,29 +208,10 @@ export async function drainOwnedChildren(
   return { drained: unconfirmed.length === 0, unconfirmed };
 }
 
-export type QuitPreparationContext = Readonly<{
-  // Preparation's absolute deadline within the original Quit budget, in the
-  // Date.now() clock. Never renew it or spend the reserved recording time.
-  deadlineAt: number;
-  // Recheck synchronously immediately before each new effect, including
-  // after every await. Closes before collection or at the deadline. This
-  // does not cancel a helper already dispatched while the fence was open.
-  canStartEffect(): boolean;
-}>;
-
-export type QuitPreparationResult = Readonly<{
-  status: "accepted" | "skipped" | "blocked" | "unknown";
-}>;
-
 export type QuitDrainPorts = Readonly<{
-  // Optional one-shot preparation, before collect changes closing flags.
-  // The hook and its downstream ports must honor the effect fence; a race
-  // against a timeout alone cannot prevent a late dispatch. Keep the
-  // original attempt/unknown outcome: no retry, recursive Quit or relaunch.
-  prepare?(context: QuitPreparationContext): Promise<QuitPreparationResult>;
-  // Every owned child after preparation (if present): the host check and the
-  // connector. Collected exactly once; a child that unregisters itself
-  // afterwards is still drained.
+  // Wait for startup once, before collection changes closing flags.
+  prepare(): Promise<void>;
+  // Collect every owned child once, including attachment staging.
   collect(context: Readonly<{ deadlineAt: number }>): readonly OwnedCloser[];
   deadlineMs: number;
   // Optional phase limits within the original deadline, never fresh budgets.
@@ -257,8 +234,7 @@ export type QuitDrainPorts = Readonly<{
 type QuitDrainState = "idle" | "draining" | "done";
 
 export type QuitDrain = Readonly<{
-  // The host's before-quit hook: prevents the first quit, drains, then lets
-  // the real one through. Later quits during the drain change nothing.
+  // The host intercepts further events once the drain hands over to exit.
   onBeforeQuit(event: Readonly<{ preventDefault(): void }>): void;
   state(): QuitDrainState;
 }>;
@@ -267,7 +243,7 @@ export type QuitDrain = Readonly<{
  * Quit as the product composes it: the first quit is held while every owned
  * child is closed and confirmed up to one deadline, the receipt is recorded,
  * and only then does the real quit run. A second quit while draining neither
- * restarts the drain nor skips it; after the drain, quit is not intercepted.
+ * restarts the drain nor skips it. The host owns the final exit.
  */
 export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
   const reserve = ports.recordReserveMs ?? 0;
@@ -287,9 +263,8 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
   return {
     state: () => state,
     onBeforeQuit: (event) => {
-      if (state === "done") return;
       event.preventDefault();
-      if (state === "draining") {
+      if (state !== "idle") {
         emit(observe, { stage: "second-quit" });
         return;
       }
@@ -316,7 +291,6 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
       );
       const preparationRemaining = () =>
         Math.max(0, preparationDeadlineAt - Date.now());
-      const prepare = ports.prepare;
       const collectAndDrain = (): Promise<QuitDrainReceipt> => {
         try {
           const closers = [
@@ -367,7 +341,7 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
               }),
             );
             return Promise.resolve({
-              drained: closers.length === 0,
+              drained: false,
               unconfirmed: closers.map((closer) => closer.name),
             });
           }
@@ -383,87 +357,44 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
       };
       const prepareAndDrain = async (): Promise<QuitDrainReceipt> => {
         let unconfirmed = false;
-        if (prepare && preparationRemaining() > 0) {
+        if (preparationRemaining() > 0) {
           emit(observe, { stage: "preparation-begin" });
-          let preparing = true;
-          let cancelPreparationWait: (() => void) | undefined;
-          // The decision is made where the baseline made it: at the race's
-          // continuation, against the absolute deadline, or by the timer. The
-          // same decision feeds both the trace and the receipt. The attempt's
-          // own settlement after that decision is a separate late event.
-          let decided:
-            QuitPreparationResult["status"] | "failed" | "timed-out" | null =
-            null;
-          // Only whether the original attempt settled; its status is read
-          // once, in the guarded race continuation below.
+          let decided = false;
           let settled = false;
-          let lateReported = false;
-          const reportLate = () => {
-            if (lateReported) return;
-            lateReported = true;
-            emit(observe, { stage: "preparation-late" });
-          };
-          const decide = (
-            result: QuitPreparationResult["status"] | "failed" | "timed-out",
-          ) => {
-            if (decided !== null) return;
-            // Close the generic fence before anyone observes the decision.
-            preparing = false;
-            decided = result;
+          const reportLate = () => emit(observe, { stage: "preparation-late" });
+          const decide = (result: "accepted" | "failed" | "timed-out") => {
+            if (decided) return;
+            decided = true;
+            unconfirmed = result !== "accepted";
             emit(observe, { stage: "preparation-end", result });
             if (result === "timed-out" && settled) reportLate();
           };
-          const expired = new Promise<QuitPreparationResult>((resolve) => {
-            // Referenced: pending preparation must not strand normal Quit.
-            // The timeout is decided before the race continues, and not before
-            // the clock is there: the hook holds the same deadline.
-            cancelPreparationWait = atDeadline(
-              preparationDeadlineAt,
-              wallClock,
-              () => {
-                decide("timed-out");
-                resolve({ status: "unknown" });
-              },
-            );
-          });
-          try {
-            const originalAttempt = prepare(
-              Object.freeze({
-                deadlineAt: preparationDeadlineAt,
-                canStartEffect: () =>
-                  preparing && Date.now() < preparationDeadlineAt,
-              }),
-            );
-            // Observe the original attempt without settling or cancelling it.
-            const observe = () => {
-              if (settled) return;
-              settled = true;
-              if (decided !== null) reportLate();
-            };
-            void originalAttempt.then(observe, observe);
-            if (preparationRemaining() === 0) {
-              // Synchronous hook work also spends the original budget.
+          let cancelWait!: () => void;
+          const expired = new Promise<void>((resolve) => {
+            cancelWait = atDeadline(preparationDeadlineAt, wallClock, () => {
               decide("timed-out");
-            } else {
-              const result = await Promise.race([originalAttempt, expired]);
-              // Read the status once, then apply the baseline deadline check
-              // after that read.
-              const status = result.status;
-              decide(preparationRemaining() === 0 ? "timed-out" : status);
+              resolve();
+            });
+          });
+          const attempt = ports.prepare();
+          // Settlement can precede a delayed race continuation, or follow
+          // the timer's decision. Exactly one side reports a late attempt.
+          const observeSettlement = () => {
+            settled = true;
+            if (decided) reportLate();
+          };
+          void attempt.then(observeSettlement, observeSettlement);
+          if (preparationRemaining() === 0) {
+            decide("timed-out");
+          } else {
+            try {
+              await Promise.race([attempt, expired]);
+              decide(preparationRemaining() === 0 ? "timed-out" : "accepted");
+            } catch {
+              decide(preparationRemaining() === 0 ? "timed-out" : "failed");
             }
-          } catch {
-            // A throwing hook cannot prove whether it dispatched an effect.
-            decide(preparationRemaining() === 0 ? "timed-out" : "failed");
           }
-          const final = decided as
-            QuitPreparationResult["status"] | "failed" | "timed-out" | null;
-          unconfirmed = !(
-            final === "accepted" ||
-            final === "skipped" ||
-            final === "blocked"
-          );
-          preparing = false;
-          cancelPreparationWait?.();
+          cancelWait();
         }
         const receipt = await collectAndDrain();
         return unconfirmed
@@ -473,11 +404,8 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
             }
           : receipt;
       };
-      // Preserve synchronous collection and child-close invocation when the
-      // optional hook is absent, including reentrant before-quit behavior.
-      const draining = prepare ? prepareAndDrain() : collectAndDrain();
       let recordTimer: NodeJS.Timeout | undefined;
-      void draining
+      void prepareAndDrain()
         .then((drainedReceipt) => {
           // In the same continuation that starts recording, as before: a
           // claim step that could not be established is an unconfirmed stop.
@@ -507,16 +435,7 @@ export function createQuitDrain(ports: QuitDrainPorts): QuitDrain {
             late: () => emit(observe, { stage: "record-late" }),
             expired: () => remaining() === 0,
           });
-          let started: Promise<void>;
-          try {
-            started = ports.record(receipt);
-          } catch (error) {
-            // A synchronous throw keeps the baseline path (straight to the
-            // real Quit) and still gets its single terminal result.
-            recording.settle("failed");
-            throw error;
-          }
-          const recorded = started.then(
+          const recorded = ports.record(receipt).then(
             () => void recording.settle("recorded"),
             () => void recording.settle("failed"),
           );

@@ -7,9 +7,6 @@ import type { ProductTaskSchema } from "../ipc/task/task";
 // file against the whole. The caller passes the task schema, the exported
 // `ProductTaskSchema`.
 
-export const LIVE_TASK_FILE_NAME = "live-tasks.json";
-// The store refuses to decode a file larger than this before parsing it.
-export const MAX_LIVE_TASK_BYTES = 128 * 1_024;
 export const LIVE_TASK_CAPACITY = 5;
 // The conversation address a live task may hold, by the browser's URL parser.
 // Go's rule is looser, so whatever sends an address to it asks this first.

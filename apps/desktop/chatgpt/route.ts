@@ -19,7 +19,6 @@ import {
   navigateDocument,
   navigationHistory,
   openOrdinaryChat,
-  openTemporaryChat,
   retryFailedOpen,
   travelHistory,
   type HistoryState,
@@ -34,7 +33,6 @@ import {
 import { createPhysicalView } from "./surface/physical";
 import type { ChatGptPageObservation } from "./policy";
 import { createPopups, type Popups } from "./navigation/popup";
-import { createProfilePreparation } from "./profile/preparation";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptSubmissionResult,
@@ -65,7 +63,6 @@ export class ChatGptRoute {
   private taskInFlight = false;
   private opening: Promise<ChatGptOpenResult> | null = null;
   private readonly access: SurfaceAccess;
-  private readonly prepareTemporaryInstantProfile;
   private entryUrl: string;
   private displayTitle: string;
   private signInMode = false;
@@ -161,12 +158,6 @@ export class ChatGptRoute {
       documentGeneration: () => this.live.documentGeneration(),
       e2eOrigin: () => this.options.e2eOrigin,
     });
-    const preparation = createProfilePreparation(this.live, {
-      observationGeneration: () => this.turns.observationGeneration(),
-      runScript: this.runTaskScript,
-      navigate: this.navigate,
-    });
-    this.prepareTemporaryInstantProfile = preparation.prepareInstantProfile;
     this.turns = this.createTurns();
     this.resetRoute = createRouteReset(options.homeUrl, {
       setEntryUrl: (url) => {
@@ -223,8 +214,6 @@ export class ChatGptRoute {
       observe: () => this.observe(),
       readiness: this.readiness,
       runScript: this.runTaskScript,
-      prepareInstantProfile: (...args) =>
-        this.prepareTemporaryInstantProfile(...args),
     });
   }
 
@@ -333,20 +322,12 @@ export class ChatGptRoute {
     return composerHoldsContent(this.live, () => this.open(), appName);
   }
 
-  openTemporaryChat(): Promise<ChatGptOpenResult> {
-    return openTemporaryChat(this.live, this.newChatPorts());
-  }
-
   openOrdinaryChat(): Promise<ChatGptOpenResult> {
-    return openOrdinaryChat(this.live, this.newChatPorts());
-  }
-
-  private newChatPorts() {
-    return {
+    return openOrdinaryChat(this.live, {
       taskInFlight: () => this.taskInFlight,
       open: () => this.open(),
       navigate: this.navigate,
-    };
+    });
   }
 
   private readonly navigate = (
@@ -433,33 +414,14 @@ export class ChatGptRoute {
 
   runReadonlyTask(
     prompt: string,
-    attachments: readonly StagedChatGptAttachment[],
-    observer: ChatGptTaskObserver & {
-      ping: true;
-    },
-    profile: "ordinary",
-    appTarget: Readonly<{ name: string }>,
-  ): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult>;
-  runReadonlyTask(
-    prompt: string,
-    attachments?: readonly StagedChatGptAttachment[],
-    observer?: ChatGptTaskObserver,
-    profile?: "ordinary" | "temporary-instant" | "connector-instant",
-    appTarget?: Readonly<{ name: string }>,
-  ): Promise<ChatGptReadonlyTaskResult>;
-  runReadonlyTask(
-    prompt: string,
     attachments: readonly StagedChatGptAttachment[] = [],
     observer: ChatGptTaskObserver = {},
-    profile:
-      "ordinary" | "temporary-instant" | "connector-instant" = "ordinary",
     appTarget?: Readonly<{ name: string }>,
   ): Promise<ChatGptReadonlyTaskResult | ChatGptSubmissionResult> {
     return this.turns.run({
       prompt,
       attachments,
       observer,
-      profile,
       appTarget,
     });
   }

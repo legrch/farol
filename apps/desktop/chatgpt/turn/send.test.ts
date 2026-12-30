@@ -13,7 +13,7 @@ function sending(answer: unknown, observer: object = {}) {
     return answer;
   });
   const turn = {
-    call: { observer, profile: "ordinary" },
+    call: { observer },
     route: { heldSends: () => [] },
     seen,
     active,
@@ -40,8 +40,7 @@ it("marks the turn as sent before the script leaves", async () => {
   expect(h.seen.phase).toBe("submitted");
 });
 
-it("does not report dispatch when the claim consumes the submit window", async () => {
-  const onSendDispatched = vi.fn();
+it("does not dispatch when the claim consumes the submit window", async () => {
   const beforeSend = vi.fn(() => true);
   vi.useFakeTimers({ toFake: ["performance"] });
   try {
@@ -50,28 +49,25 @@ it("does not report dispatch when the claim consumes the submit window", async (
         vi.advanceTimersByTime(6000);
       },
       beforeSend,
-      onSendDispatched,
     });
     await expect(h.send()).resolves.toMatchObject({
       state: "failed_before_submit",
     });
     expect(beforeSend).toHaveBeenCalledOnce();
     expect(h.execute).not.toHaveBeenCalled();
-    expect(onSendDispatched).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 
-it("passes the dispatch observer to the executor gate even if the answer is lost", async () => {
-  const onSendDispatched = vi.fn();
-  const h = sending(null, { onSendDispatched });
+it("passes the revocable dispatch gate to the executor", async () => {
+  const h = sending(null);
   await expect(h.send()).resolves.toMatchObject({ state: "outcome_unknown" });
   expect(h.execute).toHaveBeenCalledWith(
     undefined,
     expect.any(String),
     true,
-    expect.objectContaining({ onDispatched: onSendDispatched }),
+    expect.objectContaining({ dispatched: false, revoked: false }),
   );
 });
 

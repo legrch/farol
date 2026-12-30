@@ -1,20 +1,10 @@
 import type { WebContents } from "electron";
-import { chatGptUsageLimitPattern } from "../scripts";
 
 // The route's pure decisions: which downloads and permissions the managed
 // ChatGPT page may have, how a window is presented, which host a URL names,
-// whether a page is ChatGPT's own, how a provider error reads and which code a
-// blocked app binding becomes. None of them touches Electron beyond the
+// whether a page belongs to ChatGPT and how a blocked app binding is reported. None of them touches Electron beyond the
 // `WebContents` they are handed, and each answers the same way for the same
 // input.
-
-type ChatGptProviderErrorKind = "usage_limited" | "generic";
-
-export function classifyChatGptProviderError(
-  text: string,
-): ChatGptProviderErrorKind {
-  return chatGptUsageLimitPattern.test(text) ? "usage_limited" : "generic";
-}
 
 export function appBindingFailureCode(
   reason:

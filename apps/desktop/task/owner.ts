@@ -44,7 +44,7 @@ export type TaskFact =
 
 export type TaskCancelResult = "cancelled" | "outcome_unknown";
 
-type TaskTicket = Readonly<{ revision: number; ticket: string }>;
+export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
 
 type TaskEdit = Readonly<{ label: string }> | Readonly<{ pinned: boolean }>;
 

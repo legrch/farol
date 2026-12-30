@@ -4,7 +4,6 @@ import {
   taskInProgressRefusal,
 } from "./task";
 import { beginTurn, type TurnCall, type TurnRoute } from "./begin";
-import { followTurn } from "./follow";
 import { prepareTurn } from "./prepare";
 import {
   TurnSeen,
@@ -14,12 +13,7 @@ import {
 } from "./result";
 import { sendTurn } from "./send";
 
-/**
- * One turn, from the call to its result: the composer is filled, the message is
- * sent at most once, and the page is followed until the answer stands. Nothing
- * is ever sent again: whatever goes wrong once the Send may have left is
- * "outcome_unknown", and only before that is it a refusal.
- */
+// A click acknowledgement ends the turn. An unknown outcome never triggers another Send.
 export async function runTurn(
   route: TurnRoute,
   call: TurnCall,
@@ -36,8 +30,7 @@ export async function runTurn(
     if ("refused" in prepared) return prepared.refused;
     const sent = await sendTurn(turn, prepared);
     if (sent !== "submitted") return sent;
-    if (call.observer.ping) return turn.seen.sendRequested();
-    return await followTurn(turn, prepared);
+    return turn.seen.sendRequested();
   } catch (error) {
     return turn.seen.thrown(error);
   } finally {
@@ -49,11 +42,10 @@ export async function runTurn(
 // open.
 function refuseCall(
   route: TurnRoute,
-  { profile, appTarget, attachments, observer }: TurnCall,
+  { appTarget, attachments, observer }: TurnCall,
   requiredAppName: string | undefined,
 ): ChatGptReadonlyTaskResult | null {
   const unfit = taskCallRefusal({
-    profile,
     hasAppTarget: Boolean(appTarget),
     attachmentCount: attachments.length,
     ping: Boolean(observer.ping),

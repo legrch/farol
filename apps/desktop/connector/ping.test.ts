@@ -67,7 +67,6 @@ const sendArguments = (f: Fixture) =>
     string,
     unknown[],
     { ping: boolean; beforeSend(): boolean },
-    string,
     { name: string },
   ];
 
@@ -79,12 +78,11 @@ describe("Ping", () => {
     expect(result).not.toHaveProperty("evidence");
     expect(f.calls).toEqual(["draft", "new-chat", "send"]);
     expect(f.route.composerHoldsContent).toHaveBeenCalledWith("Farol Dev");
-    const [prompt, files, observer, profile, app] = sendArguments(f);
+    const [prompt, files, observer, app] = sendArguments(f);
     expect(PING_PROMPT).toBe("farol test");
-    expect([prompt, files, profile, app]).toEqual([
+    expect([prompt, files, app]).toEqual([
       "farol test",
       [],
-      "ordinary",
       { name: "Farol Dev" },
     ]);
     expect(observer.ping).toBe(true);

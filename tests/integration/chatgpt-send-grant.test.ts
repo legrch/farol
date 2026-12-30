@@ -38,24 +38,11 @@ type Row = Readonly<{
 // The page answers each Send script with the next attempt, and after a sent
 // one shows a finished answer.
 function scriptedRoute(dispatch: () => Attempt["activation"]) {
-  const answered = {
-    assistantCount: 1,
-    assistantCharacters: 4,
-    assistantText: "Done",
-    userCount: 1,
-    turnUserId: "user-current",
-    turnAssistantId: "assistant-current",
-    busy: false,
-    sendVisible: true,
-    signInVisible: false,
-    errorVisible: false,
-  };
   const route = new ChatGptRoute({
     homeUrl: "https://chatgpt.com/",
     initialUrl: "https://chatgpt.com/",
     e2eOrigin: null,
     parent: () => null,
-    taskPollMs: 1,
   });
   let prepared = false;
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
@@ -95,7 +82,7 @@ function scriptedRoute(dispatch: () => Attempt["activation"]) {
             baselineMessageIds: [],
           };
         }
-        return answered;
+        throw new Error("Unexpected page read after Send");
       },
     },
   });
@@ -122,10 +109,7 @@ describe("Send grant", () => {
       );
       let observer: ChatGptTaskObserver;
       if (hooks === "none") {
-        observer = {
-          onTextDelta: () => undefined,
-          onVisibleItem: () => undefined,
-        };
+        observer = {};
       } else {
         observer = {
           onDispatchIntent: () => {

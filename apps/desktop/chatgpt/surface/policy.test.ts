@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   appBindingFailureCode,
-  classifyChatGptProviderError,
   createRoutePermissions,
   hostOf,
   isChatGptPage,
@@ -38,27 +37,6 @@ function permissionsFor(
   owners.set(contents, () => generation);
   return createRoutePermissions(owners);
 }
-
-describe("the provider error class", () => {
-  it("reads a usage, message or rate limit as usage_limited", () => {
-    for (const text of [
-      "You've reached your usage limit",
-      "Message limit reached",
-      "Rate limit exceeded",
-      "limit has been reached",
-      "Too many requests",
-      "TOO MANY REQUESTS",
-    ])
-      expect(classifyChatGptProviderError(text)).toBe("usage_limited");
-  });
-
-  it("calls everything else generic, including the empty text", () => {
-    expect(classifyChatGptProviderError("Something went wrong")).toBe(
-      "generic",
-    );
-    expect(classifyChatGptProviderError("")).toBe("generic");
-  });
-});
 
 describe("the app binding failure code", () => {
   it("maps every blocked reason to its own code", () => {

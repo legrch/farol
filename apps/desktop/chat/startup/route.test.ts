@@ -54,7 +54,6 @@ describe("startup ChatGPT route options", () => {
     expect(options).toMatchObject({
       surfaceFactory: "factory",
       taskTimeoutMs: 5_000,
-      taskPollMs: 50,
     });
     options.onSignInStatusDiagnostic!({ reason: "r" } as never);
     expect(calls).toEqual(['FAROL_SIGN_IN_OBSERVATION:{"reason":"r"}']);
