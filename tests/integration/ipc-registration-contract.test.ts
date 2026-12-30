@@ -160,6 +160,7 @@ describe("privileged IPC registration contract", () => {
       channels.configuration,
       channels.chatHistory,
       channels.retiredReplies,
+      channels.agents,
       channels.task,
       channels.navigationShortcuts,
       channels.browserHistory,
@@ -169,7 +170,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(10).fill("handle"),
+      ...Array<Kind>(11).fill("handle"),
       "on",
     ]);
 
