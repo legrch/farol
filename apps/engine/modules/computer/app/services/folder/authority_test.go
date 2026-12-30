@@ -102,7 +102,8 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 	before := w.doc
 	req := access.Request{WorkspaceID: folderB, FolderIDs: []string{folderB}, BuildID: s.deps.BuildID,
 		Generation: before.Count("computer.generation"), ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
-		Credential: before.Text("connectors.secureMcp.credential"), Commands: "workspace"}
+		Credential: before.Text("connectors.secureMcp.credential"), Commands: "workspace",
+		PreviousCommands: before.Text("computer.commands"), CommandGeneration: new(before.Count("computer.commandGeneration"))}
 	plan, state := access.New(req, req.BuildID, before, false)
 	if state != "" {
 		t.Fatal(state)

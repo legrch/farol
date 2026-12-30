@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -100,6 +101,26 @@ func TestDecimal(t *testing.T) {
 	for text, want := range map[string]uint64{"0": 0, "9007199254740993": 9007199254740993, "18446744073709551616": math.MaxUint64, "x": 0} {
 		if Decimal(text) != want {
 			t.Error(text, Decimal(text))
+		}
+	}
+}
+
+func TestOrdinaryExitPreservesBothCleanupFacts(t *testing.T) {
+	source := document.New().With("state", "exited").With("groupCleanup", "confirmed").With("descendantCleanup", "unverified").With("stdoutDropped", "125")
+	data, notes := command(source)
+	if data.Text("descendantCleanup") != "unverified" || len(notes) != 1 || !strings.Contains(notes[0], "125 bytes of stdout") {
+		t.Fatal(data, notes)
+	}
+	for _, full := range []bool{false, true} {
+		answer := Explain("computer_shell_read", catalogue.Read, document.New().With("status", "ok").With("data", source.With("full", full)), false, false)
+		result := WithoutEcho(answer).At("data")
+		if result.Text("groupCleanup") != "confirmed" || result.Text("descendantCleanup") != "unverified" {
+			t.Fatal(full, result)
+		}
+	}
+	for _, changed := range []*document.Object{source.With("state", "unknown"), source.With("cancelRequested", true), source.With("groupCleanup", "unverified")} {
+		if data, _ := command(changed); data.Text("descendantCleanup") != "unverified" {
+			t.Fatal("lost relevant cleanup evidence")
 		}
 	}
 }

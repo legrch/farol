@@ -185,7 +185,6 @@ func TestConnectorProcessWireOneStartReadAndReconnect(t *testing.T) {
 	}
 	connectorClose(t, s)
 	launch.RuntimeId = "next-runtime"
-	launch.ConnectorGeneration = "2"
 	connectorOpen(t, s, "next-open", launch)
 	n.terminal = true
 	out = connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))

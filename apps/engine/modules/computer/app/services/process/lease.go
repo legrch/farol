@@ -26,8 +26,11 @@ func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
 	if err != nil {
 		return nil, err
 	}
+	if lease == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
 	return &ReadLease{Execution: lease, scope: ConnectorReadScope{
-		Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
+		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
 }
 
 // ReadLease is one admitted READ lease on a live slot with its immutable

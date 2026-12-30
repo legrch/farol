@@ -1,4 +1,7 @@
-import type { ComputerAuthorityChange } from "../../apps/desktop/bridge/wire";
+import type {
+  ComputerAuthorityChange,
+  SettingsDocumentState,
+} from "../../apps/desktop/bridge/wire";
 
 // Go's admission and stop journal use individual commands for guide steps.
 const journalCommands: Readonly<Record<string, string>> = {
@@ -27,6 +30,7 @@ export function commanded(
   now: string,
   input: string,
   revision: number | undefined,
+  shown: SettingsDocumentState | undefined,
 ): ComputerAuthorityChange {
   const value = JSON.parse(input) as Record<string, any>;
   if (kind === "add")
@@ -48,12 +52,20 @@ export function commanded(
   if (kind === "verify") return verifyAuthority(value.workspaceId);
   const command = journalCommands[kind];
   if (!command) throw new Error(`no command of the owner makes ${kind}`);
+  let commandGeneration: string | undefined;
+  if (kind === "commands" && value.commands !== "none" && shown?.document) {
+    const settings = JSON.parse(
+      Buffer.from(shown.document, "base64").toString("utf8"),
+    ) as { computer: { commandGeneration?: number } };
+    commandGeneration = String(settings.computer.commandGeneration ?? 0);
+  }
   return {
     command: JSON.stringify({ kind: command, ...value }),
     change: {
       kind,
       now,
       input,
+      ...(commandGeneration !== undefined && { commandGeneration }),
       ...(revision === undefined ? {} : { revision: String(revision) }),
     },
   };

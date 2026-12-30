@@ -53,6 +53,26 @@ func ReduceCommands(change Change) Change {
 	}
 }
 
+// CommandConsent runs under the settings writer. Only an explicit withdrawal
+// advances consent. Reconstructing a hold after restart must never advance it.
+func CommandConsent(change Change, withdrawal bool, generation *uint64) Change {
+	if withdrawal {
+		change = ReduceCommands(change)
+	}
+	return func(saved *document.Object) (*document.Object, error) {
+		current := saved.Count("computer.commandGeneration")
+		if !withdrawal && (generation == nil || *generation != current) {
+			return nil, AuthorityMoved
+		}
+		next, err := change(saved)
+		if err != nil || !withdrawal || next == saved && saved.Text("computer.commands") != "none" {
+			return next, err
+		}
+		// Off supersedes even a grant that has not reached the writer yet.
+		return next.With("computer.commandGeneration", current+1).With("revision", saved.Count("revision")+1), nil
+	}
+}
+
 // lowered is next without what lowered takes away from before: a folder, the
 // writing in one, its Git history, a path of one, the commands, the file policy,
 // the chosen Codex and the Task route. What next has that before had not stays.

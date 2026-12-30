@@ -59,7 +59,7 @@ func TestALookEndsWithItsConnection(t *testing.T) {
 
 func TestShellAccessThroughListAndCall(t *testing.T) {
 	const name = "computer_shell_start"
-	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	for _, level := range []authority.Commands{authority.FullCommands, authority.WorkspaceCommands} {
 		full := level == authority.FullCommands
 		for _, path := range []string{".", "/tmp", "../outside", "link/../dest"} {
@@ -76,6 +76,7 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 			var list struct {
 				Tools []struct {
 					Name, Description string
+					Annotations       struct{ OpenWorldHint bool }
 					InputSchema       struct {
 						Required   []string
 						Properties map[string]struct{ Const string }
@@ -85,8 +86,14 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 			if err := json.Unmarshal(s.List(), &list); err != nil {
 				t.Fatal(err)
 			}
-			found := false
+			found, input := false, false
 			for _, tool := range list.Tools {
+				if tool.Name == "computer_shell_input" {
+					input = true
+				}
+				if (tool.Name == name || tool.Name == "computer_shell_input") && tool.Annotations.OpenWorldHint != full {
+					t.Fatal(level, tool.Name, tool.Annotations)
+				}
 				if tool.Name != name {
 					continue
 				}
@@ -104,7 +111,7 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 					}
 				}
 			}
-			if !found {
+			if !found || input != full {
 				t.Fatal("missing command tool")
 			}
 			stale := []string{`"access":"full"`}
@@ -135,6 +142,55 @@ func TestShellAccessThroughListAndCall(t *testing.T) {
 			if err != nil || strings.Contains(string(raw), `"status":"ok"`) != allowed || (len(s.engine.asked) == 1) != allowed {
 				t.Fatal(level, path, err, string(raw))
 			}
+			if full {
+				raw, err = s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+				if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
+					t.Fatal("duplicate start", string(raw), err)
+				}
+			}
+		}
+	}
+}
+
+func TestFullJobTools(t *testing.T) {
+	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"1"},"callId":"<UUID_1>"`
+	const target = `"operationId":"op","handle":"h"`
+	const part = target + `,"sequence":0,"text":"abc","close":true`
+	for _, tc := range []struct{ name, method, id, args, body, reply, want string }{
+		{"computer_shell_list", methods[3], "", "{}", "{" + execution + "}", `"jobs":[{` + target + `,"state":"running","startedAt":"100"}],"more":false`, `"state":"running"`},
+		{"computer_shell_input", methods[4], "send", "{" + part + `,"inputOperationId":"send"}`, "{" + part + "," + execution + "}", target + `,"inputOperationId":"send","nextSequence":1,"closed":true`, `"nextSequence":1`},
+	} {
+		reply, err := document.Decode([]byte(`{"status":"ok","data":{` + execution + "," + tc.reply + "}}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := openCommands(t, methods, []exchange{{method: tc.method, operationID: tc.id, body: tc.body, reply: object(reply)}}, nil, authority.FullCommands)
+		raw, err := s.Call(t.Context(), tc.name, []byte(tc.args))
+		if err != nil || !strings.Contains(string(raw), tc.want) || len(s.engine.asked) != 1 {
+			t.Fatal(tc.name, string(raw), err)
+		}
+		if tc.id != "" {
+			raw, err = s.Call(t.Context(), tc.name, []byte(tc.args))
+			if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
+				t.Fatal("duplicate input", string(raw), err)
+			}
+		}
+		restricted := openCommands(t, methods, nil, nil, authority.WorkspaceCommands)
+		if strings.Contains(string(restricted.List()), tc.name) {
+			t.Fatal("exposed to Workspace", tc.name)
+		}
+	}
+}
+
+func TestFullCancelLostResponseIsNeverResent(t *testing.T) {
+	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	s := openCommands(t, methods, []exchange{{err: context.DeadlineExceeded}}, nil, authority.FullCommands)
+	s.engine.anything = true
+	for i, id := range []string{"cancel", "cancel", "another"} {
+		raw, err := s.Call(t.Context(), "computer_shell_cancel", []byte(`{"operationId":"op","handle":"h","cancelOperationId":"`+id+`"}`))
+		if err != nil || len(s.engine.asked) != 1 || !strings.Contains(string(raw), `"status":"unknown"`) || i > 0 && !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") {
+			t.Fatal(id, string(raw), err, s.engine.asked)
 		}
 	}
 }

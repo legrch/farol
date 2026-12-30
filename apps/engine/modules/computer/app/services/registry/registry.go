@@ -92,6 +92,9 @@ func judged(session capability.ToolSession) (catalogue.Offer, error) {
 	if (offer.Serves("computer.workspace.write") || offer.Serves("computer.process.start")) && (err != nil || generation == 0) {
 		return catalogue.Offer{}, catalogue.ErrGeneration
 	}
+	if opened.Commands == authority.FullCommands && offer.Serves("computer.process.start") && !offer.Serves("computer.process.list") {
+		return catalogue.Offer{}, catalogue.ErrProcesses
+	}
 	offer.Commands = opened.Commands
 	if opened.ShellRefusal != nil {
 		offer.ShellRefusal = *opened.ShellRefusal

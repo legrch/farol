@@ -323,7 +323,13 @@ func (a *watchdogAnchor) start() int {
 		command.Env = append(command.Env, name+"="+value)
 	}
 	slices.Sort(command.Env)
-	stdin, inputErr := command.StdinPipe()
+	var stdin io.WriteCloser
+	var inputErr error
+	if a.order.interactive {
+		command.Stdin = os.Stdin
+	} else {
+		stdin, inputErr = command.StdinPipe()
+	}
 	stdout, outputErr := command.StdoutPipe()
 	stderr, diagnosticErr := command.StderrPipe()
 	if inputErr != nil || outputErr != nil || diagnosticErr != nil {
@@ -331,6 +337,9 @@ func (a *watchdogAnchor) start() int {
 	}
 	if command.Start() != nil {
 		return a.refuse(watchdogCommandError)
+	}
+	if a.order.interactive {
+		os.Stdin.Close()
 	}
 	a.root, a.pipes = command.Process, 2
 	if a.over() {
@@ -341,7 +350,9 @@ func (a *watchdogAnchor) start() int {
 	}
 	go a.read("stdout", stdout)
 	go a.read("stderr", stderr)
-	go a.feed(stdin, a.order.stdin)
+	if stdin != nil {
+		go a.feed(stdin, a.order.stdin)
+	}
 	go func() {
 		// The process and not the exec.Cmd, whose Wait closes the output pipes.
 		state, _ := command.Process.Wait()
@@ -385,7 +396,7 @@ func (a *watchdogAnchor) forward(part watchdogPart) int {
 		return a.refuse(watchdogCommandError)
 	}
 	a.written += len(part.data)
-	if a.written > processdomain.MaximumOutput {
+	if !a.order.full && a.written > processdomain.MaximumOutput {
 		if status := a.emit("output-limit", nil); status != watchdogGoesOn {
 			return status
 		}

@@ -14,9 +14,11 @@ export function Overlay({
   children,
   onClose,
   initialFocus,
+  showClose = true,
   className,
 }: {
   title: string;
+  showClose?: boolean;
   children: ReactNode;
   onClose: () => void;
   initialFocus?: RefObject<HTMLElement | null>;
@@ -57,9 +59,11 @@ export function Overlay({
       <div className="sheet-content">
         <div className="section-heading">
           <h2>{title}</h2>
-          <button aria-label="Close" onClick={onClose}>
-            <Icon name="close" />
-          </button>
+          {showClose && (
+            <button aria-label="Close" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          )}
         </div>
         {children}
       </div>

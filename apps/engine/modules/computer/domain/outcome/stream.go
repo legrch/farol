@@ -76,6 +76,9 @@ func command(source *document.Object) (*document.Object, []string) {
 	var notes, unread []string
 	repository := false
 	for _, stream := range []string{"stdout", "stderr"} {
+		if dropped := source.Text(stream + "Dropped"); Decimal(dropped) > 0 {
+			notes = append(notes, "The first "+dropped+" bytes of "+stream+" were dropped. Offsets still count from the start.")
+		}
 		part, _ := base64.StdEncoding.DecodeString(source.Text(stream + "Base64"))
 		offset, total := Decimal(source.Text(stream+"Offset")), Decimal(source.Text(stream+"Bytes"))
 		more := Decimal(source.Text(stream+"Next")) < total

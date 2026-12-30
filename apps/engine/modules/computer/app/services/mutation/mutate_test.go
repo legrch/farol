@@ -329,3 +329,5 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 		t.Fatal("cleanup could discard the only copy or inspection repeated an effect")
 	}
 }
+
+func (*mutationSlot) ConnectionID() string { return "chatgpt" }

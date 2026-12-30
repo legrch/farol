@@ -272,6 +272,8 @@ func TestProcessTerminalStoredBytes(t *testing.T) {
 
 func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 	v := terminalValue(nil, nil)
+	v.Scope.ConnectionID = "other"
+	v.Observation.StdoutDropped = 123
 	v.Intent.Seal = processsvc.Seal{Full: true, Write: true, Cwd: "/", Digest: v.Intent.Seal.Digest}
 	if v.Valid() {
 		t.Fatal("legacy result settled a Full operation")
@@ -282,7 +284,7 @@ func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _, err := decodeProcessTerminal(raw)
-	if err != nil || !got.Intent.Same(v.Intent) {
+	if err != nil || got.Scope != v.Scope || got.Observation.StdoutDropped != 123 || !got.Intent.Same(v.Intent) {
 		t.Fatal("lost full intent", err)
 	}
 }

@@ -487,3 +487,22 @@ func TestAnAnswerMayNameItsOutcome(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestReplayOnlyReturnsTheFirstAnswerToTheSameRequest(t *testing.T) {
+	service := &ledger{}
+	call := acknowledge
+	call.Replay = func(*wire.ChatOperationKey) bool { return true }
+	method := call.Once(fence.New().Claim, "repeated", passed)(opened(t, service))
+	req := envelope.Request{OperationID: "one", Body: []byte(body)}
+	for range 2 {
+		out, err := method.Handle(t.Context(), req)
+		if err != nil || out.Status != "ok" || service.calls != 1 {
+			t.Fatal(out, err, service.calls)
+		}
+		out.Status = "annotated"
+	}
+	req.Body = []byte(`{"operationId":"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e91"}`)
+	if out, err := method.Handle(t.Context(), req); err != nil || out.Status != "unknown" || service.calls != 1 {
+		t.Fatal(out, err, service.calls)
+	}
+}

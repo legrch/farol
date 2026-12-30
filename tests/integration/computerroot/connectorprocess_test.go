@@ -420,7 +420,7 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 		t.Fatal("duplicate selected a replacement")
 	}
 	access.clock.now = access.clock.now.Add(16 * time.Second)
-	input.RuntimeId, input.ConnectorGeneration = "new-runtime", "9007199254740994"
+	input.RuntimeId = "new-runtime"
 	selectConnectorProcessSlot(t, s, access, input, "reconnected")
 	native.terminal = true
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})

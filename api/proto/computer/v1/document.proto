@@ -11,6 +11,7 @@ message SettingsDocumentChange {
   string now = 2;
   optional uint64 revision = 3;
   string input = 4;
+  optional uint64 command_generation = 5;
 }
 
 // The place of one publication of the authority.
@@ -48,6 +49,7 @@ message FolderSet {
   uint32 add_limit = 5;
   bool commands_ready = 6;
   optional string shell_refusal = 7;
+  repeated string command_choices = 8;
 }
 
 message SetupSteps {

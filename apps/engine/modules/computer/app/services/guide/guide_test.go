@@ -5,10 +5,88 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
+
+func TestFullChoiceUsesOnlyTheScopeShown(t *testing.T) {
+	for _, state := range []string{"refused", "changed", "done"} {
+		t.Run(state, func(t *testing.T) {
+			f := setup(t)
+			f.req.Access, f.req.FilePolicy, f.req.Commands = "", "", "full"
+			switch state {
+			case "refused":
+				f.req.Continues = "invalid"
+			case "changed":
+				f.req.ConnectorGeneration++
+			}
+			before := f.d
+			got := f.ask()
+			if state == "done" {
+				if got != "running" || f.wait(t).State != "done" || f.d.Text("computer.commands") != "full" || !slices.Equal(f.calls, []string{"stop", "commands"}) {
+					t.Fatal(got, f.calls)
+				}
+			} else if got != state || len(f.calls) != 0 || !document.Same(before, f.d) {
+				t.Fatal(got, f.calls)
+			}
+		})
+	}
+}
+
+func TestFullCommit(t *testing.T) {
+	for _, tc := range []struct{ name, state, saved string }{
+		{"unbound", "done", "full"},
+		{"refusal", "refused", "none"},
+		{"moved", "changed", "none"},
+		{"writer", "refused", "none"},
+		{"lost", "unknown", "full"},
+		{"later", "done", "full"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.req.Access, f.req.FilePolicy, f.req.Commands = "", "", "full"
+			list := f.d.List("computer.workspaces")
+			list[1] = list[1].(*document.Object).Without("rootIdentity")
+			f.d = f.d.With("computer.workspaces", list)
+			f.fail, f.status = "check", "refused"
+			switch tc.name {
+			case "refusal":
+				f.fail = "commands"
+			case "writer":
+				f.before = func(s access.Step) {
+					if s.Kind == "commands" {
+						f.d = f.d.With("connectors.secureMcp.generation", 2.0).With("revision", 2.0)
+					}
+				}
+			case "lost":
+				f.fail, f.status = "commands", "unknown"
+			case "moved", "later":
+				f.read = func() {
+					if len(f.calls) == 1 && tc.name == "moved" || len(f.calls) == 2 && tc.name == "later" {
+						f.d = f.d.With("connectors.secureMcp.generation", 2.0).With("revision", 2.0)
+					}
+				}
+			}
+			f.ask()
+			a := f.wait(t)
+			state, err := settings.Read(f.d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			grant := approval.Derive(state.Computer, state.Step, time.Time{}).Approval
+			if a.State != tc.state || string(state.Computer.Commands) != tc.saved || string(grant.Commands) != tc.saved ||
+				slices.Contains(grant.Capabilities, authority.Shell) != (tc.saved == "full") ||
+				len(grant.Workspaces) != 1 || grant.Workspaces[0].GitHistoryApproved || len(f.calls) > 2 {
+				t.Fatal(a, f.calls, state.Computer.Commands, grant)
+			}
+		})
+	}
+}
 
 func TestConsentAndRepeatedID(t *testing.T) {
 	f := setup(t)
@@ -171,6 +249,7 @@ func TestLostAnswerAfterEachEffect(t *testing.T) {
 			if a.State != "unknown" || a.Step != kind || a.Code != "lost" || slices.Index(f.calls, kind) != len(f.calls)-1 {
 				t.Fatal(a, f.calls)
 			}
+			f.req.PreviousCommands = f.d.Text("computer.commands")
 			if kind == "start" {
 				if f.deps.Resume.OwesGuide() {
 					t.Fatal("lost start did not spend the return")
@@ -306,6 +385,7 @@ func TestPartialChangesStaySaved(t *testing.T) {
 					list[i] = item.(*document.Object).With("access", "write").With("gitHistoryApproved", true)
 				}
 				f.d = f.d.With("computer.workspaces", list).With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1")
+				f.req.PreviousCommands = "workspace"
 				f.req.GitHistoryApproved = new(false)
 				if kind == "access" {
 					f.req.Access = "read"
@@ -559,6 +639,7 @@ func TestWithdrawalsPrecedeGrantsAndSurviveLostAnswers(t *testing.T) {
 			list := f.d.List("computer.workspaces")
 			list[0] = list[0].(*document.Object).With("access", "write").With("gitHistoryApproved", true)
 			f.d = f.d.With("computer.workspaces", list).With("computer.commands", "full")
+			f.req.PreviousCommands = "full"
 			f.req.Access, f.req.GitHistoryApproved = "read", new(false)
 			f.fail, f.status = tc.lost, "unknown"
 			f.before = func(step access.Step) {
@@ -576,5 +657,15 @@ func TestWithdrawalsPrecedeGrantsAndSurviveLostAnswers(t *testing.T) {
 				t.Fatal("lost withdrawal")
 			}
 		})
+	}
+}
+
+func TestStaleWorkspaceGrantLeavesNewFullDecision(t *testing.T) {
+	f := setup(t)
+	f.req.Access = ""
+	f.d = f.d.With("computer.commands", "full").With("computer.generation", 2.0)
+	f.ask()
+	if a := f.wait(t); a.State != "changed" || len(f.calls) != 0 || f.d.Text("computer.commands") != "full" {
+		t.Fatal(a, f.calls, f.d.Text("computer.commands"))
 	}
 }

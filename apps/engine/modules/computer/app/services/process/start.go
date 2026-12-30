@@ -13,6 +13,7 @@ import (
 // StartCommand starts one selected process. Requests cannot inject a slot,
 // lease, scope, journal or replacement producer.
 type StartCommand struct {
+	KeepStdinOpen       bool
 	OperationID, CallID string
 	Select              Selection
 	// Audit is the already filtered command the ledger may keep.
@@ -38,16 +39,27 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if err != nil || generation > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
+	execution := on.slot.Execution()
+	if !identifier(execution.ParticipantID) {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	callGeneration, err := strconv.ParseUint(execution.Generation, 10, 64)
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	// Self-test scratch runs always require the restricted path.
-	if cmd.Run != nil && on.slot.Commands() == authority.FullCommands {
+	full := on.slot.Commands() == authority.FullCommands
+	if cmd.Run != nil && full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	operation := cmd.OperationID
-	attempt := newAttempt(on.slot, generation, cmd.Audit)
+	// Quit can interrupt preparation. Once launched, the native child
+	// belongs to the backend lifetime and has a separate Stop.
+	ctx, endStart := context.WithCancel(ctx)
+	defer endStart()
+	attempt := newAttempt(on.slot, generation, execution.ParticipantID, cmd.Audit)
+	attempt.full = full
+	attempt.endStart = endStart
 	var owner *ledger.RunToken
 	if cmd.Run != nil {
 		owner = cmd.Run.Owner
@@ -60,16 +72,22 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 			// staging lease.
 			staging := cmd.Run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len())
+			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
 		}})
 	switch {
-	case decision == ledger.Staging:
+	case decision == ledger.Staging || decision == ledger.AtCapacity:
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	case decision != ledger.Admitted:
 		return nil, uncertain()
 	}
+	draining := false
 	finish := func(err error, beforeStart bool) {
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+			attempt.endStart = nil
+			if !beforeStart && attempt.service != nil {
+				attempt.handle = attempt.service.handle
+			}
+			draining = held.State().Draining
 			held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
 			if beforeStart {
 				close(attempt.collectionDone)
@@ -85,8 +103,13 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		finish(err, true)
 		return nil, err
 	}
+	if lease == nil || lease.Binding().ParticipantID != attempt.participant {
+		err = refuse("AUTHORITY_TASK_MISMATCH")
+		finish(err, true)
+		return nil, err
+	}
 	// Copy original provenance once and pass the identical value to both owners.
-	selected := ConnectorReservationScope{Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
+	selected := ConnectorReservationScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
 	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
 	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
@@ -96,7 +119,7 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		return nil, err
 	}
 	prepared, workspace, err := cmd.Select(ctx, lease)
-	if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
+	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
 		err = Preparation(err)
 		finish(err, true)
 		return nil, err
@@ -106,12 +129,23 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		finish(err, true)
 		return nil, err
 	}
+	if full {
+		owner, ok := on.slot.(interface{ Background(Execution) Execution })
+		if ok {
+			service.background = owner.Background(lease)
+		}
+		if service.background == nil || service.background.Binding() != lease.Binding() || !service.background.Deadline().Equal(lease.Deadline()) {
+			err = refuse("PROCESS_UNAVAILABLE")
+			finish(err, true)
+			return nil, err
+		}
+	}
 	blocked := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, workspace
-		// A concurrent retirement that saw pending has already permanently
-		// refused. A freeze already visible after selection also prevents
-		// entering Dispatch.
+		attempt.inputOpen = attempt.full && cmd.KeepStdinOpen
+		attempt.startedAt = c.d.Clock.Now().UnixMilli()
+		// Retirement or recovery may have begun during preparation.
 		blocked = ledger.StartBlocked(*held.State())
 	})
 	if blocked {
@@ -140,6 +174,12 @@ func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	// publication. Keep retirement fenced until the existing repository owns
 	// qualified settlement.
 	finish(err, false)
+	// Drain could not select a child while dispatch was pending. Even a
+	// lost start response can leave the original child in our custody.
+	if draining && service.started {
+		c.stopForDrain(c.d.Lifetime, attempt)
+		err = uncertain()
+	}
 	// The original child remains owned even when final Dispatch disclosure
 	// fails. Its backend-lifetime collector never renews execution or READ.
 	go c.collect(attempt, service, operation)

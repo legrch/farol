@@ -47,7 +47,7 @@ func boundObserver(out processReader, err error) (*Observer, error) {
 }
 
 // ConnectorObserver is a trusted constructor selection on the SAME retained
-// Contract. Current correlation is separate from the unchanged handle/offset
+// Contract. Current correlation is separate from the handle and output window
 // request DTO; it cannot retrofit original provenance or renew execution.
 func (c *Contract) ConnectorObserver(current connected, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
@@ -60,6 +60,6 @@ func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if o == nil || o.observer == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := o.observer.Read(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := o.observer.Read(ctx, processsvc.OutputCommand{Tail: request.Tail, Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }

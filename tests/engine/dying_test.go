@@ -6,6 +6,7 @@ package engine
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -347,13 +348,14 @@ func (e *engine) noticesOnce() {
 // gives a Shell only once it was verified under both.
 func allowCommands(e *engine) {
 	e.t.Helper()
-	change := func(command, kind, input string) {
-		e.t.Helper()
-		e.authority(kind, wire.ComputerAuthorityChange{Command: command,
-			Change: &wire.SettingsDocumentChange{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: input}})
+	var shown struct {
+		Computer struct{ CommandGeneration uint64 }
 	}
-	change(`{"kind":"computer.update-commands","commands":"workspace"}`, "commands", `{"commands":"workspace"}`)
-	change(`{"kind":"computer.update-file-policy","filePolicy":"approved-roots-v1"}`, "policy", `{"filePolicy":"approved-roots-v1"}`)
+	must(e.t, json.Unmarshal(e.fx.saved(e.t), &shown))
+	grant := command("computer.update-commands", "commands", map[string]any{"commands": "workspace"}, "commands")
+	grant.Change.CommandGeneration = new(strconv.FormatUint(shown.Computer.CommandGeneration, 10))
+	e.authority("commands", grant)
+	e.authority("policy", command("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"}, "filePolicy"))
 	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + e.fx.folder + `"}`,
 		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: e.fx.folder}})
 }

@@ -426,7 +426,10 @@ func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderG
 	allowCommands(e)
 	e.authority("history", command("computer.update-git-history", "history", map[string]any{"workspaceId": fx.folder, "approved": true}, "workspaceId", "approved"))
 	var before struct {
-		Computer   struct{ Generation uint64 }
+		Computer struct {
+			Generation, CommandGeneration uint64
+			Commands                      string
+		}
 		Connectors struct {
 			SecureMcp struct {
 				Generation uint64
@@ -445,6 +448,9 @@ func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderG
 	}
 	if which != "both" && which != "commands" {
 		req.Commands = nil
+	} else {
+		req.PreviousCommands = &before.Computer.Commands
+		req.CommandGeneration = new(strconv.FormatUint(before.Computer.CommandGeneration, 10))
 	}
 	if which != "both" && which != "history" {
 		req.GitHistoryApproved = nil

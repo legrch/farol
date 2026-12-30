@@ -20,6 +20,8 @@ const (
 	Exhausted
 	// Draining: retirement drains the ledger's processes.
 	Draining
+	// AtCapacity: the participant already owns its Full command allowance.
+	AtCapacity
 )
 
 // CheckSettings is the early Settings check, before the approval refresh:
@@ -89,13 +91,23 @@ func AdmitConnectorMutation(s State, staging, exists bool, size int) Refusal {
 	}
 }
 
+// MaximumCommandsPerParticipant leaves room for a server, watcher, build
+// and diagnostic command, with at most 16 MiB of retained live output.
+const MaximumCommandsPerParticipant = 4
+
 // AdmitConnectorProcess decides one connector process admission. staging is
 // as for a mutation; a pending staged scratch record also refuses, because
 // scratch reserves its admission before its durable prepare. It is evaluated
 // in the same critical section that inserts the record.
-func AdmitConnectorProcess(s State, staging bool, entries Entries, exists bool, size int) Refusal {
+func AdmitConnectorProcess(s State, staging bool, entries Entries, exists bool, size int, participant string, full bool) Refusal {
 	staged := false
+	active := 0
 	entries(func(e Entry) bool {
+		// Count preparation and unresolved outcomes too. A missing
+		// acknowledgement cannot free a participant's place.
+		if full && !e.Missing && e.Phase != Settled && e.Process != nil && e.Process.Full && e.Process.ParticipantID == participant {
+			active++
+		}
 		staged = !e.Missing && e.Scratch && e.Phase == Pending
 		return !staged
 	})
@@ -112,6 +124,8 @@ func AdmitConnectorProcess(s State, staging bool, entries Entries, exists bool, 
 		return Exists
 	case Full(size):
 		return Exhausted
+	case active >= MaximumCommandsPerParticipant:
+		return AtCapacity
 	default:
 		return Admitted
 	}

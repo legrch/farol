@@ -21,10 +21,12 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 		var err error
 		var done <-chan struct{}
 		waiting := false
-		// One transition waits an in-flight cancel ACK and claims capture.
+		// One transition waits for input and cancellation and claims capture.
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			current, _ := held.Attempt(operation)
 			switch {
+			case original != nil && current == original && original.inputDone != nil:
+				waiting, done = true, original.inputDone
 			case original != nil && current == original && original.cancelling:
 				waiting, done = true, original.cancelDone
 			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
@@ -89,7 +91,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			return
 		}
 		original.publication = digest
-		held.Settle(operation, result.Observation.GroupCleanup == CleanupConfirmed)
+		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == CleanupConfirmed)
 	})
 	if err != nil {
 		return err

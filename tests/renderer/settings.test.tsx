@@ -391,11 +391,11 @@ describe("Workspace rows", () => {
     value.computer.filePolicy = "approved-roots-v1";
     value.connectors.secureMcp.runtime = null;
     const h = await mount({ step: "folders", value });
-    const checkbox = h.host.querySelector<HTMLInputElement>(
-      '[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
     )!;
-    expect(checkbox.checked).toBe(false);
-    expect(checkbox.disabled).toBe(false);
+    expect(choice.value).not.toBe("workspace");
+    expect(choice.disabled).toBe(false);
     expect(h.host.textContent).toContain(
       "including Git history, hooks and your Git configuration.",
     );
@@ -431,7 +431,7 @@ describe("Workspace rows", () => {
         },
       };
     });
-    await act(async () => checkbox.click());
+    await change(choice, "workspace");
     expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         kind: "computer.guide-folder",
@@ -441,25 +441,23 @@ describe("Workspace rows", () => {
       }),
     );
     expect(
-      h.host.querySelector<HTMLInputElement>(
-        '[aria-label="Commands for project"]',
-      )!.checked,
-    ).toBe(true);
+      h.host.querySelector<HTMLSelectElement>('[aria-label="Commands"]')!.value,
+    ).toBe("workspace");
   });
-  it("shows legacy command access as unchecked and one click begins its guarded approval", async () => {
+  it("shows legacy command access as unselected and one choice begins its guarded approval", async () => {
     const value = readySettings();
     value.computer.commands = "workspace";
     value.connectors.secureMcp.runtime = null;
     const h = await mount({ step: "folders", value });
-    const checkbox = h.host.querySelector<HTMLInputElement>(
-      '[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
     )!;
-    expect(checkbox.checked).toBe(false);
+    expect(choice.value).not.toBe("workspace");
     expect(h.button("Allow workspace commands")).toBeUndefined();
     expect(h.f.api.configure).not.toHaveBeenCalled();
     const lost = deferred<unknown>();
     h.reply(() => lost.promise);
-    await act(async () => checkbox.click());
+    await change(choice, "workspace");
     expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         kind: "computer.guide-folder",
@@ -475,14 +473,19 @@ describe("Workspace rows", () => {
       }),
     );
     await h.remount();
+    const after = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
+    )!;
     expect(
-      h.host.querySelector<HTMLInputElement>(
-        '[aria-label="Commands for project"]',
-      )!.disabled,
-    ).toBe(true);
+      [...after.options]
+        .filter((option) => !option.disabled)
+        .map((option) => option.value),
+    ).toEqual(["none"]);
+    await change(after, "full");
+    expect(h.host.querySelector("dialog")).toBeNull();
     expect(h.f.api.configure).toHaveBeenCalledTimes(1);
   });
-  it("maps Commands to the existing shared policy and stops on an unknown save", async () => {
+  it("keeps only Off available after an unknown Workspace save", async () => {
     const value = readySettings();
     value.computer.filePolicy = "approved-roots-v1";
     value.connectors.secureMcp.runtime = null;
@@ -493,10 +496,10 @@ describe("Workspace rows", () => {
         ? lost.promise
         : { ok: true, snapshot: h.configuration() },
     );
-    const checkbox = h.host.querySelector<HTMLInputElement>(
-      '[aria-label="Commands for project"]',
+    const choice = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
     )!;
-    await act(async () => checkbox.click());
+    await change(choice, "workspace");
     expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         kind: "computer.guide-folder",
@@ -513,12 +516,22 @@ describe("Workspace rows", () => {
       }),
     );
     await h.remount();
+    const after = h.host.querySelector<HTMLSelectElement>(
+      '[aria-label="Commands"]',
+    )!;
+    expect(after.disabled).toBe(false);
+    expect(after.value).toBe("");
     expect(
-      h.host.querySelector<HTMLInputElement>(
-        '[aria-label="Commands for project"]',
-      )!.disabled,
-    ).toBe(true);
-    expect(h.f.api.configure).toHaveBeenCalledTimes(1);
+      [...after.options]
+        .filter((option) => !option.disabled)
+        .map((option) => option.value),
+    ).toEqual(["none"]);
+    await change(after, "none");
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.f.api.configure).toHaveBeenLastCalledWith({
+      kind: "computer.update-commands",
+      commands: "none",
+    });
   });
 });
 

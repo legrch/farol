@@ -30,6 +30,17 @@ const auditReason: Record<string, string> = {
   source_incomplete: "Original output is incomplete",
 };
 
+function commandAccess(row: ActivityEntry) {
+  switch (row.executionFacts?.mode) {
+    case "full":
+      return "Full access";
+    case "workspace":
+      return "Workspace only";
+    default:
+      return "Access not recorded";
+  }
+}
+
 export function OperationsActivity({
   snapshot,
   facade,
@@ -87,7 +98,11 @@ export function OperationsActivity({
     >
       <summary>
         <span>
-          <strong>{row.label}</strong>
+          <strong>
+            {row.label}
+            {row.kind === "computer.process.terminal" &&
+              ` · ${commandAccess(row)}`}
+          </strong>
           <small>
             <time dateTime={new Date(row.at).toISOString()}>
               {new Date(row.at).toLocaleString()}
@@ -142,7 +157,7 @@ export function OperationsActivity({
           ...(row.executionFacts
             ? [
                 ...(row.executionFacts.mode
-                  ? [["Command access", row.executionFacts.mode]]
+                  ? [["Command access", commandAccess(row)]]
                   : []),
                 ["Root waited", row.executionFacts.rootWaited ? "Yes" : "No"],
                 [
@@ -291,6 +306,9 @@ export function OperationsActivity({
           const start = group.find(
             (row) => row.kind === "computer_shell_start",
           )!;
+          const terminal = group.find(
+            (row) => row.kind === "computer.process.terminal",
+          );
           const result = activityGroupResult(group);
           return (
             <details
@@ -303,7 +321,10 @@ export function OperationsActivity({
               }
             >
               <summary>
-                <strong>{start.label}</strong>
+                <strong>
+                  {start.label}
+                  {terminal && ` · ${commandAccess(terminal)}`}
+                </strong>
                 <span
                   className="operation-outcome"
                   data-outcome={result.outcome}

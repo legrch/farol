@@ -3223,6 +3223,8 @@ describe("Farol product configuration", () => {
         credential: "missing",
         buildId: "a".repeat(64),
         commands: "verification",
+        previousCommands: "none",
+        commandGeneration: 0,
       }).success,
     ).toBe(true);
   });

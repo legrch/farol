@@ -12,9 +12,9 @@ export function ConnectionGuide() {
           </li>
           <li>
             <strong>Workspaces.</strong> Add a workspace. Each row shows Read
-            only or Read &amp; write, Commands and its access check. Command
-            access is shared across all workspaces. All listed workspaces must
-            work before continuing.
+            only or Read &amp; write and its access check. Choose Commands once
+            for all workspaces. All listed workspaces must work before
+            continuing.
           </li>
           <li>
             <strong>Connect this Mac.</strong> Create a tunnel named Farol and a

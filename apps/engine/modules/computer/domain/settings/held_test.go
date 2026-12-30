@@ -129,3 +129,17 @@ func TestFullWithdrawalSurvivesUncertainSave(t *testing.T) {
 		}
 	}
 }
+
+func TestSameOffPreservesEvidenceAndSupersedesEarlierGrants(t *testing.T) {
+	saved := rich(t).With("computer.commands", "none").With("setup.computer.outcomeUnknown", true)
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	off, err := CommandConsent(same, true, nil)(saved)
+	if err != nil || !document.Same(off, saved.With("revision", saved.Count("revision")+1).With("computer.commandGeneration", uint64(1))) {
+		t.Fatal("Off changed the evidence", err)
+	}
+	for _, old := range []*uint64{nil, new(uint64(0))} {
+		if result, err := CommandConsent(same, false, old)(off); err != AuthorityMoved || result != nil {
+			t.Fatal(result, err)
+		}
+	}
+}

@@ -57,7 +57,7 @@ func TestReadFillsSectionsAnOlderBuildLacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read.Text("computer.commands") != "none" || read.Count("nativeHosts.generation") != 1 ||
+	if read.Text("computer.commands") != "none" || read.Count("computer.commandGeneration") != 0 || read.Count("nativeHosts.generation") != 1 ||
 		read.Text("setup.journey.currentStep") != "chatgpt" || read.Get("computer.pendingEdit") != nil ||
 		read.Text("connectors.secureMcp.profile") != "farol" {
 		t.Fatalf("%s", Compact(read))
@@ -70,12 +70,14 @@ func TestReadRefusesAnotherShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, other := range map[string]*Object{
-		"newer schema":   first.With("schema", uint64(2)),
-		"unknown key":    first.With("extra", true),
-		"nested unknown": first.With("setup.connect.extra", true),
-		"no revision":    first.Without("revision"),
-		"null commands":  first.With("computer.commands", nil),
-		"missing step":   first.Without("setup.verify"),
+		"newer schema":       first.With("schema", uint64(2)),
+		"unknown key":        first.With("extra", true),
+		"nested unknown":     first.With("setup.connect.extra", true),
+		"no revision":        first.Without("revision"),
+		"null commands":      first.With("computer.commands", nil),
+		"negative consent":   first.With("computer.commandGeneration", -1.0),
+		"fractional consent": first.With("computer.commandGeneration", 0.1),
+		"missing step":       first.Without("setup.verify"),
 	} {
 		if _, err := Parse(other); !errors.Is(err, ErrShape) {
 			t.Errorf("%s: %v", name, err)

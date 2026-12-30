@@ -29,9 +29,9 @@ func TestTheSettingsAreShownWhole(t *testing.T) {
 	}
 	held, withheld, content := "SETTINGS_SAVED_ACCESS_HELD", true, encoded
 	reason := "executable_integrity"
-	owner.shown = service.SnapshotResult{Document: small(), Folders: access.FolderSet{Identified: 2, Exclusions: 3, FolderLimit: 32, ExclusionLimit: 33, AddLimit: 31, CommandsReady: true, ShellRefusal: reason}, Sequence: 18446744073709551615, Held: held, Withheld: true, Served: granted()}
+	owner.shown = service.SnapshotResult{Document: small(), Folders: access.FolderSet{Identified: 2, Exclusions: 3, FolderLimit: 32, ExclusionLimit: 33, AddLimit: 31, CommandsReady: true, CommandChoices: []string{"none", "workspace", "full"}, ShellRefusal: reason}, Sequence: 18446744073709551615, Held: held, Withheld: true, Served: granted()}
 	p := granted().Publication
-	want := wire.SettingsDocumentState{Sequence: "18446744073709551615", Document: &content, Steps: &wire.SetupSteps{}, FolderSet: &wire.FolderSet{Identified: 2, Exclusions: 3, FolderLimit: 32, ExclusionLimit: 33, AddLimit: 31, CommandsReady: true, ShellRefusal: &reason}, Held: &held, Withheld: &withheld, Served: "granted",
+	want := wire.SettingsDocumentState{Sequence: "18446744073709551615", Document: &content, Steps: &wire.SetupSteps{}, FolderSet: &wire.FolderSet{Identified: 2, Exclusions: 3, FolderLimit: 32, ExclusionLimit: 33, AddLimit: 31, CommandsReady: true, CommandChoices: []string{"none", "workspace", "full"}, ShellRefusal: &reason}, Held: &held, Withheld: &withheld, Served: "granted",
 		Publication: &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision,
 			Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}}
 	if got := shown(); !reflect.DeepEqual(got, want) {

@@ -77,6 +77,18 @@
         "OldText",
         "contract"
       ]
+    },
+    {
+      "why": "Commands in the background: a result names the connection it belongs to and the bytes that the rolling output dropped. Records without them read as before; an older release cannot read a record that has them.",
+      "added": [
+        "ConnectionID",
+        "StderrDropped",
+        "StdoutDropped",
+        "chatgpt",
+        "connectionId",
+        "stderrDropped",
+        "stdoutDropped"
+      ]
     }
   ],
   "computer-access": [
@@ -196,6 +208,10 @@
     }
   ],
   "config": [
+    {
+      "why": "A command withdrawal saves this counter in the Computer settings. Older documents start at zero. The previous strict reader rejects an unknown Computer member, so it cannot load a grant while discarding its withdrawal history.",
+      "added": ["commandGeneration"]
+    },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
       "added": [
@@ -656,6 +672,10 @@
     {
       "why": "The engine judges how a Full check ended: the window tells the click phase, whether the permission to send was granted, and an interrupted page script.",
       "added": ["DEEP_TEST_INTERRUPTED", "awaiting_acknowledgement", "granted"]
+    },
+    {
+      "why": "The two new tools of commands in the background. Activity shows them by name.",
+      "added": ["computer_shell_input", "computer_shell_list"]
     }
   ],
   "chat-conversation": [

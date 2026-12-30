@@ -79,6 +79,8 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}
 				if kind == "git" {
 					req.Commands = "workspace"
+					req.PreviousCommands = d.Text("computer.commands")
+					req.CommandGeneration = new(d.Count("computer.commandGeneration"))
 				}
 				answer, err := s.Guide(ctx, guide.GuideCommand{Request: req})
 				if err != nil || answer.State != "running" {

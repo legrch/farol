@@ -106,6 +106,9 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 				response = map[string]any{"type": "prepared", "id": id}
 			case "start":
 				h.starts.Add(1)
+				if h.reply == "stall" {
+					continue
+				}
 				if h.reply == "lost" {
 					return
 				}
@@ -1452,5 +1455,56 @@ func TestWatchdogRechecksRetainedInputsBeforeRelease(t *testing.T) {
 				t.Fatal("failed attempt reopened or released")
 			}
 		})
+	}
+}
+
+func TestWatchdogPendingStartCancellationUntilHandoff(t *testing.T) {
+	for _, stall := range []bool{true, false} {
+		f := newWatchdogFixture(t)
+		f.prepare(t)
+		if stall {
+			f.host.reply = "stall"
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.route.Start(ctx, processcontract.StartRequest{OperationID: "operation"})
+			done <- err
+		}()
+		<-f.host.frames
+		if frame := <-f.host.frames; frame["type"] != "start" {
+			t.Fatal(frame)
+		}
+		if stall {
+			cancel()
+		}
+		select {
+		case err := <-done:
+			if stall != (err != nil) || stall && !strings.Contains(err.Error(), "UNKNOWN") {
+				t.Fatal(stall, err)
+			}
+		case <-time.After(time.Second):
+			cancel()
+			f.host.peer.Close()
+			<-done
+			t.Fatal("pending start ignored cancellation")
+		}
+		cancel()
+		if !stall {
+			select {
+			case <-f.child().done:
+				t.Fatal("request ended live command")
+			case <-time.After(20 * time.Millisecond):
+			}
+			f.host.peer.Close()
+		}
+		select {
+		case <-f.child().done:
+		case <-time.After(time.Second):
+			t.Fatal("IPC remained open")
+		}
+		if f.host.starts.Load() != 1 || f.host.process.waits.Load() != 1 {
+			t.Fatal("lost original waiter or repeated start")
+		}
 	}
 }

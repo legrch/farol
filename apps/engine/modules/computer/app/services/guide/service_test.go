@@ -93,7 +93,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{d: v.(*document.Object), req: access.Request{OperationID: "first", WorkspaceID: "one", Generation: 1, ConnectorGeneration: 1, Credential: "stored", TunnelID: "t", ExecutableSHA256: "sha", BuildID: "build", FolderIDs: []string{"two", "one"}, Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace"}}
+	f := &fixture{d: v.(*document.Object), req: access.Request{OperationID: "first", WorkspaceID: "one", Generation: 1, ConnectorGeneration: 1, Credential: "stored", TunnelID: "t", ExecutableSHA256: "sha", BuildID: "build", FolderIDs: []string{"two", "one"}, Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace", PreviousCommands: "none", CommandGeneration: new(uint64(0))}}
 	f.Service = New(Dependencies{Settings: f, Authority: f, Connection: f, Resume: f, Folder: f, BuildID: "build", NewID: func() string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.calls)+1) }})
 	return f
 }
@@ -151,6 +151,9 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideO
 	if f.fail == s.Kind && f.status != "unknown" {
 		return capability.GuideOutcome{Status: f.status, Code: "denied"}
 	}
+	if s.Revision != nil && *s.Revision != f.d.Count("revision") {
+		return capability.GuideOutcome{Status: "refused", Code: "WORKSPACE_ROOT_CHANGED"}
+	}
 	list := f.d.List("computer.workspaces")
 	i := 0
 	if s.WorkspaceID == "two" {
@@ -171,6 +174,12 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideO
 		f.d = f.d.With("computer.filePolicy", s.Value)
 		g++
 	case "commands":
+		if s.Generation == nil {
+			f.d = f.d.With("computer.commandGeneration", f.d.Count("computer.commandGeneration")+1)
+		}
+		if f.d.Text("computer.commands") == s.Value {
+			break
+		}
 		f.d = f.d.With("computer.commands", s.Value)
 		g++
 		for j, m := range list {
