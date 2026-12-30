@@ -25,13 +25,9 @@ func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i dom
 	return promoteAuthorized(ctx, s, admit(t, s, "1"), i, a)
 }
 
-// stageConversation is the first step with its result unwrapped.
+// stageConversation binds the guard before confirmation.
 func stageConversation(ctx context.Context, s *Service, h *Handle, i domainconversation.Input, a capability.SendAuthorization) (*Conversation, error) {
-	staged, err := s.StageConversation(ctx, StageConversationCommand{Admission: h, Input: i, Authorization: a})
-	if err != nil {
-		return nil, err
-	}
-	return staged.Conversation, nil
+	return For(s).Stage(ctx, h, i, a)
 }
 
 // keepPromotion is a consumer whose own checks still hold after the write.
@@ -427,15 +423,9 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 // createAuthorized keeps the operation's value shape for the cases: a refused
 // queueing still owns its conversation.
 func createAuthorized(s *Service, ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
-	out, err := s.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
-	if out == nil {
-		if err == nil {
-			panic("no conversation without a refusal")
-		}
-		return nil, err
+	out, err := For(s).Authorized(ctx, input, authorization)
+	if out == nil && err == nil {
+		panic("no conversation without a refusal")
 	}
-	if out.Conversation == nil {
-		panic("result without a conversation")
-	}
-	return out.Conversation, err
+	return out, err
 }

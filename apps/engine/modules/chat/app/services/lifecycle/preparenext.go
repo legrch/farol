@@ -71,8 +71,17 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 			return nil, s.fail(m)
 		}
 	}
-	if err := s.effectCurrent(ctx, m); err != nil {
+	// A reservation and a retained witness can both yield before the
+	// browser receives its lease. A freeze here is a known non-dispatch.
+	s.deps.Gate.Lock()
+	err = s.current(ctx, m)
+	frozen := s.frozen
+	s.deps.Gate.Unlock()
+	if err != nil {
 		return nil, err
+	}
+	if frozen {
+		return s.withdrawPrepare(ctx, m, queued)
 	}
 	lease := browserLease(reservation)
 	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})

@@ -26,6 +26,10 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return err
 	}
+	if !c.member() {
+		s.deps.Gate.Unlock()
+		return Mismatch
+	}
 	before, err := s.queue.Snapshot(identity(h.fixed))
 	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
 		s.deps.Gate.Unlock()
@@ -54,17 +58,25 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		return Unsettled
 	}
 	if err != nil {
-		return s.observationFailure(h)
+		return h.observationFailure()
 	}
 	if err := browser.ValidateObserveResponse(request, reply); err != nil {
-		return s.observationFailure(h)
+		return h.observationFailure()
 	}
 	s.deps.Gate.Lock()
+	if !c.member() {
+		s.deps.Gate.Unlock()
+		return Mismatch
+	}
 	current, snapshotErr := s.queue.Snapshot(identity(h.fixed))
-	if s.unknown || s.retiring || s.retired != nil || ctx.Err() != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
+	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()
 		return Unsettled
+	}
+	if ctx.Err() != nil {
+		s.deps.Gate.Unlock()
+		return Cancelled
 	}
 	// The event was only read, so another writer or a turn that moved under the
 	// read leaves nothing uncertain.
@@ -122,56 +134,59 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		err = Invalid
 	}
 	if err != nil {
-		return s.observationFailure(h)
+		return h.observationFailure()
 	}
 	view := &before
 	switch event.Kind {
 	case browser.Accepted:
 		if !duplicate {
 			if before.Binding.Document.EffectiveProviderState() == turn.ProviderHome {
-				view, err = s.acceptProvider(internal, h, before.Binding, event.ProviderConversationID)
+				view, err = h.acceptProvider(internal, before.Binding, event.ProviderConversationID)
 			} else {
-				view, err = s.transition(internal, h, Change{Action: Accept, Binding: before.Binding})
+				view, err = h.transition(internal, Change{Action: Accept, Binding: before.Binding})
 			}
 		}
 	case browser.AnswerDelta:
 		if !duplicate {
-			view, err = s.transition(internal, h, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
+			view, err = h.transition(internal, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
 		}
 	case browser.Completed:
 		if !duplicate {
-			view, err = s.finish(internal, h, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, []byte(state.Text()), &state)
+			view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, []byte(state.Text()), &state)
 		}
 	case browser.Refused, browser.OutcomeUnknown:
 		outcome, code := turn.Refused, "PROVIDER_REFUSED"
 		if event.Kind == browser.OutcomeUnknown {
 			outcome, code = turn.UnknownOutcome, "PROVIDER_OUTCOME_UNKNOWN"
 		}
-		view, err = s.finish(internal, h, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
+		view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
 	case browser.AwaitingOwner:
-		view, err = s.transition(internal, h, Change{Action: AwaitOwner, Binding: before.Binding})
+		view, err = h.transition(internal, Change{Action: AwaitOwner, Binding: before.Binding})
 	case browser.Quiescent:
 		// This event's settlement is already written when its release found the
 		// journal held.
 		evidence := turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}
 		if quiescence != evidence {
-			view, err = s.transition(internal, h, Change{Action: Settle, Quiescence: evidence})
+			view, err = h.transition(internal, Change{Action: Settle, Quiescence: evidence})
 		}
 	}
 	if err == nil && event.Kind == browser.Quiescent {
-		err = s.releaseIfReady(internal, h, *view)
+		err = h.releaseIfReady(internal, *view)
 	}
 	// Only stage answers Busy, ahead of its journal write.
 	if errors.Is(err, Busy) {
 		return Busy
 	}
 	if err != nil {
-		return s.observationFailure(h)
+		return h.observationFailure()
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	// The event is written by now, so another writer's pending entry does not
 	// keep it from being published.
+	if !c.member() {
+		return Mismatch
+	}
 	if s.unknown || ctx.Err() != nil || s.retiring || s.retired != nil {
 		s.unknown = true
 		return Unsettled
@@ -185,7 +200,8 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 // fence.
 type rereadKey struct{}
 
-func (s *Service) observationFailure(h *Handle) error {
+func (h *Handle) observationFailure() error {
+	s := h.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if s.handles[h.fixed.OperationID] == h {

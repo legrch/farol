@@ -594,11 +594,11 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, err := n.service.StageConversation(ctx, app.StageConversationCommand{Admission: h, Input: n.input, Authorization: func(context.Context, capability.SendCurrent) error { return nil }})
+	stage, err := app.For(n.service).Stage(ctx, h, n.input, func(context.Context, capability.SendCurrent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.staged = stage.Conversation
+	n.staged = stage
 	return n
 }
 

@@ -49,7 +49,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	}
 	expectCurrent(t, h, true)
 	other, _, _, _ := owner(t)
-	if _, err := applyOn(other, context.Background(), h, Change{Action: Enqueue}); !errors.Is(err, Invalid) {
+	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, Invalid) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
@@ -81,9 +81,5 @@ func TestJournalPublicationBeforeLostReplyNeverMintsAdmission(t *testing.T) {
 }
 
 func admitOn(s *Service, ctx context.Context, b turn.TurnBinding, digest string) (*Handle, error) {
-	r, err := s.Admit(ctx, AdmitCommand{Binding: b, Digest: digest})
-	if r == nil {
-		return nil, err
-	}
-	return r.Admission, err
+	return For(s).Admit(ctx, b, digest)
 }
