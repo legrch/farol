@@ -14,36 +14,40 @@ func TestAStopIsRefusedUntilItsIntentAndUnknownAfter(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).With("setup.connect.configured", false), nil
 	}
 	for name, row := range map[string]struct {
-		fail   func(*world, *StopCommand)
-		status Status
-		order  string
+		revision uint64
+		fail     func(*world, *StopWriter)
+		status   Status
+		order    string
 	}{
-		"committed":     {func(*world, *StopCommand) {}, Done, "intent save"},
-		"another state": {func(_ *world, c *StopCommand) { c.Selection.ExpectedRevision++ }, Refused, ""},
-		"not current":   {func(_ *world, c *StopCommand) { c.Current = func() bool { return false } }, Refused, ""},
-		"nothing to stop": {func(_ *world, c *StopCommand) {
+		"committed":     {1, func(*world, *StopWriter) {}, Done, "intent save"},
+		"another state": {2, func(*world, *StopWriter) {}, Refused, ""},
+		"not current":   {1, func(_ *world, c *StopWriter) { c.Current = func() bool { return false } }, Refused, ""},
+		"nothing to stop": {1, func(_ *world, c *StopWriter) {
 			c.Rule = func(d *document.Object) (*document.Object, error) { return d, nil }
 		}, Refused, ""},
-		"lost intent": {func(w *world, c *StopCommand) {
+		"lost intent": {1, func(w *world, c *StopWriter) {
 			c.Admit = func(context.Context, journal.StopSettingsPlan) error { return errPort }
 		}, Unknown, ""},
-		"not written": {func(w *world, _ *StopCommand) { w.save = errPort }, Refused, "intent"},
-		"lost write":  {func(w *world, _ *StopCommand) { w.submit = errPort }, Unknown, "intent save"},
+		"not written": {1, func(w *world, _ *StopWriter) { w.save = errPort }, Refused, "intent"},
+		"lost write":  {1, func(w *world, _ *StopWriter) { w.submit = errPort }, Unknown, "intent save"},
 	} {
 		s, w := open(t, verified(t))
 		d := w.file
 		command := StopCommand{
-			Selection: rules.Selection{EffectID: "e", ExpectedRevision: 1, ExpectedDigest: rules.DocumentDigest(d),
+			Selection: rules.Selection{EffectID: "e", ExpectedRevision: row.revision, ExpectedDigest: rules.DocumentDigest(d),
 				ComputerGeneration: 1, ConnectorGeneration: 1, ConsentDigest: rules.ConsentDigest(d)},
-			Rule:    stopped,
-			Current: func() bool { return true },
+		}
+		writer := StopWriter{
+			Settings: s,
+			Rule:     stopped,
+			Current:  func() bool { return true },
 			Admit: func(context.Context, journal.StopSettingsPlan) error {
 				w.asked = append(w.asked, "intent")
 				return nil
 			},
 		}
-		row.fail(w, &command)
-		result, err := s.Stop(context.Background(), command)
+		row.fail(w, &writer)
+		result, err := writer.Stop(context.Background(), command)
 		if err != nil {
 			t.Fatal(err)
 		}

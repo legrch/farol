@@ -173,9 +173,7 @@ func TestAPublicationWaitsForNoLookAtTheJournal(t *testing.T) {
 		p := &program{let: make(chan struct{})}
 		s.deps.Codex = p
 		reading := make(chan struct{})
-		if _, err := s.Owe(t.Context(), OweCommand{Unfinished: func() bool { <-reading; return false }}); err != nil {
-			t.Fatal(err)
-		}
+		Owe(s, func() bool { <-reading; return false })
 		outcome(t, publishes(t, s), Done, "")
 		synctest.Wait()
 		close(reading)
@@ -215,9 +213,7 @@ func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
 				close(p.let)
 				s.deps.Codex, s.deps.Now = p, time.Now
 				reading := make(chan struct{})
-				if _, err := s.Owe(t.Context(), OweCommand{Unfinished: func() bool { <-reading; return true }}); err != nil {
-					t.Fatal(err)
-				}
+				Owe(s, func() bool { <-reading; return true })
 				publishes(t, s)
 				synctest.Wait()
 				now.meanwhile(t, s)
@@ -383,9 +379,7 @@ func TestOnlyACheckOfTheVeryChosenCodexIsTaken(t *testing.T) {
 func TestACheckIsToldOnlyWherePublicationsCarryIt(t *testing.T) {
 	good := found("/x/codex", chosenDigest)
 	s, w := open(t, overARoute(t))
-	if _, err := s.Owe(t.Context(), OweCommand{Unfinished: func() bool { return true }}); err != nil {
-		t.Fatal(err)
-	}
+	Owe(s, func() bool { return true })
 	before := sequence(t, s)
 	if s.remeasure(t.Context(), good); sequence(t, s) <= before || w.order() != "" || provenOf(t, s) == nil {
 		t.Fatal("held for no publication")

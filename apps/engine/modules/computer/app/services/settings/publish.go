@@ -72,9 +72,7 @@ func (c PublishCommand) left() WithholdCommand {
 	}
 	remaining, unknown := request.Outstanding(c.Operations, barrier)
 	left := WithholdCommand{Unknown: unknown}
-	for _, open := range c.Unanswered {
-		remaining = append(remaining, request.Asked(open))
-	}
+	remaining = append(remaining, c.Unanswered...)
 	for _, open := range remaining {
 		change, err := open.Decided()
 		if err != nil || !admission.Applied(open.Kind) {

@@ -26,7 +26,7 @@ func askedChange(change authority.Change) Asked {
 // Applied reads one change.
 func (c Changes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
 	asked := askedChange(change)
-	command, err := asked.Command(c.Settings.deps.BuildID)
+	command, err := ParseChange(asked, c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
 		return nil, request.ErrInput
 	}
@@ -128,12 +128,13 @@ func (a Authorities) Missed(ctx context.Context) {
 func (a Authorities) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	revision := stopped.Selection.ExpectedRevision
 	at := stamp(stopped.At)
-	result, err := a.Settings.Stop(ctx, StopCommand{
-		Selection: stopped.Selection, Admit: stopped.Admit, Current: stopped.Current,
+	writer := StopWriter{
+		Settings: a.Settings, Admit: stopped.Admit, Current: stopped.Current,
 		Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
 			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, at)
 		}),
-	})
+	}
+	result, err := writer.Stop(ctx, StopCommand{Selection: stopped.Selection})
 	if err != nil {
 		return unanswered, journal.StopSettingsReceipt{}
 	}

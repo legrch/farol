@@ -11,6 +11,11 @@ import (
 // StopCommand publishes the stopped document of the original durable stop.
 type StopCommand struct {
 	Selection settings.Selection
+}
+
+// StopWriter binds the rule and journal reservation for one stop.
+type StopWriter struct {
+	Settings *Service
 	// Rule is the stopped publication over the current document.
 	Rule settings.Change
 	// Admit records the intent in the journal before any save.
@@ -27,7 +32,8 @@ type StopResult struct {
 
 // Stop is one shot: a lost intent answer or a readback that does not match is
 // unknown, never recovered by matching bytes or by another save.
-func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+func (w StopWriter) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+	s := w.Settings
 	s.turn.lock()
 	defer s.turn.unlock()
 	refused := func() *StopResult { return &StopResult{Outcome: s.refused(codeWriteFailed)} }
@@ -36,11 +42,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		return refused(), nil
 	}
 	original := s.current()
-	if original == nil || s.lost() || settings.Uncertain(original) || command.Admit == nil ||
-		command.Current == nil || command.Rule == nil || !command.Current() || !command.Selection.Selects(original) {
+	if original == nil || s.lost() || settings.Uncertain(original) || w.Admit == nil ||
+		w.Current == nil || w.Rule == nil || !w.Current() || !command.Selection.Selects(original) {
 		return refused(), nil
 	}
-	next, err := command.Rule(original)
+	next, err := w.Rule(original)
 	if err != nil {
 		return refused(), nil
 	}
@@ -49,14 +55,14 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		return refused(), nil
 	}
 	plan := command.Selection.Plan(original, candidate)
-	if !command.Current() || s.current() != original {
+	if !w.Current() || s.current() != original {
 		return refused(), nil
 	}
-	if err := command.Admit(ctx, plan); err != nil {
+	if err := w.Admit(ctx, plan); err != nil {
 		return lost(), nil
 	}
 	holds := func() error {
-		if !command.Current() {
+		if !w.Current() {
 			return errFenced
 		}
 		return s.unmoved(original)
@@ -65,7 +71,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	switch {
 	case written.Publication == settings.DocumentNotWritten:
 		return refused(), nil
-	case written.Publication != settings.DocumentCommitted || !command.Current() || s.current() != original ||
+	case written.Publication != settings.DocumentCommitted || !w.Current() || s.current() != original ||
 		!command.Selection.Matches(written.Document, candidate, plan):
 		s.lose()
 		return lost(), nil
