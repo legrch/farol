@@ -3,6 +3,8 @@
 package connector
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,8 +124,15 @@ func TestLoadRefusesTheFilesystem(t *testing.T) {
 func TestLoadAcceptsTheLargestFile(t *testing.T) {
 	file, content := published(t)
 	must(t, os.WriteFile(file, []byte(content+strings.Repeat(" ", launchBytes-len(content))), 0o600))
-	if _, err := (Entry{}).Load(file); err != nil {
+	launch, err := Entry{}.Load(file)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The digest is of the bytes on disk, whitespace included.
+	data, err := os.ReadFile(file)
+	must(t, err)
+	if want := sha256.Sum256(data); launch.SHA256 != hex.EncodeToString(want[:]) {
+		t.Error("digest", launch.SHA256)
 	}
 }
 
