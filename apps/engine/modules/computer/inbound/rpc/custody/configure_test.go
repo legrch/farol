@@ -40,6 +40,8 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	const waitingTunnel = "tunnel_ui_fixture"
 	records, file := records(t)
 	r := over(t, records)
+	// A generation no revision stands in for.
+	file.saved = file.saved.With("connectors.secureMcp.generation", uint64(7))
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }
 	key := marker
