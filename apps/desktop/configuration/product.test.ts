@@ -113,6 +113,7 @@ describe("before the core runs", () => {
       folderLimit: 42,
       exclusionLimit: 16,
       addLimit: 40,
+      commandChoices: [],
       commandsReady: true,
     };
     host.show({ document: made, steps, folderSet });

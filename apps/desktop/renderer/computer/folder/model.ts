@@ -11,6 +11,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import { changeRefusal } from "../../command/feedback/words";
 import type { Actions } from "../../command/dispatch/actions";
 import { everyStepRefusal } from "../settings/refusals";
+import type { FolderPlan } from "./update";
 import type { FolderFlow } from "./flow";
 
 /**
@@ -33,10 +34,10 @@ export type Folder = Readonly<{
   remove: Held;
 }>;
 
-/** The one choice of commands that every folder's row shows. */
-export type Commands = Readonly<{
-  ready: boolean;
-  held: Held;
+type Level = NonNullable<FolderPlan["commands"]>;
+type Commands = Readonly<{
+  value: Level | "";
+  choices: readonly { level: Level; held: Held }[];
   note: "full" | "select" | "earlier-policy" | "git-only" | null;
 }>;
 
@@ -148,6 +149,26 @@ export function foldersPage(
       : undefined;
   const full = computer.commands === "full";
   const ready = !full && (set?.commandsReady ?? false);
+  const workspaceId = computer.workspaces[0]?.workspaceId;
+  const commandHeld = (level: Level): Held => {
+    if (level === "none") {
+      return full || !workspaceId
+        ? unless(allowed("computer.update-commands", undefined, true))
+        : (picker ??
+            unless(allowed("computer.guide-folder", workspaceId, true)));
+    }
+    return (
+      paused ??
+      unless(
+        allowed("computer.guide-folder", workspaceId, false, {
+          commands: level,
+          ...(level === "workspace" && {
+            filePolicy: "approved-roots-v1" as const,
+          }),
+        }),
+      )
+    );
+  };
   const leftStopped =
     flow.stopped === true &&
     !paused &&
@@ -160,19 +181,17 @@ export function foldersPage(
         ? commandsUnavailable(set.shellRefusal)
         : null,
     commands: {
-      ready,
-      held: full
-        ? unless(allowed("computer.update-commands", undefined, true))
+      value: full
+        ? "full"
         : ready
-          ? (picker ??
-            unless(allowed("computer.guide-folder", undefined, true)))
-          : (paused ??
-            unless(
-              allowed("computer.guide-folder", undefined, false, {
-                commands: "workspace",
-                filePolicy: "approved-roots-v1",
-              }),
-            )),
+          ? "workspace"
+          : computer.commands === "none"
+            ? "none"
+            : "",
+      choices: (set?.commandChoices ?? []).map((level) => ({
+        level,
+        held: commandHeld(level),
+      })),
       note: commandsNote(computer, ready),
     },
     leftStopped: leftStopped

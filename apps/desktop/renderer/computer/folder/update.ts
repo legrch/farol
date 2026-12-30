@@ -8,7 +8,7 @@ import { takesAway } from "./withdraw";
 /** What the owner changes of a folder; nothing where it is only checked. */
 export type FolderPlan = Readonly<{
   access?: "read" | "write";
-  commands?: "none" | "workspace";
+  commands?: "none" | "workspace" | "full";
   filePolicy?: "approved-roots-v1";
   gitHistoryApproved?: boolean;
 }>;

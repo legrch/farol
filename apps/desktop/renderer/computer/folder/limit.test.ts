@@ -7,6 +7,7 @@ const set = {
   folderLimit: 32,
   exclusionLimit: 32,
   addLimit: 40,
+  commandChoices: [],
   commandsReady: false,
 };
 

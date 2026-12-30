@@ -99,6 +99,7 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
           exclusionLimit: z.uint32(),
           addLimit: z.uint32(),
           commandsReady: z.boolean(),
+          commandChoices: z.array(z.enum(["none", "workspace", "full"])),
           shellRefusal: NativeRefusalReasonSchema.optional(),
         })
         .optional(),

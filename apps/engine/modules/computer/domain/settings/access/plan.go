@@ -142,6 +142,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 type FolderSet struct {
 	Identified, Exclusions, FolderLimit, ExclusionLimit, AddLimit uint32
 	CommandsReady                                                 bool
+	CommandChoices                                                []string
 	ShellRefusal                                                  string
 }
 
@@ -154,6 +155,11 @@ func Describe(d *document.Object) FolderSet {
 		ExclusionLimit: authority.ApprovedExclusions,
 		AddLimit:       authority.ApprovedWorkspaces,
 		CommandsReady:  commandsReady(d, list, Request{}),
+		CommandChoices: []string{string(authority.NoCommands)},
+	}
+	// A grant needs a current guide target. Withdrawal also works without one.
+	if len(list) != 0 && !uncertain(d) {
+		set.CommandChoices = append(set.CommandChoices, string(authority.WorkspaceCommands), string(authority.FullCommands))
 	}
 	for _, w := range list {
 		if w.At("rootIdentity") != nil {

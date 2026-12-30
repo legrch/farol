@@ -303,6 +303,7 @@ type FolderSet struct {
 	AddLimit       uint32                 `protobuf:"varint,5,opt,name=add_limit,json=addLimit,proto3" json:"add_limit,omitempty"`
 	CommandsReady  bool                   `protobuf:"varint,6,opt,name=commands_ready,json=commandsReady,proto3" json:"commands_ready,omitempty"`
 	ShellRefusal   *string                `protobuf:"bytes,7,opt,name=shell_refusal,json=shellRefusal,proto3,oneof" json:"shell_refusal,omitempty"`
+	CommandChoices []string               `protobuf:"bytes,8,rep,name=command_choices,json=commandChoices,proto3" json:"command_choices,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -384,6 +385,13 @@ func (x *FolderSet) GetShellRefusal() string {
 		return *x.ShellRefusal
 	}
 	return ""
+}
+
+func (x *FolderSet) GetCommandChoices() []string {
+	if x != nil {
+		return x.CommandChoices
+	}
+	return nil
 }
 
 type SetupSteps struct {
@@ -542,7 +550,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"\x97\x02\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"\xc0\x02\n" +
 	"\tFolderSet\x12\x1e\n" +
 	"\n" +
 	"identified\x18\x01 \x01(\rR\n" +
@@ -554,7 +562,8 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\x0fexclusion_limit\x18\x04 \x01(\rR\x0eexclusionLimit\x12\x1b\n" +
 	"\tadd_limit\x18\x05 \x01(\rR\baddLimit\x12%\n" +
 	"\x0ecommands_ready\x18\x06 \x01(\bR\rcommandsReady\x12(\n" +
-	"\rshell_refusal\x18\a \x01(\tH\x00R\fshellRefusal\x88\x01\x01B\x10\n" +
+	"\rshell_refusal\x18\a \x01(\tH\x00R\fshellRefusal\x88\x01\x01\x12'\n" +
+	"\x0fcommand_choices\x18\b \x03(\tR\x0ecommandChoicesB\x10\n" +
 	"\x0e_shell_refusal\"~\n" +
 	"\n" +
 	"SetupSteps\x12\x16\n" +

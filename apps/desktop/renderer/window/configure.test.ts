@@ -83,6 +83,7 @@ it("retains the saved list limit from the refused reply", () => {
           folderLimit: 12,
           exclusionLimit: 8,
           addLimit: 41,
+          commandChoices: [],
           commandsReady: false,
         },
       },

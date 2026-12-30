@@ -1,6 +1,7 @@
 package access
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,18 @@ func fixture(t *testing.T, ids ...string) (*document.Object, Request) {
 	return d, Request{OperationID: "operation", WorkspaceID: ids[0], FolderIDs: ids, BuildID: "build", Generation: 1, ConnectorGeneration: 1, Credential: "missing"}
 }
 
+func TestCommandChoices(t *testing.T) {
+	d, _ := fixture(t, "a")
+	if d.Text("computer.commands") != "none" || !slices.Equal(Describe(d).CommandChoices, []string{"none", "workspace", "full"}) {
+		t.Fatal("default or command choices changed")
+	}
+	for _, held := range []*document.Object{d.With("computer.workspaces", []any{}), d.With("setup.connect.outcomeUnknown", true)} {
+		if !slices.Equal(Describe(held.With("computer.commands", "full")).CommandChoices, []string{"none"}) {
+			t.Fatal("only withdrawal is available without a current guide")
+		}
+	}
+}
+
 func TestCurrentFolderSet(t *testing.T) {
 	d, req := fixture(t, "a", "b")
 	d = d.With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1")
@@ -42,7 +55,7 @@ func TestCurrentFolderSet(t *testing.T) {
 	list := d.List("computer.workspaces")
 	for n := 1; n <= 34; n++ {
 		set := Describe(d.With("computer.workspaces", list))
-		if set != (FolderSet{Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
+		if !reflect.DeepEqual(set, FolderSet{CommandChoices: []string{"none", "workspace", "full"}, Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
 			t.Fatal(n, set)
 		}
 		list = append(list, list[0].(*document.Object).With("excludedPaths", []any{"path"}))

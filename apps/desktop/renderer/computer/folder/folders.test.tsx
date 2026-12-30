@@ -9,10 +9,31 @@ import {
 import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
 import type { RendererFacade } from "../../contract/facade";
-import type { Actions, PageProps } from "../../command/dispatch/actions";
+import type {
+  ActionDispatch,
+  Actions,
+  PageProps,
+} from "../../command/dispatch/actions";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+
+const selector = (host: HTMLElement) =>
+  host.querySelector<HTMLSelectElement>('select[aria-label="Commands"]')!;
+async function choose(host: HTMLElement, value: string) {
+  const field = selector(host);
+  await act(async () => {
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
 const hosts: { unmount(): void; host: HTMLElement }[] = [];
 afterEach(() => {
   for (const m of hosts.splice(0)) {
@@ -88,6 +109,7 @@ function setup({
       accessCheck: null,
     }),
   ],
+  choices,
   identified = 1,
   exclusions = 0,
   allowed = true,
@@ -97,6 +119,7 @@ function setup({
   refresh = async () => null,
 }: {
   workspaces?: ReturnType<typeof workspace>[];
+  choices?: ("none" | "workspace" | "full")[];
   identified?: number;
   exclusions?: number;
   allowed?: boolean;
@@ -118,7 +141,13 @@ function setup({
     intents: {},
     configuration: {
       ...reply,
-      folderSet: { ...reply.folderSet, identified, exclusions, shellRefusal },
+      folderSet: {
+        ...reply.folderSet,
+        ...(choices && { commandChoices: choices }),
+        identified,
+        exclusions,
+        shellRefusal,
+      },
     },
   };
   const facade = {
@@ -127,7 +156,7 @@ function setup({
   } as unknown as RendererFacade;
   const run = vi.fn(async (_command: ProductConfigurationCommand) => null);
   const runClassified = vi.fn(
-    async (_command: ProductConfigurationCommand) => ({
+    async (_command: ProductConfigurationCommand): Promise<ActionDispatch> => ({
       state: "not-sent" as const,
     }),
   );
@@ -139,24 +168,40 @@ function setup({
     refresh,
     disabled: false,
   } as unknown as Actions;
-  const mount = () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
+  const render = (
+    root: ReturnType<typeof createRoot>,
+    current: typeof snapshot,
+  ) => {
     act(() =>
       root.render(
         createElement(Folders, {
-          snapshot,
+          snapshot: current,
           facade,
-          settings: value,
+          settings: current.configuration.settings,
           actions,
         } as unknown as PageProps),
       ),
     );
-    hosts.push({ unmount: () => root.unmount(), host });
-    return host;
   };
-  return { host: mount(), mount, facade, run, runClassified, snapshot };
+  const mount = () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    render(root, snapshot);
+    hosts.push({ unmount: () => root.unmount(), host });
+    return {
+      host,
+      rerender: (current: typeof snapshot) => render(root, current),
+    };
+  };
+  return {
+    ...mount(),
+    mount: () => mount().host,
+    facade,
+    run,
+    runClassified,
+    snapshot,
+  };
 }
 const button = (host: ParentNode, text: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -253,7 +298,7 @@ describe("Folders", () => {
     >("button, select, input"))
       expect(control.disabled).toBe(true);
   });
-  it("keeps Commands checked and explains a withheld shell once", () => {
+  it("keeps Workspace only selected and explains a withheld shell once", () => {
     const { host } = setup({
       commands: { commands: "workspace", filePolicy: "approved-roots-v1" },
       workspaces: [
@@ -262,9 +307,7 @@ describe("Folders", () => {
       ],
       shellRefusal: "executable_integrity",
     });
-    expect(
-      host.querySelectorAll('input[type="checkbox"]:checked'),
-    ).toHaveLength(2);
+    expect(selector(host).value).toBe("workspace");
     expect(
       host.textContent?.match(/Commands are on but unavailable right now/gu),
     ).toHaveLength(1);
@@ -281,15 +324,14 @@ describe("Folders", () => {
         shellRefusal: "executable_integrity",
       });
       expect(host.textContent).toContain(
-        "Full command access is on: ChatGPT can run any command on this Mac, with network access.",
+        "Full access is on. Choose Off to stop commands.",
       );
       expect(host.textContent).not.toContain(
         "Farol could not verify the system",
       );
-      expect(
-        host.querySelector('input[type="checkbox"], option[value="full"]'),
-      ).toBeNull();
-      await act(async () => button(host, "Withdraw command access").click());
+      expect(selector(host).value).toBe("full");
+      expect(host.querySelector("dialog")).toBeNull();
+      await choose(host, "none");
       expect(run).toHaveBeenCalledExactlyOnceWith({
         kind: "computer.update-commands",
         commands: "none",
@@ -298,10 +340,88 @@ describe("Folders", () => {
     },
   );
 
+  it("offers only the choices in the engine reply", async () => {
+    const { host, runClassified } = setup({ choices: ["none", "workspace"] });
+    expect([...selector(host).options].map((option) => option.value)).toEqual([
+      "none",
+      "workspace",
+    ]);
+    await choose(host, "full");
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(runClassified).not.toHaveBeenCalled();
+  });
+
+  it("opens one confirmation and restores focus on Cancel and Escape", async () => {
+    const { host, runClassified, run } = setup();
+    expect(host.querySelectorAll('select[aria-label="Commands"]')).toHaveLength(
+      1,
+    );
+    expect(selector(host).value).toBe("none");
+    for (const escape of [false, true]) {
+      await choose(host, "full");
+      const dialog = host.querySelector("dialog[open]")!;
+      expect(dialog.querySelectorAll("button")).toHaveLength(2);
+      expect(document.activeElement).toBe(button(dialog, "Cancel"));
+      expect(dialog.textContent).toContain("without a sandbox");
+      expect(dialog.textContent).toContain("read and change anything you can");
+      expect(dialog.textContent).toContain("stops running commands");
+      await act(async () => {
+        if (escape)
+          dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+        else button(dialog, "Cancel").click();
+      });
+      expect(host.querySelector("dialog")).toBeNull();
+      expect(document.activeElement).toBe(selector(host));
+      expect(selector(host).value).toBe("none");
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(runClassified).not.toHaveBeenCalled();
+  });
+
+  it("confirms once against the original scope and never repeats a lost grant", async () => {
+    const { host, runClassified, snapshot, facade, rerender } = setup();
+    runClassified.mockResolvedValue({ state: "attempted", result: null });
+    await choose(host, "full");
+    expect(runClassified).not.toHaveBeenCalled();
+    const live = structuredClone(snapshot);
+    live.configuration.settings.computer.generation++;
+    Object.assign(facade, { getSnapshot: () => live });
+    rerender(live);
+    await act(async () => button(host, "Allow full access").click());
+    expect(runClassified).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "computer.guide-folder",
+        commands: "full",
+        generation: 1,
+        workspaceId: projectId,
+        folderIds: [projectId, scratchId],
+        connectorGeneration: 1,
+        buildId,
+      }),
+    );
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(selector(host).disabled).toBe(true);
+    await choose(host, "full");
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(runClassified).toHaveBeenCalledOnce();
+  });
+
+  it("can return to Workspace only without another confirmation", async () => {
+    const { host, runClassified } = setup({ commands: { commands: "full" } });
+    await choose(host, "workspace");
+    expect(runClassified).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        commands: "workspace",
+        filePolicy: "approved-roots-v1",
+      }),
+    );
+    expect(host.querySelector("dialog")).toBeNull();
+  });
+
   it("shows saved full consent while withdrawal is disabled", () => {
     const { host } = setup({ commands: { commands: "full" }, allowed: false });
-    expect(button(host, "Withdraw command access").disabled).toBe(true);
-    expect(host.textContent).toContain("Full command access is on");
+    expect(selector(host).disabled).toBe(true);
+    expect(host.textContent).toContain("Full access is on");
   });
 
   it("explains the command state of the profile", () => {
@@ -334,9 +454,7 @@ describe("Folders", () => {
     live.configuration.settings.computer.generation++;
     live.configuration.settings.computer.workspaces.pop();
     Object.assign(facade, { getSnapshot: () => live });
-    await act(async () =>
-      host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(),
-    );
+    await choose(host, "workspace");
     expect(runClassified.mock.calls[0]![0]).toMatchObject({
       generation: 1,
       folderIds: [projectId, scratchId],

@@ -85,7 +85,9 @@ describe("runClassified", () => {
       access: { held: "not-allowed" },
       remove: null,
     });
-    expect(page.commands.held).toBe("not-allowed");
+    expect(
+      page.commands.choices.find(({ level }) => level === "workspace")?.held,
+    ).toBe("not-allowed");
     const check = guideFolder(current, fixtureWorkspaceId)!;
     for (const plan of [
       { access: "write" },

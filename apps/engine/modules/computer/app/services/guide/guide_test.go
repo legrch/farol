@@ -10,6 +10,30 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
+func TestFullChoiceUsesOnlyTheScopeShown(t *testing.T) {
+	for _, state := range []string{"refused", "changed", "done"} {
+		t.Run(state, func(t *testing.T) {
+			f := setup(t)
+			f.req.Access, f.req.FilePolicy, f.req.Commands = "", "", "full"
+			switch state {
+			case "refused":
+				f.req.Continues = "invalid"
+			case "changed":
+				f.req.ConnectorGeneration++
+			}
+			before := f.d
+			got := f.ask()
+			if state == "done" {
+				if got != "running" || f.wait(t).State != "done" || f.d.Text("computer.commands") != "full" || !slices.Equal(f.calls, []string{"stop", "commands", "verify", "check", "start"}) {
+					t.Fatal(got, f.calls)
+				}
+			} else if got != state || len(f.calls) != 0 || !document.Same(before, f.d) {
+				t.Fatal(got, f.calls)
+			}
+		})
+	}
+}
+
 func TestConsentAndRepeatedID(t *testing.T) {
 	f := setup(t)
 	f.req.Generation++

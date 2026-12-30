@@ -3792,6 +3792,7 @@
         "exclusionLimit": { "type": "uint32" },
         "addLimit": { "type": "uint32" },
         "commandsReady": { "type": "boolean" },
+        "commandChoices": { "type": "text[]" },
         "shellRefusal": {
           "type": "text",
           "optional": true,
