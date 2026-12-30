@@ -127,7 +127,9 @@ and `turnId` it took before its first await and handles all four answers. The re
 Whether a task command goes on is Go's (`domain/registry/command.go`,
 `task.registry.steps`). The desktop sends what only it knows: whether it takes
 work, shows fixtures, holds its one task mutation or can write tasks; for a
-create whether the connection is verified and a page can be made; for a close
+create whether a page can be made and the ready settings show ChatGPT as
+configured, reachable and verified with a known outcome
+(`apps/desktop/chat/startup/outcome.ts`). For a close it reports
 whether the task's page is in use or already closing; for a Cancel whether the
 task has a page. Go judges them with the
 tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,

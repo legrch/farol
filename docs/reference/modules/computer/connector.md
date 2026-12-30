@@ -46,12 +46,10 @@ participant and unchanged approval policy through
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
-What the session service asks of its neighbours over one root, each answers in
-its own service, in the type `Session` of the package: `publication` the gate,
-the approval and the renewal, `connector` the health, the polling and the owner
-of a verification, `execution` the lease of a verification and `workspace` its
-inspection, `mutation` the ledger and the edits. `process.Root` is the owner of
-the commands; the operations log asks it how one ended. `Connector` in
+The session service asks `publication` for approval and renewal, `connector`
+for health, polling and connection status, `workspace` for directory inspection
+and `mutation` for the ledger and edits. The process service owns commands.
+The operations log asks it how a command ended. `Connector` in
 `boot/container` joins them for one slot, whose parts are `ConnectorParts`
 ([ADR-0005](../../../decisions/0005-assembly-container.md)). The root's late
 parts are read when used: the journal, the clock, the writers of the edits and
@@ -128,8 +126,8 @@ detached snapshots, a replacement backend and every new Open attempt cannot
 produce or preserve this observation. The service's positive `WithCurrent` and
 `Reconnect` remain unavailable after withdrawal.
 
-Desktop publishes this Go result only after its complete explicit Stop drain,
-stopped-settings publication and verification-receipt cleanup all succeed. It
+Desktop publishes this Go result only after the explicit Stop drain and
+publication of the stopped settings both succeed. It
 retains the exact original Close acknowledgement and current owner/core/helper
 identities and Computer/connector generations. Pending admission, a running or
 uncertain helper, changed settings and Quit hide the presentation. An
@@ -145,7 +143,7 @@ revoking it, so the next Open of the same generation resumes it with a fresh
 TurnCorrelation rather than admitting a new participant. The same generation
 means the exact connector generation and Settings consent receipt, and a
 participant seal derived from current approval that equals the retained one;
-RuntimeId, launch digest and challenge may change. Any other Open revokes the
+RuntimeId and launch digest may change. Any other Open revokes the
 retained participant before admitting a new one. An Open whose revocation is not
 acknowledged is refused, and the participant is not resumed again. A later Open
 reads the journal first: where it no longer reads the participant it goes on,
@@ -174,8 +172,8 @@ attempt owns no child: it leaves nothing for retirement or recovery to settle,
 and a later read still finds the stored result of the original. A file edit that
 reuses an ID is the same: it hides no stored result, a command's included. Durable
 participants grow by one per backend lifetime or connector generation, within
-the access Store bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
-with read-only scope. The external attachment cannot issue authority or open another
+the access Store bound. The connector can observe connection status on its own
+socket. It cannot issue authority or open another
 connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
@@ -266,19 +264,30 @@ secret write. Any partial or uncertain publication remains fenced; no retry or
 path cleanup restores it. The loader of `farol computer-mcp` only reads and
 validates the protected file; it grants no authority.
 
-Verification reserves one attempt in the current Go owner before native directory inspection.
-The inspection does not enumerate child entries; ordinary child changes do not
-invalidate directory access. A failed or uncertain inspection cannot become a new attempt. A classified workspace
-refusal keeps its original code at the desktop boundary. Observing an unfinished
-attempt reports `COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED`; it does not claim
-that the authority Store is unavailable or clear the attempt. Successful proof retains
-the exact execution, challenge digest, workspace, original call digest and bounded
-entry count (zero for directory-only inspection). Repeat observations return that
-proof without another inspection and still
-require current authority. The host reads proof through the inherited pipe and
-checks the current Settings binding before saving the attachment. A receipt file
-or cached UI attachment cannot establish positive liveness. This proves neither
-mutation nor shell capability.
+## Connection confirmation
+
+Setup's **Test in ChatGPT** and **Ping** both call `connector.test-connection`.
+The desktop opens an ordinary chat with the selected app and sends `farol test`
+at most once per click. It leaves an existing draft alone. Repeated requests
+with the same operation ID share one result. The desktop reports the Send request without
+waiting for a reply. If the outcome is unknown, Farol never resends the message.
+
+When ChatGPT calls `computer_connection_status`, Go checks that the socket
+belongs to the current session and that its binding matches. It observes access
+under a catalogue lease. Only a successful observation on the connector's own
+socket counts. Observations over the desktop pipe leave the record alone.
+
+After a successful observation, `session.ObserveVerification` asks `settings.Confirmations`
+to record the first successful call for the current connector generation.
+The writer checks the generation again before saving. If it cannot take the
+authority or save now, the status answer still stands and a later call can
+record the confirmation.
+
+`connectors.secureMcp.confirmed` stores `tunnelId`, `connectorGeneration` and
+`confirmedAt`. Further calls leave the timestamp alone. Restarts and folder
+changes carry the confirmation into the new generation. Changing the tunnel,
+key or selected app clears it. Each call still needs current authorization.
+The status response reports registered capabilities without reading files or running commands.
 
 Lead must still complete and qualify:
 
@@ -289,7 +298,7 @@ Lead must still complete and qualify:
   lifetime, bounded scope selection, one retained execution issuer and exact
   admission observation on reconnect. Wire handlers cannot
   construct owners, select policy or reconstruct positive liveness from IDs.
-- Actual host startup, settings publication/fencing, connector attachment/loss,
+- Actual host startup, settings publication/fencing, connector startup and loss,
   shutdown and restart reconciliation. A new host cannot restore this owner from
   the persisted participant; establish a new qualified lifetime and new IDs.
 - Real MCP -> selected Go execution routing, one lease across admission/effect/
@@ -303,10 +312,9 @@ Lead must still complete and qualify:
 [`domain/connector`](../../../../apps/engine/modules/computer/domain/connector/state.go) also
 states the rules of the connector part of `config.json`: tunnel client, tunnel and
 stored-key record, the credential fence, app choice, runtime observation,
-challenge and attachment, the pending app check, the stopped publication, the
-withdrawal of stale live records, the kept attachment proof and the commit fence
-that never erases an unknown outcome. Each rule takes values, the caller's time
-included, and returns the changed fields, null for a removed one, or a classified
+connection confirmation, stopped publication and withdrawal of stale runtime
+records. The commit fence protects unknown outcomes. Each rule takes values,
+including the caller's time, and returns the changed fields, null for a removed one, or a classified
 refusal. It writes nothing itself: the settings owner, the only writer of
 `config.json`, applies it ([settings](settings.md)).
 
@@ -321,12 +329,9 @@ unreachable.
 
 A saved runtime of unknown outcome says that nobody can tell whether the tunnel
 client of that start still runs. One rule, `Settle`, publishes its stop once that
-is known. It is a stop and no proof of readiness: no runtime, challenge or
-attachment stays, the readiness is pending with its next step, and nothing is
-resumed or started by it. The unknown flag stays only beside a pending app check,
-since the end of a process says nothing about a Send. A write of the key whose
-end is unknown cannot be beside an unknown runtime, and its flag is settled by
-the key's owner alone.
+is known. It clears the runtime and its unknown flag and leaves readiness
+pending. It starts nothing. A key change with an unknown outcome has its own
+fence, which only the key owner can settle.
 
 The end of the client is known in two places, and nowhere else is `Settle`
 written:
@@ -371,14 +376,10 @@ decided them. Both are frozen: nothing records them again. Where Go is
 deliberately stricter, a row keeps the desktop's answer and names the
 difference: do not align Go with the desktop there.
 
-## The key and the app check
+## The control plane key
 
-`app/services/custody` is the only owner of the control plane key and of the
-single Send of an app verification. The desktop keeps the window's input, the
-native consent, the ChatGPT page and its admissions; it holds no key file, claim
-file or rule of either. While it still follows the answer on the page it asks Go
-whether the receipt is there, only to stop following early; what that means is
-judged by `Confirm` alone, after the page.
+`app/services/custody` owns the control plane key. The desktop collects the
+owner's input and consent.
 
 - `Configure` is one key change: the reservation, the checks in their order, for
   a new key the proof that no tunnel client is left (the lock each one holds,
@@ -401,8 +402,8 @@ judged by `Confirm` alone, after the page.
   between the first save and the settlement leaves the fence, and after a
   restart nothing is retained. A new key from the owner reopens the connection
   in both cases: it names the generation and revision of the fence it takes
-  over, the connect fence must be the only thing unknown (no runtime, challenge
-  or attachment record and no pending app check). The document is read once more
+  over. Only the connect fence may be unknown and the runtime must be absent.
+  The document is read once more
   after the wait for that lock, and one that moved is refused as stale. What was
   retained is forgotten once the file may be replaced. The key is stored, the
   file is read back, and the same generation is settled. The file decides which
@@ -411,44 +412,6 @@ judged by `Confirm` alone, after the page.
   may enter a key again. A key that names no fence stays refused with
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
-- `Begin` says whether an app verification may go on: what it is over (the scope
-  that `Claim` is then asked for) and the one text it may send
-  (`connector.Prompt`), or the first cause that holds, in the order of the table
-  below. It reads, takes no slot and grants nothing: only `Claim` permits a Send.
-  The desktop asks it before anything is prepared, again after the owner's consent
-  to a separate check and again once the page is prepared, each time with the
-  scope of the first answer. An answer that is lost or unknown, or that names no
-  scope, ends the check with `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`.
-- `Claim` writes the exclusive claim file and then the pending record. Only a
-  done answer grants the Send. A claim of unknown outcome stays consumed and
-  never grants a second one. Only the granting process remembers the attempt
-  and challenge of an ordinary claim for one withdrawal.
-- `Clear` reports `scope`, `attempt`, `claim` and `page`. The first matching report
-  spends that right. Only a pre-submit refusal with explicit `dispatched: false`
-  and no acknowledgement can withdraw the attempt's own marks. The answer
-  says `withdrawn`. Separate attempts never own the earlier marks. Go directs
-  a possible Send with a granted claim to `Confirm`. A lost report before Claim
-  means nothing was sent. Once Claim was requested a lost report leaves the
-  outcome unknown. The window holds the command if its settings still lack
-  the pending mark. Go reads the saved mark before another ordinary Send,
-  including after a restart. The dispatch fact records hand-off to the script
-  executor after its document and deadline checks. Permission alone is insufficient.
-- `Attach` records the answered challenge from the connector's own proof and
-  looks at the document again after reading it. The settings owner asks once more
-  in its own turn, right before the write, whether the scope still stands.
-- `Confirm` ends an app check whose one Send was claimed: it waits for the proof
-  and then does what `Attach` does, once. It never sends and grants no Send. It
-  looks for the proof at once and then every second, for at most 45 seconds, and
-  at the settings before each look. The wait ends early with the proof of its
-  scope, with settings that moved, with a proof that cannot be read and with a
-  caller that is gone. Settings that moved, a caller that left, also while the
-  record waits for its turn, and a scope that names no app record nothing.
-  A wait that ran out, or whose proof could not be read, is still judged once, so
-  a proof that came at the end, or an attachment that already stands, counts. A
-  message may have been sent, so nothing is a refusal: what `Attach` refuses is
-  unknown here, with `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`, and an unknown
-  write keeps its own code. The wait holds no slot and no turn: the owner's Stop,
-  a change of the settings and a Quit do not wait for it.
 - `Reference` names the key file to the tunnel client, never the key. The
   tunnel's configuration asks it (`Keys`), so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
@@ -460,34 +423,17 @@ judged by `Confirm` alone, after the page.
   key, Go removes what a store that never ended left beside the file
   (`.control-plane-api-key.<uuid>.tmp`): regular files of this user under exactly
   that name, and no link. One that stays stops none of the three.
-- The record these commands write (the tunnel, the credential and its fence, the
-  pending check and the attachment) is no change of
+- The tunnel, credential and credential fence are outside
   `computer.settings.document.change`, which reads only what the
   [desktop records itself](settings.md#how-the-desktop-asks).
-- `infra/repos/custody` holds the key and claim files, under the private and
-  state directories the core was started over. A key is saved where its private
+- `infra/repos/custody` holds the key in the core's private directory.
+  A key is saved where its private
   file opens: one that does not open is an error and not a missing key, and no
   byte of it is read to tell.
 
-| `Begin` refuses, first cause first                                        | Code                                           |
-| ------------------------------------------------------------------------- | ---------------------------------------------- |
-| The settings cannot be read                                               | `SETTINGS_UNAVAILABLE`                         |
-| The check began over a scope that no longer stands                        | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
-| No ChatGPT app is chosen                                                  | `CONNECTOR_APP_TARGET_REQUIRED`                |
-| No ready, running connector of this build over a prepared challenge       | `CONNECTOR_APP_VERIFICATION_NOT_READY`         |
-| The separate check's scope is not the one that stands                     | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
-| An earlier check has no known outcome, and this one is not a separate one | `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`   |
-| The claims cannot be read                                                 | `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE` |
-| The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |
-
-The desktop asks each command once (`computer.custody.configure`, `begin`,
-`claim`, `clear`, `attach`, `confirm`, `settle`; `bridge/computer/settings.ts`) as it asks the
-[settings owner](settings.md#how-the-desktop-asks): `begin` is a read, every
-effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
-carries the settings as they then stand. It waits 75 seconds for `confirm` and
-asks it outside the turn of its settings commands, so that a change goes through
-meanwhile; a lost answer is an unknown outcome of the check. The key crosses the private pipe once,
-in the body of `configure`; no answer, record, log or receipt carries it.
+`computer.custody.configure` and `computer.custody.settle` each take an operation ID.
+A lost answer leaves the outcome unknown. Only `configure` carries the key over
+the private pipe. Replies and logs omit it.
 `inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
 `app/services/settings` answers the record port as `Credentials`, and the
 package comment of the service states the lock order.
@@ -501,22 +447,19 @@ calls: it is one command of [the connector's owner](#what-the-desktop-asks). The
 window keeps the last `configure` answer's recovery only to show it and to name it
 back; Go judges the name.
 
-`tests/integration/custody` replays
-`tests/fixtures/connector-credential-cases.json`: each path of the removed
-desktop code with its answer, the order of its calls, the digests of the settings
-and the key, the claim bytes and the retained recovery. The rows are frozen:
-nothing records them again.
+`tests/integration/custody` checks key changes against
+`tests/fixtures/connector-credential-cases.json`.
 
 Farol has no command that removes the key: the owner replaces it here or revokes
 it at OpenAI. Where a copy may be once it is replaced:
 
-| Place                                              | Holds the key                                                                                                                                                              |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The key file                                       | the new one; the rename leaves no old one                                                                                                                                  |
-| `.control-plane-api-key.<uuid>.tmp` beside it      | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
-| The tunnel client's profile and arguments          | never: they name the file                                                                                                                                                  |
-| Settings, claims, journals, logs, the support file | never                                                                                                                                                                      |
-| A backup of the Mac that the owner makes           | as of its day; not Farol's                                                                                                                                                 |
+| Place                                         | Holds the key                                                                                                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key file                                  | the new one; the rename leaves no old one                                                                                                                                  |
+| `.control-plane-api-key.<uuid>.tmp` beside it | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
+| The tunnel client's profile and arguments     | never: they name the file                                                                                                                                                  |
+| Settings, journals, logs, the support file    | never                                                                                                                                                                      |
+| A backup of the Mac that the owner makes      | as of its day; not Farol's                                                                                                                                                 |
 
 The block that an earlier version wrote into the owner's Codex `config.toml`
 carries the token of its model endpoint: a backup Farol makes
@@ -525,34 +468,6 @@ or version left there, or fails. Two Farol apps can share that `config.toml`, so
 the look leaves a temporary younger than a minute, which another app may be
 writing. A rollback that met one has removed the block and still fails: asking
 again a minute later removes the rest.
-
-Where Go differs from what the desktop did, on purpose:
-
-- `Claim` itself refuses a first claim over an unsettled check, which the desktop
-  refused only before its route, and compares the scope's build.
-- `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
-  The desktop asked that before its route; at the dispatch intent it also let an
-  attached proof stand for the challenge.
-- `Begin` replaces the desktop's own look at the settings before a claim. A scope
-  that moved while the page was prepared is said once the page is ready, as
-  `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`; the desktop gave the preparation up
-  at once with `CONNECTOR_APP_VERIFICATION_NOT_READY`. A consumed challenge is
-  said before the owner is asked for a separate check, not after. The text of the
-  message is the one of the explicit check: it says ONCE, quotes the app's name
-  and also forbids commands where a folder is checked.
-- The pending record is written only if the settings owner, in its own turn,
-  still sees the claimed scope and the separate check's conditions. The desktop
-  compared the runtime generation alone there. A refusal is answered as unknown
-  and keeps the claim.
-- `Attach` records a proof only for the folder that is still selected, asked
-  after the proof was read and again in the settings owner's turn. The desktop
-  did not look again when the check named no scope.
-- A claim or pending record of unknown outcome is answered as unknown, although
-  its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
-  in the window: the desktop reads the status, not the code.
-- A recovery change is not announced by Go: each `configure` answer carries it.
-- A claim of a recovery that Go does not hold is refused at the save step of
-  save-and-connect, not at its admission.
 
 ## The Go owner of a start
 
@@ -578,9 +493,8 @@ effects gate, whose wait no context ends.
 ports with `Client`: it reaches the owner that the desktop calls reach, and its
 `Sample` judges one probe as the health check does, taking none for a caller that
 stopped waiting. `app/services/lifecycle` answers
-the lifecycle port with `Launch`. The launch root's
-one [receipt store](#launch-root-owners) is the receipt port. The
-original Stop owner of `app/services/stop` is the record of stops, and
+the lifecycle port with `Launch`. The original Stop owner of
+`app/services/stop` records stops, and
 `Slot` of `infra/admission` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
 
@@ -600,9 +514,9 @@ unknown host counts as held without probing a directory.
 the stop of the lost session. The folder command currently asks only to start.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
-  repair, the withdrawal of the live proof, the shipped client, the executable,
-  the key reference, the receipt, the open, the preparation, configure, doctor,
-  start, the runtime record, the challenge and the restarted app choice. It asks
+  repair, the shipped client, the executable, the key reference, the open,
+  preparation, configure, doctor, start, the runtime record and the restarted
+  app choice. It asks
   whether it may go on right before each effect. It takes the lifecycle's
   revision before its first one, or from the Stop it asked itself, so a Stop
   asked later refuses the preparation. One runs at a time, under the
@@ -620,7 +534,7 @@ the stop of the lost session. The folder command currently asks only to start.
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
-  and challenged as any start is. At most three recoveries within ten minutes
+  as for any start. At most three recoveries within ten minutes
   start a connector. A later one still records the lost one stopped, then answers
   `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
   again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
@@ -704,8 +618,6 @@ Where Go differs, on purpose:
   asks about a Quit alone.
 - A withdrawn start that did not end ready records nothing. The desktop records
   what the doctor's failure or the tunnel's answer says.
-- A recovery whose observation expired after the launch still publishes the
-  challenge and keeps the app choice. The desktop publishes neither then.
 - A plain start is refused while a Stop of the lifecycle is unconfirmed, or
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.
@@ -723,7 +635,7 @@ Where Go differs, on purpose:
 
 ### One owner of every stop
 
-A repair, a recovery, a failed challenge, the resume's drain, an authority
+A repair, a recovery, the resume's drain, an authority
 change's original stop, the owner's Stop and Quit run one ordered halt, one at a
 time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
 members, stop the tunnel, close the session, and confirm under
@@ -747,7 +659,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   bound by it: a plain start takes the client's lock itself, and the owner's Stop
   still takes back the runtime an earlier run saved. A `Stop` whose
   deadline passed before the confirmation still stops and closes, and answers
-  unknown. It records nothing of the runtime and clears no receipt: the command
+  unknown. It records nothing of the runtime: the command
   that asks it does. Where only a left client's
   [lock](#tunnel-client-process) is not confirmed, it answers
   `CONNECTOR_EARLIER_CLIENT_ENDING`, and the owner's `Stop` saves a runtime that
@@ -793,7 +705,7 @@ Where Go differs from the desktop, on purpose:
   and has a row beside it where that one is open already.
 - After Quit's deadline the tunnel is still stopped and the session closed. The
   desktop leaves both to the retirement of the core.
-- A repair, a withdrawn challenge and an original stop write no
+- A repair and an original stop write no
   `connection.stop` row: their own command has a row. The desktop writes one.
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
@@ -873,14 +785,10 @@ The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
 `running` is also true, never once the core is gone, and only of this core and
 build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view,
-`check-health`'s polling evidence, the app verification and
+`check-health`'s polling evidence and
 the self test use it, and refuse without it. The owner-stopped view is drawn from
 a closed session whose `ended` is `owner`, over Go's stopped health answer for
 that binding, which Go gives only while the session's recovery is settled.
-
-Of such a session the desktop knows the binding alone. It compares the binding
-of a verification receipt, and leaves the execution and the challenge the receipt
-names to Go, which holds both.
 
 Go registers a window Stop against each active start under the connection
 lock. After releasing the reservation, a withdrawn start waits for the newest
@@ -948,16 +856,12 @@ claims it as a check (`Check`): checks do not refuse each other, because one run
 inside another, and the desktop's admissions keep two of the owner's apart. Each kind
 refuses the other at once; neither waits.
 
-A start never runs a check inside itself. It asks the tunnel client's doctor and
-publishes a challenge, and no check's owner. The resume gives its two holds back
-before it checks a folder, so that check claims the slot as any other.
+A start runs the tunnel client's doctor. Resume releases its holds before
+checking a folder, so the folder check takes the slot itself.
 
-| Claimed by                        | Held                         | Refused with                |
-| --------------------------------- | ---------------------------- | --------------------------- |
-| `custody.Claim`, of the app check | For the command              | `CHATGPT_TASK_IN_PROGRESS`  |
-| `custody.Attach`, of the proof    | For the command              | `CONNECTOR_ALREADY_RUNNING` |
-| `custody.Confirm`, of the proof   | For the record, not the wait | Unknown, as each refusal    |
-| `folder.Verify`                   | For the command              | `CONNECTOR_STOP_REQUIRED`   |
+| Claimed by      | Held            | Refused with              |
+| --------------- | --------------- | ------------------------- |
+| `folder.Verify` | For the command | `CONNECTOR_STOP_REQUIRED` |
 
 While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
 resume waits, the supervision neither records nor recovers, a change of the key
@@ -966,18 +870,11 @@ answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
 `AUTHORITY_CHANGE_IN_PROGRESS`.
 
 From the beginning of a Stop until its record is written no check begins that
-could send (`Slot.Stop`): the hold of kind `check` and `custody.Claim` are
-refused, so no challenge is spent for a connector
-that is being stopped. What a check already sent is still recorded. A start and a
+could send (`Slot.Stop` refuses new holds of kind `check`). A start and a
 repair of the owner are refused meanwhile too, as saving and connecting is, with
 `CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
 
-No Go owner covers the whole of an app check: the Send is the desktop's, and Go
-sees no end of it. The wait for the receipt of an app check is `custody.Confirm`,
-which itself holds nothing. `computer.authority.hold` of kind `check` covers it.
-It claims as a check, so the checks which it covers go on under it.
-
-That hold never locks the owner out. `EndChecks` takes the slot back from it:
+`EndChecks` releases holds between calls in these cases:
 
 - the owner's Stop and a Quit's, unless an unfinished original stop refuses it;
 - the removal of a folder, and a change of a folder's access to `read`, unless
@@ -992,31 +889,19 @@ owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, custody and
 the folder owner.
 
-## The challenge of a start
-
-The connector answers the challenge of its own start and no other, so a challenge
-is never made for a check. It is used once its claim is written, which is before a
-message is sent, or once a call of the tool ended without a proof. Only a new start
-makes another: `Disconnect`, then `Connect` in Setup under `Connect this Mac`.
-`Prepare new test` is not offered while the settings hold a challenge. The saved
-attachment stays as it is.
-
 ## A redelivered connector call
 
 The tunnel service may deliver a call again to the connection that takes the
 place of a lost one. The new core starts with empty memory, and no call with an
 effect runs a second time:
 
-| Call                                           | What stops a second run                                                                       |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `computer.workspace.write`, `edit`, `remove`   | The durable mutation record of the operation ID, written before the file is touched           |
-| `computer.process.start`                       | The durable reservation of the operation ID, in the same journal, written before the dispatch |
-| `computer.process.cancel`                      | It needs the attempt in the memory of the core that started the command                       |
-| `computer.connector.verify`, `catalogueverify` | The challenge is minted anew for every start                                                  |
-| `computer.connector.verification`              | Only the check armed in this core is acknowledged, by its new ID                              |
+| Call                                         | What stops a second run                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `computer.workspace.write`, `edit`, `remove` | The durable mutation record of the operation ID, written before the file is touched           |
+| `computer.process.start`                     | The durable reservation of the operation ID, in the same journal, written before the dispatch |
+| `computer.process.cancel`                    | It needs the attempt in the memory of the core that started the command                       |
 
-A status call without an ID can acknowledge a check that the owner armed and
-sent in the new core. The record key is the operation ID with the owner, profile
+The record key is the operation ID with the owner, profile
 and Computer, none of which changes with a restart, and no record is removed.
 The `task.handoff` methods are declared on the wire and served by nothing; a
 handoff effect needs its own durable record before it is served here.
@@ -1161,24 +1046,17 @@ the saved runtime reads `stopped`. Nothing new is stored for any of this.
 
 ## Launch root owners
 
-Go alone decides the three states under the launch root that say whether work may
+Go alone decides the two states under the launch root that say whether work may
 start and whether a Stop is proven. Names, bytes, modes, lock protocol and
 archive layout are the ones TypeScript wrote, so a root left by an older version,
 or by its crash, is read as before, and an older process that still holds a lock
 is respected. A core without a state directory admits no member and serves no
-launch or receipt method.
+launch method.
 
 | State                                                   | Owner (`app/services`) | Files (`infra/repos`) |
 | ------------------------------------------------------- | ---------------------- | --------------------- |
 | `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
-| `connector-verification-receipt.json`                   | none                   | `receipt`             |
-
-The receipt has one port, `repo.VerificationReceipt`, and one store with one
-lock, which boot composes once for the launch root and its askers use directly.
-A start clears it. A drain of the [authority](authority.md) removes it under one
-certificate with one digest. A failure is refused before the unlink and unknown
-from it on.
 
 The execution fence covers a member's call for as long as the core runs it: a
 summary phase and such a call never overlap. It does not cover a command that
@@ -1496,9 +1374,7 @@ recent, stale or say nothing is `JudgePolling`, behind `computer.connector.polli
 
 A `probe` that does not only verify is the choice of another client. `AdmitClient`
 refuses it over a key change or a start of unknown outcome, before the file is run,
-and after it where a client runs. A pending app check alone refuses nothing: it is
-marked over no other unknown outcome and no other begins under it, `SelectClient`
-keeps its mark, and a start asks the tunnel and the client's lock, not the record.
+and after it where a client runs.
 Without readable settings both are refused.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
