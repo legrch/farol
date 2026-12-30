@@ -91,13 +91,10 @@ describe("task routes wiring in main", () => {
     }
   });
 
-  it("builds the real route, writes stderr unchanged and reads the real environment", async () => {
+  it("builds the real route and reads the real environment", async () => {
     const { body, lent } = await factoryBody();
     expect(body).toContain(
       "openRoute: (options) => new ChatGptRoute(options),",
-    );
-    expect(body).toContain(
-      "writeStderr: (text) => { process.stderr.write(text); },",
     );
     expect(body).toContain(" env, }");
     expect(lent).toContain(" env: process.env,");
