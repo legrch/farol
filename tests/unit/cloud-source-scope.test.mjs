@@ -145,17 +145,12 @@ describe("Cloud source scope", () => {
           candidate.files?.length === 1 && candidate.files[0] === entry.file,
       );
       const pattern = new RegExp(suite.testNamePattern);
-      if (entry.excludedTests) {
-        expect(pattern.test("group a new portable assertion")).toBe(true);
-        for (const name of entry.excludedTests)
-          expect(pattern.test("group " + name)).toBe(false);
-      } else {
-        expect(
-          pattern.test(entry.includedSuite + " validates a response"),
-        ).toBe(true);
-        expect(
-          pattern.test("public full-read raw source digest native read"),
-        ).toBe(false);
+      expect(pattern.test("group a new portable assertion")).toBe(true);
+      const source = fs.readFileSync(entry.file, "utf8");
+      for (const name of entry.excludedTests) {
+        // A renamed case would otherwise run in Cloud again, unnoticed.
+        expect(source).toContain(name);
+        expect(pattern.test("group " + name)).toBe(false);
       }
       expect(suiteCommand(suite, "/reports", "/node", "/go").args).toContain(
         suite.testNamePattern,

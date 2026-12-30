@@ -39,18 +39,10 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite:
         "Exact independently reviewed platform-specific compiler install",
     },
-    {
-      file: "tests/integration/go-connector-launch.test.ts",
-      includedSuite: "Go connector launch TS loader on disposable native files",
-      prerequisite:
-        "Cloud stands in Linux's /tmp for the connector's fixed macOS /private/tmp",
-    },
   ].map((entry) =>
     Object.freeze({
       ...entry,
-      ...(entry.excludedTests
-        ? { excludedTests: Object.freeze(entry.excludedTests) }
-        : {}),
+      excludedTests: Object.freeze(entry.excludedTests),
     }),
   ),
 );
@@ -94,8 +86,6 @@ export function cloudSelection(files) {
 
 const escapePattern = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function cloudPattern(entry) {
-  if (entry.includedSuite)
-    return "^" + escapePattern(entry.includedSuite) + " ";
   if (!entry.excludedTests?.length) throw Error("CLOUD_MIXED_SELECTION_EMPTY");
   return (
     "^(?!.*(?:" + entry.excludedTests.map(escapePattern).join("|") + ")).*$"

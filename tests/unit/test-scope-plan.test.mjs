@@ -372,13 +372,18 @@ describe("source test scopes", () => {
 
   it("isolates the native fd closure witness from sibling descriptor reuse", () => {
     const witness = "tests/integration/go-connector-launch.test.ts";
-    for (const scope of ["native", "integration"]) {
+    // The file is portable, so the native scope does not repeat it.
+    for (const [scope, held] of [
+      ["cloud", 1],
+      ["integration", 1],
+      ["native", 0],
+    ]) {
       const suites = planTests(scope, files).suites.filter(
         (suite) => suite.runner === "vitest",
       );
       expect(
         suites.filter((suite) => suite.files.includes(witness)),
-      ).toHaveLength(1);
+      ).toHaveLength(held);
       for (const suite of suites) {
         const command = suiteCommand(suite, "/reports");
         expect(command.args).toContain(
