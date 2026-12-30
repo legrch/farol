@@ -16,10 +16,6 @@ import (
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
-func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
-	return serve(ctx, profileID, nil, in, out)
-}
-
 // refuse answers a handshake as the server of this build would, with a refusal.
 func refuse(in io.Reader, out io.Writer, code string) error {
 	return desktopserver.Refuse(in, out, BuildID, code)
