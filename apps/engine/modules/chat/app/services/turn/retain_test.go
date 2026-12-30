@@ -13,11 +13,11 @@ func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
 	outside := &scriptedLive{name: "outside"}
 	view := new(int)
 	binding := turn.TurnBinding{TurnID: "outside"}
-	if _, err := r.Retain(ctx, RetainCommand{Handle: "outside", Binding: binding, Live: outside, View: view}); err != nil {
+	if _, err := r.views.Retain("outside", binding, outside, nil, view); err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Get(ctx, GetQuery{Handle: "outside", View: func(capability.LiveConversation) any { t.Error("another view"); return nil }})
-	if err != nil || got.Binding != binding || got.View != any(view) {
+	got, err := r.views.Get("outside", func(capability.LiveConversation) any { t.Error("another view"); return nil })
+	if err != nil || got.Binding != binding || got.Conversation != view {
 		t.Fatal(got, err)
 	}
 	if _, err := r.Send(ctx, SendCommand{Handle: "outside"}); err != nil || outside.sent != 1 {
@@ -38,7 +38,7 @@ func TestAHandleCannotBeReboundToAnotherTurn(t *testing.T) {
 	first := r.create(t, "first")
 	other := first.Binding
 	other.TaskEpoch++
-	if out, err := r.Retain(ctx, RetainCommand{Handle: first.Handle, Binding: other, Live: &scriptedLive{}}); out != nil || err != ErrHandleRefused {
+	if out, err := r.views.Retain(first.Handle, other, &scriptedLive{}, nil, nil); out != nil || err != ErrHandleRefused {
 		t.Fatal(out, err)
 	}
 	r.parts.NewID = func() (string, error) { return first.Handle, nil }

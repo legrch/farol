@@ -95,7 +95,7 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 		},
 		"follow": func(r *registry) error {
 			previous := "previous"
-			if _, err := r.Retain(ctx, RetainCommand{Handle: previous, Live: &scriptedLive{}}); err != nil {
+			if _, err := r.views.Retain(previous, turn.TurnBinding{}, &scriptedLive{}, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			_, err := r.Create(ctx, CreateCommand{OperationID: "operation", Previous: &previous})
@@ -174,7 +174,7 @@ func TestAPredecessorThatCannotBeFollowedIsRefused(t *testing.T) {
 		generation        uint64
 	}{"unknown": {"none", "session", 1}, "another session": {"previous", "other", 1}, "last generation": {"previous", "session", math.MaxUint64}} {
 		r := newRegistry(t)
-		if _, err := r.Retain(ctx, RetainCommand{Handle: "previous", Binding: turn.TurnBinding{SessionID: "session", TurnGeneration: c.generation}, Live: &scriptedLive{}}); err != nil {
+		if _, err := r.views.Retain("previous", turn.TurnBinding{SessionID: "session", TurnGeneration: c.generation}, &scriptedLive{}, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		if out, err := r.Create(ctx, CreateCommand{OperationID: "operation", SessionID: c.session, Previous: &c.previous}); out != nil || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {

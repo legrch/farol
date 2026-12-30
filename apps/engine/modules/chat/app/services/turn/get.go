@@ -1,36 +1,36 @@
 package turn
 
 import (
-	"context"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// GetQuery names a retained turn. View makes what a contract publishes of its
-// conversation; it runs under the gate and must only build a value.
-type GetQuery struct {
-	Handle string
-	View   func(capability.LiveConversation) any
+// View belongs to one registration. Even retaining the same conversation again
+// creates a different view. The peer keeps the original and publishes a copy.
+type View struct {
+	Handle       string
+	Binding      turn.TurnBinding
+	Conversation any
 }
 
-// GetResult has the turn's one view. A consumer may hold on to it and compare it:
-// it changes only when another conversation is retained under the handle.
-type GetResult struct {
-	Binding turn.TurnBinding
-	View    any
-}
-
-func (s *Service) Get(_ context.Context, query GetQuery) (*GetResult, error) {
+// Get constructs the peer's handle once under the gate. build only maps a value.
+func (r Registry) Get(handle string, build func(capability.LiveConversation) any) (*View, error) {
+	s := r.Turns
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	held, ok := s.entries[query.Handle]
-	if !ok {
+	held := s.entries[handle]
+	if held == nil {
 		return nil, ErrHandleRefused
 	}
-	if held.view == nil && query.View != nil {
-		held.view = query.View(held.live)
-		s.entries[query.Handle] = held
+	if held.view == nil {
+		if build == nil {
+			return nil, ErrHandleRefused
+		}
+		conversation := build(held.live)
+		if conversation == nil {
+			return nil, ErrHandleRefused
+		}
+		held.view = &View{Handle: handle, Binding: held.binding, Conversation: conversation}
 	}
-	return &GetResult{Binding: held.binding, View: held.view}, nil
+	return held.view, nil
 }

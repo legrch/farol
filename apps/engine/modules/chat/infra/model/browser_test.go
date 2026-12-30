@@ -25,7 +25,7 @@ type fixture struct {
 	capture selection.Capture
 	source  modelruntime.BrowserSource
 	owner   *approval.Service
-	grant   *approval.Grant
+	grant   client.AccountGrant
 	clock   *clock
 }
 
@@ -54,11 +54,10 @@ func existingOwners(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
-	minted, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "approval", ExpectedRevision: 0, Observation: observation})
+	grant, err := approval.For(owner).Approve(context.Background(), "approval", 0, observation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant := minted.Grant
 	source := modelruntime.BrowserSource{Observation: observation}
 	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a account.Approval) error {
 		source.Approval = a

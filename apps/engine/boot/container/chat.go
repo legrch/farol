@@ -224,7 +224,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 		return nil, err
 	}
 	facade := conversation.New(chat)
-	return &ChatIngress{Turns: conversation.NewTurns(facade, turns), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(facade, turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared

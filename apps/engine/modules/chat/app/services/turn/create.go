@@ -96,7 +96,7 @@ func (s *Service) admit(ctx context.Context, cmd CreateCommand, account *approve
 	}
 	// A conversation returned together with an error may exist: keep it reachable.
 	if next.live != nil {
-		s.entries[handle] = next
+		s.entries[handle] = &next
 	}
 	if err != nil {
 		return nil, err

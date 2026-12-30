@@ -278,7 +278,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	opened, methods := served(t, turns, sender)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(facade, turns), journal: journal, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(facade, turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {

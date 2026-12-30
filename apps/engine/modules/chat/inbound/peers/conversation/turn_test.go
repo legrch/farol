@@ -34,7 +34,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 		t.Fatal(err)
 	}
 	facade := conversation.New(s)
-	return facade, service, conversation.NewTurns(facade, service), b, input
+	return facade, service, conversation.NewTurns(facade, turn.Registry{Turns: service}), b, input
 }
 
 // A turn that the facade admitted is sent by the registry's owner, after its
@@ -130,7 +130,22 @@ func TestAKeptTurnNeverSendsTheOneThatReplacedIt(t *testing.T) {
 	if err := kept.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal(err)
 	}
-	if err := replacement.Send(ctx, 100); !errors.Is(err, checked) || b.sends != 0 {
+	for _, change := range []func(*conversation.Turn){
+		func(v *conversation.Turn) { v.ID = "other" },
+		func(v *conversation.Turn) { v.Binding.TurnGeneration++ },
+		func(v *conversation.Turn) { v.Conversation = kept.Conversation },
+	} {
+		altered := replacement
+		change(&altered)
+		if err := altered.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
+			t.Fatal("altered view reached the guard", err)
+		}
+	}
+	current := turns.Retain("handle", input.Binding, replacement.Conversation, func(context.Context) error { return checked })
+	if err := replacement.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
+		t.Fatal("a retained pointer revived the old view", err)
+	}
+	if err := current.Send(ctx, 100); !errors.Is(err, checked) || b.sends != 0 {
 		t.Fatal(err, b.sends)
 	}
 }

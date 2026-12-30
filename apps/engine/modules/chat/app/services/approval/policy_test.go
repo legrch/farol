@@ -22,14 +22,14 @@ type testClock struct {
 // The helpers keep each operation's values positional for the cases and refuse
 // a result that accompanies an error or is missing without one.
 func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen domainapproval.AccountObservation) (*Grant, error) {
-	out, err := s.Approve(ctx, ApproveCommand{ApprovalID: id, ExpectedRevision: revision, Observation: seen})
+	out, err := For(s).Approve(ctx, id, revision, seen)
 	if (err == nil) == (out == nil) {
 		panic("result and error")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Grant, nil
+	return out.(*Grant), nil
 }
 
 func revokeOn(s *Service, ctx context.Context, revision uint64) (uint64, error) {

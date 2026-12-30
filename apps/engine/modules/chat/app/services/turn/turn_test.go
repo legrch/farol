@@ -173,6 +173,7 @@ type triedGate struct{ sync.Mutex }
 // registry is one service over scripted conversations. Its IDs count up.
 type registry struct {
 	*Service
+	views   Registry
 	chats   *scriptedChats
 	consent *scriptedConsent
 	// gate is the registry's own.
@@ -192,6 +193,7 @@ func newRegistry(t *testing.T) *registry {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.views = Registry{Turns: r.Service}
 	return r
 }
 

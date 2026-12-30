@@ -7,28 +7,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// RetainCommand is a turn that was admitted outside this service. BeforeSend, if
-// any, runs ahead of its every Send here. View is what Get then answers.
-type RetainCommand struct {
-	Handle     string
-	Binding    turn.TurnBinding
-	Live       capability.LiveConversation
-	BeforeSend func(context.Context) error
-	View       any
-}
-
-type RetainResult struct{}
-
-// Retain may refresh the view of a turn. A handle never changes recipients.
-func (s *Service) Retain(_ context.Context, cmd RetainCommand) (*RetainResult, error) {
-	if cmd.Live == nil {
+// Retain binds an externally admitted conversation and its guard to one view.
+// A handle never changes recipients or loses its owner during a live send.
+func (r Registry) Retain(handle string, binding turn.TurnBinding, live capability.LiveConversation, beforeSend func(context.Context) error, conversation any) (*View, error) {
+	if live == nil {
 		return nil, ErrHandleRefused
 	}
+	s := r.Turns
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	if held, exists := s.entries[cmd.Handle]; exists && held.binding != cmd.Binding {
+	if held := s.entries[handle]; held != nil && (held.binding != binding || held.phase == sending) {
 		return nil, ErrHandleRefused
 	}
-	s.entries[cmd.Handle] = entry{binding: cmd.Binding, live: cmd.Live, beforeSend: cmd.BeforeSend, view: cmd.View}
-	return &RetainResult{}, nil
+	view := &View{Handle: handle, Binding: binding, Conversation: conversation}
+	s.entries[handle] = &entry{binding: binding, live: live, beforeSend: beforeSend, view: view}
+	return view, nil
 }
