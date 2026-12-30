@@ -1,20 +1,11 @@
 package settings
 
-import "context"
-
-// OweCommand asks for a check also where nothing is published. Unfinished says that
-// the journal holds a task the owner may have to stop.
-type OweCommand struct{ Unfinished func() bool }
-
-// OweResult is its answer.
-type OweResult struct{}
-
-// Owe has Unfinished asked once, when a chosen Codex first needs it.
-func (s *Service) Owe(_ context.Context, command OweCommand) (*OweResult, error) {
+// Owe installs the journal check for an unfinished task. The first chosen
+// Codex that needs the answer asks once, even without a publication.
+func Owe(s *Service, unfinished func() bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.measured.owed = once(command.Unfinished)
-	return &OweResult{}, nil
+	s.measured.owed = once(unfinished)
 }
 
 // once asks at the first call, and answers every other with what that was told.

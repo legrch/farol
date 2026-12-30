@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"time"
 
@@ -138,9 +137,9 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 // unfinished says that the owner may have to stop a task an earlier one made.
 func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
 	_ = lifetime.Owned(r.settings, func(s *settingssvc.Service) error {
-		_, enabled := s.Enable(context.Background(), settingssvc.EnableCommand{On: control})
-		_, owed := s.Owe(context.Background(), settingssvc.OweCommand{Unfinished: unfinished})
-		return errors.Join(enabled, owed)
+		_, err := s.Enable(context.Background(), settingssvc.EnableCommand{On: control})
+		settingssvc.Owe(s, unfinished)
+		return err
 	})()
 }
 

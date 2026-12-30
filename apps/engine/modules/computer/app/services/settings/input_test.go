@@ -47,7 +47,7 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 		}},
 		{"clearCodexHost", `{}`, func(c *ChangeCommand) bool { return c.Host }},
 	} {
-		command, err := (Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}).Command("")
+		command, err := ParseChange(Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}, "")
 		if err != nil {
 			t.Fatalf("%s: %v", row.kind, err)
 		}
@@ -67,7 +67,7 @@ func signedInFinish(state, build string) string {
 
 func TestInvalidChangeHasNoCommand(t *testing.T) {
 	asked := Asked{Kind: "rename", Input: []byte("{}")}
-	if command, err := asked.Command(""); err != request.ErrInput || command.change() != nil {
+	if command, err := ParseChange(asked, ""); err != request.ErrInput || command.change() != nil {
 		t.Fatal(command, err)
 	}
 	if change, err := asked.Decided(); err != request.ErrInput || change != nil {

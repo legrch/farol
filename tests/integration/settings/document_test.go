@@ -452,7 +452,7 @@ func (d *desktop) command() run {
 	if kind == "codexHost" || kind == "codexHostFailure" {
 		return d.checkedCodex(kind, input, now)
 	}
-	command, err := (service.Asked{Kind: kind, Now: now, Revision: revision, Input: input}).Command("")
+	command, err := service.ParseChange(service.Asked{Kind: kind, Now: now, Revision: revision, Input: input}, "")
 	if err != nil {
 		return nil
 	}
@@ -561,8 +561,9 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	}
 	rule := d.rule()
 	var admitted journal.StopSettingsPlan
-	result := answered(d.service.Stop(ctx, service.StopCommand{
-		Selection: selection, Current: func() bool { return true },
+	writer := service.StopWriter{
+		Settings: d.service,
+		Current:  func() bool { return true },
 		Rule: func(held *document.Object) (*document.Object, error) {
 			next, err := rule(held)
 			if err == nil {
@@ -578,7 +579,8 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 			d.told("intent", "intent")
 			return nil
 		},
-	}))
+	}
+	result := answered(writer.Stop(ctx, service.StopCommand{Selection: selection}))
 	desktops := func(digest *string) {
 		if theirs, ok := digests[*digest]; ok {
 			*digest = theirs
