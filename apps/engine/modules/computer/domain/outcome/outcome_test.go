@@ -30,6 +30,8 @@ func TestExplain(t *testing.T) {
 		"some left out":  {"computer_workspace_list", `{"status":"ok","data":{"unshown":{"links":1,"special":2,"unnamed":1}}}`, "1 link, 2 special files and 1 entry with a name Farol does not take are not shown."},
 		"already ended":  {"computer_shell_cancel", `{"status":"ok","data":{"status":"already_terminal"}}`, "The command had already ended, so nothing was cancelled: read its result with computer_shell_read."},
 		"more tasks":     {"coding_task_list", `{"status":"ok","data":{"rows":[],"next":"n"}}`, "Partial: more tasks follow: pass next as cursor."},
+		"no project":     {"coding_project_list", `{"status":"ok","data":{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}}`, "Farol has no Codex project it can start an agent in now. Nothing was started. Do the work with the file and command tools instead, and do not call this again to wait for a project."},
+		"a project":      {"coding_project_list", `{"status":"ok","data":{"projects":[{"projectId":"p"}]}}`, ""},
 		"stored state":   {"coding_task_status", `{"status":"ok","data":{"result":{"observed":false}}}`, "This is the state Farol stored last, not one seen just now."},
 		"unknown, asked": {"coding_task_operation_read", `{"status":"ok","data":{"receipt":{"state":"outcome_unknown"}}}`, "What became of this request is not known: do not send it again. The owner can look in the provider's own app."},
 	} {

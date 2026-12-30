@@ -75,6 +75,9 @@ message HandoffCatalogueRequest {}
 message HandoffCatalogue {
   // At most one: the project of the grant.
   repeated HandoffProject projects = 1;
+  // The code of why there is no project, present exactly where projects is
+  // empty.
+  optional string reason = 2;
 }
 
 message HandoffProject {

@@ -19,7 +19,10 @@
       "cancel": false
     }
   },
-  "TaskHandoffCatalogue": { "projects": [] },
+  "TaskHandoffCatalogue": {
+    "projects": [],
+    "reason": "TASK_CAPABILITY_UNAVAILABLE"
+  },
   "TaskHandoffListRequest": { "limit": 50, "cursor": "next-page" },
   "TaskHandoffRow": {
     "taskId": "t-0123456789abcdef01234567",

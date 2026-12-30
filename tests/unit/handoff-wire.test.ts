@@ -19,6 +19,13 @@ it("admits every handoff example and no other field", () => {
   }
 });
 
+it("takes the one reason of an empty catalogue and no other", () => {
+  const name = "TaskHandoffCatalogue";
+  expect(validate(name, { projects: [] })).toBe(true);
+  expect(validate(name, fixture[name])).toBe(true);
+  expect(validate(name, { projects: [], reason: "OTHER" })).toBe(false);
+});
+
 it("classifies the handoff reads and effects", () => {
   const handoff = Object.keys(methodKinds).filter((name) =>
     name.startsWith("task.handoff."),

@@ -3217,7 +3217,12 @@
     "TaskHandoffCatalogue": {
       "type": "object",
       "fields": {
-        "projects": { "type": "TaskHandoffProject[]", "maxItems": 1 }
+        "projects": { "type": "TaskHandoffProject[]", "maxItems": 1 },
+        "reason": {
+          "type": "text",
+          "optional": true,
+          "values": ["TASK_CAPABILITY_UNAVAILABLE"]
+        }
       }
     },
     "TaskHandoffListRequest": {

@@ -33,9 +33,15 @@ func TestACatalogueIsTheProjectOfTheGrant(t *testing.T) {
 	// A policy that the wire does not name is not told.
 	project.ApprovalPolicy = "never"
 	said(t, call(t, methods(tasks), "task.handoff.catalogue", "", struct{}{}, nil), "unknown", "TASK_OUTCOME_UNKNOWN")
-	// An empty catalogue names its list, never null.
-	tasks.catalogued = nil
-	if got := ask(); got != `{"projects":[]}` {
+	// An empty catalogue names its list, never null, and why it is empty.
+	tasks.catalogued = &handoffsvc.CatalogueResult{Reason: task.ErrUnsupported.Error()}
+	if got := ask(); got != `{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}` {
+		t.Fatal(got)
+	}
+	// A reason is not told beside a project.
+	project.ApprovalPolicy = "untrusted"
+	tasks.catalogued = &handoffsvc.CatalogueResult{Project: project, Reason: task.ErrUnsupported.Error()}
+	if got := ask(); strings.Contains(got, `"reason"`) {
 		t.Fatal(got)
 	}
 }
