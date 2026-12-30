@@ -1065,21 +1065,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileAfter"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileBefore"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses FileHash"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses FixtureOf"
     },
     {
@@ -1151,16 +1136,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses Service.FinishParent"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses Service.JoinCustody"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses Service.StopAdmission"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

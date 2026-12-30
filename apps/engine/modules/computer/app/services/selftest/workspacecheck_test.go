@@ -50,8 +50,8 @@ func TestWorkspaceChecksDecideFromTheirFacts(t *testing.T) {
 		{"directory search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", selftest.Search, leaf},
 		{"search", &client.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", selftest.Search, leaf + "/check.txt"},
 		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 2, Text: "Farol self-test verified"}}}, nil, "fail", mismatch, selftest.Search, leaf + "/check.txt"},
-		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter)}, nil, "pass", "", selftest.Read, leaf + "/check.txt"},
-		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter), Paged: true}, nil, "fail", mismatch, selftest.Read, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: fileAfter, Bytes: uint64(len(fileAfter)), SHA256: fileHash(fileAfter)}, nil, "pass", "", selftest.Read, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: fileAfter, Bytes: uint64(len(fileAfter)), SHA256: fileHash(fileAfter), Paged: true}, nil, "fail", mismatch, selftest.Read, leaf + "/check.txt"},
 		{"read", nil, errors.New("lost"), "unknown", "", selftest.Read, leaf + "/check.txt"},
 	} {
 		run := readyRun(t, h)

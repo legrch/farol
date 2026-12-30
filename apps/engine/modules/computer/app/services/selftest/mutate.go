@@ -18,9 +18,9 @@ type fileMutate func(ctx context.Context, operation, call string, request selfte
 // from the original's digest.
 func fileRequestValid(request selftest.FileInput) bool {
 	if request.Edit {
-		return request.ExpectedSHA256 == FileHash(FileBefore) && request.OldText == FileBefore && request.NewText == FileAfter
+		return request.ExpectedSHA256 == fileHash(fileBefore) && request.OldText == fileBefore && request.NewText == fileAfter
 	}
-	return request.Content == FileBefore
+	return request.Content == fileBefore
 }
 
 // fileRun is r's run of request over bounded.
@@ -71,7 +71,7 @@ func (v *Service) mutateFile(ctx context.Context, cmd fileMutation) (*selftest.O
 	if cmd.native == nil {
 		return nil, cmd.unavailable()
 	}
-	file, err := v.beginFile(ctx, r, cmd.edit, FileHash(FileBefore))
+	file, err := v.beginFile(ctx, r, cmd.edit, fileHash(fileBefore))
 	if err != nil {
 		return nil, cmd.unavailable()
 	}
@@ -90,10 +90,10 @@ func (v *Service) mutateFile(ctx context.Context, cmd fileMutation) (*selftest.O
 		return nil, cmd.unavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
-	request := selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
+	request := selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Content: fileBefore}
 	bound := &boundWorkspace{native: cmd.native, binding: binding, directory: file.directory, unavailable: cmd.unavailable}
 	if cmd.edit {
-		request = selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+		request = selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: fileHash(fileBefore), OldText: fileBefore, NewText: fileAfter}
 		original := file.file
 		bound.previous, bound.expected = file.previous, &original
 	}
@@ -101,9 +101,9 @@ func (v *Service) mutateFile(ctx context.Context, cmd fileMutation) (*selftest.O
 	if bound.previousCloseAttempted {
 		_ = v.dropFileCustody(r)
 	}
-	expectedKind, expectedHash := "write", FileHash(FileBefore)
+	expectedKind, expectedHash := "write", fileHash(fileBefore)
 	if cmd.edit {
-		expectedKind, expectedHash = "edit", FileHash(FileAfter)
+		expectedKind, expectedHash = "edit", fileHash(fileAfter)
 	}
 	confirmed := callErr == nil && out != nil && out.Phase == "completed" && out.Publication == "durable" && out.OperationID == operation && out.RelativePath == path && out.Receipt && out.ReceiptKind == expectedKind && out.AfterSHA256 == expectedHash && bound.published.Valid() && bound.custody != nil
 	if confirmed {

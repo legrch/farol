@@ -167,7 +167,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	ids := planIDs(t, 1)
-	completed := &selftest.Outcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)}
+	completed := &selftest.Outcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: fileHash(fileAfter)}
 	failedOut := &selftest.Outcome{Phase: "failed", Publication: "durable", FailureCode: "WORKSPACE_NOT_FOUND"}
 	pending := &selftest.Outcome{Phase: "completed", Publication: "pending", Receipt: true}
 	for _, c := range []struct {
@@ -188,9 +188,9 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	}
 	// The observation passes only on the original edit's own receipt.
 	for _, out := range []*selftest.Outcome{
-		{OperationID: "other", Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)},
-		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", AfterSHA256: FileHash(FileAfter)},
-		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileBefore)},
+		{OperationID: "other", Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: fileHash(fileAfter)},
+		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", AfterSHA256: fileHash(fileAfter)},
+		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: fileHash(fileBefore)},
 	} {
 		owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: &stepsDouble{observe: out}, Run: run}.Owner(h.v)
 		if step := owner.Observe(context.Background()); step.Status != "unknown" {
@@ -241,7 +241,7 @@ func readyRun(t *testing.T, h *harness) *Run {
 	run := h.created(t, custodyDouble{name: "dir", log: new([]string)})
 	EditRun(run, func(f *RunFixture) {
 		f.FixtureFileIdentity, f.FixtureCustody = mutation.DirectoryIdentity{Device: "1", Inode: "3"}, custodyDouble{name: "file", log: new([]string)}
-		f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = FileHash(FileAfter), true, "edit"
+		f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = fileHash(fileAfter), true, "edit"
 	})
 	return run
 }
