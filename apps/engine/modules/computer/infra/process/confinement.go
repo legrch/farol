@@ -656,7 +656,17 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 (allow process-fork)
 (allow signal (target self))
 (allow file-read* (subpath "/System/Library") (subpath "/usr/lib") (literal "/dev/null") (literal "/dev/urandom") ` + strings.Join(reads, " ") + `)
-(allow process-exec ` + strings.Join(execs, " ") + `)
+(allow process-exec ` + strings.Join(execs, " ") + `)`
+	ancestors := ""
+	if len(parents) > 0 {
+		ancestors = "\n(allow file-read-metadata " + strings.Join(parents, " ") + ")"
+	}
+	if s.HostRuntime != nil {
+		// The last matching rule decides: what is denied below stays denied.
+		// The other profiles keep their frozen order.
+		source, ancestors = source+ancestors, ""
+	}
+	source += `
 (allow file-write* (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr") (regex #"^/dev/fd/[0-9]+$") ` + strings.Join(writes, " ") + `)
 (deny file-write* ` + strings.Join(executableWrites, " ") + `)`
 	if s.HostRuntime != nil {
@@ -734,9 +744,7 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 	if len(denies) > 0 {
 		source += "\n(deny file-read* file-write* " + strings.Join(denies, " ") + ")"
 	}
-	if len(parents) > 0 {
-		source += "\n(allow file-read-metadata " + strings.Join(parents, " ") + ")"
-	}
+	source += ancestors
 	if s.Git == DenyGit {
 		source += `
 (deny file-read* file-write* (regex #"/[.]git(/|$)"))`
@@ -898,9 +906,9 @@ type Login struct {
 func (s SeatbeltSelection) toolPath() []string {
 	var dirs []string
 	for _, dir := range filepath.SplitList(s.Login.Path) {
-		// A PATH entry must not expose the home directory or its parents.
-		if !absolutePolicyPath(dir) || authority.ComparableWithin(dir, s.Home) ||
-			comparableOverlap(dir, s.Scratch) || protectedPath(dir, s.Home) ||
+		// A PATH entry must expose neither the home directory nor a private
+		// store, one that lies below the entry included.
+		if !absolutePolicyPath(dir) || protectedScope(dir, s.Home) || comparableOverlap(dir, s.Scratch) ||
 			authority.ComparableWithin("/System/Volumes", dir) || slices.Contains(dirs, dir) {
 			continue
 		}

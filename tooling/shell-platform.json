@@ -1,6 +1,6 @@
 {
   "schema": "farol-shell-platform/1",
-  "id": "macos-26A434-arm64-engine-watchdog-v37",
+  "id": "macos-26A434-arm64-engine-watchdog-v38",
   "osBuild": "26A434",
   "compiler": "approved-roots-seatbelt-v1",
   "filesystemClass": "system-apfs-kernel-mount-boundaries-v1",
@@ -21,7 +21,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/confinement.go",
-      "sha256": "921a4a52dfc13d682c9df8bae204896d9fcd94bc17afa5ba354089c7b20d721b"
+      "sha256": "03a3026ad4258b417fe536eea37886154b32a92859f7005873104226e0dfc8d7"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/drain.go",

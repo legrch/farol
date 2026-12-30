@@ -56,7 +56,7 @@ not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 
-The current record is `macos-26A434-arm64-engine-watchdog-v37`. Tool discovery,
+The current record is `macos-26A434-arm64-engine-watchdog-v38`. Tool discovery,
 Git helper selection, offline module reads, cache cleanup and command budgets
 were qualified natively on 30 December 2026. The previous record was
 `macos-26A434-arm64-engine-watchdog-v36`.

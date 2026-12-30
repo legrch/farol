@@ -881,8 +881,10 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v37`. It changes tool discovery, Git helper
-selection, offline cache access, scratch cache cleanup and the command budget.
+`macos-26A434-arm64-engine-watchdog-v38`. It changes tool discovery, Git helper
+selection, offline cache access, scratch cache cleanup and the command budget. A
+search path entry that holds a private store of HOME grants nothing, and every
+denial follows the metadata of the tool folders' parents.
 The four commands below, `task dev:test:tools` and the v36 check passed for it
 on 30 December 2026 on the owner's Mac outside any sandbox. So did
 `go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`,

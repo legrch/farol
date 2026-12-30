@@ -1455,6 +1455,9 @@ func TestWorkspaceDeveloperTrees(t *testing.T) {
 			t.Fatalf("tool path defeated denial of %s", path)
 		}
 	}
+	if parents, denied := strings.Index(plan.source, "(allow file-read-metadata (literal (param"), strings.Index(plan.source, "(deny file-read*"); parents < 0 || denied < parents {
+		t.Fatal("a denial precedes the metadata of the tool parents")
+	}
 	if !strings.Contains(plan.source, `(require-not (subpath "/System/Volumes"))`) ||
 		!hasParameterRule(plan, "allow process-exec", "subpath", s.Scratch) ||
 		!hasParameterRule(plan, "allow process-exec", "subpath", "/tools/bin") ||
@@ -1474,7 +1477,7 @@ func TestWorkspaceEnvironment(t *testing.T) {
 	s, _ := rootScopedFixture(t)
 	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
 	s.Login = Login{User: "owner", Shell: "/bin/zsh", Lang: "en_US.UTF-8",
-		Path: "/tools/bin:.:/bin:/tools/bin:/owner:/owner/home:/owner/home/.ssh:/System/Volumes/Data:/", GoCache: "/approved/work/project/cache"}
+		Path: "/tools/bin:.:/bin:/tools/bin:/owner:/owner/home:/owner/home/.ssh:/owner/home/.docker:/owner/home/.config:/owner/home/Library:/System/Volumes/Data:/", GoCache: "/approved/work/project/cache"}
 	check := func(write bool, want ...string) {
 		t.Helper()
 		env := seatbeltEnvironment(s, write)

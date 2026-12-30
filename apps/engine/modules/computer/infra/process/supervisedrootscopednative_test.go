@@ -468,6 +468,8 @@ git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm initia
 func TestNativeWorkspaceRefusals(t *testing.T) {
 	runDeveloper(t, false, `
 [ "$(fixture)" = external ]
+if shopt -q login_shell; then exit 1; fi
+[ -z "${BASH_ENV+x}${ENV+x}" ]
 python3 - "$1" "$2" <<'PY'
 import errno, os, socket, sys
 base, tools = sys.argv[1:]
@@ -481,8 +483,16 @@ def refused(action):
     raise RuntimeError("expected a refusal")
 for path in [base+"/outside", tools+"/canary", "state/canary"]:
     refused(lambda: open(path, "w"))
-for path in [os.environ["HOME"]+"/canary", tools+"/excluded/canary", "state/canary"]:
+closed = [tools+"/excluded/canary", os.path.realpath("state")+"/canary"]
+for path in [os.environ["HOME"]+"/canary", "state/canary"] + closed:
     refused(lambda: open(path).read())
+# The same file under another case, the firmlink spelling and a link.
+for n, path in enumerate(closed):
+    folder, name = os.path.split(path)
+    refused(lambda: open(os.path.dirname(folder)+"/"+os.path.basename(folder).upper()+"/"+name).read())
+    refused(lambda: open("/System/Volumes/Data"+path).read())
+    os.symlink(path, "link%d" % n)
+    refused(lambda: open("link%d" % n).read())
 for address in ["127.0.0.1", "192.0.2.1"]:
     with socket.socket() as sock:
         sock.settimeout(1)
