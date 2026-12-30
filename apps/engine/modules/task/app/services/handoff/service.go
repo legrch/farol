@@ -71,25 +71,29 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkProject(ctx, grant); err != nil {
+	control, err := s.checkProject(ctx, grant)
+	if err != nil {
 		return nil, err
 	}
-	return grant, nil
+	// A reader without a usable shell may only consult the saved journal.
+	current := *grant
+	current.Control = grant.Control && control
+	return &current, nil
 }
 
-func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) error {
+func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) (bool, error) {
 	if s.project == nil {
-		return task.ErrUnavailable
+		return false, task.ErrUnavailable
 	}
 	b := g.Selection.Binding()
 	project := publication.AgentProject{
 		OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, WorkspaceID: b.WorkspaceID,
 		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox,
 	}
-	if b.Project.GitCommonDirectory != project.GitCommonDirectory || s.project(ctx, project) != nil {
-		return task.ErrUnavailable
+	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
+		return false, task.ErrUnavailable
 	}
-	return nil
+	return s.project(ctx, project)
 }
 
 // granted reads the live grant.
@@ -106,8 +110,9 @@ func (s *Service) disclose(ctx context.Context, caller capability.HandoffCaller,
 	if err := grant.Authority.Recheck(ctx, grant.Selection.Binding()); err != nil {
 		return err
 	}
-	if err := s.checkProject(ctx, grant); err != nil {
-		return err
+	control, err := s.checkProject(ctx, grant)
+	if err != nil || grant.Control && !control {
+		return task.ErrUnavailable
 	}
 	if !s.d.Clock.Now().Before(grant.ExpiresAt) {
 		return task.ErrUnavailable

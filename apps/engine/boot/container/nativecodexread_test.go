@@ -291,7 +291,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected := selectionrpc.Selection(sealed)
-	served := r.ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) error { return task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	served := r.ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
 	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)
 	}

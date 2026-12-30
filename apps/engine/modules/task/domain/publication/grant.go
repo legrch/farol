@@ -31,7 +31,11 @@ type AgentAccess struct {
 	Allowed, Read, Write, Excluded bool
 }
 
+func (a AgentAccess) CanRead() bool {
+	return a.Read && !a.Excluded
+}
+
 func (a AgentAccess) Covers(sandbox string) bool {
-	return a.Allowed && (a.Commands == "workspace" || a.Commands == "full") && a.Read && !a.Excluded &&
+	return a.Allowed && (a.Commands == "workspace" || a.Commands == "full") && a.CanRead() &&
 		(sandbox == "read-only" || sandbox == "workspace-write" && a.Write)
 }

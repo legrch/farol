@@ -50,19 +50,18 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	id := e.created("op")
 	e.codex.end("op", task.Completed, "retained text")
 	e.status(id)
-	e.grant.Control = false
 	e = e.restart()
 	e.codex.down = true
 	checks := 0
-	e.project = func(_ context.Context, q projectdomain.AgentProject) error {
+	e.project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
 		checks++
 		if q.OwnerID != "owner" || q.Root != e.grant.Selection.Binding().Writer.Path || q.Sandbox != "workspace-write" {
 			t.Fatal(q)
 		}
 		if checks == 2 {
-			return task.ErrUnavailable
+			return false, task.ErrUnavailable
 		}
-		return nil
+		return false, nil
 	}
 	call := For(e.Service, allowed)
 	q := ResultQuery{TaskID: id, DispatchID: "op"}

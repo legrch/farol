@@ -606,13 +606,19 @@ func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
 	}
 }
 
-func TestOrdinaryHandoffWithoutCommandsDisclosesNoProject(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) { h.commandsOff = true; h.rights = &tasklaunch.HandoffRights{See: true} })
-	if out := h.list(); out.Status == "ok" {
+func TestOrdinaryHandoffWithoutCommandsShowsOnlySavedWork(t *testing.T) {
+	h := composeHandoff(t, func(h *handoffRun) { h.commandsOff = true })
+	if out := h.list(); out.Status != "ok" {
 		t.Fatal(out)
 	}
-	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "ok" || strings.Contains(string(out.Data), "saved-project") {
+	out := h.call("task.handoff.catalogue", json.RawMessage(`{}`))
+	var catalogue wire.TaskHandoffCatalogue
+	if out.Status != "ok" || json.Unmarshal(out.Data, &catalogue) != nil || len(catalogue.Projects) != 1 {
 		t.Fatal(out)
+	}
+	project := catalogue.Projects[0]
+	if project.ProjectId != "saved-project" || !project.See || project.Control || project.Capabilities != (wire.TaskCapabilities{}) {
+		t.Fatal(project)
 	}
 }
 

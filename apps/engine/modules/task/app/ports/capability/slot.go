@@ -22,5 +22,6 @@ type HandoffSlot struct {
 	Stopped func(call context.Context) func(context.Context) bool
 }
 
-// ProjectAccess checks the selected project against the live connector participant.
-type ProjectAccess func(context.Context, publication.AgentProject) error
+// ProjectAccess returns an error without whole-folder read access. The boolean
+// says whether the live participant also covers execution in the selected sandbox.
+type ProjectAccess func(context.Context, publication.AgentProject) (bool, error)

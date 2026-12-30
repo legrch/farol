@@ -24,3 +24,14 @@ func TestAgentAccessCoversTheSelectedSandbox(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+func TestSavedTasksNeedReadAcrossTheWholeFolder(t *testing.T) {
+	a := AgentAccess{Commands: "none", Read: true}
+	if !a.CanRead() || a.Covers("read-only") || a.Covers("workspace-write") {
+		t.Fatal(a)
+	}
+	a.Excluded = true
+	if a.CanRead() || (AgentAccess{Write: true}).CanRead() {
+		t.Fatal("an exclusion or missing Read must withhold the journal")
+	}
+}

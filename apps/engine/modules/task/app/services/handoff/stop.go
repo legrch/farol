@@ -169,11 +169,11 @@ type way struct {
 }
 
 // The local owner's stop remains bound to the task just read from the journal.
-func (w way) project(_ context.Context, q publication.AgentProject) error {
+func (w way) project(_ context.Context, q publication.AgentProject) (bool, error) {
 	if q.WorkspaceID != w.binding.WorkspaceID || q.Root != w.binding.Writer.Path || q.GitCommonDirectory != w.binding.Writer.GitCommonDirectory {
-		return task.ErrUnavailable
+		return false, task.ErrUnavailable
 	}
-	return nil
+	return true, nil
 }
 
 func (w way) Current(ctx context.Context) (*capability.HandoffGrant, error) {

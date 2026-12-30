@@ -33,7 +33,7 @@ func TestGrantMapsEveryValueInOrder(t *testing.T) {
 }
 
 func TestProjectFailsClosedWithoutTheBoundSlot(t *testing.T) {
-	if err := Project(approvalct.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
+	if _, err := Project(approvalct.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
 }

@@ -241,7 +241,7 @@ func running(t *testing.T) *engine {
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
 				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
-	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) error { return nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

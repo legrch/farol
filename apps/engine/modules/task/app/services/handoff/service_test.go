@@ -1854,7 +1854,7 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 }
 
 func (s *slotted) slot() capability.HandoffSlot {
-	return capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) error { return nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
+	return capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
 		if s.withdrawn.Load() {
 			return task.ErrState
 		}
