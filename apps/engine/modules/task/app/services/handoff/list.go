@@ -51,7 +51,7 @@ func (call Call) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		}
 		out.Rows = append(out.Rows, row(found))
 	}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -106,6 +106,14 @@ func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error)
 	return grant, nil
 }
 
+// Stored rows need the same publication, participant and physical folder.
+// They carry no authority to open a provider connection.
+func (s *Service) discloseJournal(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
+	reader := *grant
+	reader.Control = false
+	return s.disclose(ctx, caller, &reader)
+}
+
 // disclose rechecks the publication and the live slot after the read.
 func (s *Service) disclose(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
 	recheck := grant.Authority.Recheck

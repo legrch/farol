@@ -19,8 +19,9 @@ import (
 
 // ResolveQuery is one immutable saved snapshot and the caller's sampled clock.
 type ResolveQuery struct {
-	Settings  []byte
-	NowMillis int64
+	Settings    []byte
+	NowMillis   int64
+	JournalOnly bool
 }
 
 type ResolveResult struct {
@@ -76,7 +77,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 	default:
 		return fail(Unavailable)
 	}
-	source := derive(facts, nowMillis, resolution.Selection)
+	source := derive(facts, nowMillis, resolution.Selection, query.JournalOnly)
 	if ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -84,7 +85,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 		return &ResolveResult{Status: Absent}, nil
 	}
 	result := &ResolveResult{Status: Available, Source: source}
-	if facts.Setup.Reachable == "reachable" && !facts.Setup.OutcomeUnknown {
+	if !query.JournalOnly && facts.Setup.Reachable == "reachable" && !facts.Setup.OutcomeUnknown {
 		thread, turn := text(r["observeThreadId"]), text(r["observeTurnId"])
 		if thread != "" && turn != "" {
 			result.Read = &ReadReference{ThreadID: thread, TurnID: turn}
@@ -98,7 +99,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 
 func fail(code string) (*ResolveResult, error) { return nil, &Failure{Code: code} }
 
-func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.TaskSourceModelSelection) *CodexSource {
+func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.TaskSourceModelSelection, journalOnly bool) *CodexSource {
 	r, h := f.NativeHosts.Route, f.NativeHosts.Host
 	if !closed(r, "transport socketPath expectedCodexHome workspaceId projectId projectRoot projectIdentity gitCommonDirectory execution harness computerGeneration hostGeneration approvedAt expiresAt", "observeThreadId observeTurnId writerIdentity") || text(r["transport"]) != "codex-shared-proxy/v1" || !validReference(r) {
 		return nil
@@ -127,23 +128,28 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 			w = &f.Computer.Workspaces[i]
 		}
 	}
-	if w == nil || !identity(w.RootIdentity) || w.GitHistoryApproved == nil || !*w.GitHistoryApproved || len(w.ExcludedPaths) != 0 || (w.Access != "read" && w.Access != "write") {
+	if w == nil || !identity(w.RootIdentity) || (!journalOnly && (w.GitHistoryApproved == nil || !*w.GitHistoryApproved)) || len(w.ExcludedPaths) != 0 || (w.Access != "read" && w.Access != "write") {
 		return nil
 	}
 	git, v, record := obj(w.GitMetadata), obj(f.Setup.Verified), obj(h["taskSource"])
-	if !closed(git, "gitDirectory commonDirectory", "") || !closed(v, "profile configRevision workspaceId runtimeGeneration buildId protocol verifiedAt", "") || !closed(record, "hostGeneration localVerification evidence", "") {
+	if !closed(git, "gitDirectory commonDirectory", "") || !closed(record, "hostGeneration localVerification evidence", "") {
 		return nil
 	}
-	for _, k := range []string{"profile", "runtimeGeneration", "protocol"} {
-		if !nonempty(text(v[k]), 160) {
+	if !journalOnly {
+		if !closed(v, "profile configRevision workspaceId runtimeGeneration buildId protocol verifiedAt", "") {
 			return nil
 		}
-	}
-	if !digest.Valid(text(v["buildId"])) {
-		return nil
-	}
-	if _, ok := timestamp(text(v["verifiedAt"])); !ok {
-		return nil
+		for _, k := range []string{"profile", "runtimeGeneration", "protocol"} {
+			if !nonempty(text(v[k]), 160) {
+				return nil
+			}
+		}
+		if !digest.Valid(text(v["buildId"])) {
+			return nil
+		}
+		if _, ok := timestamp(text(v["verifiedAt"])); !ok {
+			return nil
+		}
 	}
 	execution := obj(r["execution"])
 	if !closed(execution, "sandbox approvalPolicy", "") {
@@ -159,7 +165,17 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 	routeComputer, rcOK := positive(r["computerGeneration"])
 	recordHost, reOK := positive(record["hostGeneration"])
 	verifiedComputer, vcOK := positive(v["configRevision"])
-	if !hgOK || !cgOK || !rhOK || !rcOK || !reOK || !vcOK || routeHost != hostGeneration || routeComputer != computerGeneration || recordHost != hostGeneration || verifiedComputer != computerGeneration || text(v["workspaceId"]) != text(r["workspaceId"]) || text(git["commonDirectory"]) != text(r["gitCommonDirectory"]) {
+	if !hgOK || !cgOK || !rhOK || !rcOK || !reOK || routeHost != hostGeneration || recordHost != hostGeneration || text(git["commonDirectory"]) != text(r["gitCommonDirectory"]) {
+		return nil
+	}
+	if journalOnly {
+		// The route predates command withdrawal. Keep its original generation
+		// and physical witness, without claiming current setup verification.
+		if routeComputer >= computerGeneration || !identity(r["writerIdentity"]) {
+			return nil
+		}
+		verifiedComputer, v = 0, nil
+	} else if !vcOK || routeComputer != computerGeneration || verifiedComputer != computerGeneration || text(v["workspaceId"]) != text(r["workspaceId"]) {
 		return nil
 	}
 	if !local(h["localVerification"]) || !local(record["localVerification"]) {

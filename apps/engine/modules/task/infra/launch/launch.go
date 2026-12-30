@@ -54,7 +54,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
-	selected.Handoff = HandoffRights{See: true, Create: true}
+	selected.Handoff.See = true
 	selected.JournalOnly = true
 	return &selected, nil
 }

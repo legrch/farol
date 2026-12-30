@@ -387,14 +387,19 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 				t.Fatal(err)
 			}
 		}
-		p.approval.Commands = authority.WorkspaceCommands
-		p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
-		p.approval.Workspaces[0].ShellVerified = true
+		readRef := &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}
 		if h.commandsOff {
 			p.approval.Commands = authority.NoCommands
-			p.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+			p.approval.Generation++
+			p.approval.Workspaces[0].GitHistoryApproved = false
+			p.metadata.ComputerGeneration = "8"
+			p.metadata.VerifiedWorkspaceID, p.metadata.VerifiedComputerGeneration = "", "0"
+			readRef = nil
+		} else {
+			p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
+			p.approval.Workspaces[0].ShellVerified = true
 		}
-		if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
+		if err := publishTaskReadMetadata(t, p, &p.metadata, readRef); err != nil {
 			t.Fatal(err)
 		}
 		rights := tasklaunch.HandoffRights{See: true, Control: true}
@@ -464,8 +469,7 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
-// The ordinary launch offers one effect. The live project still has to qualify.
-func TestOrdinaryHandoffOffersOnlyReadsAndCreate(t *testing.T) {
+func TestOrdinaryHandoffOffersOnlyReads(t *testing.T) {
 	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -474,12 +478,12 @@ func TestOrdinaryHandoffOffersOnlyReadsAndCreate(t *testing.T) {
 	if _, ok := h.endpoint.methods[selectedCodexReadMethod]; ok {
 		t.Fatal("exposed unrelated provider history")
 	}
-	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create"} {
+	for _, action := range []string{"catalogue", "list", "status", "operation", "result"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
 			t.Fatal(action)
 		}
 	}
-	for _, action := range []string{"message", "continue", "stop"} {
+	for _, action := range []string{"create", "message", "continue", "stop"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
 			t.Fatal(action)
 		}

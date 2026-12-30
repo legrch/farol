@@ -46,7 +46,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 		return nil, task.ErrUnavailable
 	}
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
-		snapshot, _, err := g.Publication.Current(ctx, g.HostID, root.Path)
+		snapshot, _, err := g.Publication.current(ctx, g.HostID, root.Path, true)
 		if err != nil {
 			return codexclient.AuthoritySnapshot{}, err
 		}
@@ -66,6 +66,12 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier, Now: g.Now})
 	if err != nil {
 		return nil, task.ErrUnavailable
+	}
+	if snapshot.State == codexclient.AuthorityJournal {
+		return &capability.HandoffGrant{
+			ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
+			Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt, See: true,
+		}, nil
 	}
 	g.Retained.retain(snapshot, g.Now())
 	actions := proven(snapshot)

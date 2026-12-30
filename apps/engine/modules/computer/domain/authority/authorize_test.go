@@ -154,3 +154,18 @@ func TestAgentWorkUsesTheParticipantAndTheCurrentFolder(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAgentWorkWithoutCommandsOnlyReadsTheApprovedFolder(t *testing.T) {
+	a, _, p := fixtures(t)
+	a.Commands, p.Grant.Commands = NoCommands, NoCommands
+	w := &a.Workspaces[0]
+	w.GitHistoryApproved = false
+	w.GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+	if got := AgentWork(p, a, "work", "/work", now); got.Allowed() || got.Access != ReadAccess {
+		t.Fatal(got)
+	}
+	p.Grant.OwnerID = "another"
+	if got := AgentWork(p, a, "work", "/work", now); got.Access != "" {
+		t.Fatal(got)
+	}
+}

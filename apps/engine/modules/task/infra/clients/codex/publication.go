@@ -28,6 +28,10 @@ func Published(in *publication.Publication) *AuthoritySnapshot {
 		Handoff: HandoffQualification{ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 			Protocol: in.Protocol, SchemaSHA256: in.SchemaSHA256, HostGeneration: in.HostGeneration, ProjectBoundCreateStatus: true},
 	}
+	if in.JournalOnly {
+		out.State, out.Approved = AuthorityJournal, false
+		return out
+	}
 	if q := in.Followup; q != nil {
 		out.Followup = FollowupQualification{Selection: x, Witness: FollowupSchemaWitness{
 			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,

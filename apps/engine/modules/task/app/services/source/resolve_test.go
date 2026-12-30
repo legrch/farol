@@ -863,3 +863,46 @@ const fixtureJSON = `{
     "outcomeUnknown": false
   }
 }`
+
+func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
+	withdrawn := func() map[string]any {
+		f := fixture(t)
+		set(f, "nativeHosts.route.writerIdentity", at(f, "computer.workspaces.0.rootIdentity"))
+		set(f, "nativeHosts.route.observeThreadId", threadID)
+		set(f, "nativeHosts.route.observeTurnId", "turn-exact")
+		set(f, "computer.generation", "12")
+		set(f, "computer.workspaces.0.gitHistoryApproved", false)
+		set(f, "setup.verified", nil)
+		return f
+	}
+	journal := func(f map[string]any) *app.ResolveResult {
+		t.Helper()
+		out, err := service().Resolve(t.Context(), app.ResolveQuery{Settings: raw(t, f), NowMillis: now, JournalOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	absent(t, resolve(t, withdrawn(), now))
+	out := journal(withdrawn())
+	positive(t, out)
+	if out.Read != nil || out.Source.ComputerGeneration != "12" || out.Source.GrantComputerGeneration != "11" ||
+		out.Source.VerifiedWorkspaceID != "" || out.Source.VerifiedComputerGeneration != "0" {
+		t.Fatal(out)
+	}
+	for path, changed := range map[string]any{
+		"computer.workspaces":                               []any{},
+		"computer.workspaces.0.gitMetadata.commonDirectory": "/fixture/other/.git",
+		"computer.workspaces.0.excludedPaths":               []string{"/fixture/writer/private"},
+		"computer.workspaces.0.access":                      "read",
+		"computer.generation":                               "11",
+		"nativeHosts.generation":                            "8",
+		"nativeHosts.route.workspaceId":                     projectID,
+	} {
+		t.Run(path, func(t *testing.T) {
+			f := withdrawn()
+			set(f, path, changed)
+			absent(t, journal(f))
+		})
+	}
+}

@@ -41,7 +41,7 @@ func (Service) Join(_ context.Context, query JoinQuery) (*JoinResult, error) {
 		result.Selection = selection
 	}
 	if query.Read != nil {
-		if result.Selection == nil || !readID(query.Read.ThreadID) || !readID(query.Read.TurnID) {
+		if result.Selection == nil || result.Selection.JournalOnly || !readID(query.Read.ThreadID) || !readID(query.Read.TurnID) {
 			return nil, task.ErrUnavailable
 		}
 		read := *query.Read
@@ -57,12 +57,19 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 	var generations [5]uint64
 	for i, v := range []string{in.HostGeneration, in.ComputerGeneration, in.GrantHostGeneration, in.GrantComputerGeneration, in.VerifiedComputerGeneration} {
 		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil || n == 0 || n > maxGeneration {
+		if err != nil || n == 0 && !(grant.JournalOnly && i == 4) || n > maxGeneration {
 			return nil, task.ErrUnavailable
 		}
 		generations[i] = n
 	}
-	if generations[0] != generations[2] || generations[1] != generations[3] || generations[1] != generations[4] || generations[1] != grant.Generation || in.WorkspaceID != in.VerifiedWorkspaceID || in.Project.GitCommonDirectory != in.Writer.GitCommonDirectory {
+	if generations[0] != generations[2] || generations[1] != grant.Generation || in.Project.GitCommonDirectory != in.Writer.GitCommonDirectory {
+		return nil, task.ErrUnavailable
+	}
+	if grant.JournalOnly {
+		if grant.FullShell || generations[3] >= grant.Generation || generations[4] != 0 || in.VerifiedWorkspaceID != "" {
+			return nil, task.ErrUnavailable
+		}
+	} else if generations[1] != generations[3] || generations[1] != generations[4] || in.WorkspaceID != in.VerifiedWorkspaceID {
 		return nil, task.ErrUnavailable
 	}
 	for _, p := range []string{in.Project.Path, in.Writer.Path, in.Project.GitCommonDirectory, in.Writer.GitCommonDirectory, in.ExecutablePath, in.SocketPath, in.ExpectedCodexHome} {
@@ -85,7 +92,7 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 		// Path-bound approval: join by workspace ID, path, access and Git
 		// metadata. The published writer tuple is the live witness frozen at
 		// route setup; native dispatch verifies it, not the saved pair.
-		if w.Root != in.Writer.Path || !task.Text(in.Writer.Device, 20) || !task.Text(in.Writer.Inode, 20) || w.GitCommonDirectory != in.Writer.GitCommonDirectory || !w.HistoryApproved || w.Access != in.Access || (in.Sandbox == writableSandbox && w.Access != writeAccess) {
+		if w.Root != in.Writer.Path || !task.Text(in.Writer.Device, 20) || !task.Text(in.Writer.Inode, 20) || w.GitCommonDirectory != in.Writer.GitCommonDirectory || (!grant.JournalOnly && !w.HistoryApproved) || w.Access != in.Access || (in.Sandbox == writableSandbox && w.Access != writeAccess) {
 			return nil, task.ErrUnavailable
 		}
 	}
@@ -95,7 +102,7 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 	// A saved record remains readable when command permission is withdrawn.
 	// Broad provider reads cannot honor an exclusion in another workspace.
 	out := &publication.Publication{
-		FullShell: grant.FullShell && len(grant.Excluded) == 0,
+		JournalOnly: grant.JournalOnly, FullShell: grant.FullShell && len(grant.Excluded) == 0,
 		Binding: task.Binding{Provider: task.Codex, ProfileID: profile,
 			ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, Project: in.Project, Writer: in.Writer,
 			ModelAlias: in.ModelAlias, Model: in.Model, Effort: in.Effort, ConfigDigest: in.ConfigDigest},
@@ -106,6 +113,9 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 		HostGeneration: generations[0], ComputerGeneration: generations[1],
 		GrantHostGeneration: generations[2], GrantComputerGeneration: generations[3],
 		VerifiedComputerGeneration: generations[4], VerifiedWorkspaceID: in.VerifiedWorkspaceID, Access: in.Access,
+	}
+	if grant.JournalOnly {
+		return out, nil
 	}
 	if q := in.Followup; q != nil {
 		if q.Protocol != in.Protocol || q.BaseSchemaSHA256 != in.HandoffSchemaSHA256 || q.SchemaSHA256 == in.HandoffSchemaSHA256 || q.SchemaSHA256 == in.BaseSchemaSHA256 {

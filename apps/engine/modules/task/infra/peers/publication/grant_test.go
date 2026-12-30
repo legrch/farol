@@ -210,3 +210,26 @@ func TestNoGrantWithoutTheRightTheRouteAndAPolicyThatAsks(t *testing.T) {
 		refused(name, g)
 	}
 }
+
+func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
+	source, carried := granting("on-request")
+	g, _, _ := grants(source)
+	g.Control, g.Create = true, true
+	s := carried.Codex
+	carried.Journal, carried.Codex = s, nil
+	s.State = codexclient.AuthorityJournal
+	s.Approved, s.Selection.FullShell = false, false
+	s.ComputerGeneration++
+	s.VerifiedComputerGeneration, s.VerifiedWorkspaceID = 0, ""
+	ctx := context.Background()
+	grant, err := g.Current(ctx)
+	if err != nil || grant.Control || grant.Capabilities != (task.Capabilities{}) || grant.RecheckJournal(ctx, grant.Selection.Binding()) != nil {
+		t.Fatal(grant, err)
+	}
+	if grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
+		t.Fatal("provider authority survived withdrawal")
+	}
+	if _, _, err := g.Publication.Current(ctx, g.HostID, "/private/scratch"); err == nil {
+		t.Fatal("journal exposed a provider route")
+	}
+}

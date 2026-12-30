@@ -35,7 +35,7 @@ func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationRes
 	receipt := op.Receipt
 	receipt.Result = ""
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

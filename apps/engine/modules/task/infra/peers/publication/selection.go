@@ -18,8 +18,9 @@ import (
 // is never changed after Publish. The Computer active bit and the journal and
 // publication revisions are not its identity.
 type Selection struct {
-	Codex *codexclient.AuthoritySnapshot
-	Read  *publication.Read
+	Codex   *codexclient.AuthoritySnapshot
+	Journal *codexclient.AuthoritySnapshot
+	Read    *publication.Read
 }
 
 // Selected is the selection held in what a publication carries, empty without
@@ -40,6 +41,9 @@ func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval appr
 	joined, read, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(approval))
 	if err != nil {
 		return nil, err
+	}
+	if joined != nil && joined.JournalOnly {
+		return &Selection{Journal: codexclient.Published(joined)}, nil
 	}
 	return &Selection{Codex: codexclient.Published(joined), Read: read}, nil
 }

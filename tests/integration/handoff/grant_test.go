@@ -225,10 +225,9 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	made := m.create("create-1", "goal")
 	m.codex.finish(t, threadOf(made), "saved answer")
 	m.is(made, "create-1", "completed")
+	running := m.create("running", "new goal")
 	m.disconnect()
-	m.decide("computer.update-commands", "commands", map[string]any{"commands": "workspace"})
-	m.withholdShell = true
-	m.route(time.Hour)
+	m.decide("computer.update-commands", "commands", map[string]any{"commands": "none"})
 	m.connect()
 
 	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
@@ -236,12 +235,22 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 		t.Fatalf("projects %+v", projects)
 	}
 	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
-	if len(rows) != 1 || rows[0].TaskId != made.TaskId {
+	if len(rows) != 2 {
 		t.Fatalf("list %+v", rows)
 	}
 	m.result(made, "create-1", "saved answer")
+	if seen := m.status(running); seen.Observed || seen.Row.Lifecycle != "running" {
+		t.Fatal(seen)
+	}
 	m.refused("task.handoff.create", m.creating("another"), "create-2", "TASK_CAPABILITY_UNAVAILABLE")
-	m.reached(1, 1, 0, 0)
+	if stopped := m.ownerStops(running, "running", "owner-stop"); !stopped.Requested || stopped.Receipt.State != "known" {
+		t.Fatal(stopped)
+	}
+	m.reached(2, 2, 0, 1)
+	m.disconnect()
+	m.decide("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"})
+	m.connect()
+	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
 }
 
 // A fresh journal reader has no provider client. Its first read, the loss of the
@@ -302,4 +311,36 @@ func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
 	m.connect()
 	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
 	m.reached(1, 1, 0, 0)
+}
+
+func TestCreateGrantReadsSavedWorkWithoutTheOriginalListener(t *testing.T) {
+	t.Parallel()
+	m := ready(t, "create")
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "saved answer")
+	m.is(made, "create-1", "completed")
+	running := m.create("create-2", "another")
+	must(t, os.Rename(m.socket, m.socket+".old"))
+	must(t, m.codex.listener.Close())
+	m.codex.disconnect()
+	check := func() {
+		t.Helper()
+		rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+		if len(rows) != 2 || m.operation("create-1").TaskId != made.TaskId {
+			t.Fatal(rows)
+		}
+		m.is(made, "create-1", "completed")
+		m.result(made, "create-1", "saved answer")
+		if seen := m.status(running); seen.Observed || seen.Row.Lifecycle != "running" {
+			t.Fatal(seen)
+		}
+	}
+	check()
+	replacement := new(appServer)
+	serve(t, m.socket, replacement)
+	check()
+	if replacement.connections() != 0 {
+		t.Fatal("a read reached the replacement")
+	}
+	m.reached(2, 2, 0, 0)
 }

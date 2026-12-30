@@ -12,6 +12,7 @@ import (
 type AuthorityState string
 
 const (
+	AuthorityJournal     AuthorityState = "journal"
 	AuthorityReady       AuthorityState = "ready"
 	AuthorityUnavailable AuthorityState = "unavailable"
 	AuthorityUnknown     AuthorityState = "unknown"
@@ -152,16 +153,25 @@ func (s AuthoritySnapshot) check() error {
 		return task.ErrUnknown
 	case AuthorityRefused:
 		return task.ErrState
+	case AuthorityJournal:
+		if s.Approved || s.Selection.StopOnly || s.Selection.FullShell || s.GrantComputerGeneration == 0 || s.GrantComputerGeneration >= s.ComputerGeneration ||
+			s.VerifiedComputerGeneration != 0 || s.VerifiedWorkspaceID != "" || s.Followup != (FollowupQualification{}) ||
+			s.Message != (MessageQualification{}) || s.Interrupt != (InterruptQualification{}) {
+			return task.ErrUnavailable
+		}
 	case AuthorityReady:
+		if !s.Approved || s.GrantComputerGeneration != s.ComputerGeneration ||
+			s.VerifiedWorkspaceID != s.Selection.Binding.WorkspaceID || s.VerifiedComputerGeneration != s.ComputerGeneration {
+			return task.ErrUnavailable
+		}
 	default:
 		return task.ErrUnavailable
 	}
 	x := s.Selection
 	h := s.Handoff
-	if !x.valid() || !digest.Valid(x.Binding.ConfigDigest) || !s.Approved ||
+	if !x.valid() || !digest.Valid(x.Binding.ConfigDigest) ||
 		s.HostGeneration == 0 || s.ComputerGeneration == 0 ||
-		s.GrantHostGeneration != s.HostGeneration || s.GrantComputerGeneration != s.ComputerGeneration ||
-		s.VerifiedWorkspaceID != x.Binding.WorkspaceID || s.VerifiedComputerGeneration != s.ComputerGeneration ||
+		s.GrantHostGeneration != s.HostGeneration ||
 		(s.Access != WorkspaceRead && s.Access != WorkspaceWrite) ||
 		(x.Sandbox == "workspace-write" && s.Access != WorkspaceWrite) ||
 		!h.ProjectBoundCreateStatus || h.HostGeneration != s.HostGeneration ||
@@ -262,6 +272,9 @@ func (a *SelectionAuthority) RecheckJournal(ctx context.Context, binding task.Bi
 func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, journal bool) error {
 	if err := a.usable(ctx); err != nil {
 		return err
+	}
+	if !journal && a.selected.State == AuthorityJournal {
+		return task.ErrUnavailable
 	}
 	if binding != a.selected.Selection.Binding {
 		return task.ErrIdentity

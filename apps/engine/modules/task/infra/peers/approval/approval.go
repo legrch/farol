@@ -14,7 +14,7 @@ import (
 // Grant maps the published approval value for value, order and duplicates
 // included.
 func Grant(in approvalct.Response) publication.Grant {
-	out := publication.Grant{FullShell: in.FullShell, Generation: in.Generation, ExpiresAt: in.ExpiresAt, Excluded: append([]string(nil), in.Excluded...)}
+	out := publication.Grant{FullShell: in.FullShell, JournalOnly: in.JournalOnly, Generation: in.Generation, ExpiresAt: in.ExpiresAt, Excluded: append([]string(nil), in.Excluded...)}
 	for _, w := range in.Workspaces {
 		out.Workspaces = append(out.Workspaces, publication.GrantWorkspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, GitCommonDirectory: w.GitCommonDirectory, HistoryApproved: w.HistoryApproved})
 	}

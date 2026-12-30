@@ -217,8 +217,7 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 // code of its own.
 var errFinalUnreadable = fmt.Errorf("%w", errProtocol)
 
-// pagingWindow is the least time of a look whose end is taken as a bound of what
-// it pages through: one with less says nothing of what a later one would reach.
+// pagingWindow is the shortest call that reserves time for final checks.
 const pagingWindow = callBudget / 4
 
 // paging says when the pages of one look have to stop, so that there is still
@@ -242,7 +241,11 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 	matches := 0
 	text := ""
 	spent := paging(ctx)
-	for page := 0; page < pages && (page == 0 || !spent()); page++ {
+	for page := 0; page < pages; page++ {
+		if page > 0 && spent() {
+			// A later observation may have time to reach the final page.
+			return "", task.ErrUnknown
+		}
 		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": limit})
 		if err != nil {
 			return "", err

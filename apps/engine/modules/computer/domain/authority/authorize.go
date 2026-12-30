@@ -134,7 +134,7 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	}
 	w, ok := FindApproved(a, id)
 	scope, found := FindScope(g, id)
-	if !ok || !found || !w.GitHistoryApproved || w.GitMetadata == nil || w.GitMetadata.CommonDirectory == "" || w.Root != root || scope.Root != root ||
+	if !ok || !found || (!w.GitHistoryApproved && (a.Commands != NoCommands || g.Commands != NoCommands)) || w.GitMetadata == nil || w.GitMetadata.CommonDirectory == "" || w.Root != root || scope.Root != root ||
 		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || len(scope.Paths) != 0 || !CanonicalPath(root) ||
 		!now.Before(a.ExpiresAt) || !now.Before(g.ExpiresAt) || g.OwnerID == "" || g.OwnerID != a.OwnerID || g.ComputerID == "" || g.ComputerID != a.ComputerID ||
 		a.Generation == 0 || g.ComputerGeneration != a.Generation || !g.FilePolicy.Valid() || g.FilePolicy != a.FilePolicy {
@@ -145,13 +145,13 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	}
 	if has(Read) {
 		out.Access = ReadAccess
-		if scope.Access == WriteAccess && p.MutationOwnership == TaskOwnership && has(Write) {
+		if w.GitHistoryApproved && scope.Access == WriteAccess && p.MutationOwnership == TaskOwnership && has(Write) {
 			out.Access = WriteAccess
 		}
 	}
 	// This provider can read outside its writer. Only a full shell covers
 	// that access, and even it cannot preserve a separate folder exclusion.
-	out.ShellVerified = a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
+	out.ShellVerified = w.GitHistoryApproved && a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
 		len(a.ExcludedPaths) == 0 && len(g.ExcludedPaths) == 0 &&
 		p.MutationOwnership == TaskOwnership && slices.Contains(g.Capabilities, Shell)
 	return out

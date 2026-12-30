@@ -38,13 +38,13 @@ func (s *Service) Derive(ctx context.Context, query DeriveQuery) (*DeriveResult,
 	if s.sources == nil || ctx == nil || ctx.Err() != nil || facts.NowMillis < -int64(maxGeneration) || facts.NowMillis > int64(maxGeneration) {
 		return nil, task.ErrUnavailable
 	}
-	source, read, err := s.sources.Source(ctx, facts.Snapshot, facts.NowMillis)
+	source, read, err := s.sources.Source(ctx, facts.Snapshot, facts.NowMillis, query.Grant.JournalOnly)
 	if ctx.Err() != nil || err != nil {
 		return nil, task.ErrUnavailable
 	}
 	if source != nil {
 		// Nothing of the controls is saved: they come beside the saved facts.
-		if !verifySource(*source) || !verifyControls(facts.Controls) {
+		if !verifySource(*source, query.Grant.JournalOnly) || !verifyControls(facts.Controls) {
 			return nil, task.ErrUnavailable
 		}
 		source = measured(*source, facts.Controls)
@@ -87,8 +87,11 @@ var (
 // verifySource reports a source whose every value has the form Task publishes.
 // What the values say of each other and of the grant is the join's to judge, and
 // so are the paths and the instants themselves.
-func verifySource(in publication.Source) bool {
-	for _, name := range []string{in.ProjectID, in.WorkspaceID, in.VerifiedWorkspaceID, in.ModelAlias, in.Model} {
+func verifySource(in publication.Source, journalOnly bool) bool {
+	if !journalOnly && !namePattern.MatchString(in.VerifiedWorkspaceID) {
+		return false
+	}
+	for _, name := range []string{in.ProjectID, in.WorkspaceID, in.ModelAlias, in.Model} {
 		if !namePattern.MatchString(name) {
 			return false
 		}

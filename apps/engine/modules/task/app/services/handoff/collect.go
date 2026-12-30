@@ -33,14 +33,32 @@ func (r *Run) watch(s *Service) {
 		r.calls.add()
 		go r.collect(ctx, s)
 	}
+	r.signal()
+}
+
+// Wake resumes an open reader when the published selection changes. Opening
+// always schedules the first look, so an earlier notification needs no queue.
+func (r *Run) Wake() {
+	if r == nil {
+		return
+	}
+	r.mu.lock()
+	defer r.mu.unlock()
+	if !r.closed && r.stopReading != nil {
+		r.signal()
+	}
+}
+
+// signal coalesces notifications under the run lock.
+func (r *Run) signal() {
 	select {
 	case r.wake <- struct{}{}:
 	default:
 	}
 }
 
-// collect sleeps without polling when nothing is outstanding. Each opening
-// or dispatch gives unfinished work a bounded window, never a new execution.
+// collect sleeps without polling when nothing is outstanding. Each opening,
+// publication or dispatch gives unfinished work a bounded window, never a new execution.
 func (r *Run) collect(ctx context.Context, s *Service) {
 	defer r.leave(false)
 	for {

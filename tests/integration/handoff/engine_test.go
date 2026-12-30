@@ -48,8 +48,8 @@ const (
 // This exercises the real admission and grant, never native shell execution.
 var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = HandoffRights{See: true, Create: true}",
-		`selected.Handoff = HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}`},
+	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff.See = true",
+		`selected.Handoff = HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
 	{"apps/engine/boot/container/slot.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/boot/container/slot.go", "return s.processes }", `
 			if os.Getenv("HANDOFF_WITHHOLD_SHELL") == "1" {

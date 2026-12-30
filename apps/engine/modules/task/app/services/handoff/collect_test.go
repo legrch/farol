@@ -57,13 +57,18 @@ func (g fixedGrant) Current(context.Context) (*capability.HandoffGrant, error) {
 
 func collecting(t *testing.T, e *engine, slot *slotted) *Connector {
 	t.Helper()
-	d := parts()
 	grant, err := e.Current(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	return collectingWith(t, e, slot, fixedGrant{*grant})
+}
+
+func collectingWith(t *testing.T, e *engine, slot *slotted, grants capability.HandoffGrants) *Connector {
+	t.Helper()
+	d := parts()
 	d.Rights.Create = true
-	d.Clock, d.Grants = e, fixedGrant{*grant}
+	d.Clock, d.Grants = e, grants
 	d.Open = func() (Dependencies, error) {
 		deps := e.d
 		deps.Grants = d.Grants
@@ -273,5 +278,60 @@ func TestCollectRequiresTheCurrentProfileGrant(t *testing.T) {
 	e.grant.Selection = other
 	if unfinished(t, e) || len(e.clients) != 0 || e.codex.sent() != 1 {
 		t.Fatal("observed under another selection")
+	}
+}
+
+type stagedGrants chan capability.HandoffGrant
+
+func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+	select {
+	case grant := <-g:
+		return &grant, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	e.codex.end("op", task.Completed, "saved")
+	e = e.restart()
+	grant, err := e.Current(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := make(stagedGrants)
+	c := collectingWith(t, e, &slotted{}, stages)
+	if _, err := c.run.tasks(); err != nil {
+		t.Fatal(err)
+	}
+	offer := func(g capability.HandoffGrant) {
+		t.Helper()
+		select {
+		case stages <- g:
+		case <-time.After(2 * time.Second):
+			t.Fatal("collector did not ask for a fresh grant")
+		}
+	}
+	// The first pause has elapsed when the reader takes this unproved grant.
+	unproved := *grant
+	unproved.Control, unproved.Capabilities = false, task.Capabilities{}
+	offer(unproved)
+	other := *grant
+	selected := other.Selection.(selection)
+	selected.binding.Model = "another"
+	other.Selection = selected
+	c.run.Wake()
+	offer(other)
+	c.run.Wake()
+	offer(*grant)
+	waitForAnswer(t, e, "saved")
+	if err := c.run.Retire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.run.Wake()
+	if e.codex.sent() != 1 || len(e.clients) != 1 {
+		t.Fatal("unexpected dispatch or connection", e.codex.sent(), len(e.clients))
 	}
 }

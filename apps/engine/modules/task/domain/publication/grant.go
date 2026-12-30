@@ -4,10 +4,10 @@ import "time"
 
 // Grant is the part of a Computer approval a Task source is joined with.
 type Grant struct {
-	FullShell  bool
-	Generation uint64
-	ExpiresAt  time.Time
-	Workspaces []GrantWorkspace
+	FullShell, JournalOnly bool
+	Generation             uint64
+	ExpiresAt              time.Time
+	Workspaces             []GrantWorkspace
 	// Excluded names each workspace that carries an excluded path.
 	Excluded []string
 }

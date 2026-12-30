@@ -256,3 +256,29 @@ func TestDocumentsHoldWithoutTheStore(t *testing.T) {
 		t.Fatal("a failed hold reads as proven")
 	}
 }
+
+func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
+	d := newDocumented(t)
+	wakes := 0
+	d.Published = func() {
+		if d.Served().Publication == nil {
+			t.Fatal("woke before publication")
+		}
+		wakes++
+	}
+	saved := kept(t, bound)
+	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 1 {
+		t.Fatal(done, err, wakes)
+	}
+	d.fails = errors.New("unavailable")
+	if done, err := d.Amend(t.Context(), saved, nil); done || err == nil || wakes != 1 {
+		t.Fatal(done, err, wakes)
+	}
+	d.fails = nil
+	if done, err := d.Amend(t.Context(), saved, &settings.Controls{ExecutableSHA256: "x"}); !done || err != nil || wakes != 2 {
+		t.Fatal(done, err, wakes)
+	}
+	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 3 {
+		t.Fatal(done, err, wakes)
+	}
+}
