@@ -6,14 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// issuer admits the one execution. The other interfaces are the process
-// service's own ports, which Admit hands to it unchanged.
+// issuer admits one execution from the selected ceiling.
 type issuer interface {
-	Admit(context.Context, execution.AdmitQuery) (*execution.AdmitResult, error)
+	AdmitShell(context.Context) (*execution.Lease, error)
 }
+
 type (
 	preparer interface{ processsvc.InvocationPreparer }
 	reserver interface{ processsvc.Reservation }
@@ -54,14 +53,13 @@ type Lease struct {
 func (a *Admission) Admit(ctx context.Context) (*Lease, error) {
 	issuer := a.issuer
 	if issuer == nil {
-		// The nil issuer refuses a cancelled request before anything else.
-		issuer = (*execution.Service)(nil)
+		// A cancelled request is refused before consulting the missing owner.
+		issuer = execution.Borrow(nil)
 	}
-	admitted, err := issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
+	lease, err := issuer.AdmitShell(ctx)
 	if err != nil {
 		return nil, failure(err)
 	}
-	lease := admitted.Lease
 	b := lease.Binding()
 	return &Lease{AuthorityID: lease.Participant().Grant.AuthorityID,
 		OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID,

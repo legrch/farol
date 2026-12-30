@@ -10,7 +10,7 @@ import (
 
 func TestFixtureReadsWithoutTheGates(t *testing.T) {
 	h := newHarness(t)
-	if _, err := admit(h, "op", &record{pending: true, scratch: true}); err != nil {
+	if _, _, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true, scratch: true}); err != nil {
 		t.Fatal(err)
 	}
 	h.root.Lock()

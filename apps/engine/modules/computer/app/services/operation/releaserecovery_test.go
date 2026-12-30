@@ -19,8 +19,8 @@ func TestRecoveryReservationHoldsTheLedger(t *testing.T) {
 	if reserve(t, h) {
 		t.Fatal("ledger reserved twice")
 	}
-	if out, err := admit(h, "op", &record{pending: true}); err != nil || out.Refusal != ledger.Reserved || FixtureOf(h.claims).Len() != 0 {
-		t.Fatal("reserved ledger admitted an edit", out, err)
+	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Reserved || admission != nil || FixtureOf(h.claims).Len() != 0 {
+		t.Fatal("reserved ledger admitted an edit", refusal, err)
 	}
 	if _, err := h.ledger.ReleaseRecovery(ctx, ReleaseRecoveryCommand{}); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestRecoveryReservationHoldsTheLedger(t *testing.T) {
 	if state.Reserved || state.Frozen || disposition(t, h, false) != ledger.SettledLedger {
 		t.Fatal("release froze or kept the ledger", *state)
 	}
-	if out, err := admit(h, "op", &record{pending: true}); err != nil || out.Admission == nil {
-		t.Fatal("released ledger refused an edit", out, err)
+	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || admission == nil || refusal != ledger.Admitted {
+		t.Fatal("released ledger refused an edit", refusal, err)
 	}
 }

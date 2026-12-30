@@ -153,7 +153,7 @@ func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPrep
 	return claude.DeferredHost[processsvc.Reservation]{Refusals: taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}, Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
 		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
 			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
-				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
+				Admit: processpeer.Admit(processct.NewAdmission(operation, execution.Borrow(issuer), preparer, reservations, clock, &sync.Mutex{}))})
 		}}
 }
 
