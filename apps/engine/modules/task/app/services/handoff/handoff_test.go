@@ -439,7 +439,8 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	next := &engine{t: e.t, root: e.root, store: store, codex: e.codex, grant: g, head: head}
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
 	next.lifetime = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
-		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Missing: func(v any) bool { return v == nil }})
+		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	served, err := profile.NewHandoff(next.lifetime, build)
 	if err != nil {
 		e.t.Fatal(err)

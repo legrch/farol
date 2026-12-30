@@ -41,7 +41,7 @@ type ProfileGate interface {
 	Unlock()
 }
 
-// ProfileFlag is the closed state, which is read without the gate.
+// ProfileFlag is an atomic boolean that never waits for the profile gate.
 type ProfileFlag interface {
 	Load() bool
 	Store(bool)

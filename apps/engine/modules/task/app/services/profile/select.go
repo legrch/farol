@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -121,6 +122,10 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 		return task.ErrIdentity
 	}
 	selected, ok := record.turns[scope]
+	var sent clientport.ProfileFlag
+	if record.served != nil && record.served.operation == intent.OperationID {
+		sent = record.served.sent
+	}
 	s.d.Gate.Unlock()
 	if !ok {
 		return task.ErrIdentity
@@ -176,7 +181,9 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 	if err = selected.route.Sendable(intent.Action); err != nil {
 		return err
 	}
-	s.passed(record, intent.OperationID)
+	if sent != nil {
+		sent.Store(true)
+	}
 	return nil
 }
 

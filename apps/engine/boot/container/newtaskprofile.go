@@ -42,6 +42,7 @@ func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal re
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return bound(peer, owner, chat) },
 		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
 		Missing: taskchild.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 }
 

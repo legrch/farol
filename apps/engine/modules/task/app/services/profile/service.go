@@ -37,6 +37,8 @@ type Dependencies struct {
 	Chats   peerport.ProfileChats
 	Gate    clientport.ProfileGate
 	Closed  clientport.ProfileFlag
+	// NewFlag returns a fresh atomic flag for one handoff operation.
+	NewFlag func() clientport.ProfileFlag
 	// Missing reports an absent port, a typed nil included.
 	Missing func(any) bool
 	// Refuse and Classify express refusals in the composition's vocabulary.
@@ -580,7 +582,7 @@ type served struct {
 	operation string
 	// sent says a write of it passed its last check: what follows records what
 	// was sent, and only the grant is asked for that.
-	sent bool
+	sent clientport.ProfileFlag
 	// The effect client is pinned to one exact run.
 	active *bound
 	// spent is the latest epoch of a turn that was forgotten.
@@ -603,7 +605,7 @@ func (b *bound) matches(in capability.HandoffScope) bool {
 }
 
 func NewHandoff(s *Service, build capability.HandoffBuild) (*Handoff, error) {
-	if s == nil || build == nil {
+	if s == nil || build == nil || s.d.NewFlag == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Handoff{profile: s, build: build}, nil
@@ -715,16 +717,22 @@ func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record
 	if effect.Action == task.Cancel && s.over(record, effect.Expected) {
 		return task.Receipt{}, false, task.ErrState
 	}
-	s.d.Gate.Lock()
-	reused = record.served.active != nil
-	selected := record.turns[in.Turn]
-	turn, err := h.prepare(ctx, in, &record.served.active, selected.route, selected.authority, true)
-	s.d.Gate.Unlock()
+	turn, reused, err := h.prepareEffect(ctx, in, record)
 	if err != nil {
 		return task.Receipt{}, reused, err
 	}
 	receipt, err = turn.Apply(ctx, effect)
 	return receipt, reused, err
+}
+
+func (h *Handoff) prepareEffect(ctx context.Context, in capability.HandoffScope, record *owned) (capability.HandoffTurn, bool, error) {
+	s := h.profile
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	reused := record.served.active != nil
+	selected := record.turns[in.Turn]
+	turn, err := h.prepare(ctx, in, &record.served.active, selected.route, selected.authority, true)
+	return turn, reused, err
 }
 
 // prepare builds the inert turn under the gate. Only a complete route may
@@ -746,12 +754,15 @@ func (h *Handoff) prepare(ctx context.Context, in capability.HandoffScope, slot 
 	if err != nil {
 		return nil, err
 	}
-	purpose := handoffRead
-	if effects {
-		purpose = in.Turn.TaskID
+	if *slot == nil {
+		purpose := handoffRead
+		if effects {
+			purpose = in.Turn.TaskID
+		}
+		s.clients[selected.client] = registration{purpose: purpose}
+		*slot = selected
 	}
 	selected.grant = in.Grant
-	s.clients[selected.client], *slot = registration{purpose: purpose}, selected
 	return turn, nil
 }
 
@@ -767,40 +778,66 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	return err
 }
 
-// observe runs read once. Reused says that the client was there before.
-func (h *Handoff) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) (reused bool, err error) {
+type observation struct {
+	turn     capability.HandoffTurn
+	route    repo.SelectedJournal
+	selected *bound
+	reused   bool
+}
+
+func (h *Handoff) borrow(ctx context.Context, in capability.HandoffScope) (observation, error) {
 	s := h.profile
-	// What is opened here is closed also when the call is gone.
-	lasting := context.WithoutCancel(ctx)
+	var stale clientport.ProfileClient
+	defer func() { _ = s.release(ctx, stale) }()
 	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
 	record, _, err := s.serve(in)
 	if err != nil {
-		s.d.Gate.Unlock()
-		return reused, err
+		return observation{}, err
 	}
-	route := record.turns[in.Turn].route
-	var stale clientport.ProfileClient
 	if s.observer != nil && !s.observer.matches(in) {
-		stale, s.observer = s.observer.client, nil
-	}
-	reused = s.observer != nil
-	turn, err := h.prepare(lasting, in, &s.observer, route, s.asking(in.Grant, in.Turn.TaskID, ""), false)
-	selected := s.observer
-	s.d.Gate.Unlock()
-	_ = s.release(lasting, stale)
-	if err != nil {
-		return reused, err
-	}
-	err = read(ctx, turn, route)
-	if errors.Is(err, task.ErrUnknown) {
-		s.d.Gate.Lock()
-		if s.observer == selected {
-			s.observer = nil
+		if s.clients[s.observer.client].borrowers == 0 {
+			stale = s.observer.client
 		}
-		s.d.Gate.Unlock()
-		_ = s.release(lasting, selected.client)
+		s.observer = nil
 	}
-	return reused, err
+	held := observation{route: record.turns[in.Turn].route, reused: s.observer != nil}
+	held.turn, err = h.prepare(ctx, in, &s.observer, held.route, s.asking(in.Grant, in.Turn.TaskID, ""), false)
+	if err == nil {
+		held.selected = s.observer
+		entry := s.clients[held.selected.client]
+		entry.borrowers++
+		s.clients[held.selected.client] = entry
+	}
+	return held, err
+}
+
+// observe runs read once. Reused says that the client was there before.
+func (h *Handoff) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) (reused bool, err error) {
+	lasting := context.WithoutCancel(ctx)
+	held, err := h.borrow(lasting, in)
+	if err != nil {
+		return held.reused, err
+	}
+	defer func() { h.profile.giveBack(lasting, held.selected, errors.Is(err, task.ErrUnknown)) }()
+	return held.reused, read(ctx, held.turn, held.route)
+}
+
+// Only the last borrower retires a detached observer. Close waits for nobody:
+// it ends a read that still runs, and release leaves the client to it.
+func (s *Service) giveBack(ctx context.Context, selected *bound, lost bool) {
+	s.d.Gate.Lock()
+	if lost && s.observer == selected {
+		s.observer = nil
+	}
+	entry := s.clients[selected.client]
+	entry.borrowers--
+	s.clients[selected.client] = entry
+	retire := entry.borrowers == 0 && s.observer != selected
+	s.d.Gate.Unlock()
+	if retire {
+		_ = s.release(ctx, selected.client)
+	}
 }
 
 func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {
@@ -912,7 +949,7 @@ func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, b
 	if record.served.operation != "" {
 		return nil, false, task.ErrUnavailable
 	}
-	record.served.operation, record.served.sent = operation, false
+	record.served.operation, record.served.sent = operation, s.d.NewFlag()
 	selected := record.turns[in.Turn]
 	selected.authority = s.asking(in.Grant, in.Turn.TaskID, operation)
 	record.turns[in.Turn] = selected
@@ -939,7 +976,7 @@ func (s *Service) outcome(ctx context.Context, operation string, receipt task.Re
 func (s *Service) leave(record *owned, scope task.CurrentBinding, unbegun, uncreated bool) {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
-	record.served.operation, record.served.sent = "", false
+	record.served.operation, record.served.sent = "", nil
 	if !unbegun {
 		return
 	}
@@ -1007,8 +1044,9 @@ func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record
 // A registration stays with the client until its cleanup succeeds. Close
 // joins an in-flight retirement and reports its one outcome.
 type registration struct {
-	purpose  string
-	retiring *retirement
+	purpose   string
+	retiring  *retirement
+	borrowers int
 }
 
 type retirement struct {
@@ -1021,11 +1059,20 @@ func (s *Service) release(ctx context.Context, client clientport.ProfileClient) 
 		return nil
 	}
 	s.d.Gate.Lock()
-	if s.d.Closed.Load() {
+	entry, registered := s.clients[client]
+	if !registered {
 		s.d.Gate.Unlock()
-		return task.ErrUnavailable // Close already owns this client.
+		return nil
 	}
-	entry := s.clients[client]
+	if end := entry.retiring; end != nil {
+		s.d.Gate.Unlock()
+		<-end.done
+		return end.err
+	}
+	if s.d.Closed.Load() || entry.borrowers != 0 {
+		s.d.Gate.Unlock()
+		return task.ErrUnavailable
+	}
 	end := &retirement{done: make(chan struct{})}
 	entry.retiring = end
 	s.clients[client] = entry
@@ -1135,17 +1182,7 @@ func (s *Service) unsent(taskID, operation string) bool {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	record := s.tasks[taskID]
-	return operation != "" && record != nil && record.served != nil && record.served.operation == operation && !record.served.sent
-}
-
-// passed marks that a write of the operation a task is running has passed its
-// last check.
-func (s *Service) passed(record *owned, operation string) {
-	s.d.Gate.Lock()
-	defer s.d.Gate.Unlock()
-	if record.served != nil && record.served.operation == operation {
-		record.served.sent = true
-	}
+	return operation != "" && record != nil && record.served != nil && record.served.operation == operation && !record.served.sent.Load()
 }
 
 // asked asks the caller of an operation. One that is no longer claimed has

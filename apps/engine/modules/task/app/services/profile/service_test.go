@@ -300,6 +300,7 @@ func newFixture(t *testing.T) *fixture {
 	f.service = New(Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
 		Chats: func(handle string) (peer.ProfileChat, error) {
 			f.log("chats")
 			chat, ok := f.chats[handle]
@@ -1433,6 +1434,116 @@ func TestRecheckDispatchAsksTheCallerOfAParentlessTaskLast(t *testing.T) {
 	}
 }
 
+// Stall the last caller read while another operation takes the lifetime gate.
+// Neither a refusal nor an allowed write should need the gate to finish.
+func TestDispatchFinishesWithTheProfileGateHeld(t *testing.T) {
+	for _, cut := range []string{"caller", "journal", "allowed"} {
+		t.Run(cut, func(t *testing.T) {
+			f := newHandoffFixture(t)
+			writes := 0
+			err := f.boundary(t, task.Create, func(route *fixtureRoute, _ *task.Intent) {
+				checking, resume := make(chan struct{}), make(chan struct{})
+				checks := 0
+				f.service.callers["operation"] = func(context.Context) error {
+					checks++
+					if checks == 2 {
+						close(checking)
+						<-resume
+					}
+					return f.caller
+				}
+				dispatch := f.dispatch
+				f.dispatch = func(ctx context.Context, intent task.Intent) error {
+					// Use a separate gate so the fixture can still log port calls.
+					var gate sync.Mutex
+					f.service.d.Gate = &gate
+					done := make(chan error, 1)
+					go func() { done <- dispatch(ctx, intent) }()
+					select {
+					case <-checking:
+					case err := <-done:
+						t.Fatalf("missed the final caller check: %v", err)
+					}
+					gate.Lock()
+					switch cut {
+					case "caller":
+						f.caller = task.ErrUnavailable
+					case "journal":
+						route.errs["sendable"] = task.ErrUnavailable
+					}
+					close(resume)
+					select {
+					case err := <-done:
+						gate.Unlock()
+						if err == nil {
+							writes++
+						}
+						return err
+					case <-time.After(2 * time.Second):
+						gate.Unlock()
+						t.Error("dispatch waited on the profile gate after the caller check")
+						return <-done
+					}
+				}
+			})
+			if cut == "allowed" {
+				if err != nil || writes != 1 {
+					t.Fatal(err, writes)
+				}
+			} else if err != task.ErrUnavailable || writes != 0 {
+				t.Fatal(err, writes)
+			}
+		})
+	}
+}
+
+func TestChatDispatchNeverTakesTheProfileGateAfterTheParentRead(t *testing.T) {
+	f, _, intent := dispatchFixture(t, task.Create)
+	var gate sync.Mutex
+	f.service.d.Gate = &gate
+	parent := make(chan struct{})
+	f.onParent = func() {
+		gate.Lock()
+		close(parent)
+	}
+	done := make(chan error, 1)
+	go func() { done <- f.dispatch(context.Background(), intent) }()
+	select {
+	case <-parent:
+		defer gate.Unlock()
+	case err := <-done:
+		t.Fatal("parent check skipped", err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Chat dispatch waited for the lifetime gate")
+	}
+}
+
+func TestEachPhysicalWriteChecksTheCallerEvenAfterTheFirstPassed(t *testing.T) {
+	f := newHandoffFixture(t)
+	err := f.boundary(t, task.Create, func(_ *fixtureRoute, _ *task.Intent) {
+		dispatch := f.dispatch
+		f.dispatch = func(ctx context.Context, intent task.Intent) error {
+			if err := dispatch(ctx, intent); err != nil {
+				t.Fatal(err)
+			}
+			if f.service.unsent(intent.TaskID, intent.OperationID) {
+				t.Fatal("first write not recorded")
+			}
+			f.caller = task.ErrUnavailable
+			return dispatch(ctx, intent)
+		}
+	})
+	if err != task.ErrUnavailable || strings.Count(strings.Join(f.calls, " "), "sendable") != 1 {
+		t.Fatal(err, f.calls)
+	}
+}
+
 func TestRecheckDispatchOfAParentlessTaskRefuses(t *testing.T) {
 	broken := errors.New("broken")
 	for name, c := range map[string]struct {
@@ -1897,6 +2008,142 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	}
 }
 
+type observedClient struct {
+	clientport.ProfileClient
+	closes atomic.Int32
+	close  func() error
+}
+
+func (c *observedClient) Close(context.Context) error {
+	c.closes.Add(1)
+	return c.close()
+}
+
+func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
+	f := newHandoffFixture(t)
+	ctx := context.Background()
+	failure := errors.New("original cleanup failed")
+	observing, resume := make(chan struct{}), make(chan struct{})
+	first := &observedClient{close: func() error { return failure }}
+	second := &observedClient{close: func() error { return nil }}
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) {
+		if len(f.opened) == 1 {
+			return first, nil
+		}
+		return second, nil
+	}
+	scope := f.scope("task")
+	result := make(chan error, 1)
+	go func() {
+		result <- f.handoff.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+			close(observing)
+			<-resume
+			if first.closes.Load() != 0 {
+				return task.ErrUnknown
+			}
+			return nil
+		})
+	}()
+	<-observing
+	replay := scope
+	replay.Turn.TurnID = "stored"
+	err := f.handoff.Read(ctx, replay, func(_ context.Context, _ capability.HandoffTurn, route repo.SelectedJournal) error {
+		stored := &repo.Operation{Intent: task.Intent{OperationID: "stored-operation", TaskID: scope.Turn.TaskID}, Settled: true}
+		f.routes[1].op = stored
+		got, err := route.Lookup(ctx, stored.Intent.OperationID)
+		if got != stored {
+			t.Fatal("replay did not find the stored operation")
+		}
+		return err
+	})
+	if err != nil || len(f.built) != 2 || f.built[0] != first || f.built[1] != second {
+		t.Fatal("replay did not use its own turn", err)
+	}
+	close(resume)
+	if err := <-result; err != nil {
+		t.Fatal("fresh observation interrupted", err)
+	}
+	_, ended := f.service.Close(ctx, CloseCommand{})
+	_, again := f.service.Close(ctx, CloseCommand{})
+	if !errors.Is(ended, failure) || again != ended || first.closes.Load() != 1 || second.closes.Load() != 1 {
+		t.Fatal(ended, again, first.closes.Load(), second.closes.Load())
+	}
+}
+
+// Close ends a read that still runs: Farol does not wait for a provider to quit.
+func TestCloseEndsAReadThatStillRuns(t *testing.T) {
+	f := newHandoffFixture(t)
+	ctx := context.Background()
+	reading, closed := make(chan struct{}), make(chan struct{})
+	client := &observedClient{close: func() error { close(closed); return nil }}
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return client, nil }
+	result := make(chan error, 1)
+	go func() {
+		result <- f.handoff.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+			close(reading)
+			<-closed
+			return task.ErrUnknown
+		})
+	}()
+	<-reading
+	if _, err := f.service.Close(ctx, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != task.ErrUnknown || client.closes.Load() != 1 {
+		t.Fatal(err, client.closes.Load())
+	}
+}
+
+func TestOnlyTheLastBorrowerRetiresADetachedObserver(t *testing.T) {
+	f := newHandoffFixture(t)
+	ctx := context.Background()
+	scope := f.scope("task")
+	err := f.handoff.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		calls := 0
+		err := f.handoff.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+			calls++
+			if calls == 1 {
+				return task.ErrUnknown
+			}
+			return nil
+		})
+		if err != nil || calls != 2 || len(f.opened) != 2 || f.opened[0].closes != 0 {
+			t.Fatal("replacement interrupted a borrower", err, calls, f.events)
+		}
+		return task.ErrUnknown
+	})
+	if err != task.ErrUnknown || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.service.observer == nil || f.service.observer.client != f.opened[1] {
+		t.Fatal("late failure retired the wrong observer", err, f.events)
+	}
+	if err := f.service.release(ctx, f.opened[0]); err != nil || f.opened[0].closes != 1 {
+		t.Fatal("retirement recreated a registration", err, f.events)
+	}
+}
+
+func TestReleaseJoinsTheOriginalRetirement(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	started, resume := make(chan struct{}), make(chan struct{})
+	failure := errors.New("cleanup failed")
+	client := &observedClient{close: func() error {
+		close(started)
+		<-resume
+		return failure
+	}}
+	f.service.clients[client] = registration{purpose: handoffRead}
+	done := make(chan error, 2)
+	go func() { done <- f.service.release(ctx, client) }()
+	<-started
+	go func() { done <- f.service.release(ctx, client) }()
+	close(resume)
+	if <-done != failure || <-done != failure {
+		t.Fatal("a release lost the cleanup failure")
+	}
+	if _, err := f.service.Close(ctx, CloseCommand{}); !errors.Is(err, failure) || client.closes.Load() != 1 {
+		t.Fatal("Close lost the original retirement", err, client.closes.Load())
+	}
+}
+
 func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
 	for _, effects := range []bool{false, true} {
 		f := newHandoffFixture(t)
@@ -1915,6 +2162,47 @@ func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
 		if err != task.ErrInvalid || len(f.opened) != 1 || f.opened[0].closes != 1 || len(f.retained(t).Clients) != 0 {
 			t.Fatal(err, f.events)
 		}
+	}
+}
+
+func TestHandoffBuilderPanicClosesTheProvisionalClientAndUnlocks(t *testing.T) {
+	for _, path := range []string{"effect", "read"} {
+		t.Run(path, func(t *testing.T) {
+			f := newHandoffFixture(t)
+			fault := errors.New("builder panic")
+			f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+				f.held()
+				panic(fault)
+			}
+			ctx := context.Background()
+			done := make(chan any, 1)
+			go func() {
+				defer func() { done <- recover() }()
+				if path == "effect" {
+					_, _ = f.run(t, f.scope("task"), task.Create)
+				} else {
+					_ = f.handoff.Read(ctx, f.scope("task"), nil)
+				}
+			}()
+			select {
+			case got := <-done:
+				if got != fault {
+					t.Fatal("builder panic lost", got)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("claim release blocked after panic")
+			}
+			if !f.gate.TryLock() {
+				t.Fatal("builder left the lifetime locked")
+			}
+			f.gate.Unlock()
+			if len(f.opened) != 1 || f.opened[0].closes != 1 || f.opened[0].abandoned || len(f.service.clients) != 0 {
+				t.Fatal("provisional client leaked", f.events)
+			}
+			if _, err := f.service.Close(ctx, CloseCommand{}); err != nil || f.opened[0].closes != 1 {
+				t.Fatal("lifetime cleanup failed", err, f.events)
+			}
+		})
 	}
 }
 
