@@ -1,6 +1,5 @@
-// Package custody keeps the private files of the connector's control plane:
-// the key file and the single-use claims of app verifications, with the names,
-// modes and checks the desktop wrote them with. No error carries the key.
+// Package custody keeps the connector's private control plane key file.
+// No error carries the key.
 package custody
 
 import (

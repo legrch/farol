@@ -95,3 +95,18 @@ func TestMismatchedConfirmationCannotFollowAGenerationBump(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmationSurvivesStopAndRestartWithoutKeepingTheRuntime(t *testing.T) {
+	ready := observed(t, fresh(), RuntimeReady)
+	confirmed := wrote(t, ready)(Confirm(ready, recordNow))
+	stopped := wrote(t, confirmed)(PublishStop(confirmed, Stop{Purpose: StopRequested}, recordNow))
+	if !stopped.Connector.Confirmed() || stopped.Running("build") || Resumable(Restorable{Settings: stopped}) {
+		t.Fatal("past contact was lost or treated as a running connector")
+	}
+	restarted := wrote(t, stopped)(ObserveRuntime(stopped, RuntimeObservation{
+		State: RuntimeReady, RuntimeGeneration: "next", ComputerGeneration: stopped.Computer.Generation, BuildID: "next-build",
+	}, "2026-12-24T10:00:00.000Z"))
+	if !restarted.Running("next-build") || !restarted.Connector.Confirmed() || restarted.Connector.Confirmation.ConfirmedAt != recordNow {
+		t.Fatal("restart lost the first contact or failed to publish the next runtime")
+	}
+}

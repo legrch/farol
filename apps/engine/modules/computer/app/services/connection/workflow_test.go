@@ -376,3 +376,49 @@ func TestConnectStartsFromTheRevisionCustodyPublished(t *testing.T) {
 		t.Fatal(got, w.noted())
 	}
 }
+
+func TestConnectDiscardsPollingAfterTheSavedOrLiveConnectionChanges(t *testing.T) {
+	for name, replace := range map[string]func(*world){
+		"revision": func(w *world) { w.document = w.document.With("revision", w.document.Count("revision")+1) },
+		"session":  func(w *world) { w.state.Session.Binding.RuntimeID = "next" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{document: withClient(runs("ready"))}
+			w.state = connector.Process{Running: true, Runtime: "run", Session: connector.Session{Open: true}}
+			s := serve(t, w)
+			fake := helper{world: w, judge: func() { w.set(func() { replace(w) }) }}
+			s.deps.Health, s.deps.Counters = fake, fake
+			got := askWindow(s, w, false)
+			if got.Status != Refused || got.Code != string(connector.RefusedAppChanged) || got.Polling != nil {
+				t.Fatal("late polling escaped", got)
+			}
+			expect(t, w, "reserve", "supersede", "changing", "health", "poll", "release", "answered")
+		})
+	}
+}
+
+// A read can present a different runtime at the same document revision.
+type refreshedRecords struct {
+	*world
+	reads int
+}
+
+func (r *refreshedRecords) Current(ctx context.Context) *document.Object {
+	r.reads++
+	if r.reads == 1 {
+		return r.world.Current(ctx)
+	}
+	return withClient(runs("unreachable"))
+}
+
+func TestStartUsesTheLastReadForRepair(t *testing.T) {
+	w := &world{document: withClient(saved("tunnel")), start: capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_START_FAILED"}}
+	s := serve(t, w)
+	records := &refreshedRecords{world: w}
+	s.deps.Records = records
+	got := askWindow(s, w, false)
+	if got.Status != Unknown || got.Step != savedConnection || records.reads != 2 {
+		t.Fatal(got, records.reads)
+	}
+	expect(t, w, "reserve", "supersede", "changing", "repair held", "started", "release", "answered")
+}
