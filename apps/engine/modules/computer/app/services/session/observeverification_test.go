@@ -34,9 +34,11 @@ func (v *verifierDouble) AdmitVerification(_ context.Context, a parts) (capabili
 	return leaseDouble{name: a.name, verifier: v}, nil
 }
 
-// Confirm records what is told and whether the admission was still taken.
-func (v *verifierDouble) Confirm(_ context.Context, generation string) {
-	v.calls.add("confirm %s held=%v", generation, held(v.admission))
+func (v *verifierDouble) Prepare(_ context.Context, generation string) func() {
+	v.calls.add("prepare %s held=%v", generation, held(v.admission))
+	return func() {
+		v.calls.add("confirm %s held=%v", generation, held(v.admission))
+	}
 }
 
 // leaseDouble is a lease the verifier admitted for the attachment name.
@@ -117,7 +119,7 @@ func TestAnObservationOnTheSocketIsConfirmedAfterTheAdmission(t *testing.T) {
 	if err != nil || out.State.Binding != c.binding {
 		t.Fatal(out, err)
 	}
-	requireCalls(t, c.calls.take(), "admit first held=true", "disclose first participant held=true", "confirm 7 held=false")
+	requireCalls(t, c.calls.take(), "prepare 7 held=false", "admit first held=true", "disclose first participant held=true", "confirm 7 held=false")
 }
 
 // The host's own observation says nothing of ChatGPT.
@@ -155,7 +157,11 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 			if out, err := c.observe(handle); !errors.Is(err, errUnavailable) || out != nil {
 				t.Fatal(out, err)
 			}
-			requireCalls(t, c.calls.take())
+			if handle != nil {
+				requireCalls(t, c.calls.take(), "prepare 7 held=false")
+			} else {
+				requireCalls(t, c.calls.take())
+			}
 		})
 	}
 	for _, row := range []struct {
@@ -173,7 +179,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 			if out, err := c.observe(c.slot()); err == nil || errors.Is(err, errUnavailable) || out != nil {
 				t.Fatal(out, err)
 			}
-			requireCalls(t, c.calls.take(), row.calls...)
+			requireCalls(t, c.calls.take(), append([]string{"prepare 7 held=false"}, row.calls...)...)
 		})
 	}
 }
@@ -192,7 +198,7 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	if out, err := c.observe(old); !errors.Is(err, errUnavailable) || out != nil {
 		t.Fatal(out, err)
 	}
-	requireCalls(t, c.calls.take())
+	requireCalls(t, c.calls.take(), "prepare 7 held=false")
 	if out, err := c.observe(current); err != nil || out.State.Binding != c.binding {
 		t.Fatal("the new slot's own socket", out, err)
 	}

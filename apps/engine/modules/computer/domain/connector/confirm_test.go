@@ -83,3 +83,15 @@ func TestAConfirmationFollowsAGenerationThatKeepsTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestMismatchedConfirmationCannotFollowAGenerationBump(t *testing.T) {
+	for _, proof := range []Confirmation{{"tunnel-1", 1, recordNow}, {"tunnel-1", 3, recordNow}, {"tunnel-2", 2, recordNow}} {
+		before := observed(t, fresh(), RuntimeReady)
+		before.Connector.Confirmation = &proof
+		before.Computer.Generation++
+		after := wrote(t, before)(Invalidate(before), nil)
+		if after.Connector.Generation != 3 || after.Connector.Confirmation != nil {
+			t.Errorf("carried %+v into generation %d", proof, after.Connector.Generation)
+		}
+	}
+}

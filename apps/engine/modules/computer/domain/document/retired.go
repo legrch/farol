@@ -15,16 +15,32 @@ var challengeSteps = map[string]bool{
 // from a credential or runtime effect.
 const legacyPendingApp = "Check the pending ChatGPT connection result before sending another check."
 
+// MatchesConfirmation compares a saved call with the connector it belongs to.
+func MatchesConfirmation(tunnel string, generation uint64, savedTunnel string, savedGeneration uint64) bool {
+	return tunnel != "" && generation != 0 && tunnel == savedTunnel && generation == savedGeneration
+}
+
+// Confirmed checks the connector even when the report reads an unnormalised document.
+func Confirmed(c *Object) bool {
+	return matches(c, c.At("confirmed"))
+}
+
+func matches(c, proof *Object) bool {
+	return proof != nil && MatchesConfirmation(c.Text("tunnelId"), c.Count("generation"), proof.Text("tunnelId"), proof.Count("connectorGeneration"))
+}
+
 // retired is the document without it. A proof of the present tunnel and
 // connector generation becomes the confirmation. A pending app check is dropped,
 // and with it the unknown outcome that only it stood for.
 func retired(d *Object) *Object {
 	c := d.At("connectors.secureMcp")
+	if c.At("confirmed") != nil && !Confirmed(c) {
+		c = c.With("confirmed", nil)
+	}
 	pending := c.Flag("appVerificationPending") || unmarkedPending(d)
 	for _, name := range []string{"attachment", "lastVerifiedAttachment"} {
 		proof := c.At(name)
-		if c.At("confirmed") == nil && proof != nil && proof.Text("tunnelId") == c.Text("tunnelId") &&
-			proof.Count("connectorGeneration") == c.Count("generation") {
+		if c.At("confirmed") == nil && matches(c, proof) {
 			c = c.With("confirmed", New(
 				Pair{"tunnelId", proof.Get("tunnelId")},
 				Pair{"connectorGeneration", proof.Get("connectorGeneration")},

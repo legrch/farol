@@ -1,5 +1,7 @@
 package connector
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+
 // Confirmation records that ChatGPT reached Farol over this tunnel with this
 // key. It grants nothing: every call is authorised on its own.
 type Confirmation struct {
@@ -12,7 +14,7 @@ type Confirmation struct {
 // as they are now. No restart, folder or build ends one.
 func (c Connector) Confirmed() bool {
 	held := c.Confirmation
-	return held != nil && c.TunnelID != nil && held.TunnelID == *c.TunnelID && held.ConnectorGeneration == c.Generation
+	return held != nil && c.TunnelID != nil && document.MatchesConfirmation(*c.TunnelID, c.Generation, held.TunnelID, held.ConnectorGeneration)
 }
 
 // Confirm saves that ChatGPT called Farol. One that stands is not written
@@ -40,6 +42,7 @@ func Confirm(settings Settings, now string) (Delta, error) {
 // change that keeps the tunnel and the key, such as one of the folders or of the
 // tunnel client.
 func carried(before, after Connector) Connector {
+	after.Confirmation = nil
 	if before.Confirmed() {
 		moved := *before.Confirmation
 		moved.ConnectorGeneration = after.Generation

@@ -195,3 +195,20 @@ func TestNothingPlantedInTheSettingsLeaves(t *testing.T) {
 		t.Fatal("no planted settings were read")
 	}
 }
+
+func TestReportVerifiesOnlyTheSavedTunnelAndGeneration(t *testing.T) {
+	const key = "connectors.secureMcp."
+	d := settled(t).With(key+"tunnelId", "tunnel_fixture").With(key+"generation", uint64(2))
+	for _, row := range []struct {
+		tunnel     string
+		generation float64
+		want       bool
+	}{
+		{"tunnel_fixture", 1, false}, {"tunnel_fixture", 3, false}, {"tunnel_other", 2, false}, {"tunnel_fixture", 2, true},
+	} {
+		saved := d.With(key+"confirmed", object("tunnelId", row.tunnel, "connectorGeneration", row.generation))
+		if (Settings{Document: saved}).configuration().Flag("setup.connect.verified") != row.want {
+			t.Error(row)
+		}
+	}
+}

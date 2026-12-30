@@ -98,3 +98,26 @@ func TestParseReadsWhatTheChallengeCheckSaved(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDropsMismatchedConfirmationBeforeMigration(t *testing.T) {
+	const key = "connectors.secureMcp."
+	saved := older(t, func(d *Object) *Object { return d.With(key+"attachment", "proof") })
+	for _, proof := range []*Object{
+		New(Pair{"tunnelId", "tunnel_fixture"}, Pair{"connectorGeneration", 1.0}),
+		New(Pair{"tunnelId", "tunnel_fixture"}, Pair{"connectorGeneration", 3.0}),
+		New(Pair{"tunnelId", "tunnel_other"}, Pair{"connectorGeneration", 2.0}),
+	} {
+		stale := saved.With(key+"confirmed", proof.With("confirmedAt", "2026-12-21T10:00:00.000Z"))
+		read, err := Parse(stale.With(key+"attachment", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read.At("connectors.secureMcp.confirmed") != nil {
+			t.Error("kept", string(Compact(proof)))
+		}
+		read, err = Parse(stale)
+		if err != nil || read.Text("connectors.secureMcp.confirmed.confirmedAt") != "2026-12-20T10:00:00.000Z" {
+			t.Error("valid legacy proof lost", err)
+		}
+	}
+}

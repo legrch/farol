@@ -80,7 +80,7 @@ func sameSelection(a, b Connector) bool {
 // proofKept: the confirmation is unchanged, except that it moves with the
 // connector generation.
 func proofKept(prior, current Connector) bool {
-	kept := carried(prior, Connector{Generation: current.Generation, Confirmation: prior.Confirmation})
+	kept := carried(prior, Connector{Generation: current.Generation})
 	return same(current.Confirmation, kept.Confirmation)
 }
 

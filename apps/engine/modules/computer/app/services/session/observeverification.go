@@ -28,9 +28,13 @@ type ObserveVerificationResult struct {
 // The write takes the settings' locks, so it follows the admission, and it never
 // changes the answer.
 func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificationQuery) (*ObserveVerificationResult, error) {
+	var confirm func()
+	if q.Slot != nil && s.confirmations != nil {
+		confirm = s.confirmations.Prepare(ctx, q.Binding.ConnectorGeneration)
+	}
 	result, err := s.observeVerification(ctx, q)
-	if err == nil && q.Slot != nil && s.confirmations != nil {
-		s.confirmations.Confirm(ctx, q.Binding.ConnectorGeneration)
+	if err == nil && confirm != nil {
+		confirm()
 	}
 	return result, err
 }

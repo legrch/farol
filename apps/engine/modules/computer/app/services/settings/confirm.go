@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -25,34 +24,43 @@ type Confirmations struct {
 
 var _ capability.ConnectorConfirmations = Confirmations{}
 
-// Confirm writes the confirmation where the saved connector is that of this
-// generation and none stands yet. What it cannot write now is left to the next
-// call.
-func (r Confirmations) Confirm(ctx context.Context, connectorGeneration string) {
+// Prepare captures the tunnel, generation and app before the socket disclosure.
+// A later choice can only be confirmed by a call made under that choice.
+func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) func() {
 	if r.Settings == nil {
-		return
+		return nil
 	}
 	writer := r.Settings()
 	if writer == nil {
-		return
-	}
-	called := func(d *document.Object) bool {
-		return strconv.FormatUint(d.Count("connectors.secureMcp.generation"), 10) == connectorGeneration
+		return nil
 	}
 	current := presented(ctx, writer)
-	if current == nil || !called(current) {
-		return
+	if current == nil {
+		return nil
 	}
-	if held, err := settings.Held(current); err != nil || held.Connector.Confirmed() {
-		return
+	held, err := settings.Held(current)
+	c := held.Connector
+	if err != nil || c.TunnelID == nil || strconv.FormatUint(c.Generation, 10) != connectorGeneration || c.Confirmed() {
+		return nil
 	}
-	release, ok := r.Hold(ctx)
-	if !ok {
-		return
+	tunnel, generation := *c.TunnelID, c.Generation
+	name, chosen := c.SelectedApp()
+	return func() {
+		release, ok := r.Hold(ctx)
+		if !ok {
+			return
+		}
+		defer release()
+		at := stamp(r.Now())
+		command := rule(func(s connector.Settings) (connector.Delta, error) {
+			current := s.Connector
+			app, selected := current.SelectedApp()
+			if current.TunnelID == nil || *current.TunnelID != tunnel || current.Generation != generation || selected != chosen || app != name {
+				return connector.Delta{}, connector.RefusedAppChanged
+			}
+			return connector.Confirm(s, at)
+		})
+		command.SkipUnchanged = true
+		made(ctx, writer, command, sourced)
 	}
-	defer release()
-	at := stamp(r.Now())
-	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.Confirm(s, at) })
-	command.SkipUnchanged, command.Require = true, called
-	made(ctx, writer, command, sourced)
 }

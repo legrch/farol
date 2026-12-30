@@ -24,7 +24,9 @@ type ConnectorVerifier[A any] interface {
 // of this generation. It answers nothing: what it could not write is written at
 // the next call.
 type ConnectorConfirmations interface {
-	Confirm(ctx context.Context, connectorGeneration string)
+	// Prepare reads the app choice before session admission. Call the returned
+	// function once after successful disclosure and release, if present.
+	Prepare(ctx context.Context, connectorGeneration string) func()
 }
 
 // CloseDigester owns the bytes of a close's receipt. An original Stop's journal

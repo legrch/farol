@@ -27,10 +27,3 @@ type CredentialFile interface {
 	// itself. It fails where none is saved.
 	Reference() (string, error)
 }
-
-var (
-	// ClaimConsumed: a claim of the challenge exists already.
-	ClaimConsumed = errors.New("connector challenge already claimed")
-	// ClaimAbsent: the claim failed before any file was created.
-	ClaimAbsent = errors.New("connector claim not created")
-)

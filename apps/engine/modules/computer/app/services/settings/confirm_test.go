@@ -7,6 +7,7 @@ import (
 	"time"
 
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
@@ -26,7 +27,9 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	unchanged := func(label string) {
 		t.Helper()
 		before := file.saved
-		confirmations.Confirm(ctx, generation)
+		if confirm := confirmations.Prepare(ctx, generation); confirm != nil {
+			confirm()
+		}
 		if file.saved != before {
 			t.Fatal(label, "wrote")
 		}
@@ -37,11 +40,13 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	file.refuses = true
 	unchanged("a failed write")
 	file.refuses = false
-	if confirmations.Confirm(ctx, "999"); file.saved.At("connectors.secureMcp.confirmed") != nil {
+	if confirmations.Prepare(ctx, "999") != nil || file.saved.At("connectors.secureMcp.confirmed") != nil {
 		t.Fatal("a call of another generation was saved")
 	}
 	before := file.saved.Count("revision")
-	confirmations.Confirm(ctx, generation)
+	if confirm := confirmations.Prepare(ctx, generation); confirm != nil {
+		confirm()
+	}
 	saved := file.saved.At("connectors.secureMcp.confirmed")
 	if saved == nil || saved.Text("tunnelId") != "tunnel_fixture" || saved.Text("confirmedAt") != "2026-12-23T10:00:00.000Z" ||
 		strconv.FormatUint(saved.Count("connectorGeneration"), 10) != generation || file.saved.Count("revision") != before+1 {
@@ -56,6 +61,43 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 }
 
 func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
-	app.Confirmations{}.Confirm(context.Background(), "1")
-	app.Confirmations{Settings: func() *app.Service { return nil }}.Confirm(context.Background(), "1")
+	app.Confirmations{}.Prepare(context.Background(), "1")
+	app.Confirmations{Settings: func() *app.Service { return nil }}.Prepare(context.Background(), "1")
+}
+
+func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
+	ctx := context.Background()
+	records, file := credentialRecords(t)
+	records.SaveTunnel(ctx, "tunnel_fixture")
+	generation := file.saved.Count("connectors.secureMcp.generation")
+	choose := func(name string) {
+		t.Helper()
+		result := (app.Starts{Settings: records.Settings}).App(ctx, connector.AppSelection{TunnelID: "tunnel_fixture", ConnectorGeneration: generation, Name: name})
+		if result.Status != connector.RecordDone {
+			t.Fatal(result.Status)
+		}
+	}
+	choose("Farol")
+
+	confirmations := app.Confirmations{
+		Settings: func() *app.Service { return records.Settings },
+		Hold: func(context.Context) (func(), bool) {
+			return func() {}, true
+		},
+		Now: time.Now,
+	}
+	call := func() func() { return confirmations.Prepare(ctx, strconv.FormatUint(generation, 10)) }
+	confirm := call()
+	choose("Other")
+	confirm()
+	if file.saved.At("connectors.secureMcp.confirmed") != nil {
+		t.Fatal("the previous call confirmed Other")
+	}
+	confirm = call()
+	choose("Farol")
+	choose("Other")
+	confirm()
+	if file.saved.At("connectors.secureMcp.confirmed") == nil {
+		t.Fatal("returning to the same name lost the call")
+	}
 }

@@ -82,7 +82,7 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 }
 
 // Until a Stop has ended, a click on Start is refused as saving and connecting
-// is, and no check begins that could spend a challenge.
+// is, and no connection check begins.
 func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 	ctx := context.Background()
 	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, start: capability.ConnectionAnswer{Status: Done},

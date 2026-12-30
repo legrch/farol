@@ -70,7 +70,7 @@ func (s Settings) configuration() *document.Object {
 		// The connect step is proven by the confirmation that ChatGPT called.
 		verified := d.Get(at+"verified") != nil
 		if step == "connect" {
-			verified = d.At("connectors.secureMcp.confirmed") != nil
+			verified = document.Confirmed(d.At("connectors.secureMcp"))
 		}
 		setup = append(setup, step, object(
 			"visited", d.Flag(at+"visited"), "skipped", d.Flag(at+"skipped"), "configured", d.Flag(at+"configured"),
