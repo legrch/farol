@@ -97,11 +97,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 	around.sending = func() {
 		for _, one := range all {
 			codes[one.name] = one.run(func() {
-				// A refused custody command still reads the document it answers
-				// with; nothing else of a check may run.
-				if !strings.HasPrefix(one.name, "the app check") {
-					t.Fatal(one.name, "ran beside the start")
-				}
+				t.Fatal(one.name, "ran beside the start")
 			})
 		}
 	}
@@ -118,23 +114,31 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 	}
 }
 
-// Right after a Stop ended the checks the settings still name the connector it
-// stops: a check that began then would spend its challenge for nothing.
-func TestNoCheckBeginsUntilAStopHasEnded(t *testing.T) {
+// A Stop blocks a hold across calls. Folder verification takes a single call.
+func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
 	slot := &admission.Slot{}
 	stopped := slot.Stop()
 	slot.EndChecks()
-	for _, one := range checks(t, slot)[:1] {
-		if got := one.run(func() {}); got != one.refused {
-			t.Fatal(one.name, got)
+	if release, ok := slot.Hold(func() {}); ok || release != nil {
+		t.Fatal("a hold began during stop")
+	}
+	verify := func() {
+		t.Helper()
+		for _, one := range checks(t, slot) {
+			ran := false
+			if got := one.run(func() { ran = true }); got == one.refused || !ran {
+				t.Fatal(one.name, got, ran)
+			}
 		}
 	}
+	verify()
 	stopped()
-	for _, one := range checks(t, slot)[:1] {
-		if got := one.run(func() {}); got == one.refused {
-			t.Fatal(one.name, got)
-		}
+	release, ok := slot.Hold(func() {})
+	if !ok {
+		t.Fatal("a hold was refused after stop")
 	}
+	release()
+	verify()
 }
 
 func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {

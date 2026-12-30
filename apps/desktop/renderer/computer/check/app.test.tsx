@@ -17,7 +17,6 @@ it("offers to save a valid name and says what an invalid one lacks", () => {
           app={{
             heading: "Heading",
             description: "Description",
-            nameChanged: true,
             nameValid,
             offerSave: true,
           }}

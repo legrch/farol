@@ -8,7 +8,6 @@ import { change, mount, readySettings } from "./setup-fixture";
 // real renderer and controller with scripted configuration replies. No live
 // ChatGPT, tunnel or native evidence: only the commands the page sends and the
 // states it presents for them.
-const lostResult = "scripted lost acknowledgement";
 
 function named() {
   const value = readySettings();

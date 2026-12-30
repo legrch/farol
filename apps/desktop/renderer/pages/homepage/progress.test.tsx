@@ -30,31 +30,26 @@ it("keeps an existing current connection visible while a new verification is in 
     code: null,
     inFlight: true as const,
   };
-  expect(connectionPresentation(snapshot, [pending]).text).toBe("Connected");
+  expect(connectionPresentation(snapshot).text).toBe("Connected");
   expect(
-    connectionPresentation({ ...snapshot, connectionChecking: true }, [pending])
-      .text,
+    connectionPresentation({ ...snapshot, connectionChecking: true }).text,
   ).toBe("Connected");
   expect(
     connectionPresentation({ ...snapshot, connectionChecking: true }).text,
   ).toBe("Connected");
   expect(
-    connectionPresentation({ ...snapshot, runtime: "starting" }, [pending])
-      .text,
+    connectionPresentation({ ...snapshot, runtime: "starting" }).text,
   ).not.toBe("Connected");
   const transport = unavailableConnectionStatus;
   expect(
-    connectionPresentation(
-      {
-        ...snapshot,
-        connectionStatus: {
-          ...transport,
-          state: "unavailable",
-          validUntilMillis: Date.now() + 1000,
-        },
+    connectionPresentation({
+      ...snapshot,
+      connectionStatus: {
+        ...transport,
+        state: "unavailable",
+        validUntilMillis: Date.now() + 1000,
       },
-      [pending],
-    ).text,
+    }).text,
   ).not.toBe("Connected");
   c.dispose();
 });

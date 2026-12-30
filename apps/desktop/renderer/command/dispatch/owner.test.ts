@@ -1,11 +1,10 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import {
-  readySettings,
   stepWindow,
   workspaceId,
 } from "../../../../../tests/renderer/setup-fixture";

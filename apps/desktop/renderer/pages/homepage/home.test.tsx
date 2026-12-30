@@ -5,7 +5,6 @@ import { Services } from "../../shell/services";
 import { Setup } from "../setup/setup";
 import { Shell } from "../../shell/shell";
 import { WindowController } from "../../window/controller";
-import type { ActivityEntry } from "../../computer/activity/entry";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";

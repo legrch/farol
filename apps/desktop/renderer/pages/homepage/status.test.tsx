@@ -133,8 +133,11 @@ it.each(["unobserved", "expired", "fresh"] as const)(
 it.each(["runtime restart", "new build", "changed folder"])(
   "keeps the app connected after %s",
   async (scenario) => {
-    const { value, settings } = restoredSetup();
-    if (scenario === "new build") value.buildId = "f".repeat(64);
+    const { value: restored, settings } = restoredSetup();
+    const value =
+      scenario === "new build"
+        ? { ...restored, buildId: "f".repeat(64) }
+        : restored;
     if (scenario === "changed folder") settings.computer.generation += 1;
     const h = await mount(value);
     const snapshot = { ...h.c.getSnapshot(), ...value };
