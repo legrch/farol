@@ -22,6 +22,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
@@ -470,7 +471,7 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 		t.Fatalf("create %#v %v", created, err)
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	runtime.mutations.fixture().Put("synthetic-test-process", &settingsMutationOperation{Settled: true, Run: run.Owner(), Process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()})
+	runtime.mutations.fixture().Put("synthetic-test-process", &settingsMutationOperation{Settled: true, Run: run.Owner(), Process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processdomain.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}}.Attempt()})
 	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {

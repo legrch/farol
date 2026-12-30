@@ -8,6 +8,7 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All result/codec evidence uses values and memory only, never native witnesses.
@@ -15,15 +16,15 @@ func terminalValue(stdout, stderr []byte) processsvc.TerminalResult {
 	_, _, scope, intent := processFixture()
 	code := 7
 	return processsvc.TerminalResult{Scope: scope, Intent: intent, Observation: processsvc.Observation{
-		Handle: "handle", Root: processsvc.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupConfirmed, OutputDrained: true,
+		Handle: "handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
 		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 	}}
 }
 func terminalInvalidChanges() map[string]func(*processsvc.TerminalResult) {
 	return map[string]func(*processsvc.TerminalResult){
-		"running":             func(v *processsvc.TerminalResult) { v.Observation.Root = processsvc.RootRunning },
+		"running":             func(v *processsvc.TerminalResult) { v.Observation.Root = processdomain.RootRunning },
 		"root-unknown":        func(v *processsvc.TerminalResult) { v.Observation.Root = "unknown" },
 		"not-waited":          func(v *processsvc.TerminalResult) { v.Observation.Waited = false },
 		"missing-exit":        func(v *processsvc.TerminalResult) { v.Observation.ExitCode = nil },
@@ -32,8 +33,8 @@ func terminalInvalidChanges() map[string]func(*processsvc.TerminalResult) {
 		"exit-and-signal":     func(v *processsvc.TerminalResult) { v.Observation.ExitSignal = 9 },
 		"negative-signal":     func(v *processsvc.TerminalResult) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = -1 },
 		"large-signal":        func(v *processsvc.TerminalResult) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 129 },
-		"group-pending":       func(v *processsvc.TerminalResult) { v.Observation.GroupCleanup = processsvc.CleanupPending },
-		"descendants-unknown": func(v *processsvc.TerminalResult) { v.Observation.DescendantCleanup = processsvc.CleanupUnverified },
+		"group-pending":       func(v *processsvc.TerminalResult) { v.Observation.GroupCleanup = processdomain.CleanupPending },
+		"descendants-unknown": func(v *processsvc.TerminalResult) { v.Observation.DescendantCleanup = processdomain.CleanupUnverified },
 		"undrained":           func(v *processsvc.TerminalResult) { v.Observation.OutputDrained = false },
 		"empty-handle":        func(v *processsvc.TerminalResult) { v.Observation.Handle = "" },
 		"invalid-handle":      func(v *processsvc.TerminalResult) { v.Observation.Handle = "handle/other" },
@@ -70,7 +71,7 @@ func terminalInvalidChanges() map[string]func(*processsvc.TerminalResult) {
 }
 func TestProcessTerminalValueValidationAndClone(t *testing.T) {
 	v := terminalValue([]byte{0, 255, 128}, []byte("err"))
-	if !processsvc.ValidTerminalResult(v) {
+	if !v.Valid() {
 		t.Fatal("valid value refused")
 	}
 	copy := v.Clone()
@@ -79,14 +80,14 @@ func TestProcessTerminalValueValidationAndClone(t *testing.T) {
 		t.Fatal("clone aliases mutable fields")
 	}
 	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 9
-	if !processsvc.ValidTerminalResult(v) || v.Clone().Observation.ExitCode != nil {
+	if !v.Valid() || v.Clone().Observation.ExitCode != nil {
 		t.Fatal("signal result refused")
 	}
 	for name, change := range terminalInvalidChanges() {
 		t.Run(name, func(t *testing.T) {
 			bad := terminalValue([]byte("out"), []byte("err"))
 			change(&bad)
-			if processsvc.ValidTerminalResult(bad) {
+			if bad.Valid() {
 				t.Fatal("invalid terminal value accepted")
 			}
 			_, _, err := encodeProcessTerminal(bad)
@@ -162,7 +163,7 @@ func TestProcessTerminalManifestStrictCorruption(t *testing.T) {
 		"invalid-hash":     func(e *processTerminalEnvelope) { e.Record.Stdout[0].SHA256 = strings.Repeat("A", 64) },
 		"oversize":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = processsvc.MaximumOutput + 1 },
 		"overflow":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = ^uint64(0) },
-		"not-terminal":     func(e *processTerminalEnvelope) { e.Record.Observation.GroupCleanup = processsvc.CleanupUnverified },
+		"not-terminal":     func(e *processTerminalEnvelope) { e.Record.Observation.GroupCleanup = processdomain.CleanupUnverified },
 		"wrong-next":       func(e *processTerminalEnvelope) { e.Record.Observation.StderrNext++ },
 		"invalid-original": func(e *processTerminalEnvelope) { e.Record.Intent.Seal.Digest = "bad" },
 	}
@@ -261,8 +262,8 @@ func TestProcessTerminalStoredBytes(t *testing.T) {
 	if want := `{"schemaVersion":5,"kind":"workspace_connector_process_output","record":{"parent":"4a965d70c49dfb29c94deeaac6896b5f44ea438189fd585543b8642bfc03d88c.json","stream":"stdout","offset":0,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa","data":"YTxiPiYA"}}` + "\n"; len(chunks) != 1 || string(chunks[0].raw) != want || chunks[0].key != "7756dab5d6cc9a3a003831a34b6732830dc21e8c2ac2e6042d08d24000d2ff43.json" {
 		t.Fatalf("output chunk drift: %+v", chunks)
 	}
-	v.Observation.Supervisor = processsvc.SupervisorExited
-	v.Observation.GroupCleanup, v.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	v.Observation.Supervisor = processdomain.SupervisorExited
+	v.Observation.GroupCleanup, v.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 15
 	raw, _, err = encodeProcessTerminal(v)
 	if want := `{"schemaVersion":6,"kind":"workspace_connector_process_terminal","record":{"scope":{"host":{"profileId":"profile","backendGeneration":"backend","buildId":"build","runtimeId":"runtime","launchDigest":"` + strings.Repeat("b", 64) + `","connectorGeneration":"2"},"ownerId":"owner","computerId":"computer","callId":"call","computerGeneration":"7","generation":"4"},"intent":{"operationId":"op","binding":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"3","participantId":"participant","turnId":"turn"},"seal":{"digest":"` + strings.Repeat("a", 64) + `","workspaceId":"work","root":"/workspace/code","cwd":"/workspace/code/sub","device":"12","inode":"34","write":false},"deadlineUnixNano":"1900000000123456789"},"phase":"exited","observation":{"supervisorState":"exited","handle":"handle","root":"exited","waited":true,"exitCode":null,"exitSignal":15,"groupCleanup":"unverified","descendantCleanup":"unverified","stdoutOffset":0,"stderrOffset":0,"stdoutNext":6,"stderrNext":0,"stdoutBytes":6,"stderrBytes":0,"outputLimitReached":false,"outputDrained":true,"cancelRequested":true,"timedOut":false,"authorityLost":true},"stdout":[{"offset":0,"bytes":6,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa"}],"stderr":[]}}` + "\n"; err != nil || string(raw) != want {
@@ -278,7 +279,7 @@ func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 	if v.Valid() {
 		t.Fatal("legacy result settled a Full operation")
 	}
-	v.Observation.Supervisor, v.Observation.DescendantCleanup = processsvc.SupervisorExited, processsvc.CleanupUnverified
+	v.Observation.Supervisor, v.Observation.DescendantCleanup = processdomain.SupervisorExited, processdomain.CleanupUnverified
 	raw, _, err := encodeProcessTerminal(v)
 	if err != nil {
 		t.Fatal(err)

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestKnownSelfTestTerminalDoesNotHideUnknownScratchCleanup(t *testing.T) {
@@ -53,15 +53,15 @@ func TestStagingHistoryRequiresCompleteOldWritableCleanup(t *testing.T) {
 				raw, err = encodeProcess(value.Scope, value.Intent)
 			} else {
 				if kind == "clean-v6" {
-					value.Observation.Supervisor = processsvc.SupervisorExited
+					value.Observation.Supervisor = processdomain.SupervisorExited
 				}
 				if kind == "group-only-terminal" {
-					value.Observation.Supervisor = processsvc.SupervisorExited
-					value.Observation.DescendantCleanup = processsvc.CleanupUnverified
+					value.Observation.Supervisor = processdomain.SupervisorExited
+					value.Observation.DescendantCleanup = processdomain.CleanupUnverified
 				}
 				if kind == "unknown-terminal" {
-					value.Observation.Supervisor = processsvc.SupervisorExited
-					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+					value.Observation.Supervisor = processdomain.SupervisorExited
+					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 				}
 				raw, chunks, err = encodeProcessTerminal(value)
 			}
@@ -97,9 +97,9 @@ func TestStagingHistoryMixedInventoryNeverHidesUnknown(t *testing.T) {
 		value := terminalValue(nil, nil)
 		value.Intent.OperationID = []string{"first-operation", "second-operation"}[i]
 		value.Intent.Seal.Write = true
-		value.Observation.Supervisor = processsvc.SupervisorExited
+		value.Observation.Supervisor = processdomain.SupervisorExited
 		if !confirmed {
-			value.Observation.DescendantCleanup = processsvc.CleanupUnverified
+			value.Observation.DescendantCleanup = processdomain.CleanupUnverified
 		}
 		raw, chunks, err := encodeProcessTerminal(value)
 		if err != nil || len(chunks) != 0 {

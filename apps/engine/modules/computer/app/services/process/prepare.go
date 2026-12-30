@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type PrepareCommand struct {
@@ -102,7 +103,7 @@ func NewForInvocation(operationID string, lease Execution, preparer client.Invoc
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
 	seal := Seal{WorkspaceID: scope.WorkspaceID, Root: scope.Root, Cwd: scope.Cwd, RootIdentity: scope.RootIdentity, Write: scope.Write}
-	return &Service{lease: lease, preparer: preparer, scope: scope, reservations: reservations, gate: gate, clock: clock, intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+	return &Service{lease: lease, preparer: preparer, scope: scope, reservations: reservations, gate: gate, clock: clock, intent: processdomain.Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
 }
 
 func validScope(s client.Scope) bool {
@@ -129,7 +130,7 @@ func (s *Service) preparation(ctx context.Context) (*PrepareResult, error) {
 	err := s.withCurrent(ctx, func() error {
 		s.gate.Lock()
 		defer s.gate.Unlock()
-		selected, ok := s.prepared.(Selected)
+		selected, ok := s.prepared.(client.Selected)
 		if !ok || s.invocation == nil || !scopeMatchesSeal(s.scope, selected.Seal()) || selected.Seal() != s.intent.Seal || !s.invocation.Same(selected.Invocation()) {
 			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
 			return s.refusal

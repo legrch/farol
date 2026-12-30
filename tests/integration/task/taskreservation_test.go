@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
@@ -76,9 +78,9 @@ func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTes
 	return f, j
 }
 
-func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
+func taskReservationOriginal(in task.NativeReservation) processdomain.Intent {
 	b, s := in.Admission, in.Seal
-	return processsvc.Intent{OperationID: in.OperationID,
+	return processdomain.Intent{OperationID: in.OperationID,
 		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 		Seal:     processsvc.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: authority.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 		Deadline: time.Unix(0, in.DeadlineUnixNano)}
@@ -97,7 +99,7 @@ func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	retained, err := adapter.Reserve(context.Background(), taskReservationOriginal(original))
-	if err != nil || retained == nil || retained.Status != processsvc.Existing || j.calls != 1 {
+	if err != nil || retained == nil || retained.Status != computerrepo.Existing || j.calls != 1 {
 		t.Fatal("repeat granted another publication", retained, err)
 	}
 	taskfixture.TaskWireTestData[wire.TaskStatus](t, first.Call("task.observe", "", "{}"), "TaskStatus")
@@ -155,7 +157,7 @@ func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 			}
 			receipt, err := adapter.Reserve(context.Background(), taskReservationOriginal(j.last))
 			if mode == "after" {
-				if err != nil || receipt == nil || receipt.Status != processsvc.Existing {
+				if err != nil || receipt == nil || receipt.Status != computerrepo.Existing {
 					t.Fatal("lost ACK recovery", receipt, err)
 				}
 			} else if err == nil || receipt != nil {
@@ -177,13 +179,13 @@ func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.
 		t.Fatal(err)
 	}
 	original := taskReservationOriginal(j.last)
-	for name, mutate := range map[string]func(*processsvc.Intent){
-		"zero":      func(i *processsvc.Intent) { i.Deadline = time.Time{} },
-		"pre-epoch": func(i *processsvc.Intent) { i.Deadline = time.Unix(-1, 0) },
-		"overflow":  func(i *processsvc.Intent) { i.Deadline = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC) },
-		"deadline":  func(i *processsvc.Intent) { i.Deadline = i.Deadline.Add(time.Nanosecond) },
-		"turn":      func(i *processsvc.Intent) { i.Binding.TurnID = "other" },
-		"seal":      func(i *processsvc.Intent) { i.Seal.Write = !i.Seal.Write },
+	for name, mutate := range map[string]func(*processdomain.Intent){
+		"zero":      func(i *processdomain.Intent) { i.Deadline = time.Time{} },
+		"pre-epoch": func(i *processdomain.Intent) { i.Deadline = time.Unix(-1, 0) },
+		"overflow":  func(i *processdomain.Intent) { i.Deadline = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC) },
+		"deadline":  func(i *processdomain.Intent) { i.Deadline = i.Deadline.Add(time.Nanosecond) },
+		"turn":      func(i *processdomain.Intent) { i.Binding.TurnID = "other" },
+		"seal":      func(i *processdomain.Intent) { i.Seal.Write = !i.Seal.Write },
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := original
@@ -226,7 +228,7 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 	// The retained intent is echoed with the caller's own deadline value.
 	original := taskReservationOriginal(j.last)
 	out, err := adapter.Reserve(context.Background(), original)
-	if err != nil || out.Status != processsvc.Existing || out.Intent != original {
+	if err != nil || out.Status != computerrepo.Existing || out.Intent != original {
 		t.Fatal("echo changed the intent", out, err)
 	}
 }
@@ -259,11 +261,11 @@ func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeR
 // Only Reserved and Existing are answers. Everything else reaches the process
 // service as one bare refusal that carries no Task cause and no receipt.
 func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
-	original := processsvc.Intent{OperationID: "operation",
+	original := processdomain.Intent{OperationID: "operation",
 		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}},
 		Deadline: time.Now().Add(time.Hour)}
-	for status, want := range map[repo.ReservationStatus]processsvc.ReservationStatus{repo.Reserved: processsvc.Reserved, repo.Existing: processsvc.Existing} {
+	for status, want := range map[repo.ReservationStatus]computerrepo.ReservationStatus{repo.Reserved: computerrepo.Reserved, repo.Existing: computerrepo.Existing} {
 		route := &taskReservationScript{status: status}
 		adapter, err := container.TaskReservation(route)
 		if err != nil {

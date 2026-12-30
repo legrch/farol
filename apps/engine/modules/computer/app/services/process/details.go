@@ -90,7 +90,7 @@ func (p *Attempt) audit(change func(*Attempt)) (processdomain.AuditDetails, bool
 // The caller supplies a command filtered before it entered any audit queue or store.
 // A missing filter is deliberately unavailable, never an unfiltered fallback.
 func projectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
-	if !ValidTerminalResult(result) {
+	if !result.Valid() {
 		return processdomain.AuditDetails{}, false
 	}
 	if result.Intent.Seal.Full {

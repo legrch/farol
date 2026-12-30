@@ -1,19 +1,25 @@
 package process
 
+import (
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
+
 // ownedSelection captures local ownership, never current external authority.
 // A comparable child identity is required to detect replacement even if another
 // child reports the same handle. Production children are retained pointers.
 type ownedSelection struct {
-	child     Child
+	child     client.Child
 	handle    string
-	intent    Intent
-	connector *ConnectorReservationScope
+	intent    processdomain.Intent
+	connector *processdomain.ConnectorScope
 }
 
 // A boundary implementation may contain an uncomparable dynamic value or an
 // invalid receiver. Keep recovery confined to this pure identity/handle check;
 // unverifiable ownership fails closed before lifecycle or output calls.
-func sameOwnedChild(child, original Child, handle string) (same bool) {
+func sameOwnedChild(child, original client.Child, handle string) (same bool) {
 	defer func() {
 		if recover() != nil {
 			same = false
@@ -40,7 +46,7 @@ func (s *Service) ownedCurrentLocked(selected *ownedSelection) error {
 	}
 	if s.cancelAttempted {
 		if s.cancelFailure != nil || s.cancellation != nil && (s.cancellation.Handle != selected.handle ||
-			(s.cancellation.Status != CancelRequested && s.cancellation.Status != AlreadyTerminal)) {
+			(s.cancellation.Status != processdomain.CancelStatusRequested && s.cancellation.Status != processdomain.CancelStatusAlreadyTerminal)) {
 			s.uncertain = true
 			return fail("PROCESS_CANCEL_UNKNOWN", true)
 		}

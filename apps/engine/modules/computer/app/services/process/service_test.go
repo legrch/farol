@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -62,14 +63,14 @@ func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.
 
 type reservation struct {
 	e       *execution
-	status  ReservationStatus
+	status  repo.ReservationStatus
 	calls   int
 	before  func()
 	corrupt bool
 	err     error
 }
 
-func (r *reservation) Reserve(_ context.Context, intent Intent) (*ReservationReceipt, error) {
+func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
 	if r.e.inCallback {
 		panic("journal under authority gate")
 	}
@@ -83,7 +84,7 @@ func (r *reservation) Reserve(_ context.Context, intent Intent) (*ReservationRec
 	if r.corrupt {
 		intent.OperationID = "different"
 	}
-	return &ReservationReceipt{Status: r.status, Intent: intent}, nil
+	return &repo.ProcessReceipt{Status: r.status, Intent: intent}, nil
 }
 
 type prepared struct {
@@ -101,7 +102,7 @@ func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *prepared) Seal() Seal { return p.seal }
 
-func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (Child, error) {
+func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if p.e.inCallback {
 		panic("spawn under authority gate")
 	}
@@ -136,7 +137,7 @@ func (c *child) Handle() string {
 	return "owned-child"
 }
 
-func (c *child) Read(_ context.Context, w Window) (*Observation, error) {
+func (c *child) Read(_ context.Context, w client.Window) (*Observation, error) {
 	if c.e.inCallback {
 		panic("native read under authority gate")
 	}
@@ -154,12 +155,12 @@ func (c *child) Read(_ context.Context, w Window) (*Observation, error) {
 	return &out, nil
 }
 
-func (c *child) Cancel(context.Context) (*CancelReceipt, error) {
+func (c *child) Cancel(context.Context) (*client.CancelReceipt, error) {
 	c.cancels++
 	if c.cancelError != nil {
 		return nil, c.cancelError
 	}
-	return &CancelReceipt{Handle: c.Handle(), Status: c.cancelStatus}, nil
+	return &client.CancelReceipt{Handle: c.Handle(), Status: c.cancelStatus}, nil
 }
 
 func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared) {
@@ -171,9 +172,9 @@ func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared)
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	e := &execution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
-	r := &reservation{e: e, status: Reserved}
+	r := &reservation{e: e, status: repo.Reserved}
 	p := &prepared{e: e, seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
-	p.child = &child{e: e, cancelStatus: CancelRequested, observation: Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}}
+	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
 	service, err := New("operation", e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)

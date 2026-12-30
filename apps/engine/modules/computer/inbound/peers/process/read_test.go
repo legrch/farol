@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Pure contract/app fixtures. No native IO, providers or packaged route proof.
@@ -47,7 +48,7 @@ type observationPrepared struct {
 func (*observationPrepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *observationPrepared) Seal() processsvc.Seal { return p.seal }
-func (p *observationPrepared) Spawn(ctx context.Context, r client.Spawn) (processsvc.Child, error) {
+func (p *observationPrepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	p.spawns++
 	if err := r.Check(ctx); err != nil {
 		return nil, err
@@ -62,7 +63,7 @@ type observationChild struct {
 }
 
 func (p *observationChild) Handle() string { return "child" }
-func (p *observationChild) Read(_ context.Context, w processsvc.Window) (*processsvc.Observation, error) {
+func (p *observationChild) Read(_ context.Context, w client.Window) (*processsvc.Observation, error) {
 	p.reads++
 	if p.afterRead != nil {
 		p.afterRead()
@@ -70,13 +71,13 @@ func (p *observationChild) Read(_ context.Context, w processsvc.Window) (*proces
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &processsvc.Observation{Handle: "child", Root: processsvc.RootRunning, GroupCleanup: processsvc.CleanupPending, DescendantCleanup: processsvc.CleanupPending,
+	return &processsvc.Observation{Handle: "child", Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending,
 		Stdout: []byte("out"), Stderr: []byte("err"), StdoutOffset: w.StdoutOffset, StdoutNext: w.StdoutOffset + 3, StdoutBytes: 10,
 		StderrOffset: w.StderrOffset, StderrNext: w.StderrOffset + 3, StderrBytes: 10}, nil
 }
-func (p *observationChild) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
+func (p *observationChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	p.cancels++
-	return &processsvc.CancelReceipt{Handle: "child", Status: processsvc.CancelRequested}, nil
+	return &client.CancelReceipt{Handle: "child", Status: processdomain.CancelStatusRequested}, nil
 }
 
 func retainedContract(t *testing.T) (*Contract, *observationClock, *observationLease, *observationPrepared, *preparationReservation) {

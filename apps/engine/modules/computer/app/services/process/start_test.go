@@ -45,8 +45,8 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 	}
 }
 
-func selection(prepared Prepared, workspace client.ObservationWorkspace, err error) Selection {
-	return func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) {
+func selection(prepared client.Prepared, workspace client.ObservationWorkspace, err error) Selection {
+	return func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return prepared, workspace, err
 	}
 }
@@ -109,7 +109,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	frozen := func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) {
+	frozen := func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
@@ -154,7 +154,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	done := make(chan error, ledger.MaximumCommandsPerParticipant)
-	prepare := func(ctx context.Context, _ Execution) (Prepared, client.ObservationWorkspace, error) {
+	prepare := func(ctx context.Context, _ Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return nil, nil, ctx.Err()

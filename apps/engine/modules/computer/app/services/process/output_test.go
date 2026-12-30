@@ -3,25 +3,28 @@ package process
 import (
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestSupervisorObservationValidation(t *testing.T) {
 	code := 0
-	base := Observation{Handle: "child", Supervisor: SupervisorExited, Root: RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
-	if !validObservation(&base, "child", Window{}) || base.Completed() != Exited {
+	base := Observation{Handle: "child", Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true,
+		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
+	if !validObservation(&base, "child", client.Window{}) || base.Completed() != processdomain.Exited {
 		t.Fatal("valid supervised result rejected")
 	}
 	for _, change := range []func(*Observation){
 		func(o *Observation) { o.Supervisor = "other" },
-		func(o *Observation) { o.Root, o.Waited, o.ExitCode = RootRunning, false, nil },
+		func(o *Observation) { o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil },
 		func(o *Observation) { o.OutputDrained = false },
 		func(o *Observation) { o.Waited = false },
 		func(o *Observation) { o.ExitSignal = 9 },
 	} {
 		bad := base
 		change(&bad)
-		if validObservation(&bad, "child", Window{}) {
+		if validObservation(&bad, "child", client.Window{}) {
 			t.Fatal("contradictory supervisor facts accepted", bad)
 		}
 	}
@@ -31,13 +34,13 @@ func TestSupervisorObservationValidation(t *testing.T) {
 // proven, but it is not pending either.
 func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
 	code := 0
-	out := Observation{Handle: "child", Supervisor: SupervisorRunning, Root: RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
-	if !validObservation(&out, "child", Window{}) {
+	out := Observation{Handle: "child", Supervisor: processdomain.SupervisorRunning, Root: processdomain.RootExited, Waited: true,
+		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
+	if !validObservation(&out, "child", client.Window{}) {
 		t.Fatal("a known end rejected")
 	}
-	out.GroupCleanup, out.DescendantCleanup = CleanupPending, CleanupPending
-	if validObservation(&out, "child", Window{}) {
+	out.GroupCleanup, out.DescendantCleanup = processdomain.CleanupPending, processdomain.CleanupPending
+	if validObservation(&out, "child", client.Window{}) {
 		t.Fatal("an ended command with a cleanup pending accepted")
 	}
 }

@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -38,7 +39,7 @@ func (r OutputCommand) relative(o Observation) OutputCommand {
 	return OutputCommand{Handle: r.Handle, StdoutOffset: process.Position(r.StdoutOffset, o.StdoutDropped, o.StdoutBytes, r.Tail), StderrOffset: process.Position(r.StderrOffset, o.StderrDropped, o.StderrBytes, r.Tail)}
 }
 
-func validObservation(o *Observation, handle string, w Window) bool {
+func validObservation(o *Observation, handle string, w client.Window) bool {
 	if o == nil || o.Handle != handle || o.StdoutDropped > process.MaximumPosition-MaximumOutput || o.StderrDropped > process.MaximumPosition-MaximumOutput ||
 		o.StdoutOffset != process.Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail) ||
 		o.StderrOffset != process.Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail) ||
@@ -47,7 +48,7 @@ func validObservation(o *Observation, handle string, w Window) bool {
 		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
 		return false
 	}
-	return o.Coherent() && (!o.EndedLeftRunning || o.Supervisor == SupervisorExited)
+	return o.Coherent() && (!o.EndedLeftRunning || o.Supervisor == process.SupervisorExited)
 }
 
 // Both readers retain the SAME child and sticky fences. The guard is selected
@@ -71,7 +72,7 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 	if err := current(ctx, nil); err != nil {
 		return nil, err
 	}
-	window := Window{Tail: request.Tail, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
+	window := client.Window{Tail: request.Tail, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
 	observed, err := child.Read(ctx, window)
 	if err != nil {
 		classified := boundary(err)
@@ -100,9 +101,9 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 	// Missing descendant proof on an explicitly selected live supervisor is
 	// not an unknown dispatch. Its final Wait may still establish root result
 	// preservation. Legacy and actual unknown observations retain sticky fences.
-	if out.Supervisor == SupervisorUnknown ||
-		out.Supervisor == "" && (out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified) ||
-		out.Root == RootExited && !out.OutputDrained && out.Supervisor != SupervisorRunning {
+	if out.Supervisor == process.SupervisorUnknown ||
+		out.Supervisor == "" && (out.GroupCleanup == process.CleanupUnverified || out.DescendantCleanup == process.CleanupUnverified) ||
+		out.Root == process.RootExited && !out.OutputDrained && out.Supervisor != process.SupervisorRunning {
 		s.uncertain = true
 	}
 	s.gate.Unlock()
@@ -111,18 +112,18 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 	// authority gates. No native IO or authority-owner mutation occurs here.
 	err = current(ctx, func() error {
 		s.gate.Lock()
-		state := Running
+		state := process.Running
 		if s.uncertain {
-			state = Unknown
-		} else if out.Root == RootExited && out.Supervisor == SupervisorRunning {
+			state = process.Unknown
+		} else if out.Root == process.RootExited && out.Supervisor == process.SupervisorRunning {
 			// Running describes the original execution lifecycle. A known root
 			// exit can precede supervisor Wait/output drain; keep it observable
 			// without claiming completion or converting progress into UNKNOWN.
-			state = Running
-		} else if out.Completed() != Unknown {
+			state = process.Running
+		} else if out.Completed() != process.Unknown {
 			state = out.Completed()
-		} else if out.Root == RootExited || out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified {
-			state = Unknown
+		} else if out.Root == process.RootExited || out.GroupCleanup == process.CleanupUnverified || out.DescendantCleanup == process.CleanupUnverified {
+			state = process.Unknown
 		}
 		response = &OutputResult{State: state, Observation: out}
 		s.gate.Unlock()
@@ -132,7 +133,7 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 		return nil, err
 	}
 	s.gate.Lock()
-	if (response.State == Terminal || response.State == Exited) && !s.uncertain {
+	if (response.State == Terminal || response.State == process.Exited) && !s.uncertain {
 		s.terminal = true
 	}
 	s.gate.Unlock()

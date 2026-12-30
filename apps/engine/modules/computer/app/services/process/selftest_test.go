@@ -120,8 +120,8 @@ func TestSelfTestReadKeepsTheProcessFacts(t *testing.T) {
 		t.Fatal("a read without a window")
 	}
 	code := 0
-	read := shellRead(&OutputResult{State: Exited, Observation: Observation{Handle: "handle", Root: RootExited, Supervisor: SupervisorExited, Waited: true, ExitCode: &code,
-		GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, Stdout: []byte("x"), StdoutNext: 1, StdoutBytes: 1, OutputDrained: true}})
+	read := shellRead(&OutputResult{State: process.Exited, Observation: Observation{Handle: "handle", Root: process.RootExited, Supervisor: process.SupervisorExited, Waited: true, ExitCode: &code,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, Stdout: []byte("x"), StdoutNext: 1, StdoutBytes: 1, OutputDrained: true}})
 	if read.Handle != "handle" || read.State != "exited" || read.RootState != "exited" || read.Supervisor != "exited" || read.GroupCleanup != "confirmed" || read.DescendantCleanup != "confirmed" ||
 		!read.RootWaited || read.ExitCode == &code || *read.ExitCode != 0 || read.StdoutBase64 != "eA==" || read.StderrBase64 != "" || read.StdoutNext != 1 || read.StdoutBytes != 1 || !read.OutputDrained {
 		t.Fatalf("%+v", read)

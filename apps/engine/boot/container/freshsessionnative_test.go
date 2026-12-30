@@ -17,15 +17,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -56,14 +59,14 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal(err)
 		}
 		defer journal.Close()
-		scope := processsvc.ConnectorReservationScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+		scope := processdomain.ConnectorScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
 		reservation, err := journal.ConnectorProcessReservation(scope)
 		if err != nil {
 			t.Fatal(err)
 		}
-		intent := processsvc.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+		intent := processdomain.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
 		receipt, err := reservation.Reserve(context.Background(), intent)
-		if err != nil || receipt == nil || receipt.Status != processsvc.Reserved {
+		if err != nil || receipt == nil || receipt.Status != repo.Reserved {
 			t.Fatal("old write reservation missing", err)
 		}
 		if err := journal.Close(); err != nil {

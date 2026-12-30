@@ -15,7 +15,7 @@ import (
 // consumes the SAME admitted lease, may inspect native inputs and must not
 // reserve, spawn or signal. It returns a fixed physical workspace observer,
 // never a body-selected lookup.
-type Selection func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error)
+type Selection func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error)
 
 // ConnectorDependencies are the ports of the connector process operations.
 // Without the Ledger, the Journal, Claim, Clock, Timers, Gate or Valid every

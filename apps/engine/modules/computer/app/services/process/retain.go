@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // retain captures and publishes the original attempt's terminal result once.
@@ -85,7 +86,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			}
 			return
 		}
-		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == CleanupConfirmed)
+		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == processdomain.CleanupConfirmed)
 	})
 	if err != nil {
 		return err
@@ -122,7 +123,7 @@ func (c *Connector) collect(p *Attempt, service *Service, operation string) {
 
 // capture returns the original child's complete result only on success.
 func (s *Service) capture(ctx context.Context) (*TerminalResult, error) {
-	out, err := s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{})
+	out, err := s.captureOwnedTerminal(ctx, captureOwnedTerminalCommand{})
 	if err != nil {
 		return nil, err
 	}

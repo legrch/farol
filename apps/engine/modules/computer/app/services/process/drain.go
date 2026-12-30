@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // DrainCommand drains the connector processes for retirement.
@@ -144,7 +145,7 @@ func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
 		service.gate.Unlock()
 		out, err := service.Stop(ctx, StopCommand{Handle: handle})
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-			p.cancelUnknown = err != nil || out == nil || out.Status == cancelUnknown
+			p.cancelUnknown = err != nil || out == nil || out.Status == processdomain.CancelStatusUnknown
 			p.cancelling = false
 			close(p.cancelDone)
 		})

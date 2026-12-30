@@ -25,7 +25,9 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 		t.Fatal("ready without a journal")
 	}
 	request := OutputCommand{Handle: "h"}
-	selected := func(context.Context, Execution) (Prepared, client.ObservationWorkspace, error) { return nil, nil, nil }
+	selected := func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
+		return nil, nil, nil
+	}
 	p := Fixture{CollectionDone: make(chan struct{})}.Attempt()
 	for name, tc := range map[string]struct {
 		call func() error

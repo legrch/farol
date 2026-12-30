@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -86,7 +85,7 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 	}
 	intent.OperationID = "independent-new-read"
 	out, err := reservation.Reserve(context.Background(), intent)
-	if err != nil || out == nil || out.Status != processsvc.Reserved {
+	if err != nil || out == nil || out.Status != repo.Reserved {
 		t.Fatalf("fresh reservation: %+v %v", out, err)
 	}
 	unknown, err = r.InspectFreshProcesses(context.Background(), selection)

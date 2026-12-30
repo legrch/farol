@@ -8,10 +8,10 @@ import (
 	"time"
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
@@ -196,7 +196,7 @@ func TestSelfTestGitVersionReportsOnlyConfirmedBoundedOutput(t *testing.T) {
 			s, _, native, _ := processWireFixture(t)
 			zero := 0
 			native.terminal, native.terminalCode = true, &zero
-			native.supervisor, native.groupGone = processsvc.SupervisorExited, scenario != "unconfirmed-group"
+			native.supervisor, native.groupGone = processdomain.SupervisorExited, scenario != "unconfirmed-group"
 			native.stdoutData, native.stderrData = []byte("git version 2.45.0\n"), []byte{}
 			if scenario == "bad-output" {
 				native.stdoutData = []byte("unexpected output\n")

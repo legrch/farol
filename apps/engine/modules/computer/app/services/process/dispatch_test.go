@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -105,7 +106,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			s, _, _, r, p := setup(t)
 			switch mode {
 			case "existing":
-				r.status = Existing
+				r.status = repo.Existing
 			case "publication-error":
 				r.err = errors.New("publish ACK lost")
 			case "crossed-receipt":
@@ -149,7 +150,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 func TestRestartObservesExistingReservationOnly(t *testing.T) {
 	s, c, e, r, p := setup(t)
 	start(t, s)
-	r.status = Existing
+	r.status = repo.Existing
 	restarted, err := New("operation", e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)

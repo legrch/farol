@@ -39,7 +39,7 @@ func (c *Connector) cold(ctx context.Context, lease *readLease, query ReadQuery)
 	if result == nil {
 		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
-	if !ValidTerminalResult(*result) || result.Intent.OperationID != operation ||
+	if !result.Valid() || result.Intent.OperationID != operation ||
 		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
 		return nil, uncertain()
 	}

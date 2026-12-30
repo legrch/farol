@@ -102,7 +102,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 		fixture.allocations++
 		return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 	}
-	f.seam.Prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processsvc.Invocation) (processsvc.Selected, error) {
+	f.seam.Prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processsvc.Invocation) (client.Selected, error) {
 		if !native.unlocked() {
 			t.Fatal("preparation under an owner lock")
 		}
@@ -130,7 +130,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 // classifies a refused preparation exactly as the process owner does.
 type shellTestFactory struct{ seam shellinfra.Fixture }
 
-func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
+func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
 	if err != nil {
 		return nil, nil, connectorPreparationFailure(err)

@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ReadQuery reads one connector process's output window.
@@ -42,11 +43,11 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 			stored = true
 		case attempt == nil:
 			err = refuse("PROCESS_HANDLE_MISMATCH")
-		case attempt.execution.Origin != (ConnectorReservationScope{}) && !attempt.execution.Origin.BelongsTo(lease.scope.ConnectionID):
+		case attempt.execution.Origin != (processdomain.ConnectorScope{}) && !attempt.execution.Origin.BelongsTo(lease.scope.ConnectionID):
 			err = refuse("PROCESS_RESULT_UNAVAILABLE")
 		case held.Entry(operation).Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
 			err = uncertain()
-		case attempt.execution.Origin == (ConnectorReservationScope{}):
+		case attempt.execution.Origin == (processdomain.ConnectorScope{}):
 			err = refuse("PROCESS_UNAVAILABLE")
 		default:
 			retained, service, workspace = attempt, attempt.service, attempt.workspace

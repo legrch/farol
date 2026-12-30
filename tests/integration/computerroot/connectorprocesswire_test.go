@@ -38,7 +38,7 @@ type processWireNative struct {
 	selection    computercapability.ShellSelection
 }
 
-func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
+func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	n.requests = append(n.requests, request)
 	if n.selection != nil {
 		return n.selection(ctx, lease, request)
@@ -47,14 +47,14 @@ func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Ex
 	return n, n, err
 }
 
-func (n *processWireNative) Spawn(ctx context.Context, request client.Spawn) (processsvc.Child, error) {
+func (n *processWireNative) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	if _, err := n.connectorProcessNativeDouble.Spawn(ctx, request); err != nil {
 		return nil, err
 	}
 	return n, nil
 }
 
-func (n *processWireNative) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
+func (n *processWireNative) Cancel(context.Context) (*client.CancelReceipt, error) {
 	if !n.unlocked() {
 		return nil, errors.New("cancel under owners")
 	}
@@ -67,9 +67,9 @@ func (n *processWireNative) Cancel(context.Context) (*processsvc.CancelReceipt, 
 	}
 	status := n.cancelStatus
 	if status == "" {
-		status = processsvc.CancelRequested
+		status = processdomain.CancelStatusRequested
 	}
-	return &processsvc.CancelReceipt{Handle: n.Handle(), Status: status}, nil
+	return &client.CancelReceipt{Handle: n.Handle(), Status: status}, nil
 }
 
 func processWireFixture(t *testing.T) (*computerConnector, *connectorProcessJournalDouble, *processWireNative, wire.ComputerConnectorOpen) {
@@ -418,7 +418,7 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 			}
 			preparations := 0
-			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processsvc.Invocation) (processsvc.Selected, error) {
+			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processsvc.Invocation) (client.Selected, error) {
 				preparations++
 				return nil, tc.err
 			}
@@ -488,7 +488,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations().dependencies.Repository = publisher
 	processWireStarted(t, s)
-	child.terminal, child.cancelStatus = true, processsvc.AlreadyTerminal
+	child.terminal, child.cancelStatus = true, processdomain.CancelStatusAlreadyTerminal
 	out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-reap", processWireCancel(t, s))
 	var cancelled wire.ComputerConnectorProcessCancelled
 	if out.Status != "ok" || json.Unmarshal(out.Data, &cancelled) != nil || cancelled.Status != "already_terminal" || child.cancels != 1 {
@@ -504,7 +504,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	done := processCollectionDone(s, "wire-process")
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.Commands().DrainProcesses(context.Background()) != nil {
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processdomain.CleanupConfirmed || s.Commands().DrainProcesses(context.Background()) != nil {
 		t.Fatal("original exit and cleanup did not close the operation exactly once")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-publication", processWireCancel(t, s)); out.Status != "refused" || child.cancels != 1 || publisher.publishes != 1 {

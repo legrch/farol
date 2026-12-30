@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -32,11 +33,11 @@ import (
 // terminal observations below are values, never observations of a real child.
 // Known Close/reopen is not app, authority, execution, external-effect, recovery
 // or power-loss proof. No engine, ordinary Dev, HOME or installed profile is used.
-func nativeTerminalValue(scope processsvc.ConnectorReservationScope, intent processsvc.Intent, stdout, stderr []byte) processsvc.TerminalResult {
+func nativeTerminalValue(scope processdomain.ConnectorScope, intent processdomain.Intent, stdout, stderr []byte) processsvc.TerminalResult {
 	code := 7
 	return processsvc.TerminalResult{Scope: scope, Intent: intent, Observation: processsvc.Observation{
-		Handle: "terminal-fixture", Root: processsvc.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupConfirmed, OutputDrained: true,
+		Handle: "terminal-fixture", Root: processdomain.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
 		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 	}}
@@ -239,7 +240,7 @@ func TestNativeProcessTerminalPersistsAcrossKnownClose(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root, scope, intent := nativeProcessFixture(t)
 			r := openProcessRepository(t, root)
-			reserveProcess(t, r, scope, intent, processsvc.Reserved)
+			reserveProcess(t, r, scope, intent, repo.Reserved)
 			reserved, parent := processRecord(t, root)
 			output := make([]byte, test.stdout+test.stderr)
 			for index := range output {
@@ -293,7 +294,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 	// Independent root; damage only this test's records after a known Close.
 	root, scope, intent := nativeProcessFixture(t)
 	r := openProcessRepository(t, root)
-	reserveProcess(t, r, scope, intent, processsvc.Reserved)
+	reserveProcess(t, r, scope, intent, repo.Reserved)
 	reserved, parent := processRecord(t, root)
 	want := nativeTerminalValue(scope, intent, []byte{0, 255, 128}, []byte{254, 0})
 	if _, err := r.PublishProcessTerminal(context.Background(), want); err != nil {
@@ -326,7 +327,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 // Real disposable storage only. Host/consent/execution identities are
 // fixtures; no child process, shell, app, provider or execution permission exists.
 // A second Repository lifetime follows a known Close, not recovery from a crash.
-func nativeProcessFixture(t *testing.T) (repository.Root, processsvc.ConnectorReservationScope, processsvc.Intent) {
+func nativeProcessFixture(t *testing.T) (repository.Root, processdomain.ConnectorScope, processdomain.Intent) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -356,12 +357,12 @@ func nativeProcessFixture(t *testing.T) (repository.Root, processsvc.ConnectorRe
 	device, _ := strconv.ParseUint(id.Device, 10, 64)
 	inode, _ := strconv.ParseUint(id.Inode, 10, 64)
 	binding := repository.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
-	scope := processsvc.ConnectorReservationScope{
+	scope := processdomain.ConnectorScope{
 		Host:    connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
 		OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 3, Generation: 1, CallID: "call",
 	}
 	workspace := filepath.Join(root, "workspace")
-	intent := processsvc.Intent{OperationID: "operation",
+	intent := processdomain.Intent{OperationID: "operation",
 		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
 		Deadline: time.Unix(1700000000, 123456789),
@@ -383,7 +384,7 @@ func openProcessRepository(t *testing.T, root repository.Root) *repository.Repos
 	return r
 }
 
-func reserveProcess(t *testing.T, r *repository.Repository, scope processsvc.ConnectorReservationScope, intent processsvc.Intent, want processsvc.ReservationStatus) {
+func reserveProcess(t *testing.T, r *repository.Repository, scope processdomain.ConnectorScope, intent processdomain.Intent, want repo.ReservationStatus) {
 	t.Helper()
 	selected, err := r.ConnectorProcessReservation(scope)
 	if err != nil {
@@ -416,7 +417,7 @@ func processRecord(t *testing.T, root repository.Root) ([]byte, string) {
 func TestNativeConnectorProcessReservationPersistsAcrossKnownClose(t *testing.T) {
 	root, scope, intent := nativeProcessFixture(t)
 	r := openProcessRepository(t, root)
-	reserveProcess(t, r, scope, intent, processsvc.Reserved)
+	reserveProcess(t, r, scope, intent, repo.Reserved)
 	original, name := processRecord(t, root)
 	// Independent published operation-key formula: changing the action must not
 	// provide another namespace for the same external connector operation.
@@ -431,12 +432,12 @@ func TestNativeConnectorProcessReservationPersistsAcrossKnownClose(t *testing.T)
 	if json.Unmarshal(original, &envelope) != nil || envelope.Version != 4 || envelope.Kind != "workspace_connector_process" {
 		t.Fatal("record is not the explicit process reservation format")
 	}
-	reserveProcess(t, r, scope, intent, processsvc.Existing)
+	reserveProcess(t, r, scope, intent, repo.Existing)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
 	next := openProcessRepository(t, root)
-	reserveProcess(t, next, scope, intent, processsvc.Existing)
+	reserveProcess(t, next, scope, intent, repo.Existing)
 	changed := scope
 	changed.Host.BackendGeneration = "successor-backend"
 	selected, err := next.ConnectorProcessReservation(changed)
@@ -468,7 +469,7 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 				t.Fatal(err)
 			}
 			if first == "process" {
-				reserveProcess(t, r, scope, intent, processsvc.Reserved)
+				reserveProcess(t, r, scope, intent, repo.Reserved)
 			} else {
 				admitted, err := r.Admit(context.Background(), state)
 				if err != nil || admitted.Status != repo.MutationAdmitted {

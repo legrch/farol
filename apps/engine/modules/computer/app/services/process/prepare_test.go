@@ -39,7 +39,7 @@ type preparerDouble struct {
 func (p *preparerDouble) MatchesPolicy(port.AccessSnapshot) bool { return !p.changed }
 
 func (p *preparerDouble) Scope() client.Scope { return p.scope }
-func (p *preparerDouble) Prepare(_ context.Context, v Invocation) (Selected, error) {
+func (p *preparerDouble) Prepare(_ context.Context, v Invocation) (client.Selected, error) {
 	if p.e.inCallback {
 		panic("preparation under owner gate")
 	}

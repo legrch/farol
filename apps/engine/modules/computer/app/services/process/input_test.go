@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type pipeDouble struct {
@@ -75,7 +76,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		h.d.Journal = publisher
 		h.c = NewConnector(h.d)
 		entered, ack, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		pipe.mutate = func(_ int, o *Observation) { o.Supervisor = SupervisorExited }
+		pipe.mutate = func(_ int, o *Observation) { o.Supervisor = processdomain.SupervisorExited }
 		pipe.stdout = []byte("kept")
 		p.auditOnce = nil
 		pipe.delay = func() { close(entered); <-ack }

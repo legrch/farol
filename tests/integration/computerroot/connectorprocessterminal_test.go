@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -65,7 +67,7 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 		return "", errors.New("publication under current host gate")
 	}
 	p.publishes++
-	if !processsvc.ValidTerminalResult(result) || result.Intent != p.intent || result.Scope != p.scope {
+	if !result.Valid() || result.Intent != p.intent || result.Scope != p.scope {
 		return "", errors.New("crossed original result")
 	}
 	copy := result.Clone()
@@ -91,13 +93,13 @@ func publishedIdentity(result *processsvc.TerminalResult) mutation.Identity {
 		OwnerID: result.Scope.OwnerID, ProfileID: result.Scope.Host.ProfileID, ComputerID: result.Scope.ComputerID}
 }
 
-func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
 	result, err := p.LoadProcessTerminal(ctx, id)
 	return p.output(result, err, publication, chunks)
 }
 
 // output cuts the chunks out of a loaded result published with this digest.
-func (p *connectorProcessPublisherDouble) output(result *processsvc.TerminalResult, err error, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+func (p *connectorProcessPublisherDouble) output(result *processsvc.TerminalResult, err error, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
 	if err != nil || result == nil || publication != p.digest {
 		return nil, errors.Join(err, errors.New("no such output"))
 	}
@@ -228,7 +230,7 @@ func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, i
 	return result, err
 }
 
-func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
 	result, err := d.LoadProcessTerminal(ctx, id)
 	return d.output(result, err, publication, chunks)
 }
@@ -356,7 +358,7 @@ type connectorProcessRealStore struct {
 	journal *connectorProcessJournalDouble
 }
 
-func (s connectorProcessRealStore) ConnectorProcessReservation(scope processsvc.ConnectorReservationScope) (processsvc.Reservation, error) {
+func (s connectorProcessRealStore) ConnectorProcessReservation(scope processdomain.ConnectorScope) (processsvc.Reservation, error) {
 	inner, err := s.Repository.ConnectorProcessReservation(scope)
 	s.journal.scope = scope
 	return connectorProcessRealReservation{inner, s.journal}, err
@@ -367,7 +369,7 @@ type connectorProcessRealReservation struct {
 	journal *connectorProcessJournalDouble
 }
 
-func (r connectorProcessRealReservation) Reserve(ctx context.Context, intent processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (r connectorProcessRealReservation) Reserve(ctx context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
 	r.journal.reserves++
 	r.journal.intent = intent
 	return r.inner.Reserve(ctx, intent)
@@ -441,15 +443,15 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	// filter sees the smaller one.
 	stdout, stderr := numbered("alpha", 150_000), numbered("omega", 60_000)
 	child.terminal = true
-	child.paged = func(window processsvc.Window) (*processsvc.Observation, error) {
+	child.paged = func(window client.Window) (*processsvc.Observation, error) {
 		page := func(data []byte, from uint64) ([]byte, uint64) {
 			from = min(from, uint64(len(data)))
 			to := min(from+processdomain.WindowBytes, uint64(len(data)))
 			return bytes.Clone(data[from:to]), to
 		}
 		code := 7
-		out := &processsvc.Observation{Handle: child.Handle(), Root: processsvc.RootExited, Waited: true, ExitCode: &code,
-			GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupConfirmed, OutputDrained: true,
+		out := &processsvc.Observation{Handle: child.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
+			GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 			StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset, StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr))}
 		out.Stdout, out.StdoutNext = page(stdout, window.StdoutOffset)
 		out.Stderr, out.StderrNext = page(stderr, window.StderrOffset)

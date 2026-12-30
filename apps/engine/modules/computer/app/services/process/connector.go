@@ -12,10 +12,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// ConnectorReservationScope is the original provenance of a connector
-// process, selected by trusted root; it grants no authority.
-type ConnectorReservationScope = processdomain.ConnectorScope
-
 // ConnectorReadScope is current constructor-only correlation. It contains no
 // original operation identity. Different host/admission lifetimes are allowed;
 // owner/profile/computer and the original physical workspace must still match.
@@ -49,7 +45,7 @@ func validConnectorReadScope(s ConnectorReadScope) bool {
 		digest.Valid(h.LaunchDigest) && h.ConnectorGeneration > 0 && s.ComputerGeneration <= 9007199254740991
 }
 
-func connectorLease(selected ConnectorReservationScope, lease Execution) (*connectorExecution, error) {
+func connectorLease(selected processdomain.ConnectorScope, lease Execution) (*connectorExecution, error) {
 	if lease == nil || !validConnectorReadScope(ConnectorReadScope{ConnectionID: selected.ConnectionID, Host: selected.Host, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID, ComputerGeneration: selected.ComputerGeneration}) ||
 		!identifier(selected.CallID) || len(selected.CallID) > 120 {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
@@ -64,7 +60,7 @@ func connectorLease(selected ConnectorReservationScope, lease Execution) (*conne
 // NewForConnector captures original provenance before Dispatch. Trusted root must
 // supply the SAME scope to the existing reservation adapter and this constructor.
 // There is no setter, restore path, new journal or retrospective identity binding.
-func NewForConnector(operationID string, selected ConnectorReservationScope, lease Execution, prepared Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func NewForConnector(operationID string, selected processdomain.ConnectorScope, lease Execution, prepared client.Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	bound, err := connectorLease(selected, lease)
 	if err != nil {
 		return nil, err
@@ -81,7 +77,7 @@ func NewForConnector(operationID string, selected ConnectorReservationScope, lea
 // This wrapper never admits, renews or changes the captured execution deadline.
 type connectorExecution struct {
 	Execution
-	selected ConnectorReservationScope
+	selected processdomain.ConnectorScope
 	binding  authority.Binding
 	deadline time.Time
 }

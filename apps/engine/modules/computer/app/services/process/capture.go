@@ -3,22 +3,23 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// CaptureOwnedTerminalCommand retains the one completed child's output.
-type CaptureOwnedTerminalCommand struct{}
+// captureOwnedTerminalCommand retains the one completed child's output.
+type captureOwnedTerminalCommand struct{}
 
-// CaptureOwnedTerminalResult is the complete bounded result.
-type CaptureOwnedTerminalResult struct{ Terminal TerminalResult }
+// captureOwnedTerminalResult is the complete bounded result.
+type captureOwnedTerminalResult struct{ Terminal TerminalResult }
 
-// CaptureOwnedTerminal is INTERNAL retention of an already-owned connector
+// captureOwnedTerminal is INTERNAL retention of an already-owned connector
 // result, never a public read/disclosure API. Completion notification is required
 // before bounded reads of the SAME child. Expired/closed execution does not lose
 // result facts, including unverified cleanup after known supervisor exit, but no
 // admission, renewal, workspace probe or effect is allowed.
 // Root must serialize publication/cancel and retain its single publication attempt.
-func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTerminalCommand) (*CaptureOwnedTerminalResult, error) {
+func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTerminalCommand) (*captureOwnedTerminalResult, error) {
 	if s == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -35,7 +36,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 	}
 	var captured *Observation
 	var stdout, stderr []byte
-	w := Window{}
+	w := client.Window{}
 	for page := 0; page < maximumTerminalPages; page++ {
 		if err := s.ownedCaptureCurrent(ctx, selected); err != nil {
 			return nil, err
@@ -54,8 +55,8 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 		if err := s.ownedCaptureCurrent(ctx, selected); err != nil {
 			return nil, err
 		}
-		if !validObservation(observed, selected.handle, w) || observed.Root != RootExited ||
-			observed.Completed() == Unknown {
+		if !validObservation(observed, selected.handle, w) || observed.Root != processdomain.RootExited ||
+			observed.Completed() == processdomain.Unknown {
 			return nil, s.terminalCaptureUnknown()
 		}
 		if captured == nil {
@@ -76,7 +77,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 			captured.StdoutOffset, captured.StderrOffset = 0, 0
 			captured.StdoutNext, captured.StderrNext = uint64(len(stdout)), uint64(len(stderr))
 			result := TerminalResult{Scope: *selected.connector, Intent: selected.intent, Observation: *captured}
-			if !ValidTerminalResult(result) {
+			if !result.Valid() {
 				return nil, s.terminalCaptureUnknown()
 			}
 			s.gate.Lock()
@@ -88,12 +89,12 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 			if err != nil {
 				return nil, err
 			}
-			return &CaptureOwnedTerminalResult{Terminal: result}, nil
+			return &captureOwnedTerminalResult{Terminal: result}, nil
 		}
 		if len(observed.Stdout) == 0 && len(observed.Stderr) == 0 {
 			return nil, s.terminalCaptureUnknown()
 		}
-		w = Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
+		w = client.Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
 	}
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func cancelFixture(t *testing.T) (*connectorHarness, *Attempt, CancelCommand) {
@@ -28,7 +30,7 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
 	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
-	if err != nil || out.Response.Status != CancelRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+	if err != nil || out.Response.Status != processdomain.CancelStatusRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
 		t.Fatal("current cancel", out, err)
 	}
 }
@@ -53,7 +55,7 @@ func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
-	result := TerminalResult{Scope: connectorScopeDouble(), Intent: Intent{OperationID: "operation"}}
+	result := TerminalResult{Scope: connectorScopeDouble(), Intent: processdomain.Intent{OperationID: "operation"}}
 	Edit(p, func(f *Fixture) { f.Result, f.Publication = &result, "digest" })
 	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 {
 		t.Fatal("an invalid retained result was controlled", f)

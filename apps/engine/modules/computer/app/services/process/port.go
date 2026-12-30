@@ -18,35 +18,12 @@ import (
 // The launch types live in the launch ports and the domain; these names stay for
 // the process owners and the content-pinned producers that use them.
 type (
-	Execution       = capability.Execution
-	Seal            = processdomain.Seal
-	OutputChunk     = processdomain.OutputChunk
-	Prepared        = client.Prepared
-	RootState       = processdomain.RootState
-	Cleanup         = processdomain.Cleanup
-	SupervisorState = processdomain.SupervisorState
-	Window          = client.Window
-	Observation     = processdomain.Observation
-	CancelStatus    = processdomain.CancelStatus
-	CancelReceipt   = client.CancelReceipt
-	Child           = client.Child
-	Invocation      = processdomain.Invocation
-	Selected        = client.Selected
-	policyBound     = client.PolicyBound
-)
-
-const (
-	RootRunning       = processdomain.RootRunning
-	RootExited        = processdomain.RootExited
-	CleanupPending    = processdomain.CleanupPending
-	CleanupConfirmed  = processdomain.CleanupConfirmed
-	CleanupUnverified = processdomain.CleanupUnverified
-	SupervisorRunning = processdomain.SupervisorRunning
-	SupervisorExited  = processdomain.SupervisorExited
-	SupervisorUnknown = processdomain.SupervisorUnknown
-	CancelRequested   = processdomain.CancelStatusRequested
-	AlreadyTerminal   = processdomain.CancelStatusAlreadyTerminal
-	cancelUnknown     = processdomain.CancelStatusUnknown
+	Execution    = capability.Execution
+	Seal         = processdomain.Seal
+	Observation  = processdomain.Observation
+	CancelStatus = processdomain.CancelStatus
+	Invocation   = processdomain.Invocation
+	policyBound  = client.PolicyBound
 )
 
 type Gate interface {
@@ -54,16 +31,6 @@ type Gate interface {
 	Unlock()
 }
 
-// The launch intent and its reservation live in the domain and the journal
-// port, which the repository that publishes them shares.
-type (
-	Intent             = processdomain.Intent
-	ReservationStatus  = repo.ReservationStatus
-	ReservationReceipt = repo.ProcessReceipt
-	Reservation        = repo.ProcessReservation
-)
-
-const (
-	Reserved = repo.Reserved
-	Existing = repo.Existing
-)
+// The reservation of a launch belongs to the journal port, which the repository
+// that publishes it shares.
+type Reservation = repo.ProcessReservation

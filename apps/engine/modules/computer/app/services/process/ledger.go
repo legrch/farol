@@ -103,8 +103,8 @@ func (p *Attempt) Process() ledger.Process {
 		facts.Collection = p.collectionDone
 	}
 	if r := p.execution.Result; r != nil {
-		facts.GroupConfirmed = r.Observation.GroupCleanup == CleanupConfirmed
-		facts.DescendantConfirmed = r.Observation.DescendantCleanup == CleanupConfirmed
+		facts.GroupConfirmed = r.Observation.GroupCleanup == process.CleanupConfirmed
+		facts.DescendantConfirmed = r.Observation.DescendantCleanup == process.CleanupConfirmed
 		facts.Write = r.Intent.Seal.Write
 	}
 	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.execution.Unacknowledged() || p.collectionDone == nil {

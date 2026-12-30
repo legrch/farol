@@ -118,7 +118,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 
 func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) processsvc.Selection {
 	t.Helper()
-	return func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		var snapshot port.AccessSnapshot
 		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v port.AccessSnapshot) error { snapshot = v; return nil })
 		if err != nil {
@@ -156,7 +156,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	on := processsvc.For(s.Runs(), next, nil)
 	handle := out.Response.Handle
 	list, err := on.List(ctx, processsvc.ListQuery{})
-	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != processsvc.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
+	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != process.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
 		t.Fatal("resume", list, err)
 	}
 	if _, err := on.Input(ctx, processsvc.InputCommand{OperationID: "job", Handle: handle, InputOperationID: "write", Text: "hello\n"}); err != nil {

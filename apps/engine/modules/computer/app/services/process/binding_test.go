@@ -199,7 +199,7 @@ func (timersDouble) Ticker(time.Duration) (<-chan time.Time, func()) {
 // the reservation it was given, and publishes nothing.
 type journalDouble struct{ reservation Reservation }
 
-func (j *journalDouble) ConnectorProcessReservation(ConnectorReservationScope) (Reservation, error) {
+func (j *journalDouble) ConnectorProcessReservation(process.ConnectorScope) (Reservation, error) {
 	if j.reservation == nil {
 		return nil, errors.New("no reservation")
 	}
@@ -214,7 +214,7 @@ func (j *journalDouble) LoadProcessTerminal(context.Context, mutation.Identity) 
 	return nil, nil
 }
 
-func (j *journalDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error) {
+func (j *journalDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 

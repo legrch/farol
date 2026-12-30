@@ -3,6 +3,8 @@ package process
 import (
 	"errors"
 	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
@@ -31,7 +33,7 @@ func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
 // The staging facts an attempt reports are its retained state, read as is.
 func TestAttemptProcessStagingFacts(t *testing.T) {
 	done := make(chan struct{})
-	result := &TerminalResult{Intent: Intent{Seal: Seal{Write: true}}, Observation: Observation{GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified}}
+	result := &TerminalResult{Intent: processdomain.Intent{Seal: Seal{Write: true}}, Observation: Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
 	got := Fixture{Result: result, Publication: "durable", CollectionDone: done, CancelUnknown: true, CollectionErr: errors.New("lost")}.Attempt().Process()
 	if !got.Result || got.Service || !got.Published || !got.CollectionFailed || !got.CancelUnknown || !got.GroupConfirmed || got.DescendantConfirmed || !got.Write || got.Collection != (<-chan struct{})(done) || !got.Unknown {
 		t.Fatal("staging facts misread", got)

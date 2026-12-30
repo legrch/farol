@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // storedOutputDouble answers every chunk read with the same stored bytes.
@@ -15,7 +16,7 @@ type storedOutputDouble struct {
 	loads  int
 }
 
-func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error) {
+func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
 	s.loads++
 	return [][]byte{s.stored}, nil
 }

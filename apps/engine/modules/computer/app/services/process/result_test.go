@@ -4,29 +4,31 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Controlled original-child observations, not native supervisor qualification.
 func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T) {
 	f := newOwnedFixture(t, []byte("output"), []byte("diagnostic"), true)
-	supervisor := SupervisorRunning
+	supervisor := processdomain.SupervisorRunning
 	f.child.mutate = func(_ int, o *Observation) {
 		o.Supervisor = supervisor
-		o.GroupCleanup, o.DescendantCleanup = CleanupUnverified, CleanupUnverified
+		o.GroupCleanup, o.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	}
 	read, err := f.s.Output(context.Background(), OutputCommand{Handle: f.child.handle})
-	if err != nil || read.State != Running || f.s.uncertain || f.s.terminal || read.Observation.Root != RootExited || read.Observation.ExitCode == nil {
+	if err != nil || read.State != processdomain.Running || f.s.uncertain || f.s.terminal || read.Observation.Root != processdomain.RootExited || read.Observation.ExitCode == nil {
 		t.Fatal("pending supervisor either claimed completion or poisoned original observation", read, err)
 	}
-	supervisor = SupervisorExited
+	supervisor = processdomain.SupervisorExited
 	completeOwned(t, f)
 	// Internal retention requires neither renewal nor current READ disclosure.
 	f.clock.now = f.clock.now.Add(time.Minute)
 	f.lease.closed = true
 	result, err := f.s.capture(context.Background())
-	if err != nil || ResultState(*result) != Exited || string(result.Observation.Stdout) != "output" ||
-		result.Observation.Supervisor != SupervisorExited || result.Observation.GroupCleanup != CleanupUnverified ||
-		result.Observation.DescendantCleanup != CleanupUnverified || !f.s.terminal {
+	if err != nil || result.State() != processdomain.Exited || string(result.Observation.Stdout) != "output" ||
+		result.Observation.Supervisor != processdomain.SupervisorExited || result.Observation.GroupCleanup != processdomain.CleanupUnverified ||
+		result.Observation.DescendantCleanup != processdomain.CleanupUnverified || !f.s.terminal {
 		t.Fatal("known root result lost or cleanup promoted", result, err)
 	}
 	if f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 || f.child.cancels != 0 {
@@ -42,21 +44,21 @@ func TestSupervisedResultDoesNotClearUnknownOrIncompleteOwnership(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			f := newOwnedFixture(t, []byte("output"), nil, true)
 			f.child.mutate = func(_ int, o *Observation) {
-				o.Supervisor = SupervisorExited
-				o.GroupCleanup, o.DescendantCleanup = CleanupUnverified, CleanupUnverified
+				o.Supervisor = processdomain.SupervisorExited
+				o.GroupCleanup, o.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 				switch name {
 				case "legacy":
 					o.Supervisor = ""
 				case "running":
-					o.Supervisor = SupervisorRunning
+					o.Supervisor = processdomain.SupervisorRunning
 				case "unknown":
-					o.Supervisor = SupervisorUnknown
+					o.Supervisor = processdomain.SupervisorUnknown
 				case "undrained":
 					o.OutputDrained = false
 				case "running-root":
-					o.Root, o.Waited, o.ExitCode = RootRunning, false, nil
+					o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil
 				case "pending-cleanup":
-					o.GroupCleanup = CleanupPending
+					o.GroupCleanup = processdomain.CleanupPending
 				}
 			}
 			if name == "prior-unknown" {

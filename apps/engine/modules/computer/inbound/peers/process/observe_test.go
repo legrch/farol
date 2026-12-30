@@ -83,7 +83,7 @@ func connectorContractDouble(t *testing.T) (*Contract, *connectorContractReadDou
 	p := &observationPrepared{seal: preparedValues.seal, child: &observationChild{}}
 	j := &preparationReservation{}
 	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}
-	scope := processsvc.ConnectorReservationScope{Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 1, Generation: 3}
+	scope := processdomain.ConnectorScope{Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 1, Generation: 3}
 	s, err := processsvc.NewForConnector("op", scope, lease, p, j, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)

@@ -48,7 +48,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 	case <-c.d.Lifetime.Done():
 		return
 	}
-	kept := &released{publication: publication, state: ResultState(result),
+	kept := &released{publication: publication, state: result.State(),
 		stdout: processdomain.ChunkDigests(result.Observation.Stdout), stderr: processdomain.ChunkDigests(result.Observation.Stderr)}
 	kept.audit, kept.observed = processdomain.ProjectTerminalAudit(result)
 	facts := result

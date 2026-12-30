@@ -71,7 +71,7 @@ func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlo
 func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
 	var selected processsvc.Selection
 	if selectLaunch != nil {
-		selected = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
+		selected = func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 			prepared, workspace, err := selectLaunch(ctx, lease)
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
@@ -140,8 +140,8 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 // No child, filesystem, socket, provider, native qualification or MCP is used.
 type connectorProcessJournalDouble struct {
 	*chatMutationJournal
-	scope       processsvc.ConnectorReservationScope
-	intent      processsvc.Intent
+	scope       process.ConnectorScope
+	intent      process.Intent
 	selections  int
 	reserves    int
 	reserveFail bool
@@ -162,13 +162,13 @@ func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutati
 	return nil, nil
 }
 
-func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope processsvc.ConnectorReservationScope) (processsvc.Reservation, error) {
+func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (processsvc.Reservation, error) {
 	j.selections++
 	j.scope = scope
 	return j, nil
 }
 
-func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*computerrepo.ProcessReceipt, error) {
 	j.reserves++
 	j.intent = intent
 	if j.reserveFail {
@@ -178,9 +178,9 @@ func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent proces
 		return nil, errors.Join(errors.New("controlled binding mismatch"), computerrepo.ErrOperationRecorded)
 	}
 	if j.recorded {
-		return &processsvc.ReservationReceipt{Status: processsvc.Existing, Intent: intent}, nil
+		return &computerrepo.ProcessReceipt{Status: computerrepo.Existing, Intent: intent}, nil
 	}
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: intent}, nil
+	return &computerrepo.ProcessReceipt{Status: computerrepo.Reserved, Intent: intent}, nil
 }
 
 type connectorProcessNativeDouble struct {
@@ -198,7 +198,7 @@ type connectorProcessNativeDouble struct {
 	readErr       error
 	terminal      bool
 	terminalCode  *int
-	supervisor    processsvc.SupervisorState
+	supervisor    process.SupervisorState
 	groupGone     bool
 	completed     chan struct{}
 	completionErr error
@@ -209,7 +209,7 @@ type connectorProcessNativeDouble struct {
 	stderrData  []byte
 	// paged, when set, is the whole Read: a child that answers in windows and
 	// may be read while the root is busy.
-	paged func(processsvc.Window) (*processsvc.Observation, error)
+	paged func(client.Window) (*processsvc.Observation, error)
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
@@ -222,7 +222,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -234,7 +234,7 @@ func (n *connectorProcessNativeDouble) Seal() processsvc.Seal { return n.seal }
 
 func (n *connectorProcessNativeDouble) Handle() string { return "retained-child" }
 
-func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client.Spawn) (processsvc.Child, error) {
+func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	if n.journal.reserves != 1 || !request.Deadline.Equal(n.journal.intent.Deadline) {
 		return nil, &process.NativeFailure{Unknown: true}
 	}
@@ -283,7 +283,7 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*clien
 	return &client.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
 }
 
-func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc.Window) (*processsvc.Observation, error) {
+func (n *connectorProcessNativeDouble) Read(_ context.Context, window client.Window) (*processsvc.Observation, error) {
 	if n.paged != nil {
 		return n.paged(window)
 	}
@@ -304,7 +304,7 @@ func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc
 	if stderr == nil {
 		stderr = []byte("err")
 	}
-	out := &processsvc.Observation{Handle: n.Handle(), Root: processsvc.RootRunning, GroupCleanup: processsvc.CleanupPending, DescendantCleanup: processsvc.CleanupPending,
+	out := &processsvc.Observation{Handle: n.Handle(), Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending,
 		Stdout: stdout, Stderr: stderr, StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset,
 		StdoutNext: window.StdoutOffset + uint64(len(stdout)), StderrNext: window.StderrOffset + uint64(len(stderr)), StdoutBytes: window.StdoutOffset + uint64(len(stdout)), StderrBytes: window.StderrOffset + uint64(len(stderr))}
 	if n.terminal {
@@ -312,20 +312,20 @@ func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc
 		if n.terminalCode != nil {
 			code = *n.terminalCode
 		}
-		out.Root, out.Waited, out.ExitCode = processsvc.RootExited, true, &code
-		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = processsvc.CleanupConfirmed, processsvc.CleanupConfirmed, true
+		out.Root, out.Waited, out.ExitCode = process.RootExited, true, &code
+		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = process.CleanupConfirmed, process.CleanupConfirmed, true
 	}
 	if n.supervisor != "" {
 		out.Supervisor = n.supervisor
-		out.GroupCleanup, out.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+		out.GroupCleanup, out.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 		if n.groupGone {
-			out.GroupCleanup = processsvc.CleanupConfirmed
+			out.GroupCleanup = process.CleanupConfirmed
 		}
 	}
 	return out, nil
 }
 
-func (n *connectorProcessNativeDouble) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
+func (n *connectorProcessNativeDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
 	return nil, errors.New("observation must never cancel")
 }
 
@@ -384,7 +384,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, client.ObservationWorkspace, error) {
+		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -524,7 +524,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -662,7 +662,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, processsvc.Execution) (processsvc.Prepared, client.ObservationWorkspace, error) {
+			selection := func(context.Context, processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)

@@ -10,8 +10,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Independent DTO mapping to the actual service with fake owner/preparer ports.
@@ -36,19 +38,19 @@ func (l *preparationLease) WithSnapshot(_ context.Context, _ string, f func(port
 
 type preparationReservation struct{ calls int }
 
-func (j *preparationReservation) Reserve(_ context.Context, i processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (j *preparationReservation) Reserve(_ context.Context, i processdomain.Intent) (*repo.ProcessReceipt, error) {
 	j.calls++
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: i}, nil
+	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: i}, nil
 }
 
 type preparationChild struct{}
 
 func (preparationChild) Handle() string { return "child" }
-func (preparationChild) Read(_ context.Context, w processsvc.Window) (*processsvc.Observation, error) {
-	return &processsvc.Observation{Handle: "child", Root: processsvc.RootRunning, GroupCleanup: processsvc.CleanupPending, DescendantCleanup: processsvc.CleanupPending, StdoutOffset: w.StdoutOffset, StdoutNext: w.StdoutOffset, StderrOffset: w.StderrOffset, StderrNext: w.StderrOffset}, nil
+func (preparationChild) Read(_ context.Context, w client.Window) (*processsvc.Observation, error) {
+	return &processsvc.Observation{Handle: "child", Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending, StdoutOffset: w.StdoutOffset, StdoutNext: w.StdoutOffset, StderrOffset: w.StderrOffset, StderrNext: w.StderrOffset}, nil
 }
-func (preparationChild) Cancel(context.Context) (*processsvc.CancelReceipt, error) {
-	return &processsvc.CancelReceipt{Handle: "child", Status: processsvc.CancelRequested}, nil
+func (preparationChild) Cancel(context.Context) (*client.CancelReceipt, error) {
+	return &client.CancelReceipt{Handle: "child", Status: processdomain.CancelStatusRequested}, nil
 }
 
 type preparationNative struct {
@@ -59,7 +61,7 @@ type preparationNative struct {
 }
 
 func (n *preparationNative) Scope() client.Scope { return n.scope }
-func (n *preparationNative) Prepare(_ context.Context, v processsvc.Invocation) (processsvc.Selected, error) {
+func (n *preparationNative) Prepare(_ context.Context, v processsvc.Invocation) (client.Selected, error) {
 	n.prepared++
 	n.captured = v.Clone()
 	if n.err != nil {
@@ -71,7 +73,7 @@ func (n *preparationNative) Invocation() processsvc.Invocation { return n.captur
 func (n *preparationNative) Seal() processsvc.Seal {
 	return processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: n.scope.WorkspaceID, Root: n.scope.Root, Cwd: n.scope.Cwd, RootIdentity: n.scope.RootIdentity, Write: n.scope.Write}
 }
-func (n *preparationNative) Spawn(ctx context.Context, r client.Spawn) (processsvc.Child, error) {
+func (n *preparationNative) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	n.spawned++
 	if err := r.Check(ctx); err != nil {
 		return nil, err
