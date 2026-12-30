@@ -49,9 +49,9 @@ func (c *Contract) Resolve(ctx context.Context, request ResolveRequest) (*Resolv
 	if c == nil || c.owner == nil || request.Select == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Resolve(ctx, app.ResolveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt), Digest: request.Digest,
-		Catalogue: func() (peer.IntentCatalogue, error) { return catalogue(request.Select), nil },
-		Valid:     func(intent.Capture) bool { return true }})
+	resolver := c.owner.For(func() (peer.IntentCatalogue, error) { return catalogue(request.Select), nil },
+		func(intent.Capture) bool { return true })
+	out, err := resolver.Resolve(ctx, app.ResolveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt), Digest: request.Digest})
 	if err != nil {
 		return nil, classified(err)
 	}

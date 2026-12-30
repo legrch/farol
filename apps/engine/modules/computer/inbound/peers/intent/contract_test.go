@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -16,9 +17,13 @@ var ctx = context.Background()
 
 // recorded is a labelled double of the read intent service.
 type recorded struct {
-	said any
-	err  error
+	catalogue func() (peer.IntentCatalogue, error)
+	valid     func(domain.Capture) bool
+	said      any
+	err       error
 }
+
+func (r *recorded) Available() bool { return r != nil }
 
 func (r *recorded) Admit(_ context.Context, cmd app.AdmitCommand) (*app.AdmitResult, error) {
 	r.said = cmd
@@ -28,8 +33,13 @@ func (r *recorded) Approve(_ context.Context, cmd app.ApproveCommand) (*app.Appr
 	r.said = cmd
 	return &app.ApproveResult{}, r.err
 }
+func (r *recorded) For(catalogue func() (peer.IntentCatalogue, error), valid func(domain.Capture) bool) app.Resolver {
+	r.catalogue, r.valid = catalogue, valid
+	return r
+}
+
 func (r *recorded) Resolve(_ context.Context, cmd app.ResolveCommand) (*app.ResolveResult, error) {
-	catalogue, err := cmd.Catalogue()
+	catalogue, err := r.catalogue()
 	if err != nil {
 		return nil, err
 	}
@@ -37,10 +47,9 @@ func (r *recorded) Resolve(_ context.Context, cmd app.ResolveCommand) (*app.Reso
 	if err != nil {
 		return nil, domain.Refusal(err.Error())
 	}
-	if !cmd.Valid(*out) {
+	if !r.valid(*out) {
 		return nil, errors.New("invalid")
 	}
-	cmd.Catalogue, cmd.Valid = nil, nil
 	r.said = cmd
 	return &app.ResolveResult{Capture: *out}, r.err
 }
@@ -131,7 +140,7 @@ func TestOnlyAKnownRefusalIsOne(t *testing.T) {
 
 func TestAnAbsentServiceRefusesEveryCall(t *testing.T) {
 	var none *Contract
-	for _, contract := range []*Contract{none, New((*app.Service)(nil))} {
+	for _, contract := range []*Contract{none, New(nil), New(app.Previews{})} {
 		for name, call := range every(contract) {
 			if err := call(); failure.Of(err) != failure.Refused {
 				t.Error(name, err)

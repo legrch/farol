@@ -100,8 +100,7 @@ func TestSettleAwaitsTheRenewalOfAnUnfinishedClose(t *testing.T) {
 	}
 	ctx, cancel := bounded()
 	defer cancel()
-	if _, err := h.service.Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
-		Acknowledge: func(string) (string, error) { return "", nil }}); err == nil {
+	if _, err := For(h.service, func(string) (string, error) { return "", nil }).Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}); err == nil {
 		t.Fatal("an unjoined renewal was told as closed")
 	}
 	again, stop := bounded()

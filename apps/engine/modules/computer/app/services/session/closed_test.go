@@ -369,8 +369,8 @@ func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 	} {
 		s, _ := started(t)
 		var digest string
-		sessions := &startSessions{open: openedAs(binding), onClose: func(cmd CloseCommand) (err error) {
-			digest, err = cmd.Acknowledge("settled")
+		sessions := &startSessions{open: openedAs(binding), onClose: func(acknowledge func(string) (string, error)) (err error) {
+			digest, err = acknowledge("settled")
 			return err
 		}}
 		s.Sessions = sessions
@@ -388,7 +388,6 @@ func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 			t.Fatal(name, closure, digest)
 		}
 		got := sessions.got[1].(CloseCommand)
-		got.Acknowledge = nil
 		want := CloseCommand{OperationID: "close-x", Binding: binding, OriginalStopParent: tc.order.OriginalStopParent,
 			Ordinary: tc.ordinary, OwnerStop: tc.ownerStop, OwnerID: "owner", ComputerID: "computer"}
 		if !reflect.DeepEqual(got, want) {
@@ -413,8 +412,8 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 	} {
 		s, _ := started(t)
 		sessions := &startSessions{open: openedAs(wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
-			RuntimeID: "runtime", ConnectorGeneration: "7"}), onClose: func(cmd CloseCommand) error {
-			if _, err := cmd.Acknowledge("settled"); err != nil {
+			RuntimeID: "runtime", ConnectorGeneration: "7"}), onClose: func(acknowledge func(string) (string, error)) error {
+			if _, err := acknowledge("settled"); err != nil {
 				return err
 			}
 			return refused

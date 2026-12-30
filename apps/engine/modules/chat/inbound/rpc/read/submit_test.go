@@ -59,7 +59,7 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 	broken.Selection.ModelID = strings.Repeat("m", 129)
 	invalid := captured()
 	invalid.Selection.ModelID = "\xff"
-	if !got.Valid(captured()) || got.Valid(broken) || got.Valid(invalid) {
+	if !owner.valid(captured()) || owner.valid(broken) || owner.valid(invalid) {
 		t.Fatal("validity")
 	}
 }

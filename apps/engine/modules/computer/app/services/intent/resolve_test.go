@@ -22,17 +22,20 @@ func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Captur
 	return &out, nil
 }
 
-func resolveCommand(w *world, r intent.Receipt) intentsvc.ResolveCommand {
-	return intentsvc.ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1},
-		Catalogue: func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
-		Valid:     func(intent.Capture) bool { return w.at("valid") == nil }}
+func resolver(w *world) intentsvc.Resolver {
+	return intentsvc.Previews{Service: w.service}.For(func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
+		func(intent.Capture) bool { return w.at("valid") == nil })
+}
+
+func resolveCommand(r intent.Receipt) intentsvc.ResolveCommand {
+	return intentsvc.ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1}}
 }
 
 // resolvedWorld is an approved preview with a resolved selection.
 func resolvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 	t.Helper()
 	w, receipt, approval := approvedWorld(t)
-	if _, err := w.service.Resolve(context.Background(), resolveCommand(w, receipt)); err != nil {
+	if _, err := resolver(w).Resolve(context.Background(), resolveCommand(receipt)); err != nil {
 		t.Fatal(err)
 	}
 	w.log = nil
@@ -42,19 +45,19 @@ func resolvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 func TestResolveCapturesOnceForTheApprovedAccount(t *testing.T) {
 	ctx := context.Background()
 	w, receipt, _ := approvedWorld(t)
-	out, err := w.service.Resolve(ctx, resolveCommand(w, receipt))
+	out, err := resolver(w).Resolve(ctx, resolveCommand(receipt))
 	if err != nil || out.Capture != capture {
 		t.Fatal(out, err)
 	}
 	w.order(t, "active", "catalogue", "resolve-principal", "claim", "valid", "active")
 	w.log = nil
-	again, err := w.service.Resolve(ctx, resolveCommand(w, receipt))
+	again, err := resolver(w).Resolve(ctx, resolveCommand(receipt))
 	if err != nil || again.Capture != capture || len(w.log) != 0 {
 		t.Fatal("replay reached a port", err, w.log)
 	}
-	changed := resolveCommand(w, receipt)
+	changed := resolveCommand(receipt)
 	changed.Digest = [32]byte{2}
-	if _, err = w.service.Resolve(ctx, changed); outcome(err) != "refused read_intent_selection_conflict" || len(w.log) != 0 {
+	if _, err = resolver(w).Resolve(ctx, changed); outcome(err) != "refused read_intent_selection_conflict" || len(w.log) != 0 {
 		t.Fatal(err, w.log)
 	}
 }
@@ -86,9 +89,9 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 	} {
 		w, receipt, _ := approvedWorld(t)
 		call, stop := context.WithCancel(ctx)
-		cmd := resolveCommand(w, receipt)
+		cmd := resolveCommand(receipt)
 		c.change(w, &cmd, stop)
-		out, err := w.service.Resolve(call, cmd)
+		out, err := resolver(w).Resolve(call, cmd)
 		stop()
 		if out != nil || outcome(err) != c.want || (w.logged("claim") != 0) != c.claimed || (w.poisoned != 0) != c.poisoned {
 			t.Fatal(name, out, outcome(err), w.log)
@@ -99,7 +102,7 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 func TestResolveNeedsALiveApproval(t *testing.T) {
 	ctx := context.Background()
 	w, receipt := admitted(t)
-	if _, err := w.service.Resolve(ctx, resolveCommand(w, receipt)); outcome(err) != "refused read_intent_account_not_approved" {
+	if _, err := resolver(w).Resolve(ctx, resolveCommand(receipt)); outcome(err) != "refused read_intent_account_not_approved" {
 		t.Fatal(err)
 	}
 	// Withdrawal refuses ahead of the exact replay.
@@ -107,7 +110,7 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	if _, err := w.service.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.service.Resolve(ctx, resolveCommand(w, receipt)); outcome(err) != "refused read_intent_account_not_approved" {
+	if _, err := resolver(w).Resolve(ctx, resolveCommand(receipt)); outcome(err) != "refused read_intent_account_not_approved" {
 		t.Fatal(err)
 	}
 }

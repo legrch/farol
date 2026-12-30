@@ -175,8 +175,8 @@ func (w *world) approve() error {
 }
 
 func (w *world) submit(saved bool) (*SubmitResult, error) {
-	return w.service.Submit(ctx, SubmitCommand{OperationID: "send", ID: id, Facts: task.Facts{Build: "now"}, Saved: saved, Confirmed: !w.unseen, Digest: [32]byte{7},
-		Policy: selection.TaskPolicy{DefaultHarness: "harness"}, Valid: func(selection.Capture) bool { return !w.wrong }})
+	return Submissions{Service: w.service}.For(func(selection.Capture) bool { return !w.wrong }).Submit(ctx, SubmitCommand{OperationID: "send", ID: id, Facts: task.Facts{Build: "now"}, Saved: saved, Confirmed: !w.unseen, Digest: [32]byte{7},
+		Policy: selection.TaskPolicy{DefaultHarness: "harness"}})
 }
 
 // previewed is a world with a preview, and approved one with its account too.

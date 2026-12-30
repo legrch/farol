@@ -25,7 +25,7 @@ type Owner interface {
 	Prepare(context.Context, service.PrepareCommand) (*service.PrepareResult, error)
 	Approve(context.Context, service.ApproveCommand) (*service.ApproveResult, error)
 	Discard(context.Context, service.DiscardCommand) (*service.DiscardResult, error)
-	Submit(context.Context, service.SubmitCommand) (*service.SubmitResult, error)
+	For(func(domainselection.Capture) bool) service.Submitter
 }
 
 // Mapping is how the adapters beside this one spell what they own. Composition
@@ -45,7 +45,9 @@ type Server struct {
 }
 
 // New returns the server over reads.
-func New(reads Owner, mapping Mapping) *Server { return &Server{reads, mapping} }
+func New(reads Owner, mapping Mapping) *Server {
+	return &Server{reads, mapping}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

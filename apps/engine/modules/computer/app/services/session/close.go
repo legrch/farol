@@ -12,10 +12,6 @@ import (
 // is a Close without a reason, the only kind that may retain its participant;
 // OwnerStop is a Close for an owner stop. OwnerID and ComputerID are recorded
 // in the closed origin.
-//
-// Acknowledge records the recovery disposition on the close's receipt and
-// returns the receipt's digest. It runs inside this admitted Close, so the
-// closed slot is never observable without it.
 type CloseCommand struct {
 	OperationID        string
 	Binding            wire.Binding
@@ -23,10 +19,9 @@ type CloseCommand struct {
 	Ordinary           bool
 	OwnerStop          bool
 	// ClientGone: nothing reads the endpoint's files again.
-	ClientGone  bool
-	OwnerID     string
-	ComputerID  string
-	Acknowledge func(recovery string) (digest string, err error)
+	ClientGone bool
+	OwnerID    string
+	ComputerID string
 }
 
 // CloseResult is the recovery disposition the acknowledgement carries.
@@ -34,19 +29,36 @@ type CloseResult struct {
 	Recovery string
 }
 
-// Close closes the current slot of exactly the given binding. An original
+// boundClose holds the receipt writer for this close alone.
+type boundClose struct {
+	sessions    StartSessions
+	acknowledge func(string) (string, error)
+}
+
+// For binds the receipt writer before admission. It records the recovery
+// disposition and returns the digest while the closed slot is still guarded.
+func For(s StartSessions, acknowledge func(string) (string, error)) boundClose {
+	return boundClose{s, acknowledge}
+}
+
+// Close applies the command with this call's receipt writer.
+func (c boundClose) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+	return c.sessions.close(ctx, cmd, c.acknowledge)
+}
+
+// close closes the current slot of exactly the given binding. An original
 // Stop Close is admitted only for the connector its parent recorded; an
 // ordinary Close unless an original Stop reads as pending. The operation ID is
 // claimed before any close IO; a failed close keeps the slot and its memoized
 // error, and every later Close returns that error without new IO.
-func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+func (s *Service[A]) close(ctx context.Context, cmd CloseCommand, acknowledge func(string) (string, error)) (*CloseResult, error) {
 	// Read before the wait: a ledger composed meanwhile is not the origin's.
 	ledger := s.home.Ledger()
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
 	defer s.admission.Leave()
-	if ctx.Err() != nil || cmd.Acknowledge == nil || s.current == nil || s.current.opened.Endpoint.Binding != cmd.Binding {
+	if ctx.Err() != nil || acknowledge == nil || s.current == nil || s.current.opened.Endpoint.Binding != cmd.Binding {
 		return nil, s.unavailable()
 	}
 	parent := cmd.OriginalStopParent
@@ -84,7 +96,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 		s.closed.Retired = true
 	}
 	disposition := s.recoveryDisposition(ctx, s.closed.Recovery(), false)
-	digest, err := cmd.Acknowledge(disposition)
+	digest, err := acknowledge(disposition)
 	if err != nil {
 		return nil, s.unavailable()
 	}

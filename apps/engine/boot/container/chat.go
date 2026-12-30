@@ -234,7 +234,7 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 	err = state(func(string) error {
 		owned, err = chatread.New(chatread.Dependencies{
 			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.New(intent.SHA256{}), Sender: turnSender{chat.Sender},
-			Intents: readintents.New(intentct.New(computer.intents), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
+			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		})
 		return err

@@ -9,24 +9,44 @@ import (
 )
 
 // ResolveCommand resolves one preview's model. Digest is that of the whole
-// request. Catalogue reads the host's configured models and Valid checks that a
-// capture can be returned; both run under the effects gate. Neither is an
-// account grant or a provider observation.
+// request.
 type ResolveCommand struct {
 	OperationID string
 	Receipt     intentdomain.Receipt
 	Digest      [32]byte
 	Request     intentdomain.Request
-	Catalogue   func() (peer.IntentCatalogue, error)
-	Valid       func(intentdomain.Capture) bool
 }
 
 // ResolveResult is the preview's one resolved selection.
 type ResolveResult struct{ Capture intentdomain.Capture }
 
+// Resolver captures a selection for one caller.
+type Resolver interface {
+	Resolve(context.Context, ResolveCommand) (*ResolveResult, error)
+}
+
+type resolution struct {
+	service   *Service
+	catalogue func() (peer.IntentCatalogue, error)
+	valid     func(intentdomain.Capture) bool
+}
+
+// Previews exposes the root's operations with per-call model resolution.
+type Previews struct{ *Service }
+
+// Available reports whether this root has an intent owner.
+func (p Previews) Available() bool { return p.Service != nil }
+
+// For binds the catalogue supplier and check to one resolution.
+// Both run under the effects gate.
+func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intentdomain.Capture) bool) Resolver {
+	return resolution{p.Service, catalogue, valid}
+}
+
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.
-func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) {
+func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) {
+	s := r.service
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil {
@@ -51,7 +71,7 @@ func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResu
 	if !s.deps.Root.Active(c.fence) {
 		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
 	}
-	catalogue, err := cmd.Catalogue()
+	catalogue, err := r.catalogue()
 	if err != nil {
 		return nil, intentdomain.Refusal("read_intent_selection_invalid")
 	}
@@ -66,7 +86,7 @@ func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResu
 		return nil, err
 	}
 	out := *capture
-	if !cmd.Valid(out) {
+	if !r.valid(out) {
 		return nil, intentdomain.Refusal("read_intent_selection_invalid")
 	}
 	// Retain the detached output and canonical request digest, not another full

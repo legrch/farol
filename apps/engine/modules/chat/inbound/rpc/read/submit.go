@@ -40,8 +40,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	cmd.Saved, cmd.Confirmed = in.GetSaved(), in.GetConfirmed()
 	cmd.Digest = sha256.Sum256(raw)
 	cmd.Request = domainselection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode}
-	cmd.Valid = s.answerable
-	out, err := s.reads.Submit(ctx, cmd)
+	out, err := s.reads.For(s.answerable).Submit(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

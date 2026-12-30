@@ -227,15 +227,15 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 }
 
 func (h *harness) close(operation string, change func(*CloseCommand)) (*CloseResult, error) {
-	cmd := CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer",
-		Acknowledge: func(recovery string) (string, error) {
-			h.calls.add("acknowledge %s", recovery)
-			return "digest-" + operation, nil
-		}}
+	cmd := CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer"}
+	acknowledge := func(recovery string) (string, error) {
+		h.calls.add("acknowledge %s", recovery)
+		return "digest-" + operation, nil
+	}
 	if change != nil {
 		change(&cmd)
 	}
-	return h.service.Close(context.Background(), cmd)
+	return For(h.service, acknowledge).Close(context.Background(), cmd)
 }
 
 func TestNewRefusesMissingDependencies(t *testing.T) {
