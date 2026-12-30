@@ -25,10 +25,13 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	if full && (in.GetAccess() != "full" || in.Write != nil) || !full && (in.Access != nil || in.Write == nil) {
 		return nil, authority.Fail("PROCESS_ACCESS_MISMATCH", "computer-policy")
 	}
+	if in.KeepStdinOpen != nil && !full || in.GetKeepStdinOpen() && in.Stdin != nil {
+		return nil, errRequest
+	}
 	if !authority.CommandCwd(in.GetRelativeCwd(), full) || !full && in.GetWorkspaceId() == "" || strings.ContainsRune(in.GetCommand(), 0) {
 		return nil, errRequest
 	}
-	request := process.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
+	request := process.ShellInput{KeepStdinOpen: in.GetKeepStdinOpen(), WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	out, err := processct.ConnectorShell(s.commands().Shell(ctx, service.ShellCommand{OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",

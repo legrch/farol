@@ -60,7 +60,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	value := publisher.result
 	s, access, journal, physical, input := connectorProcessFixture(t)
 	access.clock.now = access.clock.now.Add(16 * time.Second)
-	input.RuntimeId, input.ConnectorGeneration = "successor-runtime", "9007199254740994"
+	input.RuntimeId = "successor-runtime"
 	selectConnectorProcessSlot(t, s, access, input, "successor")
 	reader := &storedProcessDouble{connectorProcessJournalDouble: journal, s: s, value: value}
 	s.mutations().dependencies.Repository = reader

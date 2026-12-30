@@ -141,7 +141,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     launch(
       "computer.go-watchdog",
       "apps/engine/modules/computer/infra/process/spawn.go",
-      "startWatchdog",
+      "startWithInput",
       "go.Command",
       "path",
       "app-owned-go-executable",

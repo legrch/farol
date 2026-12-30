@@ -10,7 +10,7 @@ import (
 
 const (
 	invalidProcess = "invalid_connector_process_response"
-	// maximumOutput is the most a command may write, and pageBytes the most one
+	// maximumOutput is the most retained for one command, and pageBytes the most one
 	// look gives of either stream.
 	maximumOutput = 4 << 20
 	pageBytes     = 64 << 10
@@ -34,6 +34,12 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		!within(call.Execution, data.At("execution")) || data.Text("callId") != call.ID {
 		return unknown(invalidProcess)
 	}
+	if answers == "ComputerConnectorProcessJobs" {
+		if call.OperationID != "" || len(data.List("jobs")) > 50 {
+			return unknown(invalidProcess)
+		}
+		return Verdict{Status: "ok", Data: data}
+	}
 	operation := call.Body.Text("operationId")
 	if operation == "" {
 		operation = call.OperationID
@@ -48,6 +54,10 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		}
 		if data.Text("state") == "unknown" {
 			return Verdict{Status: "unknown", Code: "PROCESS_OBSERVATION_UNKNOWN", Data: data}
+		}
+	case "ComputerConnectorProcessWritten":
+		if data.Text("inputOperationId") != call.OperationID || data.Count("nextSequence") != call.Body.Count("sequence")+1 || data.Flag("closed") != call.Body.Flag("close") {
+			return unknown(invalidProcess)
 		}
 	case "ComputerConnectorProcessCancelled":
 		if data.Text("cancelOperationId") != call.OperationID {
@@ -66,16 +76,21 @@ func paged(data, body *document.Object, stream string) bool {
 	encoded := data.Text(stream + "Base64")
 	part, err := base64.StdEncoding.Strict().DecodeString(encoded)
 	offset, next, total := outcome.Decimal(data.Text(stream+"Offset")), outcome.Decimal(data.Text(stream+"Next")), outcome.Decimal(data.Text(stream+"Bytes"))
+	dropped := outcome.Decimal(data.Text(stream + "Dropped"))
+	if dropped > total || total > process.MaximumPosition || body.Flag("tail") && next != total {
+		return false
+	}
+	expected := dropped + process.Position(outcome.Decimal(body.Text(stream+"Offset")), dropped, total-dropped, body.Flag("tail"))
 	return err == nil && base64.StdEncoding.EncodeToString(part) == encoded && len(part) <= pageBytes &&
-		data.Text(stream+"Offset") == body.Text(stream+"Offset") &&
-		max(offset, next, total) <= maximumOutput && next == offset+uint64(len(part)) && next <= total
+		offset == expected &&
+		max(offset, next, total) <= process.MaximumPosition && next == offset+uint64(len(part)) && next <= total
 }
 
 // consistent says that a look at a command can be true, as the engine's own
 // reader builds it, its lasting unknown state included.
 func consistent(data, body *document.Object) bool {
 	if !paged(data, body, "stdout") || !paged(data, body, "stderr") ||
-		outcome.Decimal(data.Text("stdoutBytes"))+outcome.Decimal(data.Text("stderrBytes")) > maximumOutput {
+		outcome.Decimal(data.Text("stdoutBytes"))-outcome.Decimal(data.Text("stdoutDropped"))+outcome.Decimal(data.Text("stderrBytes"))-outcome.Decimal(data.Text("stderrDropped")) > maximumOutput {
 		return false
 	}
 	root, group, descendants := data.Text("rootState"), data.Text("groupCleanup"), data.Text("descendantCleanup")

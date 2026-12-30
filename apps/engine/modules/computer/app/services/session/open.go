@@ -236,7 +236,9 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 	slot := s.install(slotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, Attachment: attachment,
 		ParticipantID: launch.Participant.ParticipantID})
 	*published = true
+	var prior *background
 	if resume {
+		prior = s.retained.background
 		// The identity now belongs to this slot: its own Close settles it.
 		s.retained = nil
 		err = owner.Resume(ctx)
@@ -244,12 +246,14 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		err = owner.Publish(ctx)
 	}
 	if err != nil {
+		prior.close()
 		guard.Close()
 		return nil, err
 	}
 	// Written: every failure below is unknown.
-	opened, err := s.start(ctx, cmd, origin, slot, owner, launch, composition.ShellRefusal)
+	opened, err := s.start(ctx, cmd, origin, slot, owner, launch, composition.ShellRefusal, prior)
 	if err != nil {
+		prior.close()
 		guard.Close()
 		return nil, connector.AfterPublication(err)
 	}
@@ -259,7 +263,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason) (connector.Opened, error) {
+func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason, prior *background) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err
@@ -324,8 +328,12 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 	if err = errors.Join(ctx.Err(), s.lifetime.Err()); err != nil {
 		return connector.Opened{}, err
 	}
+	background, err := s.join(slot, *ceiling, prior)
+	if err != nil {
+		return connector.Opened{}, err
+	}
 	slot.startupUncertain = false
-	slot.participant = &Participant{Generation: cmd.ConnectorGeneration, Publication: slot.publication,
+	slot.participant = &Participant{background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
 		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()}
 	s.parts.AttachRenewal(slot.attachment)
 	s.startRenewal(slot)
@@ -364,6 +372,7 @@ func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch
 		return false, err
 	}
 	if !live {
+		r.background.close()
 		s.retained = nil
 		return false, nil
 	}
@@ -378,6 +387,7 @@ func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch
 			}
 		}
 	}
+	r.background.close()
 	if err := s.root.WithdrawConnector(ctx, r.Seal.ParticipantID); err != nil {
 		s.retained.revokeErr = err
 		return false, err

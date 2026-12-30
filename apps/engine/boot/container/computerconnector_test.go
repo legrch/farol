@@ -115,7 +115,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 // modules' lists add up to exactly this and require exactly this. A connection's
 // own computer.member.join, leave and observe stand on no list.
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
-	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 	want := socket.Published{
 		"computer.workspace.search":        nil,
@@ -130,6 +130,8 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 		"computer.connector.verification":  nil,
 		"computer.process.start":           process,
 		"computer.process.read":            process,
+		"computer.process.list":            process,
+		"computer.process.input":           process,
 		"computer.process.cancel":          process,
 		"operation.log.append":             nil,
 		"operation.log.labels":             nil,

@@ -29,6 +29,12 @@ const watchdogGroupBound = time.Second
 // startWatchdog starts one watchdog, the engine's image at path in its closed
 // mode, as the leader of a new group and with one end of a socket pair.
 func startWatchdog(ctx context.Context, path, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	return startWithInput(ctx, path, cwd, check, false)
+}
+
+// startWithInput gives a Full interactive launch a dedicated pipe. A blocked
+// writer cannot block the watchdog control channel or the output reader.
+func startWithInput(ctx context.Context, path, cwd string, check func() error, interactive bool) (watchdogProcess, watchdogChannel, error) {
 	refuse := func() (watchdogProcess, watchdogChannel, error) {
 		return nil, nil, &processdomain.NativeFailure{Reason: processdomain.RefusalHelperPreflight}
 	}
@@ -62,11 +68,27 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 	// Image measurement and IPC setup precede the SAME final owner check.
 	// No CommandContext, parent signal, inherited environment or second attempt.
 	process, channel, startErr := startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
+		var write *os.File
+		if interactive {
+			read, pipe, err := os.Pipe()
+			if err != nil {
+				return refuse()
+			}
+			defer read.Close()
+			command.Stdin, write = read, pipe
+		}
 		err := command.Start()
 		if err != nil && command.Process == nil {
+			if write != nil {
+				write.Close()
+			}
 			return refuse()
 		}
-		return &nativeWatchdogProcess{command, syscall.Kill}, connection, err
+		helper := &nativeWatchdogProcess{command, syscall.Kill}
+		if write != nil {
+			return &interactiveProcess{helper, write}, connection, err
+		}
+		return helper, connection, err
 	})
 	if process == nil {
 		connection.Close()
@@ -205,4 +227,50 @@ func observeWatchdogGroupGone(pgid int, deadline time.Time, query func(int, sysc
 		}
 		pause(min(10*time.Millisecond, remaining))
 	}
+}
+
+type interactiveProcess struct {
+	*nativeWatchdogProcess
+	input *os.File
+}
+
+func (p *interactiveProcess) Wait() error {
+	defer p.input.Close()
+	return p.nativeWatchdogProcess.Wait()
+}
+
+// Input has a single caller at a time. Never retry a short or failed write.
+func (c *Child) Input(ctx context.Context, text string, eof bool) error {
+	c.mutex.Lock()
+	helper, ok := c.process.(*watchdogChild)
+	ready := ok && c.full && !c.finished && !c.signalAttempted && c.root == processdomain.RootRunning
+	c.mutex.Unlock()
+	if !ready || ctx.Err() != nil {
+		return io.ErrClosedPipe
+	}
+	p, ok := helper.process.(*interactiveProcess)
+	if !ok {
+		return io.ErrClosedPipe
+	}
+	if text != "" {
+		deadline := time.Now().Add(2 * time.Second)
+		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+			deadline = d
+		}
+		if helper.deadline.Before(deadline) {
+			deadline = helper.deadline
+		}
+		if err := p.input.SetWriteDeadline(deadline); err != nil {
+			return err
+		}
+		stop := context.AfterFunc(ctx, func() { p.input.Close() })
+		n, err := p.input.WriteString(text)
+		if !stop() || err != nil || n != len(text) {
+			return io.ErrShortWrite
+		}
+	}
+	if eof {
+		return p.input.Close()
+	}
+	return ctx.Err()
 }

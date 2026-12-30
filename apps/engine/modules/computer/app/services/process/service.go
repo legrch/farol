@@ -30,6 +30,7 @@ const (
 
 type Service struct {
 	lease                                                  Execution
+	background                                             Execution
 	prepared                                               Prepared
 	preparer                                               InvocationPreparer
 	scope                                                  Scope

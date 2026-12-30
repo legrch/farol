@@ -23,7 +23,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	// Replace the admitted connector after the original bytes were captured,
 	// while publication still has no ACK. Completion remains backend-owned.
 	publisher.after = func() {
-		input.RuntimeId, input.ConnectorGeneration = "publication-successor", "9007199254740994"
+		input.RuntimeId = "publication-successor"
 		selectConnectorProcessSlot(t, s, access, input, "publication-successor")
 	}
 	collectionDone := processCollectionDone(s, start.OperationID)

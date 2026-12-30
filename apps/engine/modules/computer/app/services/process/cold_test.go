@@ -37,3 +37,15 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		t.Fatal("cold read passed a retained owner")
 	}
 }
+
+func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
+	h := newConnectorHarness(t)
+	result, _, _, _, _ := retainedFixture(nil, nil)
+	h.d.Journal = &storedDouble{result: &result}
+	h.d.Observe = func(Seal) (ObservationWorkspace, error) { t.Fatal("opened a foreign workspace"); return nil, nil }
+	h.slot.connection = "other"
+	_, err := For(NewConnector(h.d), h.slot, nil).Read(t.Context(), ReadQuery{OperationID: result.Intent.OperationID, Request: OutputCommand{Handle: result.Observation.Handle}})
+	if failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+		t.Fatal(err)
+	}
+}

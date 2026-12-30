@@ -52,7 +52,7 @@ func (v Completion) Valid() bool {
 	h, b, seal := s.Host, i.Binding, i.Seal
 	boundedID := func(v string, max int) bool { return len(v) <= max && Identifier(v) }
 	nanos := i.Deadline.UnixNano()
-	if !Identifier(s.OwnerID) || !Identifier(s.ComputerID) || !boundedID(s.CallID, 120) ||
+	if s.ConnectionID != "" && !Identifier(s.ConnectionID) || !Identifier(s.OwnerID) || !Identifier(s.ComputerID) || !boundedID(s.CallID, 120) ||
 		!Identifier(h.ProfileID) || !boundedID(h.BackendGeneration, 120) || !boundedID(h.BuildID, 120) ||
 		!boundedID(h.RuntimeID, 120) || !digest.Valid(h.LaunchDigest) || h.ConnectorGeneration == 0 ||
 		!Identifier(i.OperationID) || b.OwnerID != s.OwnerID || !Identifier(b.OwnerID) ||
@@ -63,6 +63,10 @@ func (v Completion) Valid() bool {
 	// Full has always used the engine watchdog. A legacy unsupervised
 	// terminal cannot settle a Full reservation.
 	if seal.Full && o.Supervisor != SupervisorExited {
+		return false
+	}
+	if o.StdoutDropped > MaximumPosition-MaximumOutput || o.StderrDropped > MaximumPosition-MaximumOutput ||
+		!seal.Full && (o.StdoutDropped != 0 || o.StderrDropped != 0) {
 		return false
 	}
 	if !Identifier(o.Handle) || o.Root != RootExited || !o.Waited ||

@@ -14,7 +14,7 @@ import (
 func (c *Connector) cold(ctx context.Context, lease *ReadLease, query ReadQuery) (*ReadResult, error) {
 	request := query.Request
 	if !c.ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
-		!c.valid(query.OperationID) || !c.valid(request.Handle) || request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput {
+		!c.valid(query.OperationID) || !c.valid(request.Handle) || !request.valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	operation := query.OperationID
@@ -41,6 +41,9 @@ func (c *Connector) cold(ctx context.Context, lease *ReadLease, query ReadQuery)
 	if !ValidTerminalResult(*result) || result.Intent.OperationID != operation ||
 		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
 		return nil, uncertain()
+	}
+	if !result.Scope.BelongsTo(scope.ConnectionID) {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
 	var workspace ObservationWorkspace
 	if !result.Intent.Seal.Full {

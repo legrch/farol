@@ -212,3 +212,5 @@ func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func (*slotFake) ConnectionID() string { return "chatgpt" }
