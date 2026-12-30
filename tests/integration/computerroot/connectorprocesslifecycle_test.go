@@ -311,7 +311,7 @@ func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.
 	replaced := maps.Clone(connectorEndpointOf(t, s).methods)
 	oldRead, oldCancel := processWireRead(t, s), processWireCancel(t, s)
 	connectorClose(t, s)
-	launch.RuntimeId, launch.ConnectorGeneration = "next-runtime", "2"
+	launch.RuntimeId = "next-runtime"
 	connectorOpen(t, s, "next-open", launch)
 	n.terminal = true
 	done := processCollectionDone(s, "wire-process")

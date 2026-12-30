@@ -32,12 +32,10 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case held.State().Frozen || held.State().Reserved || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
+		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
 			err = refuse("PROCESS_UNAVAILABLE")
-		// Host metadata is correlation, not the original connector instance.
-		// Even an identical Open cannot adopt a previous slot's retained
-		// control handle.
-		case attempt.owner != slot || attempt.origin.Host != slot.Host():
+		// Only Full supports a later slot of the same trusted client.
+		case !attempt.origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.origin.Host != slot.Host()):
 			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
 		case attempt.cancelling || attempt.capturing:
 			err = refuse("PROCESS_UNAVAILABLE")
@@ -54,7 +52,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			case attempt.result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
 			default:
-				exited = true
+				p, exited = attempt, true
 			}
 		default:
 			p = attempt
@@ -68,6 +66,11 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return nil, err
 	}
 	if exited {
+		if p.full {
+			if err := on.fullAccess(ctx, nil); err != nil {
+				return nil, err
+			}
+		}
 		if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
 			return nil, err
 		}
@@ -87,9 +90,21 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		finish(false)
 		return nil, err
 	}
+	if p.full {
+		if err := on.fullAccess(ctx, nil); err != nil {
+			finish(false)
+			return nil, err
+		}
+	}
 	if err := c.d.Claim(cmd.CancelOperationID); err != nil {
 		finish(false)
 		return nil, err
+	}
+	if p.full {
+		if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
+			finish(false)
+			return nil, err
+		}
 	}
 	// No owner or ledger lock spans a child call. Stop may remain necessary
 	// after the original execution lease expires; it never renews or

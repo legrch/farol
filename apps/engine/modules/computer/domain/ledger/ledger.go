@@ -71,10 +71,13 @@ type State struct {
 // Process is the state of a record's original process as the ledger's
 // rules read it.
 type Process struct {
-	// Unknown: its cancel or collection is uncertain, its publication was
+	// ParticipantID and Full are fixed at admission, before preparation starts.
+	ParticipantID string
+	Full          bool
+	// Unknown: its input, cancel or collection is uncertain, its publication was
 	// attempted without an acknowledgement, or it has no collector.
 	Unknown bool
-	// Busy: it is being cancelled, captured or still collected.
+	// Busy: input, cancellation, capture or collection is in progress.
 	Busy bool
 	// The facts below are the retained original as the self-test staging
 	// rules read them; Unknown and Busy above do not depend on them.
@@ -85,6 +88,8 @@ type Process struct {
 	// CollectionFailed: its collection ended uncertain. CancelUnknown: its
 	// cancellation is uncertain.
 	CollectionFailed, CancelUnknown bool
+	// InputUnknown is independent of terminal output and its publication.
+	InputUnknown bool
 	// Released: its published output left memory for the store.
 	Released bool
 	// GroupConfirmed and DescendantConfirmed: its captured result confirmed

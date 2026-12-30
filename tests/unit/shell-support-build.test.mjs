@@ -61,6 +61,15 @@ async function fixture() {
 }
 
 describe("independent build Shell support", () => {
+  it("keeps the qualified v34 process fixture immutable", async () => {
+    const bytes = await fs.readFile(
+      path.join(repository, "tests/fixtures/shell-qualified-process.go.txt"),
+    );
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+      "4ae2c2fb36460a6e40137943daa1916e51204c10864357da8b42e957182c24a1",
+    );
+  });
+
   it("produces the exact runtime declaration", async () => {
     const { root, core, identity } = await fixture();
     const result = await declareShellSupport(root, core, identity);

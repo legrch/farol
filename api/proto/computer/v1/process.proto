@@ -24,6 +24,14 @@ service ProcessService {
   rpc Read(ConnectorProcessRead) returns (ConnectorProcessResult) {
     option (farol.method.v1.outer_name) = "computer.process.read";
   }
+  // Lists Full commands retained by this engine for the current client.
+  rpc List(ConnectorProcessList) returns (ConnectorProcessJobs) {
+    option (farol.method.v1.outer_name) = "computer.process.list";
+  }
+  // Delivers the next stdin segment once, optionally followed by EOF.
+  rpc Input(ConnectorProcessInput) returns (ConnectorProcessWritten) {
+    option (farol.method.v1.outer_name) = "computer.process.input";
+  }
   // Asks a command to end.
   rpc Cancel(ConnectorProcessCancel) returns (ConnectorProcessCancelled) {
     option (farol.method.v1.outer_name) = "computer.process.cancel";
@@ -42,6 +50,7 @@ message ConnectorProcessStart {
   // Workspace requires write. Full requires access = "full" and no write.
   optional bool write = 7;
   optional string access = 8;
+  optional bool keep_stdin_open = 9;
 }
 
 message ConnectorProcessStarted {
@@ -57,9 +66,10 @@ message ConnectorProcessRead {
   // The operation ID of the start.
   string operation_id = 3;
   string handle = 4;
-  // Canonical decimals within the output limit.
+  // Canonical decimals of absolute byte positions.
   string stdout_offset = 5;
   string stderr_offset = 6;
+  optional bool tail = 7;
 }
 
 message ConnectorProcessResult {
@@ -89,6 +99,8 @@ message ConnectorProcessResult {
   bool timed_out = 24;
   bool authority_lost = 25;
   optional bool ended_left_running = 26;
+  optional uint64 stdout_dropped = 27;
+  optional uint64 stderr_dropped = 28;
 }
 
 message ConnectorProcessCancel {
@@ -106,4 +118,43 @@ message ConnectorProcessCancelled {
   string handle = 4;
   string cancel_operation_id = 5;
   string status = 6;
+}
+
+message ConnectorProcessList {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+}
+
+message ConnectorProcessJob {
+  string operation_id = 1;
+  string handle = 2;
+  string state = 3;
+  string started_at = 4;
+}
+
+message ConnectorProcessJobs {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  repeated ConnectorProcessJob jobs = 3;
+  bool more = 4;
+}
+
+message ConnectorProcessInput {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string operation_id = 3;
+  string handle = 4;
+  uint32 sequence = 5;
+  string text = 6;
+  bool close = 7;
+}
+
+message ConnectorProcessWritten {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string operation_id = 3;
+  string handle = 4;
+  string input_operation_id = 5;
+  uint32 next_sequence = 6;
+  bool closed = 7;
 }

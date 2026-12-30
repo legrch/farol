@@ -3,6 +3,18 @@ package process
 // MaximumOutput bounds the captured bytes of one process.
 const MaximumOutput = 4 * 1024 * 1024
 
+// MaximumPosition keeps absolute byte positions exact in desktop and chat.
+const MaximumPosition = 1<<53 - 1
+
+// Position maps an absolute cursor to the retained bytes. Tail selects the
+// last page. A cursor overtaken by the writer starts at the oldest byte left.
+func Position(cursor, dropped, retained uint64, tail bool) uint64 {
+	if tail {
+		return max(retained, WindowBytes) - WindowBytes
+	}
+	return max(cursor, dropped) - dropped
+}
+
 // WindowBytes bounds the bytes of one stream that one read answers.
 const WindowBytes = 64 * 1024
 
@@ -66,15 +78,17 @@ const (
 )
 
 type Observation struct {
-	Supervisor                                                                  SupervisorState
-	Handle                                                                      string
-	Root                                                                        RootState
-	Waited                                                                      bool
-	ExitCode                                                                    *int
-	ExitSignal                                                                  int
-	GroupCleanup, DescendantCleanup                                             Cleanup
-	Stdout, Stderr                                                              []byte
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext                          uint64
+	Supervisor                                         SupervisorState
+	Handle                                             string
+	Root                                               RootState
+	Waited                                             bool
+	ExitCode                                           *int
+	ExitSignal                                         int
+	GroupCleanup, DescendantCleanup                    Cleanup
+	Stdout, Stderr                                     []byte
+	StdoutOffset, StderrOffset, StdoutNext, StderrNext uint64
+	// Counts and offsets are relative to the retained stream.
+	StdoutDropped, StderrDropped                                                uint64
 	StdoutBytes, StderrBytes                                                    uint64
 	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost bool
 	// EndedLeftRunning is a command that ended by itself and left processes

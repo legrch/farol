@@ -106,12 +106,11 @@ func connectorContractDouble(t *testing.T) (*Contract, *connectorContractReadDou
 	values.p.Grant.AuthorityID = "later-admission"
 	values.p.Grant.ExpiresAt = clock.now.Add(15 * time.Second)
 	values.deadline = values.p.Grant.ExpiresAt
-	host.ConnectorGeneration++
 	host.RuntimeID = "later-runtime"
-	return c, &connectorContractReadDouble{values, processsvc.ConnectorReadScope{Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 1}}, p, j
+	return c, &connectorContractReadDouble{values, processsvc.ConnectorReadScope{ConnectionID: host.ConnectionID(), Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 1}}, p, j
 }
 
-func TestConnectorObserveContractMapsOnlyHandleAndOffsets(t *testing.T) {
+func TestConnectorObserveContractMapsOnlyHandleAndWindow(t *testing.T) {
 	c, current, p, j := connectorContractDouble(t)
 	o, err := c.ConnectorObserver(current, observationWorkspace{})
 	if err != nil {
@@ -126,11 +125,21 @@ func TestConnectorObserveContractMapsOnlyHandleAndOffsets(t *testing.T) {
 		t.Fatal("connector contract exposes effects")
 	}
 	request := reflect.TypeOf(ReadRequest{})
-	if request.NumField() != 3 || request.Field(0).Name != "Handle" || request.Field(1).Name != "StdoutOffset" || request.Field(2).Name != "StderrOffset" {
+	if request.NumField() != 4 || request.Field(0).Name != "Tail" || request.Field(0).Type.Kind() != reflect.Bool ||
+		request.Field(1).Name != "Handle" || request.Field(2).Name != "StdoutOffset" || request.Field(3).Name != "StderrOffset" {
 		t.Fatal("read body gained authority")
 	}
 	if out, err := c.Observer(current, observationWorkspace{}); out != nil || err == nil {
 		t.Fatal("ordinary observer allowed connector rebind")
+	}
+}
+
+func TestConnectorObserveContractRefusesAReplacedConnection(t *testing.T) {
+	c, current, p, _ := connectorContractDouble(t)
+	current.scope.Host.ConnectorGeneration++
+	current.scope.ConnectionID = current.scope.Host.ConnectionID()
+	if o, err := c.ConnectorObserver(current, observationWorkspace{}); o != nil || err == nil || p.child.reads != 0 {
+		t.Fatal("a replaced connection reached the command", err)
 	}
 }
 

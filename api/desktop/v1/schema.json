@@ -73,6 +73,8 @@
     "computer.process.start": "effect",
     "computer.process.read": "read",
     "computer.process.cancel": "effect",
+    "computer.process.list": "read",
+    "computer.process.input": "effect",
     "computer.member.join": "read",
     "computer.member.leave": "read",
     "computer.member.observe": "read",
@@ -5095,6 +5097,58 @@
         }
       }
     },
+    "ComputerConnectorProcessList": {
+      "type": "object",
+      "fields": {
+        "execution": { "type": "ComputerConnectorExecution" },
+        "callId": { "type": "id" }
+      }
+    },
+    "ComputerConnectorProcessJob": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" },
+        "handle": { "type": "id" },
+        "state": {
+          "type": "string",
+          "values": ["running", "terminal", "exited", "unknown"]
+        },
+        "startedAt": { "type": "decimal" }
+      }
+    },
+    "ComputerConnectorProcessJobs": {
+      "type": "object",
+      "fields": {
+        "execution": { "type": "ComputerConnectorExecution" },
+        "callId": { "type": "id" },
+        "jobs": { "type": "ComputerConnectorProcessJob[]", "maxItems": 50 },
+        "more": { "type": "boolean" }
+      }
+    },
+    "ComputerConnectorProcessInput": {
+      "type": "object",
+      "fields": {
+        "execution": { "type": "ComputerConnectorExecution" },
+        "callId": { "type": "id" },
+        "operationId": { "type": "id" },
+        "handle": { "type": "id" },
+        "sequence": { "type": "uint32" },
+        "text": { "type": "string", "minBytes": 0, "maxBytes": 65536 },
+        "close": { "type": "boolean" }
+      }
+    },
+    "ComputerConnectorProcessWritten": {
+      "type": "object",
+      "fields": {
+        "execution": { "type": "ComputerConnectorExecution" },
+        "callId": { "type": "id" },
+        "operationId": { "type": "id" },
+        "handle": { "type": "id" },
+        "inputOperationId": { "type": "id" },
+        "nextSequence": { "type": "uint32" },
+        "closed": { "type": "boolean" }
+      }
+    },
     "ComputerConnectorProcessStart": {
       "type": "object",
       "fields": {
@@ -5128,6 +5182,7 @@
           "type": "boolean",
           "optional": true
         },
+        "keepStdinOpen": { "type": "boolean", "optional": true },
         "access": {
           "type": "text",
           "values": ["full"],
@@ -5170,6 +5225,7 @@
         "stdoutOffset": {
           "type": "decimal"
         },
+        "tail": { "type": "boolean", "optional": true },
         "stderrOffset": {
           "type": "decimal"
         }
@@ -5327,6 +5383,8 @@
         "authorityLost": {
           "type": "boolean"
         },
+        "stdoutDropped": { "type": "decimal", "optional": true },
+        "stderrDropped": { "type": "decimal", "optional": true },
         "endedLeftRunning": {
           "type": "boolean",
           "optional": true

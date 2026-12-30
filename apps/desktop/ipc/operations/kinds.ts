@@ -61,6 +61,8 @@ export const operationKinds = [
   "computer_connection_status",
   "computer_mutation_read",
   "computer_shell_cancel",
+  "computer_shell_input",
+  "computer_shell_list",
   "computer_shell_read",
   "computer_shell_start",
   "computer.process.terminal",

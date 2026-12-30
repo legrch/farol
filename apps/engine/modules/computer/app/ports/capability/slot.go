@@ -14,6 +14,8 @@ import (
 // socket; a request never does. Two Slot values are the same connector
 // incarnation exactly when they are equal.
 type Slot interface {
+	// ConnectionID identifies the trusted client across reconnects.
+	ConnectionID() string
 	Host() connector.Host
 	Publication() wire.Publication
 	Execution() wire.Execution

@@ -103,6 +103,7 @@ var ofReason = map[string]string{
 
 // not is that nothing happened in this call, and maybe that it may have.
 var not = map[catalogue.Kind]string{
+	catalogue.Input:  "This call sent no input. Never resend an earlier write with unknown delivery.",
 	catalogue.Change: "This call changed nothing.",
 	catalogue.Start:  "This call started nothing.",
 	catalogue.Cancel: "This call cancelled nothing. Read the command with computer_shell_read for how it stands.",
@@ -118,6 +119,7 @@ var before = map[catalogue.Kind]string{
 }
 
 var maybe = map[catalogue.Kind]string{
+	catalogue.Input:  "The command may have received some or all of the input. Do not send it again. Read the command output.",
 	catalogue.Change: "The change may have been made: do not send it again. Read it with computer_mutation_read first.",
 	catalogue.Start:  "The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner.",
 	catalogue.Cancel: "The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.",

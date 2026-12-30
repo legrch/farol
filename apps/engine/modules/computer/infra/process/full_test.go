@@ -156,3 +156,34 @@ func TestFullWatchdogDigestMatchesReservation(t *testing.T) {
 		}
 	}
 }
+
+func TestFullInteractiveWritesAndClosesOriginalPipe(t *testing.T) {
+	home := t.TempDir()
+	p := &authority.Participant{}
+	p.Grant.Commands = authority.FullCommands
+	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	in := processdomain.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}
+	launch, err := Full(t.Context(), anchorClock{}, snapshot, in, home, "/bin/bash", []string{"HOME=" + home})
+	must(t, err)
+	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(10 * time.Second), Check: func(context.Context) error { return nil }})
+	must(t, err)
+	input := child.(*Child)
+	must(t, input.Input(t.Context(), "one", false))
+	must(t, input.Input(t.Context(), "two", true))
+	out := waitFull(t, child)
+	if string(out.Stdout) != "onetwo" || input.Input(t.Context(), "three", false) == nil {
+		t.Fatal("input lost or reopened")
+	}
+}
+
+func TestFullOutputOverLimitStillExitsWithTail(t *testing.T) {
+	home := t.TempDir()
+	launch := prepareFull(t, home, home, "/bin/dd if=/dev/zero bs=65536 count=65 2>/dev/null && printf end")
+	child, err := launch.Spawn(t.Context(), processsvc.SpawnRequest{Deadline: time.Now().Add(20 * time.Second), Check: func(context.Context) error { return nil }})
+	must(t, err)
+	observation := waitFull(t, child)
+	tail, err := child.Read(t.Context(), processsvc.Window{Tail: true})
+	if err != nil || observation.ExitCode == nil || *observation.ExitCode != 0 || tail.StdoutDropped != 33*65536+3 || !strings.HasSuffix(string(tail.Stdout), "end") || tail.OutputLimitReached {
+		t.Fatal("missing bounded end", err)
+	}
+}

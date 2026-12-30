@@ -28,7 +28,18 @@ type Intent struct {
 // no admission, host qualification, execution or recovery authority. All
 // fields are scalar values; the repository adapter retains an exact copy.
 type ConnectorScope struct {
+	ConnectionID                   string
 	Host                           connector.Host
 	OwnerID, ComputerID, CallID    string
 	ComputerGeneration, Generation uint64
+}
+
+// BelongsTo accepts a legacy default-client record only when its original
+// profile and configured generation establish the same connection.
+func (s ConnectorScope) BelongsTo(connection string) bool {
+	id := s.ConnectionID
+	if id == "" || id == "chatgpt" {
+		id = s.Host.ConnectionID()
+	}
+	return Identifier(connection) && id == connection
 }

@@ -27,6 +27,7 @@ import (
 // selected executable/confinement policy and physical root approval. Environment
 // is explicit and never inherited. Output/journal values never include Command.
 type Command struct {
+	KeepStdinOpen                                        bool `json:",omitempty"`
 	WorkspaceID, Root, Cwd, Executable, ExecutableSHA256 string
 	RootIdentity                                         authority.RootIdentity
 	Args, Environment                                    []string
@@ -160,7 +161,7 @@ func boundedCommand(c Command, arguments, text int) bool {
 	plain := func(v string) bool {
 		return filepath.IsAbs(v) && filepath.Clean(v) == v && len(v) <= 4096 && !strings.ContainsRune(v, 0)
 	}
-	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !(c.Cwd == c.Root || strings.HasPrefix(c.Cwd, strings.TrimSuffix(c.Root, "/")+"/")) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" || len(c.Args) > arguments || len(c.Environment) > 64 || len(c.Input) > 1024*1024 {
+	if c.KeepStdinOpen || c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !(c.Cwd == c.Root || strings.HasPrefix(c.Cwd, strings.TrimSuffix(c.Root, "/")+"/")) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" || len(c.Args) > arguments || len(c.Environment) > 64 || len(c.Input) > 1024*1024 {
 		return false
 	}
 	if c.Binding != nil && (!bindingID(c.Binding.RuntimeID) || !bindingID(c.Binding.SessionID) || !bindingID(c.Binding.ModelID) || !bindingID(c.Binding.AdmissionID)) {
@@ -209,7 +210,7 @@ func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
 	}
-	child := &Child{handle: "process-" + hex.EncodeToString(raw[:]), root: processsvc.RootRunning, group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
+	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: processsvc.RootRunning, group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
 	execution := ctx
 	if p.execution != nil {
 		execution = p.execution

@@ -86,10 +86,10 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTermin
 			}
 			return &CaptureOwnedTerminalResult{Terminal: result}, nil
 		}
-		if observed.StdoutNext == w.StdoutOffset && observed.StderrNext == w.StderrOffset {
+		if len(observed.Stdout) == 0 && len(observed.Stderr) == 0 {
 			return nil, s.terminalCaptureUnknown()
 		}
-		w = Window{StdoutOffset: observed.StdoutNext, StderrOffset: observed.StderrNext}
+		w = Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
 	}
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }
@@ -132,6 +132,6 @@ func sameTerminalFacts(a, b Observation) bool {
 	sameCode := a.ExitCode == nil && b.ExitCode == nil || a.ExitCode != nil && b.ExitCode != nil && *a.ExitCode == *b.ExitCode
 	return a.Supervisor == b.Supervisor && a.Handle == b.Handle && a.Root == b.Root && a.Waited == b.Waited && sameCode && a.ExitSignal == b.ExitSignal &&
 		a.GroupCleanup == b.GroupCleanup && a.DescendantCleanup == b.DescendantCleanup && a.OutputDrained == b.OutputDrained &&
-		a.StdoutBytes == b.StdoutBytes && a.StderrBytes == b.StderrBytes && a.OutputLimitReached == b.OutputLimitReached &&
+		a.StdoutDropped == b.StdoutDropped && a.StderrDropped == b.StderrDropped && a.StdoutBytes == b.StdoutBytes && a.StderrBytes == b.StderrBytes && a.OutputLimitReached == b.OutputLimitReached &&
 		a.CancelRequested == b.CancelRequested && a.TimedOut == b.TimedOut && a.AuthorityLost == b.AuthorityLost && a.EndedLeftRunning == b.EndedLeftRunning
 }

@@ -35,6 +35,9 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 		!authority.CommandCwd(in.RelativeCwd, cmd.Full) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
+	if in.KeepStdinOpen && (!cmd.Full || in.Stdin != "") {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
 	if cmd.Run != nil && (in.WorkspaceID != cmd.Run.Workspace || in.RelativeCwd != "." || in.Write) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
@@ -52,7 +55,7 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 	} else {
 		command = c.filter(ctx, in.Command)
 	}
-	out, err := on.Start(ctx, StartCommand{OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
+	out, err := on.Start(ctx, StartCommand{KeepStdinOpen: in.KeepStdinOpen, OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
 		Select: func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
 			prepared, workspace, err := on.selected(ctx, lease, in)
 			if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {

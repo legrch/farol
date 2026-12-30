@@ -11,15 +11,29 @@ import (
 
 func identifier(v string) bool { return processdomain.Identifier(v) }
 
-func (s *Service) current(ctx context.Context) error { return s.withCurrent(ctx, nil) }
+// Only a handed-off child may outlive its starting slot. All checks up to
+// Spawn, and every response disclosure, still require that slot.
+func (s *Service) current(ctx context.Context) error {
+	s.gate.Lock()
+	lease := s.lease
+	if s.started && s.background != nil {
+		lease = s.background
+	}
+	s.gate.Unlock()
+	return s.check(ctx, lease, nil)
+}
 
 func (s *Service) withCurrent(ctx context.Context, disclose func() error) error {
+	return s.check(ctx, s.lease, disclose)
+}
+
+func (s *Service) check(ctx context.Context, lease Execution, disclose func() error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
 	calls := 0
 	var inspected error
-	err := s.lease.WithSnapshot(ctx, s.intent.Binding.ParticipantID, func(snapshot port.AccessSnapshot) error {
+	err := lease.WithSnapshot(ctx, s.intent.Binding.ParticipantID, func(snapshot port.AccessSnapshot) error {
 		calls++
 		if calls != 1 {
 			inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
