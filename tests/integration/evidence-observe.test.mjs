@@ -325,7 +325,7 @@ describe("EV-03/EV-08 effect observer", () => {
     // The watch as a whole did see the marker; the attempt's interval did not.
     expect(receipt.summary.processes.max).toBeGreaterThanOrEqual(1);
     expect(receipt.healthy).toBe(false);
-    expect(receipt.reasons).toEqual([reason]);
+    expect(receipt.reasons).toEqual(["PRODUCT_NOT_OBSERVED"]);
   });
 
   it("reports an unhealthy receipt when no attempt ever appears, and never binds to a run that started before it did", async () => {
