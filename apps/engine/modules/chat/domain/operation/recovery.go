@@ -55,9 +55,9 @@ func Dismiss(held Record, found bool, at time.Time) (next Record, write bool) {
 }
 
 func recovered(held Record, at time.Time) Record {
-	result := held.Result
-	if !held.HasResult {
-		result = Result{State: OutcomeUnknown, Code: Interrupted}
+	if held.HasResult {
+		held.Phase = Retained
+		return held
 	}
-	return retained(held, result, at)
+	return retained(held, Result{State: OutcomeUnknown, Code: Interrupted}, at)
 }

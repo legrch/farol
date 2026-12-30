@@ -174,7 +174,8 @@ func TestAPredecessorThatCannotBeFollowedIsRefused(t *testing.T) {
 		generation        uint64
 	}{"unknown": {"none", "session", 1}, "another session": {"previous", "other", 1}, "last generation": {"previous", "session", math.MaxUint64}} {
 		r := newRegistry(t)
-		if _, err := r.views.Retain("previous", turn.TurnBinding{SessionID: "session", TurnGeneration: c.generation}, &scriptedLive{}, nil, nil); err != nil {
+		binding := turn.TurnBinding{SessionID: "session", TurnGeneration: c.generation}
+		if _, err := r.views.Retain("previous", binding, scriptedAdmission(binding), nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		if out, err := r.Create(ctx, CreateCommand{OperationID: "operation", SessionID: c.session, Previous: &c.previous}); out != nil || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {

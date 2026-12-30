@@ -13,6 +13,9 @@ func (r Registry) Retain(handle string, binding turn.TurnBinding, live capabilit
 	if live == nil {
 		return nil, ErrHandleRefused
 	}
+	if original, ok := live.Admission(); !ok || original != binding {
+		return nil, ErrHandleRefused
+	}
 	s := r.Turns
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()

@@ -41,9 +41,9 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 // was retained under its handle.
 func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
-	kept, replacement := &scriptedLive{}, &scriptedLive{}
 	var checks int
 	binding := turn.TurnBinding{TurnID: "same"}
+	kept, replacement := scriptedAdmission(binding), scriptedAdmission(binding)
 	first, err := r.views.Retain("live", binding, kept, nil, kept)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestSendReturnsTheFailureAsItIs(t *testing.T) {
 	handle := admitted.Handle
 	live.step = func(ctx context.Context, _ string) {
 		r.free(t, "send")
-		if _, err := r.views.Retain(handle, admitted.Binding, &scriptedLive{}, nil, nil); err != ErrHandleRefused {
+		if _, err := r.views.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil, nil); err != ErrHandleRefused {
 			t.Fatal("released a turn while its send was blocked", err)
 		}
 		if _, err := r.Send(ctx, SendCommand{Handle: handle}); err != capability.ErrBusy {

@@ -259,9 +259,9 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	if err != nil {
 		return err
 	}
-	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding
+	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+		h, err := chat.Retain(id, binding, live, beforeSend)
+		return h.ID, h.Binding, err
 	}))
 }
 

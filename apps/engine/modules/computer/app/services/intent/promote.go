@@ -72,7 +72,12 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		s.deps.Root.Poison()
 		return nil, errPromotionUnconfirmed
 	}
-	handle := turn.Retain(id, c.checkDisclosure)
+	handle, err := turn.Retain(id, c.checkDisclosure)
+	if err != nil || handle.ID != id || !s.deps.ValidID(handle.ID) || handle.Binding != c.binding {
+		// Chat has staged the admission. Never confirm or replace it.
+		s.deps.Root.Poison()
+		return nil, errPromotionUnconfirmed
+	}
 	// Registering may have waited past the caller or past the authority. The
 	// exact promotion is kept first, so that nothing is admitted in its place,
 	// and its handle is shown only while both still hold.

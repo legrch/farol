@@ -329,6 +329,50 @@ func TestReadIntentCrossedReceiptCannotSelectActualOwner(t *testing.T) {
 	}
 }
 
+func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
+	ctx := context.Background()
+	var occupied string
+	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
+		shared := container.IntentChat(chat.Facade, func(_ string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+			h, err := chat.Retain(occupied, binding, live, beforeSend)
+			return h.ID, h.Binding, err
+		})
+		return intentsvc.Share(computer.intents, shared)
+	})
+	approveReadAccountFixture(t, computer, a)
+	resolveReadSelectionFixture(t, computer, a)
+	f.physical.account = accountSendSnapshot()
+	earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	occupied = earlier.HandleId
+	original, err := f.ingress.Get(occupied)
+	if err != nil || readIntentPrepared(t, f) != occupied {
+		t.Fatal(original, err)
+	}
+	prepares := f.physical.prepares
+	in := readIntentPromotion(a)
+	h, err := computer.promoteRead(ctx, "promote", in)
+	if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
+		t.Error("collision published a promotion", h, err)
+	}
+	if got, err := f.ingress.Get(occupied); err != nil || got != original {
+		t.Fatal("original turn replaced", got, err)
+	}
+	if f.count("promote-conversation") != 0 {
+		t.Error("unregistered turn queued")
+	}
+	readIntentNothingQueued(t, f)
+	if f.physical.prepares != prepares || f.physical.sends != 0 {
+		t.Fatal("unregistered turn reached a page")
+	}
+	writes := len(f.journal.entries)
+	if again, err := computer.promoteRead(ctx, "replacement", in); again != nil || readIntentClass(again, err) != "unknown read_intent_unavailable" || len(f.journal.entries) != writes {
+		t.Fatal("unconfirmed promotion replayed", again, err)
+	}
+}
+
 func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 	f, computer, a := readIntentFixture(t)
 	f.journal.fail = "promote-conversation"
@@ -788,12 +832,12 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	shared := container.IntentChat(f.ingress.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := f.ingress.Retain(id, binding, live, beforeSend)
+	shared := container.IntentChat(f.ingress.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
+		h, err := f.ingress.Retain(id, binding, live, beforeSend)
 		if registered != nil {
 			registered(h.ID)
 		}
-		return h.ID, h.Binding
+		return h.ID, h.Binding, err
 	})
 	var installed computerpeer.IntentChat = shared
 	if asked != nil {

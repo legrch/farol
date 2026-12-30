@@ -37,6 +37,15 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 	return facade, service, conversation.NewTurns(facade, turn.Registry{Turns: service}), b, input
 }
 
+func mustRetain(t *testing.T, turns *conversation.Turns, id string, binding conversation.Binding, live *conversation.Handle, before func(context.Context) error) conversation.Turn {
+	t.Helper()
+	held, err := turns.Retain(id, binding, live, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held
+}
+
 // A turn that the facade admitted is sent by the registry's owner, after its
 // check, and its consumers get the very handle that was retained.
 func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
@@ -47,7 +56,7 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 		t.Fatal(err)
 	}
 	checked := 0
-	kept := turns.Retain("handle", input.Binding, live, func(context.Context) error { checked++; return nil })
+	kept := mustRetain(t, turns, "handle", input.Binding, live, func(context.Context) error { checked++; return nil })
 	got, err := turns.Get("handle")
 	if err != nil || got != kept || got.Conversation != live || got.Binding != input.Binding || got.ID != "handle" {
 		t.Fatal(got, err)
@@ -60,7 +69,7 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 	}
 	// A copy of the handle is another one, which a consumer refuses.
 	other := *live
-	turns.Retain("handle", input.Binding, &other, nil)
+	mustRetain(t, turns, "handle", input.Binding, &other, nil)
 	if got, err := turns.Get("handle"); err != nil || got.Conversation == live {
 		t.Fatal(got, err)
 	}
@@ -109,24 +118,28 @@ func TestAnUnknownOrAbsentTurnIsRefused(t *testing.T) {
 	if got, err := turns.Get("none"); got != (conversation.Turn{}) || err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal(got, err)
 	}
-	turns.Retain("absent", input.Binding, nil, nil)
-	got, err := turns.Get("absent")
-	if err != nil || got.Conversation != nil {
-		t.Fatal(got, err)
-	}
-	var failure *conversation.Failure
-	if err := got.Conversation.Send(context.Background(), 100); !errors.As(err, &failure) {
-		t.Fatal(err)
+	for _, absent := range []*conversation.Handle{nil, {}} {
+		if got, err := turns.Retain("absent", input.Binding, absent, nil); err != turn.ErrHandleRefused || got != (conversation.Turn{}) {
+			t.Fatal(got)
+		}
+		if _, err := turns.Get("absent"); err != turn.ErrHandleRefused {
+			t.Fatal(err)
+		}
 	}
 }
 
 // A turn that was looked up before its ID was retained again sends nothing.
 func TestAKeptTurnNeverSendsTheOneThatReplacedIt(t *testing.T) {
-	_, _, turns, b, input := sharedTurns(t)
+	facade, _, turns, b, input := sharedTurns(t)
 	ctx := context.Background()
 	checked := errors.New("the check of the replacement")
-	kept := turns.Retain("handle", input.Binding, &conversation.Handle{}, nil)
-	replacement := turns.Retain("handle", input.Binding, &conversation.Handle{}, func(context.Context) error { return checked })
+	live, err := facade.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := *live
+	kept := mustRetain(t, turns, "handle", input.Binding, live, nil)
+	replacement := mustRetain(t, turns, "handle", input.Binding, &other, func(context.Context) error { return checked })
 	if err := kept.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal(err)
 	}
@@ -141,11 +154,50 @@ func TestAKeptTurnNeverSendsTheOneThatReplacedIt(t *testing.T) {
 			t.Fatal("altered view reached the guard", err)
 		}
 	}
-	current := turns.Retain("handle", input.Binding, replacement.Conversation, func(context.Context) error { return checked })
+	current := mustRetain(t, turns, "handle", input.Binding, replacement.Conversation, func(context.Context) error { return checked })
 	if err := replacement.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal("a retained pointer revived the old view", err)
 	}
 	if err := current.Send(ctx, 100); !errors.Is(err, checked) || b.sends != 0 {
 		t.Fatal(err, b.sends)
+	}
+}
+
+func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
+	facade, service, turns, browser, input := sharedTurns(t)
+	ctx := context.Background()
+	other := input
+	other.Binding.TaskID, other.Binding.TurnID, other.Binding.OperationID = "task-b", "turn-b", "operation-b"
+	b, err := facade.Create(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := facade.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := mustRetain(t, turns, "original", input.Binding, a, nil)
+	if prepared, err := facade.PrepareNext(ctx, 100); err != nil || prepared.Binding != other.Binding {
+		t.Fatal(prepared, err)
+	}
+	for _, id := range []string{"original", "crossed"} {
+		if got, err := turns.Retain(id, input.Binding, b, nil); err != turn.ErrHandleRefused || got != (conversation.Turn{}) {
+			t.Error("crossed registration succeeded", id)
+		}
+	}
+	if got, err := turns.Get("original"); err != nil || got != original || got.Conversation != a {
+		t.Error("original entry lost", got, err)
+	}
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "crossed", DeadlineMillis: 100}); err != turn.ErrHandleRefused || browser.sends != 0 {
+		t.Error("send reached a conversation", err, browser.sends)
+	}
+	if frames, err := service.Events(ctx, turn.EventsQuery{Handle: "crossed"}); err != turn.ErrHandleRefused || frames != nil {
+		t.Error("read reached a conversation", frames, err)
+	}
+	if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "crossed", Sequence: 1}); err != turn.ErrHandleRefused {
+		t.Error("frame acknowledgement reached a conversation", err)
+	}
+	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "crossed", ResultID: "result"}); err != turn.ErrHandleRefused {
+		t.Error("result acknowledgement reached a conversation", err)
 	}
 }

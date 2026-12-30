@@ -42,6 +42,12 @@ type scriptedLive struct {
 	state domainconversation.State
 }
 
+func scriptedAdmission(binding turn.TurnBinding) *scriptedLive {
+	return &scriptedLive{state: domainconversation.State{Binding: binding}}
+}
+
+func (l *scriptedLive) Admission() (turn.TurnBinding, bool) { return l.state.Binding, true }
+
 func (l *scriptedLive) run(ctx context.Context, call string) error {
 	if l.step != nil {
 		l.step(ctx, call)

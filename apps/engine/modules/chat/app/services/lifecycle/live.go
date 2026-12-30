@@ -76,6 +76,13 @@ type Live struct{ *Conversation }
 
 var _ capability.LiveConversation = Live{}
 
+func (l Live) Admission() (turn.TurnBinding, bool) {
+	if l.Conversation == nil || l.owner == nil || l.handle == nil {
+		return turn.TurnBinding{}, false
+	}
+	return l.handle.fixed, true
+}
+
 func (l Live) Send(ctx context.Context, deadline uint64) error {
 	return known(busy(l.Conversation.Send(ctx, deadline)), Unavailable, client.ErrNotHandedOut)
 }
@@ -96,10 +103,11 @@ func (l Live) Result(ctx context.Context) (*domainconversation.Result, error) {
 // AcknowledgeResult checks the immutable admission. The journal transition
 // still requires the retained result of this same handle under the owner gate.
 func (l Live) AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error {
-	if l.Conversation == nil || l.handle == nil {
+	original, ok := l.Admission()
+	if !ok {
 		return Invalid
 	}
-	if l.handle.fixed != binding {
+	if original != binding {
 		return turn.Correlation
 	}
 	return l.Conversation.Acknowledge(ctx, resultID)

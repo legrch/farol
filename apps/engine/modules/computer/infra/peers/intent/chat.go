@@ -21,7 +21,7 @@ type facade interface {
 
 // Retain registers a promoted turn in the Chat registry, which composition
 // supplies, and reports the registered identity.
-type Retain func(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (string, conversation.Binding)
+type Retain func(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (string, conversation.Binding, error)
 
 // Chat admits previews in one Facade.
 type Chat struct {

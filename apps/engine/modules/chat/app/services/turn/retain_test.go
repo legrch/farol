@@ -10,9 +10,9 @@ import (
 
 func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
-	outside := &scriptedLive{name: "outside"}
 	view := new(int)
 	binding := turn.TurnBinding{TurnID: "outside"}
+	outside := scriptedAdmission(binding)
 	if _, err := r.views.Retain("outside", binding, outside, nil, view); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestAHandleCannotBeReboundToAnotherTurn(t *testing.T) {
 	first := r.create(t, "first")
 	other := first.Binding
 	other.TaskEpoch++
-	if out, err := r.views.Retain(first.Handle, other, &scriptedLive{}, nil, nil); out != nil || err != ErrHandleRefused {
+	if out, err := r.views.Retain(first.Handle, other, scriptedAdmission(other), nil, nil); out != nil || err != ErrHandleRefused {
 		t.Fatal(out, err)
 	}
 	r.parts.NewID = func() (string, error) { return first.Handle, nil }
