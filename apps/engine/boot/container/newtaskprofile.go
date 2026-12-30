@@ -37,7 +37,7 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 }
 
 // TaskLifetime joins the profile to the retained turns of this Chat.
-func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal *taskrepo.Profile, clients *codexclient.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
+func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
 	chats := parentpeer.Retained(chat)
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return bound(peer, owner, chat) },
@@ -87,26 +87,18 @@ func taskPublication(published *publicationct.Contract) publicationpeer.Publicat
 	return publicationpeer.New(published, envelope.ValidID)
 }
 
-// PublishedCodexTurn names the publication a Task turn is selected over. Its
-// origin is read from the publication, never supplied; the lifetime that receives
-// the command compares it with its own. No production code selects a turn yet.
-func (p *TaskProfile) PublishedCodexTurn(current *publicationct.Contract, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
-	origin, source := taskPublication(current).Published(turn)
-	return profilesvc.PublishedCommand{Origin: origin, Source: source}
-}
-
 // claimRead names the publication the lifetime's one read is claimed over.
-func (p *TaskProfile) claimRead(current *publicationct.Contract, read codexclient.ProfileRead) profilesvc.ClaimCommand {
+func (p *TaskProfile) claimRead(current *publicationct.Contract, read codexclient.ProfileRead) profilesvc.Read {
 	origin, source := taskPublication(current).Claim(read)
-	return profilesvc.ClaimCommand{Origin: origin, Source: source}
+	return profilesvc.Read{Lifetime: p.service(), Origin: origin, Source: source}
 }
 
 // NewTaskReads joins the selected read to the lifetime open returns and to this
 // publication, over the scratch of each selection.
 func NewTaskReads(current *publicationct.Contract, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
 	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.ClaimCommand, error) {
+		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.Read, error) {
 			p, err := open()
-			return p.service(), func(root store.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
+			return p.service(), func(root store.SelectedScratch) profilesvc.Read { return p.claimRead(current, read.Over(root)) }, err
 		}}
 }

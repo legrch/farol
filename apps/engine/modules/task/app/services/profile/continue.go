@@ -61,24 +61,22 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 	}
 	input.Scope.TaskEpoch++
 	input.Scope.TurnID, input.ChatHandle = id, c.ChatHandle
-	if source, ok := input.Authority.(*Source); ok {
-		// Rebind only the actual parent for this same-Chat turn. The selected
-		// host/grant reader and original lazy provider client remain fixed.
-		input.Authority, err = source.selectParent(ctx, c.ChatHandle)
-		if err != nil {
-			return nil, d.Classify(err)
-		}
+	// Only the actual parent changes. The grant remains the one Begin sealed.
+	input.Authority, err = input.Authority.(*Source).selectParent(ctx, c.ChatHandle)
+	if err != nil {
+		return nil, d.Classify(err)
 	}
-	next, err := s.publish(ctx, input)
+	// Parent selection may wait. No address is visible until the original
+	// completed dispatch is still exact after that wait.
+	next, err := s.publish(ctx, input, func() error {
+		after, err := record.completed(ctx, c.DispatchID)
+		if err != nil || *after != *before || s.Ready(ctx) != nil {
+			return d.Classify(task.ErrUnknown)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	// Parent selection can wait. Do not expose the new scope after a concurrent
-	// journal change; an unreturned address stays provisional and is retained
-	// only for bounded cleanup.
-	after, err := record.completed(ctx, c.DispatchID)
-	if err != nil || *after != *before || s.Ready(ctx) != nil {
-		return nil, d.Classify(task.ErrUnknown)
 	}
 	s.d.Gate.Lock()
 	record.advanced = true

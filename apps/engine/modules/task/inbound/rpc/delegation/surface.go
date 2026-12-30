@@ -43,6 +43,10 @@ func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surfac
 // SelectCodex is trusted composition, not a wire method. It returns only the
 // address of the selected facade; selection remains lazy and does not dispatch.
 func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle, error) {
+	return s.selectTurn(ctx, input, nil)
+}
+
+func (s *Surface[T]) selectTurn(ctx context.Context, input T, confirm func() error) (*wire.TaskHandle, error) {
 	if s == nil || s.profile == nil || s.profile.Available(ctx) != nil {
 		return nil, profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
@@ -58,6 +62,11 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 	}
 	if g == nil {
 		return nil, profilesvc.Refuse("TASK_RUNTIME_UNAVAILABLE")
+	}
+	if confirm != nil {
+		if err := confirm(); err != nil {
+			return nil, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

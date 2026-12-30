@@ -15,9 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -45,11 +43,9 @@ func (s *taskPublicationStore) UpdateApproval(ctx context.Context, revision uint
 
 type taskPublicationFixture struct {
 	f        *taskProfileTestFixture
-	selector *TaskSelector
 	ingress  *ComputerIngress
 	store    *taskPublicationStore
 	metadata sourcect.CodexSource
-	input    PublishedCodexTaskSource
 	approval authority.Approval
 	sequence int
 }
@@ -80,15 +76,6 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 			GitHistoryApproved: true}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands,
 		ExpiresAt: time.UnixMilli(x.ExpiresAt.Add(time.Hour).UnixMilli()).UTC()}
-	surface, err := NewTaskSurface(f.profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.selector, err = newTaskSelector(surface)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.input = PublishedCodexTaskSource{Current: i, HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Verifier: f.task.pipe, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent}
 	return p
 }
 
@@ -143,10 +130,6 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) 
 	return r
 }
 
-func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
-	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-}
-
 // withdrawn is what one withdrawal left at this root, as a publication over it
 // names it.
 type withdrawn struct{ Fence, StoreRevision string }
@@ -191,22 +174,4 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
 	return a, err
-}
-
-// PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire
-// authority. HostID and private scratch stay fixed for the selected host.
-type PublishedCodexTaskSource struct {
-	Current             *ComputerIngress
-	HostID, ScratchRoot string
-	Verifier            codexclient.SelectionVerifier
-	Now                 func() time.Time
-	Delivery            peer.Delivery
-	ChatHandle          string
-	Parent              controlct.Parent
-}
-
-func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	c := s.surface.profile.PublishedCodexTurn(input.Current.published, codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
-	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
-	return taskSelectorHandle(s.selector.Published(ctx, c))
 }

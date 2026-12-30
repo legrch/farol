@@ -327,15 +327,15 @@ func (f *fixture) turn() capability.ProfileTurn {
 	}
 }
 
-func (f *fixture) command(turn capability.ProfileTurn) SelectCommand {
-	return SelectCommand{Turn: turn, Build: func(route repo.SelectedJournal, _ clientport.ProfileClient, _ peer.Authority) (any, error) {
+func (f *fixture) selection(turn capability.ProfileTurn) Selection {
+	return Selection{Lifetime: f.service, Turn: turn, Build: func(route repo.SelectedJournal, _ clientport.ProfileClient, _ peer.Authority) (any, error) {
 		return route, nil
 	}}
 }
 
 func (f *fixture) selected(t *testing.T, turn capability.ProfileTurn) *fixtureRoute {
 	t.Helper()
-	if _, err := f.service.Select(context.Background(), f.command(turn)); err != nil {
+	if _, err := f.selection(turn).Select(context.Background(), SelectCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	return f.routes[len(f.routes)-1]
@@ -372,7 +372,7 @@ func newSelectorFixture(t *testing.T) *selectorFixture {
 			return "id-" + strconv.Itoa(f.ids), f.idErr
 		},
 		ValidID: func(v string) bool { return v != "" },
-		Surface: func(ctx context.Context, turn capability.ProfileTurn) (string, error) {
+		Surface: func(ctx context.Context, turn capability.ProfileTurn, confirm func() error) (string, error) {
 			if f.refused != nil {
 				return "", f.refused
 			}
@@ -381,13 +381,18 @@ func newSelectorFixture(t *testing.T) *selectorFixture {
 				chosen = f.retain(turn)
 			}
 			if chosen != nil {
-				if _, err := f.service.Select(ctx, f.command(*chosen)); err != nil {
+				if _, err := f.selection(*chosen).Select(ctx, SelectCommand{}); err != nil {
 					return "", err
 				}
 			}
 			f.published = append(f.published, turn)
 			if f.onPublish != nil {
 				f.onPublish()
+			}
+			if confirm != nil {
+				if err := confirm(); err != nil {
+					return "", err
+				}
 			}
 			return "handle-" + strconv.Itoa(len(f.published)), nil
 		},
@@ -399,15 +404,19 @@ func newSelectorFixture(t *testing.T) *selectorFixture {
 	return f
 }
 
+func (f *selectorFixture) start() Start {
+	return Start{Selector: f.selector, Origin: ownOrigin, Source: &publishedFixture{f: f}}
+}
+
 func (f *selectorFixture) beginCommand() BeginCommand {
 	in := f.turn()
-	return BeginCommand{Selection: in.Selection, Authority: in.Authority, ChatHandle: in.ChatHandle, Parent: in.Parent}
+	return BeginCommand{ChatHandle: in.ChatHandle, Parent: in.Parent}
 }
 
 // completed begins a turn and settles its journal the way a finished dispatch does.
 func (f *selectorFixture) completed(t *testing.T) (string, *fixtureRoute) {
 	t.Helper()
-	out, err := f.selector.Begin(context.Background(), f.beginCommand())
+	out, err := f.start().Begin(context.Background(), f.beginCommand())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,9 +458,7 @@ func TestSelectorThatWasNeverBuiltRefusesEverySelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, call := range []func() error{
-			func() error { _, err := absent.Begin(ctx, BeginCommand{}); return err },
-			func() error { _, err := absent.Current(ctx, CurrentCommand{}); return err },
-			func() error { _, err := absent.Published(ctx, PublishedCommand{}); return err },
+			func() error { _, err := (Start{Selector: absent}).Begin(ctx, BeginCommand{}); return err },
 			func() error { _, err := absent.Continue(ctx, ContinueCommand{}); return err },
 		} {
 			if err := call(); err != task.ErrInvalid {
@@ -582,9 +589,9 @@ func (f *workflowFixture) choose(t *testing.T, scope task.CurrentBinding, chat s
 	turn.Scope, turn.ChatHandle = scope, chat
 	binding := fixtureBinding()
 	control := &workflowControl{label: scope.TaskID + "/" + scope.TurnID, binding: &binding}
-	command := f.command(turn)
+	command := f.selection(turn)
 	command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) { return control, nil }
-	if _, err := f.service.Select(context.Background(), command); err != nil {
+	if _, err := command.Select(context.Background(), SelectCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	return control
@@ -626,10 +633,10 @@ func (f *workflowFixture) captured(t *testing.T) (w *Workflow, first, second *wo
 func (f *workflowFixture) labelParents(t *testing.T, w *Workflow) {
 	t.Helper()
 	for id, held := range w.turns {
-		held.selected.Parent = &workflowParentPeer{f: f, label: id}
+		held.selected.authority.parent = &workflowParentPeer{f: f, label: id}
 		record := f.service.tasks[id]
 		registered := record.turns[held.scope]
-		registered.authority.parent = held.selected.Parent
+		registered.authority.parent = held.selected.authority.parent
 		record.turns[held.scope] = registered
 		w.turns[id] = held
 	}
@@ -749,9 +756,9 @@ func TestWorkflowRecheckAsksEachDistinctParentOnceInCaptureOrder(t *testing.T) {
 	f = newWorkflowFixture(t)
 	w, _, _ = f.captured(t)
 	f.labelParents(t, w)
-	shared := w.turns["second"].selected.Parent
+	shared := w.turns["second"].selected.authority.parent
 	held := w.turns["first"]
-	held.selected.Parent = shared
+	held.selected.authority.parent = shared
 	w.turns["first"] = held
 	record := f.service.tasks["first"]
 	registered := record.turns[held.scope]
@@ -1202,6 +1209,9 @@ func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 	if _, err := f.handoff.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnavailable) || len(f.opened) != 1 || len(f.service.clients) != 1 {
 		t.Fatal("another client beside one that did not close", err, len(f.opened), len(f.service.clients))
 	}
+	if _, err := f.service.Close(context.Background(), CloseCommand{}); !errors.Is(err, task.ErrUnknown) || f.opened[0].closes != 1 {
+		t.Fatal("unknown cleanup was lost or repeated", err, f.opened[0].closes)
+	}
 }
 
 type fixtureReader struct{}
@@ -1214,11 +1224,11 @@ func readsFixture(t *testing.T, published bool) (*fixture, *fixtureSource, *Read
 	t.Helper()
 	f, source := claimFixture(t)
 	reads := &Reads{Published: published,
-		Open: func() (*Service, func(store.SelectedScratch) ClaimCommand, error) {
+		Open: func() (*Service, func(store.SelectedScratch) Read, error) {
 			f.log("open")
-			return f.service, func(root store.SelectedScratch) ClaimCommand {
+			return f.service, func(root store.SelectedScratch) Read {
 				f.log("claim " + root.Path)
-				return ClaimCommand{Origin: ownOrigin, Source: source}
+				return Read{Lifetime: f.service, Origin: ownOrigin, Source: source}
 			}, nil
 		},
 		Port: func(claimed any) clientport.SelectedReader {
@@ -1239,12 +1249,12 @@ func TestReadsOpenNothingWithoutAPublication(t *testing.T) {
 	}
 	broken := errors.New("broken")
 	reads.Published = true
-	reads.Open = func() (*Service, func(store.SelectedScratch) ClaimCommand, error) { return nil, nil, broken }
+	reads.Open = func() (*Service, func(store.SelectedScratch) Read, error) { return nil, nil, broken }
 	if source, err := reads.OpenSelected(ctx); source != nil || err != broken {
 		t.Fatal("absent lifetime was retained", source, err)
 	}
 	// A lifetime returned beside an error is retained so that it gets closed.
-	reads.Open = func() (*Service, func(store.SelectedScratch) ClaimCommand, error) { return f.service, nil, broken }
+	reads.Open = func() (*Service, func(store.SelectedScratch) Read, error) { return f.service, nil, broken }
 	source, err := reads.OpenSelected(ctx)
 	if source == nil || err != broken {
 		t.Fatal("opened lifetime was dropped", source, err)
@@ -1575,7 +1585,7 @@ func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
 		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != clientport.ProfileClient(f.opened[1]) {
 			t.Fatal(next, "is held back", err)
 		}
-		if _, kept := f.retained(t).Clients[f.opened[0]]; !kept {
+		if _, kept := f.service.clients[f.opened[0]]; !kept {
 			t.Fatal("Close would not hear of the client")
 		}
 	}
@@ -1845,61 +1855,97 @@ func TestDispatchOutlivesTheCallThatAsked(t *testing.T) {
 	}
 }
 
-func TestReadSharesOneClientThatCannotDispatchAndReplacesALostOne(t *testing.T) {
+func TestReadBindsOneRunAndNeverRepeatsUnknown(t *testing.T) {
 	f := newHandoffFixture(t)
-	read := func(id string, answer error) {
+	ctx := context.Background()
+	scope := f.scope("task")
+	read := func(answer error) {
 		t.Helper()
-		err := f.handoff.Read(context.Background(), f.scope(id), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return answer })
-		if err != answer {
-			t.Fatal(err)
+		calls := 0
+		err := f.handoff.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+			calls++
+			return answer
+		})
+		if err != answer || calls != 1 {
+			t.Fatal(err, calls)
 		}
 	}
-	read("task", nil)
-	read("other", nil)
-	read("task", task.ErrConflict)
-	if len(f.opened) != 1 || f.effects[0] || f.owners != 2 {
-		t.Fatal("reads did not share one observing client", len(f.opened), f.owners)
+	read(nil)
+	read(task.ErrConflict)
+	if len(f.opened) != 1 || f.effects[0] || f.dispatch(ctx, task.Intent{}) != task.ErrUnsupported {
+		t.Fatal("read client replaced or able to dispatch")
 	}
-	if err := f.dispatch(context.Background(), task.Intent{TaskID: "task"}); err != task.ErrUnsupported {
-		t.Fatal("the observing client may dispatch", err)
+	scope.Turn.TurnID = "another"
+	read(nil)
+	scope = f.scope("other")
+	read(nil)
+	scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+	read(nil)
+	read(task.ErrUnknown)
+	if len(f.opened) != 4 || len(f.retained(t).Clients) != 0 {
+		t.Fatal("client crossed runs or grants", len(f.opened))
 	}
-	// The shared client may be the reason, so a new one is asked. Its word holds.
-	read("task", task.ErrUnknown)
-	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 1 || len(f.retained(t).Clients) != 0 {
-		t.Fatal("a lost client stayed, or was asked for good", len(f.opened))
-	}
-	read("task", task.ErrUnknown)
-	if len(f.opened) != 3 {
-		t.Fatal("a new client was not believed", len(f.opened))
-	}
-	read("task", nil)
-	if len(f.opened) != 4 || f.opened[3].closes != 0 {
-		t.Fatal("the next read opened no client", len(f.opened))
-	}
-	tries := 0
-	if err := f.handoff.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
-		if tries++; tries == 1 {
-			return task.ErrUnknown
+	for _, client := range f.opened {
+		if client.closes != 1 {
+			t.Fatal("client not retired once")
 		}
-		return nil
-	}); err != nil || tries != 2 || len(f.opened) != 5 || f.opened[3].closes != 1 || f.opened[4].closes != 0 {
-		t.Fatal("a read over a lost client was not repaired", err, tries, len(f.opened))
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	if err := f.handoff.Read(ctx, f.scope("task"), func(ctx context.Context, _ capability.HandoffTurn, _ repo.SelectedJournal) error {
-		cancel()
-		if ctx.Err() == nil {
-			t.Error("a read outlives its call")
+	read(nil)
+	if len(f.opened) != 5 {
+		t.Fatal("lost client reused")
+	}
+}
+
+func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
+	for _, effects := range []bool{false, true} {
+		f := newHandoffFixture(t)
+		f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+			if len(f.service.clients) != 0 {
+				t.Fatal("provisional client visible")
+			}
+			return nil, task.ErrInvalid
 		}
-		return task.ErrUnknown
-	}); err != task.ErrUnknown || len(f.opened) != 5 || f.opened[4].closes != 1 {
-		t.Fatal("asked again for nobody, or the client stayed", err, len(f.opened))
+		var err error
+		if effects {
+			_, err = f.run(t, f.scope("task"), task.Create)
+		} else {
+			err = f.handoff.Read(context.Background(), f.scope("task"), nil)
+		}
+		if err != task.ErrInvalid || len(f.opened) != 1 || f.opened[0].closes != 1 || len(f.retained(t).Clients) != 0 {
+			t.Fatal(err, f.events)
+		}
 	}
-	read("task", nil)
-	renewed := f.scope("task")
-	renewed.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-	if err := f.handoff.Read(context.Background(), renewed, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil || len(f.opened) != 7 || f.opened[5].closes != 1 {
-		t.Fatal("a renewed grant kept the old client", err)
+}
+
+func TestHandoffGrantIsSealedBeforeOpeningTheClient(t *testing.T) {
+	f := newHandoffFixture(t)
+	scope := f.scope("task")
+	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+		scope.Grant.Authority = &fixtureAuthority{f: f.fixture, recheck: task.ErrIdentity}
+		return c, nil
+	}
+	if _, err := f.run(t, scope, task.Create); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.grant(context.Background(), fixtureBinding()); err != nil {
+		t.Fatal("the caller changed an existing grant", err)
+	}
+	if _, err := f.run(t, scope, task.Message); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.grant(context.Background(), fixtureBinding()); err != task.ErrIdentity {
+		t.Fatal("the next operation kept an old grant", err)
+	}
+}
+
+func TestHandoffOldClientCannotDispatchForNewRun(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("prior"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	old := f.dispatch
+	if err := f.boundary(t, task.Message, func(_ *fixtureRoute, _ *task.Intent) { f.dispatch = old }); err != task.ErrIdentity {
+		t.Fatal("previous task's client crossed the write boundary", err)
 	}
 }
 

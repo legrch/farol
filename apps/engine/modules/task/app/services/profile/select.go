@@ -7,21 +7,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// SelectCommand names one trusted turn. Its Scope is independently selected
-// Task identity: it is not derived from Chat's epoch or turn generation. Its
-// Parent explicitly names the original external initiating turn.
-type SelectCommand struct {
-	Turn capability.ProfileTurn
-	// Build composes the turn's runtime; nothing is registered unless it succeeds.
-	Build capability.ProfileBuild
+// Selection composes one trusted turn. The builder is inert and runs only
+// after the initiating parent has been checked.
+type Selection struct {
+	Lifetime *Service
+	Turn     capability.ProfileTurn
+	Build    capability.ProfileBuild
 }
 
+type SelectCommand struct{}
 type SelectResult struct{}
 
 // Select creates and retains the Task's original lazy client with its dispatch
 // guard from the outset; an external client or later guard rebinding is
 // excluded. Selection does not connect, publish admission or start a turn.
-func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, error) {
+func (c Selection) Select(ctx context.Context, _ SelectCommand) (*SelectResult, error) {
+	s := c.Lifetime
 	if s == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -71,25 +72,15 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 			if intent.TaskID != b.TaskID {
 				return task.ErrIdentity
 			}
-			return s.recheckDispatch(ctx, intent)
+			return s.recheckDispatch(ctx, intent, nil)
 		})
+		defer s.closeUnregistered(ctx, client)
 		if err != nil {
 			return nil, s.d.Classify(err)
 		}
-		if client == nil || s.clients[client] != "" {
+		if client == nil || s.clients[client].purpose != "" {
 			return nil, s.d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 		}
-		// Until the client is registered below, this call is its only owner. It
-		// was never connected, so closing it waits for nothing, and closing it
-		// under the gate keeps Close from passing a failure by.
-		defer func() {
-			if s.clients[client] != "" {
-				return
-			}
-			if failure := client.Close(context.WithoutCancel(ctx)); failure != nil {
-				s.unclosed = append(s.unclosed, failure)
-			}
-		}()
 		record = &owned{owner: owner, selection: in.Selection, parent: in.Parent, client: client, turns: make(map[task.CurrentBinding]turn)}
 	} else if record.selection != in.Selection || record.parent != in.Parent {
 		return nil, s.d.Refuse("TASK_RUNTIME_IDENTITY_MISMATCH")
@@ -107,7 +98,7 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 		return nil, err
 	}
 	s.tasks[b.TaskID] = record
-	s.clients[record.client] = b.TaskID
+	s.clients[record.client] = registration{purpose: b.TaskID}
 	record.turns[b] = turn{route: route, authority: guarded, control: control, chatHandle: in.ChatHandle}
 	s.routes = append(s.routes, route)
 	return &SelectResult{}, nil
@@ -117,7 +108,7 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 // It checks the same durable pending operation, current Task route and actual
 // parent after provider waits; reads grant no fresh admission. A task that no
 // Chat turn started has the caller of its one operation in place of a parent.
-func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error {
+func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selectedClient *bound) error {
 	if err := s.available(ctx); err != nil {
 		return err
 	}
@@ -125,7 +116,7 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 	scope := task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
 	s.d.Gate.Lock()
 	record := s.tasks[intent.TaskID]
-	if record == nil || record.selection.Binding() != intent.Binding || record.parent != intent.Parent || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent) {
+	if record == nil || record.selection.Binding() != intent.Binding || record.parent != intent.Parent || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent, selectedClient, scope) {
 		s.d.Gate.Unlock()
 		return task.ErrIdentity
 	}
@@ -192,12 +183,20 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 // dispatches says which actions the record's client may write. A Chat task is
 // never stopped here; a handoff writes only the operation it is running. The
 // caller holds the gate.
-func (o *owned) dispatches(intent task.Intent) bool {
+func (o *owned) dispatches(intent task.Intent, selected *bound, scope task.CurrentBinding) bool {
+	if o.served == nil && selected != nil {
+		return false
+	}
+	if o.served != nil {
+		if selected == nil || selected != o.served.active || selected.scope != scope || o.served.operation != intent.OperationID {
+			return false
+		}
+	}
 	switch intent.Action {
 	case task.Create, task.Continue, task.Message:
-		return o.served == nil || o.served.operation == intent.OperationID
+		return true
 	case task.Cancel:
-		return o.served != nil && o.served.operation == intent.OperationID
+		return o.served != nil
 	}
 	return false
 }

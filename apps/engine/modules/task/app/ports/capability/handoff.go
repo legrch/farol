@@ -113,7 +113,7 @@ type HandoffLifetime interface {
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
 	// Read runs read over the observing client, which cannot change a task. A
 	// client answers task.ErrUnknown when it cannot read, and connects only once,
-	// so read then runs again over a new one unless it had that already. Its context
+	// so only a later call may open a replacement. Its context
 	// ends with the call: whoever uses the route takes one that does not, for a
 	// write or a read of the journal that is cut short fences it.
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error

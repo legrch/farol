@@ -23,5 +23,5 @@ type ProfileTurn struct {
 	ChatHandle string
 }
 
-// ProfileSurface publishes a selected turn and returns its opaque address.
-type ProfileSurface func(context.Context, ProfileTurn) (string, error)
+// ProfileSurface checks the selection after composition and before publishing its address.
+type ProfileSurface func(context.Context, ProfileTurn, func() error) (string, error)
