@@ -7,6 +7,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+// CancelCommand names the admitted turn and the result its cancellation takes.
+// Only tests cancel here: they write the entries that a stored journal can hold.
+type CancelCommand struct {
+	Admission *Handle
+	ResultID  string
+}
+
+type CancelResult struct{ Turn turn.Snapshot }
+
 // Cancel withdraws membership under Gate before journal IO. If it overtakes a
 // pending write/effect, it fences that write and leaves the owner unresolved;
 // no second journal writer, compensating effect or optimistic absence is started.

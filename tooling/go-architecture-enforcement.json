@@ -281,83 +281,6 @@
     },
     {
       "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
-      "detail": "One file for each method: PrepareNext, Send, PreparedOwner",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/browser.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "One file for each method: CreateConversation, FollowConversation",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/conversation.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "One file for each method: PromoteConversation, StageConversation, WithdrawReadIntent",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/intent.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "AdmitCommand belongs with Service.Admit in admit.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "AdmitResult belongs with Service.Admit in admit.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "ApplyCommand belongs with Service.Apply in apply.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "ApplyResult belongs with Service.Apply in apply.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "CancelCommand belongs with Service.Cancel in cancel.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "CancelResult belongs with Service.Cancel in cancel.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "FinishCommand belongs with Service.Finish in finish.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
-      "detail": "FinishResult belongs with Service.Finish in finish.go",
-      "reason": "This file predates the service operation placement check.",
-      "removal": "Remove when lifecycle/service.go has one operation per file with its own input and result."
-    },
-    {
-      "code": "GO_ROLE_FILE",
       "file": "apps/engine/modules/computer/app/services/connector/service.go",
       "detail": "One file for each method: Publish, Resume, Reconnect, ExecutionCeiling, WithdrawOriginalStop, Release, Withdraw",
       "reason": "This file predates the service operation placement check.",
@@ -721,7 +644,7 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/admission/service.go",
+      "file": "apps/engine/modules/chat/app/services/admission/withcurrent.go",
       "detail": "WithCurrentCommand publishes func at Inspect: keep facts in domain and live objects in the constructor"
     },
     {
@@ -731,173 +654,173 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
-      "detail": "CreateConversationAuthorizedCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
-      "detail": "CreateConversationAuthorizedResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
-      "detail": "CreateConversationAuthorizedResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
-      "detail": "SendCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
-      "detail": "SendCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "CreateConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "CreateConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "FollowConversationCommand publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "FollowConversationCommand publishes func at Previous: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "FollowConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "FollowConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "PromoteConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "PromoteConversationCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "PromoteConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "PromoteConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "StageConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "StageConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "StageConversationCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "StageConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "StageConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "WithdrawReadIntentCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
-      "detail": "WithdrawReadIntentCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
-      "detail": "ContinueConversationCommand publishes capability.HistoryPredecessor: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
-      "detail": "ContinueConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
-      "detail": "ContinueConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
-      "detail": "ContinueConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/admit.go",
       "detail": "AdmitResult publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/admit.go",
       "detail": "AdmitResult publishes func at Admission: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/apply.go",
       "detail": "ApplyCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/apply.go",
       "detail": "ApplyCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/cancel.go",
       "detail": "CancelCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/cancel.go",
       "detail": "CancelCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/continueconversation.go",
+      "detail": "ContinueConversationCommand publishes capability.HistoryPredecessor: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/continueconversation.go",
+      "detail": "ContinueConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/continueconversation.go",
+      "detail": "ContinueConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/continueconversation.go",
+      "detail": "ContinueConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/createconversation.go",
+      "detail": "CreateConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/createconversation.go",
+      "detail": "CreateConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/createconversationauthorized.go",
+      "detail": "CreateConversationAuthorizedCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/createconversationauthorized.go",
+      "detail": "CreateConversationAuthorizedResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/createconversationauthorized.go",
+      "detail": "CreateConversationAuthorizedResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/finish.go",
       "detail": "FinishCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/finish.go",
       "detail": "FinishCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/followconversation.go",
+      "detail": "FollowConversationCommand publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/followconversation.go",
+      "detail": "FollowConversationCommand publishes func at Previous: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/followconversation.go",
+      "detail": "FollowConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/followconversation.go",
+      "detail": "FollowConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/promoteconversation.go",
+      "detail": "PromoteConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/promoteconversation.go",
+      "detail": "PromoteConversationCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/promoteconversation.go",
+      "detail": "PromoteConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/promoteconversation.go",
+      "detail": "PromoteConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/send.go",
+      "detail": "SendCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/send.go",
+      "detail": "SendCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/stageconversation.go",
+      "detail": "StageConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/stageconversation.go",
+      "detail": "StageConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/stageconversation.go",
+      "detail": "StageConversationCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/stageconversation.go",
+      "detail": "StageConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/stageconversation.go",
+      "detail": "StageConversationResult publishes func at Conversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/withdrawreadintent.go",
+      "detail": "WithdrawReadIntentCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/withdrawreadintent.go",
+      "detail": "WithdrawReadIntentCommand publishes func at Admission: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
