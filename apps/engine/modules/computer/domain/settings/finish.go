@@ -35,16 +35,33 @@ func (s SignIn) stands(buildID string) bool {
 		s.Binding.Sequence >= s.Check.Binding.Sequence
 }
 
-// Complete reports that every setup step holds now, under the running build: the
-// sign-in, each folder, the connection and the app that answered over it. Only a
-// first Finish asks it (Completing). The window shows the same steps from
-// apps/desktop/renderer/checkpoint/completion.ts, which decides nothing.
-func Complete(d *document.Object, seen SignIn, buildID string) bool {
+// Steps holds the proofs of Setup in journey order.
+type Steps struct {
+	Signin, Folders, Connection, Attachment bool
+}
+
+func (steps Steps) Complete() bool {
+	return steps.Signin && steps.Folders && steps.Connection && steps.Attachment
+}
+
+// Assess judges the saved evidence for the window and for Finish.
+func Assess(d *document.Object, buildID string) Steps {
 	held, err := record(d)
-	return err == nil && buildID != "" && d.Get("computer.pendingEdit") == nil && !held.Uncertain() &&
-		seen.stands(buildID) && !d.Flag("setup.chatgpt.outcomeUnknown") &&
-		d.Text("setup.chatgpt.verified.buildId") == buildID && d.Text("setup.chatgpt.reachable") == "reachable" &&
-		foldersChecked(d, buildID) && held.Running(buildID) && held.Answered(buildID)
+	if err != nil || buildID == "" || d.Get("computer.pendingEdit") != nil || held.Uncertain() {
+		return Steps{}
+	}
+	return Steps{
+		Signin: !d.Flag("setup.chatgpt.outcomeUnknown") &&
+			d.Text("setup.chatgpt.verified.buildId") == buildID && d.Text("setup.chatgpt.reachable") == "reachable",
+		Folders:    foldersChecked(d, buildID),
+		Connection: held.Running(buildID),
+		Attachment: held.Answered(buildID),
+	}
+}
+
+// Complete also requires a fresh reading of the page for a first Finish.
+func Complete(d *document.Object, seen SignIn, buildID string) bool {
+	return seen.stands(buildID) && Assess(d, buildID).Complete()
 }
 
 // foldersChecked reports a current verification of a saved folder, and a current

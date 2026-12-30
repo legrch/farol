@@ -1,6 +1,12 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { change, mount, readySettings, buildId } from "./setup-fixture";
+import {
+  change,
+  mount,
+  published,
+  readySettings,
+  buildId,
+} from "./setup-fixture";
 import { bootstrap, deferred, fixture, signInReply } from "./fixture";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
@@ -71,7 +77,21 @@ describe("linear Setup", () => {
       expect(setupStepCheck(pending, "signin").allowed).toBe(false);
       expect(setupStepCheck(pending, "folders").allowed).toBe(false);
       expect(setupChecklist(pending).ready).toBe(false);
-      const stale = { ...pending, buildId: "f".repeat(64) };
+      // The new build sees the saved checks of the previous one.
+      const stale = {
+        ...pending,
+        buildId: "f".repeat(64),
+        configuration: {
+          status: "ready" as const,
+          settings: value,
+          steps: {
+            signin: false,
+            folders: false,
+            connection: false,
+            attachment: false,
+          },
+        },
+      };
       expect(
         setupChecklist(stale).entries.some((e) => e.state === "verified"),
       ).toBe(false);
@@ -235,10 +255,7 @@ describe("linear Setup", () => {
   it("finishes confirmed Setup automatically and reopens the configured page", async () => {
     const f = fixture();
     const data = bootstrap();
-    const configuration = {
-      status: "ready" as const,
-      settings: readySettings(true),
-    };
+    const configuration = published(readySettings(true));
     configuration.settings.general.openAtLaunch = "activity";
     data.configuration = configuration;
     vi.mocked(f.api.bootstrap).mockResolvedValue(data);
@@ -422,7 +439,7 @@ describe("linear Setup", () => {
     expect(h.button("Check sign-in")).toBeTruthy();
     h.reply(() => ({
       ok: true,
-      snapshot: { status: "ready", settings: readySettings() },
+      snapshot: published(readySettings()),
       evidence: {
         kind: "chatgpt.readiness",
         state: "authenticated",
@@ -575,7 +592,7 @@ describe("Add to ChatGPT", () => {
             tunnelId: "synthetic-tunnel",
             connectorGeneration: 1,
           };
-          return { ok: true, snapshot: { status: "ready", settings: value } };
+          return { ok: true, snapshot: published(value) };
         }
         return wait.promise;
       });
@@ -595,7 +612,7 @@ describe("Add to ChatGPT", () => {
       await act(async () =>
         wait.resolve({
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
         }),
       );
       expect(h.host.textContent).toContain(
@@ -764,7 +781,7 @@ describe("always-open Setup instructions", () => {
         tunnelId: "synthetic-tunnel",
         connectorGeneration: 1,
       };
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      return { ok: true, snapshot: published(value) };
     });
     await h.click("Save app name");
     expect(h.f.api.configure).toHaveBeenCalledTimes(1);
@@ -845,7 +862,7 @@ describe("automatic checks after removing a Setup folder", () => {
             return {
               ok: false,
               error: "WORKSPACE_NOT_FOUND",
-              snapshot: { status: "ready", settings: value },
+              snapshot: published(value),
             };
           value = {
             ...value,
@@ -901,7 +918,7 @@ describe("automatic checks after removing a Setup folder", () => {
           };
           return {
             ok: true,
-            snapshot: { status: "ready", settings: value },
+            snapshot: published(value),
             guide: {
               operationId: command.operationId,
               state: "done",
@@ -910,7 +927,7 @@ describe("automatic checks after removing a Setup folder", () => {
             },
           };
         } else throw Error("unexpected follow-up " + command.kind);
-        return { ok: true, snapshot: { status: "ready", settings: value } };
+        return { ok: true, snapshot: published(value) };
       });
       function retainedWitness() {
         return readySettings().setup.computer.verified!;

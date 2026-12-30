@@ -188,6 +188,7 @@ type SettingsState struct {
 	Served        string                `protobuf:"bytes,6,opt,name=served,proto3" json:"served,omitempty"`
 	Publication   *AuthorityPublication `protobuf:"bytes,7,opt,name=publication,proto3" json:"publication,omitempty"`
 	AccessStays   *AccessStays          `protobuf:"bytes,9,opt,name=access_stays,json=accessStays,proto3" json:"access_stays,omitempty"`
+	Steps         *SetupSteps           `protobuf:"bytes,10,opt,name=steps,proto3" json:"steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -278,6 +279,81 @@ func (x *SettingsState) GetAccessStays() *AccessStays {
 	return nil
 }
 
+func (x *SettingsState) GetSteps() *SetupSteps {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+type SetupSteps struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Signin        bool                   `protobuf:"varint,1,opt,name=signin,proto3" json:"signin,omitempty"`
+	Folders       bool                   `protobuf:"varint,2,opt,name=folders,proto3" json:"folders,omitempty"`
+	Connection    bool                   `protobuf:"varint,3,opt,name=connection,proto3" json:"connection,omitempty"`
+	Attachment    bool                   `protobuf:"varint,4,opt,name=attachment,proto3" json:"attachment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetupSteps) Reset() {
+	*x = SetupSteps{}
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetupSteps) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetupSteps) ProtoMessage() {}
+
+func (x *SetupSteps) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetupSteps.ProtoReflect.Descriptor instead.
+func (*SetupSteps) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SetupSteps) GetSignin() bool {
+	if x != nil {
+		return x.Signin
+	}
+	return false
+}
+
+func (x *SetupSteps) GetFolders() bool {
+	if x != nil {
+		return x.Folders
+	}
+	return false
+}
+
+func (x *SetupSteps) GetConnection() bool {
+	if x != nil {
+		return x.Connection
+	}
+	return false
+}
+
+func (x *SetupSteps) GetAttachment() bool {
+	if x != nil {
+		return x.Attachment
+	}
+	return false
+}
+
 type AccessStays struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Allowed       string                 `protobuf:"bytes,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
@@ -288,7 +364,7 @@ type AccessStays struct {
 
 func (x *AccessStays) Reset() {
 	*x = AccessStays{}
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +376,7 @@ func (x *AccessStays) String() string {
 func (*AccessStays) ProtoMessage() {}
 
 func (x *AccessStays) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +389,7 @@ func (x *AccessStays) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStays.ProtoReflect.Descriptor instead.
 func (*AccessStays) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AccessStays) GetAllowed() string {
@@ -349,7 +425,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"generation\x18\x04 \x01(\tR\n" +
 	"generation\x12'\n" +
 	"\x0fapproval_digest\x18\x05 \x01(\tR\x0eapprovalDigest\x120\n" +
-	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xfa\x02\n" +
+	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xaf\x03\n" +
 	"\rSettingsState\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\tR\bsequence\x12\x1f\n" +
 	"\bdocument\x18\x02 \x01(\tH\x00R\bdocument\x88\x01\x01\x12\x19\n" +
@@ -358,11 +434,23 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\bwithheld\x18\x05 \x01(\bH\x03R\bwithheld\x88\x01\x01\x12\x16\n" +
 	"\x06served\x18\x06 \x01(\tR\x06served\x12I\n" +
 	"\vpublication\x18\a \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublication\x12A\n" +
-	"\faccess_stays\x18\t \x01(\v2\x1e.farol.computer.v1.AccessStaysR\vaccessStaysB\v\n" +
+	"\faccess_stays\x18\t \x01(\v2\x1e.farol.computer.v1.AccessStaysR\vaccessStays\x123\n" +
+	"\x05steps\x18\n" +
+	" \x01(\v2\x1d.farol.computer.v1.SetupStepsR\x05stepsB\v\n" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"?\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"~\n" +
+	"\n" +
+	"SetupSteps\x12\x16\n" +
+	"\x06signin\x18\x01 \x01(\bR\x06signin\x12\x18\n" +
+	"\afolders\x18\x02 \x01(\bR\afolders\x12\x1e\n" +
+	"\n" +
+	"connection\x18\x03 \x01(\bR\n" +
+	"connection\x12\x1e\n" +
+	"\n" +
+	"attachment\x18\x04 \x01(\bR\n" +
+	"attachment\"?\n" +
 	"\vAccessStays\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\tR\aallowed\x12\x16\n" +
 	"\x06folder\x18\x02 \x01(\tR\x06folderB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
@@ -379,21 +467,23 @@ func file_computer_v1_document_proto_rawDescGZIP() []byte {
 	return file_computer_v1_document_proto_rawDescData
 }
 
-var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_computer_v1_document_proto_goTypes = []any{
 	(*SettingsDocumentChange)(nil), // 0: farol.computer.v1.SettingsDocumentChange
 	(*AuthorityPublication)(nil),   // 1: farol.computer.v1.AuthorityPublication
 	(*SettingsState)(nil),          // 2: farol.computer.v1.SettingsState
-	(*AccessStays)(nil),            // 3: farol.computer.v1.AccessStays
+	(*SetupSteps)(nil),             // 3: farol.computer.v1.SetupSteps
+	(*AccessStays)(nil),            // 4: farol.computer.v1.AccessStays
 }
 var file_computer_v1_document_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
-	3, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
+	3, // 2: farol.computer.v1.SettingsState.steps:type_name -> farol.computer.v1.SetupSteps
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_document_proto_init() }
@@ -409,7 +499,7 @@ func file_computer_v1_document_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_document_proto_rawDesc), len(file_computer_v1_document_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

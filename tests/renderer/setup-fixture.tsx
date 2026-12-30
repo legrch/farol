@@ -10,6 +10,7 @@ import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade
 import {
   ProductSettingsSchema,
   type ProductSettings,
+  type ProductConfigurationSnapshot,
   type ProductConfigurationCommand,
 } from "../../apps/desktop/ipc/configuration/contract";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
@@ -96,6 +97,29 @@ export function readySettings(confirmed = false) {
   }
   return ProductSettingsSchema.parse(value);
 }
+// Scripted replies for the records in readySettings.
+export function published(
+  settings: ProductSettings,
+): Extract<ProductConfigurationSnapshot, { status: "ready" }> {
+  const workspace = settings.computer.workspaces[0];
+  const connector = settings.connectors.secureMcp;
+  return {
+    status: "ready" as const,
+    settings,
+    steps: {
+      signin: settings.setup.chatgpt.verified?.buildId === buildId,
+      folders: Boolean(
+        settings.setup.computer.verified &&
+        workspace?.accessCheck &&
+        workspace.rootIdentity?.inode ===
+          workspace.accessCheck.rootIdentity.inode,
+      ),
+      connection: Boolean(connector.runtime),
+      attachment: Boolean(connector.confirmed),
+    },
+  };
+}
+
 const binding = { documentGeneration: 1, sequence: 1 };
 /** A window whose four steps are done, with what a test changes. */
 export const stepWindow = (change = {}, value = readySettings(true)) =>
@@ -114,7 +138,7 @@ export const stepWindow = (change = {}, value = readySettings(true)) =>
       binding,
     },
     setupSignInCheck: { buildId, binding },
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
     ...change,
   }) as unknown as WindowSnapshot;
 
@@ -152,8 +176,7 @@ export async function mount({
   // What main last published about its retained credential recovery.
   let recovery = credentialRecovery;
   const configuration = () => ({
-    status: "ready" as const,
-    settings: saved,
+    ...published(saved),
     ...(folderCheck ? { folderCheck } : {}),
     ...(accessHeld ? { accessHeld } : {}),
     ...(accessHeld && accessStays ? { accessStays } : {}),

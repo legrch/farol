@@ -10,7 +10,7 @@ func TestAChangeIsAskedAsItCame(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Sequence: 3, Served: none}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, changing, "one", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`),
-		`{"status":"done","state":{"sequence":"3","document":"`+encoded+`","served":"none"}}`)
+		`{"status":"done","state":{"sequence":"3","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false}}}`)
 	asked, _ := owner.asked[0].(service.RecordCommand)
 	if asked.Kind != "visitStep" || asked.Now != "" || string(asked.Input) != `{"step":"chatgpt"}` || asked.Revision != nil {
 		t.Fatalf("%+v", asked)

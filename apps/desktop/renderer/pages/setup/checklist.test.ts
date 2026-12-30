@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
+  published,
   readySettings,
 } from "../../../../../tests/renderer/setup-fixture";
 import { setupChecklist } from "./checklist";
@@ -25,7 +26,7 @@ const snapshot = (dismissed: boolean, connectionRuntime = "running") => {
       binding,
     },
     setupSignInCheck: { buildId, binding },
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   } as unknown as WindowSnapshot;
 };
 

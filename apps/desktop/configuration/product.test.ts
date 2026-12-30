@@ -51,7 +51,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
       ...said
     }: { document?: object; error?: string } & Pick<
       SettingsDocumentState,
-      "held" | "withheld" | "accessStays"
+      "held" | "withheld" | "accessStays" | "steps"
     >) =>
       show({
         ...said,
@@ -101,7 +101,16 @@ describe("before the core runs", () => {
     const host = core(() => done);
     view.attachDocuments(host.link);
     const made = firstSettings("00000000-0000-4000-8000-000000000009");
+    const steps = {
+      signin: true,
+      folders: false,
+      connection: true,
+      attachment: false,
+    };
+    host.show({ document: made, steps });
+    expect(view.snapshot()).toMatchObject({ steps });
     host.show({ document: made });
+    expect(view.snapshot()).not.toHaveProperty("steps");
     expect(shown(view)).toEqual(made);
   });
 

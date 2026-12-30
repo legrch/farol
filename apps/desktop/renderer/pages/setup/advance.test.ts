@@ -3,6 +3,7 @@ import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
+  published,
   readySettings,
 } from "../../../../../tests/renderer/setup-fixture";
 import { advance } from "./advance";
@@ -27,7 +28,7 @@ function port(setupStep: string, dismissed = false, change = {}) {
       binding,
     },
     setupSignInCheck: { buildId, binding },
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     ...change,
   } as unknown as WindowSnapshot;
   const facade = {

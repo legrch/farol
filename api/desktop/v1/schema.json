@@ -3774,6 +3774,15 @@
         "settled": { "type": "boolean", "optional": true }
       }
     },
+    "SetupSteps": {
+      "type": "object",
+      "fields": {
+        "signin": { "type": "boolean" },
+        "folders": { "type": "boolean" },
+        "connection": { "type": "boolean" },
+        "attachment": { "type": "boolean" }
+      }
+    },
     "SettingsDocumentState": {
       "type": "object",
       "fields": {
@@ -3790,6 +3799,7 @@
         },
         "withheld": { "type": "boolean", "optional": true },
         "accessStays": { "type": "AccessStays", "optional": true },
+        "steps": { "type": "SetupSteps", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",

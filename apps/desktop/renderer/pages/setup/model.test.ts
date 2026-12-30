@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
+  published,
   readySettings,
 } from "../../../../../tests/renderer/setup-fixture";
 import { setupPage } from "./model";
@@ -30,7 +31,7 @@ const page = (
         binding,
       },
       setupSignInCheck: { buildId, binding },
-      configuration: { status: "ready", settings },
+      configuration: published(settings),
       ...change,
     } as unknown as WindowSnapshot,
     inputsChanged,
