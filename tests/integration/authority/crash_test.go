@@ -406,7 +406,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 			}
 			result, err := again.Stop(ctx, start.StopCommand{Owner: true})
 			must(t, err)
-			if result.Status != start.Done || !slices.Equal(next.reached, steps) {
+			if result.Status != connector.RecordDone || !slices.Equal(next.reached, steps) {
 				t.Fatal(result.Status, result.Code, next.reached)
 			}
 			if pending, err := lifetime.HasUnconfirmedStop(ctx); err != nil || pending {

@@ -35,7 +35,7 @@ func TestADrainIsTheConfirmedStopUnderTheCallersHolds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	outcome := drained(t, s, ctx)
-	if outcome.Status != Done || outcome.Code != "" || w.running || !w.called("confirm-stop") {
+	if outcome.Status != connector.RecordDone || outcome.Code != "" || w.running || !w.called("confirm-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	// Nothing of the runtime is recorded: that is the caller's to do.
@@ -53,10 +53,10 @@ func TestAnAttemptOnItsWayToRefusalDoesNotRefuseTheDrain(t *testing.T) {
 		w.claimed = true
 		outcome = drained(t, s, context.Background())
 	}
-	if other := run(t, s, StartCommand{}); other.Status != Refused {
+	if other := run(t, s, StartCommand{}); other.Status != connector.RecordRefused {
 		t.Fatal(other.Status, other.Code)
 	}
-	if outcome.Status != Done || w.running {
+	if outcome.Status != connector.RecordDone || w.running {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -91,7 +91,7 @@ func TestADrainThatBeganNothingIsRefused(t *testing.T) {
 		w.running, w.reserved, w.claimed = true, true, true
 		w.hooks["original-stop"] = func() { w.answers["original-stop"] = second }
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
 			!slices.Equal(w.calls(), []string{"original-stop", "original-stop"}) {
 			t.Fatal(second, outcome.Status, outcome.Code, w.calls())
 		}
@@ -112,7 +112,7 @@ func TestADrainWithoutItsHoldsStopsNothing(t *testing.T) {
 		w.running = true
 		given(w)
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
 			w.called("begin-stop") || w.called("close-session") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}

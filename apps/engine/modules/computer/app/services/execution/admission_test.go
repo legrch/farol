@@ -1,4 +1,4 @@
-package execution_test
+package execution
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -22,7 +21,7 @@ func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 		}
 		if i == 2 {
 			var err error
-			f.service, err = executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)
+			f.service, err = New(f.access, f.tasks, f.clock, f.ceiling)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -120,7 +119,7 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 		for _, after := range []bool{false, true} {
 			t.Run(test.name+map[bool]string{false: " before", true: " after"}[after], func(t *testing.T) {
 				f := newFixture(t)
-				var l *executionsvc.Lease
+				var l *Lease
 				if after {
 					l = lease(t, f, authority.Read)
 				}
@@ -128,7 +127,7 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 				if after {
 					refused(t, observe(l), test.code)
 				} else {
-					out, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+					out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
 					// A trusted new turn can admit new work; it cannot extend the old lease.
 					if test.name == "turn changed" {
 						if out == nil || err != nil {
@@ -149,7 +148,7 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	f := emptyFixture(t)
 	f.clock.advance(2 * time.Second) // Original outer TTL elapsed; current consent remains.
-	lease, err := (&executionsvc.Route{Issuer: f.service}).AdmitCatalogue(context.Background())
+	lease, err := (&Route{Issuer: f.service}).admitCatalogue(context.Background())
 	if err != nil || lease == nil {
 		t.Fatal(err)
 	}
@@ -162,7 +161,7 @@ func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	f.clock.advance(authority.OrdinaryExecutionLifetime)
 	refused(t, observe(lease), "AUTHORITY_EXPIRED")
 	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse} {
-		value, err := (&executionsvc.Route{Issuer: f.service}).Admit(context.Background(), kind)
+		value, err := (&Route{Issuer: f.service}).Admit(context.Background(), kind)
 		if value != nil {
 			t.Fatalf("granted %s", kind)
 		}
@@ -187,7 +186,7 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := emptyFixture(t)
-			lease, err := (&executionsvc.Route{Issuer: f.service}).AdmitCatalogue(context.Background())
+			lease, err := (&Route{Issuer: f.service}).admitCatalogue(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,7 +197,7 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	f := emptyFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	value, err := (&executionsvc.Route{Issuer: f.service}).AdmitCatalogue(ctx)
+	value, err := (&Route{Issuer: f.service}).admitCatalogue(ctx)
 	if value != nil {
 		t.Fatal("cancelled observation admitted")
 	}
@@ -213,12 +212,12 @@ func TestFullCatalogueWithoutFolders(t *testing.T) {
 		p.Grant.Policy, p.MutationOwnership = connector.LaunchPolicy(*a, shell, false)
 		f.access.PutApproval(*a)
 		f.access.PutParticipant(*p)
-		issuer, err := executionsvc.New(f.access, f.tasks, f.clock, f.ceiling)
+		issuer, err := New(f.access, f.tasks, f.clock, f.ceiling)
 		if err != nil {
 			t.Fatal(err)
 		}
-		route := &executionsvc.Route{Issuer: issuer}
-		lease, err := route.AdmitCatalogue(t.Context())
+		route := &Route{Issuer: issuer}
+		lease, err := route.admitCatalogue(t.Context())
 		if err != nil || lease == nil || observe(lease) != nil || lease.Participant().Grant.Policy.WithoutFolders() != shell {
 			t.Fatal(shell, err)
 		}

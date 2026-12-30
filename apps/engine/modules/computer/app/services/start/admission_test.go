@@ -15,7 +15,7 @@ func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.withheld = true
 		outcome := run(t, s, command)
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedWithheld) || len(w.opened) != 0 ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedWithheld) || len(w.opened) != 0 ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -29,7 +29,7 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["original-stop"] = "released"
 		outcome := run(t, s, command)
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
 			len(w.opened) != 0 || w.called("forget-stop") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -37,21 +37,21 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 	w, s, original := lost(t)
 	w.answers["original-stop"] = "released"
 	recovered := recovery(t, s, RecoverCommand{Original: original})
-	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
+	if recovered.Status == connector.RecordDone || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 	w, s = newWorld(t, "stopped")
 	w.answers["original-stop"] = "released"
-	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || !w.called("forget-stop") {
+	if outcome := run(t, s, StartCommand{}); outcome.Status != connector.RecordDone || !w.called("forget-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	w, s = newWorld(t, "stopped")
-	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || w.called("forget-stop") {
+	if outcome := run(t, s, StartCommand{}); outcome.Status != connector.RecordDone || w.called("forget-stop") {
 		t.Fatal("nothing was left, and something was given up", w.calls())
 	}
 	w, s = newWorld(t, "stopped")
 	w.answers["original-stop"], w.answers["verify"] = "released", "fail"
-	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("forget-stop") {
+	if outcome := run(t, s, StartCommand{}); outcome.Status == connector.RecordDone || w.called("forget-stop") {
 		t.Fatal("a start that did not connect gave the entry up", w.calls())
 	}
 }
@@ -67,7 +67,7 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		hold(w)
 		outcome := run(t, s, StartCommand{Intent: connector.StartWithKey})
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}
@@ -80,19 +80,19 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["limit"] = "reached"
 		outcome := run(t, s, command)
-		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 		delete(w.answers, "limit")
-		if outcome = run(t, s, command); outcome.Status != Done {
+		if outcome = run(t, s, command); outcome.Status != connector.RecordDone {
 			t.Fatal(name, "the start after the window:", outcome.Status, outcome.Code)
 		}
 	}
 	w, s, _ := lost(t)
 	w.answers["limit"] = "reached"
 	outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner})
-	if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
+	if outcome.Status != connector.RecordRefused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
 		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
 	}
 	// A recovery stops what it lost first: that is recorded, and the start after
@@ -100,7 +100,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 	w, s, original := lost(t)
 	w.answers["limit"] = "reached"
 	recovered := recovery(t, s, RecoverCommand{Original: original})
-	if recovered.Status != Refused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
+	if recovered.Status != connector.RecordRefused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }
@@ -119,7 +119,7 @@ func TestAPendingOriginalStopRefusesEveryStart(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["original-stop"] = "restricted"
 		outcome := run(t, s, row.command)
-		if outcome.Status != Refused || outcome.Code != row.code || len(w.opened) != 0 {
+		if outcome.Status != connector.RecordRefused || outcome.Code != row.code || len(w.opened) != 0 {
 			t.Error(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}

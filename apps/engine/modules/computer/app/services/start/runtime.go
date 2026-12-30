@@ -80,7 +80,7 @@ func (a *attempt) keep(evidence Evidence) Outcome {
 			}
 		}
 	}
-	answer := s.answer(a.kept, Done, "")
+	answer := s.answer(a.kept, connector.RecordDone, "")
 	answer.Evidence = &evidence
 	return answer
 }

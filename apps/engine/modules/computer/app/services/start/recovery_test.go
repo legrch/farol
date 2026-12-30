@@ -65,7 +65,7 @@ func TestARecoveryOpensFromTheOldBinding(t *testing.T) {
 	if !during.Recovering || !during.Starting || state(t, s).Recovering {
 		t.Fatalf("%+v %+v", during, state(t, s))
 	}
-	if result.Status != Done || result.Disposition != "settled" {
+	if result.Status != connector.RecordDone || result.Disposition != "settled" {
 		t.Fatal(result.Status, result.Code)
 	}
 	if from := w.opened[0].RecoveryFrom; from == nil || *from != original.Binding {
@@ -92,7 +92,7 @@ func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
 		attempt := ForRecovery(s, nil, nil)
 		change(w, &original, &attempt)
 		result := recoverOnce(t, attempt, RecoverCommand{Original: original})
-		if result.Status != Refused || result.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if result.Status != connector.RecordRefused || result.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
 			t.Fatal(name, result.Status, result.Code, w.calls())
 		}
 	}
@@ -100,7 +100,7 @@ func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
 
 // Sleep pauses a recovery only between the recorded stop and the new open.
 func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
-	for resumes, want := range map[bool]Status{true: Done, false: Unknown} {
+	for resumes, want := range map[bool]Status{true: connector.RecordDone, false: Unknown} {
 		w, s, original := lost(t)
 		awake := true
 		w.hooks["close-session"] = func() { awake = false }

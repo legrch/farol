@@ -53,11 +53,7 @@ import (
 // Status is what became of one command.
 type Status = connector.RecordStatus
 
-const (
-	Done    = connector.RecordDone
-	Refused = connector.RecordRefused
-	Unknown = connector.RecordUnknown
-)
+const Unknown = connector.RecordUnknown
 
 // The codes of the answers that no connector rule spells.
 const (
@@ -301,5 +297,5 @@ func (s *Service) answer(ctx context.Context, status Status, code string) Outcom
 }
 
 func (s *Service) refused(ctx context.Context, code connector.Refusal) Outcome {
-	return s.answer(ctx, Refused, string(code))
+	return s.answer(ctx, connector.RecordRefused, string(code))
 }

@@ -72,7 +72,7 @@ func (a *attempt) checkLimit(intent connector.StartIntent) Outcome {
 		return a.withdrawn()
 	}
 	if reached {
-		answer := a.s.answer(a.kept, Refused, capability.CodeStartLimit)
+		answer := a.s.answer(a.kept, connector.RecordRefused, capability.CodeStartLimit)
 		answer.RetryAt = reopens
 		return answer
 	}

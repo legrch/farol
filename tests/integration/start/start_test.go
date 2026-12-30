@@ -593,7 +593,7 @@ func (d *desktop) dies(op string) (died bool) {
 }
 
 func answered(outcome service.Outcome) string {
-	if outcome.Status == service.Done {
+	if outcome.Status == connector.RecordDone {
 		return "ok"
 	}
 	return outcome.Code
@@ -662,7 +662,7 @@ func TestConnectorStartRows(t *testing.T) {
 			}
 			d.same(c.E, c.D)
 			// Refused says that nothing was sent or written.
-			if outcome.Status == service.Refused {
+			if outcome.Status == connector.RecordRefused {
 				sent := slices.ContainsFunc(d.events, func(event string) bool {
 					name, _, _ := strings.Cut(event, ":")
 					return slices.Contains(sends, name)

@@ -15,7 +15,7 @@ func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 	const state = "connectors.secureMcp.runtime.state"
 	for name, failing := range map[string]string{"written": "", "a write that fails": "fail"} {
 		w, first := newWorld(t, "stopped")
-		if outcome := run(t, first, StartCommand{}); outcome.Status != Done || w.document.Text(state) != "ready" {
+		if outcome := run(t, first, StartCommand{}); outcome.Status != connector.RecordDone || w.document.Text(state) != "ready" {
 			t.Fatal(name, "nothing was saved as running:", outcome.Status, outcome.Code)
 		}
 		// The next lifetime: nothing runs, and a Stop of the last one is released.
@@ -26,7 +26,7 @@ func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 		if failing != "" {
 			want = "ready"
 		}
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
 			len(w.opened) != 0 || w.document.Text(state) != want {
 			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
 		}
@@ -40,7 +40,7 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 	w.running, w.stops = true, 4
 	outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner})
 	// The repair's own Stop is counted.
-	if outcome.Status != Done || w.prepared != (connector.StartRevision{Lifetime: "host", Stop: 5}) {
+	if outcome.Status != connector.RecordDone || w.prepared != (connector.StartRevision{Lifetime: "host", Stop: 5}) {
 		t.Fatal(outcome.Code, w.prepared)
 	}
 	for _, c := range []struct {

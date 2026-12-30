@@ -265,7 +265,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 		t.Helper()
 		began, err := a.stops.Start(ctx, start.StartCommand{})
 		must(t, err)
-		if began.Status == start.Done {
+		if began.Status == connector.RecordDone {
 			return "done"
 		}
 		return began.Code
@@ -285,7 +285,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if served.withdrawn != 0 || served.published != 0 {
 		t.Fatalf("under the connector %d withdrawn, %d published", served.withdrawn, served.published)
 	}
-	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != start.Done {
+	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
 		t.Fatal(stopped, err)
 	}
 	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
@@ -361,14 +361,14 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if change.Status == service.Done {
 			made++
 		}
-		if began.Status == start.Done {
+		if began.Status == connector.RecordDone {
 			started++
 			// What started serves what is approved now.
 			if now := records.Current(ctx).Count("computer.generation"); began.Evidence.ComputerGeneration != now {
 				t.Fatal(round, "serves generation", began.Evidence.ComputerGeneration, "of", now)
 			}
 		}
-		if stopped, err := stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != start.Done {
+		if stopped, err := stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
 			t.Fatal(round, stopped, err)
 		}
 		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {

@@ -41,7 +41,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	}
 	w, s := newWorld(t, "stopped")
 	w.hooks["doctor"] = func() { abandon(s) }
-	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("start") {
+	if outcome := run(t, s, StartCommand{}); outcome.Status == connector.RecordDone || w.called("start") {
 		t.Fatal(outcome.Status, w.calls())
 	}
 
@@ -57,7 +57,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 
 	w, s = newWorld(t, "stopped")
 	abandon(s)
-	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("open") || w.called("configure") {
+	if outcome := run(t, s, StartCommand{}); outcome.Status == connector.RecordDone || w.called("open") || w.called("configure") {
 		t.Fatal(outcome.Status, w.calls())
 	}
 }
@@ -75,7 +75,7 @@ func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
 			}
 		}
 		outcome := run(t, s, StartCommand{})
-		if outcome.Status == Done || !slices.Equal(w.calls(), order[:i+1]) {
+		if outcome.Status == connector.RecordDone || !slices.Equal(w.calls(), order[:i+1]) {
 			t.Fatal(step, outcome.Code, w.calls())
 		}
 	}
@@ -115,7 +115,7 @@ func TestALostUnknownRecordRestrictsLaterStarts(t *testing.T) {
 	}
 	w.events = nil
 	again := run(t, s, StartCommand{Intent: connector.RepairByOwner})
-	if again.Status != Refused || again.Code != string(connector.RefusedUnknown) || w.called("open") {
+	if again.Status != connector.RecordRefused || again.Code != string(connector.RefusedUnknown) || w.called("open") {
 		t.Fatal(again.Status, again.Code, w.calls())
 	}
 }

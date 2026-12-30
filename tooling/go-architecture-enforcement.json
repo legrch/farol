@@ -524,11 +524,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/execution",
-      "detail": "No other production package uses Route.AdmitCatalogue"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/fence",
       "detail": "No other production package uses Service.Quarantine"
     },
@@ -1235,17 +1230,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/start",
-      "detail": "No other production package uses Done"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/start",
       "detail": "No other production package uses ForRecovery"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/start",
-      "detail": "No other production package uses Refused"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

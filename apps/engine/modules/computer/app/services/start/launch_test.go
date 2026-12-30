@@ -17,7 +17,7 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.hooks["resources"] = func() { withdraw(t, w, s) }
 	outcome := run(t, s, StartCommand{})
-	if !errors.Is(w.resourcesEnded, context.Canceled) || outcome.Status == Done || w.called("configure") {
+	if !errors.Is(w.resourcesEnded, context.Canceled) || outcome.Status == connector.RecordDone || w.called("configure") {
 		t.Fatal(w.resourcesEnded, outcome.Status, w.calls())
 	}
 }
@@ -27,7 +27,7 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 // as any withdrawn one does, never with the step's own refusal, and records
 // nothing. Before the open nothing was written, so the answer is refused.
 func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
-	for step, status := range map[string]Status{"probe": Refused, "resources": Unknown, "doctor": Unknown} {
+	for step, status := range map[string]Status{"probe": connector.RecordRefused, "resources": Unknown, "doctor": Unknown} {
 		for _, by := range []string{"cancel", "quit"} {
 			w, s := newWorld(t, "stopped")
 			if step == "probe" {

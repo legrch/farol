@@ -25,7 +25,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "open", "prepare", "resources",
 		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready"}
-	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
+	if outcome.Status != connector.RecordDone || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	if w.reserved || w.claimed {
@@ -45,11 +45,11 @@ func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 		second = run(t, s, StartCommand{})
 		held = run(t, s, StartCommand{Intent: connector.StartWithKey})
 	}
-	if first := run(t, s, StartCommand{}); first.Status != Done {
+	if first := run(t, s, StartCommand{}); first.Status != connector.RecordDone {
 		t.Fatal(first.Code)
 	}
 	for _, outcome := range []Outcome{second, held} {
-		if outcome.Status != Refused || outcome.Code != string(connector.RefusedRunning) {
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRunning) {
 			t.Fatal(outcome.Status, outcome.Code)
 		}
 	}
@@ -159,7 +159,7 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 
 // The log reads an end without a code as done.
 func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
-	for _, status := range []Status{Refused, Unknown} {
+	for _, status := range []Status{connector.RecordRefused, Unknown} {
 		if end := startEnd(Outcome{Status: status}); end.Code != string(connector.RefusedStart) {
 			t.Fatal(status, end)
 		}
@@ -170,7 +170,7 @@ func TestStartRequiresRecoveryEvidenceForARecoveryAndRefusesAnUnknownIntent(t *t
 	for _, intent := range []connector.StartIntent{connector.RecoverAfterLoss, 255} {
 		w, s := newWorld(t, "stopped")
 		got := run(t, s, StartCommand{Intent: intent})
-		if got.Status != Refused || got.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if got.Status != connector.RecordRefused || got.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
 			t.Fatalf("intent %d: %v %v %v", intent, got.Status, got.Code, w.calls())
 		}
 	}

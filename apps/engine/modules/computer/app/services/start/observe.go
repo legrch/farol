@@ -153,7 +153,7 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 			recovered, _ := ForRecovery(s, observed, s.resumed(epoch)).Recover(ctx, RecoverCommand{Original: original})
 			report := Report{Binding: original.Binding, ComputerGeneration: original.ComputerGeneration,
 				ConnectorGeneration: original.ConnectorGeneration, Code: recovered.Code, Disposition: recovered.Disposition}
-			if recovered.Status == Done {
+			if recovered.Status == connector.RecordDone {
 				report.Code = codeRecovered
 			}
 			result.Reports = append(result.Reports, report)
@@ -209,7 +209,7 @@ func (s *Service) uncertain(ctx context.Context, original Transport, epoch conne
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
 		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
 	}, s.deps.Now()))
-	if recorded.Status != Done {
+	if recorded.Status != connector.RecordDone {
 		s.lose()
 		return false
 	}

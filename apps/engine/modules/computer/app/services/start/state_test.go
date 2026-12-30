@@ -24,7 +24,7 @@ func TestStateSaysWhatIsUnderWayAndWhatIsOpen(t *testing.T) {
 	}
 	var during StateResult
 	w.hooks["open"] = func() { during = state(t, s) }
-	if outcome := run(t, s, StartCommand{}); outcome.Status != Done {
+	if outcome := run(t, s, StartCommand{}); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Code)
 	}
 	session := connector.Session{Binding: *w.binding, Open: true}
@@ -69,7 +69,7 @@ func TestASessionKeepsWhyItEnded(t *testing.T) {
 		connector.EndedByQuit:  func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{}) },
 		connector.EndedByChange: func(w *world, s *Service) {
 			w.reserved, w.claimed = true, true
-			if result, err := s.Drain(ctx, DrainCommand{}); err != nil || result.Status != Done {
+			if result, err := s.Drain(ctx, DrainCommand{}); err != nil || result.Status != connector.RecordDone {
 				t.Fatal(result, err)
 			}
 		},
@@ -90,7 +90,7 @@ func TestALostSessionIsToldAsLost(t *testing.T) {
 	w, s, original := lost(t)
 	var between StateResult
 	w.hooks["open"] = func() { between = state(t, s) }
-	if result := recovery(t, s, RecoverCommand{Original: original}); result.Status != Done {
+	if result := recovery(t, s, RecoverCommand{Original: original}); result.Status != connector.RecordDone {
 		t.Fatal(result.Status, result.Code)
 	}
 	if want := (connector.Session{Binding: original.Binding, Ended: connector.EndedByLoss}); between.Session != want || between.Running {

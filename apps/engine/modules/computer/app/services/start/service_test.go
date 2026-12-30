@@ -637,12 +637,12 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 			}
 			// The original stop may be read; nothing is sent or written.
 			sent := slices.DeleteFunc(w.calls(), func(event string) bool { return event == "original-stop" })
-			if outcome.Status != Refused || len(sent) != 0 {
+			if outcome.Status != connector.RecordRefused || len(sent) != 0 {
 				t.Fatal(outcome.Status, outcome.Code, sent)
 			}
 			clear(w.hooks)
 			w.reserved, w.claimed = false, false
-			if later := run(t, s, StartCommand{Intent: connector.RepairByOwner}); later.Status != Done {
+			if later := run(t, s, StartCommand{Intent: connector.RepairByOwner}); later.Status != connector.RecordDone {
 				t.Fatal("a later start is not admitted", later.Status, later.Code)
 			}
 		})
@@ -659,7 +659,7 @@ func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
 		}
 	}
 	outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner})
-	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStart) ||
+	if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStart) ||
 		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
